@@ -159,6 +159,9 @@ export interface WorkspaceActionCompilerDeps {
   /** SEQ-ANSWER-CONTRACT-1 u2r2 ruling: the requesting turn's surface.
    *  ABSENT means "caller has no turn surface" → no MISSING_TARGET diagnostic. */
   requestingSurface?: string;
+  /** Current turn values. An omitted navigation target may be supplied by
+   * a registry-declared scope field, then resolved and authorized normally. */
+  scopeValues?: Record<string, unknown>;
   /** Existence checks for record targets + protocol steps. Read-only use. */
   store: RecordStore;
   /**
@@ -633,7 +636,13 @@ export async function compileWorkspaceAction(
   // 2. Surface check (open-surface): registry membership only, never a TS
   //    allow-list (surfaces.ts:64). A surface on a focus action must also be
   //    registered — the registry is the only surface authority either way.
-  const surface = trimmedString(proposalObj.surface);
+  let surface = trimmedString(proposalObj.surface);
+  // Generic doors can declare a scoped workbench. This is a registry join,
+  // never a prose/keyword router; explicit targets retain their meaning.
+  if (verb === 'open-surface' && surface && proposalObj.target === undefined) {
+    const scoped = deps.surfaces.get(surface)?.scopedSurface;
+    if (scoped && trimmedString(deps.scopeValues?.[scoped.scopeField])) surface = scoped.surface;
+  }
   if (surface !== undefined) {
     if (!deps.surfaces.get(surface)) {
       return {
@@ -676,8 +685,15 @@ export async function compileWorkspaceAction(
 
   // 3. Target resolution.
   let target: ResolvedActionTarget | undefined;
-  if (proposalObj.target !== undefined) {
-    const resolved = await resolveTarget(proposalObj.target, deps, surface);
+  let proposedTarget = proposalObj.target;
+  const implicitScope = surface ? deps.surfaces.get(surface)?.navigationReview?.scopeField : undefined;
+  if (verb === 'open-surface' && proposedTarget === undefined && implicitScope) {
+    const id = trimmedString(deps.scopeValues?.[implicitScope]);
+    if (!id) return { ok: false, diagnostics: [{ code: 'MISSING_TARGET', message: `This surface requires a saved target or current ${implicitScope}.` }] };
+    proposedTarget = { kind: 'record', id };
+  }
+  if (proposedTarget !== undefined) {
+    const resolved = await resolveTarget(proposedTarget, deps, surface);
     if ('code' in resolved) {
       return { ok: false, diagnostics: [resolved] };
     }

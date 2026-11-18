@@ -4026,6 +4026,7 @@ export function createAgentOrchestrator(
                     surfaces: deps.surfaces,
                     store: deps.store,
                     ...(surface !== undefined ? { requestingSurface: surface } : {}),
+                    scopeValues: { ...context },
                     // HARNESS-SEQ-2 (OQ2 ruling): the visibility door for
                     // navigation targets — the SAME door the ordinary read
                     // routes use (AuthorizationService.canAccess(actor,'read',
@@ -4106,7 +4107,10 @@ export function createAgentOrchestrator(
                 // applied/refused line is the source of truth. Other surfaces
                 // keep the existing note (pinned by
                 // AgentOrchestrator.workspaceAction.test.ts).
-                const wsResult: AgentResult = surface === 'sequences'
+                const needsReview = compiled.action.surface && deps.surfaces?.get(compiled.action.surface)?.navigationReview;
+                const wsResult: AgentResult = needsReview
+                  ? { success: true, notes: ['Workbench proposed for review. Accept the workspace proposal to continue.'] }
+                  : surface === 'sequences'
                   ? { success: true, notes: ['Action sent — see the workspace.'] }
                   : { success: true, notes: [`${verbLabel} ${resolvedLabel} — nothing was written.`] };
                 const summary: AgentSummary = {

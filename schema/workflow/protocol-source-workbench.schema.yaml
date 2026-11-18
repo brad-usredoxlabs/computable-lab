@@ -1,0 +1,59 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/protocol-source-workbench.schema.yaml
+title: Protocol source workbench
+description: Durable source acquisition checkpoint for one actor and run.
+type: object
+additionalProperties: false
+required: [kind, recordId, runId, ownerUserId, selection, fingerprint, status]
+properties:
+  kind: {const: protocol-source-workbench}
+  recordId: {type: string, pattern: '^PSW-[A-F0-9]{24}$'}
+  runId: {type: string, minLength: 1}
+  ownerUserId: {type: string, minLength: 1}
+  selection: {$ref: '#/$defs/selection'}
+  fingerprint: {type: string, pattern: '^[a-f0-9]{64}$'}
+  status: {enum: [acquiring, ready, needs-upload, failed]}
+  sourceId: {type: string, pattern: '^VPDF-[A-Z0-9_-]+$'}
+  error: {type: string}
+allOf:
+  - if:
+      properties: {status: {const: ready}}
+    then:
+      required: [sourceId]
+$defs:
+  selection:
+    type: object
+    additionalProperties: false
+    required: [method]
+    properties:
+      method: {enum: [url, upload]}
+      url: {type: string, pattern: '^https?://', maxLength: 4096}
+      title: {type: string, maxLength: 1000}
+      vendor: {type: string, maxLength: 250}
+      query: {type: string, maxLength: 2000}
+      fileName: {type: string, minLength: 1, maxLength: 500}
+      sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+    allOf:
+      - if: {properties: {method: {const: url}}}
+        then: {required: [url]}
+      - if: {properties: {method: {const: upload}}}
+        then: {required: [fileName, sha256]}
+  request:
+    type: object
+    additionalProperties: false
+    required: [method]
+    properties:
+      method: {enum: [url, upload]}
+      url: {type: string, pattern: '^https?://', maxLength: 4096}
+      title: {type: string, maxLength: 1000}
+      vendor: {type: string, maxLength: 250}
+      query: {type: string, maxLength: 2000}
+      fileName: {type: string, minLength: 1, maxLength: 500}
+      contentBase64: {type: string, minLength: 1, pattern: '^[A-Za-z0-9+/]+={0,2}$'}
+    allOf:
+      - if: {properties: {method: {const: url}}}
+        then:
+          required: [url]
+          not: {required: [contentBase64]}
+      - if: {properties: {method: {const: upload}}}
+        then: {required: [fileName, contentBase64]}

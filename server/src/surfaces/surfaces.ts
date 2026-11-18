@@ -26,6 +26,8 @@ export interface SurfaceSpec {
   objectTypes: string[];
   selectableKinds: string[];
   aiRole?: string;
+  navigationReview?: { returnSurface?: string; scopeField?: string };
+  scopedSurface?: { scopeField: string; surface: string };
   /**
    * HARNESS-SEQ-2 (OQ1 ruling): the DECLARED in-page tab vocabulary
    * (surfaces.yaml `tabs`). Pure data passthrough — the workspace-action
@@ -102,6 +104,12 @@ function normalizeSurface(raw: unknown, index: number): SurfaceSpec {
   }
   if (obj.tabs !== undefined) {
     spec.tabs = stringArray(obj.tabs, `surfaces[${index}].tabs`);
+  }
+  if (obj.navigationReview !== undefined) {
+    spec.navigationReview = obj.navigationReview as NonNullable<SurfaceSpec['navigationReview']>;
+  }
+  if (obj.scopedSurface !== undefined) {
+    spec.scopedSurface = obj.scopedSurface as NonNullable<SurfaceSpec['scopedSurface']>;
   }
   return spec;
 }

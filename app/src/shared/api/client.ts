@@ -1360,6 +1360,24 @@ export interface VendorSearchResponse {
 }
 
 
+export interface ProtocolSourceRequest {
+  method: 'url' | 'upload'
+  url?: string
+  title?: string
+  vendor?: string
+  query?: string
+  fileName?: string
+  contentBase64?: string
+}
+export interface ProtocolSourceCheckpoint {
+  recordId: string
+  runId: string
+  status: 'acquiring' | 'ready' | 'needs-upload' | 'failed'
+  sourceId?: string
+  selection: Omit<ProtocolSourceRequest, 'contentBase64'> & { sha256?: string }
+  error?: string
+}
+
 export interface GraphLemurPdfSearchResult {
   id: string
   title: string
@@ -3039,6 +3057,14 @@ export const apiClient = {
     if (params.vendors?.length) qs.set('vendors', params.vendors.join(','))
     if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
     return request<GraphLemurPdfSearchResponse>(`/vendors/graph-lemur/pdfs?${qs.toString()}`)
+  },
+
+  async getProtocolSource(runId: string): Promise<{ workbench: ProtocolSourceCheckpoint | null }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-source`)
+  },
+
+  async acquireProtocolSource(runId: string, source: ProtocolSourceRequest): Promise<{ workbench: ProtocolSourceCheckpoint }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-source`, { method: 'POST', body: JSON.stringify(source) })
   },
 
   async ingestGraphLemurVendorPdf(params: {

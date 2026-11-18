@@ -80,9 +80,23 @@ surfaces:
     objectTypes: [project]
     selectableKinds: []
     aiRole: "project home"
+  - id: protocol-workbench
+    label: "Protocol workbench"
+    path: "/runs/:runId/protocol"
+    params:
+      runId: run
+    navigationReview:
+      returnSurface: run-plan
+      scopeField: runId
+    objectTypes: [run]
+    selectableKinds: [document]
+    aiRole: "Acquire a protocol source for this run. Propose workspace_action open-surface; the current run is bound by the compiler and navigation requires Accept. A kit name is a source search phrase, never the target run. Extraction, protocol acceptance and attachment are separate actions."
   - id: ingestion
     label: "Ingestion"
     path: "/ingestion"
+    scopedSurface:
+      scopeField: runId
+      surface: protocol-workbench
     objectTypes: [document]
     selectableKinds: [material, labware]
     aiRole: "source documents and extraction jobs"

@@ -147,6 +147,7 @@ export function planTier1Action(action: Tier1ActionLike, registry: SurfaceSpec[]
   }
   const spec = registry.find((s) => s.id === action.surface)
   if (!spec) return { diagnostic: diag('UNKNOWN_SURFACE', `surface '${action.surface}' is not in the registry`, 'surface') }
+  if (spec.navigationReview) return { diagnostic: diag('UNROUTABLE_SURFACE', 'This surface requires a compiled proposal and explicit Accept.', 'surface') }
   const ref = action.target
   if (!ref || typeof ref.id !== 'string' || ref.id.length === 0) {
     return { diagnostic: diag('UNROUTABLE_SURFACE', `open-surface '${action.surface}' needs a target id to route`, 'target') }

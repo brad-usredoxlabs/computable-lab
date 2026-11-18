@@ -8,6 +8,15 @@ paneVocabulary:
   - collection-list
 
 surfaces:
+  - id: protocol-workbench
+    route: "/runs/:runId/protocol"
+    panes: [ai-chat]
+    context:
+      scope_source: route-param
+    gate:
+      leg: null
+      reason: "Source acquisition workbench; browser evidence tracked in slice 1 receipt."
+    description: "Acquire and preview a protocol source while retaining the original run."
   - id: run-workspace
     route: "/runs/:runId"
     panes:

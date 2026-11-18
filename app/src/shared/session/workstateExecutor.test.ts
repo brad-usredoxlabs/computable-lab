@@ -142,6 +142,13 @@ describe('planTier1Action — registry membership and routing (registry is data)
     expect(plan.diagnostic?.code).toBe('UNROUTABLE_SURFACE')
   })
 
+  it('refuses immediate navigation when the registry requires explicit review', () => {
+    const guarded = REGISTRY.map(spec => String(spec.id) === 'surface-run' ? { ...spec, navigationReview: { returnSurface: 'surface-run' } } : spec)
+    const plan = planTier1Action({ action: 'open-surface', surface: 'surface-run', target: { kind: 'run', id: 'RUN-7' } }, guarded)
+    expect(plan.diagnostic?.message).toContain('explicit Accept')
+    expect(plan.route).toBeUndefined()
+  })
+
   it('non-tabbable objectType yields UNMAPPABLE_TARGET', () => {
     // surface-doc IS deep-linkable (binds :recordId) but the store has no tab
     // kind for 'document' — the tabForSurface stage names itself.

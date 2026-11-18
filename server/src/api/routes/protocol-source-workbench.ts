@@ -1,0 +1,53 @@
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import type { AppContext } from '../../server.js';
+import type { VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js';
+import { ProtocolSourceWorkbench, WORKBENCH_SCHEMA, type SourceRequest } from '../../ingestion/ProtocolSourceWorkbench.js';
+import { loadWorkstateTabKindMapping } from '../../drafts/workstateCompile.js';
+
+export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, ctx: AppContext, documents: VendorSearchHandlers) {
+  const workbench = new ProtocolSourceWorkbench(ctx.store,
+    (actor, record) => ctx.authorizationService.canAccess(actor, 'read', record));
+  async function authorize(request: FastifyRequest<{ Params: { runId: string } }>, reply: FastifyReply) {
+    const actor = await ctx.localIdentityService.resolveRequestUser(request);
+    if (!actor.userId) { reply.code(401).send({ error: 'UNAUTHENTICATED' }); return null; }
+    const run = await ctx.store.get(request.params.runId);
+    const kind = (run?.payload as { kind?: string } | undefined)?.kind;
+    if (!run || !kind || !loadWorkstateTabKindMapping('protocol-workbench')[kind]
+      || !(await ctx.authorizationService.canAccess(actor.userId, 'read', run))) {
+      reply.code(404).send({ error: 'NOT_FOUND', message: 'Run is unavailable' }); return null;
+    }
+    return actor.userId;
+  }
+  fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-source', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    try { return { workbench: await workbench.get(actor, request.params.runId) }; }
+    catch { return reply.code(409).send({ error: 'SOURCE_UNAVAILABLE', message: 'The selected source is unavailable. Choose another source.' }); }
+  });
+  fastify.post<{ Params: { runId: string }; Body: SourceRequest }>('/runs/:runId/protocol-source', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    const valid = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/request`);
+    if (!valid.valid) return reply.code(400).send({ error: 'INVALID_SOURCE_REQUEST', message: valid.errors });
+    try {
+      const saved = await workbench.acquire(actor, request.params.runId, request.body, async () => {
+        const { method, ...body } = request.body;
+        const sourceRequest = Object.assign(Object.create(request), { body });
+        const response = method === 'upload'
+          ? await documents.ingestGraphLemurPdfUpload(sourceRequest, reply)
+          : await documents.acquireGraphLemurPdfSource(sourceRequest, reply);
+        if ('error' in response) throw new Error(String(response.message ?? response.error));
+        if (response.recordedArtifact) {
+          const source = await ctx.store.get(response.recordedArtifact.recordId);
+          if (source) await ctx.authorizationService.ensureOwnerPolicy(source, actor);
+        }
+        return response;
+      });
+      const checkpoint = await ctx.store.get(saved.recordId);
+      if (checkpoint) await ctx.authorizationService.ensureOwnerPolicy(checkpoint, actor);
+      return reply.code(200).send({ workbench: saved });
+    } catch (error) {
+      return reply.code(409).send({ error: 'ACQUISITION_CONFLICT', message: error instanceof Error ? error.message : 'Source acquisition failed' });
+    }
+  });
+}

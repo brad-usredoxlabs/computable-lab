@@ -113,12 +113,17 @@ function requiredString(value: unknown, context: string): string {
 
 /** Loaded per call (the adapters.yaml precedent). Presence checks only — no
  *  kind knowledge lives in TypeScript (repo rule #1). */
-export function loadWorkstateTabKindMapping(): Record<string, KindTabMapping> {
+export function loadWorkstateTabKindMapping(surfaceId?: string): Record<string, KindTabMapping> {
   const raw = parse(readFileSync(mappingPath, 'utf8')) as unknown;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('workstate tab-kind mapping must be an object with a `kinds` map');
   }
-  const kinds = (raw as { kinds?: unknown }).kinds;
+  const policy = raw as { kinds?: unknown; surfaces?: Record<string, unknown> };
+  // A declared surface mapping is restrictive: other record kinds must not
+  // fall through to the general record editor mapping.
+  const kinds = surfaceId && policy.surfaces?.[surfaceId] !== undefined
+    ? policy.surfaces[surfaceId]
+    : policy.kinds;
   if (!kinds || typeof kinds !== 'object' || Array.isArray(kinds)) {
     throw new Error('workstate tab-kind mapping must declare a `kinds` map');
   }
@@ -354,13 +359,13 @@ export async function compileWorkstateIntent(
     };
   }
 
-  const mapping = loadWorkstateTabKindMapping();
   const rawTabs = (asRecord(intent)?.tabs ?? []) as unknown[];
   const diagnostics: WorkstateDiagnostic[] = [];
   const tabs: SessionTab[] = [];
   const resolvedTerms: ResolvedWorkstateTerm[] = [];
   /** resolved record id -> derived tab id, for activeTab matching. */
-  const tabIdByRecordId = new Map<string, string>();
+  const tabIdByRecordId = new Map<string, Set<string>>();
+  const tabIds: string[] = [];
 
   // 2. Per-tab resolution: registry membership, then term/recordId binding,
   //    then the DECLARATIVE kind→tab mapping. No TS if-chain on kind names.
@@ -394,7 +399,7 @@ export async function compileWorkstateIntent(
       diagnostics.push(bound);
       continue;
     }
-    const map = mapping[bound.kind];
+    const map = loadWorkstateTabKindMapping(surfaceId)[bound.kind];
     if (!map) {
       diagnostics.push({
         code: 'UNMAPPABLE_RECORD_KIND',
@@ -407,7 +412,10 @@ export async function compileWorkstateIntent(
     const proposedTitle = trimmedString(raw.title);
     tab.title = proposedTitle ?? bound.label;
     tabs.push(tab);
-    tabIdByRecordId.set(bound.record.recordId, `${map.idPrefix}:${bound.record.recordId}`);
+    tabIds.push(`${map.idPrefix}:${bound.record.recordId}`);
+    const ids = tabIdByRecordId.get(bound.record.recordId) ?? new Set<string>();
+    ids.add(`${map.idPrefix}:${bound.record.recordId}`);
+    tabIdByRecordId.set(bound.record.recordId, ids);
     resolvedTerms.push({ term: bound.named, curieOrRecordId: bound.record.recordId, label: bound.label });
   }
 
@@ -426,7 +434,7 @@ export async function compileWorkstateIntent(
           message: `activeTab index ${index} is not among the ${tabs.length} proposed tab(s).`,
         });
       } else {
-        activeTabId = [...tabIdByRecordId.values()][index] ?? null;
+        activeTabId = tabIds[index] ?? null;
       }
     } else {
       const activeTerm = trimmedString(rawActive.term);
@@ -440,14 +448,14 @@ export async function compileWorkstateIntent(
           : active);
       } else {
         const derived = tabIdByRecordId.get(active.record.recordId);
-        if (!derived) {
+        if (!derived || derived.size !== 1) {
           diagnostics.push({
             code: 'ACTIVE_TAB_UNRESOLVED',
             path: '/activeTab',
-            message: `activeTab "${active.record.recordId}" is not one of the proposed tabs. The active tab must be a tab this proposal projects.`,
+            message: `activeTab "${active.record.recordId}" must name exactly one proposed tab. Use an index when a record is displayed on multiple surfaces.`,
           });
         } else {
-          activeTabId = derived;
+          activeTabId = [...derived][0] ?? null;
         }
       }
     }

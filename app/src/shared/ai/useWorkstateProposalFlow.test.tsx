@@ -35,6 +35,9 @@ const executorCalls = vi.hoisted(() => ({
   executeTier1: vi.fn(),
   applyAcceptedWorkstate: vi.fn(),
 }))
+vi.mock('../surfaces/registry', () => ({ useSurfaceRegistry: () => [
+  { id: 'protocol-workbench', label: 'Protocol workbench', navigationReview: { returnSurface: 'run-plan' } },
+] }))
 
 vi.mock('../session/useWorkstateExecutor', () => ({
   useWorkstateExecutor: () => executorCalls as unknown as WorkstateExecutor,
@@ -74,6 +77,21 @@ function setup() {
 }
 
 describe('useWorkstateProposalFlow — compile→card lifecycle', () => {
+  it('compiles declared review navigation and requires Accept before leaving the run', async () => {
+    const result = setup()
+    act(() => { result.current.handleAgentAction({ action: 'open-surface', surface: 'protocol-workbench', target: { kind: 'record', type: 'planned-run', id: 'RUN-ONE', label: 'Original run' } }) })
+    await waitFor(() => expect(result.current.card?.phase).toBe('review'))
+    expect(executorCalls.executeTier1).not.toHaveBeenCalled()
+    expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+    expect(apiClient.compileWorkstateDraft).toHaveBeenCalledWith({ adapter: 'workstate', intent: {
+      operation: 'compose-workstate', tabs: [
+        { surface: 'run-plan', target: { recordId: 'RUN-ONE' } },
+        { surface: 'protocol-workbench', target: { recordId: 'RUN-ONE' }, title: 'Protocol workbench · Original run' },
+      ], activeTab: { index: 1 },
+    } })
+    act(() => result.current.rejectWorkstate())
+    expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+  })
   it('proposal fires the compile with the adapter as a parameter; card is the compiling slot (NO accept control)', async () => {
     const result = setup()
     act(() => {

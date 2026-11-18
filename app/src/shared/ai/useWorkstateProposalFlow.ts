@@ -40,6 +40,7 @@ import type {
 } from '../../event-editor/right-pane/ai/WorkstateProposalCard'
 import type { ChainCardView } from '../../event-editor/right-pane/ai/ChainProposalCard'
 import type { AiAgentActionEnvelope } from '../../types/ai'
+import { useSurfaceRegistry } from '../surfaces/registry'
 
 /** Registered compiled-composition adapters (config/drafting/adapters.yaml).
  *  The adapter is a PARAMETER of the flow — a second adapter is one constant
@@ -111,6 +112,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
   // (NO_TAB_STORE / NO_FOCUS_PROVIDER) are the conservative shape — no
   // fallbacks are added here.
   const executor = useWorkstateExecutor()
+  const surfaces = useSurfaceRegistry()
 
   // At most one pending draft identity lives in the ref; a newer proposal
   // supersedes an in-flight compile and a late response for a superseded
@@ -356,6 +358,18 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
       // compiler could not have produced (open-surface without a registered
       // surface, focus without a target) is a visible diagnostic, not a guess.
       const targetRef = action.target && 'id' in action.target ? action.target : undefined
+      const destination = action.action === 'open-surface' ? surfaces?.find(surface => surface.id === action.surface) : undefined
+      const review = destination?.navigationReview
+      if (review) {
+        if (!targetRef) return 'This workbench needs a saved target before it can be proposed.'
+        const target = { recordId: targetRef.id }
+        const tabs = [
+          ...(review.returnSurface ? [{ surface: review.returnSurface, target }] : []),
+          { surface: action.surface, target, title: `${destination?.label ?? action.surface} · ${targetRef.label ?? targetRef.id}` },
+        ]
+        void proposeWorkstate('workstate', { operation: 'compose-workstate', tabs, activeTab: { index: tabs.length - 1 } })
+        return undefined
+      }
       const tier1 =
         action.action === 'open-surface'
           ? action.surface
@@ -374,7 +388,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
       // Conservative diagnostics are CORRECT behavior — surface the text.
       return outcome.diagnostics.map((d) => d.message).join(' ') || 'The action was not applied — nothing was written.'
     },
-    [executor],
+    [executor, surfaces, proposeWorkstate],
   )
 
   return { card, proposeWorkstate, acceptWorkstate, rejectWorkstate, handleAgentAction }

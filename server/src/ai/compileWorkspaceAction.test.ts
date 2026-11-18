@@ -95,6 +95,39 @@ const hepG2Record = {
 };
 
 describe('compileWorkspaceAction — term resolution', () => {
+  it('routes the generic acquisition door through its declared run-scoped surface', async () => {
+    const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Original run' } } });
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'ingestion' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
+    expect(result).toMatchObject({ ok: true, action: { surface: 'protocol-workbench', target: { id: 'RUN-ONE', label: 'Original run' } } });
+  });
+
+  it('keeps an unscoped generic door unchanged outside a run', async () => {
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'ingestion' }, deps());
+    expect(result).toMatchObject({ ok: true, action: { surface: 'ingestion' } });
+    if (result.ok) expect(result.action.target).toBeUndefined();
+  });
+
+  it('binds a declared implicit scope to the current real run, without writes', async () => {
+    const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Original run' } } });
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'protocol-workbench' }, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' } }));
+    expect(result).toMatchObject({ ok: true, action: { target: { kind: 'record', id: 'RUN-ONE', label: 'Original run' } } });
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses implicit workbench navigation when there is no current run', async () => {
+    const result = await compileWorkspaceAction({ action: 'open-surface', surface: 'protocol-workbench' }, deps());
+    expect(result).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'MISSING_TARGET' })] });
+  });
+
+  it('refuses a missing or unreadable implicit run through the normal resolution door', async () => {
+    const proposal = { action: 'open-surface', surface: 'protocol-workbench' };
+    const missing = await compileWorkspaceAction(proposal, deps({ scopeValues: { runId: 'RUN-MISSING' } }));
+    expect(missing).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'UNKNOWN_RECORD' })] });
+    const store = stubStore({ 'RUN-ONE': { kind: 'run', payload: { kind: 'run', title: 'Private run' } } });
+    const denied = await compileWorkspaceAction(proposal, deps({ store: store as never, scopeValues: { runId: 'RUN-ONE' }, visibility: async () => false }));
+    expect(denied).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'TARGET_NOT_VISIBLE' })] });
+  });
+
   it('a resolvable term compiles to ok:true with a REAL REF, not the term', async () => {
     const store = stubStore({ 'MAT-000001': hepG2Record });
     const spine = fakeSpine([

@@ -50,6 +50,7 @@ afterAll(async () => { if (root) await rm(root, { recursive: true, force: true }
 
 // ---------------------------------------------------------------- fixtures --
 const envelopes: Record<string, RecordEnvelope> = {
+  'RUN-TEST1': { recordId: 'RUN-TEST1', schemaId: 'https://computable-lab.com/schema/computable-lab/run.schema.yaml', payload: { kind: 'run', recordId: 'RUN-TEST1', title: 'Original run', status: 'planned' } },
   'PLR-TEST1': { recordId: 'PLR-TEST1', schemaId: 'https://computable-lab.com/schema/computable-lab/planned-run.schema.yaml', payload: { kind: 'planned-run', recordId: 'PLR-TEST1', title: 'Zymo DNA extraction run' } },
   'PRT-TEST1': { recordId: 'PRT-TEST1', schemaId: 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml', payload: { kind: 'protocol', recordId: 'PRT-TEST1', title: 'ZymoBIOMICS extraction protocol', steps: [{ stepId: 'lysis', label: 'Lysis', ordinal: 1, kind: 'other' }] } },
   'STU-TEST1': { recordId: 'STU-TEST1', schemaId: 'https://computable-lab.com/schema/computable-lab/study.schema.yaml', payload: { kind: 'study', recordId: 'STU-TEST1', title: 'Microbiome study', shortSlug: 'microbiome-study' } },
@@ -111,6 +112,35 @@ const protoTab = { surface: 'protocol-review', target: { term: 'ZymoBIOMICS extr
 
 // ------------------------------------------------------------------- tests --
 describe('workstate proposal compilation (pure module)', () => {
+  it('opens the source workbench alongside its original run with a distinct, reloadable tab', async () => {
+    const compiled = await compileWorkstateIntent(intent([
+      { surface: 'run-plan', target: { recordId: 'RUN-TEST1' } },
+      { surface: 'protocol-workbench', target: { recordId: 'RUN-TEST1' } },
+    ], { index: 1 }), deps);
+    expect(compiled.ok).toBe(true);
+    if (!compiled.ok) return;
+    expect(compiled.result.sessionDocument).toMatchObject({
+      tabs: [{ kind: 'run', runId: 'RUN-TEST1' }, { kind: 'protocol-workbench', runId: 'RUN-TEST1' }],
+      activeTabId: 'protocol-workbench:RUN-TEST1',
+    });
+    expect(validate(compiled.result.sessionDocument, LAB_SESSION_SCHEMA_ID).valid).toBe(true);
+  });
+
+  it('refuses a document target for a run-scoped workbench', async () => {
+    const compiled = await compileWorkstateIntent(intent([
+      { surface: 'protocol-workbench', target: { recordId: 'VPDF-TEST1' } },
+    ], { index: 0 }), deps);
+    expect(compiled.ok).toBe(false);
+  });
+
+  it('requires an index when the same record is displayed on two different surfaces', async () => {
+    const compiled = await compileWorkstateIntent(intent([
+      { surface: 'run-plan', target: { recordId: 'RUN-TEST1' } },
+      { surface: 'protocol-workbench', target: { recordId: 'RUN-TEST1' } },
+    ], { recordId: 'RUN-TEST1' }), deps);
+    expect(compiled).toMatchObject({ ok: false, diagnostics: [expect.objectContaining({ code: 'ACTIVE_TAB_UNRESOLVED' })] });
+  });
+
   it('compiles a proposal to a schema-valid version:1 session document with server-derived ids', async () => {
     const compiled = await compileWorkstateIntent(intent([runTab, protoTab], { index: 0 }), deps);
     expect(compiled.ok).toBe(true);

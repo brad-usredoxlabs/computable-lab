@@ -106,9 +106,17 @@ export type WorkspaceTab =
     }
   | {
       id: string
+      kind: 'protocol-workbench'
+      runId: string
+      title: string
+    }
+  | {
+      id: string
       kind: 'protocol-review'
       /** The vendor-PDF record (VPDF-*) under review. */
       recordId: string
+      /** Original run retained when arriving from its source workbench. */
+      runId?: string
       title: string
     }
   | {
@@ -178,9 +186,9 @@ export function runTabId(runId: string): string {
   return `run:${runId}`
 }
 
-/** Stable id for a protocol-review tab — one per source document. */
-export function protocolReviewTabId(recordId: string): string {
-  return `protocol-review:${recordId}`
+/** Stable source review identity, optionally scoped to its original run. */
+export function protocolReviewTabId(recordId: string, runId?: string): string {
+  return `protocol-review:${recordId}${runId ? `:${runId}` : ''}`
 }
 
 /** Stable id for a claim tab. */
@@ -221,6 +229,7 @@ export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
     case 'run':
     case 'execution':
     case 'deck':
+    case 'protocol-workbench':
       return 'run'
     case 'claim':
       return 'claim'

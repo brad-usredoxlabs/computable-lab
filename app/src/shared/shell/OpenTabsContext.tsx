@@ -361,6 +361,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
     case 'pdf':
       return 'ai'
     case 'protocol-review':
+    case 'protocol-workbench':
       return 'ai'
     case 'document':
       return 'ai'

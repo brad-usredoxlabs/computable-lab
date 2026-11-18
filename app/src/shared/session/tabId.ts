@@ -58,7 +58,9 @@ export function stableTabId(tab: WorkspaceTab): string {
     case 'document':
       return `${tab.kind}:${tab.artifactId}`
     case 'protocol-review':
-      return protocolReviewTabId(tab.recordId)
+      return protocolReviewTabId(tab.recordId, tab.runId)
+    case 'protocol-workbench':
+      return `protocol-workbench:${tab.runId}`
     case 'splash':
       return `splash:${slotSuffix()}`
     default: {

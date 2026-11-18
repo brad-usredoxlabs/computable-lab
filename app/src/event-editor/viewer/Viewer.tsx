@@ -56,6 +56,7 @@ export function Viewer({ tab, onSendSelection }: ViewerProps) {
     case 'splash':
     case 'registry':
     case 'protocol-review':
+    case 'protocol-workbench':
       // ProjectWorkspacePage's LeftPane renders these kinds directly
       // (FindTabPanel / RecordCreatePanel / RecordEditPanel / ExecutionTabShell)
       // and doesn't call Viewer; these arms exist so a future caller can't crash by

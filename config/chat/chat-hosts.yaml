@@ -75,6 +75,15 @@
 # =============================================================================
 
 hosts:
+  - id: protocol-workbench
+    surface: ingestion
+    thread_scope: base
+    mount: app/src/ingestion/ProtocolWorkbenchPage.tsx SurfaceChatBridge
+    route: /runs/:runId/protocol
+    required_providers: []
+    optional_providers: []
+    ghost_mount: false
+    answer_selector: '[aria-label="Conversation"]'
   - id: run-workspace
     surface: run-workspace
     # A run exists before its first event graph. Its conversation keeps that identity.

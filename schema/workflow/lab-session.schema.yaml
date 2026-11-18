@@ -52,6 +52,7 @@ properties:
           - document
           - registry
           - protocol-review
+          - protocol-workbench
           - collection
           - splash
         title:

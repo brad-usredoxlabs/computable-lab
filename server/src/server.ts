@@ -1834,6 +1834,8 @@ export async function createServer(
     {
       const { registerSurfacesRoutes } = await import('./api/routes/surfaces.js');
       registerSurfacesRoutes(instance, ctx);
+      const { registerProtocolSourceWorkbenchRoutes } = await import('./api/routes/protocol-source-workbench.js');
+      registerProtocolSourceWorkbenchRoutes(instance, ctx, vendorSearchHandlers);
     }
 
     // Workspace-session Routes (persistent, cross-device workspace session —
