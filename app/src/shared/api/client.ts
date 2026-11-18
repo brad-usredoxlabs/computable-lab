@@ -572,11 +572,17 @@ export interface WellRoleAssignmentRecord {
   id: string
   measurement_context_ref: MaterialRefInput
   subject_refs: MaterialRefInput[]
+  well_group_ref?: MaterialRefInput
   role_family: 'sample' | 'control' | 'calibration'
   role_type: string
   readout_def_ref?: MaterialRefInput
   target_ref?: MaterialRefInput
   expected_behavior?: 'increase' | 'decrease' | 'present' | 'absent' | 'range' | 'stable' | 'none'
+  context_role_ref?: MaterialRefInput
+  justification?: string
+  declared_at?: string
+  source_versions?: Record<string, string>
+  supersedes_ref?: MaterialRefInput
   calibration?: {
     standard_level?: string
     nominal_value?: number
@@ -860,6 +866,7 @@ export interface CreateMeasurementContextRequest {
 }
 
 export interface CreateWellRoleAssignmentRequest {
+  requestId?: string
   measurementContextRef: MaterialRefInput
   subjectRefs: MaterialRefInput[]
   roleFamily: 'sample' | 'control' | 'calibration'
@@ -873,6 +880,11 @@ export interface CreateWellRoleAssignmentRequest {
     nominalUnit?: string
   }
   notes?: string
+  groupName?: string
+  contextRoleRef?: MaterialRefInput
+  justification?: string
+  sourceVersions?: Record<string, string>
+  supersedesRef?: MaterialRefInput
 }
 
 export interface CreateWellGroupRequest {
@@ -3358,12 +3370,12 @@ export const apiClient = {
     return request(`/semantics/assays${qs.toString() ? `?${qs.toString()}` : ''}`)
   },
 
-  async listMeasurementContexts(sourceRef: string): Promise<{ items: MeasurementContextRecord[] }> {
+  async listMeasurementContexts(sourceRef: string): Promise<{ items: MeasurementContextRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ sourceRef })
     return request(`/semantics/measurement-contexts?${qs.toString()}`)
   },
 
-  async listWellGroups(sourceRef: string): Promise<{ items: WellGroupRecord[] }> {
+  async listWellGroups(sourceRef: string): Promise<{ items: WellGroupRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ sourceRef })
     return request(`/semantics/well-groups?${qs.toString()}`)
   },
@@ -3382,12 +3394,12 @@ export const apiClient = {
     })
   },
 
-  async listWellRoleAssignments(measurementContextRef: string): Promise<{ items: WellRoleAssignmentRecord[] }> {
+  async listWellRoleAssignments(measurementContextRef: string): Promise<{ items: WellRoleAssignmentRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ measurementContextRef })
     return request(`/semantics/well-role-assignments?${qs.toString()}`)
   },
 
-  async createWellRoleAssignment(body: CreateWellRoleAssignmentRequest): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[] }> {
+  async createWellRoleAssignment(body: CreateWellRoleAssignmentRequest): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[]; wellGroupRef?: MaterialRefInput }> {
     return request('/semantics/well-role-assignments', {
       method: 'POST',
       body: JSON.stringify(body),
