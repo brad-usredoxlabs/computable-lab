@@ -11,7 +11,7 @@ import type {
   SchemasResponse,
   WriteResponse,
 } from '../../types/kernel'
-import type { ProtocolAuthoringRequest, ProtocolAuthoringView, ProtocolAuthoringState } from '../../types/protocolWorkbench'
+import type { ProtocolAuthoringRequest, ProtocolAuthoringView, ProtocolAuthoringState, ProtocolAcceptanceView, ProtocolAcceptanceRequest } from '../../types/protocolWorkbench'
 import type { UISpec, UISpecResponse, RecordWithUIResponse, EditorProjectionResponse } from '../../types/uiSpec'
 import type { PlatformManifest } from '../../types/platformRegistry'
 import type { LabwareDefinitionSearchHit } from '../../types/labware'
@@ -3067,6 +3067,13 @@ export const apiClient = {
 
   async getProtocolAuthoring(runId: string): Promise<ProtocolAuthoringView> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`)
+  },
+  async getProtocolAcceptance(runId: string): Promise<ProtocolAcceptanceView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-acceptance`)
+  },
+
+  async updateProtocolAcceptance(runId: string, intent: ProtocolAcceptanceRequest): Promise<ProtocolAcceptanceView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-acceptance`, { method: 'POST', body: JSON.stringify(intent) })
   },
 
   async updateProtocolAuthoring(runId: string, intent: ProtocolAuthoringRequest): Promise<ProtocolAuthoringView> {

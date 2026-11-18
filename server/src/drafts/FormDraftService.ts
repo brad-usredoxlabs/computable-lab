@@ -27,7 +27,7 @@ interface AdapterSpec { domain: string; operations: string[]; projection: Record
 interface DraftInput { adapter: string; intent: Record<string,unknown>; userRequest?: string; target?: { recordId: string; contentHash?: string } }
 interface DraftRecord {
   kind: 'form-draft'; id: string; actor: string; revision: number; createdAt: string;
-  status: 'review'|'incomplete'|'accepted'; input: DraftInput; compiled: CompiledDraft;
+  status: 'review'|'incomplete'|'accepted'|'rejected'; input: DraftInput; compiled: CompiledDraft;
 }
 export interface CompiledDraft extends CompilationResult {
   draftId: string; revision: number; reviewHash: string; canAccept: boolean;
@@ -178,6 +178,7 @@ export class FormDraftService {
       let {env,draft} = await this.read(id);
       if(draft.revision!==body.revision || draft.compiled.reviewHash!==body.reviewHash) throw new DraftError('Draft changed. Review the current revision before accepting.',409);
       if(draft.status==='accepted') return this.acceptedResult(draft);
+      if(draft.status==='rejected') throw new DraftError('This review was rejected. Compile a new review before accepting.',409);
       const lockSources=async<T>(ids:string[],fn:()=>Promise<T>):Promise<T>=>ids.length?withRecordLock(this.ctx.store,`write:${ids[0]}`,()=>lockSources(ids.slice(1),fn)):fn();
       return lockSources(Object.keys(draft.compiled.reads).sort(),async()=>{
       if(!draft.compiled.canAccept) throw new DraftError('Draft is blocked. Correct the validation or policy diagnostics.');
@@ -252,6 +253,18 @@ export class FormDraftService {
         return this.acceptedResult(draft);
       }catch(error){throw new DraftError(`Save incomplete; retry Accept and save to finish the same draft. ${(error as Error).message}`,503);}
       });
+    });
+  }
+  async reject(raw: unknown) {
+    this.validate(raw, 'accept');
+    const body = object(raw), id = String(body.draftId);
+    return withRecordLock(this.ctx.store, id, async () => {
+      const { env, draft } = await this.read(id);
+      if (draft.revision !== body.revision || draft.compiled.reviewHash !== body.reviewHash) throw new DraftError('Draft changed. Review the current revision.', 409);
+      if (draft.status === 'rejected') return { rejected: true };
+      if (draft.status !== 'review') throw new DraftError('A saved or incomplete save cannot be rejected. Finish the existing save first.', 409);
+      await this.persist({ ...draft, status: 'rejected' }, env);
+      return { rejected: true };
     });
   }
   private async acceptedResult(draft: DraftRecord): Promise<Record<string, unknown>> {

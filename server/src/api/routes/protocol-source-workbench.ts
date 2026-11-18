@@ -6,6 +6,8 @@ import { loadWorkstateTabKindMapping } from '../../drafts/workstateCompile.js';
 import { ProtocolWorkbenchDrafting, type AuthoringRequest } from '../../ingestion/ProtocolWorkbenchDrafting.js';
 import type { SourceDocument } from '../../ingestion/SourceFamilyExtractor.js';
 import type { ProtocolCandidate } from '../../ingestion/vendor-protocol/types.js';
+import { ProtocolWorkbenchAcceptance } from '../../ingestion/ProtocolWorkbenchAcceptance.js';
+import { DraftError } from '../../drafts/FormDraftService.js';
 
 export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, ctx: AppContext, documents: VendorSearchHandlers, drafting?: {
   extractionVersion: string;
@@ -37,10 +39,34 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     try { return await engine.get(actor, request.params.runId); }
     catch (error) { return reply.code(409).send({ error: 'PROTOCOL_SOURCE_UNAVAILABLE', message: error instanceof Error ? error.message : 'Source is unavailable' }); }
   });
+  fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-acceptance', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    try { return await new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId).get(); }
+    catch (error) { return reply.code(error instanceof DraftError ? error.status : 409).send({ error: 'PROTOCOL_REVIEW_BLOCKED', message: error instanceof Error ? error.message : 'Save review unavailable' }); }
+  });
+  fastify.post<{ Params: { runId: string }; Body: { operation: 'compile' | 'accept' | 'reject' | 'attach'; workbenchToken: string; reviewedSourceContext: boolean; draftId: string; revision: number; reviewHash: string; expectedRunToken: string } }>('/runs/:runId/protocol-acceptance', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    const validation = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/acceptanceRequest`);
+    if (!validation.valid) return reply.code(400).send({ error: 'INVALID_SAVE_REQUEST', message: validation.errors });
+    const service = new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId), body = request.body;
+    try {
+      if (body.operation === 'compile') await service.compile(body.workbenchToken, body.reviewedSourceContext);
+      else {
+        const review = { draftId: body.draftId, revision: body.revision, reviewHash: body.reviewHash };
+        if (body.operation === 'attach') return await service.attach(review, body.expectedRunToken);
+        if (body.operation === 'accept') await service.accept(review);
+        else await service.reject(review);
+      }
+      return await service.get();
+    } catch (error) { return reply.code(error instanceof DraftError ? error.status : 409).send({ error: 'PROTOCOL_SAVE_BLOCKED', message: error instanceof Error ? error.message : 'Save operation failed' }); }
+  });
   fastify.post<{ Params: { runId: string }; Body: AuthoringRequest }>('/runs/:runId/protocol-authoring', async (request, reply) => {
     const actor = await authorize(request, reply);
     if (!actor) return;
     if (!engine) return reply.code(503).send({ error: 'DRAFTING_UNAVAILABLE' });
+    if (await new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId).hasIncompleteSave()) return reply.code(409).send({ error: 'SAVE_INCOMPLETE', message: 'Finish the incomplete save before changing this draft.' });
     const valid = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/authoringRequest`);
     if (!valid.valid) return reply.code(400).send({ error: 'INVALID_DRAFT_REQUEST', message: valid.errors });
     try { return await engine.run(actor, request.params.runId, request.body); }
@@ -55,6 +81,7 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
   fastify.post<{ Params: { runId: string }; Body: SourceRequest }>('/runs/:runId/protocol-source', async (request, reply) => {
     const actor = await authorize(request, reply);
     if (!actor) return;
+    if (await new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId).hasIncompleteSave()) return reply.code(409).send({ error: 'SAVE_INCOMPLETE', message: 'Finish the incomplete save before changing the source.' });
     const valid = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/request`);
     if (!valid.valid) return reply.code(400).send({ error: 'INVALID_SOURCE_REQUEST', message: valid.errors });
     try {

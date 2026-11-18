@@ -51,3 +51,5 @@ derived records, and owns the checkpoint.
 Slice 2 ends with a native, editable branch draft, source references and clear
 draft status. It does not accept a protocol, capture a protocol revision, attach
 anything to the run or change its event graph. Those remain later slices.
+The implemented save and attachment lifecycle is specified separately in
+`protocol-workbench-acceptance.md`.

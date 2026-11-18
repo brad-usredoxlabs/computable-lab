@@ -1,0 +1,15 @@
+# Persistence policy for the reviewed source workbench. These are protocol
+# drafts with reusable roles; concrete run bindings and execution stay separate.
+adapter: protocol-workbench
+operation: save-protocol-workbench
+protocolSchema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+draftSchema: https://computable-lab.com/schema/computable-lab/workflow/extraction-draft.schema.yaml
+promotionSchema: https://computable-lab.com/schema/computable-lab/workflow/extraction-promotion.schema.yaml
+familyPrefix: PRT-family-
+procedurePrefix: PRT-procedure-
+snapshotPrefix: XDR-reviewed-
+promotionPrefix: XPR-reviewed-
+promotionTimeField: promoted_at
+familySourceType: vendor
+procedureSourceType: derived
+revisionPurpose: derivation

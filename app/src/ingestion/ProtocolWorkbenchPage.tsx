@@ -113,7 +113,8 @@ export function ProtocolWorkbenchPage() {
     surface: 'ingestion',
     summary: `Protocol source workbench for ${title ?? runId}. ${busy ? 'Source acquisition is in progress.' : checkpoint?.status === 'ready' ? 'Source saved; ready for extraction review.' : 'Choose a source by search or upload.'}`,
     surfaceContext: { runId, mode: drafting ? 'protocol-drafting' : 'protocol-source-acquisition', sourceId: busy ? null : checkpoint?.sourceId ?? null, selection: busy ? null : checkpoint?.selection ?? null, status: busy ? 'acquiring' : checkpoint?.status ?? 'choose-source',
-      authoring: drafting && authoring ? { phase: authoring.authoring?.phase, questions: authoring.questions, choices: authoring.choices, draft: authoring.preview?.draft, familyStepCount: authoring.family?.steps.length, stale: authoring.stale } : null,
+      authoring: drafting && authoring ? { phase: authoring.authoring?.phase, questions: authoring.questions, choices: authoring.choices, draft: authoring.preview?.draft, familyStepCount: authoring.family?.steps.length, stale: authoring.stale,
+        acceptance: authoring.acceptance ? { status: authoring.acceptance.status, attached: authoring.acceptance.attached, result: authoring.acceptance.compiled?.result } : null } : null,
       source: !busy && source ? { title: source.title, provenance: source.source, text: source.extractedText?.map(page => `[Page ${page.pageNumber}]\n${page.text}`).join('\n\n').slice(0, 12000) } : null },
   }), [title, runId, checkpoint, source, busy, drafting, authoring])
 

@@ -42,6 +42,34 @@ allOf:
     then:
       required: [sourceId]
 $defs:
+  saveIntent:
+    type: object
+    additionalProperties: false
+    required: [operation, runId, workbenchToken, reviewedSourceContext]
+    properties:
+      operation: {const: save-protocol-workbench}
+      runId: {type: string, minLength: 1}
+      workbenchToken: {type: string, minLength: 1}
+      reviewedSourceContext: {const: true}
+      requestId: {type: string}
+  acceptanceRequest:
+    type: object
+    additionalProperties: false
+    required: [operation]
+    properties:
+      operation: {enum: [compile, accept, reject, attach]}
+      workbenchToken: {type: string, minLength: 1}
+      reviewedSourceContext: {const: true}
+      draftId: {type: string, minLength: 1}
+      revision: {type: integer, minimum: 1}
+      reviewHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      expectedRunToken: {type: string, minLength: 1}
+    allOf:
+      - if: {properties: {operation: {const: compile}}}
+        then: {required: [workbenchToken, reviewedSourceContext]}
+        else: {required: [draftId, revision, reviewHash]}
+      - if: {properties: {operation: {const: attach}}}
+        then: {required: [expectedRunToken]}
   authoringRequest:
     type: object
     additionalProperties: false

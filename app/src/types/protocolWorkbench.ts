@@ -25,6 +25,7 @@ export interface ProtocolAuthoringState {
   edited?: boolean
 }
 export interface ProtocolAuthoringView {
+  acceptance?: ProtocolAcceptanceView
   token: string
   sourceToken: string
   source: { id: string; title: string }
@@ -52,3 +53,24 @@ export interface ProtocolAuthoringRequest {
   choices?: Record<string, string>
   draft?: ProtocolBranchDraft
 }
+export interface ProtocolSaveReview {
+  draftId: string
+  revision: number
+  reviewHash: string
+  canAccept: boolean
+  diagnostics: Array<{ severity?: string; message: string }>
+  result: {
+    familyId?: string; familyTitle?: string; familyStepCount?: number; familyRevisionRef?: { id: string }
+    procedureId?: string; procedureTitle?: string; procedureStepCount?: number; procedureRevisionRef?: { id: string }
+    runId?: string; runTitle?: string
+  }
+}
+export interface ProtocolAcceptanceView {
+  status: 'none' | 'review' | 'incomplete' | 'accepted' | 'rejected'
+  runToken?: string
+  attached: boolean
+  compiled?: ProtocolSaveReview
+}
+export type ProtocolAcceptanceRequest =
+  | { operation: 'compile'; workbenchToken: string; reviewedSourceContext: true }
+  | { operation: 'accept' | 'reject' | 'attach'; draftId: string; revision: number; reviewHash: string; expectedRunToken?: string }

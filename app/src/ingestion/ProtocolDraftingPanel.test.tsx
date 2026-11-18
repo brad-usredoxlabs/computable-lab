@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 const api = vi.hoisted(() => ({ getProtocolAuthoring: vi.fn(), updateProtocolAuthoring: vi.fn(), getEditorDraftProjection: vi.fn() }))
 vi.mock('../shared/api/client', () => ({ apiClient: api }))
+vi.mock('./ProtocolAcceptancePanel', () => ({ ProtocolAcceptancePanel: () => <section>Save review</section> }))
 vi.mock('../editor/taptab/TapTabEditor', () => ({ ProjectionTapTabEditor: ({ data, onUpdate }: { data: { title: string; steps: unknown[] }; onUpdate: (value: unknown) => void }) => <><input aria-label="Protocol title" value={data.title} onChange={event => onUpdate({ ...data, title: event.target.value })} /><p>Editable steps: {data.steps.length}</p></> }))
 import { ProtocolDraftingPanel } from './ProtocolDraftingPanel'
 const base = { token: 'checkpoint-1', sourceToken: 'source-1', source: { id: 'VPDF-ONE', title: 'Manual' }, authoring: { phase: 'choosing' }, candidate: { steps: [{}, {}, {}] }, family: null, questions: [{ axisId: 'cells', question: 'Which cells?', evidence: [{ quote: 'Adherent or suspension cells', page: 2 }], conditions: [{ id: 'adherent', label: 'Adherent' }, { id: 'suspension', label: 'Suspension' }] }], choices: {}, complete: false, stale: false, preview: null }

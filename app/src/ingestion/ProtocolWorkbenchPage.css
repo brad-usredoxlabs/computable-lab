@@ -30,6 +30,8 @@
 .protocol-drafting__evidence { margin-top: 10px; padding: 10px 12px; background: var(--surface, #f6f8fa); border-radius: 6px; font-size: 13px; line-height: 1.5; }
 .protocol-drafting__evidence q { display: block; margin-bottom: 8px; }
 .protocol-drafting__native { border: 2px dashed var(--accent, #0969da); border-radius: 8px; padding: 16px; margin: 18px 0; }
+.protocol-drafting__native--saved { border-style: solid; border-color: var(--border, #d0d7de); }
+.protocol-drafting__save { margin: 20px 0; border-top: 1px solid var(--border, #d0d7de); padding-top: 12px; }
 .protocol-drafting__notice { padding: 10px 14px; border-left: 4px solid var(--accent, #0969da); background: var(--surface, #f6f8fa); font-weight: 600; }
 .protocol-drafting li { margin: 8px 0; }
 .protocol-workbench__source-evidence { margin-top: 18px; }

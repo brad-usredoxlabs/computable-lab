@@ -1,4 +1,5 @@
 import { stagePreparation } from '../materials/PreparationDraft.js';
+import { stageProtocolWorkbench, stampProtocolPromotions } from '../ingestion/ProtocolWorkbenchSave.js';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { object } from '../revisions/RecordRevisionService.js';
@@ -41,6 +42,11 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'protocol-workbench': {
+    stage(context, actor, intent, _target, now) { return stageProtocolWorkbench(context, actor, intent, now); },
+    async onAccept(writes, acceptedAt) { return stampProtocolPromotions(writes, acceptedAt); },
+    project(projection) { return projection; },
+  },
   'formulation-preparation': {
     stage(context,actor,intent,_target,now) { return stagePreparation(context,actor,intent,now); },
     project(projection) { return projection; },

@@ -155,6 +155,13 @@ describe('RunProtocolList', () => {
     await waitFor(() => expect(mocks.getRecordWithUI).toHaveBeenCalledWith('RUN-3'))
     expect(container.innerHTML).toBe('')
   })
+  it('shows ordered protocols attached directly to a run without a planned-run wrapper', async () => {
+    serveUiReads({ 'RUN-direct': [record('RUN-direct', { localProtocolRefs: [{ kind: 'record', type: 'protocol', id: 'PRT-seeding', label: 'Cell seeding' }, { kind: 'record', type: 'protocol', id: 'PRT-staining', label: 'Reviewed staining', revisionRef: { id: 'REV-staining' } }] })] })
+    render(<RunProtocolList runId="RUN-direct" />)
+    const items = await screen.findAllByRole('listitem')
+    expect(items.map(labelText)).toEqual(['Cell seeding (lead)', 'Reviewed staining'])
+    expect(mocks.getRecordWithUI).toHaveBeenCalledTimes(1)
+  })
 
   it('renders nothing and does not throw when the run read rejects', async () => {
     mocks.getRecordWithUI.mockRejectedValue(new Error('boom'))

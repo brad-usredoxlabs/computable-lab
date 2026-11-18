@@ -1,5 +1,10 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  protocol-workbench:
+    domain: protocols
+    operations: [save-protocol-workbench]
+    projection: {}
+    humanReviewedCreate: true
   formulation-preparation:
     domain: materials
     operations: [compose-formulation-preparation]

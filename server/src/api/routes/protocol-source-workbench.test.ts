@@ -5,6 +5,7 @@ import { registerProtocolSourceWorkbenchRoutes } from './protocol-source-workben
 import type { VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js';
 import type { AppContext } from '../../server.js';
 import { candidate, family, pages } from '../../ingestion/__fixtures__/sourceFamily.js';
+import { loadExtractionPrompt } from '../../extract/prompts/loader.js';
 
 let h: Awaited<ReturnType<typeof recordHarness>>;
 let app: ReturnType<typeof Fastify>;
@@ -27,7 +28,7 @@ beforeEach(async () => {
     return draftId;
   });
   app = Fastify();
-  registerProtocolSourceWorkbenchRoutes(app, h.ctx, { acquireGraphLemurPdfSource: download, ingestGraphLemurPdfUpload: download } as unknown as VendorSearchHandlers, { extractionVersion: 'fixture-1', extract, semantic });
+  registerProtocolSourceWorkbenchRoutes(app, h.ctx, { acquireGraphLemurPdfSource: download, ingestGraphLemurPdfUpload: download } as unknown as VendorSearchHandlers, { extractionVersion: loadExtractionPrompt('protocol-source-family').metadata.version, extract, semantic });
 });
 afterEach(async () => { await app.close(); await h.close(); });
 const headers = { 'x-user-id': 'USR-CONTRACT' };
@@ -113,4 +114,35 @@ it('persists a private editable branch and replays requests without acceptance o
   expect(semantic).toHaveBeenCalledTimes(1);
   expect((await h.ctx.store.get('RUN-ONE'))!.payload).toEqual(before);
   expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
+});
+it('validates save review requests and prevents cross-actor acceptance', async () => {
+  await authoring();
+  for (const payload of [{ operation: 'compile', workbenchToken: 'x', reviewedSourceContext: false }, { operation: 'accept' }, { operation: 'attach', draftId: 'x', revision: 1, reviewHash: 'a'.repeat(64) }, { operation: 'compile', workbenchToken: 'x', reviewedSourceContext: true, procedureId: 'SPOOF' }]) {
+    expect((await app.inject({ method: 'POST', url: '/runs/RUN-ONE/protocol-acceptance', headers, payload })).statusCode).toBe(400);
+  }
+  expect((await app.inject({ method: 'GET', url: '/runs/RUN-ONE/protocol-acceptance' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'GET', url: '/runs/RUN-ONE/protocol-acceptance', headers: { 'x-user-id': 'USR-OTHER' } })).statusCode).toBe(404);
+  expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
+});
+it('separates HTTP compile, accept and pinned attachment and retains the source draft', async () => {
+  let view = await authoring();
+  view = (await update(requestFor(view, 'extract'))).json();
+  view = (await update(requestFor(view, 'choose', { choices: { 'cell-type': 'adherent', 'cell-state': 'live' } }))).json();
+  view = (await update(requestFor(view, 'draft'))).json();
+  const before = (await h.ctx.store.get('RUN-ONE'))!.payload;
+  const save = async (payload: unknown) => app.inject({ method: 'POST', url: '/runs/RUN-ONE/protocol-acceptance', headers, payload });
+  const response = await save({ operation: 'compile', workbenchToken: view.token, reviewedSourceContext: true });
+  expect(response.statusCode, response.body).toBe(200);
+  const compiled = response.json().compiled;
+  expect(compiled.canAccept, JSON.stringify(compiled.diagnostics)).toBe(true);
+  expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
+  const tuple = { draftId: compiled.draftId, revision: compiled.revision, reviewHash: compiled.reviewHash };
+  const accepted = await save({ operation: 'accept', ...tuple });
+  expect(accepted.statusCode, accepted.body).toBe(200);
+  expect((await h.ctx.store.get('RUN-ONE'))!.payload).toEqual(before);
+  const attached = await save({ operation: 'attach', ...tuple, expectedRunToken: accepted.json().runToken });
+  expect(attached.statusCode, attached.body).toBe(200);
+  expect(attached.json().attached).toBe(true);
+  expect((await h.ctx.store.get(view.authoring.familyDraftId))!.payload).toMatchObject({ status: 'pending_review' });
+  expect(semantic).toHaveBeenCalledTimes(1);
 });

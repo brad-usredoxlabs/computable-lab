@@ -11,6 +11,6 @@ properties:
   actor: {type: string}
   revision: {type: integer, minimum: 1}
   createdAt: {type: string}
-  status: {enum: [review, incomplete, accepted]}
+  status: {enum: [review, incomplete, accepted, rejected]}
   input: {type: object}
   compiled: {type: object}

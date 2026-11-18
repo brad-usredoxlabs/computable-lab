@@ -1,7 +1,7 @@
 /**
  * RunProtocolList — the run surface's protocols in payload order (lead first),
- * plus the attach/detach affordance. Mutations name the PLANNED-RUN id
- * (run → plannedRunRef → PLR), never the run record id; after a mutation the
+ * plus the attach/detach affordance. Mutations name the record carrying the
+ * refs (the run itself, or its legacy planned-run wrapper); after a mutation the
  * list is re-read from the server (returned `protocolRefs` order, labels from
  * the PLR record), never guessed locally. Publishes nothing into
  * ProtocolSelectionContext (that context names ONE protocol). Reads stay
@@ -54,13 +54,15 @@ function toCandidate(env: { recordId: string; payload: Record<string, unknown> }
   return label ? { id: env.recordId, label } : { id: env.recordId }
 }
 
-/** Resolve run → plannedRunRef → PLR and read its ordered protocol refs. */
+/** Direct run refs or the legacy planned-run wrapper supply the ordered list. */
 async function readRunProtocols(runId: string): Promise<{ plannedRunId: string; refs: ReadProtocolRef[] } | null> {
   // Both the run envelope and the PLR are tree-store records: /api/records/:id 404s for them,
   // only /ui/record/:id serves them (advc-c1 D1 — the read threw before the PLR arm ran).
   const runResp = await apiClient.getRecordWithUI(runId)
   const run = (runResp.record?.payload ?? null) as Record<string, unknown> | null
   const plr = run?.plannedRunRef as { id?: string } | undefined
+  const direct = protocolRefsOf(run)
+  if (direct.length) return { plannedRunId: runId, refs: direct }
   if (typeof plr?.id !== 'string') return null
   const plrResp = await apiClient.getRecordWithUI(plr.id)
   const payload = (plrResp.record?.payload ?? null) as Record<string, unknown> | null
@@ -138,7 +140,7 @@ export function RunProtocolList({ runId }: RunProtocolListProps) {
     void mutate(`${base}/${encodeURIComponent(protocolId)}`, { method: 'DELETE' })
   }
 
-  // A run with no planned run has no protocol surface at all (unchanged).
+  // A run with no direct refs or planned-run wrapper has no protocol list yet.
   if (!plannedRunId) return null
 
   const heading = refs.length === 0 ? 'No methods' : refs.length === 1 ? '1 method' : `${refs.length} methods`
