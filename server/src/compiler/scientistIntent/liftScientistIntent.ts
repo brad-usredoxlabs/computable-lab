@@ -62,7 +62,7 @@ const ALLOWED_PARAM_KEYS = new Set<string>([
   'target', 'targetHint', 'targetWells',
   'labware', 'labwareHint',
   'factor', 'points', 'replicates', 'ratio',
-  'volume', 'volumeUl', 'count', 'cycles', 'duration', 'temperatureC', 'rpm',
+  'volume', 'volumeUl', 'count', 'cycles', 'duration', 'temperatureC', 'co2Percent', 'rpm',
   'mode', 'wavelength', 'instrument', 'assayId', 'readout', 'material',
   // SPINE-1 expected-domain slots (declaration only — the wire schema accepts
   // them; the lift must not silently drop what the schema allows).
@@ -80,6 +80,7 @@ const PARAM_ALIASES: Record<string, string> = {
   timeMin: 'duration',
   time: 'duration',
   temp_c: 'temperatureC',
+  co2_percent: 'co2Percent',
   temperature: 'temperatureC',
   rpm_value: 'rpm',
   cycles_count: 'cycles',
@@ -179,7 +180,7 @@ export function liftAction(
     if (canonicalKey === 'action' || canonicalKey === 'verb') continue;
     let v: unknown = value;
     if (canonicalKey === 'duration' && durationAliases !== undefined) v = durationAliases;
-    if (['volume', 'volumeUl', 'count', 'cycles', 'factor', 'points', 'replicates', 'temperatureC', 'rpm'].includes(canonicalKey)) {
+    if (['volume', 'volumeUl', 'count', 'cycles', 'factor', 'points', 'replicates', 'temperatureC', 'co2Percent', 'rpm'].includes(canonicalKey)) {
       v = coerceNumeric(v);
     }
     // Strip clearly-invalid `ratio` noise (">=4000 xg", unbounded text).

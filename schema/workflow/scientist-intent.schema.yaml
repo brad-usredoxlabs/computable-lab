@@ -177,6 +177,10 @@ properties:
           type: string
         temperatureC:
           type: number
+        co2Percent:
+          type: number
+          minimum: 0
+          maximum: 100
         rpm:
           type: number
         material:

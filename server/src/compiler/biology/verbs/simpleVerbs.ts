@@ -5,6 +5,8 @@
  * lowered to primitive event types. Each expander is kept under 20 lines.
  */
 
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
 import { registerVerbExpander, makeEventId, type BiologyVerbExpander, type PlateEventPrimitive, type VerbInput } from '../BiologyVerbExpander.js';
 import { getAssaySpecRegistry } from '../../../registry/AssaySpecRegistry.js';
 import { expandWellTokens } from '../../../ai/wellRange.js';
@@ -136,19 +138,21 @@ export const incubateExpander: BiologyVerbExpander = {
   verb: 'incubate',
   expand(input) {
     const { params } = input;
-    const duration = (params.duration || params.incubation_duration || 'PT1H') as string;
-    const temp = (params.temperature ?? 37) as number;
-    
+    const duration = params.duration ?? params.incubation_duration;
+    const temperature = params.temperature ?? params.temperatureC;
+    const policy=parse(readFileSync(new URL('../../../../../config/drafting/labware-operations.yaml',import.meta.url),'utf8')) as {temperatureUnit:string};
+    const labware=params.labware_id ?? params.labware ?? params.source_labware;
     return [{
       eventId: makeEventId('incubate'),
       event_type: 'incubate',
       details: {
-        duration,
-        temperature: temp,
-        ...(params.atmosphere ? { atmosphere: params.atmosphere } : {}),
+        ...(duration !== undefined ? {duration} : {}),
+        ...(temperature !== undefined ? {temperature:typeof temperature==='number'?{value:temperature,unit:policy.temperatureUnit}:temperature} : {}),
+        ...(params.co2Percent !== undefined ? {co2Percent:params.co2Percent} : {}),
+        ...(params.atmosphere ? {atmosphere:params.atmosphere} : {}),
+        ...(Array.isArray(params.wells) ? {wells:params.wells} : {}),
       },
-      labwareId: params.labware_id as string | undefined,
-      t_offset: duration,
+      ...(typeof labware==='string'?{labwareId:labware}:{}),
     }];
   },
 };

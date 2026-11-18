@@ -295,6 +295,15 @@ properties:
 $defs:
   PlateEvent:
     type: object
+    allOf:
+      - if:
+          properties:
+            event_type: { const: incubate }
+          required: [event_type]
+        then:
+          properties:
+            details:
+              $ref: 'https://computable-lab.com/schema/computable-lab/incubation-conditions.schema.yaml'
     description: "A single event that affects wells in a labware."
     required:
     - eventId

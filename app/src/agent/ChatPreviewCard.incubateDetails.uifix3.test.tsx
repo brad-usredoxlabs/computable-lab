@@ -144,3 +144,9 @@ describe('ChatPreviewCard — L2-SUITE-A-uifix3 D6: the incubate detail fields a
     expect(card.querySelector('.chat-preview__event-details')).toBeNull()
   })
 })
+
+it('shows the stated CO2 setting alongside time and temperature before Apply',()=>{
+ const chat=stubChat({hasPreview:true,previewEvents:[{eventId:'incubate-co2',event_type:'incubate',details:{labwareId:'plate',duration:'24 h',temperature:{value:37,unit:'C'},co2Percent:5}}] as never});
+ renderCard(chat);
+ expect(screen.getByTestId('chat-preview').querySelector('.chat-preview__event-details')?.textContent).toBe('24 h · 37 C · 5% CO₂');
+});

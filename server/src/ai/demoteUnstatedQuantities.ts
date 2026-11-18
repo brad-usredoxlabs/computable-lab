@@ -72,7 +72,7 @@
  */
 import type { ScientistIntent } from '../compiler/scientistIntent/types.js';
 import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vocabulary.js';
-import { extractQuantity, clauseStatesKind } from './reconcileDraftQuantities.js';
+import { extractQuantity, clauseStatesKind, declaredQuantityIsStated } from './reconcileDraftQuantities.js';
 
 /** One slot demoted by {@link demoteUnstatedQuantities} (for the note). */
 export interface DemotedSlot {
@@ -238,8 +238,8 @@ export function demoteUnstatedQuantities(
         // clause test WITH slotValue — the VALUE-MATCH arm (value-equality)
         // prevents over-keep of an unrelated amount.
         // When there is no label, the full adjudicator runs (VALUE-MATCH + clause).
-        const stated = labelResult
-          ?? clauseStatesKind(words, verb, slotDeclaredKind(contract.name), slotValue);
+        const stated = declaredQuantityIsStated(words,contract.name,slotValue)
+          ?? labelResult ?? clauseStatesKind(words, verb, slotDeclaredKind(contract.name), slotValue);
         if (stated) continue; // the scientist stated an amount for this slot — keep it
         // Demote: strip the field and disclose.
         delete fields[fieldName];

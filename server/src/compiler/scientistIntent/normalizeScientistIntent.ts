@@ -712,6 +712,7 @@ function toCandidateEvent(
     ['cycles', ['cycles']],
     ['duration', ['duration']],
     ['temperature', ['temperatureC']],
+    ['co2Percent', ['co2Percent']],
     ['rpm', ['rpm']],
     ['mode', ['mode']],
     ['wavelength', ['wavelength']],

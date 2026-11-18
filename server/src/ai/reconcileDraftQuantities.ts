@@ -23,7 +23,19 @@
  * must agree when an amount already exists, and a bare "100" with no unit is
  * left untouched (the review dialogue still sees it). Nothing is fabricated.
  */
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
 type Dict = Record<string, unknown>;
+
+/** Additional declared dimensions share this grounding seam. Undefined means
+ * the argument retains the existing volume/count grammar. */
+export function declaredQuantityIsStated(words:string, argument:string, value:number|undefined):boolean|undefined {
+  const policy=parse(readFileSync(new URL('../../../config/drafting/shorthand-drafting.yaml',import.meta.url),'utf8')) as {quantityStatementPatterns?:Record<string,string>};
+  const pattern=policy.quantityStatementPatterns?.[argument];
+  if(!pattern)return undefined;
+  if(value===undefined)return false;
+  return [...words.matchAll(new RegExp(pattern,'gi'))].some(match=>Number(match[1])===value);
+}
 
 function asDict(value: unknown): Dict | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Dict) : null;

@@ -14,6 +14,7 @@
 
 import { useEventEditor } from '../../EventEditorContext'
 import { DeckStage } from '../../deck/DeckStage'
+import { LabwareOperationTimeline } from '../../timeline/LabwareOperationTimeline'
 
 export function DeckViewer() {
   const { state } = useEventEditor()
@@ -62,6 +63,7 @@ export function DeckViewer() {
   return (
     <div className="event-editor event-editor__stage-host">
       <DeckStage />
+      <LabwareOperationTimeline />
     </div>
   )
 }

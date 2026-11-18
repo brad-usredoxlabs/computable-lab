@@ -7,7 +7,7 @@
 
 import type { WellId } from '../../types/plate'
 import type { Labware } from '../../types/labware'
-import { isTubeRack, defaultTubeForLabware } from '../../types/labware'
+import { isTubeRack, defaultTubeForLabware, getLabwareWellIds } from '../../types/labware'
 import type {
   PlateEvent,
   AddMaterialDetails,
@@ -30,6 +30,7 @@ import { compileMacroProgram } from './macroPrograms'
 import { resolvePlacedVesselAttribution } from './placedVesselAttribution'
 import { loadParticipationConvention } from '../../shared/lib/participationConvention'
 import { loadMixtureShareConvention, formatMixtureShare } from './mixtureShareFormat'
+import { coversWholeLabware } from '../../shared/lib/labwareOperations'
 
 export interface MaterialEntry {
   sourceContributions?: Array<{sourceEventId:string; sourceLabel:string; volume_uL:number; materialSpecRef?:string; materialInstanceRef?:string; vendorProductRef?:string}>
@@ -97,6 +98,8 @@ export interface WellComputedState {
     duration?: string
     temperature?: { value: number; unit: string }
     eventId: string
+    co2Percent?: number
+    atmosphere?: string
   }>
   /**
    * Tube occupying this rack position, if any (lightweight occupancy — size
@@ -749,6 +752,8 @@ function applyIncubate(state: WellComputedState, event: PlateEvent, details: Inc
   newState.incubations.push({
     duration: details.duration,
     temperature: details.temperature,
+    ...(details.co2Percent!==undefined?{co2Percent:details.co2Percent}:{}),
+    ...(details.atmosphere?{atmosphere:details.atmosphere}:{}),
     eventId: event.eventId,
   })
   newState.eventHistory.push(event.eventId)
@@ -1060,8 +1065,8 @@ export function computeLabwareStates(events: PlateEvent[], labwares: Map<string,
     if (!effectiveLabwareId) continue
 
     const labwareState = states.get(effectiveLabwareId) || new Map()
-    const wells = (details.wells as WellId[]) || []
     const labware = labwares.get(effectiveLabwareId)
+    const wells = Array.isArray(details.wells) ? details.wells as WellId[] : labware && coversWholeLabware(event) ? getLabwareWellIds(labware) : []
 
     for (const wellId of wells) {
       const currentState = labwareState.get(wellId) || createEmptyWellState()
@@ -1184,12 +1189,12 @@ export function getWellEvents(events: PlateEvent[], labwareId: string, wellId: W
     // single-placed-vessel rule the fill applies (null = no match, never
     // guess; multiple placed => no match on any labware).
     if (details.labwareId) {
-      return details.labwareId === labwareId && ((details.wells as WellId[]) || []).includes(wellId)
+      return details.labwareId === labwareId && (coversWholeLabware(event) || ((details.wells as WellId[]) || []).includes(wellId))
     }
     const attributed = resolvePlacedVesselAttribution([details.labwareId], placedIds)
     if (!attributed) return false
     const wells = (details.wells as WellId[]) || []
-    return attributed === labwareId && wells.includes(wellId)
+    return attributed === labwareId && (coversWholeLabware(event) || wells.includes(wellId))
   })
 }
 

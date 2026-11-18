@@ -63,6 +63,15 @@ verbs:
       - name: temperatureC
         kind: quantity
         required: false
+        teaching: 'Explicit Celsius setting, e.g. "37 degree" -> temperatureC: 37.'
+      - name: co2Percent
+        kind: quantity
+        required: false
+        teaching: 'Explicit carbon dioxide setting, e.g. "5% CO2" -> co2Percent: 5. Preserve stated incubation conditions; omit unstated ones.'
+      - name: targetWells
+        kind: wells
+        required: false
+        teaching: 'Only include a well subset when explicitly requested. An incubated plate is otherwise whole labware.'
       - name: rpm
         kind: quantity
         required: false

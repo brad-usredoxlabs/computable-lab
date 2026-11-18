@@ -447,6 +447,7 @@
    column); harmless in the legacy stacked AppShell where it lives in a
    grid 1fr row and align-self: stretch already does the same job. */
 .event-editor__stage-host {
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   min-width: 0;

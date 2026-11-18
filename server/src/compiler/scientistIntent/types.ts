@@ -90,6 +90,7 @@ export interface ScientistIntentActionValue {
   cycles?: number;
   duration?: string;
   temperatureC?: number;
+  co2Percent?: number;
   rpm?: number;
   material?: string;
   mode?: string;

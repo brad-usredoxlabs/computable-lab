@@ -20,6 +20,7 @@ import { useMemo } from 'react'
 import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
 import { proposalRowFact, recordIdsFromLastUserMessage } from './proposalRowFacts'
 import './ChatPreviewCard.css'
+import {operationDetailValue} from '../shared/lib/labwareOperations'
 
 // L2-CLARIFY-TARGET-1 (Change 5 / P7): ONE module constant for the proposal's
 // reject verb — the bar's OWN word at :192 (the D1 guardrail's "row-action
@@ -114,6 +115,10 @@ function eventDetailLine(event: { details?: unknown }, excludedFields?: Readonly
       const unit = typeof t.unit === 'string' && t.unit.length > 0 ? t.unit : '°C'
       parts.push(`${t.value} ${unit}`)
     }
+  }
+  if (!excludedFields?.has('co2Percent')) {
+    const co2=operationDetailValue('co2Percent',details.co2Percent)
+    if(co2)parts.push(co2)
   }
   return parts.length > 0 ? parts.join(' · ') : null
 }

@@ -1,0 +1,23 @@
+# Display and omitted-well scope for physical operations on labware.
+# An explicit wells array, including an empty one, always takes precedence.
+temperatureUnit: C
+operations:
+  incubate:
+    label: Incubate
+    icon: 🌡️
+    wholeLabwareWhenWellsOmitted: true
+  mix:
+    label: Mix
+    icon: ↻
+    wholeLabwareWhenWellsOmitted: false
+    modes:
+      orbital_shaking: { label: Shake, wholeLabwareWhenWellsOmitted: true }
+      vortex: { label: Vortex, wholeLabwareWhenWellsOmitted: true }
+fields:
+  - { key: duration, format: '{value}' }
+  - { key: temperature, format: '{value} °C' }
+  - { key: co2Percent, format: '{value}% CO₂' }
+  - { key: atmosphere, format: '{value}' }
+  - { key: rpm, format: '{value} rpm' }
+  - { key: cycles, format: '{value} cycles' }
+unitLabels: { C: °C }
