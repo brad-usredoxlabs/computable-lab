@@ -3,10 +3,22 @@ import type { AppContext } from '../../server.js';
 import type { VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js';
 import { ProtocolSourceWorkbench, WORKBENCH_SCHEMA, type SourceRequest } from '../../ingestion/ProtocolSourceWorkbench.js';
 import { loadWorkstateTabKindMapping } from '../../drafts/workstateCompile.js';
+import { ProtocolWorkbenchDrafting, type AuthoringRequest } from '../../ingestion/ProtocolWorkbenchDrafting.js';
+import type { SourceDocument } from '../../ingestion/SourceFamilyExtractor.js';
+import type { ProtocolCandidate } from '../../ingestion/vendor-protocol/types.js';
 
-export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, ctx: AppContext, documents: VendorSearchHandlers) {
+export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, ctx: AppContext, documents: VendorSearchHandlers, drafting?: {
+  extractionVersion: string;
+  extract: (source: SourceDocument) => Promise<ProtocolCandidate>;
+  semantic: (candidateId: string, draftId: string) => Promise<string>;
+}) {
   const workbench = new ProtocolSourceWorkbench(ctx.store,
     (actor, record) => ctx.authorizationService.canAccess(actor, 'read', record));
+  const engine = drafting ? new ProtocolWorkbenchDrafting({
+    store: ctx.store, sourceWorkbench: workbench, validate: ctx.validator.validate.bind(ctx.validator), ...drafting,
+    visible: (actor, record) => ctx.authorizationService.canAccess(actor, 'read', record),
+    onCreated: async (actor, record) => { await ctx.authorizationService.ensureOwnerPolicy(record, actor); },
+  }) : null;
   async function authorize(request: FastifyRequest<{ Params: { runId: string } }>, reply: FastifyReply) {
     const actor = await ctx.localIdentityService.resolveRequestUser(request);
     if (!actor.userId) { reply.code(401).send({ error: 'UNAUTHENTICATED' }); return null; }
@@ -18,6 +30,22 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     }
     return actor.userId;
   }
+  fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-authoring', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    if (!engine) return reply.code(503).send({ error: 'DRAFTING_UNAVAILABLE' });
+    try { return await engine.get(actor, request.params.runId); }
+    catch (error) { return reply.code(409).send({ error: 'PROTOCOL_SOURCE_UNAVAILABLE', message: error instanceof Error ? error.message : 'Source is unavailable' }); }
+  });
+  fastify.post<{ Params: { runId: string }; Body: AuthoringRequest }>('/runs/:runId/protocol-authoring', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    if (!engine) return reply.code(503).send({ error: 'DRAFTING_UNAVAILABLE' });
+    const valid = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/authoringRequest`);
+    if (!valid.valid) return reply.code(400).send({ error: 'INVALID_DRAFT_REQUEST', message: valid.errors });
+    try { return await engine.run(actor, request.params.runId, request.body); }
+    catch (error) { return reply.code(409).send({ error: 'PROTOCOL_DRAFT_BLOCKED', message: error instanceof Error ? error.message : 'Draft operation failed' }); }
+  });
   fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-source', async (request, reply) => {
     const actor = await authorize(request, reply);
     if (!actor) return;

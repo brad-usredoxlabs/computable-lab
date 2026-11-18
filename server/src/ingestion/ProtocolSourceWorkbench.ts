@@ -14,6 +14,7 @@ export interface SourceRequest {
 }
 export type SourceSelection = Omit<SourceRequest, 'contentBase64'> & { sha256?: string };
 export interface SourceWorkbench {
+  authoring?: ProtocolAuthoring;
   kind: 'protocol-source-workbench';
   recordId: string;
   runId: string;
@@ -22,6 +23,21 @@ export interface SourceWorkbench {
   fingerprint: string;
   status: 'acquiring' | 'ready' | 'needs-upload' | 'failed';
   sourceId?: string;
+  error?: string;
+}
+export interface ProtocolAuthoring {
+  sourceId: string;
+  sourceToken: string;
+  phase: 'extracting' | 'choosing' | 'drafting' | 'review' | 'failed';
+  choices: Record<string, string>;
+  candidateId?: string;
+  candidateToken?: string;
+  extractionVersion?: string;
+  familyDraftId?: string;
+  familyDraftToken?: string;
+  lastRequestHash?: string;
+  edited?: boolean;
+  branchDraft?: import('./ProtocolWorkbenchProjection.js').ProtocolPreview;
   error?: string;
 }
 export interface AcquisitionResult {

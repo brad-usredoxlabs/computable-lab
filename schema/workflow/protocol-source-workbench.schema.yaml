@@ -15,12 +15,56 @@ properties:
   status: {enum: [acquiring, ready, needs-upload, failed]}
   sourceId: {type: string, pattern: '^VPDF-[A-Z0-9_-]+$'}
   error: {type: string}
+  authoring:
+    type: object
+    additionalProperties: false
+    required: [sourceId, sourceToken, phase, choices]
+    properties:
+      sourceId: {type: string}
+      sourceToken: {type: string}
+      phase: {enum: [extracting, choosing, drafting, review, failed]}
+      choices:
+        type: object
+        additionalProperties: {type: string}
+      candidateId: {type: string}
+      candidateToken: {type: string}
+      extractionVersion: {type: string}
+      familyDraftId: {type: string}
+      familyDraftToken: {type: string}
+      lastRequestHash: {type: string}
+      edited: {type: boolean}
+      branchDraft:
+        $ref: './protocol.schema.yaml'
+      error: {type: string}
 allOf:
   - if:
       properties: {status: {const: ready}}
     then:
       required: [sourceId]
 $defs:
+  authoringRequest:
+    type: object
+    additionalProperties: false
+    required: [operation, sourceId, sourceToken, expectedToken]
+    properties:
+      operation: {enum: [extract, choose, draft, edit]}
+      sourceId: {type: string, minLength: 1}
+      sourceToken: {type: string, minLength: 1}
+      expectedToken: {type: string, minLength: 1}
+      choices:
+        type: object
+        additionalProperties: {type: string}
+      draft:
+        description: Native working fields before deterministic normalization and protocol-schema validation.
+        type: object
+        required: [steps]
+        properties:
+          steps: {type: array, items: {type: object}}
+    allOf:
+      - if: {properties: {operation: {const: choose}}}
+        then: {required: [choices]}
+      - if: {properties: {operation: {const: edit}}}
+        then: {required: [draft]}
   selection:
     type: object
     additionalProperties: false

@@ -46,7 +46,8 @@ it('keeps the run visible, selects one source and previews stored content', asyn
   expect(api.acquireProtocolSource).toHaveBeenCalledTimes(1)
   expect(api.acquireProtocolSource).toHaveBeenCalledWith('RUN-ONE', expect.objectContaining({ method: 'url', url: saved.selection.url, query: 'lipid' }))
   expect(screen.getByRole('link', { name: 'Return to run' }).getAttribute('href')).toBe('/runs/RUN-ONE')
-  expect(screen.getByRole('link', { name: 'Continue to extraction' }).getAttribute('href')).toBe('/ingestion/vendor-pdf/VPDF-ONE?runId=RUN-ONE')
+  expect(screen.getByRole('link', { name: 'Continue to extraction' }).getAttribute('href')).toContain('/runs/RUN-ONE/protocol?')
+  expect(screen.getByRole('link', { name: 'Continue to extraction' }).getAttribute('href')).toContain('stage=draft')
 })
 it('restores the selected source on reload without search, download or extraction', async () => {
   api.getProtocolSource.mockResolvedValue({ workbench: saved })

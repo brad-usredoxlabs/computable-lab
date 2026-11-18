@@ -18,7 +18,7 @@ import { evaluatePredicate } from '../lint/PredicateEvaluator.js';
 import type { Predicate } from '../lint/types.js';
 
 export interface BranchChoices {
-  [key: string]: string | number | boolean | null | undefined;
+  [key: string]: string | number | boolean | null | undefined | BranchChoices;
 }
 
 export interface BranchConditionLike {
@@ -141,7 +141,14 @@ export function resolveBranchAxes(args: {
     };
   }
 
-  return { ok: true, activeStepIds, resolutions, resolvedResourceRefs, insertedSteps, warnings };
+  // A step governed by several independent questions must satisfy each one.
+  // Shared steps on one axis cannot override another axis's exclusion.
+  const filteredStepIds = activeStepIds.filter(id => axes.every(axis => {
+    if (!(axis.conditions ?? []).some(condition => condition.then_stepIds?.includes(id))) return true;
+    const chosen = resolutions.find(resolution => resolution.axisId === axis.axisId)?.branchIds ?? [];
+    return (axis.conditions ?? []).some(condition => chosen.includes(condition.id) && condition.then_stepIds?.includes(id));
+  }));
+  return { ok: true, activeStepIds: filteredStepIds, resolutions, resolvedResourceRefs, insertedSteps, warnings };
 }
 
 /**

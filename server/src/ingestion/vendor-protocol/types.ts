@@ -148,6 +148,7 @@ export interface ProtocolStepCandidate {
 }
 
 export interface ProtocolCandidate {
+  branchAxes?: import('../../protocol-intake/deriveDecisionTree.js').DecisionTreeAxis[];
   kind: 'vendor-protocol-candidate';
   source: VendorProtocolSource;
   title: string;

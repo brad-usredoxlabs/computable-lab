@@ -27,6 +27,6 @@ acquisition is active is refused. Failure retains the request for retry;
 blocked vendor downloads offer browser download and upload of that same source.
 
 The source preview displays stored content and provenance. Its continuation
-opens the existing extraction review with the original run context. Extraction,
-branch selection, native protocol drafting, acceptance and run attachment are
-later slices; source acquisition performs none of those operations.
+now opens extraction and native branch drafting inside the same run-scoped
+workbench, as specified in `protocol-workbench-drafting.md`. Source acquisition
+itself performs no extraction, protocol acceptance or run attachment.

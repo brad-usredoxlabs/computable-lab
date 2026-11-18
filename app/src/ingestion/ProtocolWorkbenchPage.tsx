@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell'
 import { WorkspaceTabStrip } from '../shared/shell/WorkspaceTabStrip'
@@ -7,6 +7,8 @@ import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { apiClient, type GraphLemurPdfSearchResult, type ProtocolSourceCheckpoint, type ProtocolSourceRequest } from '../shared/api/client'
 import type { AiContext } from '../types/aiContext'
 import { HarnessChatPane } from '../agent/HarnessChatPane'
+import { ProtocolDraftingPanel } from './ProtocolDraftingPanel'
+import type { ProtocolAuthoringView } from '../types/protocolWorkbench'
 import './ProtocolWorkbenchPage.css'
 
 interface SourceView {
@@ -39,11 +41,23 @@ export function ProtocolWorkbenchPage() {
   const [searching, setSearching] = useState(false)
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useState(false)
+  const [authoring, setAuthoring] = useState<ProtocolAuthoringView | null>(null)
+  const [authoringBusy, setAuthoringBusy] = useState(false)
+  const [evidencePage, setEvidencePage] = useState<number | null>(null)
+  const evidence = useRef<HTMLDetailsElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const mounted = useRef(true)
   const activeRunId = useRef(runId)
   activeRunId.current = runId
   const openTab = useOptionalOpenTabs()?.openTab
+  const drafting = params.get('stage') === 'draft' || (params.get('stage') !== 'source' && !!checkpoint?.authoring)
+  const draftParams = new URLSearchParams(params)
+  draftParams.set('stage', 'draft')
+  const gotoPage = useCallback((page: number) => {
+    setEvidencePage(page)
+    if (evidence.current) { evidence.current.open = true; evidence.current.scrollIntoView({ block: 'start', behavior: 'smooth' }) }
+  }, [])
+  useEffect(() => { setAuthoring(null); setEvidencePage(null) }, [checkpoint?.sourceId])
 
   useEffect(() => {
     mounted.current = true
@@ -98,9 +112,10 @@ export function ProtocolWorkbenchPage() {
   const context = useMemo<AiContext>(() => ({
     surface: 'ingestion',
     summary: `Protocol source workbench for ${title ?? runId}. ${busy ? 'Source acquisition is in progress.' : checkpoint?.status === 'ready' ? 'Source saved; ready for extraction review.' : 'Choose a source by search or upload.'}`,
-    surfaceContext: { runId, mode: 'protocol-source-acquisition', sourceId: busy ? null : checkpoint?.sourceId ?? null, selection: busy ? null : checkpoint?.selection ?? null, status: busy ? 'acquiring' : checkpoint?.status ?? 'choose-source',
+    surfaceContext: { runId, mode: drafting ? 'protocol-drafting' : 'protocol-source-acquisition', sourceId: busy ? null : checkpoint?.sourceId ?? null, selection: busy ? null : checkpoint?.selection ?? null, status: busy ? 'acquiring' : checkpoint?.status ?? 'choose-source',
+      authoring: drafting && authoring ? { phase: authoring.authoring?.phase, questions: authoring.questions, choices: authoring.choices, draft: authoring.preview?.draft, familyStepCount: authoring.family?.steps.length, stale: authoring.stale } : null,
       source: !busy && source ? { title: source.title, provenance: source.source, text: source.extractedText?.map(page => `[Page ${page.pageNumber}]\n${page.text}`).join('\n\n').slice(0, 12000) } : null },
-  }), [title, runId, checkpoint, source, busy])
+  }), [title, runId, checkpoint, source, busy, drafting, authoring])
 
   async function search() {
     const q = query.trim()
@@ -158,12 +173,12 @@ export function ProtocolWorkbenchPage() {
           }}>Return to run</Link>
           <h1>Protocol workbench</h1>
           {title && <p className="protocol-workbench__run">For <strong>{title}</strong> <span>{runId}</span></p>}
-          <p>Choose a source, preview it, then continue to protocol extraction.</p>
+          <p>Choose a source, select its procedure, and review a protocol draft for this run.</p>
         </header>
         <ol className="protocol-workbench__steps" aria-label="Protocol progress">
-          <li aria-current={!source ? 'step' : undefined}>1. Choose source</li>
-          <li aria-current={source ? 'step' : undefined}>2. Preview source</li>
-          <li>3. Extract and review</li>
+          <li aria-current={!drafting ? 'step' : undefined}>1. Source</li>
+          <li aria-current={drafting && !authoring?.preview ? 'step' : undefined}>2. Procedure choices</li>
+          <li aria-current={drafting && authoring?.preview ? 'step' : undefined}>3. Draft review</li>
         </ol>
         {loadError ? <p role="alert">{loadError}</p> : !title ? <p role="status">Loading run and saved source…</p> : <>
           {error && <p role="alert">{error}</p>}
@@ -195,20 +210,23 @@ export function ProtocolWorkbenchPage() {
               <button type="button" disabled={busy} onClick={() => acquire({ method: 'url', url: result.url, ...(result.title ? { title: result.title } : {}), ...(result.vendor ? { vendor: result.vendor } : {}), query: query.trim() })}>Use this source</button>
             </article>)}</div>
           </section>}
+          {drafting && checkpoint?.sourceId && !busy && <ProtocolDraftingPanel key={`${runId}:${checkpoint.sourceId}`} runId={runId} onGotoPage={gotoPage} onContext={setAuthoring} onBusy={setAuthoringBusy} />}
           {checkpoint?.status === 'ready' && !source && !error && <p role="status">Loading saved source…</p>}
           {source && checkpoint?.sourceId && <section data-testid="protocol-source-preview">
             <div className="protocol-workbench__source-heading"><div><h2>{source.title ?? 'Selected document'}</h2><p>Saved source · {source.source?.vendor ?? source.source?.originalFileName ?? source.file?.file_name ?? checkpoint.sourceId}</p></div>
               <div className="protocol-workbench__source-actions">
-                {!busy && <Link className="protocol-workbench__continue" to={`/ingestion/vendor-pdf/${encodeURIComponent(checkpoint.sourceId)}?runId=${encodeURIComponent(runId)}`}>Continue to extraction</Link>}
-                <button type="button" disabled={busy} onClick={() => setChoosing(value => !value)}>{choosing ? 'Keep this source' : 'Choose another source'}</button>
+                {!busy && !drafting && <Link className="protocol-workbench__continue" to={`/runs/${encodeURIComponent(runId)}/protocol?${draftParams}`}>Continue to extraction</Link>}
+                <button type="button" disabled={busy || authoringBusy} onClick={() => { setChoosing(value => !value); const next = new URLSearchParams(params); next.set('stage', 'source'); setParams(next) }}>{choosing ? 'Keep this source' : 'Choose another source'}</button>
               </div></div>
             {source.source?.url && <a href={source.source.url} target="_blank" rel="noreferrer">View original source</a>}
-            {source.file?.media_type === 'application/pdf' && <iframe className="protocol-workbench__document" title="Saved source document" src={apiClient.vendorPdfBlobUrl(checkpoint.sourceId)} />}
+            <details ref={evidence} open={!drafting || evidencePage !== null} className="protocol-workbench__source-evidence"><summary>Source document and text</summary>
+            {source.file?.media_type === 'application/pdf' && <iframe className="protocol-workbench__document" title="Saved source document" src={`${apiClient.vendorPdfBlobUrl(checkpoint.sourceId)}${evidencePage ? `#page=${evidencePage}` : ''}`} />}
             {source.file?.media_type?.startsWith('image/') && <img className="protocol-workbench__document" alt="Saved source document" src={apiClient.vendorPdfBlobUrl(checkpoint.sourceId)} />}
             <h3>Source text</h3>
             {source.extractedText?.some(page => page.text.trim()) ? source.extractedText.map(page => <section key={page.pageNumber}><h4>Page {page.pageNumber}</h4><pre>{page.text}</pre></section>) : <p>No readable text was found. Review the stored document or choose another source.</p>}
             {source.extractionDiagnostics?.map((item, index) => <p role="status" key={index}>{item.message}</p>)}
-            <footer><p>This source is saved for the run. Protocol extraction and review are the next step.</p></footer>
+            </details>
+            <footer><p>This source is saved for the run. Drafts remain separate from protocol acceptance and run attachment.</p></footer>
           </section>}
         </>}
       </main>

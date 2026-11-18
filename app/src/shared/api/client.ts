@@ -11,6 +11,7 @@ import type {
   SchemasResponse,
   WriteResponse,
 } from '../../types/kernel'
+import type { ProtocolAuthoringRequest, ProtocolAuthoringView, ProtocolAuthoringState } from '../../types/protocolWorkbench'
 import type { UISpec, UISpecResponse, RecordWithUIResponse, EditorProjectionResponse } from '../../types/uiSpec'
 import type { PlatformManifest } from '../../types/platformRegistry'
 import type { LabwareDefinitionSearchHit } from '../../types/labware'
@@ -1370,6 +1371,7 @@ export interface ProtocolSourceRequest {
   contentBase64?: string
 }
 export interface ProtocolSourceCheckpoint {
+  authoring?: ProtocolAuthoringState
   recordId: string
   runId: string
   status: 'acquiring' | 'ready' | 'needs-upload' | 'failed'
@@ -3061,6 +3063,14 @@ export const apiClient = {
 
   async getProtocolSource(runId: string): Promise<{ workbench: ProtocolSourceCheckpoint | null }> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-source`)
+  },
+
+  async getProtocolAuthoring(runId: string): Promise<ProtocolAuthoringView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`)
+  },
+
+  async updateProtocolAuthoring(runId: string, intent: ProtocolAuthoringRequest): Promise<ProtocolAuthoringView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`, { method: 'POST', body: JSON.stringify(intent) })
   },
 
   async acquireProtocolSource(runId: string, source: ProtocolSourceRequest): Promise<{ workbench: ProtocolSourceCheckpoint }> {

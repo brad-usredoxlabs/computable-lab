@@ -23,3 +23,14 @@
 
 .protocol-workbench__source-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-width: 210px; }
 .protocol-workbench a.protocol-workbench__continue { color: #fff; background: var(--accent, #0969da); border-color: var(--accent, #0969da); text-align: center; }
+.protocol-drafting { margin: 18px 0 32px; }
+.protocol-drafting fieldset { border: 1px solid var(--border, #d0d7de); border-radius: 8px; padding: 16px; margin: 14px 0; }
+.protocol-drafting legend { padding: 0 6px; font-weight: 600; }
+.protocol-drafting fieldset > label { display: inline-flex; align-items: center; gap: 6px; margin: 8px 22px 8px 0; cursor: pointer; }
+.protocol-drafting__evidence { margin-top: 10px; padding: 10px 12px; background: var(--surface, #f6f8fa); border-radius: 6px; font-size: 13px; line-height: 1.5; }
+.protocol-drafting__evidence q { display: block; margin-bottom: 8px; }
+.protocol-drafting__native { border: 2px dashed var(--accent, #0969da); border-radius: 8px; padding: 16px; margin: 18px 0; }
+.protocol-drafting__notice { padding: 10px 14px; border-left: 4px solid var(--accent, #0969da); background: var(--surface, #f6f8fa); font-weight: 600; }
+.protocol-drafting li { margin: 8px 0; }
+.protocol-workbench__source-evidence { margin-top: 18px; }
+.protocol-workbench summary { cursor: pointer; padding: 10px 0; font-weight: 600; }

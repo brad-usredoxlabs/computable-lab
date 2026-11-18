@@ -46,6 +46,7 @@ export interface GuardSpan {
 }
 
 export interface CandidateShape {
+  branchAxes?: import('../../protocol-intake/deriveDecisionTree.js').DecisionTreeAxis[];
   source: { documentId: string; pageCount: number };
   sections: Array<{ id: string }>;
   steps: Array<{ id: string; branches?: unknown }>;
@@ -220,7 +221,11 @@ export function bindFamilyAxes(draft: DraftShape, candidate: CandidateShape): Ax
     });
   }
 
-  const axes = [
+  const gated = new Set((candidate.branchAxes ?? []).flatMap(axis => axis.conditions.flatMap(condition => condition.then_stepIds ?? [])));
+  const axes = candidate.branchAxes?.length ? candidate.branchAxes.map(axis => ({
+    axisId: axis.axisId, label: axis.question, conditions: axis.conditions,
+    shared_stepIds: candidate.steps.filter(step => !gated.has(step.id)).map(step => step.id),
+  })) : [
     ...deriveBranchAxes(candidate.steps),
     ...deriveStepVariantAxes(candidate.steps, candidate.sections),
   ];

@@ -4,21 +4,30 @@ import { recordHarness, create } from '../../contracts/recordHarness.js';
 import { registerProtocolSourceWorkbenchRoutes } from './protocol-source-workbench.js';
 import type { VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js';
 import type { AppContext } from '../../server.js';
+import { candidate, family, pages } from '../../ingestion/__fixtures__/sourceFamily.js';
 
 let h: Awaited<ReturnType<typeof recordHarness>>;
 let app: ReturnType<typeof Fastify>;
 let download: ReturnType<typeof vi.fn>;
+let extract: ReturnType<typeof vi.fn>;
+let semantic: ReturnType<typeof vi.fn>;
 beforeEach(async () => {
   h = await recordHarness();
   const run = await create(h.ctx, 'run', { kind: 'run', recordId: 'RUN-ONE', title: 'Target run', status: 'planned' });
   await h.ctx.authorizationService.ensureOwnerPolicy(run, 'USR-CONTRACT');
   h.ctx.localIdentityService = { resolveRequestUser: async (request: { headers: Record<string, string> }) => ({ userId: request.headers['x-user-id'] ?? null, isSystem: false }) } as unknown as AppContext['localIdentityService'];
   download = vi.fn(async () => {
-    const source = await create(h.ctx, 'vendor-pdf', { kind: 'vendor-pdf', recordId: 'VPDF-ONE', title: 'Source', state: 'ingested', source: { engine: 'exa', url: 'https://vendor.example/doc.pdf', ingestedAt: '2026-11-18T00:00:00Z' } });
+    const source = await create(h.ctx, 'vendor-pdf', { kind: 'vendor-pdf', recordId: 'VPDF-ONE', title: 'Source', state: 'ingested', source: { engine: 'exa', url: 'https://vendor.example/doc.pdf', ingestedAt: '2026-11-18T00:00:00Z' }, extractedText: pages });
     return { recordedArtifact: { recordId: source.recordId } };
   });
+  extract = vi.fn(async () => JSON.parse(JSON.stringify(candidate).replaceAll('VPDF-TEST', 'VPDF-ONE')));
+  semantic = vi.fn(async (_candidateId: string, draftId: string) => {
+    const saved = await h.ctx.store.create({ envelope: { recordId: draftId, schemaId: 'https://computable-lab.com/schema/computable-lab/workflow/extraction-draft.schema.yaml', payload: { kind: 'extraction-draft', recordId: draftId, source_artifact: { kind: 'file', id: 'VPDF-ONE' }, status: 'pending_review', candidates: [{ target_kind: 'protocol', draft: structuredClone(family), confidence: 1 }] } } });
+    if (!saved.success) throw new Error(JSON.stringify(saved));
+    return draftId;
+  });
   app = Fastify();
-  registerProtocolSourceWorkbenchRoutes(app, h.ctx, { acquireGraphLemurPdfSource: download, ingestGraphLemurPdfUpload: download } as unknown as VendorSearchHandlers);
+  registerProtocolSourceWorkbenchRoutes(app, h.ctx, { acquireGraphLemurPdfSource: download, ingestGraphLemurPdfUpload: download } as unknown as VendorSearchHandlers, { extractionVersion: 'fixture-1', extract, semantic });
 });
 afterEach(async () => { await app.close(); await h.close(); });
 const headers = { 'x-user-id': 'USR-CONTRACT' };
@@ -44,5 +53,64 @@ it('persists and replays the selected source without modifying the run or creati
   expect((await app.inject({ method: 'POST', url: '/runs/RUN-ONE/protocol-source', headers, payload })).statusCode).toBe(200);
   expect(download).toHaveBeenCalledTimes(1);
   expect((await h.ctx.store.get('RUN-ONE'))?.payload).toEqual(before?.payload);
+  expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
+});
+
+async function authoring() {
+  await app.inject({ method: 'POST', url: '/runs/RUN-ONE/protocol-source', headers, payload });
+  return (await app.inject({ method: 'GET', url: '/runs/RUN-ONE/protocol-authoring', headers })).json();
+}
+function requestFor(view: any, operation: string, extra = {}) {
+  return { operation, sourceId: view.source.id, sourceToken: view.sourceToken, expectedToken: view.token, ...extra };
+}
+async function update(body: unknown) {
+  return app.inject({ method: 'POST', url: '/runs/RUN-ONE/protocol-authoring', headers, payload: body });
+}
+it('authorizes drafting and rejects malformed requests before inference', async () => {
+  const view = await authoring();
+  expect((await app.inject({ method: 'GET', url: '/runs/RUN-ONE/protocol-authoring' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'POST', url: '/runs/RUN-ONE/protocol-authoring', headers: { 'x-user-id': 'USR-OTHER' }, payload: requestFor(view, 'extract') })).statusCode).toBe(404);
+  expect((await update({ ...requestFor(view, 'extract'), invented: true })).statusCode).toBe(400);
+  expect((await update(requestFor(view, 'accept'))).statusCode).toBe(400);
+  expect(extract).not.toHaveBeenCalled();
+});
+it('uses optimistic versions and refuses another source or incomplete choices', async () => {
+  const initial = await authoring();
+  const extracted = await update(requestFor(initial, 'extract'));
+  expect(extracted.statusCode).toBe(200);
+  expect((await update(requestFor(initial, 'choose', { choices: {} }))).statusCode).toBe(409);
+  expect((await update({ ...requestFor(extracted.json(), 'choose', { choices: {} }), sourceId: 'VPDF-OTHER' })).statusCode).toBe(409);
+  expect((await update(requestFor(extracted.json(), 'draft'))).statusCode).toBe(409);
+  expect(semantic).not.toHaveBeenCalled();
+});
+it('persists a private editable branch and replays requests without acceptance or run writes', async () => {
+  const before = (await h.ctx.store.get('RUN-ONE'))!.payload;
+  let view = await authoring();
+  const extraction = requestFor(view, 'extract');
+  view = (await update(extraction)).json();
+  expect((await update(extraction)).statusCode).toBe(200);
+  expect(extract).toHaveBeenCalledTimes(1);
+  view = (await update(requestFor(view, 'choose', { choices: { 'cell-type': 'adherent', 'cell-state': 'live' } }))).json();
+  const drafted = await update(requestFor(view, 'draft'));
+  expect(drafted.statusCode, drafted.body).toBe(200);
+  view = drafted.json();
+  expect(view.preview.draft.steps).toHaveLength(2);
+  expect(view.family.steps).toHaveLength(4);
+  const draft = structuredClone(view.preview.draft);
+  draft.title = 'Native edit';
+  draft.steps.push({ stepId: 'manual-step', label: 'User note', kind: 'other', description: 'User note' });
+  const edited = await update(requestFor(view, 'edit', { draft }));
+  expect(edited.statusCode, edited.body).toBe(200);
+  expect(edited.json().preview.draft.steps[2].ordinal).toBe(3);
+  const reloaded = (await app.inject({ method: 'GET', url: '/runs/RUN-ONE/protocol-authoring', headers })).json();
+  expect(reloaded.preview.draft.title).toBe('Native edit');
+  expect(reloaded.family.steps).toHaveLength(4);
+  for (const id of [reloaded.authoring.candidateId, reloaded.authoring.familyDraftId]) {
+    const record = (await h.ctx.store.get(id))!;
+    expect(await h.ctx.authorizationService.canAccess('USR-CONTRACT', 'read', record)).toBe(true);
+    expect(await h.ctx.authorizationService.canAccess('USR-OTHER', 'read', record)).toBe(false);
+  }
+  expect(semantic).toHaveBeenCalledTimes(1);
+  expect((await h.ctx.store.get('RUN-ONE'))!.payload).toEqual(before);
   expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
 });

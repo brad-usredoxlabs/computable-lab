@@ -138,6 +138,8 @@ import { createAiRecordDraftHandlers } from './api/handlers/AiRecordDraftHandler
 import { createReadinessHandlers } from './api/handlers/ReadinessHandlers.js';
 import { createExtractHandlers } from './api/handlers/ExtractHandlers.js';
 import { resolveSemanticPassInference, runSemanticFamilyPass, type SemanticPassRunner } from './ingestion/vendor-protocol/SemanticFamilyPass.js';
+import { schemaContext } from './extract/prompts/schemaContext.js';
+import { loadExtractionPrompt } from './extract/prompts/loader.js';
 import { createProcurementHandlers } from './api/handlers/ProcurementHandlers.js';
 import { createPromptTemplateHandlers } from './api/handlers/PromptTemplateHandlers.js';
 import { createPredicatesHandlers } from './api/handlers/PredicatesHandlers.js';
@@ -1056,7 +1058,9 @@ export async function createServer(
     ? (input) => {
         const liveInference = ctx.appConfig?.ai ? resolveSemanticPassInference(ctx.appConfig.ai) : semanticPassInference;
         return runSemanticFamilyPass(
-          { store: ctx.store, client: createInferenceClient(liveInference), inference: liveInference },
+          { store: ctx.store, client: createInferenceClient(liveInference), inference: liveInference,
+            schemaContext: schemaContext(ctx.schemaRegistry, loadExtractionPrompt('semantic-family-draft').metadata.schema_refs ?? []),
+            validateProtocol: draft => ctx.validator.validate(draft, 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml') },
           input,
         );
       }
@@ -1835,7 +1839,21 @@ export async function createServer(
       const { registerSurfacesRoutes } = await import('./api/routes/surfaces.js');
       registerSurfacesRoutes(instance, ctx);
       const { registerProtocolSourceWorkbenchRoutes } = await import('./api/routes/protocol-source-workbench.js');
-      registerProtocolSourceWorkbenchRoutes(instance, ctx, vendorSearchHandlers);
+      const { extractSourceFamily } = await import('./ingestion/SourceFamilyExtractor.js');
+      registerProtocolSourceWorkbenchRoutes(instance, ctx, vendorSearchHandlers, {
+        extractionVersion: loadExtractionPrompt('protocol-source-family').metadata.version,
+        extract: async source => {
+          if (!ctx.appConfig?.ai) throw new Error('AI source extraction is not configured');
+          const inference = resolveAiProfile(ctx.appConfig.ai).inference;
+          return extractSourceFamily({ client: createInferenceClient(inference), inference, schemas: ctx.schemaRegistry, validate: ctx.validator.validate.bind(ctx.validator) }, source);
+        },
+        semantic: async (candidateRecordId, draftRecordId) => {
+          if (!semanticPassRunner) throw new Error('Protocol drafting is not configured');
+          const result = await semanticPassRunner({ candidateRecordId, draftRecordId, stream: true });
+          if (!result.ok) throw new Error(result.message);
+          return result.recordId;
+        },
+      });
     }
 
     // Workspace-session Routes (persistent, cross-device workspace session —
