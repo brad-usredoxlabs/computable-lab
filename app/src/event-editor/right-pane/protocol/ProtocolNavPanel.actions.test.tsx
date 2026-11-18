@@ -16,10 +16,10 @@ const steps = [
 const payload = { kind: 'protocol', state: 'draft', steps }
 const record = { recordId: 'PRT-1', schemaId: 'protocol', meta: { contentSha: 'initial' }, payload }
 
-function Seed() {
+function Seed({ pinned = false }: { pinned?: boolean }) {
   const sel = useProtocolSelection()
   useEffect(() => {
-    sel?.setProtocol({ recordId: 'PRT-1' })
+    sel?.setProtocol({ recordId: 'PRT-1', ...(pinned ? { title: 'Saved instructions', revisionRef: { id: 'REV-saved' } } : {}) })
     sel?.setSteps(steps)
     sel?.setFocusedStep(steps[0]!)
     sel?.setVisibleSteps(['s1', 's2'])
@@ -51,6 +51,13 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('step actions', () => {
+  it('shows pinned instructions and prevents editing a newer head from the saved rail', () => {
+    render(<ProtocolSelectionProvider><Seed pinned /><ProtocolNavPanel /></ProtocolSelectionProvider>)
+    expect(screen.getByText('Saved instructions')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Saved revision' }).getAttribute('href')).toBe('/record/REV-saved')
+    expect(screen.queryByRole('button', { name: 'Edit step 1' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete step 1' })).toBeNull()
+  })
   it.each(['before', 'after'] as const)('opens the add-%s editor with a labeled icon', mode => {
     mount()
     const button = screen.getByRole('button', { name: `Add step ${mode} step 1` })

@@ -14,7 +14,7 @@
 import { useSurfaceRegistry } from '../../../shared/surfaces/registry'
 import './WorkstateProposalCard.css'
 
-export type WorkstateCardPhase = 'compiling' | 'review' | 'blocked' | 'applied'
+export type WorkstateCardPhase = 'compiling' | 'review' | 'blocked' | 'incomplete' | 'applied'
 
 export interface WorkstateCardTab {
   kind: string
@@ -153,6 +153,7 @@ export function WorkstateProposalCard({
         </p>
       ) : null}
 
+      {phase === 'incomplete' ? <div className="workstate-card__actions"><button type="button" onClick={onAccept}>Retry save</button><span>Finish the existing save before changing this proposal.</span></div> : null}
       {phase === 'review' ? (
         <div className="workstate-card__actions">
           <button type="button" className="workstate-card__btn workstate-card__btn--accept" data-testid="workstate-card-accept" onClick={onAccept}>

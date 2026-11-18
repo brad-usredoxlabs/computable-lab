@@ -12,10 +12,11 @@ afterEach(() => {
 const mocks = vi.hoisted(() => ({
   getRecord: vi.fn(),
   getRecordWithUI: vi.fn(),
+  getRunProtocolView: vi.fn(),
 }))
 
 vi.mock('../shared/api/client', () => ({
-  apiClient: { getRecord: mocks.getRecord, getRecordWithUI: mocks.getRecordWithUI },
+  apiClient: { getRecord: mocks.getRecord, getRecordWithUI: mocks.getRecordWithUI, getRunProtocolView: mocks.getRunProtocolView },
 }))
 
 type StepSummary = { stepId: string; label: string; ordinal: number }
@@ -58,6 +59,27 @@ function uiRecord(id: string, payload: Record<string, unknown>): Record<string, 
 }
 
 describe('RunProtocolStepsLoader', () => {
+  it('publishes the verified pinned view without fetching newer head steps', async () => {
+    mocks.getRecordWithUI.mockReset()
+    mocks.getRunProtocolView.mockResolvedValue({ protocolId: 'PRT-pinned', protocol: seedRecord('PRT-pinned', { title: 'Saved procedure', steps: [{ stepId: 'saved', label: 'Saved step', ordinal: 1 }] }), revisionRef: { id: 'REV-pinned' }, readOnly: true, bindings: {} })
+    let steps: StepSummary[] = []
+    render(<ProtocolSelectionProvider><RunProtocolStepsLoader runId="RUN-1" activeProtocolId="PRT-pinned" /><StepsReader onSteps={next => { steps = next }} /></ProtocolSelectionProvider>)
+    await waitFor(() => expect(steps.map(step => step.stepId)).toEqual(['saved']))
+    expect(mocks.getRecordWithUI).not.toHaveBeenCalled()
+    expect(mocks.getRunProtocolView).toHaveBeenCalledWith('RUN-1', 'PRT-pinned')
+  })
+  it('discards an old selected-protocol response after the selection changes', async () => {
+    let finish!: (value: unknown) => void
+    mocks.getRunProtocolView.mockImplementation(async (_run, id) => id === 'PRT-old' ? new Promise(resolve => { finish = resolve }) : { protocolId: id, protocol: seedRecord(id, { title: 'New selection', steps: [{ stepId: 'new', label: 'New selection', ordinal: 1 }] }), readOnly: false, bindings: {} })
+    let steps: StepSummary[] = []
+    const renderLoader = (id: string) => <ProtocolSelectionProvider><RunProtocolStepsLoader runId="RUN-1" activeProtocolId={id} /><StepsReader onSteps={next => { steps = next }} /></ProtocolSelectionProvider>
+    const { rerender } = render(renderLoader('PRT-old'))
+    await waitFor(() => expect(finish).toBeTruthy())
+    rerender(renderLoader('PRT-new'))
+    await waitFor(() => expect(steps[0]?.stepId).toBe('new'))
+    finish({ protocolId: 'PRT-old', protocol: seedRecord('PRT-old', { steps: [{ stepId: 'old', label: 'Old', ordinal: 1 }] }), readOnly: false, bindings: {} })
+    await waitFor(() => expect(steps[0]?.stepId).toBe('new'))
+  })
   it('publishes the run protocol steps to the shared context (run → PLR → protocol)', async () => {
     // run -> plannedRunRef -> protocol
     mocks.getRecordWithUI

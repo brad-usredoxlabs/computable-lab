@@ -59,7 +59,7 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
   // The rail owns BOTH attach (empty state) and change (footer, D4) — the
   // right-pane Protocol tab's picker is retired, so this is the only place a
   // protocol can be swapped once one is attached.
-  const canChange = Boolean(runId && studyId)
+  const canChange = Boolean(runId && studyId && !sel?.protocol?.revisionRef)
   const [changing, setChanging] = useState(false)
   const [editingStep, setEditingStep] = useState<{ step: ProtocolStepSummary; mode: 'edit' | 'before' | 'after' } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -258,10 +258,10 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
           above names the RUN; this names the protocol being realized. */}
       {sel?.protocol ? (
         <div className="protocol-nav__identity">
-          <ProtocolIdentity
+          {sel.protocol.revisionRef ? <span>{sel.protocol.title ?? sel.protocol.recordId} <a href={`/record/${encodeURIComponent(sel.protocol.revisionRef.id)}`}>Saved revision</a></span> : <ProtocolIdentity
             protocolId={sel.protocol.recordId}
             fallbackTitle={sel.protocol.title ?? null}
-          />
+          />}
         </div>
       ) : null}
       {stepError ? <p className="protocol-nav__error" role="alert">{stepError}</p> : null}
@@ -315,7 +315,7 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
                 {hasRealization ? <span className="protocol-nav__realized" title="Has a committed realization">✓</span> : null}
                 {!visible ? <span className="protocol-nav__hidden" title="Hidden from deck">⊘</span> : null}
               </button>
-              {sel?.protocol ? (
+              {sel?.protocol && !sel.protocol.revisionRef ? (
                 <div className="protocol-nav__actions">
                 <button type="button" className="protocol-nav__action"
                   data-testid={`protocol-nav-edit-${step.stepId}`}

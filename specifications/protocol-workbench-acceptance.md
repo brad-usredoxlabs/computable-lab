@@ -43,9 +43,9 @@ The shared AI context receives saved/attached status and authoritative output ID
 The run method list reads direct run refs as well as legacy planned-run wrappers.
 Return activates the existing run tab while retaining the source workbench tab.
 
-This slice preserves protocol order and the existing lead method. Selecting the
-new method as the active left-pane protocol and completing the Prompt 6 chat
-handoff are subsequent work; attachment alone does not reorder or execute methods.
+This slice preserves protocol order and the existing lead method. The implemented
+active-selection and Prompt 6 chat handoff are specified in
+`run-protocol-handoff.md`; attachment alone does not reorder or execute methods.
 
 Verification covers no writes before Accept/on Reject, exact native edits and
 whole-family preservation, immutable source chain, permissions and stale inputs,

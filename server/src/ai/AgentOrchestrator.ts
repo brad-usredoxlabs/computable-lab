@@ -28,7 +28,7 @@ import type {
 import type { AiSurface } from './systemPrompt.js';
 import { buildSystemPrompt, buildSurfaceAwarePrompt, buildVolatileContextMessage, deriveContextCacheKey } from './systemPrompt.js';
 import { buildAnalysisGroundingBlockForSurface } from './analysisReferenceGrounding.js';
-import { buildWorkstateRulesBlockForSurface } from './workstateComposeRules.js';
+import { buildWorkstateRulesBlockForSurface, bindWorkstateContext } from './workstateComposeRules.js';
 import { resolveMentionsForPrompt, buildResolvedContextMessage, type ResolvedMention } from './resolveMentions.js';
 import { runChatbotCompile } from './runChatbotCompile.js';
 import {
@@ -4181,7 +4181,7 @@ export function createAgentOrchestrator(
             // invalid envelope is NOT rejected here — the compile endpoint owns
             // the diagnostic (canAccept:false + path-named diagnostics).
             if (agentIntent.intent === 'compose_workstate') {
-              const workstate = agentIntent.workstate;
+              const workstate = agentIntent.workstate ? bindWorkstateContext(surface, agentIntent.workstate, { ...context }) : undefined;
               const elapsed = Date.now() - t0;
               if (!workstate) {
                 // The existing error channel (create_record's missing-`records`

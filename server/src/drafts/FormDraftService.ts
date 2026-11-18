@@ -23,7 +23,7 @@ export class DraftError extends Error {constructor(message:string,public status=
 
 const schemaId = 'https://computable-lab.com/schema/computable-lab/form-draft.schema.yaml';
 const pipelinePath = fileURLToPath(new URL('../../../schema/registry/compile-pipelines/form-draft-compile.yaml', import.meta.url));
-interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean }
+interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean; allowUpdates?: boolean }
 interface DraftInput { adapter: string; intent: Record<string,unknown>; userRequest?: string; target?: { recordId: string; contentHash?: string } }
 interface DraftRecord {
   kind: 'form-draft'; id: string; actor: string; revision: number; createdAt: string;
@@ -33,6 +33,7 @@ export interface CompiledDraft extends CompilationResult {
   draftId: string; revision: number; reviewHash: string; canAccept: boolean;
   projection: Record<string,unknown>; writes: RecordEnvelope[]; reads: Record<string,string>;
   result: Record<string,unknown>; trace: PassStatusEntry[];
+  updates?: RecordEnvelope[];
 }
 const adapters = () => (parse(readFileSync(new URL('../../../config/drafting/adapters.yaml', import.meta.url),'utf8')) as {adapters:Record<string,AdapterSpec>}).adapters;
 
@@ -93,9 +94,11 @@ export class FormDraftService {
       return compiled;
     });
   }
-  private async evaluate(draft: Omit<DraftRecord,'compiled'>, adapter: AdapterSpec, hidden: Set<string> = new Set()): Promise<CompiledDraft> {
-    const stage = stagingStore(this.ctx.store,hidden);
-    // Authoring runs against a store with staged creates and no executable/update capabilities.
+  private async evaluate(draft: Omit<DraftRecord,'compiled'>, adapter: AdapterSpec, hidden: Set<string> = new Set(), baselines = new Map<string, RecordEnvelope>()): Promise<CompiledDraft> {
+    const stage = stagingStore(this.ctx.store,hidden, { allowUpdates: adapter.allowUpdates === true, baselines,
+      canWrite: record => this.ctx.authorizationService ? this.ctx.authorizationService.canAccess(this.actor, 'write', record) : Promise.resolve(false),
+    });
+    // Authoring stages validated writes; updates require an explicit adapter capability.
     // Only staged records get owner access; canonical reads use the ordinary authorization service.
     const context: AppContext = {...this.ctx,store:new Proxy(this.ctx.store,{
       get:(_target,key)=>{
@@ -151,7 +154,7 @@ export class FormDraftService {
       const scope = {organizationId:bundleId};
       compilation = new CompilerKernel().evaluateRequest({
         normalizedIntent:{domain:adapter.domain,intentId:draft.id,version:'1',summary:'Review native form authoring',payload:intent,requiredFacts:[]},
-        candidateBindings:[...stage.writes.values()].map(w=>({bindingId:w.recordId,slot:w.recordId,candidateType:String(object(w.payload).kind),candidateId:w.recordId,resolution:stagedResolution,payload:w.payload,provenance:[{kind:'user-input',id:draft.id}]})),
+        candidateBindings:[...stage.writes.values()].map(w=>({bindingId:w.recordId,slot:w.recordId,candidateType:String(object(w.payload).kind),candidateId:w.recordId,resolution:stage.updates.has(w.recordId)?'exact':stagedResolution,payload:w.payload,provenance:[{kind:'user-input',id:draft.id}]})),
         plan:{planId:`${draft.id}-${draft.revision}`,steps:[...stage.writes.values()],requiresOperator:true},
         policyProfiles:bundle?[{id:bundle.id,scope:'organization',scopeId:bundleId,settings:bundle.settings}]:[],activeScope:scope,diagnostics,
         provenance:{actor:this.actor,sources:[...stage.reads.keys()].map(id=>({kind:'record',id}))},
@@ -168,8 +171,9 @@ export class FormDraftService {
     if(!pipeline.ok || !compilation!) throw new DraftError(pipeline.diagnostics.map(x=>x.message).join('; ')||'Draft compilation failed.');
     const canAccept = compilation!.diagnostics.every(d=>d.severity!=='error' && !['policy-blocked','execution-blocked','needs-missing-fact'].includes(d.outcome))
       && compilation!.policy.decisions.every(d=>d.disposition==='allowed');
-    const stable = {intent,projection,writes:[...stage.writes.values()],reads:Object.fromEntries(stage.reads),policy:compilation!.policy,result,diagnostics:compilation!.diagnostics};
-    return {...compilation!,draftId:draft.id,revision:draft.revision,reviewHash:contentHash(stable),canAccept,projection,writes:stable.writes,reads:stable.reads,result,trace:pipeline.pass_statuses};
+    const updates = stage.updates.size ? { updates: [...stage.updates.values()] } : {};
+    const stable = {intent,projection,writes:[...stage.writes.values()],reads:Object.fromEntries(stage.reads),policy:compilation!.policy,result,diagnostics:compilation!.diagnostics,...updates};
+    return {...compilation!,draftId:draft.id,revision:draft.revision,reviewHash:contentHash(stable),canAccept,projection,writes:stable.writes,reads:stable.reads,result,trace:pipeline.pass_statuses,...updates};
   }
   async accept(raw: unknown): Promise<Record<string,unknown>> {
     this.validate(raw,'accept');
@@ -182,13 +186,15 @@ export class FormDraftService {
       const lockSources=async<T>(ids:string[],fn:()=>Promise<T>):Promise<T>=>ids.length?withRecordLock(this.ctx.store,`write:${ids[0]}`,()=>lockSources(ids.slice(1),fn)):fn();
       return lockSources(Object.keys(draft.compiled.reads).sort(),async()=>{
       if(!draft.compiled.canAccept) throw new DraftError('Draft is blocked. Correct the validation or policy diagnostics.');
+      const baselines = new Map((draft.compiled.updates ?? []).map(before => [before.recordId, before]));
       for(const [source,hash] of Object.entries(draft.compiled.reads)){
         const record=await this.authorizedRead(source);
-        if(contentHash(record.payload)!==hash) throw new DraftError('Source changed. Reload and review the draft.',409);
+        const written = draft.status === 'incomplete' && baselines.has(source) && draft.compiled.writes.find(write => write.recordId === source);
+        if(contentHash(record.payload)!==hash && (!written || record.schemaId !== written.schemaId || contentHash(record.payload) !== contentHash(written.payload))) throw new DraftError('Source changed. Reload and review the draft.',409);
       }
       const adapter=adapters()[draft.input.adapter];
       if(!adapter || !adapter.operations.includes(String(draft.input.intent.operation))) throw new DraftError('Draft adapter is no longer available.');
-      const compiled=await this.evaluate(draft,adapter,new Set(draft.compiled.writes.map(w=>w.recordId)));
+      const compiled=await this.evaluate(draft,adapter,new Set(draft.compiled.writes.filter(w=>!baselines.has(w.recordId)).map(w=>w.recordId)),baselines);
       if(!compiled.canAccept || compiled.reviewHash!==body.reviewHash) throw new DraftError('Draft or policy changed. Recompile and review before accepting.',409);
       // Adapter-level accept-time composition (architect ruling MATRESRECV
       // D1/D2 option (a)): the generic loop ASKS the adapter — invoked iff
@@ -225,9 +231,16 @@ export class FormDraftService {
         for(const key of exempt)delete copy[key];
         return copy;
       };
+      const isAfter = (prior: RecordEnvelope, write: RecordEnvelope) => prior.schemaId === write.schemaId && contentHash(comparable(prior.payload,write.recordId)) === contentHash(comparable(write.payload,write.recordId));
+      const isBefore = (prior: RecordEnvelope, write: RecordEnvelope) => {
+        const before = baselines.get(write.recordId);
+        return !!before && prior.schemaId === before.schemaId && contentHash(prior.payload) === contentHash(before.payload);
+      };
       for(const write of writes){
         const prior=await this.ctx.store.get(write.recordId);
-        if(prior && (prior.schemaId!==write.schemaId || contentHash(comparable(prior.payload,write.recordId))!==contentHash(comparable(write.payload,write.recordId))))throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+        if(baselines.has(write.recordId) && (!prior || !isAfter(prior,write) && !isBefore(prior,write))) throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+        if(prior && !isAfter(prior,write) && !isBefore(prior,write))throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+        if(baselines.has(write.recordId) && this.ctx.authorizationService && !await this.ctx.authorizationService.canAccess(this.actor,'write',prior!))throw new DraftError('Write access denied.',403);
       }
       // No writes until the entire plan has passed schema/lint/policy validation again.
       await this.persist({...draft,status:'incomplete'},env);
@@ -235,8 +248,14 @@ export class FormDraftService {
       try {
         for(const write of writes){
           const prior=await this.ctx.store.get(write.recordId);
-          if(prior && (prior.schemaId!==write.schemaId || contentHash(comparable(prior.payload,write.recordId))!==contentHash(comparable(write.payload,write.recordId)))) throw new DraftError(`Record ${write.recordId} changed during save.`,409);
-          if(!prior){
+          if(baselines.has(write.recordId)) {
+            if(!prior || !isAfter(prior,write) && !isBefore(prior,write))throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+            if(!isAfter(prior,write)) {
+              const saved=await this.ctx.store.update({envelope:write,...(token(prior)?{expectedSha:token(prior)!}:{}),actor:this.actor,message:`Accept draft ${id}`});
+              if(!saved.success)throw new DraftError(saved.error??`Could not update ${write.recordId}`);
+            }
+          } else if(prior && !isAfter(prior,write)) throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+          else if(!prior){
             const saved=await this.ctx.store.create({envelope:write,message:`Accept draft ${id}`});
             if(!saved.success) throw new DraftError(saved.error??`Could not save ${write.recordId}`);
           }

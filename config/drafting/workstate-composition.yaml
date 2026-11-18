@@ -16,3 +16,8 @@
 rules:
   surfaces: [analysis, literature, protocol-builder, run-workspace, ingestion]
   file: prompts/workstate-compose-rules.md
+intentBindings:
+  protocolHandoff:
+    surfaces: [ingestion]
+    sourcePath: [workstateBindings, protocolHandoff]
+    targetSurfaces: [run-plan, run-design, run-execute]

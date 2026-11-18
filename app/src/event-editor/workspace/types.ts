@@ -82,6 +82,8 @@ export type WorkspaceTab =
       kind: 'run'
       /** Run record ID. */
       runId: string
+      /** Attached protocol selected for navigation, independent of lead/order. */
+      activeProtocolId?: string
       /** The event graph ID for the run's method deck, if it has one. */
       eventGraphId?: string
       title: string

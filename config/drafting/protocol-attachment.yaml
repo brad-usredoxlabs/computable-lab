@@ -2,3 +2,5 @@
 # method graph. Appending a reference must preserve the existing method.
 runKinds: [run, planned-run]
 protocolKinds: [protocol, local-protocol]
+stepSources:
+  local-protocol: inherits_from

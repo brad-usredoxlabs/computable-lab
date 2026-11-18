@@ -8,6 +8,7 @@ import type { SourceDocument } from '../../ingestion/SourceFamilyExtractor.js';
 import type { ProtocolCandidate } from '../../ingestion/vendor-protocol/types.js';
 import { ProtocolWorkbenchAcceptance } from '../../ingestion/ProtocolWorkbenchAcceptance.js';
 import { DraftError } from '../../drafts/FormDraftService.js';
+import { readRunProtocolView } from '../../protocol/RunProtocolView.js';
 
 export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, ctx: AppContext, documents: VendorSearchHandlers, drafting?: {
   extractionVersion: string;
@@ -32,6 +33,14 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     }
     return actor.userId;
   }
+  fastify.get<{ Params: { runId: string }; Querystring: { protocolId: string } }>('/runs/:runId/protocol-view', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    const validation = ctx.validator.validate(request.query, `${WORKBENCH_SCHEMA}#/$defs/protocolViewRequest`);
+    if (!validation.valid) return reply.code(400).send({ error: 'PROTOCOL_REQUIRED', message: validation.errors });
+    try { return await readRunProtocolView(ctx, actor, request.params.runId, request.query.protocolId); }
+    catch (error) { return reply.code(409).send({ error: 'PROTOCOL_VIEW_UNAVAILABLE', message: error instanceof Error ? error.message : 'Protocol view unavailable' }); }
+  });
   fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-authoring', async (request, reply) => {
     const actor = await authorize(request, reply);
     if (!actor) return;

@@ -57,6 +57,10 @@ properties:
           - splash
         title:
           type: string
+        activeProtocolId:
+          type: string
+          minLength: 1
+          description: Server-verified attached protocol selected in this run tab; independent of lead/order.
         activeRightPaneMode:
           type: string
           enum:

@@ -71,14 +71,14 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
   // needs-missing-fact diagnostic with canAccept:false — the generic gate, not
   // an adapter-name branch.
   'workstate': {
-    async stage(context,_actor,intent) {
-      const compiled = await compileWorkstateIntent(intent, workstateDepsFromContext(context));
+    async stage(context,actor,intent) {
+      const compiled = await compileWorkstateIntent(intent, workstateDepsFromContext(context,actor));
       if(!compiled.ok)throw new Error(compiled.diagnostics.map(d=>`${d.code} ${d.path}: ${d.message}`).join('; '));
       return {...compiled.result};
     },
     project(projection) {
-      // Zero writes to fold in: the projection is the intent echo; the session
-      // document rides in `result` (the accept response body).
+      // The native session document rides in result. Explicit protocol
+      // attachment updates are staged through the shared write boundary.
       return projection;
     },
   },

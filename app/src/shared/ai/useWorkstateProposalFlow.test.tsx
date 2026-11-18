@@ -21,6 +21,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useWorkstateProposalFlow } from './useWorkstateProposalFlow'
+import { ApiError } from '../api/errors'
 import { apiClient } from '../api/client'
 import type { WorkstateExecutor } from '../session/useWorkstateExecutor'
 
@@ -467,4 +468,17 @@ it('returns an accepted domain result to its native owner and restores its separ
   expect(accepted).toHaveBeenCalledWith(COMPILED_OK.result)
   expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
   expect(sessionStorage.getItem('prep:origin-1')).toBeNull()
+})
+
+it('keeps a partial accept retryable with the same identity and blocks abandonment', async () => {
+  const result = setup()
+  await act(async () => { await result.current.proposeWorkstate('workstate', INTENT) })
+  vi.mocked(apiClient.acceptWorkstateDraft).mockRejectedValueOnce(new ApiError({ status: 503, code: 'DRAFT_FAILED', message: 'Save incomplete; retry the same draft' }))
+  await act(async () => { await result.current.acceptWorkstate() })
+  expect(result.current.card?.phase).toBe('incomplete')
+  act(() => result.current.rejectWorkstate())
+  expect(result.current.card?.phase).toBe('incomplete')
+  await act(async () => { await result.current.acceptWorkstate() })
+  expect(result.current.card?.phase).toBe('applied')
+  expect(apiClient.acceptWorkstateDraft).toHaveBeenNthCalledWith(2, { draftId: 'DRAFT-11', revision: 2, reviewHash: 'b'.repeat(64) })
 })

@@ -2678,6 +2678,7 @@ export const apiClient = {
     reviewHash: string
   }): Promise<{
     sessionDocument: unknown
+    preserveTabs?: boolean
     summary?: string
     resolvedTerms?: unknown
     /** Receiving-shaped accepted plan (adapters.ts stage → compiled.result): the
@@ -3067,6 +3068,9 @@ export const apiClient = {
 
   async getProtocolAuthoring(runId: string): Promise<ProtocolAuthoringView> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`)
+  },
+  async getRunProtocolView(runId: string, protocolId: string): Promise<{ protocolId: string; protocol: RecordEnvelope; revisionRef?: { id: string }; readOnly: boolean; bindings: unknown }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-view?protocolId=${encodeURIComponent(protocolId)}`)
   },
   async getProtocolAcceptance(runId: string): Promise<ProtocolAcceptanceView> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-acceptance`)

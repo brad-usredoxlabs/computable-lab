@@ -29,6 +29,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { useWorkstateProposalFlow } from './useWorkstateProposalFlow'
 import { apiClient } from '../api/client'
 import type { WorkstateExecutor } from '../session/useWorkstateExecutor'
+vi.mock('../surfaces/registry', () => ({ useSurfaceRegistry: () => [] }))
 
 vi.mock('../api/client', () => ({
   apiClient: {

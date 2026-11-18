@@ -24,6 +24,7 @@ adapters:
     domain: workstate
     operations: [compose-workstate]
     projection: {}
+    allowUpdates: true
   # PB-CH-5: analysis proposals compiled onto the EXISTING analysis-revision →
   # analysis-run → analysis-output-artifact → view-spec chain. At most ONE
   # staged `analysis-run` create (status `queued`, initiator = the actor); the

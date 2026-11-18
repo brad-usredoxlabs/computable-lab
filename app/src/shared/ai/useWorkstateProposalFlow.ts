@@ -30,6 +30,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiClient } from '../api/client'
+import { ApiError, NetworkError } from '../api/errors'
 import { useWorkstateExecutor } from '../session/useWorkstateExecutor'
 import type {
   WorkstateCardDiagnostic,
@@ -197,7 +198,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
     // current card — cardRef.current drives acceptWorkstate's guard.
     setCard({
       adapter: obj.adapter as WorkstateAdapter,
-      phase: 'review',
+      phase: view.phase === 'incomplete' ? 'incomplete' : 'review',
       ...(typeof view.adapter === 'string' ? { adapter: view.adapter as WorkstateAdapter } : {}),
       ...(typeof view.summary === 'string' ? { summary: view.summary } : {}),
       ...(Array.isArray(view.tabs) ? { tabs: view.tabs as WorkstateProposalCardState['tabs'] } : {}),
@@ -214,6 +215,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
 
   const proposeWorkstate = useCallback(
     async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string }) => {
+      if (cardRef.current?.phase === 'incomplete') return
       const seq = compileSeqRef.current + 1
       compileSeqRef.current = seq
       setCard({ adapter, phase: 'compiling' })
@@ -310,7 +312,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
   const acceptWorkstate = useCallback(async () => {
     const identity = pendingDraftRef.current
     const current = cardRef.current
-    if (!identity || !current || current.phase !== 'review') return
+    if (!identity || !current || current.phase !== 'review' && current.phase !== 'incomplete') return
     try {
       const body = await apiClient.acceptWorkstateDraft({
         draftId: identity.draftId,
@@ -335,17 +337,21 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
         diagnostics: outcome.diagnostics.map((d) => ({ code: d.code, message: d.message })),
       })
     } catch (error) {
-      setCard({
+      const retryable = error instanceof NetworkError || ApiError.isApiError(error) && error.status === 503
+      const failed: WorkstateProposalCardState = {
         ...current,
-        phase: 'blocked',
+        phase: retryable ? 'incomplete' : 'blocked',
         diagnostics: [{ message: error instanceof Error ? error.message : 'Accept failed — nothing was written.' }],
-      })
+      }
+      setCard(failed)
+      if (retryable) persistPendingProposal({ adapter: current.adapter, identity, cardView: failed })
     }
-  }, [executor, setCard, clearPendingProposal])
+  }, [executor, setCard, clearPendingProposal, persistPendingProposal])
 
   // Reject = abandon. There is NO reject endpoint (PB-CH-2 §6): zero store
   // calls, zero fetches, the pending identity cleared.
   const rejectWorkstate = useCallback(() => {
+    if (cardRef.current?.phase === 'incomplete') return
     pendingDraftRef.current = null
     clearPendingProposal() // abandon is durable too — the bar is gone on reload
     compileSeqRef.current += 1 // any in-flight compile is now superseded

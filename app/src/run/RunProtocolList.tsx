@@ -15,6 +15,8 @@ import { protocolRefsOf, type ReadProtocolRef } from './runProtocolRefs'
 
 export interface RunProtocolListProps {
   runId: string
+  activeProtocolId?: string
+  onSelect?: (id: string) => void
 }
 
 const wrapStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '0 8px' }
@@ -69,7 +71,7 @@ async function readRunProtocols(runId: string): Promise<{ plannedRunId: string; 
   return { plannedRunId: plr.id, refs: protocolRefsOf(payload) }
 }
 
-export function RunProtocolList({ runId }: RunProtocolListProps) {
+export function RunProtocolList({ runId, activeProtocolId, onSelect }: RunProtocolListProps) {
   const [refs, setRefs] = useState<ReadProtocolRef[]>([])
   const [plannedRunId, setPlannedRunId] = useState<string | null>(null)
   const [candidates, setCandidates] = useState<ReadProtocolRef[] | null>(null)
@@ -153,6 +155,7 @@ export function RunProtocolList({ runId }: RunProtocolListProps) {
           {refs.map((ref, i) => (
             <li key={ref.id} style={rowStyle} data-lead={i === 0 ? 'true' : undefined}>
               <span>{ref.label ?? ref.id}{i === 0 ? ' (lead)' : ''}</span>
+              {onSelect && <button type="button" style={controlStyle} aria-label={`Select ${ref.label ?? ref.id}`} aria-pressed={activeProtocolId ? activeProtocolId === ref.id : i === 0} onClick={() => onSelect(ref.id)}>Select</button>}
               <button
                 type="button" style={controlStyle} aria-label={`Detach ${ref.label ?? ref.id}`}
                 disabled={busy} onClick={() => detach(ref.id)}

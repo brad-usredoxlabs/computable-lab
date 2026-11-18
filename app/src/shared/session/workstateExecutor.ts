@@ -46,6 +46,7 @@ export interface AcceptedWorkstateBody {
   sessionDocument: SessionDocumentLike
   summary?: string
   resolvedTerms?: unknown[]
+  preserveTabs?: boolean
 }
 
 /** The accept identity the duplicate guard keys on — never the document bytes. */
@@ -261,7 +262,7 @@ function acceptGuardKey(identity: AcceptedWorkstateIdentity): AcceptGuardKey {
  */
 export function validateAcceptedWorkstate(
   body: unknown,
-): { ok: true; doc: SessionDocument } | { ok: false; diagnostic: ExecutorDiagnostic } {
+): { ok: true; doc: SessionDocument; preserveTabs?: true } | { ok: false; diagnostic: ExecutorDiagnostic } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { ok: false, diagnostic: diag('MALFORMED_ACCEPTED_DOCUMENT', 'accept body must be an object', 'body') }
   }
@@ -270,7 +271,7 @@ export function validateAcceptedWorkstate(
     return { ok: false, diagnostic: diag('MALFORMED_ACCEPTED_DOCUMENT', 'accept body carries no sessionDocument', 'body.sessionDocument') }
   }
   try {
-    return { ok: true, doc: sessionDocumentFromValue(sessionDocument) }
+    return { ok: true, doc: sessionDocumentFromValue(sessionDocument), ...((body as { preserveTabs?: unknown }).preserveTabs === true ? { preserveTabs: true as const } : {}) }
   } catch (err) {
     return {
       ok: false,

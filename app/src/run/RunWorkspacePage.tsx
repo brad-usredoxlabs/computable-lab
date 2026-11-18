@@ -62,6 +62,8 @@ export function RunWorkspacePage() {
   const [hasPlannedRunRef, setHasPlannedRunRef] = useState(false)
   const [plannedRunId, setPlannedRunId] = useState<string | null>(null)
   const openTabs = useOptionalOpenTabs()
+  const savedRunTab = openTabs?.state.tabs.find(entry => entry.tab.kind === 'run' && entry.tab.runId === runId)?.tab
+  const activeProtocolId = workspaceSearchParams.get('protocol') ?? (savedRunTab?.kind === 'run' ? savedRunTab.activeProtocolId : undefined)
 
   // When studyId is not in the URL (route /runs/:runId), fetch it from
   // the run record's payload. Also fetch the methodEventGraphId so the
@@ -107,8 +109,8 @@ export function RunWorkspacePage() {
   useEffect(() => {
     if (!runId || !navigateActiveTab) return
     const title = runTitle ?? `Run ${runId}`
-    navigateActiveTab({ id: runTabId(runId), kind: 'run', runId, title })
-  }, [runId, runTitle, navigateActiveTab])
+    navigateActiveTab({ id: runTabId(runId), kind: 'run', runId, title, ...(activeProtocolId ? { activeProtocolId } : {}) })
+  }, [runId, runTitle, navigateActiveTab, activeProtocolId])
 
   // Reflect an instant run rename (dispatched by DeckToolbar on commit) in the
   // displayed title and the top-level run tab without waiting for a refetch.
@@ -196,7 +198,7 @@ export function RunWorkspacePage() {
 
   return (
     <ProtocolSelectionProvider>
-      <RunProtocolStepsLoader runId={runId} />
+      <RunProtocolStepsLoader runId={runId} {...(activeProtocolId ? { activeProtocolId } : {})} />
       <WorkspaceProvider studyId={resolvedStudyId}>
         <EventEditorProvider
           runId={runId}
@@ -274,7 +276,11 @@ export function RunWorkspacePage() {
                       Data
                     </button>
                     ) : null}
-                    <RunProtocolList runId={runId} />
+                    <RunProtocolList runId={runId} {...(activeProtocolId ? { activeProtocolId } : {})} onSelect={id => {
+                      const next = new URLSearchParams(workspaceSearchParams)
+                      next.set('protocol', id)
+                      setWorkspaceSearchParams(next)
+                    }} />
                     <RunPlanGraphBuild runId={runId} />
                     <DeckToolbar tab={deckTab} breadcrumb={runBreadcrumb} />
                     {hasPlannedRunRef ? <a className="run-bindings-link" href={`/runs/${runId}/bindings`}>Role bindings</a> : null}

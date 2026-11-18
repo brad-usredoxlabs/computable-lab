@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { apiClient } from '../shared/api/client'
 import type { ProtocolAcceptanceView, ProtocolAcceptanceRequest } from '../types/protocolWorkbench'
@@ -14,6 +14,12 @@ interface Props {
 }
 export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, onState, onView, onBusy }: Props) {
   const openTab = useOptionalOpenTabs()?.openTab
+  const navigate = useNavigate()
+  const openProcedure = (plan: NonNullable<ProtocolAcceptanceView['compiled']>['result']) => {
+    if (!plan.procedureId) return
+    openTab?.({ id: `run:${runId}`, kind: 'run', runId, title: plan.runTitle ?? runId, activeProtocolId: plan.procedureId }, true)
+    navigate(`/runs/${encodeURIComponent(runId)}?protocol=${encodeURIComponent(plan.procedureId)}`)
+  }
   const [view, setView] = useState<ProtocolAcceptanceView | null>(null)
   const [reviewed, setReviewed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -41,6 +47,7 @@ export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, onStat
       if (mounted.current && request === serial.current) {
         setView(next)
         if (input && (input.operation === 'accept' || input.operation === 'attach') && next.status === 'accepted') window.dispatchEvent(new Event('cl:records-changed'))
+        if (input?.operation === 'attach' && next.attached && next.compiled) openProcedure(next.compiled.result)
       }
     } catch (reason) {
       if (mounted.current && request === serial.current) {
@@ -77,8 +84,8 @@ export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, onStat
         <p>Saved: <Link to={`/record/${encodeURIComponent(plan.procedureId!)}`}>{plan.procedureTitle}</Link>{' '}
           (<Link to={`/record/${encodeURIComponent(plan.procedureRevisionRef!.id)}`}>reviewed revision</Link>).{' '}
           Family: <Link to={`/record/${encodeURIComponent(plan.familyId!)}`}>{plan.familyTitle}</Link>.</p>
-        {view.attached ? <p role="status">Attached to {plan.runTitle}. <Link to={`/runs/${encodeURIComponent(runId)}`} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) openTab?.({ id: `run:${runId}`, kind: 'run', runId, title: plan.runTitle ?? runId }, true)
+        {view.attached ? <p role="status">Attached to {plan.runTitle}. <Link to={`/runs/${encodeURIComponent(runId)}?protocol=${encodeURIComponent(plan.procedureId!)}`} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openProcedure(plan) }
         }}>Return to run</Link></p> : <>
           <p>Append this saved revision to {plan.runTitle}. Existing methods and events stay in place.</p>
           <button type="button" disabled={disabled || !view.runToken} onClick={() => perform({ operation: 'attach', ...review, expectedRunToken: view.runToken! })}>Attach to {plan.runTitle}</button>

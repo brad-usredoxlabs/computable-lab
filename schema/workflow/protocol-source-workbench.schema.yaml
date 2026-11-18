@@ -42,6 +42,12 @@ allOf:
     then:
       required: [sourceId]
 $defs:
+  protocolViewRequest:
+    type: object
+    additionalProperties: false
+    required: [protocolId]
+    properties:
+      protocolId: {type: string, minLength: 1}
   saveIntent:
     type: object
     additionalProperties: false

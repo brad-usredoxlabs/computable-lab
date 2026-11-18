@@ -549,7 +549,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
         workstate: {
           type: 'object',
           description:
-            'compose_workstate only: the workstate proposal envelope (the workstate-intent schema shape). VERBS AND TERMS ONLY — `operation` is "compose-workstate"; `tabs` each carry a registered `surface` and a `target` that is either a TERM ({term:"the biologist words"}) or an explicit recordId ({recordId:"RUN-7"}); optional `activeTab` selects one proposed tab ({index} | {term} | {recordId}). THE SERVER compiles this into a review card via POST /api/drafts/compile — terms are spine-resolved, recordIds store-verified, invented ids rejected — and the card only becomes actionable after the user accepts. Nothing is written.',
+            'compose_workstate only: the workstate proposal envelope (the workstate-intent schema shape). VERBS AND TERMS ONLY — `operation` is "compose-workstate"; `tabs` each carry a registered `surface` and a `target` that is either a TERM ({term:"the biologist words"}) or an explicit recordId ({recordId:"RUN-7"}); optional `activeTab` selects one proposed tab ({index} | {term} | {recordId}). A run tab may include protocol:{recordId} to select an attached protocol, or protocol:{savedReviewId,attach:true} to attach/select an accepted source-workbench procedure. Use only IDs supplied in context. The server resolves the immutable pin and compiles a review card via POST /api/drafts/compile. Nothing is written before Accept; accepting a protocol handoff may append its reviewed run reference, never execution events.',
           properties: {
             operation: { type: 'string', enum: ['compose-workstate'], description: 'The registered workstate verb.' },
             tabs: {
@@ -587,6 +587,7 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
                     ],
                   },
                   title: { type: 'string', description: 'Optional display title; the resolved record\u2019s authoritative label wins when absent.' },
+                  protocol: { type: 'object', additionalProperties: false, description: 'Run tabs only: select an attached protocol, or attach/select the accepted procedure named by a saved source-workbench review. Never invent these IDs.', properties: { recordId: { type: 'string' }, savedReviewId: { type: 'string' }, attach: { type: 'boolean' } }, oneOf: [{ required: ['recordId'] }, { required: ['savedReviewId'] }] },
                 },
               },
             },

@@ -179,7 +179,7 @@ export function tabPath(tab: WorkspaceTab): string | null {
     case 'project':
       return `/project/${tab.studyId}`
     case 'run':
-      return `/runs/${tab.runId}`
+      return `/runs/${tab.runId}${tab.activeProtocolId ? `?protocol=${encodeURIComponent(tab.activeProtocolId)}` : ''}`
     case 'claim':
       return `/claims/${tab.claimId}`
     case 'lab-entity':

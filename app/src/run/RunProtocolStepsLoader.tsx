@@ -19,6 +19,7 @@ import { protocolResourceSummaries } from '../event-editor/right-pane/protocol/p
 
 export interface RunProtocolStepsLoaderProps {
   runId: string
+  activeProtocolId?: string
 }
 
 /** The run's attached protocol: what to name/identify it by, and where its steps live. */
@@ -34,6 +35,7 @@ interface ResolvedRunProtocol {
   /** roleId → concrete bound instance from the PLR's `bindings.labware`
    *  (read-only display, PROTO-AI-10). Empty when the run binds nothing. */
   labwareBindings: LabwareBindingMap
+  pinned?: boolean
 }
 
 /** Read a `core/datatypes/ref.schema.yaml` node (or bare id string) into a
@@ -89,12 +91,14 @@ async function resolveRunProtocol(runId: string): Promise<ResolvedRunProtocol | 
     const labwareBindings = pp ? labwareBindingsFromPayload(pp) : {}
     // A specialized run's PLR names the LOCAL protocol it was specialized into under
     // `localProtocolRef`; `protocolRef`/`sourceRef` are the universal arms.
-    const directRef=direct && Array.isArray(rp?.localProtocolRefs) ? rp.localProtocolRefs.find(value=>refIdentity(value)?.id===direct.id) : undefined
+    const rawRefs = [...(Array.isArray(rp?.localProtocolRefs) ? rp.localProtocolRefs : []), rp?.localProtocolRef, rp?.protocolRef, rp?.sourceRef]
+    const directRef = direct ? rawRefs.find(value => refIdentity(value)?.id === direct.id) : undefined
     const protoRef = (directRef ?? direct ?? pp?.protocolRef ?? pp?.localProtocolRef ?? pp?.sourceRef) as
-      { id?: string; kind?: string; label?: string; type?: string } | undefined
+      { id?: string; kind?: string; label?: string; type?: string; revisionRef?: unknown } | undefined
     if (typeof protoRef?.id !== 'string') return null
     const attachedId = protoRef.id
     const label = typeof protoRef.label === 'string' ? protoRef.label : null
+    if (protoRef.revisionRef !== undefined) return { attachedId, stepsId: attachedId, label, labwareBindings, pinned: true }
     // Discriminate a local protocol: the key is `localProtocolRef`, or
     // the ref carries `type:'local-protocol'` (served shape has
     // `kind:'record'` as envelope tag — never use kind for this).
@@ -124,11 +128,12 @@ async function resolveRunProtocol(runId: string): Promise<ResolvedRunProtocol | 
   }
 }
 
-export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
+export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolStepsLoaderProps) {
   const sel = useProtocolSelection()
   // Bumped when a protocol is attached to this run (ProtocolSelector dispatches
   // 'cl:records-changed'), so the rail refills instead of staying empty.
   const [refreshKey, setRefreshKey] = useState(0)
+  const [selectionError, setSelectionError] = useState<string | null>(null)
 
   useEffect(() => {
     const onRecordsChanged = () => setRefreshKey((n) => n + 1)
@@ -144,7 +149,28 @@ export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
       // rail must read "resolving", never the live "No protocol attached /
       // Attach to run" door that could replace a protocol still resolving (D-1).
       sel?.setStepsPending(true)
-      const resolved = await resolveRunProtocol(runId)
+      setSelectionError(null)
+      const resolved = activeProtocolId ? null : await resolveRunProtocol(runId)
+      if (cancelled) return
+      const selectedProtocolId = activeProtocolId ?? (resolved?.pinned ? resolved.attachedId : undefined)
+      if (selectedProtocolId) {
+        sel?.setProtocol(null)
+        try {
+          const view = await apiClient.getRunProtocolView(runId, selectedProtocolId)
+          if (cancelled) return
+          const payload = view.protocol.payload
+          const sha = view.readOnly ? undefined : view.protocol.meta?.contentSha ?? view.protocol.meta?.commitSha
+          sel?.setProtocol({ recordId: view.protocolId, title: String(payload.title ?? selectedProtocolId), ...(view.revisionRef ? { revisionRef: view.revisionRef } : {}), ...(sha ? { sha } : {}) })
+          sel?.setLabwareBindings(labwareBindingsFromPayload({ bindings: view.bindings }))
+          sel?.setResources(protocolResourceSummaries(payload))
+          const steps = (Array.isArray(payload.steps) ? payload.steps : []) as Array<Record<string, unknown>>
+          const summaries = steps.map((step, i) => ({ stepId: String(step.stepId), label: String(step.label ?? step.stepId), ordinal: typeof step.ordinal === 'number' ? step.ordinal : i + 1,
+            ...(typeof step.description === 'string' ? { description: step.description } : {}), ...(typeof step.kind === 'string' ? { kind: step.kind } : {}) }))
+          sel?.setSteps(summaries); sel?.setVisibleSteps(summaries.map(step => step.stepId))
+        } catch (reason) { if (!cancelled) setSelectionError(reason instanceof Error ? reason.message : 'Selected protocol is unavailable') }
+        finally { if (!cancelled) sel?.setStepsPending(false) }
+        return
+      }
       const stepsId = resolved?.stepsId ?? runId
       if (cancelled) return
       // Publish WHICH protocol this run executes (the nav rail names it on
@@ -230,7 +256,7 @@ export function RunProtocolStepsLoader({ runId }: RunProtocolStepsLoaderProps) {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, refreshKey])
+  }, [runId, activeProtocolId, refreshKey])
 
-  return null
+  return selectionError ? <p role="alert">{selectionError}</p> : null
 }

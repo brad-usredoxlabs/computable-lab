@@ -87,9 +87,13 @@ A mismatch blocks acceptance and is eligible for bounded AI correction before
 projection. Direct user edits supersede the earlier request and recompile.
 
 The adapter uses a staging store to run the existing authoring implementation without
-I/O writes. The staging store exposes only reads and validated staged creates;
-unsupported mutations fail closed. Only YAML-registered authoring operations may run
-there. This keeps normalization and persisted values identical to manual authoring.
+I/O writes. By default it exposes reads and validated staged creates. Adapters
+declaring allowUpdates in configuration may also stage validated, permission-checked
+updates with their original envelopes and optimistic version checks. Accept rechecks
+dependencies, policy and permissions under source locks. An interrupted retry accepts
+only the reviewed before/after states, never an unrelated edit. Other mutations fail
+closed. Only YAML-registered authoring operations may run there. This keeps
+normalization and persisted values identical to manual authoring.
 
 ## Adoption and parallel work
 
