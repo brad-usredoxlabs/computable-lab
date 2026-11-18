@@ -23,13 +23,14 @@ export class CreationJourneyCheckpoint {
     return withRecordLock(this.records, `journey:${deriveContextCacheKey(surface, context)}`, async () => {
       const restored = await this.restore(actor, prompt, surface, context);
       let scopedAnswers = answers;
-      if (restored.materialReturn) {
+      if (restored.materialReturn || restored.journeyReturn) {
         const binding = restored.materialReturn;
-        const checkpoint = await this.store(actor, binding.checkpoint).load(binding.checkpoint.checkpointId);
+        const returned = binding ?? restored.journeyReturn!;
+        const checkpoint = await this.store(actor, returned.checkpoint!).load(returned.checkpoint!.checkpointId);
         const requestIds = checkpoint?.restoration_state.request_ids;
-        const acceptedId = binding.preparation?.instanceId ?? binding.productId ?? binding.materialId;
-        if (!Array.isArray(requestIds) || !answers?.some(answer => requestIds.includes(answer.requestId) && answer.ref?.kind === 'record' && answer.ref.id === acceptedId && answer.ref.type === (binding.preparation ? 'material-instance' : binding.productId ? 'vendor-product' : 'material')))
-          throw new Error('The clarification answer does not match the material accepted for this request.');
+        const acceptedId = binding?.preparation?.instanceId ?? returned.productId ?? binding?.materialId;
+        if (!Array.isArray(requestIds) || !answers?.some(answer => requestIds.includes(answer.requestId) && answer.ref?.kind === 'record' && answer.ref.id === acceptedId && answer.ref.type === (binding?.preparation ? 'material-instance' : returned.productId ? 'vendor-product' : 'material')))
+          throw new Error('The clarification answer does not match the record accepted for this request.');
         // A hydrated chat can carry answers from earlier, completed operations.
         // Only the parked intent's own questions may participate in its fold.
         const held = checkpoint?.restoration_state.held_intent as HeldShorthandIntent | undefined;

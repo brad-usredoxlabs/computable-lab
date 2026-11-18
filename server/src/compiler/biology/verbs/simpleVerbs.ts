@@ -115,7 +115,8 @@ export const seedExpander: BiologyVerbExpander = {
         material,
         ...(volume ? { volume } : {}),
         ...plannedCountDetails(params),
-        ...(params.volumeUl !== undefined ? {volume:{value:params.volumeUl,unit:'uL'}} : {}),
+        ...((params.volumeUl ?? params.volume_uL) !== undefined ? {volume:{value:params.volumeUl ?? params.volume_uL,unit:'uL'}} : {}),
+        ...(Array.isArray(params.wells) ? {wells:params.wells} : {}),
         ...(composition
           ? {
               composition_snapshot: composition.snapshot,
@@ -140,7 +141,7 @@ export const incubateExpander: BiologyVerbExpander = {
     const { params } = input;
     const duration = params.duration ?? params.incubation_duration;
     const temperature = params.temperature ?? params.temperatureC;
-    const policy=parse(readFileSync(new URL('../../../../../config/drafting/labware-operations.yaml',import.meta.url),'utf8')) as {temperatureUnit:string};
+    const policy = parse(readFileSync(new URL('../../../../../config/drafting/labware-operations.yaml', import.meta.url), 'utf8')) as {temperatureUnit:string};
     const labware=params.labware_id ?? params.labware ?? params.source_labware;
     return [{
       eventId: makeEventId('incubate'),
@@ -149,6 +150,7 @@ export const incubateExpander: BiologyVerbExpander = {
         ...(duration !== undefined ? {duration} : {}),
         ...(temperature !== undefined ? {temperature:typeof temperature==='number'?{value:temperature,unit:policy.temperatureUnit}:temperature} : {}),
         ...(params.co2Percent !== undefined ? {co2Percent:params.co2Percent} : {}),
+        ...(params.rpm !== undefined ? {rpm:params.rpm} : {}),
         ...(params.atmosphere ? {atmosphere:params.atmosphere} : {}),
         ...(Array.isArray(params.wells) ? {wells:params.wells} : {}),
       },
@@ -166,13 +168,18 @@ export const mixExpander: BiologyVerbExpander = {
     const { params } = input;
     const volume = params.volume as string | undefined;
     const cycles = params.cycles as number | undefined;
+    const policy=parse(readFileSync(new URL('../../../../../config/drafting/labware-operations.yaml',import.meta.url),'utf8')) as {temperatureUnit:string};
     
     return [{
       eventId: makeEventId('mix'),
       event_type: 'mix',
       details: {
         ...(volume ? { volume } : {}),
-        ...(cycles ? { cycles } : {}),
+        ...(cycles !== undefined ? { cycles } : {}),
+        ...(params.duration !== undefined ? {duration:params.duration} : {}),
+        ...(params.rpm !== undefined ? {rpm:params.rpm} : {}),
+        ...(params.temperature !== undefined ? {temperature:typeof params.temperature === 'number' ? {value:params.temperature,unit:policy.temperatureUnit} : params.temperature} : {}),
+        ...(Array.isArray(params.wells) ? {wells:params.wells} : {}),
       },
       labwareId: params.labware_id as string | undefined,
     }];

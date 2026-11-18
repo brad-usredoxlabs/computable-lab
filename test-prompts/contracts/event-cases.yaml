@@ -1,0 +1,49 @@
+# Expected public record/UI contracts; both workspaces read these same cases.
+cases:
+  - id: incubation-with-all-conditions
+    action: {action: incubate, labware: plate1, duration: PT23M, temperatureC: 41, co2Percent: 7, rpm: 431}
+    events:
+      - event_type: incubate
+        details: {labwareId: plate1, duration: PT23M, temperature: {value: 41, unit: C}, co2Percent: 7, rpm: 431}
+    display: {timeline: [PT23M, '41 °C', '7% CO₂', '431 rpm']}
+  - id: explicit-zero-co2
+    action: {action: incubate, labware: plate1, duration: PT11M, temperatureC: 18, co2Percent: 0}
+    events:
+      - event_type: incubate
+        details: {labwareId: plate1, duration: PT11M, temperature: {value: 18, unit: C}, co2Percent: 0}
+    display: {timeline: [PT11M, '18 °C', '0% CO₂']}
+  - id: mix-conditions-and-well-subset
+    action: {action: mix, labware: plate1, volume: 73, duration: PT23M, cycles: 7, rpm: 431, temperatureC: 41, targetWells: [C4, D5]}
+    events:
+      - event_type: mix
+        details: {labwareId: plate1, volume: 73, duration: PT23M, cycles: 7, rpm: 431, temperature: {value: 41, unit: C}, wells: [C4, D5]}
+    display: {timeline: [PT23M, '41 °C', '431 rpm', '7 cycles', '2 wells (C4, D5)']}
+  - id: counted-addition
+    action: {action: add_material, labware: plate1, material: Contract cells, volumeUl: 73, count: 12345, targetWells: [C4, D5]}
+    events:
+      - event_type: add_material
+        details: {labwareId: plate1, well: C4, wells: [C4], material_ref: {kind: record, type: material, id: MAT-CONTRACT}, volume: {value: 73, unit: uL}, count: 12345}
+      - event_type: add_material
+        details: {labwareId: plate1, well: D5, wells: [D5], material_ref: {kind: record, type: material, id: MAT-CONTRACT}, volume: {value: 73, unit: uL}, count: 12345}
+    display: {well: C4, tooltip: ['73.0 µL', '12,345', 'absolute, unverified']}
+  - id: seed-volume-and-wells
+    action: {action: seed, labware: plate1, material: Contract cells, volumeUl: 73, count: 12345, targetWells: [C4, D5]}
+    events:
+      - event_type: add_material
+        details: {labwareId: plate1, material_ref: {kind: record, type: material, id: MAT-CONTRACT}, volume: {value: 73, unit: uL}, count: 12345, wells: [C4, D5]}
+    display: {well: D5, tooltip: ['73.0 µL', '12,345', 'absolute, unverified']}
+
+# Unsupported values must block with a location-bound, visible explanation.
+blocked:
+  - id: unsupported-dilution-ratio
+    action: {action: dilute, labware: plate1, ratio: '1:7', volumeUl: 73}
+    argument: ratio
+    message: Dilution by a declared ratio is not supported yet.
+  - id: unsupported-passage-ratio
+    action: {action: passage, labware: plate1, ratio: '1:7', volumeUl: 73}
+    argument: ratio
+    message: Passaging by a declared split ratio is not supported yet.
+  - id: unsupported-serial-source-wells
+    action: {action: serial_dilution, target: plate1, sourceWells: [A2, B3], factor: 7, points: 3, volumeUl: 73}
+    argument: sourceWells
+    message: Serial dilution from explicit source wells is not supported yet.

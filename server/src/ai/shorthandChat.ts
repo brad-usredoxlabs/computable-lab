@@ -1198,12 +1198,11 @@ export function clarificationsFromUnresolvedFacts(
     return {
       id: factRequestId(fact),
       kind,
-      // The READING arm's prompt is the bar's OWN data-derived message (the
-      // message is consulted ONLY on this arm — a fact without readings keeps
-      // the noun template byte-identically, whatever else it carries).
+      // Reading and unsupported-field bars use their own data-derived
+      // explanation; other facts retain the noun template.
       // The assumed-value arm (clarifyControl present) uses the DATA question
       // instead of the noun template (it would say `The draft names "volumeUl"…`).
-      prompt: assumedPrompt ?? (readings && message ? message : nounPrompt),
+      prompt: assumedPrompt ?? (message && (readings || fact.reason === 'unrealized-declared-argument') ? message : nounPrompt),
       origin: 'harness',
       // The assumed-value arms key off the DECLARED argument name so the
       // answer sentence reads `Use 100 uL for volumeUl.`; every other fact

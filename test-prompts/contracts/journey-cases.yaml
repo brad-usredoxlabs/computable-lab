@@ -1,0 +1,64 @@
+# Canonical test inputs shared by the same lifecycle scenarios.
+cases:
+  - id: labware
+    kind: labware
+    records:
+      - schema: labware-definition
+        payload:
+          kind: labware-definition
+          id: LW-CONTRACT
+          display_name: Contract plate
+          unanchored_reason: Isolated test definition
+          topology: {addressing: grid, rows: 8, columns: 12, orientation_default: landscape, orientation_allowed: [landscape]}
+          render_hints: {profile: plate}
+          createdBy: USR-CONTRACT
+      - schema: vendor-product
+        payload: {kind: vendor-product, id: VPR-CONTRACT, name: Contract plate product, vendor: Test vendor, catalog_number: TEST-PLATE, labware_definition_ref: {kind: record, type: labware-definition, id: LW-CONTRACT}, createdBy: USR-CONTRACT}
+  - id: material
+    kind: material
+    records:
+      - schema: material
+        payload: {kind: material, id: MAT-CONTRACT, name: Contract reagent, domain: chemical, class: [{kind: ontology, namespace: TEST, id: 'TEST:reagent', label: Contract reagent}], createdBy: USR-CONTRACT}
+  - id: vendor-product
+    kind: material
+    records:
+      - schema: material
+        payload: {kind: material, id: MAT-CONTRACT, name: Contract reagent, domain: chemical, class: [{kind: ontology, namespace: TEST, id: 'TEST:reagent', label: Contract reagent}], createdBy: USR-CONTRACT}
+      - schema: vendor-product
+        payload: {kind: vendor-product, id: VPR-CONTRACT, name: Contract reagent product, vendor: Test vendor, catalog_number: TEST-REAGENT, material_ref: {kind: record, type: material, id: MAT-CONTRACT}, createdBy: USR-CONTRACT}
+  - id: single-active-stock
+    kind: preparation
+    intent:
+      operation: compose-formulation-preparation
+      name: Contract active stock
+      compound: {kind: ontology, namespace: TEST, id: 'TEST:active', label: Contract active}
+      solvent: {kind: ontology, namespace: TEST, id: 'TEST:carrier', label: Contract carrier}
+      concentration: {value: 3, unit: mM, basis: molar}
+      preparation: {attested: true, preparedOn: '2026-11-18T12:00:00Z', volume: {value: 4, unit: mL}}
+  - id: mixture-stock
+    kind: preparation
+    intent:
+      operation: compose-formulation-preparation
+      name: Contract liquid mixture
+      mixtureConcept: {kind: local, label: Contract liquid mixture, unanchoredReason: Explicit test mixture without a selected ontology term}
+      components:
+        - {ref: {kind: ontology, namespace: TEST, id: 'TEST:medium', label: Contract medium}, role: buffer_component, quantity: {value: 9, unit: mL}}
+        - {ref: {kind: ontology, namespace: TEST, id: 'TEST:serum', label: Contract serum}, role: additive, quantity: {value: 1, unit: mL}}
+      preparation: {attested: true, preparedOn: '2026-11-18T12:00:00Z', volume: {value: 10, unit: mL}}
+  - id: cell-stock
+    kind: preparation
+    intent:
+      operation: compose-formulation-preparation
+      name: Contract cell suspension
+      compound: {kind: ontology, namespace: TEST, id: 'TEST:cell', label: Contract cell}
+      components:
+        - {ref: {kind: ontology, namespace: TEST, id: 'TEST:medium', label: Contract medium}, role: buffer_component, quantity: {value: 9, unit: mL}}
+        - {ref: {kind: ontology, namespace: TEST, id: 'TEST:serum', label: Contract serum}, role: additive, quantity: {value: 1, unit: mL}}
+      cellCulture:
+        density: {value: 437, unit: cells/uL, basis: count_per_volume}
+        densityOrigin: assumed
+        growthMode: adherent
+        runId: RUN-CONTRACT
+        protocolRef: {kind: record, type: protocol, id: PRT-CONTRACT}
+        densityParameter: source_density
+      preparation: {attested: true, preparedOn: '2026-11-18T12:00:00Z', volume: {value: 10, unit: mL}}

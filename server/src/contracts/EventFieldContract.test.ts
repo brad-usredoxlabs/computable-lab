@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { afterEach, describe, expect, it } from 'vitest';
+import { recordHarness, create, BASE } from './recordHarness.js';
+import { parseShorthandForChat, compileShorthandDeterministically, composeLabwareHintLookupWithDeck, shorthandResultFromCompile } from '../ai/shorthandChat.js';
+interface Case {
+    id: string;
+    action: Record<string, unknown>;
+    events: Array<{
+        event_type: string;
+        details: Record<string, unknown>;
+    }>;
+}
+interface BlockedCase {
+    id: string;
+    action: Record<string, unknown>;
+    argument: string;
+    message: string;
+}
+const { cases, blocked } = (parse(readFileSync(new URL('../../../test-prompts/contracts/event-cases.yaml', import.meta.url), 'utf8')) as {
+    cases: Case[];
+    blocked: BlockedCase[];
+});
+const roots: Array<Awaited<ReturnType<typeof recordHarness>>> = [];
+afterEach(async () => { await Promise.all(roots.splice(0).map(root => root.close())); });
+describe('shared event field contract: compile / validate / persist / reopen', () => {
+    it.each(blocked)('$id reports the unsupported field and emits no applicable events', async (fixture) => {
+        const h = await recordHarness();
+        roots.push(h);
+        const deck = [{ labwareId: 'plate1', name: 'plate1', labwareType: 'plate_96' }];
+        const doc = parseShorthandForChat(JSON.stringify({ intentId: fixture.id, actions: [fixture.action] }));
+        const compiled = await compileShorthandDeterministically(doc, { store: h.ctx.store, searchLabwareByHint: composeLabwareHintLookupWithDeck(deck, undefined) });
+        expect(compiled?.outcome, JSON.stringify(compiled)).toBe('needs-clarification');
+        expect(compiled!.clarifications).toEqual(expect.arrayContaining([expect.objectContaining({ reason: 'unrealized-declared-argument', actionLocation: { actionIndex: 0, action: fixture.action.action, argument: fixture.argument } })]));
+        const result = shorthandResultFromCompile(compiled!, JSON.stringify(doc), 'Contract review', deck);
+        expect(result.events).toEqual([]);
+        expect(result.clarificationRequests?.some(request => request.prompt.includes(fixture.message))).toBe(true);
+        expect(await h.ctx.store.list({ kind: 'event-graph' })).toHaveLength(0);
+    });
+    it.each(cases)('$id', async (fixture) => {
+        const h = await recordHarness();
+        roots.push(h);
+        await create(h.ctx, 'material', { kind: 'material', id: 'MAT-CONTRACT', name: 'Contract cells', domain: 'cell_line', class: [{ kind: 'ontology', namespace: 'TEST', id: 'TEST:cell', label: 'Contract cells' }], createdBy: 'USR-CONTRACT' });
+        const deck = [{ labwareId: 'plate1', name: 'plate1', labwareType: 'plate_96' }];
+        const doc = parseShorthandForChat(JSON.stringify({ intentId: fixture.id, actions: [fixture.action] }));
+        const compiled = await compileShorthandDeterministically(doc, { store: h.ctx.store, searchLabwareByHint: composeLabwareHintLookupWithDeck(deck, undefined), answeredSlots: [{ label: 'Contract cells', recordId: 'MAT-CONTRACT', recordLabel: 'Contract cells' }] });
+        expect(compiled?.outcome, JSON.stringify(compiled)).toBe('complete');
+        const result = shorthandResultFromCompile(compiled!, JSON.stringify(doc), 'Contract review', deck);
+        expect(result.events).toHaveLength(fixture.events.length);
+        fixture.events.forEach((expected, index) => expect(result.events[index]).toMatchObject(expected));
+        expect(await h.ctx.store.list({ kind: 'event-graph' })).toHaveLength(0);
+        const graph = { kind: 'event-graph', id: 'EVG-CONTRACT', events: result.events, labwares: [] };
+        const saved = await h.ctx.store.create({ envelope: { recordId: graph.id, schemaId: BASE + 'event-graph.schema.yaml', payload: graph } });
+        expect(saved.success, JSON.stringify(saved)).toBe(true);
+        const reopened = await recordHarness(h.root), read = (await reopened.ctx.store.get(graph.id))!;
+        expect(read.payload.events).toEqual(result.events);
+        fixture.events.forEach((expected, index) => expect((read.payload.events as unknown[])[index]).toMatchObject(expected));
+    });
+});

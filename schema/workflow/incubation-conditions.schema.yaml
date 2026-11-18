@@ -16,5 +16,6 @@ properties:
         properties:
           value: { type: number }
           unit: { type: string, minLength: 1 }
+  rpm: { type: number, minimum: 0 }
   co2Percent: { type: number, minimum: 0, maximum: 100 }
   atmosphere: { type: string, minLength: 1 }

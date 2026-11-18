@@ -267,6 +267,7 @@ export interface IncubateDetails extends BaseEventDetails {
   duration?: string // Declared duration
   temperature?: { value: number; unit: string }
   co2Percent?: number
+  rpm?: number
   atmosphere?: string
 }
 

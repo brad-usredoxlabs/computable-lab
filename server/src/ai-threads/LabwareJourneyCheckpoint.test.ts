@@ -60,8 +60,8 @@ it('restores the original compiler hold after restart and retains one acknowledg
   expect(compiled?.terminalArtifacts.resolvedLabwares).toContainEqual(expect.objectContaining({ recordId: 'VPR-test' }));
   const compile = async () => shorthandResultFromCompile(compiled!, folded!.yaml, 'Recovered placement preview.');
   const previews = await Promise.all([
-    reopened.run('USR-test', prompt, 'event-editor', restored, compile),
-    reopened.run('USR-test', prompt, 'event-editor', restored, compile),
+    reopened.run('USR-test', prompt, 'event-editor', restored, compile, [{requestId:factRequestId(fact),label:'Thermo A58941',ref:{kind:'record',type:'vendor-product',id:'VPR-test'}}]),
+    reopened.run('USR-test', prompt, 'event-editor', restored, compile, [{requestId:factRequestId(fact),label:'Thermo A58941',ref:{kind:'record',type:'vendor-product',id:'VPR-test'}}]),
   ]);
   expect(previews.every(preview => preview.success && preview.events.length === 1)).toBe(true);
   const store = new PendingIntentStore({ rootDir: root, userId: 'USR-test', endpoint: checkpoint.endpoint, threadId: checkpoint.threadId });

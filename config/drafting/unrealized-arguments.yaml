@@ -1,0 +1,10 @@
+# A supplied value must not disappear into a successful operation. These
+# declared values have no implemented consumer. Keep the request
+# blocked with a location-bound diagnostic until that consumer is implemented.
+unsupported:
+  dilute:
+    ratio: Dilution by a declared ratio is not supported yet. Specify the volumes explicitly before applying this operation.
+  passage:
+    ratio: Passaging by a declared split ratio is not supported yet. Review this operation before applying it.
+  serial_dilution:
+    sourceWells: Serial dilution from explicit source wells is not supported yet. Review the source selection before applying this operation.

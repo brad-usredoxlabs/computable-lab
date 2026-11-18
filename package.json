@@ -13,6 +13,7 @@
     "test": "npm run test -w server && npm run test -w app",
     "test:app": "npm run test -w app",
     "test:unit": "pnpm --filter app exec vitest run",
+    "test:journey-contracts": "node scripts/test-journey-contracts.mjs",
     "test:spec-029": "pnpm --filter app exec vitest run src/extraction/ExtractionReviewPage.test.tsx",
     "vitest": "npx vitest",
     "vitest:server": "pnpm --filter server exec vitest",
