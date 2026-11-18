@@ -489,21 +489,14 @@ export function useResultsMode(args: {
     () => measurements.find((measurement) => measurement.recordId === activeMeasurementId) ?? null,
     [measurements, activeMeasurementId],
   )
-  const biologyAssignments = useMemo(
-    () => {
-      if (!workspace) return []
-      const biologyContextIds = workspace.measurementContexts
-        .filter((context) => isBiologyContext(context.payload))
-        .map((context) => context.recordId)
-      return biologyContextIds.flatMap((contextId) => workspace.wellRoleAssignmentsByContext?.[contextId] ?? [])
-    },
-    [workspace],
-  )
   const activeAssignments = useMemo(() => {
-    const scopedAssignments = activeContextId ? (workspace?.wellRoleAssignmentsByContext?.[activeContextId] ?? []) : []
-    const combined = [...biologyAssignments, ...scopedAssignments]
-    return combined.filter((assignment, index) => combined.findIndex((item) => item.recordId === assignment.recordId) === index)
-  }, [activeContextId, biologyAssignments, workspace?.wellRoleAssignmentsByContext])
+    const scoped = activeContextId ? (workspace?.wellRoleAssignmentsByContext?.[activeContextId] ?? []) : []
+    const readouts = activeContext?.payload.readout_def_refs ?? []
+    const readoutId = readouts.length === 1 ? readouts[0].id : readouts.find(r => r.id === activeChannelId)?.id
+    const superseded = new Set(scoped.map(a => a.payload.supersedes_ref?.id).filter(Boolean))
+    return scoped.filter(a => !superseded.has(a.recordId) && (a.payload.readout_def_ref
+      ? a.payload.readout_def_ref.id === readoutId : readouts.length === 1))
+  }, [activeContext, activeContextId, activeChannelId, workspace?.wellRoleAssignmentsByContext])
   const activeContextMetadata = useMemo(
     () => parseReadoutContextMetadata(activeContext?.payload || { tags: [] }),
     [activeContext],
@@ -560,18 +553,6 @@ export function useResultsMode(args: {
     () => scopedRows.length > 0 ? Math.max(...scopedRows.map((row) => row.value)) : null,
     [scopedRows],
   )
-  const baselineMean = useMemo(() => {
-    const priorityRoleTypes = ['vehicle_control', 'negative_control', 'blank', 'reference']
-    for (const roleType of priorityRoleTypes) {
-      const wells = activeAssignments
-        .filter((assignment) => assignment.payload.role_type === roleType)
-        .flatMap((assignment) => assignment.payload.subject_refs.map((subject) => splitWellRef(subject.id)).filter(Boolean) as string[])
-      const values = wells.flatMap((well) => valuesByWell.get(well) ?? [])
-      const mean = average(values)
-      if (mean !== null) return mean
-    }
-    return observedMax !== null ? Math.min(...scopedRows.map((row) => row.value)) : null
-  }, [activeAssignments, observedMax, scopedRows, valuesByWell])
 
   useEffect(() => {
     if (!availableMetrics.length) {
@@ -822,24 +803,19 @@ export function useResultsMode(args: {
         continue
       }
       const mean = average(values) ?? 0
-      const baseline = baselineMean ?? mean
-      let status: ResultsExpectationCheck['status'] = 'info'
-      if (expected === 'increase') status = mean > baseline * 1.15 ? 'pass' : mean > baseline * 1.02 ? 'warn' : 'fail'
-      if (expected === 'decrease') status = mean < baseline * 0.85 ? 'pass' : mean < baseline * 0.98 ? 'warn' : 'fail'
-      if (expected === 'present') status = mean > baseline * 1.05 ? 'pass' : 'warn'
-      if (expected === 'absent') status = mean <= baseline * 1.1 ? 'pass' : 'fail'
-      if (expected === 'stable') status = Math.abs(mean - baseline) <= Math.max(Math.abs(baseline) * 0.15, 1e-9) ? 'pass' : 'warn'
-      if (expected === 'range') status = 'info'
+      // A saved expectation does not declare a comparison or acceptance
+      // criterion. Report the observed value without inventing either.
+      const status: ResultsExpectationCheck['status'] = 'info'
       checks.push({
         id: `expect-${assignment.recordId}`,
         label: assignment.payload.role_type.replace(/_/g, ' '),
         status,
         expectedBehavior: expected,
-        details: `Observed mean ${mean.toFixed(3)}${baselineMean !== null ? ` against baseline ${baseline.toFixed(3)}` : ''}.`,
+        details: `Observed mean ${mean.toFixed(3)}. Assessing the expectation requires a declared comparison and criterion.`,
       })
     }
     return checks.sort((a, b) => qcStatusRank(b.status) - qcStatusRank(a.status))
-  }, [activeAssignments, activeContext, baselineMean, valuesByWell])
+  }, [activeAssignments, activeContext, valuesByWell])
 
   const measurementSummary = preview
     ? `${preview.rows} rows parsed from ${preview.path}`

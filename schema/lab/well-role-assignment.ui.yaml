@@ -1,0 +1,22 @@
+uiVersion: 1
+schemaId: "https://computable-lab.com/schema/computable-lab/well-role-assignment.schema.yaml"
+display:
+  titleField: "$.title"
+form:
+  layout: sections
+  sections:
+  - title: Intended meaning
+    fields:
+    - { path: "$.role_type", widget: text, label: "Intended role", readonly: true }
+    - { path: "$.measurement_context_ref", widget: ref, label: "Measurement context", readonly: true }
+    - { path: "$.readout_def_ref", widget: ref, label: "Readout", readonly: true }
+    - { path: "$.well_group_ref", widget: ref, label: "Group and membership revision", readonly: true }
+    - { path: "$.expected_behavior", widget: text, label: "Expected response", readonly: true }
+    - { path: "$.justification", widget: textarea, label: "Why this role?", readonly: true }
+    - { path: "$.declared_at", widget: text, label: "Recorded at", readonly: true }
+  - title: Basis and history
+    fields:
+    - { path: "$.generated_context_ref", widget: ref, label: "Context", readonly: true }
+    - { path: "$.generated_assertion_ref", widget: ref, label: "Declaration", readonly: true }
+    - { path: "$.context_role_ref", widget: ref, label: "Reusable role definition", readonly: true }
+    - { path: "$.supersedes_ref", widget: ref, label: "Previous designation", readonly: true }

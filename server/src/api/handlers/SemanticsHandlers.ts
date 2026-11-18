@@ -5,7 +5,8 @@ import type { RecordEnvelope, RecordStore, StoreResult } from '../../store/types
 import { getInstrumentRegistry, type InstrumentDefinition } from '../../registry/InstrumentRegistry.js';
 import { getReadoutDefinitionRegistry, type ReadoutDefinition } from '../../registry/ReadoutDefinitionRegistry.js';
 import { getAssayDefinitionRegistry, type AssayDefinition } from '../../registry/AssayDefinitionRegistry.js';
-import { getMeasurementPanelRegistry } from '../../registry/MeasurementPanelRegistry.js';
+import { RoleAssignmentService, DesignationError, type RoleDesignation } from '../../semantics/RoleAssignmentService.js';
+import { contentHash } from '../../revisions/RecordRevisionService.js';
 
 type RefShape = {
   kind: 'record' | 'ontology';
@@ -15,8 +16,6 @@ type RefShape = {
   namespace?: string;
   uri?: string;
 };
-
-type RoleFamily = 'sample' | 'control' | 'calibration';
 
 type MeasurementContextBody = {
   name?: string;
@@ -38,21 +37,7 @@ type WellGroupBody = {
   tags?: string[];
 };
 
-type WellRoleAssignmentBody = {
-  measurementContextRef?: RefShape;
-  subjectRefs?: RefShape[];
-  roleFamily?: RoleFamily;
-  roleType?: string;
-  readoutDefRef?: RefShape;
-  targetRef?: RefShape;
-  expectedBehavior?: string;
-  calibration?: {
-    standardLevel?: string;
-    nominalValue?: number;
-    nominalUnit?: string;
-  };
-  notes?: string;
-};
+type WellRoleAssignmentBody = RoleDesignation;
 
 const SCHEMA_IDS = {
   instrumentDefinition: 'https://computable-lab.com/schema/computable-lab/instrument-definition.schema.yaml',
@@ -73,10 +58,6 @@ function token(prefix: string): string {
 
 function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
-
-function numberValue(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -119,14 +100,6 @@ function payloadOf(envelope: RecordEnvelope | null): Record<string, unknown> | n
   return envelope && isObject(envelope.payload) ? envelope.payload : null;
 }
 
-function toRef(id: string, type: string, label?: string): RefShape {
-  return { kind: 'record', id, type, ...(label ? { label } : {}) };
-}
-
-function ontologyRef(id: string, label: string, namespace = 'computable-lab'): RefShape {
-  return { kind: 'ontology', id, namespace, label };
-}
-
 async function createRecord(store: RecordStore, recordId: string, schemaId: string, payload: Record<string, unknown>, message: string): Promise<StoreResult> {
   return store.create({
     envelope: { recordId, schemaId, payload },
@@ -153,29 +126,6 @@ function roleAssignmentsForContext(assignments: RecordEnvelope[], measurementCon
     return ref?.id === measurementContextRef;
   });
 }
-
-function roleLabel(roleType: string): string {
-  return roleType.replace(/_/g, ' ');
-}
-
-function defaultClaimObject(roleType: string, targetRef?: RefShape, assayRef?: RefShape): RefShape {
-  return targetRef ?? assayRef ?? ontologyRef(`computable-lab:${roleType}`, roleLabel(roleType));
-}
-
-function contextRoleRefForAssignment(roleType: string, readoutDefRef?: RefShape): RefShape {
-  const normalized = roleType.replace(/_/g, '-');
-  const readoutId = readoutDefRef?.id ?? '';
-  if (normalized === 'vehicle-control') return toRef('CR-vehicle-baseline', 'context-role', 'Vehicle baseline');
-  if (normalized === 'sample' || normalized === 'unknown-sample') return toRef('CR-test-perturbation', 'context-role', 'Test perturbation');
-  if (normalized === 'positive-control' && readoutId === 'RDEF-PLATE-FAR_RED-ROS') {
-    return toRef('CR-ros-positive-control', 'context-role', 'ROS positive control');
-  }
-  if (normalized === 'negative-control' && readoutId === 'RDEF-PLATE-FAR_RED-ROS') {
-    return toRef('CR-ros-negative-control', 'context-role', 'ROS negative control');
-  }
-  return toRef(`CR-${normalized}`, 'context-role', roleLabel(roleType));
-}
-
 
 // ---------------------------------------------------------------------------
 // Seeded definitions sourced from YAML registries
@@ -244,174 +194,18 @@ function buildSeededDefinitions(): SeededDef[] {
     });
   }
 
-  // Measurement panels from registry
-  for (const panel of getMeasurementPanelRegistry().list()) {
-    definitions.push({
-      schemaId: SCHEMA_IDS.assayDefinition,
-      payload: {
-        kind: 'measurement-panel',
-        id: panel.id,
-        name: panel.name,
-        readout_refs: panel.readout_refs,
-        ...(panel.notes ? { notes: panel.notes } : {}),
-      },
-    });
-  }
-
   return definitions;
 }
 
 const SEEDED_DEFINITIONS: readonly SeededDef[] = buildSeededDefinitions();
 
-async function ensureSeedDefinitions(store: RecordStore): Promise<void> {
-  for (const definition of SEEDED_DEFINITIONS) {
-    const payload = definition.payload as Record<string, unknown> & { id: string; name: string };
-    if (await store.exists(payload.id)) continue;
-    await store.create({
-      envelope: {
-        recordId: payload.id,
-        schemaId: definition.schemaId,
-        payload: {
-          ...definition.payload,
-          title: payload.name,
-        },
-      },
-      message: `Seed semantics definition ${payload.id}`,
-    });
-  }
-}
-
 async function listDefinitionPayloads(store: RecordStore, kind: string): Promise<Record<string, unknown>[]> {
-  const envelopes = await store.list({ kind });
-  return envelopes.map((envelope) => payloadOf(envelope)).filter((payload): payload is Record<string, unknown> => Boolean(payload));
-}
-
-async function generateKnowledgeRecords(
-  store: RecordStore,
-  args: {
-    measurementContext: Record<string, unknown>;
-    measurementContextRef: RefShape;
-    subjectRefs: RefShape[];
-    roleFamily: RoleFamily;
-    roleType: string;
-    readoutDefRef?: RefShape | undefined;
-    targetRef?: RefShape | undefined;
-    expectedBehavior?: string | undefined;
-    notes?: string | undefined;
-    assignmentId: string;
-  },
-): Promise<{ contextRef: RefShape; claimRef: RefShape; assertionRef: RefShape; evidenceRef: RefShape; generatedIds: string[] }> {
-  const measurementContextName = stringValue(args.measurementContext.name) ?? args.measurementContextRef.label ?? args.measurementContextRef.id;
-  const assayRef = refValue(args.measurementContext.assay_def_ref);
-  const contextId = token('CTX');
-  const claimId = token('CLM');
-  const assertionId = token('ASN');
-  const evidenceId = token('EVD');
-  const roleDisplay = roleLabel(args.roleType);
-  const sourceWellLabels = args.subjectRefs.map((ref) => ref.label ?? ref.id).join(', ');
-  const subjectLabel = args.readoutDefRef?.label ?? measurementContextName;
-  const claimObject = defaultClaimObject(args.roleType, args.targetRef, assayRef);
-  const generatedContextRef = toRef(contextId, 'context', `${roleDisplay} wells in ${measurementContextName}`);
-  const claimRef = toRef(claimId, 'claim');
-  const assertionRef = toRef(assertionId, 'assertion');
-  const evidenceRef = toRef(evidenceId, 'evidence');
-
-  const contextPayload: Record<string, unknown> = {
-    id: contextId,
-    subject_ref: args.measurementContextRef,
-    properties: {
-      role_family: args.roleFamily,
-      role_type: args.roleType,
-      well_ids: args.subjectRefs.map((ref) => ref.label ?? ref.id),
-      subject_refs: args.subjectRefs,
-      measurement_context_ref: args.measurementContextRef,
-      assignment_id: args.assignmentId,
-    },
-    ...(args.notes ? { notes: args.notes } : {}),
-    tags: ['measurement-role-assignment'],
-  };
-
-  const claimPayload: Record<string, unknown> = {
-    kind: 'claim',
-    id: claimId,
-    statement: `${subjectLabel} is used for ${roleDisplay}`,
-    subject: args.readoutDefRef ?? args.measurementContextRef,
-    predicate: ontologyRef('computable-lab:has-role', 'has role'),
-    object: claimObject,
-    title: `${subjectLabel} has role ${roleDisplay}`,
-  };
-
-  const directionMap: Record<string, string> = {
-    increase: 'increased',
-    decrease: 'decreased',
-    present: 'unknown',
-    absent: 'unknown',
-    stable: 'no_change',
-    range: 'mixed',
-    none: 'unknown',
-  };
-
-  const assertionPayload: Record<string, unknown> = {
-    kind: 'assertion',
-    id: assertionId,
-    claim_ref: claimRef,
-    statement: `${sourceWellLabels} are assigned as ${roleDisplay} in ${measurementContextName}`,
-    scope: 'single_context',
-    context_refs: [generatedContextRef],
-    roles: [
-      {
-        role_ref: contextRoleRefForAssignment(args.roleType, args.readoutDefRef),
-        context_ref: generatedContextRef,
-      },
-    ],
-    ...(args.targetRef || args.expectedBehavior ? {
-      outcome: {
-        ...(args.targetRef ? { target: args.targetRef } : {}),
-        ...(args.expectedBehavior ? { direction: directionMap[args.expectedBehavior] ?? 'unknown' } : {}),
-      },
-    } : {}),
-    evidence_refs: [evidenceRef],
-    confidence: 3,
-  };
-
-  const evidencePayload: Record<string, unknown> = {
-    kind: 'evidence',
-    id: evidenceId,
-    supports: [assertionRef],
-    sources: [
-      {
-        type: 'context',
-        ref: generatedContextRef,
-      },
-      {
-        type: 'measurement_context',
-        ref: args.measurementContextRef,
-      },
-    ],
-    quality: {
-      origin: 'measurement-role-assignment',
-      assignment_id: args.assignmentId,
-    },
-  };
-
-  const writes = [
-    await createRecord(store, contextId, SCHEMA_IDS.context, contextPayload, `Create generated context ${contextId}`),
-    await createRecord(store, claimId, SCHEMA_IDS.claim, claimPayload, `Create generated claim ${claimId}`),
-    await createRecord(store, assertionId, SCHEMA_IDS.assertion, assertionPayload, `Create generated assertion ${assertionId}`),
-    await createRecord(store, evidenceId, SCHEMA_IDS.evidence, evidencePayload, `Create generated evidence ${evidenceId}`),
-  ];
-  const failed = writes.find((result) => !result.success);
-  if (failed) {
-    throw new Error(failed.error ?? 'Failed to generate knowledge records');
+  const definitions = new Map(SEEDED_DEFINITIONS.filter(d => d.payload.kind === kind).map(d => [String(d.payload.id), d.payload]));
+  for (const envelope of await store.list({ kind })) {
+    const payload = payloadOf(envelope);
+    if (payload) definitions.set(envelope.recordId, payload);
   }
-
-  return {
-    contextRef: generatedContextRef,
-    claimRef,
-    assertionRef,
-    evidenceRef,
-    generatedIds: [contextId, claimId, assertionId, evidenceId],
-  };
+  return [...definitions.values()];
 }
 
 export function createSemanticsHandlers(ctx: AppContext) {
@@ -419,7 +213,6 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listInstruments(
       request: FastifyRequest<{ Querystring: { instrumentType?: string } }>,
     ): Promise<{ items: InstrumentDefinition[] }> {
-      await ensureSeedDefinitions(ctx.store);
       const items = (await listDefinitionPayloads(ctx.store, 'instrument-definition')) as InstrumentDefinition[];
       return { items: filterDefinitions(items, request.query.instrumentType) };
     },
@@ -427,7 +220,6 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listReadouts(
       request: FastifyRequest<{ Querystring: { instrumentType?: string } }>,
     ): Promise<{ items: ReadoutDefinition[] }> {
-      await ensureSeedDefinitions(ctx.store);
       const items = (await listDefinitionPayloads(ctx.store, 'readout-definition')) as ReadoutDefinition[];
       return { items: filterDefinitions(items, request.query.instrumentType) };
     },
@@ -435,7 +227,6 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listAssays(
       request: FastifyRequest<{ Querystring: { instrumentType?: string } }>,
     ): Promise<{ items: AssayDefinition[] }> {
-      await ensureSeedDefinitions(ctx.store);
       const items = (await listDefinitionPayloads(ctx.store, 'assay-definition')) as AssayDefinition[];
       return { items: filterDefinitions(items, request.query.instrumentType) };
     },
@@ -443,8 +234,7 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listMeasurementContexts(
       request: FastifyRequest<{ Querystring: { sourceRef?: string } }>,
       reply: FastifyReply,
-    ): Promise<{ items: Array<Record<string, unknown>> } | ApiError> {
-      await ensureSeedDefinitions(ctx.store);
+    ): Promise<{ items: Array<Record<string, unknown>>; versions?: Record<string, string> } | ApiError> {
       const sourceRef = stringValue(request.query.sourceRef);
       if (!sourceRef) {
         reply.status(400);
@@ -476,14 +266,19 @@ export function createSemanticsHandlers(ctx: AppContext) {
             linked_measurement_ids: linked?.measurementIds ?? [],
           };
         });
-      return { items };
+      const scopedContexts = contextEnvelopes.filter(envelope => refValue(payloadOf(envelope)?.source_ref)?.id === sourceRef);
+      const versions = Object.fromEntries(scopedContexts.map(envelope => [envelope.recordId, contentHash(envelope.payload)]));
+      const readoutIds = [...new Set(scopedContexts.flatMap(envelope => refList(payloadOf(envelope)?.readout_def_refs).map(ref => ref.id)))];
+      for (const envelope of await Promise.all(readoutIds.map(id => ctx.store.get(id)))) {
+        if (envelope) versions[envelope.recordId] = contentHash(envelope.payload);
+      }
+      return { items, versions };
     },
 
     async createMeasurementContext(
       request: FastifyRequest<{ Body: MeasurementContextBody }>,
       reply: FastifyReply,
     ): Promise<{ success: true; measurementContextId: string } | ApiError> {
-      await ensureSeedDefinitions(ctx.store);
       const sourceRef = refValue(request.body.sourceRef);
       const equipmentRef = refValue(request.body.equipmentRef);
       const readoutDefRefs = refList(request.body.readoutDefRefs);
@@ -522,7 +317,7 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listWellGroups(
       request: FastifyRequest<{ Querystring: { sourceRef?: string } }>,
       reply: FastifyReply,
-    ): Promise<{ items: Array<Record<string, unknown>> } | ApiError> {
+    ): Promise<{ items: Array<Record<string, unknown>>; versions?: Record<string, string> } | ApiError> {
       const sourceRef = stringValue(request.query.sourceRef);
       if (!sourceRef) {
         reply.status(400);
@@ -532,7 +327,7 @@ export function createSemanticsHandlers(ctx: AppContext) {
         .map((envelope) => payloadOf(envelope))
         .filter((payload): payload is Record<string, unknown> => Boolean(payload))
         .filter((payload) => refValue(payload.source_ref)?.id === sourceRef);
-      return { items };
+      return { items, versions: Object.fromEntries(items.map(item => [String(item.id), contentHash(item)])) };
     },
 
     async createWellGroup(
@@ -568,7 +363,7 @@ export function createSemanticsHandlers(ctx: AppContext) {
     async listWellRoleAssignments(
       request: FastifyRequest<{ Querystring: { measurementContextRef?: string } }>,
       reply: FastifyReply,
-    ): Promise<{ items: Array<Record<string, unknown>> } | ApiError> {
+    ): Promise<{ items: Array<Record<string, unknown>>; versions?: Record<string, string> } | ApiError> {
       const measurementContextRef = stringValue(request.query.measurementContextRef);
       if (!measurementContextRef) {
         reply.status(400);
@@ -578,88 +373,26 @@ export function createSemanticsHandlers(ctx: AppContext) {
       const items = roleAssignmentsForContext(envelopes, measurementContextRef)
         .map((envelope) => payloadOf(envelope))
         .filter((payload): payload is Record<string, unknown> => Boolean(payload));
-      return { items };
+      return { items, versions: Object.fromEntries(items.map(item => [String(item.id), contentHash(item)])) };
     },
 
     async createWellRoleAssignment(
-      request: FastifyRequest<{ Body: WellRoleAssignmentBody }>,
-      reply: FastifyReply,
-    ): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[] } | ApiError> {
-      await ensureSeedDefinitions(ctx.store);
-      const measurementContextRef = refValue(request.body.measurementContextRef);
-      const subjectRefs = refList(request.body.subjectRefs);
-      const roleFamily = request.body.roleFamily;
-      const roleType = stringValue(request.body.roleType);
-      const readoutDefRef = refValue(request.body.readoutDefRef);
-      const targetRef = refValue(request.body.targetRef);
-      const expectedBehavior = stringValue(request.body.expectedBehavior);
-      if (!measurementContextRef || subjectRefs.length === 0 || !roleFamily || !roleType) {
-        reply.status(400);
-        return {
-          error: 'BAD_REQUEST',
-          message: 'measurementContextRef, subjectRefs, roleFamily, and roleType are required',
-        };
+      request: FastifyRequest<{ Body: WellRoleAssignmentBody }>, reply: FastifyReply,
+    ) {
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      if (ctx.localIdentityService && !user?.userId) {
+        reply.status(401);
+        return { error: 'UNAUTHENTICATED', message: 'Sign in to record scientific meaning.' };
       }
-      const measurementContextEnvelope = await ctx.store.get(measurementContextRef.id);
-      const measurementContext = payloadOf(measurementContextEnvelope);
-      if (!measurementContext) {
-        reply.status(404);
-        return { error: 'NOT_FOUND', message: `Measurement context not found: ${measurementContextRef.id}` };
-      }
-
-      const recordId = token('WRA');
-      let generated;
       try {
-        generated = await generateKnowledgeRecords(ctx.store, {
-          measurementContext,
-          measurementContextRef,
-          subjectRefs,
-          roleFamily,
-          roleType,
-          readoutDefRef,
-          targetRef,
-          expectedBehavior,
-          notes: stringValue(request.body.notes),
-          assignmentId: recordId,
-        });
-      } catch (err) {
-        reply.status(400);
-        return { error: 'CREATE_FAILED', message: err instanceof Error ? err.message : 'Failed to generate knowledge records' };
+        const result = await new RoleAssignmentService(ctx, user?.userId ?? 'USR-system').accept(request.body);
+        reply.status(201);
+        return result;
+      } catch (error) {
+        const known = error instanceof DesignationError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'SAVE_FAILED', message: error instanceof Error ? error.message : 'Unable to record meaning.' };
       }
-
-      const calibration = isObject(request.body.calibration)
-        ? {
-            ...(stringValue(request.body.calibration.standardLevel) ? { standard_level: stringValue(request.body.calibration.standardLevel) } : {}),
-            ...(numberValue(request.body.calibration.nominalValue) !== undefined ? { nominal_value: numberValue(request.body.calibration.nominalValue) } : {}),
-            ...(stringValue(request.body.calibration.nominalUnit) ? { nominal_unit: stringValue(request.body.calibration.nominalUnit) } : {}),
-          }
-        : undefined;
-
-      const payload: Record<string, unknown> = {
-        kind: 'well-role-assignment',
-        id: recordId,
-        title: `${roleLabel(roleType)} assignment`,
-        measurement_context_ref: measurementContextRef,
-        subject_refs: subjectRefs,
-        role_family: roleFamily,
-        role_type: roleType,
-        ...(readoutDefRef ? { readout_def_ref: readoutDefRef } : {}),
-        ...(targetRef ? { target_ref: targetRef } : {}),
-        ...(expectedBehavior ? { expected_behavior: expectedBehavior } : {}),
-        ...(calibration && Object.keys(calibration).length > 0 ? { calibration } : {}),
-        generated_context_ref: generated.contextRef,
-        generated_claim_ref: generated.claimRef,
-        generated_assertion_ref: generated.assertionRef,
-        generated_evidence_ref: generated.evidenceRef,
-        ...(stringValue(request.body.notes) ? { notes: stringValue(request.body.notes) } : {}),
-      };
-      const result = await createRecord(ctx.store, recordId, SCHEMA_IDS.wellRoleAssignment, payload, `Create well role assignment ${recordId}`);
-      if (!result.success) {
-        reply.status(400);
-        return { error: 'CREATE_FAILED', message: result.error ?? 'Unable to create well role assignment' };
-      }
-      reply.status(201);
-      return { success: true, assignmentId: recordId, generatedRecordIds: generated.generatedIds };
     },
   };
 }
