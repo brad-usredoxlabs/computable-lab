@@ -22,6 +22,8 @@ export type PickedSolvent =
   | ResolveRef
 
 export interface SolventPickerProps {
+  label?: string
+  placeholder?: string
   picked: PickedSolvent | null
   onChange: (next: PickedSolvent | null) => void
 }
@@ -38,7 +40,7 @@ function tierBadgeStyle(variant: string) {
   }
 }
 
-export function SolventPicker({ picked, onChange }: SolventPickerProps) {
+export function SolventPicker({ picked, onChange, label = 'Solvent', placeholder = 'Search solvents (e.g., DMSO, water, ethanol)…' }: SolventPickerProps) {
   const [query, setQuery] = useState('')
   const [localResults, setLocalResults] = useState<MaterialSearchItem[]>([])
   const [ontologyResults, setOntologyResults] = useState<ResolveCandidate[]>([])
@@ -78,7 +80,7 @@ export function SolventPicker({ picked, onChange }: SolventPickerProps) {
   if (picked) {
     return (
       <div className="add-material-solvent-picked">
-        <span className="add-material-field-label">Solvent</span>
+        <span className="add-material-field-label">{label}</span>
         <div className="add-material-solvent-chip">
           {picked.kind === 'record' ? (
             <>
@@ -105,12 +107,12 @@ export function SolventPicker({ picked, onChange }: SolventPickerProps) {
 
   return (
     <div className="add-material-solvent-search">
-      <span className="add-material-field-label">Solvent</span>
+      <span className="add-material-field-label">{label}</span>
       <div className="add-material-ref-search">
         <input
           type="text"
           className="add-material-input"
-          placeholder="Search solvents (e.g., DMSO, water, ethanol)…"
+          placeholder={placeholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"

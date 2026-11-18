@@ -5,7 +5,19 @@ title: Reviewed local stock preparation
 # remain material, material-spec, recipe, material-derivation and material-instance.
 type: object
 additionalProperties: false
-required: [operation, requestId, compound, solvent, name, concentration, preparation]
+required: [operation, requestId, name, preparation]
+oneOf:
+  - required: [compound, solvent, concentration]
+    not:
+      anyOf:
+        - required: [components]
+        - required: [mixtureConcept]
+  - required: [components, mixtureConcept]
+    not:
+      anyOf:
+        - required: [compound]
+        - required: [solvent]
+        - required: [concentration]
 properties:
   operation: { const: compose-formulation-preparation }
   requestId: { type: string, minLength: 1 }
@@ -47,3 +59,53 @@ properties:
           unit: { enum: [uL, mL, L] }
       storageLocation: { type: string }
       notes: { type: string }
+
+  mixtureConcept:
+    oneOf:
+      - allOf:
+          - $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'
+          - type: object
+            required: [label]
+            properties:
+              label: { type: string, minLength: 1 }
+      - type: object
+        additionalProperties: false
+        required: [kind, label, unanchoredReason]
+        properties:
+          kind: { const: local }
+          label: { type: string, minLength: 1 }
+          unanchoredReason: { type: string, minLength: 1 }
+  synonyms:
+    type: array
+    uniqueItems: true
+    items: { type: string, minLength: 1 }
+  components:
+    type: array
+    minItems: 2
+    items:
+      type: object
+      additionalProperties: false
+      required: [ref, quantity, role]
+      properties:
+        ref:
+          allOf:
+            - $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'
+            - type: object
+              required: [label]
+              properties:
+                label: { type: string, minLength: 1 }
+        role:
+          $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/composition-entry.schema.yaml#/properties/role'
+        quantity:
+          type: object
+          additionalProperties: false
+          required: [value, unit]
+          properties:
+            value: { type: number, exclusiveMinimum: 0 }
+            unit: { enum: [uL, mL, L, '% v/v'] }
+          if:
+            properties:
+              unit: { const: '% v/v' }
+          then:
+            properties:
+              value: { type: number, maximum: 100 }

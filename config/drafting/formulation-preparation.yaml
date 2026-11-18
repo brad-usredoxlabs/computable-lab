@@ -1,8 +1,23 @@
-# Scope of this authoring branch: one active chemical in a carrier, explicitly
-# attested as a prepared physical stock. Amount and date always come from input.
+# Explicit preparation branches: a single active in a carrier, or a measured
+# mixture of liquids. Amount and preparation date always come from user input.
 materialDomain: chemical
 formulationKind: single_active
 derivationType: preparation
 instanceStatus: available
 activeRole: solute
 solventRole: solvent
+
+mixture:
+  materialDomain: other
+  componentDomain: other
+  formulationKind: defined_composition
+  sourceState: liquid
+  measureMode: target_concentration
+  fractionUnit: '% v/v'
+  fractionBasis: volume_fraction
+  defaultRole: other
+  units: [uL, mL, L, '% v/v']
+  componentSourceFields:
+    material: materialRefId
+    vendor-product: vendorProductRefId
+    material-spec: allowedMaterialSpecRefIds

@@ -81,7 +81,7 @@ type CreateFormulationBody = {
     materialRefId?: string;
     vendorProductRefId?: string;
     formulationKind?: FormulationKind;
-    concentration?: Concentration;
+    concentration?: Concentration | null;
     solventRef?: RefShape;
     solventRefId?: string;
     composition?: Array<{
@@ -1361,7 +1361,7 @@ export function createMaterialPrepHandlers(store: RecordStore, indexManager?: In
           ? await vendorProductDeclaredConcentration(store, stringValue(outputSpec.vendorProductRefId)!)
           : undefined;
         const computedOutputComposition = toStoredCompositionEntries(computedFormulation.outputComposition);
-        const resolvedConcentration = outputSpec.concentration
+        const resolvedConcentration = outputSpec.concentration === null ? undefined : outputSpec.concentration
           ?? extractPrimaryDeclaredConcentration(outputSpec.composition)
           ?? extractPrimaryDeclaredConcentration(computedOutputComposition)
           ?? declaredVendorConcentration;

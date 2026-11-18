@@ -55,3 +55,5 @@ Key artifacts: `compile.json`, `accept-lost.json`, `accept-retry.json`, `preview
 ## Remaining creation-journey work
 
 This completes the single-active formulation and explicitly attested prepared-stock path exercised by Prompt 2a. The broader creation journey remains incomplete: arbitrary multi-ingredient formulation authoring, the full ontology relation editor sequence, automated vendor/SDS acquisition and NAS archiving, and the local product/sample branch still need their own acceptance slices. Generic capability availability flags remain unchanged. See also [the earlier material journey receipt](creation-journey-end-to-end-20261118.md).
+
+Follow-up: [the multi-ingredient liquid formulation receipt](multi-ingredient-formulation-end-to-end-20261118.md) now covers the DMEM + 10% FBS mixture path, with explicit component amounts and batch reconciliation.

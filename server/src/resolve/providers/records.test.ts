@@ -301,3 +301,17 @@ it('carries saved formulation evidence for a physical stock, but refuses a missi
   store.records.pop();
   expect((await provider('compound',10))[0]).not.toHaveProperty('formulationDeclared');
 });
+
+it('recognizes a measured multi-component formulation through a stock specification without requiring a fictitious primary solute',async()=>{
+ const records:RecordEnvelope[]=[
+  {recordId:'MINST-mix',schemaId:SCHEMA('material-instance'),payload:{kind:'material-instance',name:'Medium with serum',material_spec_ref:{kind:'record',id:'MSP-mix'}}},
+  {recordId:'MSP-mix',schemaId:SCHEMA('material-spec'),payload:{kind:'material-spec',name:'Medium with serum',formulation:{composition:[
+   {component_ref:{kind:'record',id:'MAT-medium'},role:'other',concentration:{value:90,unit:'% v/v',basis:'volume_fraction'}},
+   {component_ref:{kind:'record',id:'MAT-serum'},role:'additive',concentration:{value:10,unit:'% v/v',basis:'volume_fraction'}},
+  ]}}},
+ ];
+ const provider=createRecordProvider(new RecordsFixtureStore(records),['material-instance']);
+ expect((await provider('Medium',10))[0]).toMatchObject({curie:'local:MINST-mix',formulationDeclared:true});
+ delete (records[1]!.payload as any).formulation.composition[1].concentration;
+ expect((await provider('Medium',10))[0]).not.toHaveProperty('formulationDeclared');
+});

@@ -4,6 +4,7 @@ import type { FastifyReply } from 'fastify';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { object, contentHash } from '../revisions/RecordRevisionService.js';
+import { compileMixturePreparation } from './MixturePreparationDraft.js';
 import { deriveSimpleStoredComposition } from './composition.js';
 import type { Concentration } from './concentration.js';
 import { createMaterialPrepHandlers } from '../api/handlers/MaterialPrepHandlers.js';
@@ -24,17 +25,26 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
     const result=await ctx.store.create({envelope:{recordId,schemaId,payload}});
     if(!result.success) throw new Error(result.error+' '+JSON.stringify(result.validation?.errors??result.lint?.violations??[]));
   };
-  let materialId=String(compound.id);
-  if(compound.kind==='record') {
-    const record=await ctx.store.get(materialId);
-    if(!record || object(record.payload).kind!=='material')throw new Error('Select an existing material concept or an ontology term.');
-    if(ctx.authorizationService && !await ctx.authorizationService.canAccess(actor,'read',record))throw new Error('The selected concept is not accessible.');
-  } else {
-    materialId=`MAT-${contentHash({namespace:compound.namespace,id:compound.id}).slice(0,32)}`;
-    const prior=await ctx.store.get(materialId);
-    if(!prior)await create(materialId,BASE+'material.schema.yaml',{kind:'material',id:materialId,name:compound.label,domain:policy.materialDomain,class:[compound],createdBy:actor});
-    else if(!Array.isArray(object(prior.payload).class) || !(object(prior.payload).class as unknown[]).some((item:unknown)=>object(item).id===compound.id && object(item).namespace===compound.namespace))throw new Error('The saved concept has a different ontology anchor.');
-  }
+  const ensureConcept = async (input: Record<string,unknown>, domain: unknown): Promise<string> => {
+    let id=String(input.id);
+    if(input.kind==='record') {
+      const record=await ctx.store.get(id);
+      if(!record || object(record.payload).kind!=='material')throw new Error('Select an existing material concept or an ontology term.');
+      if(ctx.authorizationService && !await ctx.authorizationService.canAccess(actor,'read',record))throw new Error('The selected concept is not accessible.');
+      return id;
+    }
+    const local=input.kind==='local';
+    id=local ? `MAT-${suffix}` : `MAT-${contentHash({namespace:input.namespace,id:input.id}).slice(0,32)}`;
+    const prior=await ctx.store.get(id);
+    if(prior) {
+      if(ctx.authorizationService && !await ctx.authorizationService.canAccess(actor,'read',prior))throw new Error('The selected concept is not accessible.');
+      if(!local && (!Array.isArray(object(prior.payload).class) || !(object(prior.payload).class as unknown[]).some(item=>object(item).id===input.id && object(item).namespace===input.namespace)))throw new Error('The saved concept has a different ontology anchor.');
+    } else await create(id,BASE+'material.schema.yaml',{kind:'material',id,name:input.label,domain,createdBy:actor,
+      ...(local ? {synonyms:intent.synonyms ?? [],provenance:{source:'human',sourceCurie:`local:${id}`,sourceLabel:input.label,createdBy:actor,createdAt:now(),note:`Unanchored: ${String(input.unanchoredReason)}`}} : {class:[input]})});
+    return id;
+  };
+  const mixture=Array.isArray(intent.components) ? await compileMixturePreparation(ctx,actor,intent,object(policy.mixture),ensureConcept) : null;
+  const materialId=mixture?.materialId ?? await ensureConcept(compound,policy.materialDomain);
   if(solvent.kind==='record') {
     const record=await ctx.store.get(String(solvent.id));
     if(!record || object(record.payload).kind!=='material')throw new Error('Select a solvent concept or ontology term.');
@@ -54,13 +64,13 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
   const owner=createMaterialPrepHandlers(ownerStore).createFormulation;
   let status=200;
   const reply={status(code:number){status=code;return this;}} as FastifyReply;
-  const result=await owner({body:{outputSpec:{id:materialSpecId,name:intent.name,materialRefId:materialId,
-    formulationKind:policy.formulationKind,concentration:intent.concentration,solventRef:solvent,
+  const outputSpec=mixture?.outputSpec ?? {materialRefId:materialId,formulationKind:policy.formulationKind,concentration:intent.concentration,solventRef:solvent,
     composition:deriveSimpleStoredComposition({materialRef:ref(materialId,'material',String(compound.label)),materialLabel:String(compound.label),
-      concentration:intent.concentration as Concentration,solventRef:solvent as NonNullable<Parameters<typeof deriveSimpleStoredComposition>[0]['solventRef']>})},
-    recipe:{id:recipeId,name:intent.name,inputRoles:[{roleId:'active',roleType:policy.activeRole,materialRefId:materialId,required:true,targetContribution:intent.concentration},
-      {roleId:'solvent',roleType:policy.solventRole,required:true,...(solvent.kind==='record'?{materialRefId:solvent.id}:{})}],
-      steps:[{order:1,instruction:String(preparation.notes??`Prepare ${String(intent.name)} according to the reviewed formulation.`)}]}}} as Parameters<typeof owner>[0],reply);
+      concentration:intent.concentration as Concentration,solventRef:solvent as NonNullable<Parameters<typeof deriveSimpleStoredComposition>[0]['solventRef']>})};
+  const recipe=mixture?.recipe ?? {inputRoles:[{roleId:'active',roleType:policy.activeRole,materialRefId:materialId,required:true,targetContribution:intent.concentration},
+    {roleId:'solvent',roleType:policy.solventRole,required:true,...(solvent.kind==='record'?{materialRefId:solvent.id}:{})}]};
+  const result=await owner({body:{outputSpec:{...outputSpec,id:materialSpecId,name:intent.name},
+    recipe:{...recipe,id:recipeId,name:intent.name,steps:[{order:1,instruction:String(preparation.notes??`Prepare ${String(intent.name)} according to the reviewed formulation.`)}]}}} as Parameters<typeof owner>[0],reply);
   if('error' in result || status>=400)throw new Error('message' in result?String(result.message):'The formulation could not be compiled.');
   const spec=(await ctx.store.get(materialSpecId))!;
   const formulation=object(object(spec.payload).formulation);
@@ -70,10 +80,10 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
       note:'Preparation attested by the scientist; physical input lots and measured input quantities were not supplied.'},
     ...(preparation.notes?{notes:preparation.notes}:{})});
   await create(instanceRecordId,BASE+'material-instance.schema.yaml',{kind:'material-instance',id:instanceRecordId,name:intent.name,
-    material_ref:ref(materialId,'material',String(compound.label)),material_spec_ref:ref(materialSpecId,'material-spec',String(intent.name)),
-    derivation_ref:ref(derivationId,'material-derivation'),concentration:formulation.concentration,volume:preparation.volume,
+    material_ref:ref(materialId,'material',String(mixture ? object(intent.mixtureConcept).label : compound.label)),material_spec_ref:ref(materialSpecId,'material-spec',String(intent.name)),
+    derivation_ref:ref(derivationId,'material-derivation'),...(formulation.concentration ? {concentration:formulation.concentration} : {}),volume:preparation.volume,
     prepared_on:preparation.preparedOn,status:policy.instanceStatus,createdBy:actor,
     ...(preparation.storageLocation?{storage:{location:preparation.storageLocation}}:{})});
   return {materialId,materialSpecId,recipeId,instanceRecordId,derivationId,
-    summary:`${String(compound.label)} (${String(compound.id)}) in ${String(solvent.label)} (${String(solvent.id)}) · ${String(object(intent.concentration).value)} ${String(object(intent.concentration).unit)} · ${String(intent.name)} · ${String(object(preparation.volume).value)} ${String(object(preparation.volume).unit)} prepared ${String(preparation.preparedOn)}`};
+    summary:`${mixture ? mixture.summary : `${String(compound.label)} (${String(compound.id)}) in ${String(solvent.label)} (${String(solvent.id)}) · ${String(object(intent.concentration).value)} ${String(object(intent.concentration).unit)}`} · ${String(intent.name)} · ${String(object(preparation.volume).value)} ${String(object(preparation.volume).unit)} prepared ${String(preparation.preparedOn)}`};
 }
