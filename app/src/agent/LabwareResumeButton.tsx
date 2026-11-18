@@ -1,4 +1,4 @@
-import type { LabwareProductBinding } from '../types/labware'
+import { labwareDefinitionRecordToEditorLabware, type LabwareProductBinding, type LabwareDefinitionRecordPayload } from '../types/labware'
 import { recordRevision } from '../types/kernel'
 import { useState } from 'react'
 import type { AiClarificationAnswer, AiClarificationRequest } from '../types/ai'
@@ -29,6 +29,9 @@ export function LabwareResumeButton({ request, turnId, onPick }: {
       if (!definition || !product || !productRevision || !definitionRevision ||
           definitionRevision !== params.get('definitionRevision') || productRevision !== params.get('productRevision')) {
         throw new Error('The product or definition changed. Reopen the creation request and review the saved records.')
+      }
+      if (!labwareDefinitionRecordToEditorLabware(definition.payload as unknown as LabwareDefinitionRecordPayload, definition.recordId)) {
+        throw new Error('The saved definition needs placement geometry, including topology and maximum well volume. Complete the definition and reopen this creation request.')
       }
       onPick({ requestId: request.id, label: String(product.payload.name), ref: { kind: 'record', type: 'vendor-product', id: product.recordId } },
         { productId: product.recordId, productRevision, definitionId: definition.recordId, definitionRevision, creationRequest: attempt,

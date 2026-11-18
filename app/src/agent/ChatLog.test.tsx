@@ -655,7 +655,10 @@ describe('L2-P1-ABSENCE-SINGLE-ARM-1 (u1singlearm) — the single absence reques
     const pick = vi.fn()
     const read = vi.spyOn(apiClient, 'getRecord').mockImplementation(async id => ({
       recordId: id, schemaId: 'fixture', meta: { contentSha: 'r2' },
-      payload: id === productId ? { kind: 'vendor-product', name: 'Thermo A58941', labware_definition_ref: { kind: 'record', id: definitionId } } : { kind: 'labware-definition' },
+      payload: id === productId ? { kind: 'vendor-product', name: 'Thermo A58941', labware_definition_ref: { kind: 'record', id: definitionId } } : {
+        kind: 'labware-definition', display_name: 'Test plate',
+        topology: { addressing: 'grid', rows: 16, columns: 24 }, capacity: { max_well_volume_uL: 100 },
+      },
     }))
     const previous = window.location.href
     try {

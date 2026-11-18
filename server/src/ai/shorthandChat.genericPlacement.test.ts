@@ -30,6 +30,16 @@ function storeForTest() {
 const yaml = 'intentId: generic-placement\nactions:\n  - action: create_container\n    labware: "96-well plate"\n';
 
 describe('generic placement through the real compiler and chat answer contract', () => {
+  it('offers an absent qualified plate through the labware creation contract', async () => {
+    const label = 'Thermo Optical-Quality Imaging Plate A58941';
+    const result = await compileShorthandDeterministically(parseShorthandForChat(
+      `intentId: missing-product\nactions:\n  - action: create_container\n    labware: ${label}\n`,
+    ), { store: storeForTest() });
+    expect(result?.outcome).toBe('needs-clarification');
+    const [card] = clarificationsFromUnresolvedFacts(result!.clarifications);
+    expect(card).toMatchObject({ kind: 'labware', menuProvider: '/l', options: [], absence: { mention: label } });
+  });
+
   it('uses the declared generic definition without asking the user to choose a vendor', async () => {
     const result = await compileShorthandDeterministically(parseShorthandForChat(yaml), { store: storeForTest() });
     expect(result?.clarifications).toEqual([]);

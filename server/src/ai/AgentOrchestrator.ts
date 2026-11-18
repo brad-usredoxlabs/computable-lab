@@ -3761,6 +3761,27 @@ export function createAgentOrchestrator(
                   success: false,
                   error: 'create_record requires at least one entry in `records` with a `kind` (equipment | material | labware) and a `name`.',
                 };
+              if (qualifiedLabware && creations.length === 1 && alsoPlace && shorthandSurface) {
+                // The model has already proposed both creation and placement.
+                // Park that bounded operation through the normal clarification
+                // contract while the person identifies the product and definition.
+                const yaml = stringifyShorthandYaml({
+                  intentId: `labware-creation-${tid}`,
+                  sourcePrompt: prompt,
+                  actions: [{ action: 'create_container', labware: qualifiedLabware.name }],
+                });
+                const doc = parseShorthandForChat(yaml);
+                const compiled = await compileShorthandDeterministically(doc, {
+                  ...(deps.store ? { store: deps.store } : {}),
+                  ...(shorthandSearchLabwareByHint ? { searchLabwareByHint: shorthandSearchLabwareByHint } : {}),
+                });
+                if (compiled?.outcome === 'needs-clarification') {
+                  holdShorthandIntent(conversationKey, { yaml, doc, clarifications: compiled.clarifications });
+                  const clarification = shorthandResultFromCompile(compiled, yaml, 'Identify the product before previewing placement.', shorthandDeckLabwares);
+                  creationResult.shorthand = yaml;
+                  if (clarification.clarificationRequests) creationResult.clarificationRequests = clarification.clarificationRequests;
+                }
+              }
               const summary: AgentSummary = {
                 traceId: tid,
                 surface: surfaceName,

@@ -27,6 +27,7 @@
  */
 import { apiClient } from '../../shared/api/client'
 import { recordRevision } from '../../types/kernel'
+import { bindReturnedPlacementEvents } from './returnedPlacementEvents'
 import type { Equipment } from '../../types/equipment'
 import type { Labware } from '../../types/labware'
 import type { PlateEvent } from '../../types/events'
@@ -246,7 +247,9 @@ export async function adoptStagedPreview(
   )
 
   // 4. Rewrite the accepted events' ontology refs to the minted records.
-  const acceptedEvents = rewriteAcceptedOntologyRefs(preview.previewEvents, materialized)
+  const acceptedEvents = rewriteAcceptedOntologyRefs(
+    bindReturnedPlacementEvents(preview.previewEvents, preview.previewLabwares, preview.previewPlacements), materialized,
+  )
 
   // 5. Durable persist of the whole graph (events + labwares + placements).
   const persisted = await persistAcceptedEventGraph({

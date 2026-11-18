@@ -43,6 +43,7 @@ import './ChatLog.css'
 export interface ChatLogProps {
   messages: ChatMessage[]
   isStreaming: boolean
+  composerDisabled?: boolean
   prompt: string
   onPromptChange: (value: string) => void
   onSend: () => void
@@ -246,7 +247,7 @@ export function clarificationBubbleText(content: string): string {
   return clarificationAnsweredText(content)
 }
 
-export function ChatLog({ messages, isStreaming, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom }: ChatLogProps) {
+export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom }: ChatLogProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const followingRef = useRef(true)
@@ -719,7 +720,8 @@ export function ChatLog({ messages, isStreaming, prompt, onPromptChange, onSend,
     </div>
     {!following && <button className="sequence-chat-latest" onClick={followLatest}>Latest messages <span aria-hidden="true">↓</span></button>}
     <label>Message<textarea rows={4} value={prompt} onChange={event => onPromptChange(event.target.value)}/></label>
-    <button disabled={isStreaming || !prompt.trim()} onClick={onSend}>Send</button>
+    {composerDisabled && <p role="status">Loading conversation…</p>}
+    <button disabled={isStreaming || composerDisabled || !prompt.trim()} onClick={onSend}>Send</button>
     {isStreaming && <button data-testid="interpreting-stop" onClick={onCancel}>Cancel</button>}
   </aside>
 }

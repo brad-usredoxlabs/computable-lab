@@ -1041,9 +1041,12 @@ export function clarificationsFromUnresolvedFacts(
   const canonicalPolicy = loadCanonicalLabelPolicy();
   return facts.map((fact) => {
     const loc = fact.actionLocation;
-    const domain = loc?.action && typeof loc.argument === 'string'
+    const declaredDomain = loc?.action && typeof loc.argument === 'string'
       ? vocabulary.argContracts(loc.action).find((contract) => contract.name === loc.argument)?.domain
       : undefined;
+    const domains = Array.isArray(declaredDomain) ? declaredDomain : [declaredDomain];
+    const kinds = ['labware', 'material'].filter(kind => domains.includes(kind));
+    const domain = kinds.length === 1 ? kinds[0] : undefined;
     const kind = domain === 'labware' ? 'labware' : domain === 'material' ? 'material' : 'general';
     // The reading arm is STRUCTURAL (factReadings): a readings-bearing
     // fact is a choice card; every other fact keeps the domain map verbatim.
@@ -1180,9 +1183,12 @@ export function clarificationsFromUnresolvedFacts(
     // server's own words and offers one door per declared alternative — the
     // "Which wells?" face is not this fact's answer (a well range cannot
     // identify a material). Reads the journey structurally, like the
-    // reading/candidate arms: a fact without a journey maps byte-identically.
-    const journeyAbsence = journey !== undefined && candidateOptions.length === 0 && readings === undefined
-      ? { mention: journey.candidateLabel, reason: notALocalTermReason(journey.candidateLabel) }
+    // reading/candidate arms. A compiler-confirmed labware miss uses the
+    // same absence channel to open its existing definition creation page.
+    const missingLabware = kind === 'labware' && fact.reason === 'unknown-noun' ? humanLabel : undefined;
+    const absentLabel = journey?.candidateLabel ?? missingLabware;
+    const journeyAbsence = absentLabel !== undefined && candidateOptions.length === 0 && readings === undefined
+      ? { mention: absentLabel, reason: notALocalTermReason(absentLabel) }
       : undefined;
     return {
       id: factRequestId(fact),

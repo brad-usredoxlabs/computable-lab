@@ -256,6 +256,8 @@ function buildConversationHistory(messages: ChatMessage[]): AiConversationMessag
 export type PreviewEventState = 'pending' | 'accepted' | 'rejected'
 
 export interface UseAiChatReturn {
+  /** Prevent a turn from outrunning restoration of its durable conversation. */
+  isThreadLoading?: boolean
   messages: ChatMessage[]
   isStreaming: boolean
   isAccepting: boolean
@@ -1506,6 +1508,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // ------------------------------------------------------------------
   // Send a prompt
   // ------------------------------------------------------------------
+  const isThreadLoading = Boolean(endpoint && (scopeStatus === 'provisional' || !activeThread ||
+    activeThread.scope !== (scope ?? '') || !hydratedRef.current))
   const sendPrompt = useCallback(
     async (
       prompt: string,
@@ -1513,6 +1517,10 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding },
     ) => {
       if (isStreaming) return
+      if (isThreadLoading) {
+        setHonestWall('The conversation is still loading. Wait for it to finish, then send your request.')
+        return
+      }
       const submittedProposalScope = proposalScopeRef.current
 
       // L2-CHAT-1: a new send starts a new turn — the honest-failure wall
@@ -2508,7 +2516,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         turnInFlightRef.current = false
       }
     },
-    [isStreaming, previewEvents, messages]
+    [isStreaming, isThreadLoading, endpoint, previewEvents, messages]
   )
 
   // ------------------------------------------------------------------
@@ -3107,6 +3115,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   return {
     messages,
     isStreaming,
+    isThreadLoading,
     isAccepting,
     previewEvents,
     previewLabwareAdditions,

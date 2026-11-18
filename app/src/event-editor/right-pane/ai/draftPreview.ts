@@ -25,6 +25,7 @@ import type { AiActiveDeckScope, AiAlsoPlace, AiEquipmentRequirement, AiLabwareA
 import type { PlatformManifest, PlatformVariantManifest } from '../../../types/platformRegistry'
 import { assignVisibleLabwareHandle } from '../../labwareHandles'
 import { resolveOrientation, validatePlacement } from '../../lib/placementRules'
+import { bindReturnedPlacementEvents } from '../../deck/returnedPlacementEvents'
 
 function labwareRecordFallbackPayload(recordId: string): LabwareRecordPayload {
   const label = recordId
@@ -535,13 +536,7 @@ export function buildPreviewFromDraft({
     })
   }
 
-  const returnedPlacements = previewPlacements.filter(placement => previewLabwares[placement.labwareId]?.productBinding?.creationRequest)
-  const returnedPlacement = returnedPlacements.length === 1 ? returnedPlacements[0] : undefined
-  const previewEvents = events.map(event => {
-    const expanded = expandEventWells(event)
-    if (!returnedPlacement || expanded.event_type !== 'create_container') return expanded
-    return { ...expanded, details: { ...expanded.details, labwareId: returnedPlacement.labwareId } }
-  })
+  const previewEvents = bindReturnedPlacementEvents(events.map(expandEventWells), previewLabwares, previewPlacements)
 
   return {
     preview: {
