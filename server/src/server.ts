@@ -104,7 +104,7 @@ import { createCorpusHandlers } from './api/handlers/CorpusHandlers.js';
 import { createStorageHandlers } from './api/handlers/StorageHandlers.js';
 import { createAnalysisHandlers } from './api/handlers/AnalysisHandlers.js';
 import { AiThreadStore } from './ai-threads/index.js';
-import { LabwareJourneyCheckpoint } from './ai-threads/LabwareJourneyCheckpoint.js';
+import { CreationJourneyCheckpoint } from './ai-threads/CreationJourneyCheckpoint.js';
 import { JsonLdIndex } from './jsonld-index/index.js';
 import { JsonLdProjector } from './jsonld/JsonLdProjector.js';
 import { createJsonLdSearchHandlers } from './api/handlers/JsonLdSearchHandlers.js';
@@ -1372,7 +1372,7 @@ export async function createServer(
         // and session-capture paths use (draftRoutes.ts:9, server.ts:824
         // precedent). Unresolved ⇒ null ⇒ the ledger REFUSES the read.
         async (request) => (await ctx.localIdentityService.resolveRequestUser(request)).userId,
-        new LabwareJourneyCheckpoint(aiThreadsRoot, ctx.store),
+        new CreationJourneyCheckpoint(aiThreadsRoot, ctx.store),
       );
       ingestionAIHandlersImpl = createIngestionAIHandlers(orchestrator, ctx.store);
       materialAIHandlersImpl = createMaterialAIHandlers(orchestrator, ctx.store);

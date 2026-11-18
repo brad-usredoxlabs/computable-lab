@@ -382,7 +382,14 @@ export interface ActiveDeckScope {
   focusedLabwareId?: string;
 }
 
+export interface MaterialJourneyReturn {
+  checkpoint: JourneyCheckpointRef;
+  materialId: string; materialRevision: string;
+  productId?: string; productRevision?: string;
+}
+
 export interface EditorContext {
+  materialReturn?: MaterialJourneyReturn;
   journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string };
   journeyReturn?: { checkpoint?: JourneyCheckpointRef; productId: string; productRevision: string; definitionId: string; definitionRevision: string; creationRequest?: string };
   /** Current labware definitions. */

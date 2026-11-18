@@ -2671,6 +2671,7 @@ export function createResolveRolesPass(
        * honest gap arm — the binding carries no composition role. */
       function buildMaterialEmission(
         recordId: string,
+        resolvedLabel?: string,
       ): Record<string, unknown> {
         // If a composition lookup is available and returns entries, expand them
         // into the snapshot (one level — the formulation's declared entries).
@@ -2685,6 +2686,7 @@ export function createResolveRolesPass(
           kind: 'record' as const,
           type: (hasComposition ? 'material-spec' : 'material') as 'material' | 'material-spec',
           id: recordId,
+          ...(resolvedLabel ? { label: resolvedLabel } : {}),
         };
         const snapshot = hasComposition
           ? (compositionEntries as Array<{ component_ref: unknown; role: string; concentration?: unknown; participation?: unknown; source?: unknown }>).map((entry) => ({
@@ -2718,7 +2720,7 @@ export function createResolveRolesPass(
             if (materialBinding?.recordId) {
               const enrichedDetails = {
                 ...ev.details,
-                ...buildMaterialEmission(materialBinding.recordId),
+                ...buildMaterialEmission(materialBinding.recordId, materialBinding.resolvedLabel),
               } as Record<string, unknown>;
               out.push({ ...ev, details: enrichedDetails });
               continue;
@@ -2792,7 +2794,7 @@ export function createResolveRolesPass(
             if (materialBinding?.recordId) {
               Object.assign(
                 expandedEvent.details as Record<string, unknown>,
-                buildMaterialEmission(materialBinding.recordId),
+                buildMaterialEmission(materialBinding.recordId, materialBinding.resolvedLabel),
               );
             }
           }

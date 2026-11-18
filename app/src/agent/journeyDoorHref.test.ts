@@ -32,6 +32,15 @@ const journey = {
 }
 
 describe('journeyDoorHref — declared routes (AC3)', () => {
+  it('carries the saved turn checkpoint and local origin through a reloadable door', () => {
+    history.replaceState(null, '', '/runs/RUN-material?ws=run%3ARUN-material')
+    const checkpoint = { checkpointId: 'cp:turn-1', endpoint: 'run-workspace', threadId: 'thread-1', scope: 'run:RUN-material' }
+    const href = journeyDoorHref({ id: 'vendor-door', surface: 'ingestion', candidateLabel: 'DMEM' }, journey, registry, checkpoint)
+    const params = new URL(href!, location.origin).searchParams
+    expect(JSON.parse(params.get('pendingCheckpoint')!)).toEqual(checkpoint)
+    expect(params.get('returnTo')).toBe('/runs/RUN-material?ws=run%3ARUN-material')
+    expect(params.get('createdType')).toBe('material')
+  })
   it('routes an ingestion door to the registry path for `ingestion`, no token invented', () => {
     const href = journeyDoorHref(
       { id: 'add-from-vendor-or-ontology', surface: 'ingestion', candidateLabel: 'DMEM' },

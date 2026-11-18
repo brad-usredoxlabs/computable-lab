@@ -166,6 +166,16 @@ function writeMaterialRef<T extends Dict>(event: T, ref: Dict): { event: T; fiel
     if (key !== field) delete nextDetails[key];
   }
   nextDetails[field] = ref;
+  // The compiler can carry a single self-reference before the answer names
+  // its precise layer. Normalize that same identity in the snapshot too;
+  // independently declared component concepts retain their own identities.
+  if (Array.isArray(snapshot) && snapshot.length === 1) {
+    const entry = asDict(snapshot[0]);
+    const component = asDict(entry?.component_ref);
+    if (entry && component && component.id === ref.id) {
+      nextDetails.composition_snapshot = [{ ...entry, component_ref: { ...component, ...ref } }];
+    }
+  }
   return { event: { ...event, details: nextDetails } as T, field };
 }
 
@@ -175,8 +185,9 @@ function writeMaterialRef<T extends Dict>(event: T, ref: Dict): { event: T; fiel
  * Resolution order per answer:
  *   1. the request id (`material-<eventIndex+1>`) — the gate's own join key;
  *   2. the only material-bearing event, when there is exactly one;
- *   3. an exact label match against an event's existing ref (case-insensitive);
- *   4. otherwise UNBOUND — reported, never guessed onto another event.
+ *   3. the already-bound record id within one explicit material/plate group;
+ *   4. an exact label match against an event's existing ref (case-insensitive);
+ *   5. otherwise UNBOUND — reported, never guessed onto another event.
  */
 export function bindMaterialAnswersToEvents<T extends Dict>(
   events: readonly T[],
@@ -200,6 +211,21 @@ export function bindMaterialAnswersToEvents<T extends Dict>(
     let target = eventIndexFromRequestId(answer.requestId, next as unknown as Dict[]);
     if (target !== null && !isMaterialBearing(next[target] as Dict)) target = null;
     if (target === null && materialIndexes.length === 1) target = materialIndexes[0]!;
+    if (target === null && resolved.ref.kind === 'record' && asString(resolved.ref.type)) {
+      // A compiler-bound record identity is stronger than a display label.
+      // A single material/plate group can span many wells; two plates or
+      // different explicit identities remain ambiguous.
+      const matches = materialIndexes.filter(index => {
+        const details = detailsOf(next[index] as Dict);
+        const primary = MATERIAL_REF_FIELDS.map(field => asDict(details[field])).find(value => asString(value?.id));
+        return primary?.id === resolved.ref.id;
+      });
+      const groups = new Set(matches.map(index => {
+        const identity = eventMaterialIdentity(next[index] as Dict);
+        return `${identity.key}|${asString(detailsOf(next[index] as Dict).labwareId)}`;
+      }));
+      if (groups.size === 1) target = matches[0]!;
+    }
     if (target === null) {
       const label = asString(answer.label).toLowerCase();
       const candidates = materialIndexes.filter((index) => {

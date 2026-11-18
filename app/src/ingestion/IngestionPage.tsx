@@ -14,6 +14,7 @@ import { lazy, Suspense } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell'
 import { WorkspaceTabStrip } from '../shared/shell/WorkspaceTabStrip'
+import { MaterialAcquisition } from '../editor/material/MaterialAcquisition'
 import { VendorPdfWorkflowTab } from './VendorPdfWorkflowTab'
 import { SequenceImport } from '../sequences/SequenceImport'
 import '../sequences/SequencesPage.css'
@@ -83,7 +84,7 @@ export function IngestionPage() {
                     : 'ingestion-page__tab'
                 }
                 data-testid={`ingestion-tab-${t.id}`}
-                onClick={() => navigate(`/ingestion/${t.id}`)}
+                onClick={() => navigate(`/ingestion/${t.id}?${searchParams.toString()}`)}
               >
                 {t.label}
               </button>
@@ -91,7 +92,7 @@ export function IngestionPage() {
           </nav>
 
           <div className="ingestion-page__body" data-testid={`ingestion-body-${active}`}>
-            {active === 'oligo-orders' ? <SequenceImport orderOnly /> : active === 'vendor-pdf' ? (
+            {active === 'vendor-pdf' && searchParams.get('createdType') === 'material' && searchParams.has('journey') ? <MaterialAcquisition key={searchParams.get('pendingCheckpoint') ?? candidate} /> : active === 'oligo-orders' ? <SequenceImport orderOnly /> : active === 'vendor-pdf' ? (
               <VendorPdfWorkflowTab />
             ) : active === 'sequences' ? (
               <Suspense fallback={<p className="ingestion-page__loading">Loading sequences…</p>}>

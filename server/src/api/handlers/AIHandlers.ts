@@ -18,7 +18,7 @@ import { type UploadedFile } from '../../ai/FileContentExtractor.js';
 import { deriveContextCacheKey } from '../../ai/systemPrompt.js';
 import { clearHeldShorthandIntent, clearAcceptedShorthandBindings } from '../../ai/shorthandChat.js';
 import type { PromptWarmupManager } from '../../ai/warm/PromptWarmupManager.js';
-import type { LabwareJourneyCheckpoint } from '../../ai-threads/LabwareJourneyCheckpoint.js';
+import type { CreationJourneyCheckpoint } from '../../ai-threads/CreationJourneyCheckpoint.js';
 
 export interface DraftEventsBody {
   prompt: string;
@@ -271,7 +271,7 @@ export function createAIHandlers(
   orchestrator: AgentOrchestrator,
   getWarmup?: () => PromptWarmupManager | undefined,
   resolveLedgerActor?: (request: FastifyRequest) => Promise<string | null>,
-  journeyCheckpoints?: LabwareJourneyCheckpoint,
+  journeyCheckpoints?: CreationJourneyCheckpoint,
 ): AIHandlers {
   return {
     async draftEvents(
@@ -572,7 +572,7 @@ export function createAIHandlers(
           ? await resolveLedgerActor(request).catch(() => null)
           : null;
 
-        if (editorContext.journeyReturn && (!ledgerActor || !journeyCheckpoints))
+        if ((editorContext.journeyReturn || editorContext.materialReturn) && (!ledgerActor || !journeyCheckpoints))
           throw new Error('The creation return requires a resolved user and checkpoint storage.');
         const compile = (restoredContext: EditorContext) => orchestrator.run({
           prompt,
@@ -587,7 +587,7 @@ export function createAIHandlers(
         });
 
         const result = ledgerActor && journeyCheckpoints
-          ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, editorContext, compile)
+          ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, editorContext, compile, clarificationAnswers)
           : await compile(editorContext);
 
         sendEvent({ type: 'done', result });

@@ -276,6 +276,14 @@ export interface AiClarification {
   allowCreateLocal?: boolean
 }
 
+export interface MaterialJourneyReturn {
+  checkpoint: JourneyCheckpointRef
+  materialId: string
+  materialRevision: string
+  productId?: string
+  productRevision?: string
+}
+
 export interface JourneyCheckpointRef {
   checkpointId: string
   threadId: string

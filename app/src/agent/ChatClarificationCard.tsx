@@ -244,6 +244,7 @@ export function ChatClarificationCard({
                         { ...door, candidateLabel: door.candidateLabel || request.journey!.candidateLabel },
                         request.journey!,
                         surfaceRegistry,
+                        request.pendingCheckpoint,
                       )
                       return (
                       <li key={door.id}>

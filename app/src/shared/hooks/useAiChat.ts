@@ -40,6 +40,7 @@ import type {
   AiClarification,
   AiClarificationRequest,
   AiClarificationAnswer,
+  MaterialJourneyReturn,
 } from '../../types/ai'
 
 const FALLBACK_APPLY_TO_GRAPH_TEXT = 'Apply the protocol to the labware graph.'
@@ -253,6 +254,15 @@ function buildConversationHistory(messages: ChatMessage[]): AiConversationMessag
     }))
 }
 
+/** A committed proposal consumes the handoff. Interrupted or discarded
+ * previews keep it, so the original clarification can recover them. */
+function clearMaterialReturnAfterCommit() {
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('materialReturn')) return
+  url.searchParams.delete('materialReturn')
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+}
+
 export type PreviewEventState = 'pending' | 'accepted' | 'rejected'
 
 export interface UseAiChatReturn {
@@ -325,7 +335,7 @@ export interface UseAiChatReturn {
   sendPrompt: (
     prompt: string,
     attachments?: FileAttachment[],
-    options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding },
+    options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn },
   ) => void
   cancelStream: () => void
   acceptPreview: () => void
@@ -1514,7 +1524,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     async (
       prompt: string,
       attachments?: FileAttachment[],
-      options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding },
+      options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn },
     ) => {
       if (isStreaming) return
       if (isThreadLoading) {
@@ -1654,6 +1664,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         }
       }
       if (options?.labwareReturn) contextPayload.journeyReturn = options.labwareReturn
+      if (options?.materialReturn) contextPayload.materialReturn = options.materialReturn
       // L2-CHAT-1: the revision trail round-trip. A revise turn (send while a
       // preview was staged) carries the staged draft + the accumulated
       // revision history back as structured `draftRevision` context — the
@@ -2675,6 +2686,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           })
         : null
       if (adoption?.adopted) {
+        clearMaterialReturnAfterCommit()
         // A successful adoption IS the commit — the editor's commit_preview
         // already merged previewLabwares/previewPlacements and nulled the
         // ghost (one adopter stays one: a later deck-bar commit is a
@@ -3056,6 +3068,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // staged state — one adopter, one clear (the one-adopter invariant
       // holds either way).
       if (previewEvents.length === 0 && previewLabwareAdditions.length === 0) return
+      clearMaterialReturnAfterCommit()
       flushSync(() => {
         setPreviewEvents([])
         setPreviewLabwareAdditions([])

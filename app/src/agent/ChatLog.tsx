@@ -14,7 +14,7 @@
  * text reuses lane 2's exported clarificationAnswerPrompt — import-only.
  */
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { AiClarification, AiClarificationAnswer, AiClarificationRequest, ChatMessage } from '../types/ai'
+import type { AiClarification, AiClarificationAnswer, AiClarificationRequest, ChatMessage, MaterialJourneyReturn } from '../types/ai'
 import { clarificationAnswerPrompt } from '../shared/hooks/clarificationAnswerPrompt'
 import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pane/ai/ClarificationPicker'
 // L2-CLARIFY-TARGET-1 (UI-gate fix1 / R1.5): the typed-answer fallback for a
@@ -34,6 +34,7 @@ import { ChatClarificationCard } from './ChatClarificationCard'
 // L2-NOUN-CREATION-JOURNEY-1 (u1journey c2 FIX 2): the single-fact absence
 // arm renders the DECLARED journey doors with the SAME href/label builders
 // the grouped card uses — one door vocabulary, never a second copy.
+import { MaterialResumeButton } from './MaterialResumeButton'
 import { LabwareResumeButton } from './LabwareResumeButton'
 import { labwareCreateHref } from './labwareCreation'
 import { journeyDoorHref, journeyDoorLabel, useJourneyDoorSurfaces } from './journeyDoorHref'
@@ -63,7 +64,7 @@ export interface ChatLogProps {
     answerText: string,
     answer: AiClarificationAnswer,
     request: AiClarificationRequest,
-    binding?: LabwareProductBinding,
+    binding?: LabwareProductBinding | MaterialJourneyReturn,
   ) => void
   /**
    * L2-CLARIFY-CARD-1 (P4) — answer a WHOLE sentence (a message with MULTIPLE
@@ -471,6 +472,8 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
               ignored `request.journey` entirely and offered the labware
               create link for a material noun. A labware miss (no journey)
               keeps the single create anchor byte-identically. */}
+          {journey && originalPrompt && onClarificationPick ? <MaterialResumeButton request={request} disabled={composerDisabled || isStreaming}
+            onPick={(answer, binding) => onClarificationPick(originalPrompt, answer, request, binding)} /> : null}
           {journey !== undefined && journey.doors.length > 0 ? (
             <ul className="chat-clarification-card__journey-doors" data-testid="chat-clarification-journey-doors">
               {journey.doors.map((door) => {
@@ -478,6 +481,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
                   { ...door, candidateLabel: door.candidateLabel || journey.candidateLabel },
                   journey,
                   surfaceRegistry,
+                  request.pendingCheckpoint,
                 )
                 return (
                 <li key={door.id}>
@@ -685,6 +689,11 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           {answered ? (
             <div className="chat-log-clarification-answered" data-testid="chat-log-clarification-answered">
               Answered: {answerMessage ? clarificationAnsweredText(answerMessage.content) : ''} — {clarificationQuestion(message)}
+              {onClarificationPick && message.clarificationRequests?.filter(request => request.kind === 'material' && request.absence).map(request => {
+                const original = messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content
+                return original ? <MaterialResumeButton key={request.id} request={request} disabled={composerDisabled || isStreaming}
+                  onPick={(answer, binding) => onClarificationPick(original, answer, request, binding)} /> : null
+              })}
               {onClarificationPick && message.clarificationRequests?.filter(request => request.kind === 'labware' && request.absence).map(request => {
                 const original = messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content
                 return original ? <LabwareResumeButton key={request.id} request={request} turnId={message.id} recover refreshToken={messages.length}
@@ -694,6 +703,11 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           ) : (
             <>
               {message.clarification && !(message.clarificationRequests?.length) && renderClarificationBlock(message, restoredAnswerable)}
+              {onClarificationPick && (message.clarificationRequests?.length ?? 0) > 1 && message.clarificationRequests?.filter(request => request.kind === 'material' && request.absence).map(request => {
+                const original = messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content
+                return original ? <MaterialResumeButton key={request.id} request={request} disabled={composerDisabled || isStreaming}
+                  onPick={(answer, binding) => onClarificationPick(original, answer, request, binding)} /> : null
+              })}
               {message.clarificationRequests && message.clarificationRequests.length > 1 && onClarificationSubmit ? (
                 // L2-CLARIFY-CARD-1 (P4): ONE card per sentence (one slot per
                 // fact, one Submit, one answered row). The single-request and

@@ -30,6 +30,8 @@
  * there is no in-memory hand-off.
  */
 import { useEffect, useState } from 'react'
+import type { JourneyCheckpointRef } from '../types/ai'
+import { labwareOriginRoute } from './labwareCreation'
 import type { SurfaceSpec } from '../shared/surfaces'
 import { loadSurfaceRegistry } from '../shared/surfaces/registry'
 import { declaredSurfaceRoute } from '../shared/surfaces/surfaceRoute'
@@ -61,6 +63,7 @@ export function journeyDoorHref(
   door: JourneyDoorLink,
   journey: JourneyDoorContext,
   registry?: readonly SurfaceSpec[],
+  checkpoint?: JourneyCheckpointRef,
 ): string | null {
   if (registry === undefined) return null
   const route = declaredSurfaceRoute(
@@ -77,6 +80,12 @@ export function journeyDoorHref(
     journey: journey.journeyId,
     checkpoint: journey.checkpointRef,
   })
+  if (journey.createdType) params.set('createdType', journey.createdType)
+  if (checkpoint) {
+    params.set('pendingCheckpoint', JSON.stringify(checkpoint))
+    const origin = labwareOriginRoute(window.location.href)
+    if (origin) params.set('returnTo', origin)
+  }
   return `${route}?${params.toString()}`
 }
 

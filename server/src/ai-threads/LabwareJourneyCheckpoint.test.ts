@@ -6,7 +6,7 @@ import type { AgentResult, EditorContext } from '../ai/types.js';
 import { deriveContextCacheKey } from '../ai/systemPrompt.js';
 import { clearHeldShorthandIntent, compileShorthandDeterministically, foldAnswersIntoShorthand, factRequestId, holdShorthandIntent, parseShorthandForChat, peekHeldShorthandIntent, shorthandResultFromCompile } from '../ai/shorthandChat.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
-import { LabwareJourneyCheckpoint } from './LabwareJourneyCheckpoint.js';
+import { CreationJourneyCheckpoint } from './CreationJourneyCheckpoint.js';
 import { PendingIntentStore } from './PendingIntentStore.js';
 
 const roots: string[] = [];
@@ -32,7 +32,7 @@ it('restores the original compiler hold after restart and retains one acknowledg
     ['VPR-test', { recordId: 'VPR-test', schemaId: 'product', payload: { kind: 'vendor-product', labware_definition_ref: { kind: 'record', id: 'LW-test' } }, meta: { contentSha: 'product-r1' } }],
   ]);
   const recordStore = { get: async (id: string) => records.get(id) ?? null } as RecordStore;
-  const service = new LabwareJourneyCheckpoint(root, recordStore);
+  const service = new CreationJourneyCheckpoint(root, recordStore);
   const held = { yaml, doc: parseShorthandForChat(yaml), clarifications: [fact] };
   const key = deriveContextCacheKey('event-editor', context);
   holdShorthandIntent(key, held);
@@ -45,7 +45,7 @@ it('restores the original compiler hold after restart and retains one acknowledg
   expect(checkpoint).toBeDefined();
   clearHeldShorthandIntent(key);
   const returned = { checkpoint, definitionId: 'LW-test', definitionRevision: 'definition-r1', productId: 'VPR-test', productRevision: 'product-r1' };
-  const reopened = new LabwareJourneyCheckpoint(root, recordStore);
+  const reopened = new CreationJourneyCheckpoint(root, recordStore);
   const { selectedWells: _selectedWells, ...withoutSelection } = context;
   const restored = await reopened.restore('USR-test', prompt, 'event-editor', { ...withoutSelection, journeyReturn: returned });
   expect(restored.selectedWells).toEqual(context.selectedWells);
