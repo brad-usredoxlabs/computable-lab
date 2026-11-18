@@ -1,5 +1,7 @@
 # Journey browser verification, November 18
 
+Follow-up: the real A58941 case and run conversation continuity subsequently passed. See [Prompt 1b end-to-end verification](prompt-1b-end-to-end-20261118.md). The observations below describe the earlier partial drive.
+
 This receipt covers the first labware detour slice on branch `journey/creation-recovery`, including corrections found while driving Chromium against the real app and API. The complete architecture plan and remaining corpus journeys are still pending.
 
 ## Environment

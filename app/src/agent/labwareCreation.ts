@@ -2,6 +2,7 @@ import { v5 as uuidv5 } from 'uuid'
 import { recordRevision, type RecordEnvelope } from '../types/kernel'
 import { apiClient } from '../shared/api/client'
 import { ApiError } from '../shared/api/errors'
+import type { JourneyCheckpointRef } from '../types/ai'
 
 export function labwareCreationRequest(mention: string, turn: string, slot: string): string {
   return uuidv5(JSON.stringify(['computable-lab/labware', turn, slot, mention]), uuidv5.URL)
@@ -51,6 +52,29 @@ export async function readLabwareCreation(attempt: string) {
       throw new Error('The saved product and definition no longer match. Review the saved records before continuing.')
   }
   return { definition, product }
+}
+
+/** Read an actual graph and its backing instance before reporting completion.
+ * A saved instance alone may be an interrupted Apply and is still recoverable. */
+export async function appliedLabwareGraph(attempt: string, checkpoint?: JourneyCheckpointRef): Promise<string | null> {
+  const ids = [`EVG-${attempt}`, ...(checkpoint?.originRecordRevisions?.map(ref => ref.record_id) ?? [])]
+  const visited = new Set<string>()
+  for (const id of ids) {
+    if (visited.has(id)) continue
+    visited.add(id)
+    const record = await findCreatedRecord(id)
+    if (record?.payload.kind === 'run' && typeof record.payload.methodEventGraphId === 'string') ids.push(record.payload.methodEventGraphId)
+    if (record?.payload.kind !== 'event-graph') continue
+    const vessels = record.payload.labwares as Array<{ labwareId: string; instanceRecordId?: string; productBinding?: { creationRequest?: string; definitionId?: string; productId?: string } }>
+    const layout = record.payload.editorLayout as { placements?: Array<{ labwareId?: string }> } | undefined
+    const vessel = Array.isArray(vessels) && vessels.find(item => item.productBinding?.creationRequest === attempt)
+    if (!vessel || !vessel.instanceRecordId || !layout?.placements?.some(item => item.labwareId === vessel.labwareId)) continue
+    if (!vessel.productBinding?.definitionId || !vessel.productBinding.productId) continue
+    const instance = await findCreatedRecord(vessel.instanceRecordId)
+    const product = instance?.payload.vendorProductRef as { id?: string } | undefined
+    if (instance?.payload.kind === 'labware-instance' && instance.payload.labwareId === vessel.productBinding?.definitionId && product?.id === vessel.productBinding?.productId) return id
+  }
+  return null
 }
 
 export function labwareReturnHref(origin: string, attempt: string, definition: RecordEnvelope, product: RecordEnvelope | null) {

@@ -6,6 +6,7 @@
 
 import type { WellId } from '../../types/plate'
 import type { Labware } from '../../types/labware'
+import { unknownCapacityPolicy } from '../../types/labwareFacts'
 import type { 
   PlateEvent,
   AddMaterialDetails,
@@ -64,6 +65,7 @@ export type ValidationCode =
   // Volume errors
   | 'NEGATIVE_VOLUME'
   | 'OVERFILL'
+  | 'UNKNOWN_WELL_CAPACITY'
   | 'INSUFFICIENT_SOURCE_VOLUME'
   | 'ZERO_VOLUME_OPERATION'
   // Reference errors
@@ -926,6 +928,14 @@ function validateVolumeConstraints(
         ?? labware.wellOverrides?.[wellId]?.maxVolume_uL
         ?? labware.geometry.maxVolume_uL
 
+      if (!options.errorsOnly && maxVolume === undefined && wellState.volume_uL > 0 && !wellState.harvested) {
+        errors.push({ id: generateErrorId(), labwareId, wellId,
+          ...(wellState.lastEventId ? { eventId: wellState.lastEventId } : {}),
+          severity: unknownCapacityPolicy.severity, code: unknownCapacityPolicy.code,
+          message: unknownCapacityPolicy.message.replace('{wellId}', wellId).replace('{volume}', wellState.volume_uL.toFixed(1)),
+        })
+      }
+
       // Material landed in a tube-rack well with no explicitly placed tube —
       // a default tube was assumed. Non-blocking nudge.
       if (!options.errorsOnly && wellState.tube?.implied && (wellState.volume_uL > 0 || wellState.materials.length > 0)) {
@@ -956,7 +966,7 @@ function validateVolumeConstraints(
       }
       
       // Check for overfill
-      if (wellState.volume_uL > maxVolume) {
+      if (maxVolume !== undefined && wellState.volume_uL > maxVolume) {
         errors.push({
           id: generateErrorId(),
           labwareId,
@@ -974,7 +984,7 @@ function validateVolumeConstraints(
       }
       
       // Low volume warning (but not empty - empty is fine)
-      if (!options.errorsOnly && wellState.volume_uL > 0 && wellState.volume_uL < minVolume && !wellState.harvested) {
+      if (!options.errorsOnly && minVolume !== undefined && wellState.volume_uL > 0 && wellState.volume_uL < minVolume && !wellState.harvested) {
         errors.push({
           id: generateErrorId(),
           labwareId,

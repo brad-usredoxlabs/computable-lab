@@ -963,7 +963,8 @@ export function computeLabwareStates(events: PlateEvent[], labwares: Map<string,
         })
         // Material into a tubeless rack well implies a default tube.
         if (destLabware && isTubeRack(destLabware) && !nextDest.tube) {
-          nextDest = { ...nextDest, tube: { ...defaultTubeForLabware(destLabware), implied: true } }
+          const tube = defaultTubeForLabware(destLabware)
+          if (tube) nextDest = { ...nextDest, tube: { ...tube, implied: true } }
         }
         destLabwareState.set(edge.destWellId, nextDest)
       }
@@ -1068,7 +1069,8 @@ export function computeLabwareStates(events: PlateEvent[], labwares: Map<string,
 
       // Material into a tubeless rack well implies a default tube.
       if (eventType === 'add_material' && labware && isTubeRack(labware) && !newState.tube) {
-        newState.tube = { ...defaultTubeForLabware(labware), implied: true }
+        const tube = defaultTubeForLabware(labware)
+        if (tube) newState.tube = { ...tube, implied: true }
       }
 
       labwareState.set(wellId, newState)

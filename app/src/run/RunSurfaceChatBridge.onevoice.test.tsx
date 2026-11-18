@@ -20,7 +20,7 @@
  * exactly ONE marker (preview bar OR wall — never both, never neither), it
  * NAMES the material, and no message contains "did not propose any changes".
  */
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { act } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -219,9 +219,13 @@ describe('run surface — L2-P1-CREATE-RECORD-LANDS-1 onevoice (ONE statement on
       // React controlled textarea: the repo's pane tests drive it with
       // fireEvent.change (patches the native setter).
       fireEvent.change(input, { target: { value: 'Create a new lysis buffer record' } })
-      const send = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Send')
-      fireEvent.click(send!)
     })
+    await waitFor(() => {
+      pane.reread()
+      const send = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Send')
+      expect(send).toBeEnabled()
+    })
+    fireEvent.click(Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Send')!)
     await awaitTurnComplete(pane)
     await act(async () => {
       pane.reread()

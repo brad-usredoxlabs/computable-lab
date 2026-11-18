@@ -683,6 +683,17 @@ describe('L2-P1-ABSENCE-SINGLE-ARM-1 (u1singlearm) — the single absence reques
       history.replaceState(null, '', previous)
     }
   })
+  it('offers the original returned placement again when an answered preview was interrupted before graph commit', async () => {
+    const prompt = 'Place the test imaging plate on the deck.'
+    const attempt = labwareCreationRequest(mention, 'clar-absent', absenceRequest.id)
+    history.replaceState(null, '', `/runs/R/event-editor?labwareReturn=${attempt}&definitionRevision=r1&productRevision=r1`)
+    const pick = vi.fn()
+    render(<ChatLog {...props} onClarificationPick={pick} messages={[
+      message('origin', 'user', prompt), { ...message('clar-absent', 'assistant', question), clarificationRequests: [absenceRequest] },
+      message('answer', 'user', prompt), message('preview', 'assistant', 'Placement preview compiled.'),
+    ]} />)
+    expect(await screen.findByRole('button', { name: 'Recover placement preview' })).toBeEnabled()
+  })
   it('(1) ONE absence request (options: [], menuProvider \'/l\') renders the absence statement + the create affordance inside .chat-log-clarification — NO picker shadow, exactly ONE create link', () => {
     renderSingleAbsence()
     // The single-request card mounts (the card owns the prompt <p> as in the

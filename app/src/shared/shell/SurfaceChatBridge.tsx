@@ -65,6 +65,7 @@ interface RegistryHost {
   required_providers?: string[]
   optional_providers?: string[]
   ghost_mount?: boolean
+  thread_scope?: 'base' | 'deck'
 }
 
 function loadDoorRegistry(): { byId: Map<string, DoorEntry> } {
@@ -88,6 +89,7 @@ function loadDoorRegistry(): { byId: Map<string, DoorEntry> } {
       required_providers: h.required_providers ?? [],
       optional_providers: h.optional_providers ?? [],
       ghost_mount: h.ghost_mount ?? false,
+      ...(h.thread_scope ? { thread_scope: h.thread_scope } : {}),
     })
   }
   return { byId }
@@ -272,7 +274,7 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
     entry.required_providers.includes('deck') ||
     entry.optional_providers.includes('deck')
   const expectsScope = declaresDeck && (scopePending ?? true)
-  const deckScope = deckSlice?.scope
+  const deckScope = entry.thread_scope === 'base' && deckSlice ? scope : deckSlice?.scope
   // Provisional only while the slice's SCOPE VALUE is absent. A published-but-scope-less
   // slice is STILL provisional (DeckChatSlice publishes the bundle before
   // state.eventGraphId resolves — the slice's PRESENCE is never the signal).

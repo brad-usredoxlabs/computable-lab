@@ -46,7 +46,8 @@ const PAD = 2
  * four-way bench rack's 4×8 of 0.5 mL tubes draws finer than its 4×8 of 1.5/2 mL
  * tubes. Log scale between a 0.2 mL floor and a 50 mL ceiling → 0.30–0.46 CELL.
  */
-function tubesetWellRadius(maxVolumeUl: number): number {
+function tubesetWellRadius(maxVolumeUl?: number): number {
+  if (maxVolumeUl === undefined) return CELL * 0.34
   const MIN_UL = 200
   const MAX_UL = 50000
   const clamped = Math.min(Math.max(maxVolumeUl, MIN_UL), MAX_UL)

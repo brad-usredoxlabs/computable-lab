@@ -685,6 +685,11 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           {answered ? (
             <div className="chat-log-clarification-answered" data-testid="chat-log-clarification-answered">
               Answered: {answerMessage ? clarificationAnsweredText(answerMessage.content) : ''} — {clarificationQuestion(message)}
+              {onClarificationPick && message.clarificationRequests?.filter(request => request.kind === 'labware' && request.absence).map(request => {
+                const original = messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content
+                return original ? <LabwareResumeButton key={request.id} request={request} turnId={message.id} recover refreshToken={messages.length}
+                  onPick={(answer, binding) => onClarificationPick(original, answer, request, binding)} /> : null
+              })}
             </div>
           ) : (
             <>

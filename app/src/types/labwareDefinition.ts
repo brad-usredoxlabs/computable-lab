@@ -27,7 +27,7 @@ export interface LabwareDefinition {
     orientation_default?: DefinitionOrientation
     orientation_allowed?: DefinitionOrientation[]
   }
-  capacity: {
+  capacity?: {
     max_well_volume_uL: number
     min_working_volume_uL?: number
   }

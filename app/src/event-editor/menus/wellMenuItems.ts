@@ -189,6 +189,7 @@ export function buildWellMenuItems({
       ? labware.tubeOptions
       : [defaultTubeForLabware(labware)]
     for (const size of sizes) {
+      if (!size) continue
       items.push({
         id: `place-tube-${size.sizeLabel}`,
         label: single ? `Place ${size.sizeLabel} tube` : `Place ${size.sizeLabel} tubes`,

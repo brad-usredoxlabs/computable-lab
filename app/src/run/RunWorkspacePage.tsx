@@ -231,7 +231,7 @@ export function RunWorkspacePage() {
                   the existing governed save (the graph's editorLayout is the
                   one placement authority); a failed save is visible. */}
               <RunDeckPersistence />
-              <SurfaceChatBridge host="run-workspace" base={{ context: aiContext }} />
+              <SurfaceChatBridge host="run-workspace" base={{ context: aiContext, scope: runId }} />
               <RunWorkspaceShell
                 navPane={<RunNavPane title={title} runId={runId} studyId={resolvedStudyId} />}
                 rightPane={<HarnessChatPane />}

@@ -77,6 +77,8 @@
 hosts:
   - id: run-workspace
     surface: run-workspace
+    # A run exists before its first event graph. Its conversation keeps that identity.
+    thread_scope: base
     mount: app/src/run/RunWorkspacePage.tsx:184 <SurfaceChatBridge host="run-workspace"> (the ONE registrar, INSIDE EventEditorProvider); deck slice publisher <DeckChatSlice/> at app/src/run/RunWorkspacePage.tsx:183 (app/src/event-editor/deck/DeckChatSlice.tsx:238) — no second door
     route: /runs/:runId  (App.tsx:202)
     required_providers: [deck]

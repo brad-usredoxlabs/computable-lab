@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { apiClient } from '../shared/api/client'
 import { isRunDeckLock, writeRunDeckMemory, loadAcceptedEventGraph, type RunDeckMemory, type SavedEventGraphCommit } from './eventGraphPersistence'
 import { assignVisibleLabwareHandle, assignVisibleLabwareHandles, findLabwareNameConflict } from './labwareHandles'
@@ -1416,11 +1416,11 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
   // so the load-time history reset doesn't get re-persisted (clobbering the
   // saved stack) before we restore it.
   const hydratedForRef = useRef<string | null>(null)
-  // True once the run's remembered deck (methodPlatform/methodVariantId) has
-  // been read. The persist-on-change effect waits on this so a fresh reload
+  // Identifies the run whose remembered deck has been read. The
+  // persist-on-change effect waits on this so a fresh reload
   // never overwrites the run's remembered freeform bench with the platform
   // default before the record is loaded.
-  const runDeckLoadedRef = useRef(false)
+  const [runDeckLoadedFor, setRunDeckLoadedFor] = useState<string | null>(null)
   const lastPersistedDeckRef = useRef<string | null>(null)
   // L2-CHAT-1 regatefix2-fix1 D2 (gate defect D2): the deck the run was
   // RESOLVED to by a DISAGREEING methodDeckLock — the route opened on the
@@ -1460,18 +1460,21 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
 
   useEffect(() => {
     if (!runId) {
-      runDeckLoadedRef.current = false
+      setRunDeckLoadedFor(null)
+      lastPersistedDeckRef.current = null
       lockResolvedDeckRef.current = null
       dispatch({ type: 'set_run_deck', deck: null })
       return
     }
     let cancelled = false
+    setRunDeckLoadedFor(null)
+    lastPersistedDeckRef.current = null
     lockResolvedDeckRef.current = null
     apiClient.getRecord(runId)
       .then((record) => {
         if (cancelled) return
         const payload = (record.payload ?? {}) as Record<string, unknown>
-        runDeckLoadedRef.current = true
+        setRunDeckLoadedFor(runId)
         const memory =
           typeof payload.methodPlatform === 'string'
           && typeof payload.methodVariantId === 'string'
@@ -1509,7 +1512,7 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
       })
       .catch(() => {
         if (!cancelled) {
-          runDeckLoadedRef.current = true
+          setRunDeckLoadedFor(runId)
           dispatch({ type: 'set_run_deck', deck: null })
         }
       })
@@ -1528,7 +1531,14 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
   // user's remembered variant. The write-back stays suppressed while the deck
   // sits on the locked deck; a deliberate change away from it resumes it.
   useEffect(() => {
-    if (!state.runId || !runDeckLoadedRef.current) return
+    if (!state.runId || runDeckLoadedFor !== state.runId || state.loadState !== 'ready') return
+    const key = `${state.runId}:${state.platformId}:${state.variantId}`
+    // Loading a run only observes its current deck. Persist subsequent
+    // selections, so a read cannot invalidate a pending journey checkpoint.
+    if (lastPersistedDeckRef.current === null) {
+      lastPersistedDeckRef.current = key
+      return
+    }
     const forcedDeck = lockResolvedDeckRef.current
     if (
       forcedDeck !== null &&
@@ -1537,7 +1547,6 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
     ) {
       return
     }
-    const key = `${state.runId}:${state.platformId}:${state.variantId}`
     if (lastPersistedDeckRef.current === key) return
     lastPersistedDeckRef.current = key
     void writeRunDeckMemory({
@@ -1547,7 +1556,7 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
     }).catch((error: unknown) => {
       console.warn('Failed to persist current deck', error)
     })
-  }, [state.runId, state.platformId, state.variantId])
+  }, [state.runId, state.platformId, state.variantId, state.loadState, runDeckLoadedFor])
 
   useEffect(() => {
     if (!eventGraphId) return

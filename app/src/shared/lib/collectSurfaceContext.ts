@@ -42,6 +42,7 @@ export interface DoorEntry {
   required_providers: string[]
   optional_providers: string[]
   ghost_mount: boolean
+  thread_scope?: 'base' | 'deck'
 }
 
 /**
@@ -137,6 +138,7 @@ export function collectSurfaceContext(args: {
   // win ONLY when the base is the generic no-params door (project-deck-tab's
   // deck branch). A specific-surface door (run-workspace) keeps its surface.
   if (entry.ghost_mount && deck) {
+    const scope = entry.thread_scope === 'base' ? base.scope ?? deck.scope : deck.scope
     const generic = base.context.surface === NO_PARAMS_SURFACE
     const surfaceContext = { ...base.context.surfaceContext, ...deck.contextPatch }
     // The posted editor mode: the deck slice's ('deck') when the base is the
@@ -153,7 +155,7 @@ export function collectSurfaceContext(args: {
     return {
       aiContext,
       endpoint: deck.endpoint,
-      ...(deck.scope !== undefined ? { scope: deck.scope } : {}),
+      ...(scope !== undefined && scope !== null ? { scope } : {}),
       handlers: deck.handlers,
       // Data-driven signal for the registrar's focus pick: true when the deck
       // slice won the posted surface (the deck door), so the registrar publishes

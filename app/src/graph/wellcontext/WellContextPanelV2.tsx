@@ -4,6 +4,7 @@
  */
 
 import { useMemo } from 'react'
+import { unknownCapacityPolicy } from '../../types/labwareFacts'
 import type { WellId } from '../../types/plate'
 import type { Labware } from '../../types/labware'
 import type { PlateEvent } from '../../types/events'
@@ -228,12 +229,12 @@ function WellStateCard({
   state: WellComputedState
   events: PlateEvent[]
   errors: ValidationError[]
-  maxVolume: number
+  maxVolume?: number
   onEventClick?: (eventId: string) => void
   compact: boolean
   showWellId: boolean
 }) {
-  const volumePercent = Math.min(100, (state.volume_uL / maxVolume) * 100)
+  const volumePercent = typeof maxVolume === 'number' && maxVolume > 0 ? Math.min(100, (state.volume_uL / maxVolume) * 100) : null
   const hasWarnings = errors.some(e => e.severity === 'warning')
   const hasErrors = errors.some(e => e.severity === 'error')
   const scientificSummary = formatScientificStateSummary(state.materials.length, formatVolume(state.volume_uL))
@@ -269,12 +270,12 @@ function WellStateCard({
       <div className="well-scientific-summary">{scientificSummary}</div>
 
       {/* Volume bar */}
-      <div className="volume-bar">
+      {volumePercent === null ? <span>{unknownCapacityPolicy.label}</span> : <div className="volume-bar">
         <div 
           className={`volume-bar-fill ${volumePercent > 90 ? 'volume-bar-fill--high' : ''}`}
           style={{ width: `${volumePercent}%` }}
         />
-      </div>
+      </div>}
 
       {/* Materials */}
       {!compact && state.materials.length > 0 && (
