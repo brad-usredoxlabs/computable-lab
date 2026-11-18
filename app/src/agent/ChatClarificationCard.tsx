@@ -37,6 +37,7 @@ import { ParameterAnswerInput } from '../event-editor/right-pane/ai/ParameterAns
 // Submit, no change to `allAnswered`.
 import { ClarifyAssumedChip } from './ClarifyAssumedChip'
 import { ClarifyWellTargetSlot } from './ClarifyWellTargetSlot'
+import { labwareCreateHref } from './labwareCreation'
 import { journeyDoorHref, journeyDoorLabel, useJourneyDoorSurfaces } from './journeyDoorHref'
 
 export interface ChatClarificationCardProps {
@@ -264,7 +265,7 @@ export function ChatClarificationCard({
                   <a
                     className="chat-clarification-card__absent-create"
                     data-testid="chat-clarification-absent-create"
-                    href={`/lab/labware/new?prefillName=${encodeURIComponent(absence.mention)}`}
+                    href={labwareCreateHref(absence.mention, turnKey, request.id)}
                   >
                     Create this record
                   </a>

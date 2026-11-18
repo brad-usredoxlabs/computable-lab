@@ -18,6 +18,7 @@ import { useState } from 'react'
 import type { RecordEnvelope } from '../types/kernel'
 import { apiClient } from '../shared/api/client'
 import { labModalStyles } from './labModalStyles'
+import { useCreationField } from './useCreationField'
 
 const VENDOR_PRODUCT_SCHEMA =
   'https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml'
@@ -33,21 +34,24 @@ function mintRecordId(): string {
 }
 
 interface Props {
+  recordId?: string
+  initialDefinitionId?: string
   definitions: RecordEnvelope[]
   isOpen: boolean
   onClose: () => void
+  onCheckSaved?: () => void
   onSuccess: () => void
 }
 
 export function VendorProductCreateModal({
-  definitions,
+  recordId, initialDefinitionId, definitions,
   isOpen,
   onClose,
-  onSuccess,
+  onCheckSaved, onSuccess,
 }: Props) {
-  const [vendor, setVendor] = useState('')
-  const [catalogNumber, setCatalogNumber] = useState('')
-  const [definitionId, setDefinitionId] = useState('')
+  const [vendor, setVendor] = useCreationField(recordId, 'vendor', '')
+  const [catalogNumber, setCatalogNumber] = useCreationField(recordId, 'catalogNumber', '')
+  const [definitionId, setDefinitionId] = useCreationField(recordId, 'definitionId', initialDefinitionId ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -85,7 +89,7 @@ export function VendorProductCreateModal({
       // never fabricated.
       const payload: Record<string, unknown> = {
         kind: 'vendor-product',
-        id: mintRecordId(),
+        id: recordId ?? mintRecordId(),
         name: `${trimmedVendor} ${trimmedCatalog}`,
         vendor: trimmedVendor,
         catalog_number: trimmedCatalog,
@@ -102,6 +106,7 @@ export function VendorProductCreateModal({
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setSaving(false)
+      onCheckSaved?.()
     }
   }
 
@@ -168,7 +173,7 @@ export function VendorProductCreateModal({
               <option value="">Select a definition…</option>
               {definitions.map((def) => {
                 const payload = def.payload as Record<string, unknown>
-                const name = (typeof payload.name === 'string' && payload.name) || def.recordId
+                const name = String(payload.display_name || payload.name || def.recordId)
                 return (
                   <option key={def.recordId} value={def.recordId}>
                     {name} ({def.recordId})

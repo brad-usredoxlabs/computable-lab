@@ -24,15 +24,17 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { ApiError } from '../shared/api/errors'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from '../shared/shell'
 import { OpenTabsProvider } from '../shared/shell/OpenTabsContext'
 
-const { mockExtract, mockCreateRecord, mockGetSchema, mockResolve } = vi.hoisted(() => ({
+const { mockExtract, mockCreateRecord, mockGetSchema, mockResolve, mockGetRecord } = vi.hoisted(() => ({
   mockExtract: vi.fn(),
   mockCreateRecord: vi.fn(),
   mockGetSchema: vi.fn(),
   mockResolve: vi.fn(),
+  mockGetRecord: vi.fn(),
 }))
 
 // Preserve the real client; mock the resolve spine + the local-DB reads
@@ -48,6 +50,7 @@ vi.mock('../shared/api/client', async (importOriginal) => {
       getFormulationsSummary: vi.fn().mockResolvedValue([]),
       extractSpecSheetProposals: (...args: unknown[]) => mockExtract(...args),
       getSchema: (...args: unknown[]) => mockGetSchema(...args),
+      getRecord: (...args: unknown[]) => mockGetRecord(...args),
       createRecord: (...args: unknown[]) => mockCreateRecord(...args),
     },
   }
@@ -62,9 +65,9 @@ import { LabLabwareNewPage } from './LabLabwareNewPage'
 beforeEach(() => { vi.resetAllMocks() })
 afterEach(() => { cleanup() })
 
-function renderPage() {
+function renderPage(path = '/lab/labware/new?prefillName=Test%20Plate') {
   return render(
-    <MemoryRouter initialEntries={['/lab/labware/new?prefillName=Test%20Plate']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/lab/labware/new" element={
           <ThemeProvider><OpenTabsProvider><LabLabwareNewPage /></OpenTabsProvider></ThemeProvider>
@@ -168,6 +171,71 @@ describe('LabLabwareNewPage ontology anchor (L2-P1-CREATE-DOOR-1 u3anchor)', () 
     fireEvent.click(screen.getByTestId('lab-labware-save-button'))
     await waitFor(() => expect(mockCreateRecord).toHaveBeenCalledTimes(1))
     expect((mockCreateRecord.mock.calls[0][1] as Record<string, any>).ontology_ref.id).toBe('BAR:42')
+  })
+
+  it('records the stated reason when the operator saves an unanchored definition', async () => {
+    await extractOnly()
+    fireEvent.change(screen.getByLabelText('Reason to save unanchored'), { target: { value: '  No matching imaging plate term  ' } })
+    fireEvent.click(screen.getByTestId('lab-labware-save-button'))
+    await waitFor(() => expect(mockCreateRecord).toHaveBeenCalledOnce())
+    const payload = mockCreateRecord.mock.calls[0][1]
+    expect(payload.unanchored_reason).toBe('No matching imaging plate term')
+    expect(payload).not.toHaveProperty('ontology_ref')
+  })
+
+  it('recovers a saved definition after a lost response and reopens the linked A58941 product', async () => {
+    const path = '/lab/labware/new?creationRequest=3fab0673-a9f5-51d1-a4f1-3485cfc77c5d&returnTo=%2Fruns%2FRUN-test%2Fevent-editor'
+    const records = new Map<string, { recordId: string; schemaId: string; payload: Record<string, unknown> }>()
+    mockGetRecord.mockImplementation(async (id: string) => {
+      const record = records.get(id)
+      if (!record) throw new ApiError({ status: 404, code: 'NOT_FOUND', message: 'Record absent' })
+      return record
+    })
+    mockGetSchema.mockResolvedValue({ schema: SCHEMA })
+    mockCreateRecord.mockImplementation(async (schemaId: string, payload: Record<string, unknown>) => {
+      const id = String(payload.id)
+      if (records.has(id)) throw new Error('Duplicate create')
+      records.set(id, { recordId: id, schemaId, payload })
+      throw new Error('Response interrupted after commit')
+    })
+    renderPage(path)
+    await screen.findByTestId('lab-labware-new-page')
+    const change = (testId: string, value: string) => fireEvent.change(screen.getByTestId(testId), { target: { value } })
+    change('lab-labware-name-input', '384-well imaging plate')
+    change('lab-labware-geometry-rows', '16')
+    change('lab-labware-geometry-columns', '24')
+    change('lab-labware-geometry-max-volume', '110')
+    fireEvent.change(screen.getByLabelText('Reason to save unanchored'), { target: { value: 'No matching term' } })
+    cleanup()
+    renderPage(path)
+    await screen.findByTestId('lab-labware-new-page')
+    expect(screen.getByTestId('lab-labware-name-input')).toHaveValue('384-well imaging plate')
+    expect(screen.getByTestId('lab-labware-geometry-rows')).toHaveValue('16')
+    expect(screen.getByLabelText('Reason to save unanchored')).toHaveValue('No matching term')
+    expect(records.size).toBe(0)
+    fireEvent.click(screen.getByTestId('lab-labware-save-button'))
+    await screen.findByText('Saved labware definition')
+    expect(records.size).toBe(1)
+    cleanup()
+    renderPage(path)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add vendor product' }))
+    change('vendor-product-vendor-input', 'Thermo')
+    change('vendor-product-catalog-input', 'A58941')
+    cleanup()
+    renderPage(path)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add vendor product' }))
+    expect(screen.getByTestId('vendor-product-vendor-input')).toHaveValue('Thermo')
+    expect(screen.getByTestId('vendor-product-catalog-input')).toHaveValue('A58941')
+    fireEvent.click(screen.getByTestId('vendor-product-create-submit'))
+    await screen.findByRole('link', { name: /Thermo A58941/ })
+    cleanup()
+    renderPage(path)
+    await screen.findByRole('link', { name: /Thermo A58941/ })
+    expect(screen.getByText('Deck placement is pending.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Return to the Event Editor' })).toHaveAttribute('href', '/runs/RUN-test/event-editor')
+    expect(mockCreateRecord).toHaveBeenCalledTimes(2)
+    const [definition, product] = [...records.values()]
+    expect(product!.payload.labware_definition_ref).toMatchObject({ id: definition!.recordId })
   })
 
   it('(d) negative: ontology_ref.id is the clicked candidate CURIE — no name-derived value, no 6th key', async () => {

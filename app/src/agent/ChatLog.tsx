@@ -29,10 +29,13 @@ import { ParameterAnswerInput } from '../event-editor/right-pane/ai/ParameterAns
 // the answer rides the existing onClarificationPick sink (clarificationAnswerPrompt).
 import { ClarifyAssumedChip } from './ClarifyAssumedChip'
 import { ClarifyWellTargetSlot } from './ClarifyWellTargetSlot'
+import type { LabwareProductBinding } from '../types/labware'
 import { ChatClarificationCard } from './ChatClarificationCard'
 // L2-NOUN-CREATION-JOURNEY-1 (u1journey c2 FIX 2): the single-fact absence
 // arm renders the DECLARED journey doors with the SAME href/label builders
 // the grouped card uses — one door vocabulary, never a second copy.
+import { LabwareResumeButton } from './LabwareResumeButton'
+import { labwareCreateHref } from './labwareCreation'
 import { journeyDoorHref, journeyDoorLabel, useJourneyDoorSurfaces } from './journeyDoorHref'
 import { ANSWER_KIND_WORD } from '../shared/taptab/slashMenu/tokens'
 import './ChatLog.css'
@@ -59,6 +62,7 @@ export interface ChatLogProps {
     answerText: string,
     answer: AiClarificationAnswer,
     request: AiClarificationRequest,
+    binding?: LabwareProductBinding,
   ) => void
   /**
    * L2-CLARIFY-CARD-1 (P4) — answer a WHOLE sentence (a message with MULTIPLE
@@ -393,6 +397,7 @@ export function ChatLog({ messages, isStreaming, prompt, onPromptChange, onSend,
     messageId: string,
     request: AiClarificationRequest,
     shownPrompts: Set<string>,
+    originalPrompt?: string,
   ) {
     const options = request.options ?? []
     // L2-CLARIFY-TARGET-1 (RE-PIN NOTE S3): the n===1 gap. A request that
@@ -490,13 +495,22 @@ export function ChatLog({ messages, isStreaming, prompt, onPromptChange, onSend,
               })}
             </ul>
           ) : (
-            <a
-              className="chat-clarification-card__absent-create"
-              data-testid="chat-clarification-absent-create"
-              href={`/lab/labware/new?prefillName=${encodeURIComponent(request.absence.mention)}`}
-            >
-              Create this record
-            </a>
+            <>
+              {originalPrompt && onClarificationPick ? (
+                <LabwareResumeButton
+                  request={request}
+                  turnId={messageId}
+                  onPick={(answer, binding) => onClarificationPick(originalPrompt, answer, request, binding)}
+                />
+              ) : null}
+              <a
+                className="chat-clarification-card__absent-create"
+                data-testid="chat-clarification-absent-create"
+                href={labwareCreateHref(request.absence.mention, messageId, request.id)}
+              >
+                Create this record
+              </a>
+            </>
           )}
         </div>
       ) : options.length > 0 && onClarificationPick ? (
@@ -690,7 +704,12 @@ export function ChatLog({ messages, isStreaming, prompt, onPromptChange, onSend,
                   selectedWells={selectedWells}
                 />
               ) : (
-                message.clarificationRequests?.map((request) => renderTypedClarification(message.id, request, shownPrompts))
+                message.clarificationRequests?.map((request) => renderTypedClarification(
+                  message.id,
+                  request,
+                  shownPrompts,
+                  messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content,
+                ))
               )}
             </>
           )}

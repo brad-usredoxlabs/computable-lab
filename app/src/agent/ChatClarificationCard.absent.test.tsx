@@ -72,7 +72,10 @@ describe('ChatClarificationCard — declared absence (unit absdoor)', () => {
     expect(row).not.toBeDisabled()
     // The door, with the noun prefilled — the destination registered at
     // App.tsx:169 (do not build a second create surface).
-    expect(row.getAttribute('href')).toBe(`/lab/labware/new?prefillName=${encodeURIComponent(NOUN)}`)
+    const target = new URL(row.getAttribute('href')!, 'http://localhost')
+    expect(target.pathname).toBe('/lab/labware/new')
+    expect(target.searchParams.get('prefillName')).toBe(NOUN)
+    expect(target.searchParams.get('creationRequest')).toMatch(/^[a-f0-9-]{36}$/)
 
     // The miss is a named unresolved slot, not a candidate list: no numbered
     // option rows for this request.

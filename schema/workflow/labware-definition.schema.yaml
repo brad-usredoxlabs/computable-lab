@@ -20,6 +20,10 @@ required:
   # `capacity` are optional import/authoring facts. All four STAY declared
   # and value-constrained below, so a complete import/seed still validates.
 
+not:
+  required: [ontology_ref, unanchored_reason]
+  properties: { ontology_ref: {}, unanchored_reason: {} }
+
 properties:
   kind:
     const: "labware-definition"
@@ -43,13 +47,17 @@ properties:
     type: string
   vendor:
     type: string
+  unanchored_reason:
+    type: string
+    pattern: '\S'
+    description: "The author’s stated reason for saving without a matching ontology term."
   ontology_ref:
     type: object
     additionalProperties: false
     required: [ kind, id ]
     description: >-
       Optional ontology anchor (LWO CURIE) linking this labware definition to the
-      Labware Ontology. Presence is required by the create flow, not by the schema.
+      Labware Ontology. The create flow accepts an explicit unanchored reason when no term fits.
       An unanchored record must record the absence explicitly rather than carry a
       lookalike term from another vocabulary.
     properties:

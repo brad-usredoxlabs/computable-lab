@@ -12,6 +12,7 @@ import type { CompositionEntryValue, ConcentrationValue, FormulationKind, Materi
  * Event type discriminator - matches kernel schema enum
  */
 export type EventType =
+  | 'create_container'
   | 'add_material'
   | 'transfer'
   | 'multi_dispense'
@@ -33,6 +34,7 @@ export type EventType =
  * Event type display names
  */
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
+  create_container: 'Place Labware',
   add_material: 'Add Material',
   transfer: 'Transfer',
   multi_dispense: 'Multi-Dispense',
@@ -55,6 +57,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
  * Event type icons (emoji for now, could be SVG later)
  */
 export const EVENT_TYPE_ICONS: Record<EventType, string> = {
+  create_container: '🧫',
   add_material: '💧',
   transfer: '↔️',
   multi_dispense: '⬇️⬇️',
@@ -77,6 +80,7 @@ export const EVENT_TYPE_ICONS: Record<EventType, string> = {
  * Event type colors
  */
 export const EVENT_TYPE_COLORS: Record<EventType, string> = {
+  create_container: '#fd7e14',
   add_material: '#339af0',
   transfer: '#be4bdb',
   multi_dispense: '#7950f2',

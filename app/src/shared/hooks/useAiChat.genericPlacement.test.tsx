@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 import { useAiChat, type AiProposalDraft } from './useAiChat'
 import { streamAssist } from '../api/aiClient'
 import { apiClient } from '../api/client'
+import { mintPlacedLabwareInstances } from '../../event-editor/deck/labwareInstanceMint'
 import { buildPreviewFromDraft } from '../../event-editor/right-pane/ai/draftPreview'
 
 vi.mock('../api/aiClient', () => ({ streamAssist: vi.fn(), getAiHealth: vi.fn().mockResolvedValue({ available: true }) }))
@@ -18,6 +19,52 @@ const definition = {
 }
 
 describe('chat result to run deck preview', () => {
+  it('follows the selected product to its definition and retains both identities on Apply', async () => {
+    const creationRequest = '3fab0673-a9f5-51d1-a4f1-3485cfc77c5d'
+    const productId = 'VPR-THERMO-A58941'
+    const definitionId = 'LW-6CDE'
+    const geometry = {
+      ...definition, recordId: definitionId, id: definitionId, display_name: 'Imaging plate',
+      topology: { addressing: 'grid', rows: 16, columns: 24 },
+    }
+    vi.mocked(apiClient.getRecord).mockImplementation(async id => ({
+      recordId: id, meta: { contentSha: 'r1' },
+      payload: id === productId
+        ? { kind: 'vendor-product', catalog_number: 'A58941', labware_definition_ref: { kind: 'record', id: definitionId } }
+        : geometry,
+    }) as never)
+    vi.mocked(streamAssist).mockImplementation(async function* () {
+      yield { type: 'done', result: { success: true,
+        events: [{ eventId: 'place-product', event_type: 'create_container', details: {} }],
+        labwareAdditions: [{ recordId: productId }],
+        resolvedLabwares: [{ recordId: productId }],
+      } } as never
+    })
+    const onProposalDrafted = vi.fn((draft: AiProposalDraft) => buildPreviewFromDraft({
+      ...draft, labwareRequirements: [], existingLabwares: {},
+      platform: { id: 'manual', label: 'Manual', allowedVocabIds: [], defaultVariant: 'manual', toolTypeIds: [], modules: [], variants: [] },
+      variant: { id: 'manual', title: 'Manual', slots: [], surface: { kind: 'lawn', widthMm: 400, heightMm: 300 } },
+    } as Parameters<typeof buildPreviewFromDraft>[0]))
+    const { result } = renderHook(() => useAiChat({
+      aiContext: { surface: 'event-editor', summary: 'Run deck', surfaceContext: { runId: 'RUN-product' }, editorMode: 'deck' },
+      onProposalDrafted,
+    }))
+    await act(async () => { await result.current.sendPrompt('Place the Thermo A58941 plate on the deck.', undefined, {
+      labwareReturn: { productId, productRevision: 'r1', definitionId, definitionRevision: 'r1', creationRequest },
+    }) })
+    const { preview } = onProposalDrafted.mock.results[0]!.value
+    expect(preview.previewPlacements).toHaveLength(1)
+    expect(preview.previewPlacements[0]?.labwareId).toBe(`lbw-placed-${creationRequest}`)
+    expect(preview.previewEvents[0]?.details).toMatchObject({ labwareId: `lbw-placed-${creationRequest}` })
+    const vessel = preview.previewLabwares[preview.previewPlacements[0]!.labwareId]
+    expect(vessel).toMatchObject({ sourceRecordId: definitionId, productBinding: { productId, productRevision: 'r1', definitionId, definitionRevision: 'r1' }, addressing: { rows: 16, columns: 24 } })
+    const createRecord = vi.fn().mockResolvedValue({})
+    await mintPlacedLabwareInstances({ previewLabwares: preview.previewLabwares, materialized: [], createRecord })
+    expect(createRecord).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      labwareId: definitionId, vendorProductRef: { kind: 'record', id: productId, type: 'vendor-product' },
+    }))
+  })
+
   it('preserves the selected definition and geometry in the ghost that Apply saves', async () => {
     vi.mocked(apiClient.getRecord).mockResolvedValue({ recordId: definition.recordId, payload: definition } as never)
     vi.mocked(streamAssist).mockImplementation(async function* () {

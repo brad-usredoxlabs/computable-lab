@@ -482,8 +482,8 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         // answer rides the SAME turn as data so the server can fold the
         // scientist's choice onto the held intent instead of re-drafting the
         // ambiguous noun and re-asking forever (the DMEM loop).
-        onClarificationPick={(answerText, answer) => {
-          chat.sendPrompt(answerText, undefined, { clarificationAnswers: [answer] })
+        onClarificationPick={(answerText, answer, _request, binding) => {
+          chat.sendPrompt(answerText, undefined, { clarificationAnswers: [answer], ...(binding && { labwareReturn: binding }) })
         }}
         // L2-CLARIFY-CARD-1 (P4): the grouped card (a sentence with MULTIPLE
         // unresolved facts) answers the WHOLE sentence in ONE turn — the batch

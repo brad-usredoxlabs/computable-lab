@@ -13,7 +13,8 @@
  * ('already-resumed', version_conflict, …) is NOTED on the result, never
  * thrown out of accept.
  */
-import { beforeAll, afterAll, describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
+import { beforeAll, afterAll, describe, it, expect, vi } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,7 +59,7 @@ afterAll(async () => { if (root) await rm(root, { recursive: true, force: true }
 const action = { operation: 'create_oligo', sequence: { label: 'FAM-QSY probe', residues: 'AATGGCATGACTGAGTCGATG', alphabet: 'dna', topology: 'linear' }, vendor: 'Thermo Fisher Scientific', modifications: [{ position: '5-prime', label: 'FAM', role: 'reporter' }, { position: '3-prime', label: 'QSY', role: 'quencher' }] };
 const input = () => ({ adapter: 'sequence-authoring', intent: action });
 const accept = (draft: any) => service.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
-const checkpointFile = () => join(threadsRoot, 'USR-test', ENDPOINT, '_', `${THREAD}.checkpoint.json`);
+const checkpointFile = (id: string) => join(threadsRoot, 'USR-test', ENDPOINT, '_', `${THREAD}.checkpoint.json.d`, `${createHash('sha256').update(id).digest('hex')}.json`);
 const storeFor = () => new PendingIntentStore({ rootDir: threadsRoot, userId: 'USR-test', endpoint: ENDPOINT, threadId: THREAD });
 /** Park the origin turn exactly as the journey checkpoint-creation leg does (the pure u1journey function). */
 async function park(messageId: string) {
@@ -97,26 +98,49 @@ describe('noun-create journey return at the draft-accept seam', () => {
     expect(note?.receipt?.receipt_id).toBe(resumed?.resume_receipt?.receipt_id);
     // Identity at the record: the delta cites the committed record and its ACTUAL revision token.
     const committed = (await ctx.store.get(material.recordId))!;
+    expect(resumed?.context_deltas).toEqual([note.delta]);
+    const reopened = new FormDraftService(ctx, 'USR-test');
+    const retried = await reopened.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
+    expect(retried.journeyResume).toEqual(note);
     const entry = note.delta.entries[0];
     expect(entry.semantic_type).toBe('MaterialReference');
     expect(entry.canonical_value).toBe(`record:${material.recordId}`);
     expect(entry.source_records).toEqual([{ record_id: material.recordId, revision: token(committed) }]);
   });
+  it('repairs a lost acknowledgement after the draft committed without replaying its writes', async () => {
+    const cp = await park('MSG-lost-ack');
+    const draft = await service.compile(input());
+    const material = materialWrite(draft);
+    await link(draft.draftId, cp.checkpoint_id, material.recordId);
+    const interrupted = vi.spyOn(PendingIntentStore.prototype, 'resume').mockRejectedValueOnce(new Error('interrupted'));
+    try {
+      expect(await accept(draft)).toMatchObject({ journeyResume: { resumed: false } });
+    } finally { interrupted.mockRestore(); }
+    const create = vi.spyOn(ctx.store, 'create');
+    try {
+      const recovered = new FormDraftService(ctx, 'USR-test');
+      const result = await recovered.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
+      expect(result.journeyResume).toMatchObject({ resumed: true, committedRecordId: material.recordId });
+      expect(create).not.toHaveBeenCalled();
+      expect((await storeFor().load(cp.checkpoint_id))?.context_deltas).toHaveLength(1);
+      expect(await storeFor().save(cp)).toMatchObject({ ok: false }); // a stale originating tab cannot undo completion
+    } finally { create.mockRestore(); }
+  });
   it('accepts an UNLINKED draft and changes nothing in the checkpoint store', async () => {
     const cp = await park('MSG-B');
     expect(cp.checkpoint_id).toBeTruthy();
-    const before = await readFile(checkpointFile(), 'utf8');
+    const before = await readFile(checkpointFile(cp.checkpoint_id), 'utf8');
     const draft = await service.compile(input());
     const result: any = await accept(draft);
     expect(result.recordId).toBeTruthy();
     expect(result.journeyResume).toBeUndefined();
-    expect(await readFile(checkpointFile(), 'utf8')).toBe(before); // byte-identical document
+    expect(await readFile(checkpointFile(cp.checkpoint_id), 'utf8')).toBe(before); // byte-identical document
   });
   it('notes the already-resumed refusal and still accepts when the checkpoint is already resumed (one committed effect)', async () => {
     const cp = await park('MSG-C');
     const first = await storeFor().resume(cp.checkpoint_id, { expectedVersion: 1, receiptId: 'RESUME-first', resumedAt: '2026-11-16T20:00:00.000Z', resumedBy: 'USR-other', outcome: 'concurrent resume won' });
     expect(first.ok).toBe(true);
-    const afterFirst = await readFile(checkpointFile(), 'utf8');
+    const afterFirst = await readFile(checkpointFile(cp.checkpoint_id), 'utf8');
     const draft = await service.compile(input());
     const material = materialWrite(draft);
     await link(draft.draftId, cp.checkpoint_id, String(material.recordId));
@@ -125,7 +149,7 @@ describe('noun-create journey return at the draft-accept seam', () => {
     const note = result.journeyResume;
     expect(note?.resumed).toBe(false);
     expect(note?.refusal?.code).toBe('already-resumed');
-    expect(await readFile(checkpointFile(), 'utf8')).toBe(afterFirst); // the first resume's receipt stays authoritative
+    expect(await readFile(checkpointFile(cp.checkpoint_id), 'utf8')).toBe(afterFirst); // the first resume's receipt stays authoritative
     const doc = await storeFor().load(cp.checkpoint_id);
     expect(doc?.resume_receipt?.resumed_by).toBe('USR-other');
     expect(doc?.concurrency_version).toBe(2);

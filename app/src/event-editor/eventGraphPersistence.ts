@@ -58,6 +58,8 @@ export class RunDeckLockConflictError extends Error {
 
 export interface PersistAcceptedEventGraphInput {
   eventGraphId: string | null
+  creationId?: string
+  expectedSha?: string
   runId: string | null
   events: PlateEvent[]
   labwares: Record<string, Labware>
@@ -314,7 +316,10 @@ export function extractSavedEventGraphId(
 
 export async function persistAcceptedEventGraph(
   input: PersistAcceptedEventGraphInput,
-  saveEventGraph: SaveEventGraphFn = (id, payload) => apiClient.saveEventGraph(id, payload, true),
+  saveEventGraph: SaveEventGraphFn = (id, payload) => apiClient.saveEventGraph(id, payload, true, {
+    ...(input.creationId ? { creationId: input.creationId } : {}),
+    ...(input.expectedSha ? { expectedSha: input.expectedSha } : {}),
+  }),
   ensureDeckLock: EnsureRunDeckLockFn = ensureRunDeckLock,
   corpusSave: CorpusSaveFn = apiClient.saveCorpusEntry,
 ): Promise<PersistAcceptedEventGraphResult> {

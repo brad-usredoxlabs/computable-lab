@@ -7,7 +7,8 @@
  * fired with Promise.all (two store instances = two tabs); post-resume state; a
  * revision-requiring delta refused in injection mode; a `..` scope cannot escape rootDir.
  */
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -41,7 +42,7 @@ function makeDelta(overrides: Partial<ContextDelta> = {}): ContextDelta {
 }
 /** Absent scope lands under the reserved segment (DEFAULT_THREAD_SCOPE). */
 function fileAt(root: string): string {
-  return join(root, 'u1', 'protocols', DEFAULT_THREAD_SCOPE, 'thread-A.checkpoint.json');
+  return join(root, 'u1', 'protocols', DEFAULT_THREAD_SCOPE, 'thread-A.checkpoint.json.d', `${createHash('sha256').update('cp-journey-1').digest('hex')}.json`);
 }
 function resumeInput(id: string, at: string, by: string) {
   return { expectedVersion: 1, receiptId: id, resumedAt: at, resumedBy: by, outcome: 'returned-to-prompt' };
@@ -51,6 +52,27 @@ function store(root: string, scope?: string) {
 }
 
 describe('PendingIntentStore — durable checkpoint beside the thread (cpstore3)', () => {
+  it('retains an older journey when another checkpoint is parked in the same thread', async () => {
+    const s = store(await makeRoot('cpstore-multiple-'));
+    const first = makeCheckpoint();
+    const second = makeCheckpoint({ checkpoint_id: 'cp-journey-2' });
+    await s.save(first);
+    await s.save(second);
+    expect(await s.load(first.checkpoint_id)).toEqual(first);
+    expect(await s.load(second.checkpoint_id)).toEqual(second);
+  });
+
+  it('reads a legacy checkpoint and keeps its new completion authoritative after migration', async () => {
+    const root = await makeRoot('cpstore-legacy-');
+    const directory = join(root, 'u1', 'protocols', DEFAULT_THREAD_SCOPE);
+    await mkdir(directory, { recursive: true });
+    const cp = makeCheckpoint();
+    await writeFile(join(directory, 'thread-A.checkpoint.json'), JSON.stringify(cp));
+    expect(await store(root).load(cp.checkpoint_id)).toEqual(cp);
+    expect(await store(root).resume(cp.checkpoint_id, resumeInput('legacy-receipt', '2026-11-17T23:00:00Z', 'brad'))).toMatchObject({ ok: true });
+    expect(await store(root).load(cp.checkpoint_id)).toMatchObject({ status: 'resumed' });
+  });
+
   it('save then load round-trips the contract-validated document', async () => {
     const s = store(await makeRoot('cpstore3-roundtrip-'));
     expect(await s.load('cp-journey-1')).toBeNull(); // absent before any write
@@ -196,6 +218,17 @@ describe('PendingIntentStore — durable checkpoint beside the thread (cpstore3)
     await expect(s.attachDelta(makeDelta(), 'cp-journey-1')).resolves.toMatchObject({ ok: true });
     // Absent thread still refuses (the pre-existing arm, now id-bound).
     await expect(store(await makeRoot('cpstore3-deltanone-')).attachDelta(makeDelta(), 'cp-journey-1')).resolves.toMatchObject({ ok: false });
+  });
+
+  it('retains attached outputs on reopen and refuses to replace a prior observation', async () => {
+    const root = await makeRoot('cpstore-durable-delta-');
+    const cp = makeCheckpoint();
+    const delta = makeDelta();
+    await store(root).save(cp);
+    await expect(store(root).attachDelta(delta, cp.checkpoint_id)).resolves.toMatchObject({ ok: true });
+    await expect(store(root).attachDelta(delta, cp.checkpoint_id)).resolves.toMatchObject({ ok: true });
+    await expect(store(root).attachDelta({ ...delta, entries: [] }, cp.checkpoint_id)).resolves.toMatchObject({ ok: false });
+    expect((await store(root).load(cp.checkpoint_id))?.context_deltas).toEqual([delta]);
   });
 
   it('a scope containing .. cannot escape rootDir', async () => {

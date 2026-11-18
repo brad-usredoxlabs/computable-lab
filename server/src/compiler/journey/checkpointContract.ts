@@ -31,7 +31,8 @@ export interface PendingIntentCheckpoint {
   origin: { surface: string; route: string; active_tab: string; record_revisions: RevisionPair[] };
   restoration_state: Record<string, unknown>; parent_journey_ref?: string;
   expected_return_type: ExpectedReturnType; status: CheckpointStatus; concurrency_version: number;
-  resume_receipt?: { receipt_id: string; resumed_at: string; resumed_by: string; outcome: string };
+  context_deltas?: ContextDelta[];
+  resume_receipt?: { receipt_id: string; delta_id?: string; resumed_at: string; resumed_by: string; outcome: string };
 }
 export interface ContextDelta {
   delta_id: string;

@@ -322,7 +322,10 @@ export function buildPreviewFromDraft({
       deckSlot: requirement.deckSlot,
       labware: createLabwareFromRequirement(requirement),
     })),
-    ...labwareAdditions.map((addition) => ({
+    ...labwareAdditions.filter(addition => {
+      const returned = labwareRecords[addition.recordId]?.productBinding?.creationRequest
+      return !returned || !resolvedLabwares.some(resolved => resolved.recordId === addition.recordId)
+    }).map((addition) => ({
       label: addition.recordId,
       deckSlot: addition.deckSlot,
       labware: labwareRecordToEditorLabware(labwareRecords[addition.recordId] ?? labwarePayloadForAddition(addition)),
@@ -352,13 +355,14 @@ export function buildPreviewFromDraft({
         ...(resolved.title ? { name: resolved.title } : {}),
       }
       const vessel = labwareRecordToEditorLabware(payload)
+      const creationRequest = vessel.productBinding?.creationRequest
       return {
         label: resolved.recordId,
         deckSlot: resolved.deckSlot,
         // A definition offer places a NEW vessel (own placement identity);
         // a vessel offer reuses its record-id placement (D5 dedupe).
         labware: isDefinitionRecordPayload(payload)
-          ? { ...vessel, labwareId: nextPlacementIdentity() }
+          ? { ...vessel, labwareId: creationRequest ? `lbw-placed-${creationRequest}` : nextPlacementIdentity() }
           : vessel,
       }
     }),
@@ -428,7 +432,7 @@ export function buildPreviewFromDraft({
     const orientation = resolveOrientation(validation, undefined, labware)
     previewLabwares[labware.labwareId] = labware
     previewPlacements.push({
-      placementId: nextPreviewPlacementId(),
+      placementId: labware.productBinding?.creationRequest ? `pl-${labware.productBinding.creationRequest}` : nextPreviewPlacementId(),
       labwareId: labware.labwareId,
       location,
       orientation,
@@ -531,6 +535,14 @@ export function buildPreviewFromDraft({
     })
   }
 
+  const returnedPlacements = previewPlacements.filter(placement => previewLabwares[placement.labwareId]?.productBinding?.creationRequest)
+  const returnedPlacement = returnedPlacements.length === 1 ? returnedPlacements[0] : undefined
+  const previewEvents = events.map(event => {
+    const expanded = expandEventWells(event)
+    if (!returnedPlacement || expanded.event_type !== 'create_container') return expanded
+    return { ...expanded, details: { ...expanded.details, labwareId: returnedPlacement.labwareId } }
+  })
+
   return {
     preview: {
       previewLabwares,
@@ -546,7 +558,7 @@ export function buildPreviewFromDraft({
       previewPlacements,
       // Expand any compact well ranges the AI emitted ("A1:H12") into literal
       // wells, so committed events keep the existing per-well format.
-      previewEvents: events.map(expandEventWells),
+      previewEvents,
     },
     skips,
   }

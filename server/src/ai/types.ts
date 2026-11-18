@@ -383,6 +383,8 @@ export interface ActiveDeckScope {
 }
 
 export interface EditorContext {
+  journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string };
+  journeyReturn?: { checkpoint?: JourneyCheckpointRef; productId: string; productRevision: string; definitionId: string; definitionRevision: string; creationRequest?: string };
   /** Current labware definitions. */
   labwares: LabwareSummary[];
   /**
@@ -593,7 +595,16 @@ export interface AgentClarification {
   allowCreateLocal?: boolean;
 }
 
+export interface JourneyCheckpointRef {
+  checkpointId: string;
+  threadId: string;
+  endpoint: string;
+  scope?: string;
+  originRecordRevisions?: Array<{ record_id: string; revision: string }>;
+}
+
 export interface AgentClarificationRequest {
+  pendingCheckpoint?: JourneyCheckpointRef;
   id: string;
   kind: AgentClarificationKind;
   prompt: string;

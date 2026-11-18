@@ -10,6 +10,7 @@
  */
 import type { PendingIntentCheckpoint } from './checkpointContract.js';
 import type { RecordStore } from '../../store/types.js';
+import { token as recordToken } from '../../revisions/RecordRevisionService.js';
 
 export type RestoreVerdict =
   | { restorable: true; checked: string[] }
@@ -31,8 +32,8 @@ export async function restoreCheckpoint(checkpoint: PendingIntentCheckpoint, sto
     const meta = envelope.meta;
     // meta.contentSha first, falling back to meta.gitCommit; the FIELD NAME
     // compared goes into the message so a reader can tell which token was stale.
-    const token = meta?.contentSha ?? meta?.gitCommit;
-    const field = meta?.contentSha !== undefined ? 'contentSha' : 'gitCommit';
+    const token = recordToken(envelope) ?? meta?.gitCommit;
+    const field = meta?.contentSha !== undefined ? 'contentSha' : meta?.commitSha !== undefined ? 'commitSha' : 'gitCommit';
     if (token === undefined) {
       return {
         restorable: false,

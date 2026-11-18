@@ -40,6 +40,26 @@ const reused = (key: string, existingRecordId: string) => ({
 })
 
 describe('mintPlacedLabwareInstances — one instance per placed labware, definition identity by record id', () => {
+  it('recovers the same instance after its create response is lost and after a competing retry', async () => {
+    const createdRecords = new Map<string, Record<string, unknown>>()
+    const createRecord = vi.fn(async (_schemaId: string, payload: Record<string, unknown>) => {
+      const id = String(payload.recordId)
+      if (createdRecords.has(id)) throw new Error('Already created')
+      createdRecords.set(id, payload)
+      throw new Error('Response interrupted after commit')
+    })
+    const getRecord = vi.fn(async (id: string) => ({ recordId: id, schemaId: INSTANCE_SCHEMA, payload: createdRecords.get(id)! }))
+    const vessel = {
+      ...mkLabware('P1'), recordId: 'LW-ABC',
+      productBinding: { creationRequest: '3fab0673-a9f5-51d1-a4f1-3485cfc77c5d', productId: 'VPR-ABC', productRevision: 'p1', definitionId: 'LW-ABC', definitionRevision: 'd1' },
+    }
+    const options = { previewLabwares: { P1: vessel }, materialized: [], createRecord, getRecord }
+    const first = await mintPlacedLabwareInstances(options)
+    const second = await mintPlacedLabwareInstances(options)
+    expect(first.instanceIds).toEqual(second.instanceIds)
+    expect(createdRecords.size).toBe(1)
+  })
+
   it('a) newly created definition -> createRecord ONCE, kind labware-instance, labwareId === the definition recordId', async () => {
     const createRecord = vi.fn(async (_schemaId: string, _payload: Record<string, unknown>) => undefined)
     const res = await mintPlacedLabwareInstances({

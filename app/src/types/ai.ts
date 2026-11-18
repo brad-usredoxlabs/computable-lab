@@ -276,7 +276,16 @@ export interface AiClarification {
   allowCreateLocal?: boolean
 }
 
+export interface JourneyCheckpointRef {
+  checkpointId: string
+  threadId: string
+  endpoint: string
+  scope?: string
+  originRecordRevisions?: Array<{ record_id: string; revision: string }>
+}
+
 export interface AiClarificationRequest {
+  pendingCheckpoint?: JourneyCheckpointRef
   id: string
   kind: AiClarificationKind
   prompt: string

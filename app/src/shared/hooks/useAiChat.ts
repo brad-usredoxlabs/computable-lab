@@ -9,6 +9,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { streamAssist, getAiHealth } from '../api/aiClient'
+import { recordRevision } from '../../types/kernel'
 import { apiClient } from '../api/client'
 import {
   appendThreadMessage,
@@ -21,7 +22,7 @@ import { parsePromptMentions } from '../lib/aiPromptMentions'
 import type { PlateEvent } from '../../types/events'
 import type { RecordRef } from '../../types/ref'
 import type { AiContext, FileAttachment } from '../../types/aiContext'
-import { labwareDefinitionRecordToPayload, type LabwareRecordPayload } from '../../types/labware'
+import { labwareDefinitionRecordToEditorLabware, labwareDefinitionRecordToPayload, type LabwareProductBinding, type LabwareRecordPayload } from '../../types/labware'
 import { getLabwareDefinitionById } from '../../types/labwareDefinition'
 import type {
   ChatMessage,
@@ -180,14 +181,34 @@ function labwareRecordFallbackPayload(recordId: string): LabwareRecordPayload {
 async function resolveLabwareAdditionPayload(addition: AiLabwareAddition): Promise<LabwareRecordPayload> {
   const definitionPayload = labwareDefinitionRecordToPayload(addition.recordId)
   if (definitionPayload) return definitionPayload
+  let record
   try {
-    const record = await apiClient.getRecord(addition.recordId)
-    if (record?.payload) return { ...record.payload, recordId: addition.recordId } as unknown as LabwareRecordPayload
+    record = await apiClient.getRecord(addition.recordId)
   } catch {
-    // Seed/local labware ids are valid editor labware refs even when they are
-    // not backed by /api/records.
+    // Some legacy seed aliases exist only in the editor.
+    return labwareRecordFallbackPayload(addition.recordId)
   }
-  return labwareRecordFallbackPayload(addition.recordId)
+  if (!record?.payload) return labwareRecordFallbackPayload(addition.recordId)
+  if (record.payload.kind !== 'vendor-product') {
+    return { ...record.payload, recordId: addition.recordId } as unknown as LabwareRecordPayload
+  }
+
+  const ref = record.payload.labware_definition_ref as { kind?: string; id?: string } | undefined
+  if (ref?.kind !== 'record' || !ref.id) {
+    throw new Error(`Product ${addition.recordId} has no linked labware definition.`)
+  }
+  const definition = await apiClient.getRecord(ref.id)
+  if (definition?.recordId !== ref.id || definition.payload.kind !== 'labware-definition') {
+    throw new Error(`Product ${addition.recordId} does not link to a labware definition.`)
+  }
+  const payload = { ...definition.payload, recordId: ref.id } as unknown as LabwareRecordPayload
+  if (!labwareDefinitionRecordToEditorLabware(payload, ref.id)) {
+    throw new Error(`The linked definition ${ref.id} needs geometry before placement.`)
+  }
+  const productRevision = recordRevision(record)
+  const definitionRevision = recordRevision(definition)
+  if (!productRevision || !definitionRevision) throw new Error('The saved product or labware definition has no observed revision.')
+  return { ...payload, productBinding: { productId: addition.recordId, productRevision, definitionId: ref.id, definitionRevision } }
 }
 
 const MAX_HISTORY_MESSAGES = 20
@@ -302,7 +323,7 @@ export interface UseAiChatReturn {
   sendPrompt: (
     prompt: string,
     attachments?: FileAttachment[],
-    options?: { clarificationAnswers?: AiClarificationAnswer[] },
+    options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding },
   ) => void
   cancelStream: () => void
   acceptPreview: () => void
@@ -1274,7 +1295,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           const hydrated: ChatMessage[] = thread.messages
             .filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'system')
             .map((m, idx) => ({
-              id: `persisted-${idx}-${m.createdAt}`,
+              id: typeof m.metadata?.clarificationTurnId === 'string' ? m.metadata.clarificationTurnId : `persisted-${idx}-${m.createdAt}`,
               role: m.role as ChatMessage['role'],
               content: m.content,
               ...(m.metadata?.sequenceProposal ? { sequenceProposal: m.metadata.sequenceProposal as Record<string, unknown> } : {}),
@@ -1389,6 +1410,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // body. The schema's `messages[].metadata` accepts an open object;
       // we forward every structured field that isn't already a primitive.
       const metadata: Record<string, unknown> = {}
+      if (m.clarificationRequests?.some(request => request.absence)) metadata.clarificationTurnId = m.id
       if (m.sequenceProposal) metadata.sequenceProposal = m.sequenceProposal
       if (m.sequenceProposalRequest) metadata.sequenceProposalRequest = m.sequenceProposalRequest
       if (m.events && m.events.length > 0) metadata.events = m.events
@@ -1488,7 +1510,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     async (
       prompt: string,
       attachments?: FileAttachment[],
-      options?: { clarificationAnswers?: AiClarificationAnswer[] },
+      options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding },
     ) => {
       if (isStreaming) return
       const submittedProposalScope = proposalScopeRef.current
@@ -1616,6 +1638,14 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
       const ctx = aiContextRef.current
       const contextPayload: Record<string, unknown> = { ...ctx.surfaceContext }
+      const thread = activeThreadRef.current
+      if (endpoint && thread) {
+        contextPayload.journeyThread = {
+          endpoint, threadId: thread.id, ...(thread.scope ? { scope: thread.scope } : {}),
+          messageId: userMsg.id, originRoute: window.location.pathname + window.location.search + window.location.hash,
+        }
+      }
+      if (options?.labwareReturn) contextPayload.journeyReturn = options.labwareReturn
       // L2-CHAT-1: the revision trail round-trip. A revise turn (send while a
       // preview was staged) carries the staged draft + the accumulated
       // revision history back as structured `draftRevision` context — the
@@ -1989,14 +2019,6 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                   promptMentions,
                   result.labwareAdditions ?? [],
                 )
-            setPreviewEvents(normalizedPreviewEvents)
-            setPreviewLabwareAdditions(isConfirm ? [] : (result.labwareAdditions ?? []))
-            // Initialize preview event states to 'pending' for all new events
-            const nextStates = new Map<string, PreviewEventState>()
-            normalizedPreviewEvents.forEach((e: PlateEvent) => {
-              nextStates.set(e.eventId, 'pending')
-            })
-            setPreviewEventStatesMap(nextStates)
             // L2-CHAT-1 FIX1 D3: the staged preview carries (source, trail) —
             // legacy AiTabPanel.tsx:642-647 semantics: a REVISE draft's trail is
             // the previous preview's trail + THIS draft's prompt, so the FIRST
@@ -2021,6 +2043,16 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                   labwareRecords[recordId] = await resolveLabwareAdditionPayload({ recordId })
                 }))
               }
+              const expected = options?.labwareReturn
+              if (expected) {
+                const payload = labwareRecords[expected.productId]
+                const actual = payload?.productBinding
+                if (!payload || !actual || actual.productRevision !== expected.productRevision ||
+                    actual.definitionId !== expected.definitionId || actual.definitionRevision !== expected.definitionRevision ||
+                    Object.keys(labwareRecords).length !== 1 || result.recordCreations?.length)
+                  throw new Error('The new preview does not match the reviewed product and definition. Reopen the creation request.')
+                payload.productBinding = expected
+              }
               if (controller.signal.aborted) return
               onProposalDraftedRef.current?.({
                 events: normalizedPreviewEvents,
@@ -2036,6 +2068,14 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               revisionTrailRef.current = []
               stagedSourceRef.current = null
             }
+            setPreviewEvents(normalizedPreviewEvents)
+            setPreviewLabwareAdditions(isConfirm ? [] : (result.labwareAdditions ?? []))
+            // Initialize preview event states to 'pending' for all new events
+            const nextStates = new Map<string, PreviewEventState>()
+            normalizedPreviewEvents.forEach((e: PlateEvent) => {
+              nextStates.set(e.eventId, 'pending')
+            })
+            setPreviewEventStatesMap(nextStates)
             const pending = (result.unresolvedRefs ?? []).filter(
               (p) => p?.ref?.id && !resolvedCache.current.has(p.ref.id)
             )

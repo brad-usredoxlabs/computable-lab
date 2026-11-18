@@ -16,7 +16,8 @@ import { DEFAULT_CONFIG as DEFAULT_APP_CONFIG } from '../config/types.js';
 import { stagingStore } from './StagingStore.js';
 import { resumeAfterMaterialCreation } from '../compiler/journey/nounCreateResume.js';
 import { loadJourneyDocument, journeyRefFromDocument } from '../compiler/journey/journeyDeclarationDoors.js';
-import { PendingIntentStore, type ResumeResult } from '../ai-threads/PendingIntentStore.js';
+import { restoreCheckpoint } from '../compiler/journey/checkpointRestoreCheck.js';
+import { PendingIntentStore } from '../ai-threads/PendingIntentStore.js';
 
 export class DraftError extends Error {constructor(message:string,public status=422){super(message)}}
 
@@ -176,7 +177,7 @@ export class FormDraftService {
     return withRecordLock(this.ctx.store,id,async()=>{
       let {env,draft} = await this.read(id);
       if(draft.revision!==body.revision || draft.compiled.reviewHash!==body.reviewHash) throw new DraftError('Draft changed. Review the current revision before accepting.',409);
-      if(draft.status==='accepted') return draft.compiled.result;
+      if(draft.status==='accepted') return this.acceptedResult(draft);
       const lockSources=async<T>(ids:string[],fn:()=>Promise<T>):Promise<T>=>ids.length?withRecordLock(this.ctx.store,`write:${ids[0]}`,()=>lockSources(ids.slice(1),fn)):fn();
       return lockSources(Object.keys(draft.compiled.reads).sort(),async()=>{
       if(!draft.compiled.canAccept) throw new DraftError('Draft is blocked. Correct the validation or policy diagnostics.');
@@ -248,12 +249,16 @@ export class FormDraftService {
         // flips the checkpoint to 'resumed' at most once. Every refusal is NOTED on
         // the result; the seam never throws out of accept and never re-commits the
         // creation. Unlinked drafts: the checkpoint store is untouched.
-        const journeyResume = await this.resumeNounCreateJourney(draft);
-        return journeyResume ? {...compiled.result,journeyResume} : compiled.result;
+        return this.acceptedResult(draft);
       }catch(error){throw new DraftError(`Save incomplete; retry Accept and save to finish the same draft. ${(error as Error).message}`,503);}
       });
     });
   }
+  private async acceptedResult(draft: DraftRecord): Promise<Record<string, unknown>> {
+    const journeyResume = await this.resumeNounCreateJourney(draft);
+    return journeyResume ? { ...draft.compiled.result, journeyResume } : draft.compiled.result;
+  }
+
   /** L2-NOUN-CREATION-JOURNEY-1 (u2resume-v2) — the return half of the declared noun-create
    * journey, live at the accept seam. The link is DATA on the draft record (input.journey —
    * the open object of form-draft.schema.yaml): the parked checkpoint id, the ai-threads
@@ -268,6 +273,7 @@ export class FormDraftService {
       // Same root server.ts:1012-1013 wires (env override first; the workspace default otherwise).
       const store = new PendingIntentStore({
         rootDir: process.env.AI_THREADS_ROOT || join(this.ctx.workspaceRoot, 'var', 'ai-threads'),
+        originCheck: cp => restoreCheckpoint(cp, this.ctx.store),
         userId: this.actor,
         endpoint: typeof link.endpoint === 'string' && link.endpoint !== '' ? link.endpoint : 'agent-chat',
         threadId: typeof link.threadRef === 'string' ? link.threadRef : '',
@@ -278,33 +284,45 @@ export class FormDraftService {
       if(declaration === undefined) return note({ code: 'journey-declaration-missing', message: `no shipped journey declaration declares '${checkpoint.journey_ref}'` });
       const journey = journeyRefFromDocument(declaration);
       const committedRecordId = typeof link.materialRecordId === 'string' ? link.materialRecordId : '';
-      const materialEnv = committedRecordId !== '' ? await this.ctx.store.get(committedRecordId) : null;
-      if(!materialEnv) return note({ code: 'material-record-missing', message: `the draft declares material record '${committedRecordId}' but it is not stored` });
-      const committedRevision = token(materialEnv) ?? 'unobserved';
-      const verdict = resumeAfterMaterialCreation({
-        checkpoint,
-        journey,
-        creation: { committedRecordId, committedRevision, resultType: 'completed', acceptedBy: { actor: this.actor, at: this.clock() } },
-      });
-      if(verdict.kind !== 'resume') return note({ code: verdict.code, message: verdict.message });
-      const resume: ResumeResult = await store.resume(checkpoint.checkpoint_id, {
-        expectedVersion: checkpoint.concurrency_version,
-        receiptId: `RESUME-${draft.id}-v${checkpoint.concurrency_version}`,
-        resumedAt: this.clock(),
-        resumedBy: this.actor,
-        outcome: `draft ${draft.id} committed record ${committedRecordId}; the origin turn resumes by identity`,
-      });
-      if(!resume.ok) return note({ code: resume.diagnostics[0]?.code ?? 'resume-refused', message: resume.diagnostics.map(d => d.code).join(',') });
+      const write = draft.compiled.writes.find(output => output.recordId === committedRecordId);
+      if (!write) return note({ code: 'output-not-in-draft', message: 'The linked record is not an output of the accepted draft.' });
+      const materialEnv = await this.ctx.store.get(committedRecordId);
+      if (!materialEnv) return note({ code: 'material-record-missing', message: `Committed record ${committedRecordId} is missing.` });
+      if (materialEnv.schemaId !== write.schemaId || contentHash(materialEnv.payload) !== contentHash(write.payload))
+        return note({ code: 'output-changed', message: `Record ${committedRecordId} differs from the reviewed output.` });
+      const committedRevision = token(materialEnv);
+      if (!committedRevision) return note({ code: 'output-revision-missing', message: `No stored revision for ${committedRecordId}.` });
+
+      const receiptId = `RESUME-${draft.id}-r${draft.revision}`;
+      let receipt = checkpoint.resume_receipt;
+      let delta;
+      if (checkpoint.status === 'resumed' && receipt?.receipt_id === receiptId) {
+        const origin = await restoreCheckpoint(checkpoint, this.ctx.store);
+        if (!origin.restorable) return note({ code: origin.code, message: origin.message });
+        delta = checkpoint.context_deltas?.find(item => item.delta_id === receipt?.delta_id &&
+          item.entries.some(entry => entry.source_records.some(source =>
+            source.record_id === committedRecordId && source.revision === committedRevision)));
+        if (!delta) return note({ code: 'output-revision-mismatch', message: 'The completion no longer matches its retained output revision.' });
+      } else {
+        const at = this.clock();
+        const verdict = resumeAfterMaterialCreation({
+          checkpoint, journey,
+          creation: { committedRecordId, committedRevision, resultType: 'completed', acceptedBy: { actor: this.actor, at } },
+        });
+        if (verdict.kind !== 'resume') return note({ code: verdict.code, message: verdict.message });
+        delta = verdict.delta;
+        const resumed = await store.resume(checkpoint.checkpoint_id, {
+          expectedVersion: checkpoint.concurrency_version, receiptId, resumedAt: at, resumedBy: this.actor,
+          outcome: `draft ${draft.id} committed record ${committedRecordId}; the origin turn resumes by identity`,
+          delta,
+        });
+        if (!resumed.ok) return note(resumed.diagnostics[0] ?? { code: 'resume-refused', message: 'Checkpoint resume refused.' });
+        receipt = resumed.checkpoint.resume_receipt;
+      }
       return {
-        resumed: true,
-        checkpointId: checkpoint.checkpoint_id,
-        originPromptText: verdict.originPromptText,
-        delta: verdict.delta,
-        checkpointRef: verdict.checkpointRef,
-        requireExplicitResume: verdict.requireExplicitResume,
-        committedRecordId,
-        committedRevision,
-        receipt: resume.checkpoint.resume_receipt,
+        resumed: true, checkpointId: checkpoint.checkpoint_id, originPromptText: checkpoint.request_anchor.verbatim_text,
+        delta, checkpointRef: journey.checkpointRef, requireExplicitResume: journey.requireExplicitResume,
+        committedRecordId, committedRevision, receipt,
       };
     } catch(error) {
       return note({ code: 'resume-error', message: (error as Error).message });

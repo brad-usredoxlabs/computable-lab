@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../types/ai'
+import { apiClient } from '../shared/api/client'
+import { labwareCreationRequest, labwareCreationIds } from './labwareCreation'
 import { ChatLog } from './ChatLog'
 
 // ChatLog reuses the exported clarificationAnswerPrompt from AiTabPanel, whose
@@ -646,6 +648,38 @@ describe('L2-P1-ABSENCE-SINGLE-ARM-1 (u1singlearm) — the single absence reques
       { ...message('clar-absent', 'assistant', question), clarificationRequests: [absenceRequest] },
     ]} />)
 
+  it('previews the verbatim original turn with the returned product only after checking both revisions', async () => {
+    const prompt = 'Place a Thermo Optical-Quality Imaging Plate, 384-well, black-walled, clear bottom (catalog number A58941) on the deck.'
+    const attempt = labwareCreationRequest(mention, 'clar-absent', absenceRequest.id)
+    const { definitionId, productId } = labwareCreationIds(attempt)
+    const pick = vi.fn()
+    const read = vi.spyOn(apiClient, 'getRecord').mockImplementation(async id => ({
+      recordId: id, schemaId: 'fixture', meta: { contentSha: 'r2' },
+      payload: id === productId ? { kind: 'vendor-product', name: 'Thermo A58941', labware_definition_ref: { kind: 'record', id: definitionId } } : { kind: 'labware-definition' },
+    }))
+    const previous = window.location.href
+    try {
+      history.replaceState(null, '', `/runs/R/event-editor?labwareReturn=${attempt}&definitionRevision=r1&productRevision=r2`)
+      const show = () => render(<ChatLog {...props} onClarificationPick={pick} messages={[
+        message('origin', 'user', prompt), { ...message('clar-absent', 'assistant', question), clarificationRequests: [absenceRequest] },
+      ]} />)
+      show()
+      fireEvent.click(screen.getByRole('button', { name: 'Preview original instruction' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('changed')
+      expect(pick).not.toHaveBeenCalled()
+      cleanup()
+      history.replaceState(null, '', `/runs/R/event-editor?labwareReturn=${attempt}&definitionRevision=r2&productRevision=r2`)
+      show()
+      expect(pick).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Preview original instruction' }))
+      await waitFor(() => expect(pick).toHaveBeenCalledWith(prompt, expect.objectContaining({
+        requestId: absenceRequest.id, ref: { kind: 'record', type: 'vendor-product', id: productId },
+      }), absenceRequest, { productId, definitionId, productRevision: 'r2', definitionRevision: 'r2', creationRequest: attempt }))
+    } finally {
+      read.mockRestore()
+      history.replaceState(null, '', previous)
+    }
+  })
   it('(1) ONE absence request (options: [], menuProvider \'/l\') renders the absence statement + the create affordance inside .chat-log-clarification — NO picker shadow, exactly ONE create link', () => {
     renderSingleAbsence()
     // The single-request card mounts (the card owns the prompt <p> as in the

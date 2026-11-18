@@ -2797,8 +2797,9 @@ export const apiClient = {
       editorLayout?: unknown
     },
     acceptProtocolSource = false,
+    concurrency?: { creationId?: string; expectedSha?: string },
   ): Promise<WriteResponse> {
-    const recordId = eventGraphId || generateEventGraphId()
+    const recordId = eventGraphId || concurrency?.creationId || generateEventGraphId()
     const body = {
       schemaId: 'https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml',
       payload: {
@@ -2812,7 +2813,7 @@ export const apiClient = {
 
     const result = eventGraphId
       ? await request<WriteResponse>(`/records/${encodeURIComponent(eventGraphId)}`, {
-          method: 'PUT', body: JSON.stringify({ payload: body.payload }),
+          method: 'PUT', body: JSON.stringify({ payload: body.payload, ...(concurrency?.expectedSha ? { expectedSha: concurrency.expectedSha } : {}) }),
         })
       : await request<WriteResponse>('/records', { method: 'POST', body: JSON.stringify(body) })
     const saved = result.record

@@ -668,6 +668,10 @@ export interface AnsweredSlot {
 const MAX_HELD_CONVERSATIONS = 64;
 const heldIntents = new Map<string, HeldShorthandIntent>();
 
+export function peekHeldShorthandIntent(key: string): HeldShorthandIntent | null {
+  return heldIntents.get(key) ?? null;
+}
+
 /**
  * REVISE-GHOST-1 (OQ-1 ruling): the ACTIVE proposal's accepted label->ref
  * bindings, held per conversationKey (the heldIntents precedent, same eviction

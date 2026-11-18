@@ -411,6 +411,7 @@ export interface Labware {
   recordId?: string
   /** Durable labware-instance created on Apply; distinct from its definition. */
   instanceRecordId?: string
+  productBinding?: LabwareProductBinding
   /** Type of labware */
   labwareType: LabwareType
   /** User-friendly name (e.g., "Source Plate", "Cell Plate 1") */
@@ -1722,7 +1723,17 @@ export function parseGridWellId(wellId: WellId, labware: Labware): { row: number
  * Payload shape for a persisted labware record from the record store.
  * This is the shape returned from the /ai/search-records endpoint for labware records.
  */
+export interface LabwareProductBinding {
+  checkpoint?: import('./ai').JourneyCheckpointRef
+  creationRequest?: string
+  productId: string
+  productRevision: string
+  definitionId: string
+  definitionRevision: string
+}
+
 export interface LabwareRecordPayload {
+  productBinding?: LabwareProductBinding
   kind: 'labware'
   recordId: string
   name: string
@@ -1777,7 +1788,11 @@ export function labwareRecordToEditorLabware(
   // A hydrated definition is authoritative. Routing it through a legacy
   // rendering type would silently substitute the first vendor's geometry.
   const definitionLabware = labwareDefinitionRecordToEditorLabware(record, record.recordId)
-  if (definitionLabware) return { ...definitionLabware, labwareId: record.recordId }
+  if (definitionLabware) return {
+    ...definitionLabware,
+    labwareId: record.recordId,
+    ...(record.productBinding ? { productBinding: record.productBinding } : {}),
+  }
   const editorType = pickEditorLabwareType(record)
   // Delegate geometry/wells/etc. to the existing factory, then overwrite
   // name + a few metadata fields from the record.
