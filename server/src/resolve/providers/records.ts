@@ -69,6 +69,17 @@ function declaresFormulation(payload: Record<string, unknown>): boolean {
     && typeof solvent === 'object' && solvent !== null;
 }
 
+/** A physical stock inherits its declared formulation by an actual saved
+ * specification reference. A concentration or a recipe-shaped name alone is
+ * insufficient evidence. This flag never changes the stock's record identity. */
+export async function recordDeclaresFormulation(store: RecordStore, payload: Record<string, unknown>): Promise<boolean> {
+  if (declaresFormulation(payload)) return true;
+  const ref = payload.material_spec_ref as {kind?: string; id?: string} | undefined;
+  if (ref?.kind !== 'record' || typeof ref.id !== 'string') return false;
+  const spec = await store.get(ref.id);
+  return Boolean(spec && declaresFormulation(spec.payload as Record<string, unknown>));
+}
+
 /**
  * Build a tier-1 record provider over the given store. `kinds` overrides the
  * default kind set (e.g. when a surface restricts to labware).
@@ -102,7 +113,7 @@ export function createRecordProvider(store: RecordStore, kinds: string[] = DEFAU
           // L2-P1-AMBIGUITY-TIER-RULE-1 u1: the record kind rides the existing
           // termKind field for the declared candidatePrecedence rule (absent, never undefined).
           ...(kind ? { termKind: kind } : {}),
-          ...(declaresFormulation(payload) ? { formulationDeclared: true } : {}),
+          ...(await recordDeclaresFormulation(store, payload) ? { formulationDeclared: true } : {}),
         });
         if (hits.length >= limit) return hits;
       }

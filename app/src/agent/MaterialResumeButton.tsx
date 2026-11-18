@@ -17,11 +17,11 @@ export function MaterialResumeButton({ request, onPick, disabled = false }: {
     if (busy) return
     setBusy(true); setError('')
     try {
-      const binding = await materialReturnBinding(request.pendingCheckpoint!, returned!.materialId, returned!.productId)
-      if (binding.materialRevision !== returned!.materialRevision || binding.productRevision !== returned!.productRevision)
+      const binding = await materialReturnBinding(request.pendingCheckpoint!, returned!.materialId, returned!.productId, returned!.preparation)
+      if (binding.materialRevision !== returned!.materialRevision || binding.productRevision !== returned!.productRevision || JSON.stringify(binding.preparation)!==JSON.stringify(returned!.preparation))
         throw new Error('The material or product changed. Reopen the creation request to review the saved records.')
       onPick({ requestId: request.id, label: request.absence?.mention ?? request.query ?? binding.materialId,
-        ref: { kind: 'record', type: binding.productId ? 'vendor-product' : 'material', id: binding.productId ?? binding.materialId } }, binding)
+        ref: { kind: 'record', type: binding.preparation ? 'material-instance' : binding.productId ? 'vendor-product' : 'material', id: binding.preparation?.instanceId ?? binding.productId ?? binding.materialId } }, binding)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause)); setBusy(false)
     }

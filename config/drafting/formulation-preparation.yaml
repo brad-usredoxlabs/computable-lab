@@ -1,0 +1,8 @@
+# Scope of this authoring branch: one active chemical in a carrier, explicitly
+# attested as a prepared physical stock. Amount and date always come from input.
+materialDomain: chemical
+formulationKind: single_active
+derivationType: preparation
+instanceStatus: available
+activeRole: solute
+solventRole: solvent

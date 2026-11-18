@@ -48,3 +48,5 @@ Screenshots `05`/`06` show ontology preview and persisted tooltip; `09`/`10` sho
 ## Remaining journey work
 
 Automatic vendor document/SDS acquisition and NAS archiving, the full ontology relation editor sequence, local formulation creation, receiving/inventory attestation, and the local product/sample branch remain separate slices. The existing product builder's document controls remain available, but their complete automated path was not exercised or certified here. The generic capability catalogue's availability flags have not been promoted by this browser receipt.
+
+Follow-up: [Prompt 2a's formulation and prepared-stock receipt](prompt-2a-end-to-end-20261118.md) now covers the single-active local formulation and explicit preparation-attestation path. The remaining-work list above describes this earlier receipt's scope.

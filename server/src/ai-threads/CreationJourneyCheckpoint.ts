@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
 import type { AgentClarificationAnswer, AgentResult, EditorContext, JourneyCheckpointRef } from '../ai/types.js';
 import { deriveContextCacheKey, type AiSurface } from '../ai/systemPrompt.js';
-import { clarificationsFromUnresolvedFacts, foldAnswersIntoShorthand, holdShorthandIntent, parseShorthandForChat, peekHeldShorthandIntent, type HeldShorthandIntent } from '../ai/shorthandChat.js';
+import { clarificationsFromUnresolvedFacts, factRequestId, foldAnswersIntoShorthand, holdShorthandIntent, parseShorthandForChat, peekHeldShorthandIntent, type HeldShorthandIntent } from '../ai/shorthandChat.js';
 import { NOUN_CREATION_RETURN_TYPE } from '../compiler/journey/nounCreateResume.js';
 import { loadJourneyDocument, NOUN_CREATION_JOURNEY_ID } from '../compiler/journey/journeyDeclarationDoors.js';
 import { restoreCheckpoint } from '../compiler/journey/checkpointRestoreCheck.js';
@@ -15,20 +17,26 @@ import { PendingIntentStore } from './PendingIntentStore.js';
 export class CreationJourneyCheckpoint {
   constructor(private readonly rootDir: string, private readonly records: RecordStore) {}
 
-  async run(actor: string, prompt: string, surface: AiSurface, context: EditorContext, compile: (context: EditorContext) => Promise<AgentResult>, answers?: AgentClarificationAnswer[]): Promise<AgentResult> {
+  async run(actor: string, prompt: string, surface: AiSurface, context: EditorContext, compile: (context: EditorContext, answers?: AgentClarificationAnswer[]) => Promise<AgentResult>, answers?: AgentClarificationAnswer[]): Promise<AgentResult> {
     // The compiler's held-intent map is scoped to the conversation. Keep its
     // restore, compile and capture together when two tabs return concurrently.
     return withRecordLock(this.records, `journey:${deriveContextCacheKey(surface, context)}`, async () => {
       const restored = await this.restore(actor, prompt, surface, context);
+      let scopedAnswers = answers;
       if (restored.materialReturn) {
         const binding = restored.materialReturn;
         const checkpoint = await this.store(actor, binding.checkpoint).load(binding.checkpoint.checkpointId);
         const requestIds = checkpoint?.restoration_state.request_ids;
-        const acceptedId = binding.productId ?? binding.materialId;
-        if (!Array.isArray(requestIds) || !answers?.some(answer => requestIds.includes(answer.requestId) && answer.ref?.kind === 'record' && answer.ref.id === acceptedId && answer.ref.type === (binding.productId ? 'vendor-product' : 'material')))
+        const acceptedId = binding.preparation?.instanceId ?? binding.productId ?? binding.materialId;
+        if (!Array.isArray(requestIds) || !answers?.some(answer => requestIds.includes(answer.requestId) && answer.ref?.kind === 'record' && answer.ref.id === acceptedId && answer.ref.type === (binding.preparation ? 'material-instance' : binding.productId ? 'vendor-product' : 'material')))
           throw new Error('The clarification answer does not match the material accepted for this request.');
+        // A hydrated chat can carry answers from earlier, completed operations.
+        // Only the parked intent's own questions may participate in its fold.
+        const held = checkpoint?.restoration_state.held_intent as HeldShorthandIntent | undefined;
+        const allowed = new Set([...(requestIds as string[]), ...(held?.clarifications.map(factRequestId) ?? [])]);
+        scopedAnswers = answers?.filter(answer => allowed.has(answer.requestId));
       }
-      const result = await compile(restored);
+      const result = await compile(restored, scopedAnswers);
       await this.capture(actor, prompt, surface, restored, result);
       if ((restored.journeyReturn || restored.materialReturn) && result.success && result.events?.length) await this.acknowledge(actor, restored);
       return result;
@@ -114,6 +122,18 @@ export class CreationJourneyCheckpoint {
           (binding.productId && (!product || object(product.payload).kind !== 'vendor-product' ||
             object(object(product.payload).material_ref).id !== material.recordId || token(product) !== binding.productRevision)))
         throw new Error('The returned material or product changed. Review the saved records again.');
+      if (binding.preparation) {
+        const p=binding.preparation;
+        const [spec,recipe,instance,derivation]=await Promise.all([p.specId,p.recipeId,p.instanceId,p.derivationId].map(id=>this.records.get(id)));
+        if(!spec||!recipe||!instance||!derivation||object(spec.payload).kind!=='material-spec'||object(recipe.payload).kind!=='recipe'||
+          object(instance.payload).kind!=='material-instance'||object(derivation.payload).kind!=='material-derivation'||
+          token(spec)!==p.specRevision||token(recipe)!==p.recipeRevision||token(instance)!==p.instanceRevision||token(derivation)!==p.derivationRevision||
+          object(object(spec.payload).material_ref).id!==material.recordId||object(object(recipe.payload).output_material_spec_ref).id!==spec.recordId||
+          object(object(instance.payload).material_spec_ref).id!==spec.recordId||object(object(instance.payload).material_ref).id!==material.recordId||
+          object(object(instance.payload).derivation_ref).id!==derivation.recordId||
+          !Array.isArray(object(derivation.payload).outputs)||!(object(derivation.payload).outputs as unknown[]).some(output=>object(output).id===instance.recordId))
+          throw new Error('The prepared stock, recipe or formulation changed. Review the saved records again.');
+      }
     } else {
       const labware = context.journeyReturn!;
       const [product, definition] = await Promise.all([
@@ -130,6 +150,15 @@ export class CreationJourneyCheckpoint {
       throw new Error('The original compiler intent could not be restored.');
     const restored = checkpoint.restoration_state.context as EditorContext;
     let recovered = structuredClone(held);
+    if (context.materialReturn?.preparation) {
+      const instance = await this.records.get(context.materialReturn.preparation.instanceId);
+      const policy = object(parse(readFileSync(new URL('../../../config/drafting/preparation-return.yaml', import.meta.url), 'utf8')));
+      if (typeof object(instance?.payload).name !== 'string' || typeof policy.sourceArgument !== 'string' ||
+          !Array.isArray(policy.replacesArguments) || !policy.replacesArguments.every(item => typeof item === 'string'))
+        throw new Error('The prepared-stock return contract is unavailable.');
+      recovered.acceptedSource = { recordId: context.materialReturn.preparation.instanceId, label: String(object(instance?.payload).name),
+        argument: policy.sourceArgument, replacesArguments: policy.replacesArguments as string[] };
+    }
     const selection = restored.selectedWells;
     // The native selection is already explicit user input. Fold it through
     // the declared wells control when the held single action omitted that
@@ -165,9 +194,10 @@ export class CreationJourneyCheckpoint {
     const recordId = binding ? binding.materialId : labware!.definitionId;
     const revision = binding ? binding.materialRevision : labware!.definitionRevision;
     const delta: ContextDelta = {
-      delta_id: `${checkpoint.checkpoint_id}:${returned.productId ?? recordId}`,
-      entries: [{ kind: 'unresolved-slot', canonical_value: `record:${recordId}`, semantic_type: checkpoint.expected_return_type,
-        source_records: [{ record_id: recordId, revision }, ...(returned.productId && returned.productRevision ? [{ record_id: returned.productId, revision: returned.productRevision }] : [])],
+      delta_id: `${checkpoint.checkpoint_id}:${binding?.preparation?.instanceId ?? returned.productId ?? recordId}`,
+      entries: [{ kind: 'unresolved-slot', canonical_value: `record:${binding?.preparation?.instanceId ?? recordId}`, semantic_type: checkpoint.expected_return_type,
+        source_records: [{ record_id: recordId, revision }, ...(returned.productId && returned.productRevision ? [{ record_id: returned.productId, revision: returned.productRevision }] : []),
+          ...(binding?.preparation ? [{record_id:binding.preparation.specId,revision:binding.preparation.specRevision},{record_id:binding.preparation.recipeId,revision:binding.preparation.recipeRevision},{record_id:binding.preparation.instanceId,revision:binding.preparation.instanceRevision},{record_id:binding.preparation.derivationId,revision:binding.preparation.derivationRevision}] : [])],
         source_journey_ref: checkpoint.journey_ref, source_step_id: checkpoint.unresolved_slots[0]!.name, evidence: [],
         epistemic_status: 'user-selected', accepted_by: { actor, at: new Date().toISOString() } }],
     };

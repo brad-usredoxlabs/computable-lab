@@ -282,6 +282,7 @@ export interface MaterialJourneyReturn {
   materialRevision: string
   productId?: string
   productRevision?: string
+  preparation?: {specId: string; specRevision: string; recipeId: string; recipeRevision: string; instanceId: string; instanceRevision: string; derivationId: string; derivationRevision: string}
 }
 
 export interface JourneyCheckpointRef {

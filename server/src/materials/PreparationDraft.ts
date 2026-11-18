@@ -1,0 +1,79 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import type { FastifyReply } from 'fastify';
+import type { AppContext } from '../server.js';
+import type { RecordEnvelope, RecordStore } from '../store/types.js';
+import { object, contentHash } from '../revisions/RecordRevisionService.js';
+import { deriveSimpleStoredComposition } from './composition.js';
+import type { Concentration } from './concentration.js';
+import { createMaterialPrepHandlers } from '../api/handlers/MaterialPrepHandlers.js';
+
+const BASE = 'https://computable-lab.com/schema/computable-lab/';
+const ref = (id: string, type: string, label?: string) => ({kind:'record' as const,id,type,...(label?{label}:{})});
+
+/** A staged adapter for the existing formulation owner. Physical stock is a
+ * separate, explicitly attested instance; no inventory exists at compile. */
+export async function stagePreparation(ctx: AppContext, actor: string, intent: Record<string,unknown>, now: () => string) {
+  const validation=ctx.validator.validate(intent,BASE+'formulation-preparation-intent.schema.yaml');
+  if(!validation.valid) throw new Error(validation.errors.map(e=>`${e.path}: ${e.message}`).join('; '));
+  const policy=object(parse(readFileSync(new URL('../../../config/drafting/formulation-preparation.yaml',import.meta.url),'utf8')));
+  const compound=object(intent.compound), solvent=object(intent.solvent), preparation=object(intent.preparation);
+  const suffix=contentHash({actor,requestId:intent.requestId}).slice(0,32).toUpperCase();
+  const materialSpecId=`MSP-${suffix}`, recipeId=`RCP-${suffix}`, instanceRecordId=`MINST-${suffix}`, derivationId=`MDER-${suffix}`;
+  const create = async (recordId:string,schemaId:string,payload:Record<string,unknown>) => {
+    const result=await ctx.store.create({envelope:{recordId,schemaId,payload}});
+    if(!result.success) throw new Error(result.error+' '+JSON.stringify(result.validation?.errors??result.lint?.violations??[]));
+  };
+  let materialId=String(compound.id);
+  if(compound.kind==='record') {
+    const record=await ctx.store.get(materialId);
+    if(!record || object(record.payload).kind!=='material')throw new Error('Select an existing material concept or an ontology term.');
+    if(ctx.authorizationService && !await ctx.authorizationService.canAccess(actor,'read',record))throw new Error('The selected concept is not accessible.');
+  } else {
+    materialId=`MAT-${contentHash({namespace:compound.namespace,id:compound.id}).slice(0,32)}`;
+    const prior=await ctx.store.get(materialId);
+    if(!prior)await create(materialId,BASE+'material.schema.yaml',{kind:'material',id:materialId,name:compound.label,domain:policy.materialDomain,class:[compound],createdBy:actor});
+    else if(!Array.isArray(object(prior.payload).class) || !(object(prior.payload).class as unknown[]).some((item:unknown)=>object(item).id===compound.id && object(item).namespace===compound.namespace))throw new Error('The saved concept has a different ontology anchor.');
+  }
+  if(solvent.kind==='record') {
+    const record=await ctx.store.get(String(solvent.id));
+    if(!record || object(record.payload).kind!=='material')throw new Error('Select a solvent concept or ontology term.');
+    if(ctx.authorizationService && !await ctx.authorizationService.canAccess(actor,'read',record))throw new Error('The selected solvent is not accessible.');
+  }
+  // Existing owner timestamps become deterministic under the draft's clock.
+  // The recipe/spec content and composition calculation remain owner-produced.
+  const ownerStore=new Proxy(ctx.store,{get(target,key){
+    if(key==='create')return async ({envelope}:{envelope:RecordEnvelope})=>{
+      const payload=structuredClone(envelope.payload) as Record<string,unknown>;
+      for(const field of ['createdAt','updatedAt'])if(field in payload)payload[field]=now();
+      if(payload.provenance)payload.provenance={...object(payload.provenance),createdAt:now()};
+      return target.create({envelope:{recordId:envelope.recordId,schemaId:envelope.schemaId,payload}});
+    };
+    return target[key as keyof RecordStore];
+  }});
+  const owner=createMaterialPrepHandlers(ownerStore).createFormulation;
+  let status=200;
+  const reply={status(code:number){status=code;return this;}} as FastifyReply;
+  const result=await owner({body:{outputSpec:{id:materialSpecId,name:intent.name,materialRefId:materialId,
+    formulationKind:policy.formulationKind,concentration:intent.concentration,solventRef:solvent,
+    composition:deriveSimpleStoredComposition({materialRef:ref(materialId,'material',String(compound.label)),materialLabel:String(compound.label),
+      concentration:intent.concentration as Concentration,solventRef:solvent as NonNullable<Parameters<typeof deriveSimpleStoredComposition>[0]['solventRef']>})},
+    recipe:{id:recipeId,name:intent.name,inputRoles:[{roleId:'active',roleType:policy.activeRole,materialRefId:materialId,required:true,targetContribution:intent.concentration},
+      {roleId:'solvent',roleType:policy.solventRole,required:true,...(solvent.kind==='record'?{materialRefId:solvent.id}:{})}],
+      steps:[{order:1,instruction:String(preparation.notes??`Prepare ${String(intent.name)} according to the reviewed formulation.`)}]}}} as Parameters<typeof owner>[0],reply);
+  if('error' in result || status>=400)throw new Error('message' in result?String(result.message):'The formulation could not be compiled.');
+  const spec=(await ctx.store.get(materialSpecId))!;
+  const formulation=object(object(spec.payload).formulation);
+  await create(derivationId,BASE+'material-derivation.schema.yaml',{kind:'material-derivation',id:derivationId,name:String(intent.name)+' preparation',
+    derivation_type:policy.derivationType,inputs:[],outputs:[ref(instanceRecordId,'material-instance')],
+    conditions:{recipe_ref:ref(recipeId,'recipe'),prepared_by:actor,prepared_on:preparation.preparedOn,attested:true,
+      note:'Preparation attested by the scientist; physical input lots and measured input quantities were not supplied.'},
+    ...(preparation.notes?{notes:preparation.notes}:{})});
+  await create(instanceRecordId,BASE+'material-instance.schema.yaml',{kind:'material-instance',id:instanceRecordId,name:intent.name,
+    material_ref:ref(materialId,'material',String(compound.label)),material_spec_ref:ref(materialSpecId,'material-spec',String(intent.name)),
+    derivation_ref:ref(derivationId,'material-derivation'),concentration:formulation.concentration,volume:preparation.volume,
+    prepared_on:preparation.preparedOn,status:policy.instanceStatus,createdBy:actor,
+    ...(preparation.storageLocation?{storage:{location:preparation.storageLocation}}:{})});
+  return {materialId,materialSpecId,recipeId,instanceRecordId,derivationId,
+    summary:`${String(compound.label)} (${String(compound.id)}) in ${String(solvent.label)} (${String(solvent.id)}) · ${String(object(intent.concentration).value)} ${String(object(intent.concentration).unit)} · ${String(intent.name)} · ${String(object(preparation.volume).value)} ${String(object(preparation.volume).unit)} prepared ${String(preparation.preparedOn)}`};
+}

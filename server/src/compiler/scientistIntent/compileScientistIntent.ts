@@ -136,6 +136,7 @@ export interface ScientistIntentCompileDeps {
    * role:'other' entry. Absent: every other caller is byte-unchanged.
    */
   materialComposition?: (recordId: string) => readonly unknown[] | undefined;
+  materialReference?: (recordId:string) => Record<string,unknown> | undefined;
 }
 
 export interface ScientistIntentCompileResult {
@@ -226,6 +227,7 @@ function buildRegistry(
   }));
   registry.register(createResolveRolesPass({
     ...(deps.materialComposition ? { materialComposition: deps.materialComposition } : {}),
+    ...(deps.materialReference ? { materialReference: deps.materialReference } : {}),
   }));
   // WELLSET-RESOLVER-1: the server-side contents-derived wellset resolver.
   // Declared in scientist-intent-compile.yaml (family expand, after

@@ -36,6 +36,7 @@ import { useSessionSync } from './shared/session/useSessionSync'
 import { TabUrlSync } from './shared/shell/TabUrlSync'
 import './shared/styles/tokens.css'
 
+const FormulationJourneyPage = lazy(async () => import('./editor/material/FormulationJourneyPage').then(m => ({default:m.FormulationJourneyPage})))
 const EventEditorPage = lazy(async () => import('./event-editor/EventEditorPage').then((m) => ({ default: m.EventEditorPage })))
 const ProjectWorkspacePage = lazy(async () => import('./event-editor/projects/ProjectWorkspacePage').then((m) => ({ default: m.ProjectWorkspacePage })))
 const SettingsRoute = lazy(async () => import('./settings/SettingsRoute').then((m) => ({ default: m.SettingsRoute })))
@@ -158,6 +159,7 @@ export function App() {
 
               {/* Phase 1: collection views */}
               <Route path="/projects" element={<DeferredRoute><ProjectCollectionView /></DeferredRoute>} />
+              <Route path="/lab/formulations/new" element={<DeferredRoute><FormulationJourneyPage /></DeferredRoute>} />
               <Route path="/runs" element={<DeferredRoute><RunCollectionView /></DeferredRoute>} />
               <Route path="/claims" element={<DeferredRoute><ClaimCollectionView /></DeferredRoute>} />
               <Route path="/claims/:claimId" element={<DeferredRoute><ClaimWorkspace /></DeferredRoute>} />

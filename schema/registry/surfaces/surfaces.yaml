@@ -16,6 +16,12 @@ description: >
   # share ONE route: plan/design/execute/results are MODES of one run tab.
 
 surfaces:
+  - id: formulation-create
+    label: "Prepare a local formulation"
+    path: "/lab/formulations/new"
+    objectTypes: [material]
+    selectableKinds: [material]
+    aiRole: "review a formulation and explicit preparation attestation"
   - id: find
     label: "Find / Search"
     path: "/find"

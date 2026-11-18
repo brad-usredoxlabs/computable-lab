@@ -386,6 +386,7 @@ export interface MaterialJourneyReturn {
   checkpoint: JourneyCheckpointRef;
   materialId: string; materialRevision: string;
   productId?: string; productRevision?: string;
+  preparation?: {specId: string; specRevision: string; recipeId: string; recipeRevision: string; instanceId: string; instanceRevision: string; derivationId: string; derivationRevision: string}
 }
 
 export interface EditorContext {

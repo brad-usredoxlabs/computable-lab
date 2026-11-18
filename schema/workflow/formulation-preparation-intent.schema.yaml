@@ -1,0 +1,49 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "https://computable-lab.com/schema/computable-lab/formulation-preparation-intent.schema.yaml"
+title: Reviewed local stock preparation
+# This is an input contract, not a new domain record kind. Canonical records
+# remain material, material-spec, recipe, material-derivation and material-instance.
+type: object
+additionalProperties: false
+required: [operation, requestId, compound, solvent, name, concentration, preparation]
+properties:
+  operation: { const: compose-formulation-preparation }
+  requestId: { type: string, minLength: 1 }
+  compound:
+    allOf:
+      - $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'
+      - type: object
+        required: [label]
+        properties:
+          label: { type: string, minLength: 1 }
+  solvent:
+    allOf:
+      - $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'
+      - type: object
+        required: [label]
+        properties:
+          label: { type: string, minLength: 1 }
+  name: { type: string, minLength: 1 }
+  concentration:
+    allOf:
+      - $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/concentration.schema.yaml'
+      - type: object
+        properties:
+          value: { type: number, exclusiveMinimum: 0 }
+        required: [value, unit]
+  preparation:
+    type: object
+    additionalProperties: false
+    required: [attested, preparedOn, volume]
+    properties:
+      attested: { const: true }
+      preparedOn: { type: string, format: date-time }
+      volume:
+        type: object
+        additionalProperties: false
+        required: [value, unit]
+        properties:
+          value: { type: number, exclusiveMinimum: 0 }
+          unit: { enum: [uL, mL, L] }
+      storageLocation: { type: string }
+      notes: { type: string }

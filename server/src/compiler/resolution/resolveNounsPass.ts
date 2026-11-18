@@ -84,6 +84,8 @@ export interface AnsweredNounAnswer {
   recordId: string;
   /** The record's own title/label from the store (resolvedLabel evidence). */
   recordLabel: string;
+  /** Validated saved formulation evidence, including a physical stock’s spec. */
+  formulationDeclared?: boolean;
 }
 
 export interface ResolveNounsPassDeps {
@@ -364,6 +366,7 @@ function answeredSlotBindings(
           tier: 1,
           confidence: 1,
           source: 'scientist-answer',
+          ...(answer.formulationDeclared ? {formulationDeclared:true} : {}),
           actionIndex: index,
         },
       });

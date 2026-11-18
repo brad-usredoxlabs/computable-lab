@@ -1,5 +1,10 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  formulation-preparation:
+    domain: materials
+    operations: [compose-formulation-preparation]
+    projection: {}
+    humanReviewedCreate: true
   sequence-authoring:
     domain: sequences
     operations: [save_sequence, create_oligo]

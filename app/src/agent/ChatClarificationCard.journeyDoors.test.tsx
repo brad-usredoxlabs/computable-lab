@@ -25,6 +25,7 @@ import { ChatClarificationCard } from './ChatClarificationCard'
 vi.mock('../shared/surfaces/registry', () => ({
   loadSurfaceRegistry: () =>
     Promise.resolve([
+      { id: 'formulation-create', label: 'Prepare a local formulation', path: '/lab/formulations/new', objectTypes: ['material'], selectableKinds: ['material'] },
       { id: 'ingestion', label: 'Ingestion', path: '/ingestion', objectTypes: ['document'], selectableKinds: ['material'] },
       { id: 'record-create', label: 'Record create', path: '/record/new/:nodeType', params: { nodeType: 'record' }, objectTypes: ['record'], selectableKinds: [] },
     ]),

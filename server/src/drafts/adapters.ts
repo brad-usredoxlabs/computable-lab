@@ -1,3 +1,4 @@
+import { stagePreparation } from '../materials/PreparationDraft.js';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { object } from '../revisions/RecordRevisionService.js';
@@ -40,6 +41,10 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'formulation-preparation': {
+    stage(context,actor,intent,_target,now) { return stagePreparation(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
   'sequence-authoring': {
     checkRequest: sequenceRequestDiagnostics,
     async stage(context,actor,intent,targetId,now) {

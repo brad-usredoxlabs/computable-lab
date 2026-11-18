@@ -1,3 +1,4 @@
+import { recordDeclaresFormulation } from '../resolve/providers/records.js';
 import { sequenceIntentTool, decodeSequenceAction, sequenceAuthoringGuidance } from '../sequences/sequenceIntent.js';
 import { sequenceRequestDiagnostics } from '../sequences/sequenceRequestFidelity.js';
 /**
@@ -1294,7 +1295,8 @@ async function bindingsToAnsweredSlots(
           : typeof payload?.label === 'string' && payload.label
             ? payload.label
             : binding.label;
-    out.push({ label: binding.label, recordId, recordLabel });
+    out.push({ label: binding.label, recordId, recordLabel,
+      ...(payload && await recordDeclaresFormulation(store, payload) ? {formulationDeclared:true} : {}) });
   }
   return out;
 }

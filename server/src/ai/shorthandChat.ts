@@ -588,7 +588,7 @@ export async function compileShorthandDeterministically(
     // GATE-4-D1: the composition prefetch lookup — conditional spread so the
     // key is ABSENT (not undefined) when empty, respecting exactOptionalPropertyTypes.
     ...(materialCompositionMap
-      ? { materialComposition: (id: string) => materialCompositionMap!.get(id) }
+      ? { materialComposition: (id: string) => materialCompositionMap!.get(id), materialReference:(id:string)=>materialCompositionMap!.references.get(id) }
       : {}),
   });
 }
@@ -625,6 +625,10 @@ export function parseShorthandForChat(yamlText: string): ScientistIntent {
 // ---------------------------------------------------------------------------
 
 export interface HeldShorthandIntent {
+  /** Set only after checkpoint validation of a reviewed physical preparation.
+   * The source/ingredient argument vocabulary comes from preparation-return.yaml. */
+  acceptedSource?: { recordId: string; label: string; argument: string; replacesArguments: string[] };
+
   /** The document VERBATIM as the model emitted it (what was compiled). */
   yaml: string;
   /** The Ajv-validated parse of that document. */
@@ -1551,6 +1555,25 @@ export function foldAnswersIntoShorthand(
     if (!loc || typeof loc.actionIndex !== 'number' || typeof loc.argument !== 'string') return null;
     const action = doc.actions[loc.actionIndex] as Record<string, unknown> | undefined;
     if (!action) return null;
+    const source = held.acceptedSource;
+    if (source && refIdOf(answer, fact) === source.recordId &&
+        [source.argument, ...source.replacesArguments].includes(loc.argument)) {
+      action[source.argument] = source.label;
+      const params = action.params as Record<string, unknown> | undefined;
+      if (params) delete params[source.argument];
+      for (const argument of source.replacesArguments) {
+        delete action[argument];
+        if (params) delete params[argument];
+      }
+      for (const related of held.clarifications) {
+        if (related.actionLocation?.actionIndex === loc.actionIndex &&
+            [source.argument, ...source.replacesArguments].includes(related.actionLocation.argument ?? '')) answered.add(related);
+      }
+      answeredSlots.push({ actionIndex: loc.actionIndex, argument: source.argument, label: source.label });
+      // Never alias a bare ingredient to the complete prepared mixture.
+      bindings.push({ label: source.label, ref: `local:${source.recordId}` });
+      continue;
+    }
     // L2-CLARIFY-TARGET-1 (Change 3): the DECLARED-kind splice arm. A `quantity`
     // or `wells` slot cannot reach the string/array splice below (a numeric or
     // ABSENT slot returns null at the `else` arm) — so a card answer for a
@@ -1661,6 +1684,7 @@ export function foldAnswersIntoShorthand(
       .map((a) => (typeof a.label === 'string' ? a.label.trim() : ''))
       .filter((l) => l.length > 0),
   );
+  for (const fact of answered) filledLabels.add(fact.label);
   doc.unresolved = doc.unresolved.filter((fact) => !filledLabels.has(fact.label));
   const yamlText = stringifyYaml({
     intentId: doc.intentId,
@@ -1819,6 +1843,7 @@ export function foldNullArm(
       .map((a) => (typeof a.label === 'string' ? a.label.trim() : ''))
       .filter((l) => l.length > 0),
   );
+  for (const fact of answered) filledLabels.add(fact.label);
   doc.unresolved = doc.unresolved.filter((fact) => !filledLabels.has(fact.label));
   const yamlText = stringifyYaml({
     intentId: doc.intentId,

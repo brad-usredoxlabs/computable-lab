@@ -51,7 +51,7 @@ import type { AiAgentActionEnvelope } from '../../types/ai'
  *  seam — the flow body stays shared machinery; the only chain-specific
  *  handling is carrying the server-built `card` document verbatim into the
  *  card state (the recordFields precedent — the client builds no copy). */
-export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain'
+export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'formulation-preparation'
 
 /**
  * The mount-side card state. Mirrors WorkstateProposalCard's props so a mount
@@ -104,7 +104,9 @@ export interface WorkstateProposalFlow {
   handleAgentAction: (action: AiAgentActionEnvelope) => string | undefined
 }
 
-export function useWorkstateProposalFlow(): WorkstateProposalFlow {
+export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccepted?: (result: Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>) => void | Promise<void>}): WorkstateProposalFlow {
+  const acceptedSink = useRef(options?.onAccepted)
+  acceptedSink.current = options?.onAccepted
   // The executor is CONSUMED (PB-CH-3): its optional-provider diagnostics
   // (NO_TAB_STORE / NO_FOCUS_PROVIDER) are the conservative shape — no
   // fallbacks are added here.
@@ -132,21 +134,21 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
   // there is no GET /drafts/:id; the identity is what the single writer's
   // stale-identity guard checks (a spent/superseded draft fails accept with a
   // named diagnostic — never a double write).
-  const PENDING_PROPOSAL_KEY = 'cl.workstate-pending-proposal'
+  const PENDING_PROPOSAL_KEY = options?.storageKey ?? 'cl.workstate-pending-proposal'
   const persistPendingProposal = useCallback((entry: { adapter: WorkstateAdapter; identity: { draftId: string; revision: number; reviewHash: string }; cardView: WorkstateProposalCardState }) => {
     try {
       sessionStorage.setItem(PENDING_PROPOSAL_KEY, JSON.stringify(entry))
     } catch {
       // Storage unavailable/full — the in-memory flow is unaffected.
     }
-  }, [])
+  }, [PENDING_PROPOSAL_KEY])
   const clearPendingProposal = useCallback(() => {
     try {
       sessionStorage.removeItem(PENDING_PROPOSAL_KEY)
     } catch {
       // Same conservative shape — persistence never breaks the flow.
     }
-  }, [])
+  }, [PENDING_PROPOSAL_KEY])
 
   // One-shot rehydration on mount: a stored entry survives the reload; a
   // fresh mount (compileSeqRef 0, no card) restores the card at phase
@@ -313,7 +315,9 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
         revision: identity.revision,
         reviewHash: identity.reviewHash,
       })
-      const outcome = executor.applyAcceptedWorkstate(body, { accepted: true }, identity)
+      const sink = acceptedSink.current
+      if (sink) await sink(body)
+      const outcome = sink ? {ok: true, diagnostics: []} : executor.applyAcceptedWorkstate(body, { accepted: true }, identity)
       if (outcome.ok) {
         // Spent card: controls disappear (no dead buttons). The accepted apply
         // pushes exactly once through useSessionSync's existing debounced effect.

@@ -1,0 +1,5 @@
+# An explicitly reviewed prepared stock supplies the whole source material of
+# one origin action. Ingredient declarations describe that source and must not
+# be dosed again alongside the stock. Dose, destination and other actions survive.
+sourceArgument: material
+replacesArguments: [composition]

@@ -2615,7 +2615,7 @@ export const apiClient = {
      * the SAME adapter-blind seam. MATRES-RECV adds 'receiving' — the fifth
      * registered adapter (config/drafting/adapters.yaml); the stale side was
      * this closed union, not the server registration. */
-    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving'
+    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation'
     intent: Record<string, unknown>
     draftId?: string
     revision?: number
@@ -2665,6 +2665,10 @@ export const apiClient = {
      * Absent-or-value — never a present-but-undefined slot. */
     recordId?: string
     instanceRecordId?: string
+    materialId?: string
+    materialSpecId?: string
+    recipeId?: string
+    derivationId?: string
   }> {
     return request(`/drafts/accept`, {
       method: 'POST',

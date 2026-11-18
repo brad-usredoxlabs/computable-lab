@@ -289,3 +289,15 @@ describe('record provider (tier 1) — g3 D2: display_name-only definition is ma
     expect(hits.length).toBe(0);
   });
 });
+
+it('carries saved formulation evidence for a physical stock, but refuses a missing specification or a bare concentration', async () => {
+  const stock: RecordEnvelope = {recordId:'MINST-prepared',schemaId:SCHEMA('material-instance'),payload:{kind:'material-instance',name:'1 mM compound in solvent',material_spec_ref:{kind:'record',type:'material-spec',id:'MSP-prepared'},concentration:{value:1,unit:'mM'}}};
+  const spec: RecordEnvelope = {recordId:'MSP-prepared',schemaId:SCHEMA('material-spec'),payload:{kind:'material-spec',formulation:{concentration:{value:1,unit:'mM'},solvent_ref:{kind:'ontology',namespace:'TEST',id:'TEST:solvent'}}}};
+  const store = new RecordsFixtureStore([stock,spec]);
+  const provider = createRecordProvider(store,['material-instance']);
+  const hits = await provider('compound',10);
+  expect(hits).toHaveLength(1);
+  expect(hits[0]).toMatchObject({curie:'local:MINST-prepared',level:'instance',formulationDeclared:true});
+  store.records.pop();
+  expect((await provider('compound',10))[0]).not.toHaveProperty('formulationDeclared');
+});

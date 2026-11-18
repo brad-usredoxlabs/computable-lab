@@ -436,3 +436,17 @@ describe('useWorkstateProposalFlow — edit-record target (FAME-3 D1)', () => {
     expect('target' in reqBody).toBe(false)
   })
 })
+
+it('returns an accepted domain result to its native owner and restores its separate pending identity after reload', async () => {
+  const accepted = vi.fn()
+  const first = renderHook(() => useWorkstateProposalFlow({ storageKey: 'prep:origin-1', onAccepted: accepted }))
+  await act(async () => { await first.result.current.proposeWorkstate('formulation-preparation', {operation:'compose-formulation-preparation'}) })
+  expect(sessionStorage.getItem('prep:origin-1')).not.toBeNull()
+  first.unmount()
+  const second = renderHook(() => useWorkstateProposalFlow({ storageKey: 'prep:origin-1', onAccepted: accepted }))
+  await waitFor(() => expect(second.result.current.card?.phase).toBe('review'))
+  await act(async () => { await second.result.current.acceptWorkstate() })
+  expect(accepted).toHaveBeenCalledWith(COMPILED_OK.result)
+  expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+  expect(sessionStorage.getItem('prep:origin-1')).toBeNull()
+})

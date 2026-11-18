@@ -452,9 +452,9 @@ function transferLedgerEntries(sourceState: WellComputedState, transferVolume_uL
 // SH-QA-4: structural predicate for the formulation-carrier solvent row —
 // ALL five conditions must hold. The role string comes from DATA (convention),
 // never hardcoded. Used by syncDerivedMaterials to derive fractionOfMixture.
-function isFormulationCarrierRow(c: WellComponentLedgerEntry, carrierRole: string): boolean {
+function isFormulationCarrierRow(c: WellComponentLedgerEntry, carrierRole: string, sourceFields: string[]): boolean {
   return Boolean(c.volumeIsCarrier)
-    && Boolean(c.materialSpecRef)
+    && sourceFields.some(field => Boolean(c[field as keyof WellComponentLedgerEntry]))
     && c.fractionOfMixture === undefined
     && c.role === carrierRole
     && c.concentrationUnit === undefined
@@ -515,25 +515,23 @@ function syncDerivedMaterials(state: WellComputedState): WellComputedState {
   // roles from DATA (never hardcoded). Derivation is OFF when participation
   // convention is absent — no fallback role.
   const participationConv = loadParticipationConvention()
+  const mixConv = loadMixtureShareConvention()
 
   let derivedFractionOfMixture: string | undefined
   let carrierCandidateKey: string | undefined
 
-  if (participationConv) {
+  if (participationConv && mixConv) {
     const carrierRole = participationConv.promptEmission.carrierSnapshotRole
-    const candidates = state.components.filter((c) => isFormulationCarrierRow(c, carrierRole))
+    const candidates = state.components.filter((c) => isFormulationCarrierRow(c, carrierRole, mixConv.sourceReferenceFields))
 
     if (candidates.length === 1) {
       carrierCandidateKey = candidates[0].componentKey
-      const mixConv = loadMixtureShareConvention()
-      if (mixConv) {
-        derivedFractionOfMixture = formatMixtureShare(
-          candidates[0].carrierVolume_uL,
-          state.volume_uL,
-          mixConv.displayRoundingFactor,
-          formatVolume,
-        )
-      }
+      derivedFractionOfMixture = formatMixtureShare(
+        candidates[0].carrierVolume_uL,
+        state.volume_uL,
+        mixConv.displayRoundingFactor,
+        formatVolume,
+      )
     }
   }
 
