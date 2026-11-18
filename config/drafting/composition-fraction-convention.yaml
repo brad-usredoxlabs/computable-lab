@@ -186,3 +186,11 @@ concentrationDisplay:
       - {unit: mg/mL, perBase: 1}
       - {unit: ug/mL, perBase: 1000}
       - {unit: ng/mL, perBase: 1000000}
+
+# Aggregate only measured/attributable contributions to the SAME component ID.
+# Source ledgers remain separate; the combined row is a derived display value.
+componentVolumeAggregation:
+  unit: '% v/v'
+  basis: volume_fraction
+  amountKind: uL
+  excludedRoles: [cells]

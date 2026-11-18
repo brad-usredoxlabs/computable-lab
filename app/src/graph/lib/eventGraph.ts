@@ -32,6 +32,7 @@ import { loadParticipationConvention } from '../../shared/lib/participationConve
 import { loadMixtureShareConvention, formatMixtureShare } from './mixtureShareFormat'
 
 export interface MaterialEntry {
+  sourceContributions?: Array<{sourceEventId:string; sourceLabel:string; volume_uL:number; materialSpecRef?:string; materialInstanceRef?:string; vendorProductRef?:string}>
   materialRef: string
   role?: string
   materialSpecRef?: string
@@ -47,6 +48,7 @@ export interface MaterialEntry {
    * `source` string (e.g. "50%"); absent when the source does not parse. */
   fractionOfMixture?: string
   /** SH-QA-4: event-level counter density attached to the row carrying the count. */
+  counterDensityOrigin?: string
   counterDensity?: ConcentrationValue
   concentration?: ConcentrationValue
   concentrationUnknown?: boolean
@@ -58,6 +60,8 @@ type CanonicalAmountKind = 'mol' | 'g' | 'U' | 'count' | 'uL' | 'ratio'
 
 export interface WellComponentLedgerEntry {
   componentKey: string
+  componentIdentity?: string
+  sourceLabel?: string
   materialRef: string
   role?: string
   materialSpecRef?: string
@@ -71,6 +75,7 @@ export interface WellComponentLedgerEntry {
    * the per-row PUBLICATION changes. */
   volumeIsCarrier?: boolean
   fractionOfMixture?: string
+  counterDensityOrigin?: string
   counterDensity?: ConcentrationValue
   concentrationUnit?: string
   concentrationBasis?: ConcentrationBasis
@@ -338,12 +343,14 @@ function createLedgerEntry(
     /** SH-QA-4: composition-row marker (see MaterialEntry.volumeIsCarrier). */
     volumeIsCarrier?: boolean
     fractionOfMixture?: string
+    counterDensityOrigin?: string
     counterDensity?: ConcentrationValue
     /** SH-QA-4 requirement 4: snapshot arms pass ONLY the entry's own
      * concentration — never fall through to the event-level (mixture's). */
     noEventConcentrationFallback?: boolean
     /** Per-row materialSpecRef from a record-kind component_ref (u7carrierref). */
     materialSpecRef?: string
+    componentIdentity?: string
   },
 ): WellComponentLedgerEntry {
   const normalizedConcentration = normalizeConcentration(
@@ -363,6 +370,8 @@ function createLedgerEntry(
 
   return {
     componentKey: createComponentKey(details, materialLabel, options?.componentId),
+    ...(options?.componentIdentity?{componentIdentity:options.componentIdentity}:{}),
+    sourceLabel: typeof details.material==='string'?details.material:getRefLabel(getAddMaterialRef(details)),
     materialRef: materialLabel,
     ...(options?.role ? { role: options.role } : {}),
     ...(specRef ? { materialSpecRef: specRef } : {}),
@@ -372,7 +381,7 @@ function createLedgerEntry(
     carrierVolume_uL: volume_uL,
     ...(options?.volumeIsCarrier ? { volumeIsCarrier: true } : {}),
     ...(options?.fractionOfMixture ? { fractionOfMixture: options.fractionOfMixture } : {}),
-    ...(options?.counterDensity ? { counterDensity: options.counterDensity } : {}),
+    ...(options?.counterDensity ? { counterDensity: options.counterDensity, ...(details.counter_density_origin?{counterDensityOrigin:details.counter_density_origin}:{}) } : {}),
     ...(normalizedConcentration?.unit ? { concentrationUnit: normalizedConcentration.unit } : {}),
     ...(normalizedConcentration?.basis || descriptor?.basis
       ? { concentrationBasis: normalizedConcentration?.basis || descriptor?.basis }
@@ -494,6 +503,7 @@ function deriveMaterialEntry(
     ...(component.volumeIsCarrier ? { volumeIsCarrier: true } : {}),
     ...(component.fractionOfMixture ?? derivedFractionOfMixture ? { fractionOfMixture: component.fractionOfMixture ?? derivedFractionOfMixture } : {}),
     ...(component.counterDensity ? { counterDensity: component.counterDensity } : {}),
+    ...(component.counterDensityOrigin?{counterDensityOrigin:component.counterDensityOrigin}:{}),
     ...(concentration ? { concentration } : {}),
     ...(component.concentrationUnknown ? { concentrationUnknown: true } : {}),
     ...(typeof component.count === 'number' ? { count: component.count } : {}),
@@ -535,17 +545,37 @@ function syncDerivedMaterials(state: WellComputedState): WellComputedState {
     }
   }
 
-  state.materials = state.components
-    .map((component) => deriveMaterialEntry(
-      component,
-      state.volume_uL,
-      component.componentKey === carrierCandidateKey ? derivedFractionOfMixture : undefined,
-    ))
-    .filter((material) => material.volume_uL > 0.001 || typeof material.count === 'number')
-    .sort((a, b) =>
-      materialDisplayPriority(a) - materialDisplayPriority(b)
-      || a.materialRef.localeCompare(b.materialRef)
-    )
+  const entries=state.components.map(component=>({component,material:deriveMaterialEntry(component,state.volume_uL,component.componentKey===carrierCandidateKey?derivedFractionOfMixture:undefined)}))
+  const grouping=mixConv?.componentVolumeAggregation
+  const groups=new Map<string,typeof entries>()
+  for(const entry of entries){
+    const key=entry.component.componentIdentity ?? entry.component.componentKey
+    const group=groups.get(key) ?? []; group.push(entry);groups.set(key,group)
+  }
+  state.materials=[...groups.values()].flatMap(group=>{
+    if(grouping && group.length>1 && state.volume_uL>0){
+      const volumes=group.map(({component})=>{
+        if(grouping.excludedRoles.includes(component.role??''))return undefined
+        if(component.canonicalAmountKind===grouping.amountKind)return component.canonicalAmountValue
+        if(!component.volumeIsCarrier && !component.concentrationUnit && component.count===undefined)return component.carrierVolume_uL
+        return undefined
+      })
+      const descriptor=CONCENTRATION_DESCRIPTORS[grouping.unit]
+      if(descriptor && volumes.every((value):value is number=>typeof value==='number'&&Number.isFinite(value))){
+        const total=volumes.reduce((sum,value)=>sum+value,0)
+        const first=group[0]!.material
+        const roles=new Set(group.map(({material})=>material.role))
+        return [{materialRef:first.materialRef,...(roles.size===1&&first.role?{role:first.role}:{}),volume_uL:total,
+          concentration:{value:Number(descriptor.fromCanonicalPerBaseVolume(total/state.volume_uL).toFixed(6)),unit:grouping.unit,basis:grouping.basis as ConcentrationBasis},
+          sourceEventId:first.sourceEventId,
+          sourceContributions:group.map(({component},index)=>({sourceEventId:component.sourceEventId,sourceLabel:component.sourceLabel??component.materialRef,volume_uL:volumes[index]!,
+            ...(component.materialSpecRef?{materialSpecRef:component.materialSpecRef}:{}),...(component.materialInstanceRef?{materialInstanceRef:component.materialInstanceRef}:{}),...(component.vendorProductRef?{vendorProductRef:component.vendorProductRef}:{})})),
+        }]
+      }
+    }
+    return group.map(entry=>entry.material)
+  }).filter(material=>material.volume_uL>0.001||typeof material.count==='number')
+    .sort((a,b)=>materialDisplayPriority(a)-materialDisplayPriority(b)||a.materialRef.localeCompare(b.materialRef))
   return state
 }
 
@@ -582,6 +612,7 @@ function applyAddMaterial(state: WellComputedState, event: PlateEvent, details: 
         : undefined
       newState.components = mergeLedgerEntry(newState.components, createLedgerEntry(event, details, componentLabel, {
         componentId: componentRef?.id || `${index + 1}`,
+        ...(componentRef?.id?{componentIdentity:`${componentRef.kind}:${componentRef.id}`} : {}),
         concentration: entry.concentration,
         role: entry.role,
         count,

@@ -3,3 +3,15 @@
 # be dosed again alongside the stock. Dose, destination and other actions survive.
 sourceArgument: material
 replacesArguments: [composition]
+countedSource:
+  densityBasis: count_per_volume
+  countUnit: cells
+  countBasis: count
+  cellRole: cells
+  countPaths: [count, params.count, params.cellCount, params.cell_count, params.cells_per_well]
+  compositionPaths: [composition, params.composition]
+  baseVolumeUnit: L
+  volumeUnit: uL
+  volumeArgument: volumeUl
+  explicitVolumePaths: [volumeUl, params.volumeUl, volume, params.volume]
+  volumeTolerance: 0.000001

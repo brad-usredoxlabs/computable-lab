@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
 /**
  * PlannedRunHandlers — HTTP handlers for planned-run creation from local-protocol.
  */
@@ -230,7 +232,7 @@ export function createPlannedRunHandlers(ctx: AppContext) {
     /**
      * POST /runs/:id/protocols
      *
-     * Attach one local-protocol ref to a planned-run's ordered protocol list.
+     * Attach a protocol ref to a run's ordered protocol list, preserving its method graph.
      * Idempotent: re-attaching an id already present neither duplicates nor
      * reorders it. Returns the resulting ordered id list.
      *
@@ -259,12 +261,13 @@ export function createPlannedRunHandlers(ctx: AppContext) {
         };
       }
 
+      const policy=parse(readFileSync(new URL('../../../../config/drafting/protocol-attachment.yaml',import.meta.url),'utf8')) as {runKinds:string[]; protocolKinds:string[]};
       const payload = record.payload as Record<string, unknown>;
-      if (payload.kind !== 'planned-run') {
+      if (!policy.runKinds.includes(String(payload.kind))) {
         reply.status(400);
         return {
           error: 'NOT_A_PLANNED_RUN',
-          message: `Record '${id}' is not a planned-run`,
+          message: `Record '${id}' cannot have protocols attached`,
         };
       }
 
@@ -278,25 +281,29 @@ export function createPlannedRunHandlers(ctx: AppContext) {
       }
 
       const protocolPayload = protocolRecord.payload as Record<string, unknown>;
-      if (protocolPayload.kind !== 'local-protocol') {
+      if (!policy.protocolKinds.includes(String(protocolPayload.kind))) {
         reply.status(400);
         return {
           error: 'NOT_A_LOCAL_PROTOCOL',
-          message: `Record '${protocolId}' is not a local-protocol`,
+          message: `Record '${protocolId}' is not an attachable protocol`,
         };
       }
 
       const nextPayload = withAttachedProtocol(payload, {
         kind: 'record',
         id: protocolRecord.recordId,
-        type: 'local-protocol',
+        type: String(protocolPayload.kind),
       });
 
-      await ctx.store.update({
+      const saved = await ctx.store.update({
         envelope: { ...record, payload: nextPayload },
-        message: `Attach protocol to planned-run ${id}`,
+        message: `Attach protocol to run ${id}`,
       });
 
+      if (!saved.success) {
+        reply.status(409);
+        return {error:'ATTACH_FAILED',message:saved.error ?? 'Protocol attachment failed.'};
+      }
       reply.status(200);
       return { success: true, protocolRefs: protocolIdsOf(nextPayload) };
     },

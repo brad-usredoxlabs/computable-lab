@@ -146,10 +146,14 @@ export class CreationJourneyCheckpoint {
         throw new Error('The returned product or definition changed. Review the saved records again.');
     }
     const held = checkpoint.restoration_state.held_intent as HeldShorthandIntent | undefined;
-    if (!held || parseShorthandForChat(held.yaml).intentId !== checkpoint.pending_intent.intent_id)
+    const original = held ? parseShorthandForChat(held.yaml) : null;
+    if (!held || !original || original.intentId !== checkpoint.pending_intent.intent_id)
       throw new Error('The original compiler intent could not be restored.');
     const restored = checkpoint.restoration_state.context as EditorContext;
-    let recovered = structuredClone(held);
+    // Revalidate the saved compiler document under the current wire schema.
+    // Older normalizers may have omitted a now-declared quantity from `doc`;
+    // the verbatim YAML remains the source, including prior folded answers.
+    let recovered = { ...structuredClone(held), doc: original };
     if (context.materialReturn?.preparation) {
       const instance = await this.records.get(context.materialReturn.preparation.instanceId);
       const policy = object(parse(readFileSync(new URL('../../../config/drafting/preparation-return.yaml', import.meta.url), 'utf8')));
@@ -158,6 +162,13 @@ export class CreationJourneyCheckpoint {
         throw new Error('The prepared-stock return contract is unavailable.');
       recovered.acceptedSource = { recordId: context.materialReturn.preparation.instanceId, label: String(object(instance?.payload).name),
         argument: policy.sourceArgument, replacesArguments: policy.replacesArguments as string[] };
+      const density=object(object(instance?.payload).concentration);
+      const state=object(object(instance?.payload).biological_state);
+      if(density.basis===object(policy.countedSource).densityBasis){
+        if(typeof state.density_origin!=='string'||typeof state.growth_mode!=='string')throw new Error('Review the source density origin and growth mode before seeding.');
+        recovered.acceptedSource.counted={density:density as unknown as import('../materials/concentration.js').Concentration,densityOrigin:state.density_origin,growthMode:state.growth_mode};
+      }
+
     }
     const selection = restored.selectedWells;
     // The native selection is already explicit user input. Fold it through

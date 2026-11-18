@@ -417,3 +417,13 @@ describe('RunProtocolStepsLoader', () => {
     fetchMock.mockRestore()
   })
 })
+it('reads an appended run protocol without requiring a replacement planned-run graph',async()=>{
+ mocks.getRecordWithUI.mockReset().mockResolvedValueOnce(uiRecord('RUN-1',{methodEventGraphId:'EVG-existing',localProtocolRefs:[{kind:'record',type:'protocol',id:'PRT-direct',label:'Cell preparation'}]}))
+ const fetchMock=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({steps:[{stepId:'count-source',label:'Count source suspension',ordinal:1}]}),{status:200}))
+ let readSteps:Array<{stepId:string;label:string;ordinal:number}>=[]
+ render(<ProtocolSelectionProvider><RunProtocolStepsLoader runId="RUN-1" /><StepsReader onSteps={s=>{readSteps=s}} /></ProtocolSelectionProvider>)
+ await waitFor(()=>expect(readSteps[0]?.stepId).toBe('count-source'))
+ expect(fetchMock).toHaveBeenCalledWith('/api/protocols/PRT-direct/steps')
+ expect(mocks.getRecordWithUI).not.toHaveBeenCalledWith('EVG-existing')
+ fetchMock.mockRestore()
+})

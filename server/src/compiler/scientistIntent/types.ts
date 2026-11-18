@@ -86,6 +86,7 @@ export interface ScientistIntentActionValue {
   ratio?: string;
   volume?: { value?: number; unit?: string } | string | number;
   volumeUl?: number;
+  count?: number;
   cycles?: number;
   duration?: string;
   temperatureC?: number;

@@ -151,6 +151,10 @@ properties:
           minLength: 1
 
         # ---- quantities / parameters ----
+        count:
+          type: number
+          exclusiveMinimum: 0
+          description: Explicit absolute count per destination well; source density is a separate fact.
         source_name:
           type: string
         factor:

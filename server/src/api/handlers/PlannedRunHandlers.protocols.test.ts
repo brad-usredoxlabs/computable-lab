@@ -199,7 +199,7 @@ describe('PlannedRunHandlers.attachProtocol', () => {
   it('returns 400 NOT_A_LOCAL_PROTOCOL when the protocol record has another kind', async () => {
     const store = makeFakeStore([
       envelopeOf(PLR_ID, plannedRunPayload()),
-      envelopeOf(LPR_A, { kind: 'protocol', title: 'abstract protocol' }),
+      envelopeOf(LPR_A, { kind: 'equipment', title: 'Not a protocol' }),
     ]);
     const handlers = createPlannedRunHandlers(makeMockCtx(store));
     const reply = makeMockReply();
@@ -210,4 +210,14 @@ describe('PlannedRunHandlers.attachProtocol', () => {
     expect(result).toMatchObject({ error: 'NOT_A_LOCAL_PROTOCOL' });
     expect(store.update).not.toHaveBeenCalled();
   });
+});
+
+it('appends a protocol to an existing execution run without replacing its method or earlier protocols',async()=>{
+ const run=envelopeOf('RUN-cell',{kind:'run',recordId:'RUN-cell',methodEventGraphId:'EVG-existing',localProtocolRefs:[{kind:'record',type:'local-protocol',id:'LPR-prior'}]});
+ const protocol=envelopeOf('PRT-cell',{kind:'protocol',id:'PRT-cell',title:'Cell preparation',steps:[]});
+ const store=makeFakeStore([run,protocol]);const ctx=makeMockCtx(store);const reply=makeMockReply();
+ const handlers=createPlannedRunHandlers(ctx);
+ await handlers.attachProtocol({params:{id:'RUN-cell'},body:{protocolId:'PRT-cell'}} as any,reply as any);
+ expect(store.records.get('RUN-cell')?.payload).toMatchObject({methodEventGraphId:'EVG-existing',localProtocolRefs:[{id:'LPR-prior'},{id:'PRT-cell',type:'protocol'}]});
+ expect(store.records.has('EVG-existing')).toBe(false);
 });

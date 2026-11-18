@@ -1,3 +1,4 @@
+import { planCountedSourceTransfer, type CountedSource } from '../materials/CountedSourceTransfer.js';
 /**
  * SHORTHAND-CHAT — the chat-side scientist-intent seam (product-side).
  *
@@ -627,7 +628,7 @@ export function parseShorthandForChat(yamlText: string): ScientistIntent {
 export interface HeldShorthandIntent {
   /** Set only after checkpoint validation of a reviewed physical preparation.
    * The source/ingredient argument vocabulary comes from preparation-return.yaml. */
-  acceptedSource?: { recordId: string; label: string; argument: string; replacesArguments: string[] };
+  acceptedSource?: { recordId: string; label: string; argument: string; replacesArguments: string[]; counted?: CountedSource };
 
   /** The document VERBATIM as the model emitted it (what was compiled). */
   yaml: string;
@@ -1558,6 +1559,7 @@ export function foldAnswersIntoShorthand(
     const source = held.acceptedSource;
     if (source && refIdOf(answer, fact) === source.recordId &&
         [source.argument, ...source.replacesArguments].includes(loc.argument)) {
+      if(source.counted) Object.assign(action,planCountedSourceTransfer(action,source.counted));
       action[source.argument] = source.label;
       const params = action.params as Record<string, unknown> | undefined;
       if (params) delete params[source.argument];

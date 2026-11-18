@@ -1,5 +1,6 @@
 # Explicit preparation branches: a single active in a carrier, or a measured
-# mixture of liquids. Amount and preparation date always come from user input.
+# mixture of liquids, or a protocol-linked cell suspension.
+# Amount and preparation date always come from user input.
 materialDomain: chemical
 formulationKind: single_active
 derivationType: preparation
@@ -8,6 +9,7 @@ activeRole: solute
 solventRole: solvent
 
 mixture:
+  conceptLabel: Mixture concept
   materialDomain: other
   componentDomain: other
   formulationKind: defined_composition
@@ -17,7 +19,20 @@ mixture:
   fractionBasis: volume_fraction
   defaultRole: other
   units: [uL, mL, L, '% v/v']
+  expandCompositionForSourceFields: [allowedMaterialSpecRefIds]
   componentSourceFields:
     material: materialRefId
     vendor-product: vendorProductRefId
     material-spec: allowedMaterialSpecRefIds
+
+biological:
+  conceptLabel: Cell line
+  materialDomain: cell_line
+  formulationKind: biological_preparation
+  cellRole: cells
+  sourceState: cells
+  measureMode: target_concentration
+  densityOriginLabels:
+    assumed: Assumed
+    reported: Reported
+    measured: Operator reports a measurement

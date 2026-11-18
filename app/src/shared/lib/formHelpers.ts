@@ -186,7 +186,8 @@ export function describeCellTotal(input: {
       const total = rate.value * declaredVolume
       const derivation = `${nf.format(rate.value)}/${denominator} x ${nf.format(declaredVolume)} ${volumeUnit}`
       if (count !== undefined) {
-        if (count === total) return `${nf.format(total)}/well = ${derivation} (derived)`
+        const roundingError = Number.EPSILON * Math.max(1, Math.abs(count), Math.abs(total)) * 8
+        if (Math.abs(count - total) <= roundingError) return `${nf.format(total)}/well = ${derivation} (derived)`
         // Two DECLARED numbers disagree: show BOTH and flag the mismatch via
         // the count_estimate honesty idiom — a silent pick is forbidden.
         return `${nf.format(count)} · absolute, unverified · ${derivation} (derived ${nf.format(total)})`

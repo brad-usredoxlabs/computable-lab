@@ -5622,6 +5622,10 @@ export const apiClient = {
     return request<ProtocolContextResponse>(`/protocol-context${suffix ? `?${suffix}` : ''}`)
   },
 
+  async attachRunProtocol(runId: string, protocolId: string): Promise<{success:boolean; protocolRefs:string[]}> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocols`,{method:'POST',body:JSON.stringify({protocolId})})
+  },
+
   async useProtocolInRun(payload: {
     protocolId: string
     runId: string

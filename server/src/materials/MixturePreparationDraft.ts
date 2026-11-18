@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { AppContext } from '../server.js';
 import { object } from '../revisions/RecordRevisionService.js';
-import { computeFormulation, concentrationFromBase } from './formulationMath.js';
+import { computeFormulation, concentrationFromBase, parseStoredIngredientComposition } from './formulationMath.js';
 import type { Concentration } from './concentration.js';
 import { toStoredCompositionEntries } from './composition.js';
 import { loadChainArithmeticPolicy, evaluateChainArithmetic } from '../chain/chainArithmetic.js';
@@ -22,6 +22,7 @@ export async function compileMixturePreparation(ctx: AppContext, actor: string, 
     const input = object(component.ref);
     let componentRef = input;
     let source: Record<string, unknown>;
+    let compositionSnapshot: ReturnType<typeof parseStoredIngredientComposition> | undefined;
     if (input.kind === 'ontology') {
       const id = await ensureConcept(input, policy.componentDomain);
       componentRef = {kind:'record',type:'material',id,label:input.label};
@@ -37,6 +38,7 @@ export async function compileMixturePreparation(ctx: AppContext, actor: string, 
       if (typeof field !== 'string') throw new Error('Select a material concept, vendor product or formulation as the component.');
       const bound = field === 'allowedMaterialSpecRefIds' ? [record.recordId] : record.recordId;
       source = {[field]:bound};
+      if(Array.isArray(policy.expandCompositionForSourceFields) && policy.expandCompositionForSourceFields.includes(field)) compositionSnapshot=parseStoredIngredientComposition(object(payload.formulation).composition);
       componentRef = {kind:'record',type:payload.kind,id:record.recordId,label:payload.name ?? input.label};
     }
     const quantity = object(component.quantity) as {value:number; unit:string};
@@ -52,7 +54,7 @@ export async function compileMixturePreparation(ctx: AppContext, actor: string, 
     }
     const savedConcept = input.kind === 'record' && componentRef.type === 'material' ? await ctx.store.get(String(input.id)) : null;
     const anchors = Array.isArray(object(savedConcept?.payload).class) ? (object(savedConcept?.payload).class as Record<string,unknown>[]).map(anchor=>anchor.id).join(', ') : '';
-    return {componentRef, source, evidence:input.kind === 'ontology' ? String(input.id) : anchors, role:String(component.role), target,
+    return {componentRef, source, compositionSnapshot, evidence:input.kind === 'ontology' ? String(input.id) : anchors, role:String(component.role), target,
       quantity, isFraction:quantity.unit === policy.fractionUnit};
   }
   const inputs: Awaited<ReturnType<typeof resolveComponent>>[] = [];
@@ -61,7 +63,7 @@ export async function compileMixturePreparation(ctx: AppContext, actor: string, 
   const computed = computeFormulation({totalOutputQuantity:volume,ingredients:inputs.map(input => ({
     ref:input.componentRef as NonNullable<Parameters<typeof computeFormulation>[0]['ingredients'][number]['ref']>,
     roleType:input.role,measureMode:policy.measureMode as 'target_concentration',sourceState:policy.sourceState as 'liquid',
-    targetContribution:input.target,...(!input.isFraction ? {requiredAmount:input.quantity} : {}),
+    targetContribution:input.target,...(input.compositionSnapshot?.length?{compositionSnapshot:input.compositionSnapshot}:{}),...(!input.isFraction ? {requiredAmount:input.quantity} : {}),
   }))});
   if (computed.warnings.length) throw new Error(computed.warnings.join(' '));
   const violations = evaluateChainArithmetic(arithmetic,{ingredients:computed.ingredients,volume});
@@ -74,6 +76,6 @@ export async function compileMixturePreparation(ctx: AppContext, actor: string, 
       measureMode:policy.measureMode,sourceState:policy.sourceState,targetContribution:input.target,
       requiredAmount:computed.ingredients[index]!.resolvedAmount,
     }))},
-    summary:`Mixture concept: ${String(object(intent.mixtureConcept).label)} · ${object(intent.mixtureConcept).kind === 'local' ? `Unanchored: ${String(object(intent.mixtureConcept).unanchoredReason)}` : String(object(intent.mixtureConcept).id)}. ` + inputs.map((input,index)=>`${String(input.componentRef.label)} (${String(input.componentRef.id)}${input.evidence ? `; ${input.evidence}` : ''}) · ${input.target.value} ${input.target.unit} · ${computed.ingredients[index]!.resolvedAmount!.value} ${computed.ingredients[index]!.resolvedAmount!.unit}`).join('; '),
+    summary:`${String(policy.conceptLabel)}: ${String(object(intent.mixtureConcept).label)} · ${object(intent.mixtureConcept).kind === 'local' ? `Unanchored: ${String(object(intent.mixtureConcept).unanchoredReason)}` : String(object(intent.mixtureConcept).id)}. ` + inputs.map((input,index)=>`${String(input.componentRef.label)} (${String(input.componentRef.id)}${input.evidence ? `; ${input.evidence}` : ''}) · ${input.target.value} ${input.target.unit} · ${computed.ingredients[index]!.resolvedAmount!.value} ${computed.ingredients[index]!.resolvedAmount!.unit}`).join('; '),
   };
 }

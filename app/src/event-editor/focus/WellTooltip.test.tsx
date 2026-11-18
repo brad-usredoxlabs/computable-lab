@@ -224,3 +224,11 @@ describe('WellTooltip (event-editor focus)', () => {
     expect(volBody).toContain('overflow-wrap: anywhere')
   })
 })
+
+it('escapes the focus backdrop so fixed coordinates remain relative to the viewport',()=>{
+ const state={volume_uL:0,materials:[],components:[],eventHistory:[],harvested:false,lastEventId:null,incubations:[]};
+ const {container}=render(<div className="event-editor"><div className="focus"><WellTooltip wellId="A1" state={state} clientX={10} clientY={10}/></div></div>);
+ const tooltip=container.querySelector('[role="tooltip"]')!;
+ expect(tooltip.closest('.event-editor')).not.toBeNull();
+ expect(tooltip.closest('.focus')).toBeNull();
+});

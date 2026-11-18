@@ -52,3 +52,31 @@ it('requires a complete mixture and explicit local-concept reason, and sends bot
  fireEvent.click(review)
  await waitFor(()=>expect(propose).toHaveBeenCalledWith('formulation-preparation',expect.objectContaining({mixtureConcept:{kind:'local',label:'Medium',unanchoredReason:'No exact ontology term for this local recipe.'},components:[expect.objectContaining({ref:{kind:'record',id:'VPR-medium',type:'vendor-product',label:'Vendor medium'},quantity:{value:9,unit:'mL'}}),expect.objectContaining({quantity:{value:10,unit:'% v/v'}})]})))
 })
+
+it('keeps cell density, origin, phenotype and protocol parameter explicit before preparing a suspension',async()=>{
+ vi.spyOn(apiClient,'getRecord').mockImplementation(async id=>id==='RUN-cell'?{recordId:id,schemaId:'run',payload:{kind:'run',localProtocolRefs:[{kind:'record',type:'protocol',id:'PRT-cell'}]}}:{recordId:id,schemaId:'protocol',payload:{kind:'protocol',title:'Cell preparation',parameters:[{name:'source_density',unit:'cells/uL'}]}})
+ render(<MemoryRouter initialEntries={['/lab/formulations/new?prefillName=Cell%20suspension&runId=RUN-cell']}><FormulationJourneyPage /></MemoryRouter>)
+ fireEvent.change(screen.getByLabelText('Formulation type'),{target:{value:'cell'}})
+ fireEvent.click(screen.getByRole('button',{name:'TEST:compound — Compound'}))
+ await screen.findByRole('option',{name:'Cell preparation'})
+ expect((screen.getByLabelText('Source cell density') as HTMLInputElement).value).toBe('')
+ fireEvent.change(screen.getByLabelText('Source cell density'),{target:{value:'483'}})
+ fireEvent.change(screen.getByLabelText('Source density unit'),{target:{value:'cells/uL'}})
+ fireEvent.change(screen.getByLabelText('Growth mode'),{target:{value:'adherent'}})
+ fireEvent.change(screen.getByLabelText('Preparation protocol'),{target:{value:'PRT-cell'}})
+ fireEvent.change(screen.getByLabelText('Density parameter'),{target:{value:'source_density'}})
+ for(const index of [0,1]){
+  fireEvent.click(screen.getAllByRole('button',{name:'Choose solvent'})[index])
+  fireEvent.change(screen.getByLabelText(`Component ${index+1} quantity`),{target:{value:'2'}})
+  fireEvent.change(screen.getByLabelText(`Component ${index+1} unit`),{target:{value:'mL'}})
+ }
+ fireEvent.change(screen.getByLabelText('Amount prepared'),{target:{value:'4'}})
+ fireEvent.change(screen.getByLabelText('Prepared volume unit'),{target:{value:'mL'}})
+ fireEvent.change(screen.getByLabelText('Prepared on'),{target:{value:'2026-11-18T11:00'}})
+ fireEvent.click(screen.getByRole('checkbox'))
+ const review=screen.getByRole('button',{name:'Review prepared stock'}) as HTMLButtonElement
+ expect(review.disabled).toBe(true)
+ fireEvent.change(screen.getByLabelText('Density origin'),{target:{value:'assumed'}})
+ expect(review.disabled).toBe(false);fireEvent.click(review)
+ await waitFor(()=>expect(propose).toHaveBeenCalledWith('formulation-preparation',expect.objectContaining({cellCulture:expect.objectContaining({density:{value:483,unit:'cells/uL',basis:'count_per_volume'},densityOrigin:'assumed',growthMode:'adherent',runId:'RUN-cell',densityParameter:'source_density'})})))
+})

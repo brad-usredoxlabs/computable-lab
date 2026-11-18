@@ -98,7 +98,7 @@ export const seedExpander: BiologyVerbExpander = {
   verb: 'seed',
   expand(input) {
     const { params } = input;
-    const material = (params.cell_ref || params.material_ref || params.cells) as string;
+    const material = (params.cell_ref || params.material_ref || params.cells || params.material) as string;
     const volume = params.volume as string | undefined;
     const labwareId = params.labware_id as string | undefined;
     // SHORTHAND-COMP-4 Stage B (OQ2 ruling): the declared composition arg is
@@ -112,6 +112,8 @@ export const seedExpander: BiologyVerbExpander = {
       details: {
         material,
         ...(volume ? { volume } : {}),
+        ...plannedCountDetails(params),
+        ...(params.volumeUl !== undefined ? {volume:{value:params.volumeUl,unit:'uL'}} : {}),
         ...(composition
           ? {
               composition_snapshot: composition.snapshot,
@@ -618,6 +620,7 @@ export const addMaterialExpander: BiologyVerbExpander = {
             ...(typeof material === 'object' && material !== null ? material : {}),
             ...(materialKind ? { materialKind } : {}),
             ...volumeDetails,
+            ...plannedCountDetails(params),
             ...(composition
               ? {
                   composition_snapshot: composition.snapshot,
@@ -642,6 +645,7 @@ export const addMaterialExpander: BiologyVerbExpander = {
           ...(typeof material === 'string' ? { material } : {}),
           ...(materialKind ? { materialKind } : {}),
           ...volumeDetails,
+          ...plannedCountDetails(params),
           ...(composition
             ? {
                 composition_snapshot: composition.snapshot,
@@ -795,3 +799,10 @@ registerVerbExpander(readExpander);
 registerVerbExpander(transferExpander);
 registerVerbExpander(shakeExpander);
 registerVerbExpander(beadBeatExpander);
+
+function plannedCountDetails(params:Record<string,unknown>):Record<string,unknown>{
+ return {...(typeof params.count==='number'?{count:params.count}:{}),
+  ...(params.counter_density && typeof params.counter_density==='object'?{counter_density:params.counter_density}:{}),
+  ...(typeof params.counter_density_origin==='string'?{counter_density_origin:params.counter_density_origin}:{}),
+  ...(typeof params.cell_growth_mode==='string'?{cell_growth_mode:params.cell_growth_mode}:{})};
+}

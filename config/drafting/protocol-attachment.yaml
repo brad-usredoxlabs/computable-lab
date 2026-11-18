@@ -1,0 +1,4 @@
+# Listing a protocol followed by a run is separate from instantiating a new
+# method graph. Appending a reference must preserve the existing method.
+runKinds: [run, planned-run]
+protocolKinds: [protocol, local-protocol]

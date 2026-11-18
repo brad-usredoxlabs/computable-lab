@@ -12,12 +12,21 @@ oneOf:
       anyOf:
         - required: [components]
         - required: [mixtureConcept]
+        - required: [cellCulture]
   - required: [components, mixtureConcept]
     not:
       anyOf:
         - required: [compound]
         - required: [solvent]
         - required: [concentration]
+        - required: [cellCulture]
+  - required: [compound, components, cellCulture]
+    not:
+      anyOf:
+        - required: [solvent]
+        - required: [concentration]
+        - required: [mixtureConcept]
+
 properties:
   operation: { const: compose-formulation-preparation }
   requestId: { type: string, minLength: 1 }
@@ -109,3 +118,29 @@ properties:
           then:
             properties:
               value: { type: number, maximum: 100 }
+
+  cellCulture:
+    type: object
+    additionalProperties: false
+    required: [density, densityOrigin, growthMode, runId, protocolRef, densityParameter]
+    properties:
+      density:
+        allOf:
+          - $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/concentration.schema.yaml'
+          - type: object
+            required: [value, unit, basis]
+            properties:
+              value: { type: number, exclusiveMinimum: 0 }
+              unit: { enum: [cells/uL, cells/mL] }
+              basis: { const: count_per_volume }
+      densityOrigin: { enum: [assumed, reported, measured] }
+      growthMode: { enum: [adherent, suspension, unknown] }
+      runId: { type: string, minLength: 1 }
+      protocolRef:
+        allOf:
+          - $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'
+          - type: object
+            properties:
+              kind: { const: record }
+              type: { enum: [protocol, local-protocol] }
+      densityParameter: { type: string, minLength: 1 }

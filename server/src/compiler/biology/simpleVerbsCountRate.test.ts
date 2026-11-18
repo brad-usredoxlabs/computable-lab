@@ -151,3 +151,10 @@ describe('CELLRATE-1 compiler: the declared rate arm routes to counter_density',
     }
   })
 })
+
+it('carries the count and density of an already planned source dose without recalculating either',()=>{
+ for(const verb of ['seed','add_material']){
+  const events=getExpander(verb)!.expand({verb,params:{labware_id:'plate',wells:['A2'],material:'Prepared cell suspension',count:10000,counter_density:{value:483,unit:'cells/uL',basis:'count_per_volume'},counter_density_origin:'assumed',cell_growth_mode:'adherent',volumeUl:10000/483,volume:{value:10000/483,unit:'uL'}}});
+  expect(events[0]?.details).toMatchObject({count:10000,counter_density:{value:483,unit:'cells/uL'},counter_density_origin:'assumed',volume:{value:10000/483,unit:'uL'}});
+ }
+});

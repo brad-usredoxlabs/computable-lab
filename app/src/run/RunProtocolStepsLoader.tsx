@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { protocolRefsOf as readRunProtocolRefs } from './runProtocolRefs'
 import { apiClient } from '../shared/api/client'
 import { useProtocolSelection } from '../event-editor/protocol/ProtocolSelectionContext'
 import type { LabwareBindingMap, ProtocolStepSummary } from '../event-editor/protocol/ProtocolSelectionContext'
@@ -80,15 +81,16 @@ async function resolveRunProtocol(runId: string): Promise<ResolvedRunProtocol | 
     const runResp = await apiClient.getRecordWithUI(runId)
     const rp = (runResp.record?.payload ?? null) as Record<string, unknown> | null
     const plr = rp?.plannedRunRef as { id?: string } | undefined
-    if (typeof plr?.id !== 'string') return null
-    const plrResp = await apiClient.getRecordWithUI(plr.id)
-    const pp = (plrResp.record?.payload ?? null) as Record<string, unknown> | null
+    const direct=readRunProtocolRefs(rp)[0]
+    const plrResp = !direct && typeof plr?.id==='string' ? await apiClient.getRecordWithUI(plr.id) : null
+    const pp = (plrResp?.record?.payload ?? rp ?? null) as Record<string, unknown> | null
     // The PLR payload is in hand exactly here — its `bindings.labware` say
     // WHICH concrete plate this run bound to each declared role (PROTO-AI-10).
     const labwareBindings = pp ? labwareBindingsFromPayload(pp) : {}
     // A specialized run's PLR names the LOCAL protocol it was specialized into under
     // `localProtocolRef`; `protocolRef`/`sourceRef` are the universal arms.
-    const protoRef = (pp?.protocolRef ?? pp?.localProtocolRef ?? pp?.sourceRef) as
+    const directRef=direct && Array.isArray(rp?.localProtocolRefs) ? rp.localProtocolRefs.find(value=>refIdentity(value)?.id===direct.id) : undefined
+    const protoRef = (directRef ?? direct ?? pp?.protocolRef ?? pp?.localProtocolRef ?? pp?.sourceRef) as
       { id?: string; kind?: string; label?: string; type?: string } | undefined
     if (typeof protoRef?.id !== 'string') return null
     const attachedId = protoRef.id

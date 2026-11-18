@@ -167,6 +167,8 @@ export interface AddMaterialDetails extends BaseEventDetails {
   /** Culture-system/condition term refs (term.kind: condition) — anoxic, organ-on-a-chip, ... */
   condition_refs?: Ref[]
   /** Optional source/counter density (count_per_volume, e.g. cells/uL). */
+  counter_density_origin?: 'assumed' | 'reported' | 'measured'
+  cell_growth_mode?: 'adherent' | 'suspension' | 'unknown'
   counter_density?: ConcentrationValue
   note?: string
   instance_lot?: {

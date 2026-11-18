@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { WellId } from '../../types/plate'
 import { formatVolume, type WellComputedState } from '../../graph/lib/eventGraph'
 import { describeCellTotal, formatComputedConcentration, formatComputedCount } from '../../shared/lib/formHelpers'
@@ -33,11 +34,17 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
   // clip it) and flips to the left/above the cursor when it would spill past
   // the viewport edge — otherwise column-12 and row-H wells push it off-screen.
   const ref = useRef<HTMLDivElement>(null)
+  const [host, setHost] = useState<Element | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const measureKey = `${wellId}:${rows.length}:${overflow}:${state.harvested}:${empty}:${state.tube?.sizeLabel ?? ''}`
   useLayoutEffect(() => {
     const el = ref.current
-    if (el) setSize({ w: el.offsetWidth, h: el.offsetHeight })
+    if (el) {
+      setSize({ w: el.offsetWidth, h: el.offsetHeight })
+      // The focus scrim's backdrop-filter establishes a containing block for
+      // fixed descendants. Escape it while retaining the editor's theme/CSS.
+      setHost(el.closest('.event-editor'))
+    }
   }, [measureKey])
 
   const vw = window.innerWidth
@@ -53,7 +60,7 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
     top = Math.min(Math.max(top, EDGE_GAP), vh - EDGE_GAP - size.h)
   }
 
-  return (
+  const tooltip = (
     <div
       ref={ref}
       className="well-tooltip"
@@ -82,7 +89,8 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
             {rows.map((m, idx) => {
               const conc = formatLadderedConcentration(m.concentration, loadConcentrationDisplayConvention(), m.concentrationUnknown)
               const count = formatComputedCount(m.count)
-              const density = formatComputedConcentration(m.counterDensity)
+              const densityValue = formatComputedConcentration(m.counterDensity)
+              const density = densityValue && m.counterDensityOrigin ? `${densityValue} (${m.counterDensityOrigin})` : densityValue
               // SH-QA-4: a carrier-marked row (multi-entry composition_snapshot)
               // makes NO own-volume claim — the header above is the tooltip's
               // single volume assertion. The row states what the snapshot
@@ -91,15 +99,12 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
               // CELLRATE-1: the per-well total is DISPLAY truth over the declared
               // data. The helper derives it ONLY from a declared rate x a declared
               // volume and labels it derived; a bare count is labeled
-              // absolute-unverified and NEVER scaled. A carrier row cites the
-              // header volume (the single volume assertion); a single-material
-              // row cites its own volume.
+              // absolute-unverified and NEVER scaled. Source density cites the
+              // contributing addition volume, including in prefilled wells.
               const cellTotal = describeCellTotal({
                 ...(typeof m.count === 'number' ? { count: m.count } : {}),
                 ...(m.counterDensity ? { density: m.counterDensity } : {}),
-                ...(isCarrier
-                  ? (state.volume_uL > 0 ? { volume_uL: state.volume_uL } : {})
-                  : (m.volume_uL > 0 ? { volume_uL: m.volume_uL } : {})),
+                ...(m.volume_uL > 0 ? { volume_uL: m.volume_uL } : {}),
               })
               // Both DECLARED numbers stay visible whenever a density is declared
               // (auditability); the helper's labeled reading rides alongside.
@@ -114,7 +119,7 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
                 : formatVolume(m.volume_uL)
               return (
                 <tr key={idx} className="well-tooltip__material">
-                  <td className="well-tooltip__material-name" title={m.materialRef}>
+                  <td className="well-tooltip__material-name" title={m.sourceContributions?.map(source=>`${source.sourceLabel}: ${formatVolume(source.volume_uL)}`).join('; ') ?? m.materialRef}>
                     {m.materialRef}
                     {m.role ? <span className="well-tooltip__material-role"> · {m.role}</span> : null}
                   </td>
@@ -143,4 +148,5 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
       ) : null}
     </div>
   )
+  return host ? createPortal(tooltip, host) : tooltip
 }

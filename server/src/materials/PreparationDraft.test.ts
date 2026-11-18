@@ -143,3 +143,61 @@ it('refuses a component changed after review',async()=>{
  await ctx.store.update({envelope:{...serum,payload:{...serum.payload,name:'Changed serum'}}});
  await expect(service.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})).rejects.toThrow('Source changed');
 });
+
+it('prepares a protocol-linked cell suspension with explicit density origin and no invented culture history',async()=>{
+ const protocolId='PRT-cell-source',runId='RUN-cell-source';
+ await ctx.store.create({envelope:{recordId:protocolId,schemaId:'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml',payload:{kind:'protocol',recordId:protocolId,title:'Cell source preparation',parameters:[{name:'source_density',type:'number',unit:'cells/uL'}],steps:[{stepId:'count',label:'Count source cells',ordinal:1,kind:'other',intent:{semanticVerb:{canonical:'count'}}}],createdBy:'USR-PREPARATION'}}});
+ await ctx.store.create({envelope:{recordId:runId,schemaId:'https://computable-lab.com/schema/computable-lab/run.schema.yaml',payload:{kind:'run',recordId:runId,title:'Cell run',status:'planned',localProtocolRefs:[{kind:'record',type:'protocol',id:protocolId}],createdBy:'USR-PREPARATION'}}});
+ const bio={...mixtureIntent,name:'Cell suspension',mixtureConcept:undefined,compound:{kind:'ontology',namespace:'TEST',id:'TEST:cell-line',label:'Cell line'},
+  cellCulture:{density:{value:483,unit:'cells/uL',basis:'count_per_volume'},densityOrigin:'assumed',growthMode:'adherent',runId,protocolRef:{kind:'record',type:'protocol',id:protocolId},densityParameter:'source_density'}};
+ delete bio.mixtureConcept;
+ for(const liquid of [intent,mixtureIntent]) {
+  const hybrid=ctx.validator.validate({...liquid,requestId:'invalid-hybrid',cellCulture:bio.cellCulture},'https://computable-lab.com/schema/computable-lab/formulation-preparation-intent.schema.yaml');
+  expect(hybrid.valid,'Cell preparation facts require the cell-suspension branch').toBe(false);
+ }
+ const service=new FormDraftService(ctx,'USR-PREPARATION');const draft=await service.compile({adapter:'formulation-preparation',intent:bio});
+ expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+ const protocol=(await ctx.store.get(protocolId))!;
+ await ctx.store.update({envelope:{...protocol,payload:{...protocol.payload,title:'Changed preparation protocol'}}});
+ await expect(service.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})).rejects.toThrow('Source changed');
+ await ctx.store.update({envelope:protocol});
+ for(const cellCulture of [
+  {...bio.cellCulture,densityOrigin:''},
+  {...bio.cellCulture,densityParameter:'undeclared_density'},
+  {...bio.cellCulture,protocolRef:{kind:'record',type:'protocol',id:'PRT-not-attached'}},
+  {...bio.cellCulture,density:{value:483,unit:'cells/mL',basis:'count_per_volume'}},
+ ]) {
+  const blocked=await service.compile({adapter:'formulation-preparation',intent:{...bio,cellCulture}});
+  expect(blocked.canAccept).toBe(false);
+  expect(await ctx.store.get(String(blocked.result.instanceRecordId))).toBeNull();
+ }
+ const result=await service.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+ const stock=(await ctx.store.get(String(result.instanceRecordId)))!.payload;
+ const spec=(await ctx.store.get(String(result.materialSpecId)))!.payload;
+ const concept=(await ctx.store.get(String(result.materialId)))!.payload;
+ expect(concept).toMatchObject({domain:'cell_line',class:[{id:'TEST:cell-line'}]});
+ expect(stock).toMatchObject({concentration:{value:483,unit:'cells/uL',basis:'count_per_volume'},biological_state:{growth_mode:'adherent',density_origin:'assumed'}});
+ expect(stock.biological_state).not.toHaveProperty('passage_number');expect(stock.biological_state).not.toHaveProperty('parent_culture_ref');
+ const recipe=(await ctx.store.get(String(result.recipeId)))!.payload;
+ expect(recipe.input_roles.find((row:any)=>row.role_type==='cells')).toMatchObject({material_ref:{id:result.materialId},required_amount:{value:4830000,unit:'cells'}});
+ expect(spec.formulation_kind).toBe('biological_preparation');
+ expect(spec.formulation.composition.find((row:any)=>row.role==='cells')).toMatchObject({component_ref:{id:result.materialId},concentration:{value:483,unit:'cells/uL'}});
+ const derivation=(await ctx.store.get(String(result.derivationId)))!.payload;
+ expect(derivation.conditions).toMatchObject({protocol_ref:{id:protocolId},density_origin:'assumed',density_parameter:'source_density'});
+});
+
+it('dilutes the saved composition of a carrier formulation once when preparing a new batch',async()=>{
+ const service=new FormDraftService(ctx,'USR-PREPARATION');
+ const carrier=await service.compile({adapter:'formulation-preparation',intent:mixtureIntent});
+ expect(carrier.canAccept,JSON.stringify(carrier.diagnostics)).toBe(true);
+ const source=await service.accept({draftId:carrier.draftId,revision:carrier.revision,reviewHash:carrier.reviewHash});
+ const draft=await service.compile({adapter:'formulation-preparation',intent:{...mixtureIntent,name:'Enzyme with quenched carrier',
+  components:[
+   {ref:{kind:'ontology',namespace:'TEST',id:'TEST:enzyme-solution',label:'Enzyme solution'},role:'other',quantity:{value:2,unit:'mL'}},
+   {ref:{kind:'record',type:'material-spec',id:source.materialSpecId,label:mixtureIntent.name},role:'buffer_component',quantity:{value:2,unit:'mL'}},
+  ],preparation:{...mixtureIntent.preparation,volume:{value:4,unit:'mL'}}}});
+ expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+ const spec=draft.candidateBindings.find(binding=>binding.candidateType==='material-spec')!.payload as Record<string,any>;
+ expect(spec.formulation.composition.map((row:any)=>row.concentration.value).sort((a:number,b:number)=>a-b)).toEqual([5,45,50]);
+ expect(await ctx.store.get(String(draft.result.instanceRecordId))).toBeNull();
+});

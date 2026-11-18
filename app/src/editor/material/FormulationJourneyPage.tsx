@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { parse } from 'yaml'
 import preparationPolicyRaw from '../../../../config/drafting/formulation-preparation.yaml?raw'
+import preparationSchemaRaw from '../../../../schema/workflow/formulation-preparation-intent.schema.yaml?raw'
 import entrySchemaRaw from '../../../../schema/core/datatypes/composition-entry.schema.yaml?raw'
 import { AppShell } from '../../shared/shell'
 import { useMaterialSearch } from '../../event-editor/material/useMaterialSearch'
@@ -14,7 +15,10 @@ import { withInferredConcentrationBasis, CONCENTRATION_UNITS } from '../../types
 import { apiClient } from '../../shared/api/client'
 import { getCurrentUserId } from '../../shared/api/base'
 
-const mixturePolicy = (parse(preparationPolicyRaw) as {mixture:{units:string[]; defaultRole:string}}).mixture
+const preparationPolicy = parse(preparationPolicyRaw) as {mixture:{units:string[];defaultRole:string};biological:{densityOriginLabels:Record<string,string>}}
+const mixturePolicy = preparationPolicy.mixture
+const cellFields = (parse(preparationSchemaRaw) as {properties:{cellCulture:{properties:{density:{allOf:Array<{properties?:{unit?:{enum:string[]}}}>};densityOrigin:{enum:string[]};growthMode:{enum:string[]}}}}}).properties.cellCulture.properties
+const densityUnits = cellFields.density.allOf.flatMap(part=>part.properties?.unit?.enum ?? [])
 const roles = (parse(entrySchemaRaw) as {properties:{role:{enum:string[]}}}).properties.role.enum
 interface ComponentRow { id:string; picked:PickedSolvent|null; value:string; unit:string; role:string }
 const emptyRow = (): ComponentRow => ({id:crypto.randomUUID(),picked:null,value:'',unit:'',role:mixturePolicy.defaultRole})
@@ -31,6 +35,14 @@ function PreparationForm() {
   const checkpoint = materialJourneyCheckpoint(params), attempt = checkpoint?.checkpointId
   const search = useMaterialSearch()
   const [inputError,setInputError] = useState('')
+  const [density,setDensity]=useCreationField(attempt,'prep.cellDensity','')
+  const [densityUnit,setDensityUnit]=useCreationField(attempt,'prep.cellDensityUnit','')
+  const [densityOrigin,setDensityOrigin]=useCreationField(attempt,'prep.densityOrigin','')
+  const [growthMode,setGrowthMode]=useCreationField(attempt,'prep.growthMode','')
+  const [protocolId,setProtocolId]=useCreationField(attempt,'prep.cellProtocol','')
+  const [densityParameter,setDensityParameter]=useCreationField(attempt,'prep.densityParameter','')
+  const [protocols,setProtocols]=useState<Array<{id:string;type:string;label:string;parameters:Array<{name:string;unit?:string}>}>>([])
+  const runId=checkpoint?.scope ?? params.get('runId') ?? ''
   const [mode,setMode] = useCreationField(attempt,'prep.mode','single')
   const [conceptMode,setConceptMode] = useCreationField(attempt,'prep.conceptMode','local')
   const [reason,setReason] = useCreationField(attempt,'prep.unanchoredReason','')
@@ -54,9 +66,27 @@ function PreparationForm() {
       navigate(materialReturnHref(params.get('returnTo')??'',binding))
     }})
   useEffect(()=>{search.setQuery(params.get('prefillName')??'')},[])
-  const mixture = mode === 'mixture'
+  const cell = mode === 'cell'
+  const mixture = mode !== 'single'
+  const selectedProtocol=protocols.find(protocol=>protocol.id===protocolId)
+  useEffect(()=>{
+    if(!cell||!runId)return
+    let live=true
+    void apiClient.getRecord(runId).then(async run=>{
+      const refs=Array.isArray(run.payload.localProtocolRefs)?run.payload.localProtocolRefs:[]
+      const values=await Promise.all(refs.map(async ref=>{
+        const record=await apiClient.getRecord(String((ref as {id:string}).id))
+        const parent=(record.payload.inherits_from as {id?:string}|undefined)?.id
+        const definition=parent?await apiClient.getRecord(parent):record
+        return {id:record.recordId,type:String(record.payload.kind),label:String(record.payload.title??record.recordId),parameters:(definition.payload.parameters??[]) as Array<{name:string;unit?:string}>}
+      }))
+      if(live)setProtocols(values)
+    }).catch(cause=>{if(live)setInputError(cause instanceof Error?cause.message:String(cause))})
+    return ()=>{live=false}
+  },[cell,runId])
   const review = Boolean(flow.card), busy = flow.card?.phase === 'compiling'
-  const formulaValid = mixture
+  const componentsValid=components.length>=2&&components.every(row=>row.picked&&Number(row.value)>0&&row.unit)
+  const formulaValid = cell ? compound&&Number(density)>0&&densityUnit&&densityOrigin&&growthMode&&selectedProtocol&&densityParameter&&componentsValid : mixture
     ? (conceptMode === 'local' ? reason.trim() : compound) && components.length >= 2 && components.every(row=>row.picked && Number(row.value)>0 && row.unit)
     : compound && solvent && Number(concentration)>0 && unit
   const valid = formulaValid && name.trim() && Number(volume)>0 && volumeUnit && preparedOn && attested
@@ -66,40 +96,52 @@ function PreparationForm() {
     setInputError('')
     try {
     const formula = mixture ? {
-      mixtureConcept:conceptMode === 'local' ? {kind:'local',label:name.trim(),unanchoredReason:reason.trim()} : compound,
+      ...(cell?{compound,cellCulture:{density:{value:Number(density),unit:densityUnit,basis:'count_per_volume'},densityOrigin,growthMode,runId,protocolRef:{kind:'record',type:selectedProtocol!.type,id:protocolId,label:selectedProtocol!.label},densityParameter}}:{mixtureConcept:conceptMode === 'local' ? {kind:'local',label:name.trim(),unanchoredReason:reason.trim()} : compound}),
       components:await Promise.all(components.map(async row=>{
         const picked=row.picked!
         const saved=picked.kind==='record'?await apiClient.getRecord(picked.recordId):null
         const ref=saved?{kind:'record' as const,id:saved.recordId,type:String(saved.payload.kind),label:typeof saved.payload.name==='string'?saved.payload.name:picked.label}:picked
         return {ref,quantity:{value:Number(row.value),unit:row.unit},role:row.role}
       })),
-      ...(conceptMode==='local'?{synonyms:[...new Set(synonyms.split(',').map(value=>value.trim()).filter(Boolean))]}:{}),
+      ...(!cell&&conceptMode==='local'?{synonyms:[...new Set(synonyms.split(',').map(value=>value.trim()).filter(Boolean))]}:{}),
     } : {compound,solvent:{...pickedRef(solvent!),...(solvent!.kind==='record'?{type:'material'}:{})},concentration:withInferredConcentrationBasis({value:Number(concentration),unit})}
     await flow.proposeWorkstate('formulation-preparation',{operation:'compose-formulation-preparation',name:name.trim(),...formula,
       preparation:{attested,preparedOn:new Date(preparedOn).toISOString(),volume:{value:Number(volume),unit:volumeUnit},...(storage.trim()?{storageLocation:storage.trim()}:{})}})
     } catch(cause) { setInputError(cause instanceof Error?cause.message:String(cause)) }
   }
   const conceptPicker = <>
-    <label>{mixture?'Find mixture concept':'Find compound'}<input value={search.query} onChange={e=>search.setQuery(e.target.value)} /></label>
+    <label>{cell?'Find cell line':mixture?'Find mixture concept':'Find compound'}<input value={search.query} onChange={e=>search.setQuery(e.target.value)} /></label>
     {search.loadingOntology&&<p>Searching ontologies…</p>}
     {search.error&&<p role="alert">{search.error}</p>}
     <ul>{search.localResults.filter(item=>item.kind==='material').map(item=><li key={item.recordId}><button type="button" onClick={()=>setCompound({kind:'record',id:item.recordId,type:'material',label:item.title})}>{item.title} · saved concept</button></li>)}</ul>
     <ul>{search.ontologyResults.map(candidate=><li key={`${candidate.source}:${candidate.curie}`}><button type="button" title={candidate.definition||candidate.label}
       onClick={()=>setCompound(ontologyRefFromCandidate(candidate))}>{candidate.curie} — {candidate.label}</button></li>)}</ul>
-    {compound&&<p>{mixture?'Mixture concept':'Compound'}: {compound.label} · {compound.id}</p>}
+    {compound&&<p>{cell?'Cell line':mixture?'Mixture concept':'Compound'}: {compound.label} · {compound.id}</p>}
   </>
   return <div style={{padding:'1rem',maxWidth:800}}>
     <h1>Prepare a local formulation</h1>
     <p>Record the concept, formulation and prepared stock separately. No material or inventory is saved until you accept the compiled preparation.</p>
     <fieldset disabled={review}>
       <legend>Formulation and ontology links</legend>
-      <label>Formulation type<select aria-label="Formulation type" value={mode} onChange={e=>setMode(e.target.value)}><option value="single">Compound in solvent</option><option value="mixture">Mixture of liquid components</option></select></label>
+      <label>Formulation type<select aria-label="Formulation type" value={mode} onChange={e=>setMode(e.target.value)}><option value="single">Compound in solvent</option><option value="mixture">Mixture of liquid components</option><option value="cell">Cell suspension</option></select></label>
       <label>Stock name<input value={name} onChange={e=>setName(e.target.value)} /></label>
       {mixture ? <>
+        {cell ? <>
+          {conceptPicker}
+          <p>The cell line and this prepared suspension are separate records. Enter the source density and its origin explicitly.</p>
+          <label>Source cell density<input type="number" min="0" step="any" value={density} onChange={e=>setDensity(e.target.value)} /></label>
+          <label>Source density unit<select aria-label="Source density unit" value={densityUnit} onChange={e=>setDensityUnit(e.target.value)}><option value="">Choose unit</option>{densityUnits.map(unit=><option key={unit}>{unit}</option>)}</select></label>
+          <label>Density origin<select aria-label="Density origin" value={densityOrigin} onChange={e=>setDensityOrigin(e.target.value)}><option value="">Choose origin</option>{cellFields.densityOrigin.enum.map(origin=><option key={origin} value={origin}>{preparationPolicy.biological.densityOriginLabels[origin] ?? origin}</option>)}</select></label>
+          <label>Growth mode<select aria-label="Growth mode" value={growthMode} onChange={e=>setGrowthMode(e.target.value)}><option value="">Choose growth mode</option>{cellFields.growthMode.enum.map(mode=><option key={mode} value={mode}>{mode[0]!.toUpperCase()+mode.slice(1)}</option>)}</select></label>
+          <label>Preparation protocol<select aria-label="Preparation protocol" value={protocolId} onChange={e=>{setProtocolId(e.target.value);setDensityParameter('')}}><option value="">Choose an attached protocol</option>{protocols.map(protocol=><option key={protocol.id} value={protocol.id}>{protocol.label}</option>)}</select></label>
+          <label>Density parameter<select aria-label="Density parameter" value={densityParameter} onChange={e=>setDensityParameter(e.target.value)}><option value="">Choose parameter</option>{selectedProtocol?.parameters.map(parameter=><option key={parameter.name} value={parameter.name}>{parameter.name} · {parameter.unit}</option>)}</select></label>
+          {!protocols.length&&<p>Attach the preparation protocol to the run before starting the cell request.</p>}
+        </> : <>
         <p>The complete mixture has its own concept. Its component identities and ontology links are preserved.</p>
         <label>Mixture concept link<select aria-label="Mixture concept link" value={conceptMode} onChange={e=>setConceptMode(e.target.value)}><option value="local">New local concept — unanchored</option><option value="linked">Choose an existing concept or ontology term</option></select></label>
         {conceptMode==='local' ? <label>Why this mixture is unanchored<input value={reason} onChange={e=>setReason(e.target.value)} /></label> : conceptPicker}
         {conceptMode==='local'&&<label>Synonyms (comma separated)<input value={synonyms} onChange={e=>setSynonyms(e.target.value)} /></label>}
+        </>}
         {components.map((row,index)=><fieldset key={row.id} aria-label={`Component ${index+1}`}>
           <legend>Component {index+1}</legend>
           <SolventPicker label="Component material" placeholder="Search component materials…" picked={row.picked} onChange={picked=>updateRow(row.id,{picked})} />

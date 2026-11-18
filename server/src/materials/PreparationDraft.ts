@@ -4,6 +4,7 @@ import type { FastifyReply } from 'fastify';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { object, contentHash } from '../revisions/RecordRevisionService.js';
+import { cellPreparationFacts } from './CellPreparationDraft.js';
 import { compileMixturePreparation } from './MixturePreparationDraft.js';
 import { deriveSimpleStoredComposition } from './composition.js';
 import type { Concentration } from './concentration.js';
@@ -43,8 +44,13 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
       ...(local ? {synonyms:intent.synonyms ?? [],provenance:{source:'human',sourceCurie:`local:${id}`,sourceLabel:input.label,createdBy:actor,createdAt:now(),note:`Unanchored: ${String(input.unanchoredReason)}`}} : {class:[input]})});
     return id;
   };
-  const mixture=Array.isArray(intent.components) ? await compileMixturePreparation(ctx,actor,intent,object(policy.mixture),ensureConcept) : null;
-  const materialId=mixture?.materialId ?? await ensureConcept(compound,policy.materialDomain);
+  const culture=intent.cellCulture ? object(intent.cellCulture) : null;
+  const cellPolicy=object(policy.biological);
+  const biological=culture ? await cellPreparationFacts(ctx,actor,culture) : null;
+  const cellId=culture ? await ensureConcept(compound,cellPolicy.materialDomain) : null;
+  const mixtureIntent=cellId ? {...intent,mixtureConcept:ref(cellId,'material',String(compound.label))} : intent;
+  const mixture=Array.isArray(intent.components) ? await compileMixturePreparation(ctx,actor,mixtureIntent,{...object(policy.mixture),...(culture?{conceptLabel:cellPolicy.conceptLabel,formulationKind:cellPolicy.formulationKind}:{})},ensureConcept) : null;
+  const materialId=cellId ?? mixture?.materialId ?? await ensureConcept(compound,policy.materialDomain);
   if(solvent.kind==='record') {
     const record=await ctx.store.get(String(solvent.id));
     if(!record || object(record.payload).kind!=='material')throw new Error('Select a solvent concept or ontology term.');
@@ -67,8 +73,13 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
   const outputSpec=mixture?.outputSpec ?? {materialRefId:materialId,formulationKind:policy.formulationKind,concentration:intent.concentration,solventRef:solvent,
     composition:deriveSimpleStoredComposition({materialRef:ref(materialId,'material',String(compound.label)),materialLabel:String(compound.label),
       concentration:intent.concentration as Concentration,solventRef:solvent as NonNullable<Parameters<typeof deriveSimpleStoredComposition>[0]['solventRef']>})};
+  if(culture && mixture) {
+    outputSpec.concentration=culture.density;
+    outputSpec.composition=[...(outputSpec.composition ?? []),{component_ref:ref(materialId,'material',String(compound.label)),role:cellPolicy.cellRole,concentration:culture.density}];
+  }
   const recipe=mixture?.recipe ?? {inputRoles:[{roleId:'active',roleType:policy.activeRole,materialRefId:materialId,required:true,targetContribution:intent.concentration},
     {roleId:'solvent',roleType:policy.solventRole,required:true,...(solvent.kind==='record'?{materialRefId:solvent.id}:{})}]};
+  if(culture) Object.assign(recipe,{inputRoles:[...recipe.inputRoles,{roleId:String(cellPolicy.cellRole),roleType:cellPolicy.cellRole,materialRefId:materialId,required:true,measureMode:cellPolicy.measureMode,sourceState:cellPolicy.sourceState,targetContribution:culture.density}]});
   const result=await owner({body:{outputSpec:{...outputSpec,id:materialSpecId,name:intent.name},
     recipe:{...recipe,id:recipeId,name:intent.name,steps:[{order:1,instruction:String(preparation.notes??`Prepare ${String(intent.name)} according to the reviewed formulation.`)}]}}} as Parameters<typeof owner>[0],reply);
   if('error' in result || status>=400)throw new Error('message' in result?String(result.message):'The formulation could not be compiled.');
@@ -76,14 +87,14 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
   const formulation=object(object(spec.payload).formulation);
   await create(derivationId,BASE+'material-derivation.schema.yaml',{kind:'material-derivation',id:derivationId,name:String(intent.name)+' preparation',
     derivation_type:policy.derivationType,inputs:[],outputs:[ref(instanceRecordId,'material-instance')],
-    conditions:{recipe_ref:ref(recipeId,'recipe'),prepared_by:actor,prepared_on:preparation.preparedOn,attested:true,
+    conditions:{recipe_ref:ref(recipeId,'recipe'),prepared_by:actor,prepared_on:preparation.preparedOn,attested:true,...(biological?.conditions ?? {}),
       note:'Preparation attested by the scientist; physical input lots and measured input quantities were not supplied.'},
     ...(preparation.notes?{notes:preparation.notes}:{})});
   await create(instanceRecordId,BASE+'material-instance.schema.yaml',{kind:'material-instance',id:instanceRecordId,name:intent.name,
-    material_ref:ref(materialId,'material',String(mixture ? object(intent.mixtureConcept).label : compound.label)),material_spec_ref:ref(materialSpecId,'material-spec',String(intent.name)),
+    material_ref:ref(materialId,'material',String(culture ? compound.label : mixture ? object(intent.mixtureConcept).label : compound.label)),material_spec_ref:ref(materialSpecId,'material-spec',String(intent.name)),
     derivation_ref:ref(derivationId,'material-derivation'),...(formulation.concentration ? {concentration:formulation.concentration} : {}),volume:preparation.volume,
-    prepared_on:preparation.preparedOn,status:policy.instanceStatus,createdBy:actor,
+    ...(biological?{biological_state:biological.state}:{}),prepared_on:preparation.preparedOn,status:policy.instanceStatus,createdBy:actor,
     ...(preparation.storageLocation?{storage:{location:preparation.storageLocation}}:{})});
   return {materialId,materialSpecId,recipeId,instanceRecordId,derivationId,
-    summary:`${mixture ? mixture.summary : `${String(compound.label)} (${String(compound.id)}) in ${String(solvent.label)} (${String(solvent.id)}) · ${String(object(intent.concentration).value)} ${String(object(intent.concentration).unit)}`} · ${String(intent.name)} · ${String(object(preparation.volume).value)} ${String(object(preparation.volume).unit)} prepared ${String(preparation.preparedOn)}`};
+    summary:`${biological?biological.summary+' · ':''}${mixture ? mixture.summary : `${String(compound.label)} (${String(compound.id)}) in ${String(solvent.label)} (${String(solvent.id)}) · ${String(object(intent.concentration).value)} ${String(object(intent.concentration).unit)}`} · ${String(intent.name)} · ${String(object(preparation.volume).value)} ${String(object(preparation.volume).unit)} prepared ${String(preparation.preparedOn)}`};
 }

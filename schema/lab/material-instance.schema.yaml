@@ -99,6 +99,14 @@ properties:
     type: object
     additionalProperties: false
     properties:
+      growth_mode:
+        type: string
+        enum: [adherent, suspension, unknown]
+        description: Declared growth phenotype, not an observation that cells have attached.
+      density_origin:
+        type: string
+        enum: [assumed, reported, measured]
+        description: Scientist-declared origin of the source density; no measurement record is invented.
       passage_number:
         type: integer
       parent_culture_ref:
