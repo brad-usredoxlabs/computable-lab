@@ -8,8 +8,9 @@ const suites = [
     'src/contracts/FieldContract.test.ts',
     'src/contracts/EventFieldContract.test.ts',
     'src/contracts/JourneyLifecycle.test.ts',
+    'src/compiler/biology/mediaChangeJourney.test.ts',
   ]],
-  ['app', ['src/contracts/FieldProjection.test.tsx']],
+  ['app', ['src/contracts/FieldProjection.test.tsx', 'src/graph/lib/eventGraph.mediaRemoval.test.tsx', 'src/shared/hooks/useAiChat.answerScope.test.tsx']],
 ];
 
 // Run in each workspace so its existing Vitest config and environment apply.

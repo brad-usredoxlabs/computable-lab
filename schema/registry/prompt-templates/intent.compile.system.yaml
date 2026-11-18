@@ -35,7 +35,7 @@ content: |
   block | quench | label | transfect | aliquot | wash | elute | harvest |
   passage | freeze | thaw | spin | pellet |
   serial_dilution | media_swap_duplicate_columns |
-  source_wells_to_duplicate_target_columns | repeat_rows | bead_beat
+  source_wells_to_duplicate_target_columns | repeat_rows | bead_beat | aspirate
 
   ARGUMENTS (declared per-verb arguments; a name written with '?' is OPTIONAL — the compiler treats its absence as legal):
   - seed — source?:resolvable(labware|material), material?:resolvable(material), labware?:resolvable(labware), volumeUl?:quantity, duration?:scalar, temperatureC?:quantity, composition?:resolvable(material)
@@ -57,7 +57,7 @@ content: |
   - label — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material)
   - transfect — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), volumeUl?:quantity
   - aliquot — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), volumeUl?:quantity, sourceWells?:wells, targetWells:wells
-  - wash — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), volumeUl?:quantity, cycles?:quantity, duration?:scalar
+  - wash — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material|material-spec|material-instance|aliquot|vendor-product), volumeUl?:quantity, cycles?:quantity, duration?:scalar, targetWells?:wells
   - elute — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), material?:resolvable(material), volumeUl?:quantity
   - harvest — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware)
   - passage — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), ratio?:scalar, volumeUl?:quantity
@@ -70,6 +70,7 @@ content: |
   - source_wells_to_duplicate_target_columns — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), volumeUl?:quantity, cycles?:quantity, sourceWells?:wells, targetWells?:wells
   - repeat_rows — source?:resolvable(labware), target?:resolvable(labware), labware?:resolvable(labware), cycles?:quantity, sourceWells?:wells, targetWells?:wells
   - bead_beat — labware?:resolvable(labware), material?:resolvable(material), duration?:scalar, temperatureC?:quantity, cycles?:quantity
+  - aspirate — labware?:resolvable(labware), source?:resolvable(labware), targetWells?:wells, sourceWells?:wells, volumeUl?:quantity, assumedDoublingTimeHours?:quantity
 
   PARAMETERS (use only these; natural names, ordinary numbers/strings):
   - source, target, labware: SYMBOLIC labels for a material/plate. NEVER a

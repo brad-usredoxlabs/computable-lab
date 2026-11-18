@@ -4016,6 +4016,13 @@
   color: var(--cl-text-faint);
 }
 
+.event-editor .well-tooltip__growth-note td {
+  padding: 3px 0;
+  color: var(--cl-text);
+  line-height: 1.4;
+  white-space: normal;
+}
+
 .event-editor .well-tooltip__material-conc {
   width: 60px;
   padding-left: 6px;

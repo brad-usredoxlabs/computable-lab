@@ -1,5 +1,19 @@
 # Expected public record/UI contracts; both workspaces read these same cases.
 cases:
+  - id: aspiration-with-explicit-growth-assumption
+    action: {action: aspirate, labware: plate1, targetWells: [C4, D5], assumedDoublingTimeHours: 31}
+    events:
+      - event_type: aspirate
+        details: {labwareId: plate1, wells: [C4, D5], growth_assumption: {doublingTimeHours: 31, origin: assumed}}
+    display: {timeline: ['Aspirate', '2 wells (C4, D5)', '31 h doubling time (assumed)']}
+  - id: two-distinct-drained-washes
+    action: {action: wash, labware: plate1, material: Contract wash buffer, targetWells: [C4, D5], cycles: 2, volumeUl: 73}
+    events:
+      - event_type: wash
+        details: {labwareId: plate1, wells: [C4, D5], buffer_ref: ALQ-CONTRACT, buffer_label: Contract wash buffer, volume: {value: 73, unit: uL}, cycles: 1, remove_after: true}
+      - event_type: wash
+        details: {labwareId: plate1, wells: [C4, D5], buffer_ref: ALQ-CONTRACT, buffer_label: Contract wash buffer, volume: {value: 73, unit: uL}, cycles: 1, remove_after: true}
+    display: {timeline: [Wash, Contract wash buffer, '2 wells (C4, D5)']}
   - id: incubation-with-all-conditions
     action: {action: incubate, labware: plate1, duration: PT23M, temperatureC: 41, co2Percent: 7, rpm: 431}
     events:

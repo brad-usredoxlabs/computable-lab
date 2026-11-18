@@ -171,7 +171,7 @@ describe('L2-CLARIFY-CARD-1 defect 6 (ruling l2t1951 Q2 units 2-3) — persist c
     ;(streamAssist as ReturnType<typeof vi.fn>).mockClear()
   })
 
-  it('an answer submission records the structured answer on the user message (the persist carrier), and a follow-up send RE-SENDS the answered requestId', async () => {
+  it('persists the structured answer while a new instruction starts without old answer identities', async () => {
     const { streamAssist } = await import('../api/aiClient')
     const sa = streamAssist as ReturnType<typeof vi.fn>
     // Every send completes with a done event so the follow-up send is allowed.
@@ -211,20 +211,18 @@ describe('L2-CLARIFY-CARD-1 defect 6 (ruling l2t1951 Q2 units 2-3) — persist c
     // the answer turn sent the fresh answer to the stream.
     expect(sa.mock.calls[0][7]).toEqual([answer])
 
-    // TURN 2 (the follow-up, e.g. after a cold reload the thread rehydrates the
-    // answer, and a new prompt is sent): the follow-up carries NO fresh answer,
-    // yet RE-SENDS the answered requestId (the re-send leg — unit 3).
+    // A new instruction keeps the historical answer visible without sending
+    // its identity as an answer to the new compiler operation.
     sa.mockClear()
     result.current.sendPrompt('Now draft the formulation.', undefined, {})
     await waitFor(() => {
       expect(sa).toHaveBeenCalledTimes(1)
     })
-    // the re-sent set carries the answered requestId (requestId-keyed; the
-    // server drop AgentOrchestrator.ts:3085-3098 closes the re-open on it).
+    // Past answers cannot suppress a new operation's unresolved facts.
     const resent = sa.mock.calls[0][7]
     expect(Array.isArray(resent)).toBe(true)
-    expect(resent.map((a: AiClarificationAnswer) => a.requestId)).toContain('req-clofibrate')
-    expect(resent).toEqual([answer])
+    expect(resent).toEqual([])
+    expect(result.current.messages.find(message => message.id === answerMsg?.id)?.clarificationAnswers).toEqual([answer])
   })
 
   it('a follow-up on a thread with NO answered request re-sends the byte-identical fresh-ask wire shape (no spurious clarificationAnswers)', async () => {

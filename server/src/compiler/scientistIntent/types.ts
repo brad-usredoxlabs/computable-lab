@@ -53,7 +53,8 @@ export type ScientistIntentActionKind =
   | 'media_swap_duplicate_columns'
   | 'source_wells_to_duplicate_target_columns'
   | 'repeat_rows'
-  | 'bead_beat';
+  | 'bead_beat'
+  | 'aspirate';
 
 export interface ScientistIntentActionValue {
   schema?: unknown;
@@ -91,6 +92,7 @@ export interface ScientistIntentActionValue {
   duration?: string;
   temperatureC?: number;
   co2Percent?: number;
+  assumedDoublingTimeHours?: number;
   rpm?: number;
   material?: string;
   mode?: string;

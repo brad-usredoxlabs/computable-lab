@@ -713,6 +713,7 @@ function toCandidateEvent(
     ['duration', ['duration']],
     ['temperature', ['temperatureC']],
     ['co2Percent', ['co2Percent']],
+    ['assumedDoublingTimeHours', ['assumedDoublingTimeHours']],
     ['count', ['count']],
     ['rpm', ['rpm']],
     ['mode', ['mode']],

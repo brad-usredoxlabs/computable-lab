@@ -10,6 +10,21 @@ import {parse} from 'yaml';
 import { registerVerbExpander, makeEventId, type BiologyVerbExpander, type PlateEventPrimitive, type VerbInput } from '../BiologyVerbExpander.js';
 import { getAssaySpecRegistry } from '../../../registry/AssaySpecRegistry.js';
 import { expandWellTokens } from '../../../ai/wellRange.js';
+
+registerVerbExpander({
+  verb: 'aspirate',
+  expand({params}) {
+    return [{
+      eventId: makeEventId('aspirate'), event_type: 'aspirate',
+      details: {
+        ...(Array.isArray(params.wells ?? params.source_wells) ? {wells: expandWellTokens((params.wells ?? params.source_wells) as string[])} : {}),
+        ...(params.volume_uL !== undefined ? {volume: {value: params.volume_uL, unit: 'uL'}} : {}),
+        ...(params.assumedDoublingTimeHours !== undefined ? {growth_assumption: {doublingTimeHours: params.assumedDoublingTimeHours, origin: 'assumed'}} : {}),
+      },
+      labwareId: (params.labware_id ?? params.labware ?? params.source_labware) as string | undefined,
+    }];
+  },
+});
 // MIXFRAC-1 (OQ-2 ruling): the declared fraction convention applied at
 // snapshot emission. The evaluator is generic (zero domain knowledge) and the
 // parse patterns + canonical rendering form are DATA in

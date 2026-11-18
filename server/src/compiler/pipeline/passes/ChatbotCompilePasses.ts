@@ -2719,6 +2719,14 @@ export function createResolveRolesPass(
         const role = details?.role as string | undefined;
         const lookupKey = typeof details?.material === 'string' ? details.material : typeof details?.recordId === 'string' ? details.recordId : undefined;
 
+        if (ev.event_type === 'wash' && lookupKey) {
+          const binding = nounBindings?.[lookupKey];
+          if (binding?.recordId) {
+            out.push({...ev, details: {...ev.details, buffer_ref: binding.recordId, buffer_label: binding.resolvedLabel ?? lookupKey}});
+            continue;
+          }
+        }
+
         if (!role) {
           // No role — pass through unchanged, but still emit material_ref +
           // composition_snapshot for add_material events when the material label

@@ -2,6 +2,14 @@
 # An explicit wells array, including an empty one, always takes precedence.
 temperatureUnit: C
 operations:
+  aspirate:
+    label: Aspirate
+    icon: ↥
+    wholeLabwareWhenWellsOmitted: true
+  wash:
+    label: Wash
+    icon: 🚿
+    wholeLabwareWhenWellsOmitted: true
   incubate:
     label: Incubate
     icon: 🌡️
@@ -14,6 +22,8 @@ operations:
       orbital_shaking: { label: Shake, wholeLabwareWhenWellsOmitted: true }
       vortex: { label: Vortex, wholeLabwareWhenWellsOmitted: true }
 fields:
+  - { key: buffer_label, format: '{value}' }
+  - { key: assumedDoublingTimeHours, format: '{value} h doubling time (assumed)' }
   - { key: duration, format: '{value}' }
   - { key: temperature, format: '{value} °C' }
   - { key: co2Percent, format: '{value}% CO₂' }

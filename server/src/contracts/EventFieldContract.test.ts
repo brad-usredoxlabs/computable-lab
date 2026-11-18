@@ -41,9 +41,12 @@ describe('shared event field contract: compile / validate / persist / reopen', (
         const h = await recordHarness();
         roots.push(h);
         await create(h.ctx, 'material', { kind: 'material', id: 'MAT-CONTRACT', name: 'Contract cells', domain: 'cell_line', class: [{ kind: 'ontology', namespace: 'TEST', id: 'TEST:cell', label: 'Contract cells' }], createdBy: 'USR-CONTRACT' });
+        await create(h.ctx, 'material', {kind: 'material', id: 'MAT-BUFFER', name: 'Contract buffer', domain: 'chemical', class: [{kind: 'ontology', namespace: 'TEST', id: 'TEST:buffer', label: 'Contract buffer'}], createdBy: 'USR-CONTRACT'});
+        await create(h.ctx, 'material-spec', {kind: 'material-spec', id: 'MSP-BUFFER', name: 'Contract buffer specification', material_ref: {kind: 'record', type: 'material', id: 'MAT-BUFFER'}, createdBy: 'USR-CONTRACT'});
+        await create(h.ctx, 'aliquot', {kind: 'aliquot', id: 'ALQ-CONTRACT', name: 'Contract wash buffer', material_spec_ref: {kind: 'record', type: 'material-spec', id: 'MSP-BUFFER'}, status: 'available', createdBy: 'USR-CONTRACT'});
         const deck = [{ labwareId: 'plate1', name: 'plate1', labwareType: 'plate_96' }];
         const doc = parseShorthandForChat(JSON.stringify({ intentId: fixture.id, actions: [fixture.action] }));
-        const compiled = await compileShorthandDeterministically(doc, { store: h.ctx.store, searchLabwareByHint: composeLabwareHintLookupWithDeck(deck, undefined), answeredSlots: [{ label: 'Contract cells', recordId: 'MAT-CONTRACT', recordLabel: 'Contract cells' }] });
+        const compiled = await compileShorthandDeterministically(doc, { store: h.ctx.store, searchLabwareByHint: composeLabwareHintLookupWithDeck(deck, undefined), answeredSlots: [{ label: 'Contract cells', recordId: 'MAT-CONTRACT', recordLabel: 'Contract cells' }, {label: 'Contract wash buffer', recordId: 'ALQ-CONTRACT', recordLabel: 'Contract wash buffer'}] });
         expect(compiled?.outcome, JSON.stringify(compiled)).toBe('complete');
         const result = shorthandResultFromCompile(compiled!, JSON.stringify(doc), 'Contract review', deck);
         expect(result.events).toHaveLength(fixture.events.length);

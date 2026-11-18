@@ -14,6 +14,7 @@ import type {
   TransferDetails,
   MixDetails,
   WashDetails,
+  AspirationDetails,
   IncubateDetails,
   HarvestDetails,
   PlaceTubeDetails,
@@ -31,8 +32,12 @@ import { resolvePlacedVesselAttribution } from './placedVesselAttribution'
 import { loadParticipationConvention } from '../../shared/lib/participationConvention'
 import { loadMixtureShareConvention, formatMixtureShare } from './mixtureShareFormat'
 import { coversWholeLabware } from '../../shared/lib/labwareOperations'
+import {cellStatePolicy, retainedCell, projectGrowth, type GrowthProjection} from './cellStateProjection'
 
 export interface MaterialEntry {
+  growthNotModelled?: string
+  growthMode?: string
+  growthProjections?: GrowthProjection[]
   sourceContributions?: Array<{sourceEventId:string; sourceLabel:string; volume_uL:number; materialSpecRef?:string; materialInstanceRef?:string; vendorProductRef?:string}>
   materialRef: string
   role?: string
@@ -60,6 +65,9 @@ export interface MaterialEntry {
 type CanonicalAmountKind = 'mol' | 'g' | 'U' | 'count' | 'uL' | 'ratio'
 
 export interface WellComponentLedgerEntry {
+  growthNotModelled?: string
+  growthMode?: string
+  growthProjections?: GrowthProjection[]
   componentKey: string
   componentIdentity?: string
   sourceLabel?: string
@@ -394,12 +402,17 @@ function createLedgerEntry(
     concentrationUnknown: Boolean(normalizedConcentration && !canComputeAmount),
     ...(typeof options?.count === 'number' ? { count: options.count } : {}),
     sourceEventId: event.eventId,
+    ...(options?.role === cellStatePolicy.cellRole && details.cell_growth_mode ? {growthMode: details.cell_growth_mode} : {}),
   }
 }
 
 function mergeLedgerEntry(entries: WellComponentLedgerEntry[], incoming: WellComponentLedgerEntry): WellComponentLedgerEntry[] {
   const existing = entries.find((entry) => entry.componentKey === incoming.componentKey)
   if (!existing) return [...entries, incoming]
+
+  if (retainedCell(existing) && incoming.sourceEventId !== existing.sourceEventId) {
+    existing.growthNotModelled = cellStatePolicy.growth.mixedCohorts
+  }
 
   existing.carrierVolume_uL += incoming.carrierVolume_uL
   if (typeof incoming.count === 'number') {
@@ -497,6 +510,9 @@ function deriveMaterialEntry(
 
   return {
     materialRef: component.materialRef,
+    ...(component.growthMode ? {growthMode: component.growthMode} : {}),
+    ...(component.growthProjections ? {growthProjections: component.growthProjections} : {}),
+    ...(component.growthNotModelled ? {growthNotModelled: component.growthNotModelled} : {}),
     ...(component.role ? { role: component.role } : {}),
     ...(component.materialSpecRef ? { materialSpecRef: component.materialSpecRef } : {}),
     ...(component.aliquotRef ? { aliquotRef: component.aliquotRef } : {}),
@@ -720,17 +736,32 @@ function applyTransferDest(
   return syncDerivedMaterials(newState)
 }
 
+function applyAspiration(state: WellComputedState, event: PlateEvent, details: AspirationDetails): WellComputedState {
+  const newState = cloneWellState(state)
+  const volume = details.volume ? details.volume.value * (details.volume.unit === 'mL' ? 1000 : details.volume.unit === 'L' ? 1000000 : 1)
+    : cellStatePolicy.operations.aspirate.removeAllWhenVolumeOmitted ? state.volume_uL : 0
+  const remaining = state.volume_uL > 0 ? Math.max(0, 1 - volume / state.volume_uL) : 0
+  newState.components = newState.components.map(component => {
+    if (!retainedCell(component)) return {...component, carrierVolume_uL: component.carrierVolume_uL * remaining,
+      ...(component.canonicalAmountValue !== undefined ? {canonicalAmountValue: component.canonicalAmountValue * remaining} : {}),
+      ...(component.count !== undefined ? {count: component.count * remaining} : {})}
+    const grown = projectGrowth(component, state, details.growth_assumption?.doublingTimeHours)
+    const {counterDensity: _density, concentrationUnit: _unit, concentrationBasis: _basis, canonicalAmountKind: _kind, canonicalAmountValue: _amount, fractionOfMixture: _fraction, ...cell} = grown
+    return {...cell, carrierVolume_uL: 0, volumeIsCarrier: false, concentrationUnknown: false}
+  }).filter(component => retainedCell(component) || isMeaningfulComponent(component))
+  newState.volume_uL = Math.max(0, state.volume_uL - volume)
+  newState.eventHistory.push(event.eventId); newState.lastEventId = event.eventId
+  return syncDerivedMaterials(newState)
+}
+
 function applyWash(state: WellComputedState, event: PlateEvent, details: WashDetails): WellComputedState {
   const newState = cloneWellState(state)
   const washVolume = details.volume?.value || 0
 
-  newState.components = newState.components.filter((component) =>
-    component.materialRef.toLowerCase().includes('cell')
-    || component.materialRef.toLowerCase().includes('bound'),
-  )
-  newState.volume_uL = washVolume
+  newState.components = applyAspiration(state, event, {}).components
+  newState.volume_uL = details.remove_after ? 0 : washVolume
 
-  if (details.buffer_ref && washVolume > 0) {
+  if (!details.remove_after && details.buffer_ref && washVolume > 0) {
     newState.components = mergeLedgerEntry(newState.components, {
       componentKey: details.buffer_ref,
       materialRef: details.buffer_ref,
@@ -1078,6 +1109,9 @@ export function computeLabwareStates(events: PlateEvent[], labwares: Map<string,
           break
         case 'wash':
           newState = applyWash(currentState, event, details as WashDetails)
+          break
+        case 'aspirate':
+          newState = applyAspiration(currentState, event, details as AspirationDetails)
           break
         case 'incubate':
           newState = applyIncubate(currentState, event, details as IncubateDetails)

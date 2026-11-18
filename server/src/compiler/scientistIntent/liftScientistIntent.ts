@@ -21,9 +21,9 @@ import type { ScientistIntentActionKind } from './types.js';
  * prose and use ecosystem verbs; map them to the closed vocabulary. Declarative.
  */
 export const ACTION_SYNONYMS: Record<string, ScientistIntentActionKind> = {
-  // aspirate / discard → a transfer that carries the waste target
-  aspirate: 'transfer',
-  aspirate_discard: 'transfer',
+  // Aspiration retains its liquid-removal semantics; discard uses a transfer.
+  aspirate: 'aspirate',
+  aspirate_discard: 'aspirate',
   discard: 'transfer',
   dispense: 'transfer',
   elute: 'transfer',
@@ -180,7 +180,7 @@ export function liftAction(
     if (canonicalKey === 'action' || canonicalKey === 'verb') continue;
     let v: unknown = value;
     if (canonicalKey === 'duration' && durationAliases !== undefined) v = durationAliases;
-    if (['volume', 'volumeUl', 'count', 'cycles', 'factor', 'points', 'replicates', 'temperatureC', 'co2Percent', 'rpm'].includes(canonicalKey)) {
+    if (['volume', 'volumeUl', 'count', 'cycles', 'factor', 'points', 'replicates', 'temperatureC', 'co2Percent', 'assumedDoublingTimeHours', 'rpm'].includes(canonicalKey)) {
       v = coerceNumeric(v);
     }
     // Strip clearly-invalid `ratio` noise (">=4000 xg", unbounded text).

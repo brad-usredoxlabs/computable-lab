@@ -1690,6 +1690,13 @@ export function createAgentOrchestrator(
       if (shorthandSurface && !deterministicOnly && clarificationAnswers && clarificationAnswers.length > 0) {
         const held = takeHeldShorthandIntent(conversationKey);
         if (held) {
+          // Hydrated threads also carry answers to older operations. When the
+          // current content-keyed question is answered, only this hold's own
+          // answers participate in its fold. Preserve the legacy positional
+          // answer fallback when no current identity is present.
+          const currentRequestIds = new Set(held.clarifications.map(factRequestId));
+          const currentAnswers = clarificationAnswers.filter(answer => currentRequestIds.has(answer.requestId));
+          const scopedAnswers = currentAnswers.length ? currentAnswers : clarificationAnswers;
           // READING-CARD-ANSWER-1 (Ruling 2 + Amendment 2): partition the
           // submitted batch by the STRUCTURAL reading test (the held fact
           // carries readings AND the answer's value is one of that fact's own
@@ -1700,8 +1707,8 @@ export function createAgentOrchestrator(
           // recompile as the §14.2 `scientistAnswers` DATA map (the
           // IntentCompileFromPromptHandlers.ts precedent) so the fraction bar
           // settles. The fold itself stays byte-identical.
-          const { readingAnswers, foldAnswers } = partitionReadingAnswers(held.clarifications, clarificationAnswers);
-          const readingScientistAnswers = scientistAnswersFromReadingAnswers(held.clarifications, clarificationAnswers);
+          const { readingAnswers, foldAnswers } = partitionReadingAnswers(held.clarifications, scopedAnswers);
+          const readingScientistAnswers = scientistAnswersFromReadingAnswers(held.clarifications, scopedAnswers);
           // A batch whose ONLY answers are reading answers needs no document
           // splice — the §14.2 RECORD leg settles the bar in the recompile
           // itself (the held document rides unchanged). The fold's null
@@ -1793,7 +1800,7 @@ export function createAgentOrchestrator(
               // recompile route passes).
               ...(readingScientistAnswers ? { scientistAnswers: readingScientistAnswers } : {}),
               ...(() => {
-                const answeredLabels = answeredClarificationLabelsFromBatch(held.clarifications, clarificationAnswers);
+                const answeredLabels = answeredClarificationLabelsFromBatch(held.clarifications, scopedAnswers);
                 return answeredLabels.length > 0 ? { answeredClarificationLabels: answeredLabels } : {};
               })(),
             }, shorthandDeckLabwares);
@@ -1892,7 +1899,7 @@ export function createAgentOrchestrator(
               // L2-PROMPT2-SCIENCE-CHAIN-1: bind the clarification answers onto
               // the compile's events so card picks land in composition_snapshot
               // as record refs — the model path does this at :4388.
-              const foldBinding = bindFoldPicksOntoCompile(compiledFold, clarificationAnswers);
+              const foldBinding = bindFoldPicksOntoCompile(compiledFold, scopedAnswers);
               if (foldBinding.bound.length > 0) {
                 console.log(
                   `[agent ${tid}] fold-path bound ${foldBinding.bound.length} material pick(s): ` +
@@ -1943,7 +1950,7 @@ export function createAgentOrchestrator(
             // the hold is one-shot and the model turn's result site has no
             // hold left to take.
             fallbackCarryIntentId = held.doc.intentId;
-            fallbackAnsweredLabels = answeredClarificationLabelsFromBatch(held.clarifications, clarificationAnswers);
+            fallbackAnsweredLabels = answeredClarificationLabelsFromBatch(held.clarifications, scopedAnswers);
             // ANSWER-FOLD-NULL-1 (Leg 1, additive-only): name WHICH null arm
             // tripped. The arm is RE-DERIVED by the pure mirror `foldNullArm`
             // (shorthandChat.ts, byte-mirror of the fold's guards) — the fold

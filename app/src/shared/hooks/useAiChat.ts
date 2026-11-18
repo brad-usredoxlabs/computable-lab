@@ -702,13 +702,9 @@ function legacyClarificationFromRequests(
  * extracted as a PURE, exported seam so the union is testable in isolation and
  * byte-stable.
  *
- * Every send of a thread must RE-SEND the requestId-keyed answers the thread
- * has already recorded (the answer user messages, live or rehydrated from
- * `metadata.clarificationAnswers` after a cold reload) UNIONED with this turn's
- * fresh answers, deduped by requestId — a fresh answer supersedes a persisted
- * one for the same requestId. The shipped server drop
- * (`AgentOrchestrator.ts:3085-3098`, P9a-pinned) then closes the re-open leg
- * with ZERO server change.
+ * Callers scope persisted answers to the active instruction. Within that
+ * scope this helper unions rehydrated answers with fresh answers, preserving
+ * request identity and letting a fresh choice supersede an older choice.
  *
  * Invariants the pin locks (defect 6 is closed by these, not by any prose):
  *   - keyed on `requestId` ONLY (never prose / never value): two answers with
@@ -1762,19 +1758,23 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // cardCount 0).
       let relayedRecordDraft = false
 
-      // L2-CLARIFY-CARD-1 (defect 6, ruling l2t1951 Q2 re-send leg): every
-      // send of this thread RE-SENDS the requestId-keyed answers the thread has
-      // already recorded (the answer user messages, live or rehydrated from
-      // `metadata.clarificationAnswers` after a cold reload), UNIONED with this
-      // turn's fresh answers — deduped by requestId, fresh-supersedes-persisted.
-      // The pure, exported seam (unionClarificationAnswers above) owns the
-      // dedup; an empty result is the byte-identical fresh-ask wire shape. The
-      // shipped server drop (`AgentOrchestrator.ts:3085-3098`, P9a-pinned) then
-      // closes the re-open leg with ZERO server change — the follow-up
-      // re-derives the fact and the drop removes it because its requestId is on
-      // the wire again.
+      // Preserve answer identity across partial replies and reloads, within
+      // the active instruction. The pure union owns ordering and deduplication.
       const freshAnswers = options?.clarificationAnswers ?? []
-      const persistedAnswers = messages.flatMap((m) => m.clarificationAnswers ?? [])
+      // Answers belong to an instruction, not to every later operation in the
+      // thread. Keep history intact, and re-send prior answers only while
+      // answering/revising the current instruction. A fresh prompt starts a
+      // fresh scope; this also survives hydration because the anchor is the
+      // user message without a structured clarification answer.
+      let instructionStart = messages.length - 1
+      while (instructionStart >= 0) {
+        const message = messages[instructionStart]!
+        if (message.role === 'user' && !message.clarificationAnswers?.length) break
+        instructionStart--
+      }
+      const persistedAnswers = freshAnswers.length || revisingSource
+        ? messages.slice(instructionStart + 1).flatMap(message => message.clarificationAnswers ?? [])
+        : []
       const resendAnswers = unionClarificationAnswers(persistedAnswers, freshAnswers)
 
         for await (const event of streamAssist(

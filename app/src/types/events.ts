@@ -18,6 +18,7 @@ export type EventType =
   | 'multi_dispense'
   | 'mix'
   | 'wash'
+  | 'aspirate'
   | 'incubate'
   | 'read'
   | 'centrifuge'
@@ -40,6 +41,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   multi_dispense: 'Multi-Dispense',
   mix: 'Mix',
   wash: 'Wash',
+  aspirate: 'Aspirate',
   incubate: 'Incubate',
   read: 'Read',
   centrifuge: 'Centrifuge',
@@ -63,6 +65,7 @@ export const EVENT_TYPE_ICONS: Record<EventType, string> = {
   multi_dispense: '⬇️⬇️',
   mix: '🔄',
   wash: '🚿',
+  aspirate: '↥',
   incubate: '🌡️',
   read: '📊',
   centrifuge: '🔄',
@@ -86,6 +89,7 @@ export const EVENT_TYPE_COLORS: Record<EventType, string> = {
   multi_dispense: '#7950f2',
   mix: '#20c997',
   wash: '#74c0fc',
+  aspirate: '#74c0fc',
   incubate: '#f59f00',
   read: '#ff6b6b',
   centrifuge: '#15aabf',
@@ -254,7 +258,13 @@ export interface MixDetails extends BaseEventDetails {
 /**
  * Wash event details
  */
+export interface AspirationDetails extends BaseEventDetails {
+  volume?: {value: number; unit: string}
+  growth_assumption?: {doublingTimeHours: number; origin: 'assumed'}
+}
 export interface WashDetails extends BaseEventDetails {
+  buffer_label?: string
+  remove_after?: boolean
   buffer_ref?: string
   volume?: { value: number; unit: string }
   cycles?: number
@@ -347,6 +357,7 @@ export type EventDetails =
   | TransferDetails
   | MixDetails
   | WashDetails
+  | AspirationDetails
   | IncubateDetails
   | ReadDetails
   | HarvestDetails

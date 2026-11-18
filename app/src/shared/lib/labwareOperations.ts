@@ -25,6 +25,8 @@ export function operationDetailValue(key:string,value:unknown):string|null {
  return field.format.replace('{value}',String(value))
 }
 export function operationDetails(event:PlateEvent):string {
- const details=event.details as Record<string,unknown>
+ const raw=event.details as Record<string,unknown>
+ const growth=raw.growth_assumption as {doublingTimeHours?:number}|undefined
+ const details:Record<string,unknown>={...raw,...(growth?{assumedDoublingTimeHours:growth.doublingTimeHours}:{})}
  return policy.fields.map(field=>operationDetailValue(field.key,details[field.key])).filter(Boolean).join(' · ')
 }

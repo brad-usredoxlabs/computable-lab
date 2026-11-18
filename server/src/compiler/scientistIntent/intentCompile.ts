@@ -213,6 +213,7 @@ export function buildScientistIntentToolSchema(
             ratio: { type: 'string', description: 'e.g. 1:2 or 4:1' },
             volume: { oneOf: [{ type: 'number' }, { type: 'string' }] },
             volumeUl: { type: 'number' },
+            assumedDoublingTimeHours: { type: 'number', exclusiveMinimum: 0, description: 'Explicit assumed doubling time in hours; omit when unstated' },
             cycles: { type: 'integer', minimum: 0 },
             duration: { type: 'string', description: 'e.g. 10 min, 30 min, overnight' },
             temperatureC: { type: 'number' },

@@ -58,6 +58,7 @@ $defs:
     - source_wells_to_duplicate_target_columns
     - repeat_rows
     - bead_beat
+    - aspirate
 
 properties:
   intentId:
@@ -76,6 +77,13 @@ properties:
       unevaluatedProperties: false
       required:
       - action
+      allOf:
+      - if:
+          properties: {action: {const: wash}}
+          required: [action]
+        then:
+          properties:
+            cycles: {type: integer, minimum: 1}
       properties:
         action:
           $ref: '#/$defs/actionVerb'
@@ -181,6 +189,9 @@ properties:
           type: number
           minimum: 0
           maximum: 100
+        assumedDoublingTimeHours:
+          type: number
+          exclusiveMinimum: 0
         rpm:
           type: number
         material:

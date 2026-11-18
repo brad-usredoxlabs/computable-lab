@@ -4,7 +4,7 @@
  * This module registers expanders for 7 compound biology verbs that expand
  * to richer sequences of primitive events:
  * - aliquot: N transfer events from source to target wells
- * - wash: transfer(wash_buffer → wells) + transfer(wells → waste)
+ * - wash: native cycle events, or explicitly configured robot-level transfers
  * - elute: transfer(elution_buffer → wells) + incubate + transfer(wells → collection)
  * - harvest: add_material(trypsin) + incubate + transfer(cells → destination)
  * - passage: harvest expansion + seed expansion (composed via getExpander)
@@ -12,6 +12,9 @@
  * - thaw: incubate at 37C
  */
 
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
+import {expandWellTokens} from '../../../ai/wellRange.js';
 import { registerVerbExpander, makeEventId, type BiologyVerbExpander, type VerbInput, type PlateEventPrimitive, getExpander } from '../BiologyVerbExpander.js';
 
 /**
@@ -116,7 +119,7 @@ registerVerbExpander(aliquotExpander);
  * wash: emit transfer(wash_buffer → wells) then transfer(wells → waste).
  * Params: { labware, wash_buffer_ref, wash_volume, waste_labware, wells }
  */
-const washExpander: BiologyVerbExpander = {
+const legacyWashExpander: BiologyVerbExpander = {
   verb: 'wash',
   expand(input: VerbInput): PlateEventPrimitive[] {
     const p = input.params as {
@@ -133,8 +136,8 @@ const washExpander: BiologyVerbExpander = {
       eventId: makeEventId('wash-add'),
       event_type: 'add_material',
       details: {
-        material_ref: p.wash_buffer_ref ?? 'wash-buffer',
-        volume: p.wash_volume ?? { value: 100, unit: 'uL' },
+        ...(p.wash_buffer_ref ? {material_ref: p.wash_buffer_ref} : {}),
+        ...(p.wash_volume !== undefined ? {volume: p.wash_volume} : {}),
         wells: p.wells ?? [],
       },
       ...(p.labware ? { labwareId: p.labware } : {}),
@@ -154,7 +157,26 @@ const washExpander: BiologyVerbExpander = {
     return events;
   },
 };
-registerVerbExpander(washExpander);
+registerVerbExpander({
+  verb: 'wash',
+  expand({params}) {
+    // Keep the explicitly configured robot-level expansion for its callers.
+    if (params.wash_buffer_ref !== undefined) return legacyWashExpander.expand({verb: 'wash', params});
+    const policy = parse(readFileSync(new URL('../../../../../config/drafting/cell-state-projection.yaml', import.meta.url), 'utf8')) as {operations: {wash: {removeAfter: boolean; cyclesWhenOmitted: number}}};
+    const cycles = typeof params.cycles === 'number' ? params.cycles : policy.operations.wash.cyclesWhenOmitted;
+    return Array.from({length: cycles}, () => ({
+      eventId: makeEventId('wash'), event_type: 'wash' as const,
+      details: {
+        ...(typeof params.material === 'string' ? {material: params.material} : {}),
+        ...(Array.isArray(params.wells) ? {wells: expandWellTokens(params.wells as string[])} : {}),
+        ...(params.volume_uL !== undefined ? {volume: {value: params.volume_uL, unit: 'uL'}} : {}),
+        ...(params.duration !== undefined ? {duration: params.duration} : {}),
+        cycles: 1, remove_after: policy.operations.wash.removeAfter,
+      },
+      labwareId: (params.labware_id ?? params.labware ?? params.destination_labware ?? params.source_labware) as string | undefined,
+    }));
+  },
+});
 
 /**
  * elute: emit transfer(elution_buffer → wells) + incubate + transfer(wells → collection_labware).

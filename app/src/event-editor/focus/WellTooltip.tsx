@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
+import {describeProjectedGrowth} from '../../graph/lib/cellStateProjection'
 import { createPortal } from 'react-dom'
 import type { WellId } from '../../types/plate'
 import { formatVolume, type WellComputedState } from '../../graph/lib/eventGraph'
@@ -88,6 +89,7 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
           <tbody>
             {rows.map((m, idx) => {
               const conc = formatLadderedConcentration(m.concentration, loadConcentrationDisplayConvention(), m.concentrationUnknown)
+              const projectedGrowth = describeProjectedGrowth(m.count, m.growthProjections, m.growthNotModelled)
               const count = formatComputedCount(m.count)
               const densityValue = formatComputedConcentration(m.counterDensity)
               const density = densityValue && m.counterDensityOrigin ? `${densityValue} (${m.counterDensityOrigin})` : densityValue
@@ -101,7 +103,7 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
               // volume and labels it derived; a bare count is labeled
               // absolute-unverified and NEVER scaled. Source density cites the
               // contributing addition volume, including in prefilled wells.
-              const cellTotal = describeCellTotal({
+              const cellTotal = projectedGrowth ?? describeCellTotal({
                 ...(typeof m.count === 'number' ? { count: m.count } : {}),
                 ...(m.counterDensity ? { density: m.counterDensity } : {}),
                 ...(m.volume_uL > 0 ? { volume_uL: m.volume_uL } : {}),
@@ -111,14 +113,14 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
               // With no rate anywhere, the helper's absolute-unverified label
               // replaces the bare count rather than duplicating it.
               const amountParts = density ? [count, density, cellTotal] : [cellTotal ?? count]
-              const concCell = isCarrier
+              const concCell = projectedGrowth ? count ?? '—' : isCarrier
                 ? [conc, ...amountParts].filter(Boolean).join(' · ') || '—'
                 : conc ?? amountParts.find(Boolean) ?? '—'
               const volCell = isCarrier
                 ? m.fractionOfMixture ?? '—'
                 : formatVolume(m.volume_uL)
               return (
-                <tr key={idx} className="well-tooltip__material">
+                <Fragment key={idx}><tr className="well-tooltip__material">
                   <td className="well-tooltip__material-name" title={m.sourceContributions?.map(source=>`${source.sourceLabel}: ${formatVolume(source.volume_uL)}`).join('; ') ?? m.materialRef}>
                     {m.materialRef}
                     {m.role ? <span className="well-tooltip__material-role"> · {m.role}</span> : null}
@@ -126,6 +128,8 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
                   <td className="well-tooltip__material-conc" title={concCell}>{concCell}</td>
                   <td className="well-tooltip__material-vol" title={volCell}>{volCell}</td>
                 </tr>
+                {projectedGrowth && <tr className="well-tooltip__growth-note"><td colSpan={3}>{projectedGrowth}</td></tr>}
+                </Fragment>
               )
             })}
             {overflow > 0 ? (
