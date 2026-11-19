@@ -15,6 +15,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react'
 import RecordRegistryPage from './RecordRegistryPage'
+import { apiClient } from '../shared/api/client'
 
 const mocked = vi.hoisted(() => ({
   mockListRecordsByKind: vi.fn(),
@@ -38,6 +39,7 @@ const mocked = vi.hoisted(() => ({
   }),
   mockOnSelect: null as ((r: { recordId: string; schemaId: string; payload: Record<string, unknown>; isNew: boolean }) => void) | null,
   mockGetEditorJson: null as (() => unknown) | null,
+  editorDirty: true,
 }))
 
 // The live editor's serialized doc: fieldRows holding the edited title.
@@ -99,6 +101,8 @@ vi.mock('../editor/taptab/TapTabEditor', async () => {
         },
         ref: unknown,
       ) => {
+        // Like useEditor, the mounted document retains its original values.
+        const [mountedState] = ReactActual.useState(props.data.state)
         // Expose an editor handle so handleSave's taptabRef path is exercised.
         if (ref && typeof ref === 'object') {
           (ref as { current: unknown }).current = {
@@ -108,9 +112,10 @@ vi.mock('../editor/taptab/TapTabEditor', async () => {
         // Mark the record dirty so Save is enabled — after mount, not during
         // render (calling onUpdate in render triggers a React setState warning).
         ReactActual.useEffect(() => {
-          if (props.onUpdate) props.onUpdate(props.data, true)
+          if (props.onUpdate) props.onUpdate(props.data, mocked.editorDirty)
         }, [])
-        return ReactActual.createElement('div', { 'data-testid': 'projection-taptab-editor' })
+        return ReactActual.createElement('div', { 'data-testid': 'projection-taptab-editor' },
+          ReactActual.createElement('span', { 'data-testid': 'editor-state' }, String(mountedState)))
       },
     ),
   }
@@ -158,6 +163,7 @@ async function openDocument() {
 describe('RecordRegistryPage save — D3a serialize against the record payload', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocked.editorDirty = true
     mocked.mockOnSelect = null
     mocked.mockUpdateRecord.mockResolvedValue(undefined)
     mocked.mockGetRecordEditorProjection.mockResolvedValue({
@@ -199,6 +205,19 @@ describe('RecordRegistryPage save — D3a serialize against the record payload',
 
     // The edited field from the editor lands in the payload.
     expect(payload.title).toBe('Edited Title QMS6E')
+  })
+
+  it('refreshes the form state as well as the control bar after a lifecycle transition', async () => {
+    mocked.editorDirty = false
+    vi.mocked(apiClient.getValidTransitions).mockResolvedValue({ transitions: [
+      { event: 'APPROVE', targetState: 'approved', label: 'Approve', role: 'reviewer', allowed: true },
+    ] } as never)
+    vi.mocked(apiClient.getRecord).mockResolvedValue({ ...docRecord, payload: { ...docRecord.payload, state: 'approved' } })
+    render(<RecordRegistryPage />)
+    await openDocument()
+    expect(screen.getByTestId('editor-state').textContent).toBe('in_review')
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(screen.getByTestId('editor-state').textContent).toBe('approved'))
   })
 })
 
