@@ -94,7 +94,12 @@ export class LocalIdentityService {
     return created.envelope ?? envelope;
   }
 
-  async resolveRequestUser(request: FastifyRequest): Promise<ResolvedRequestUser> {
+  /** Privileged writes opt in to explicit identity: no local-user fallback,
+   * no recovery from an invalid session, and no closed bootstrap header. */
+  async resolveRequestUser(
+    request: FastifyRequest,
+    options: { requireExplicitIdentity?: boolean } = {},
+  ): Promise<ResolvedRequestUser> {
     // Strongest identity signal: a valid session token.
     const sessionUserId = await this.resolveSessionUserId(request);
     if (sessionUserId) {
@@ -107,6 +112,12 @@ export class LocalIdentityService {
         isSystem: false,
         reason: `Session resolves to an inactive user: ${sessionUserId}`,
       };
+    }
+
+    // Privileged callers must never promote a failed session to the local
+    // user fallback, even if the request also carries a user-id header.
+    if (options.requireExplicitIdentity && request.headers['x-cl-session'] !== undefined) {
+      return { userId: null, isSystem: false, reason: 'A valid session is required.' };
     }
 
     const explicitUserId =
@@ -130,6 +141,9 @@ export class LocalIdentityService {
             return { userId: LOCAL_ADMIN_USER_ID, userRecord: admin, isSystem: true };
           }
         }
+        if (options.requireExplicitIdentity) {
+          return { userId: null, isSystem: false, reason: 'The bootstrap admin header is unavailable. Sign in.' };
+        }
         const fallback = await this.ensureLocalAdminUser();
         if (isActiveUser(fallback)) {
           return {
@@ -149,6 +163,10 @@ export class LocalIdentityService {
         };
       }
       return { userId: explicitUserId, userRecord: record, isSystem: false };
+    }
+
+    if (options.requireExplicitIdentity) {
+      return { userId: null, isSystem: false, reason: 'An explicit identity is required.' };
     }
 
     const admin = await this.ensureLocalAdminUser();

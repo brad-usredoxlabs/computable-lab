@@ -53,7 +53,7 @@ function stubRouteOptions() {
     recordHandlers: {
       listRecords: noop, listRevisions: noop, draftCopy: noop, acceptGraph: noop,
       getRecord: noop, createRecord: noop, updateRecord: noop, deleteRecord: noop,
-      listClaims: noop, checkClaimDuplicates: noop,
+      listClaims: noop, checkClaimDuplicates: noop, listDanglingReferences: noop,
     } as never,
     schemaHandlers: { listSchemas: noop, getSchema: noop, getSchemaByPath: noop } as never,
     validationHandlers: { validate: noop, lint: noop, validateFull: noop } as never,
@@ -163,10 +163,10 @@ async function buildHarness(options: HarnessOptions = {}): Promise<Harness> {
   // constructed exactly as server.ts:493 does. NO stub.
   const userMap = new Map(users.map((u) => [u.recordId, u]))
   const sessionStore = new SessionStore(dir)
-  const identityService = new LocalIdentityService(fakeUserStore(userMap), sessionStore)
+  const identityService = new LocalIdentityService(fakeUserStore(userMap), sessionStore, async () => false)
   const resolveRequestUser = resolverThrows
     ? (async (): Promise<ResolvedRequestUser> => { throw new Error('store unavailable') })
-    : (request: FastifyRequest) => identityService.resolveRequestUser(request)
+    : (request: FastifyRequest) => identityService.resolveRequestUser(request, { requireExplicitIdentity: true })
 
   const handlers = createLabSettingsHandlers({
     // LIVE accessor, not a snapshot (server.ts:755 pattern).

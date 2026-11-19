@@ -27,6 +27,7 @@ import {
   previewStepStatusForLabware,
 } from '../lib/previewProjection'
 import { ReadPlateModal } from '../rail/ReadPlateModal'
+import { RecordedPlateMeaning } from '../rail/RecordedPlateMeaning'
 import { InstrumentFocus } from './InstrumentFocus'
 import { EquipmentFocus } from './EquipmentFocus'
 import type { LabwareOrientation, WellSelection } from '../types'
@@ -100,6 +101,7 @@ export function LabwareFocus() {
   // setting a local open-state. ReadPlateModal still lives here because
   // it's only triggered from the header's "Read plate" button.
   const [readPlateOpen, setReadPlateOpen] = useState(false)
+  const [meaningOpen, setMeaningOpen] = useState(false)
   // Inline rename of the focused labware. `null` = not editing; otherwise the
   // working draft of the name shown in the header input.
   const [nameDraft, setNameDraft] = useState<string | null>(null)
@@ -440,7 +442,7 @@ export function LabwareFocus() {
 
   return (
     <div className="focus" onClick={handleBackdropClick}>
-      <div className="focus__canvas" ref={canvasRef} onClick={(e) => e.stopPropagation()}>
+      <div className={`focus__canvas${meaningOpen ? ' focus__canvas--meaning' : ''}`} ref={canvasRef} onClick={(e) => e.stopPropagation()}>
         <header className="focus__header">
           <span className="focus__icon" aria-hidden>{LABWARE_TYPE_ICONS[labware.labwareType]}</span>
           <div className="focus__title-block">
@@ -522,7 +524,7 @@ export function LabwareFocus() {
             title="Close (Esc)"
           >Close</button>
         </header>
-        <div className="focus__body">
+        <div className={`focus__body${meaningOpen ? ' focus__body--meaning' : ''}`}>
         <div className="focus__stage" ref={stageRef} onContextMenu={handleStageContextMenu}>
           <WellGrid
             labware={labware}
@@ -555,6 +557,11 @@ export function LabwareFocus() {
             <WellTooltip wellId={hover.wellId} state={wellState} isTubeRack={labware ? isTubeRack(labware) : false} clientX={hover.clientX} clientY={hover.clientY} />
           ) : null}
         </div>
+        {!isPreviewPlacement ? <details className="focus__meaning" onToggle={event => setMeaningOpen(event.currentTarget.open)}>
+          <summary>Group meaning and readout</summary>
+          {meaningOpen ? <RecordedPlateMeaning placementId={placement.placementId} selectedWells={[...selectedSet]}
+            drafts={state.plateRail[placement.placementId]?.knowledge.groups ?? []} /> : null}
+        </details> : null}
         {menu.open && labware && labwareStates ? (
           (() => {
             const built = buildWellMenuItems({

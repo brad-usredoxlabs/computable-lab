@@ -965,8 +965,9 @@ export async function createServer(
       configHandlers.patchConfig(request as Parameters<typeof configHandlers.patchConfig>[0], reply),
     // Authz gate (QMS-8 spec DECISION): resolve the request user the way the
     // lifecycle handlers do; require the admin role via the same RoleResolver
-    // the lifecycle transitions use. Fail closed; denial -> 403 FORBIDDEN.
-    resolveRequestUser: async (request) => ctx.localIdentityService?.resolveRequestUser(request) ?? null,
+    // the lifecycle transitions use. Explicit identity prevents a missing or
+    // failed credential from becoming the local-user fallback.
+    resolveRequestUser: async (request) => ctx.localIdentityService?.resolveRequestUser(request, { requireExplicitIdentity: true }) ?? null,
     roleResolver,
     auditService,
   });
@@ -1534,10 +1535,11 @@ export async function createServer(
     () => ctx.policyBundleService.listBundles().map((b) => b.id),
     // Bundle-switch authorization + audit: any PATCH /config attempt carrying
     // lab.policyBundleId requires an admin actor; accepted switches are
-    // audited. Fail closed — unresolvable identity is treated as non-admin.
+    // audited. Resolve explicit identity here as on /settings/lab; an implicit
+    // local-user fallback must never authorize a policy change.
     {
       resolveActor: async (request) => {
-        const resolved = await ctx.localIdentityService.resolveRequestUser(request);
+        const resolved = await ctx.localIdentityService.resolveRequestUser(request, { requireExplicitIdentity: true });
         return { userId: resolved.userId, isSystem: resolved.isSystem };
       },
       isAdmin: async (actor) => {

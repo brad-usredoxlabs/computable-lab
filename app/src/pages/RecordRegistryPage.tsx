@@ -730,11 +730,12 @@ export default function RecordRegistryPage() {
   // Without a subject key, flipping edit -> create keeps the OPEN record's
   // doc, and serializeDocument(oldDoc, seedBase) re-applies its values over
   // the seed base — the gate's "New Record shows TRR-DEMO-1" carryover.
-  // The key changes ONLY when the subject changes (a different record, or
-  // edit <-> create); editing the same record keeps the same key, so no
-  // legitimate editor state is lost to a blanket remount.
+  // A lifecycle change is also a new editing boundary. Transitions require a
+  // clean editor; rebuild its document from the accepted server state so a
+  // read-only State field cannot lag behind the control bar. Ordinary edits
+  // retain their mount and unsaved values.
   const editorSubjectKey = selectedRecord
-    ? `${editorMode}:${selectedRecord.recordId || String((selectedRecord.payload as { id?: unknown }).id ?? '')}`
+    ? `${editorMode}:${selectedRecord.recordId || String((selectedRecord.payload as { id?: unknown }).id ?? '')}:${String(selectedRecord.payload.lifecycleId ?? '')}:${String(selectedRecord.payload.state ?? '')}`
     : 'none';
 
   // QMS7-6 (AC-5): the archived-browsing filter is applied AT RENDER TIME over
