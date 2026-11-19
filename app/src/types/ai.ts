@@ -711,6 +711,8 @@ export interface ChatMessageAttachment {
 }
 
 export interface ChatMessage {
+  /** Verified material choice attached to the answer, retained through thread reload. */
+  materialSelectionLabel?: string
   sequenceProposal?: Record<string, unknown>
   sequenceProposalRequest?: string
   id: string

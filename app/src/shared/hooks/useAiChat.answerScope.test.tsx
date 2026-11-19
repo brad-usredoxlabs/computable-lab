@@ -33,3 +33,16 @@ it('retains answers in history while sending only the active instruction answers
   expect(vi.mocked(streamAssist).mock.calls.at(-1)![7]).toEqual([current, wells])
   expect(result.current.messages.some(message => message.clarificationAnswers?.some(answer => answer.requestId === old.requestId))).toBe(true)
 })
+
+it('shows the accepted ontology identity in the transcript while sending the verbatim original instruction and typed return', async () => {
+  const {result} = renderHook(() => useAiChat({aiContext: {surface: 'event-editor', summary: 'Material return', surfaceContext: {}}, onAcceptEvent: vi.fn()}))
+  const checkpoint = {checkpointId:'cp:material', endpoint:'event-editor', threadId:'thread1'}
+  const binding = {checkpoint, materialId:'MAT-dmem', materialRevision:'r1'}
+  const answer: AiClarificationAnswer = {requestId:'material-fact', label:"Dulbecco's Modified Eagle Medium (NCIT:C185409)", ref:{kind:'record',type:'material',id:'MAT-dmem'}}
+  await act(async () => {await result.current.sendPrompt('add 100ul of DMEM',undefined,{clarificationAnswers:[answer],materialReturn:binding})})
+  await waitFor(() => expect(result.current.isStreaming).toBe(false))
+  expect(vi.mocked(streamAssist).mock.calls[0][0]).toBe('add 100ul of DMEM')
+  expect(vi.mocked(streamAssist).mock.calls[0][7]).toEqual([answer])
+  expect(result.current.messages.some(message=>message.role==='user'&&message.materialSelectionLabel?.includes('NCIT:C185409'))).toBe(true)
+  expect(result.current.messages.find(message=>message.role==='user')?.content).toBe('add 100ul of DMEM')
+})

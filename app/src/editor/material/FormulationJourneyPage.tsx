@@ -63,7 +63,7 @@ function PreparationForm() {
       if (!result.materialId || !result.materialSpecId || !result.recipeId || !result.instanceRecordId || !result.derivationId) throw new Error('The accepted preparation has no complete stock identity.')
       if (!checkpoint) { navigate(`/record/${encodeURIComponent(result.instanceRecordId)}`); return }
       const binding = await materialReturnBinding(checkpoint,result.materialId,undefined,{specId:result.materialSpecId,recipeId:result.recipeId,instanceId:result.instanceRecordId,derivationId:result.derivationId})
-      navigate(materialReturnHref(params.get('returnTo')??'',binding))
+      navigate(materialReturnHref(params.get('returnTo')??'',binding,params.get('clarificationRequest')??undefined))
     }})
   useEffect(()=>{search.setQuery(params.get('prefillName')??'')},[])
   const cell = mode === 'cell'

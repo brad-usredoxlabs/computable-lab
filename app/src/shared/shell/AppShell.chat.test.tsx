@@ -1,13 +1,15 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AppShell } from './AppShell'
 import { ThemeProvider } from './useTheme'
 import { OpenTabsProvider } from './OpenTabsContext'
+const viewport = vi.hoisted(() => ({ mobile: false }))
+vi.mock('./useViewport', () => ({ useViewport: () => ({ isMobile: viewport.mobile, isTouch: viewport.mobile }) }))
 vi.mock('../../agent/SurfaceChatSessionContext', () => ({ useSurfaceChatSession: () => ({}) }))
 vi.mock('../../agent/HarnessChatPane', () => ({ HarnessChatPane: () => <aside data-testid="conversation">Conversation</aside> }))
 vi.mock('../api/client', () => ({ apiClient: { getSurfaces: async () => ({ surfaces: [] }) } }))
-afterEach(cleanup)
+afterEach(() => { cleanup(); viewport.mobile = false })
 function mount(props: Parameters<typeof AppShell>[0]) { return render(<MemoryRouter><ThemeProvider><OpenTabsProvider><AppShell {...props} /></OpenTabsProvider></ThemeProvider></MemoryRouter>) }
 it.each(['stacked', 'workspace'] as const)('keeps chat on a %s page with no page-local chat', layout => {
   mount({ brand: 'Settings', layout, children: <h1>Settings</h1> })
@@ -28,4 +30,15 @@ it('removes global navigation in a focused clarifier task while keeping chat', (
   expect(screen.getByTestId('conversation')).toBeDefined()
   expect(screen.queryByRole('navigation')).toBeNull()
   expect(screen.getByRole('button', { name: 'Back to conversation' })).toBeDefined()
+})
+
+
+it('reveals the conversation after a material return on a phone without reopening it after the user closes it', async () => {
+  viewport.mobile = true
+  mount({ brand: 'Run', layout: 'workspace', leftPane: <Link to="/runs/R?materialReturn=receipt">Return material</Link> })
+  expect(screen.getByRole('button', { name: 'Show panel' })).toBeDefined()
+  fireEvent.click(screen.getByRole('link', { name: 'Return material' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Hide panel' })).toHaveAttribute('aria-expanded', 'true'))
+  fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }))
+  expect(screen.getByRole('button', { name: 'Show panel' })).toHaveAttribute('aria-expanded', 'false')
 })

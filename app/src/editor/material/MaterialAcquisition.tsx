@@ -42,7 +42,7 @@ export function MaterialAcquisition() {
       const materialId = saved.payload.kind === 'material' ? ref.id : (saved.payload.material_ref as RecordRef | undefined)?.id
       if (!materialId) throw new Error('The selected product has no material concept. Review its record before continuing.')
       const binding = await materialReturnBinding(checkpoint, materialId, saved.payload.kind === 'vendor-product' ? ref.id : undefined)
-      navigate(materialReturnHref(params.get('returnTo') ?? '', binding))
+      navigate(materialReturnHref(params.get('returnTo') ?? '', binding, params.get('clarificationRequest') ?? undefined))
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
     finally { setBusy(false) }
   }

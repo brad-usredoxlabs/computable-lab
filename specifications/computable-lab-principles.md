@@ -111,8 +111,14 @@ conversation continuity never authorizes writes to an unmounted editor.
 Material acquisition is the `/m` material search presented as a page: the same
 resolver, ranking, provenance and progressive results. Materials have a named
 ingestion entry and declared route. A clarifier detour shows only material search, review, confirmation and a return-to-conversation action; unrelated intake tabs and workspace navigation are absent. Browsing and choosing a result perform no
-writes; explicit confirmation owns materialization. Returning to an interrupted
-instruction still requires the existing committed-record receipt and Resume gate.
+writes; explicit confirmation owns materialization. "Use material and return"
+accepts the committed-record receipt as the answer to the originating material
+clarification. Once that conversation and editor context are ready, deliver the
+verified identity once and continue the original instruction. The dialogue shows
+the saved material name and ontology identifier, including after reload. On
+phones, reveal that dialogue when returning. Remaining questions stay explicit;
+compiled plate changes still require Apply. A failed or stale receipt offers a
+visible retry rather than silently repeating delivery.
 
 On phones, material confirmation stays within the visible task pane with a
 touch-sized action. Results and long review details scroll independently above

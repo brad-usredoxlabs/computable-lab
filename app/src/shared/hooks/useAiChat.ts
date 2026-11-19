@@ -260,6 +260,7 @@ function clearMaterialReturnAfterCommit() {
   const url = new URL(window.location.href)
   if (!url.searchParams.has('materialReturn')) return
   url.searchParams.delete('materialReturn')
+  url.searchParams.delete('materialReturnRequest')
   window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
 }
 
@@ -1306,6 +1307,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               id: typeof m.metadata?.clarificationTurnId === 'string' ? m.metadata.clarificationTurnId : `persisted-${idx}-${m.createdAt}`,
               role: m.role as ChatMessage['role'],
               content: m.content,
+              ...(typeof m.metadata?.materialSelectionLabel === 'string' ? { materialSelectionLabel: m.metadata.materialSelectionLabel } : {}),
               ...(m.metadata?.sequenceProposal ? { sequenceProposal: m.metadata.sequenceProposal as Record<string, unknown> } : {}),
               ...(typeof m.metadata?.sequenceProposalRequest === 'string' ? { sequenceProposalRequest: m.metadata.sequenceProposalRequest } : {}),
               // A clarifier survives a reload WITH its answering surface: the
@@ -1445,6 +1447,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // L2-CHAT-UI-1 LEG A (A3): persist the shorthand so the intent card
       // survives a reload (the hydration ride below reads it back).
       if (m.shorthand) metadata.shorthand = m.shorthand
+      if (m.materialSelectionLabel) metadata.materialSelectionLabel = m.materialSelectionLabel
       if (m.executionScalePlan) metadata.executionScalePlan = m.executionScalePlan
       if (m.instrumentApplianceJobs && m.instrumentApplianceJobs.length > 0)
         metadata.instrumentApplianceJobs = m.instrumentApplianceJobs
@@ -1588,11 +1591,15 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         // mislabeled the outcome — the revision context is the honest record.
       }
 
+      const materialBinding = options?.materialReturn
+      const acceptedId = materialBinding?.preparation?.instanceId ?? materialBinding?.productId ?? materialBinding?.materialId
+      const materialAnswer = materialBinding && options?.clarificationAnswers?.find(answer => answer.ref?.id === acceptedId)
       const userMsg: ChatMessage = {
         id: generateMessageId(),
         role: 'user',
         content: prompt,
         timestamp: Date.now(),
+        ...(materialAnswer?.label ? { materialSelectionLabel: materialAnswer.label } : {}),
         ...(attachments && attachments.length > 0
           ? {
               attachments: attachments.map((a) => ({

@@ -90,14 +90,16 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     try { sessionStorage.setItem(ACTIVE_BINDING_KEY, JSON.stringify({ endpoint: options.endpoint, scope: options.scope })) } catch { /* Storage may be unavailable. */ }
   }, [options.endpoint, options.scope, options.scopeStatus])
   const focus = useCallback<FocusProtocolStep>(step => active.current?.focus?.(step), [])
+  const hasSurface = Boolean(active.current)
   const canApplyPreview = Boolean(active.current?.options.onPreviewAccept || active.current?.options.onAcceptEvent || active.current?.options.onAddLabwareFromRecord)
+  const binding = useMemo(() => ({ ...(options.endpoint ? { endpoint: options.endpoint } : {}), ...(options.scope !== undefined ? { scope: options.scope } : {}), ...(options.scopeStatus ? { scopeStatus: options.scopeStatus } : {}) }), [options.endpoint, options.scope, options.scopeStatus])
   const value = useMemo(() => ({
     get session(): SurfaceChat {
       if (!runtime.current) throw new Error('The conversation runtime must mount before its surfaces.')
       return runtime.current
     },
-    publish, release, prompt, setPrompt, canApplyPreview,
-  }), [publish, release, prompt, canApplyPreview])
+    publish, release, prompt, setPrompt, canApplyPreview, hasSurface, binding,
+  }), [publish, release, prompt, canApplyPreview, hasSurface, binding])
   return <ChatProtocolFocusContext.Provider value={active.current?.focus ? focus : undefined}>
     <SurfaceChatSessionContext.Provider value={value}>
       <SessionRuntime key={`${options.endpoint ?? ''}:${options.scope ?? ''}`} options={options} runtime={runtime} />

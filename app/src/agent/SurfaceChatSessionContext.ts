@@ -9,6 +9,8 @@ export const SurfaceChatSessionContext = createContext<{
   session: SurfaceChat
   publish: (owner: symbol, options: UseAiChatOptions, focus?: FocusProtocolStep, priority?: number) => void
   release: (owner: symbol) => void
+  binding: Pick<UseAiChatOptions, 'endpoint' | 'scope' | 'scopeStatus'>
+  hasSurface: boolean
   canApplyPreview: boolean
   prompt: string
   setPrompt: Dispatch<SetStateAction<string>>

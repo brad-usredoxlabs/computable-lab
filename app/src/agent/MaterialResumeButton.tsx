@@ -1,33 +1,74 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AiClarificationAnswer, AiClarificationRequest, MaterialJourneyReturn } from '../types/ai'
-import { materialReturnBinding } from './materialCreation'
+import { useSurfaceChatSession } from './SurfaceChatSessionContext'
+import { readMaterialReturnReceipt } from './materialCreation'
 
-export function MaterialResumeButton({ request, onPick, disabled = false }: {
+const fallbackDeliveries = new Set<string>()
+function wasDelivered(key: string): boolean {
+  try { return sessionStorage.getItem(key) === 'delivered' } catch { return fallbackDeliveries.has(key) }
+}
+function markDelivered(key: string, delivered: boolean) {
+  try { if (delivered) sessionStorage.setItem(key, 'delivered'); else sessionStorage.removeItem(key) }
+  catch { if (delivered) fallbackDeliveries.add(key); else fallbackDeliveries.delete(key) }
+}
+
+/** The return is an accepted answer. The original, ready conversation receives
+ * it once; explicit recovery remains available after an interrupted preview. */
+export function MaterialResumeButton({ request, onPick, disabled = false, autoResume = false }: {
   request: AiClarificationRequest
   disabled?: boolean
+  autoResume?: boolean
   onPick: (answer: AiClarificationAnswer, binding: MaterialJourneyReturn) => void
 }) {
+  const session = useSurfaceChatSession()
+  const raw = new URLSearchParams(window.location.search).get('materialReturn')
+  const returned = useMemo<MaterialJourneyReturn | undefined>(() => {
+    try { return JSON.parse(raw ?? 'null') ?? undefined } catch { return undefined }
+  }, [raw])
+  const sourceRequestId = new URLSearchParams(window.location.search).get('materialReturnRequest')
+  const matches = Boolean((!sourceRequestId || sourceRequestId === request.id) && returned && request.pendingCheckpoint && returned.checkpoint?.checkpointId === request.pendingCheckpoint.checkpointId &&
+    returned.checkpoint.endpoint === request.pendingCheckpoint.endpoint && returned.checkpoint.threadId === request.pendingCheckpoint.threadId && returned.checkpoint.scope === request.pendingCheckpoint.scope)
+  const ready = !session || Boolean(session.hasSurface && session.binding.scopeStatus !== 'provisional' && session.binding.endpoint === returned?.checkpoint?.endpoint && session.binding.scope === returned?.checkpoint?.scope && session.session.chat.threadId === returned?.checkpoint?.threadId)
+  const key = `cl.material-return:${request.id}:${raw}`
+  const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof readMaterialReturnReceipt>> | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  let returned: MaterialJourneyReturn | undefined
-  try { returned = JSON.parse(new URLSearchParams(window.location.search).get('materialReturn') ?? 'null') ?? undefined } catch { /* No valid return. */ }
-  if (!returned || !request.pendingCheckpoint || returned.checkpoint?.checkpointId !== request.pendingCheckpoint.checkpointId ||
-      returned.checkpoint.endpoint !== request.pendingCheckpoint.endpoint || returned.checkpoint.threadId !== request.pendingCheckpoint.threadId || returned.checkpoint.scope !== request.pendingCheckpoint.scope) return null
-  const preview = async () => {
-    if (busy) return
+  const latestPick = useRef(onPick)
+  latestPick.current = onPick
+  useEffect(() => {
+    setReceipt(null); setError('')
+    if (!matches || !returned) return
+    let active = true
+    readMaterialReturnReceipt(returned).then(value => { if (active) setReceipt(value) })
+      .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : String(cause)) })
+    return () => { active = false }
+  }, [matches, returned])
+  useEffect(() => {
+    if (!matches || !receipt || !autoResume || disabled || !ready || wasDelivered(key)) return
+    const timer = window.setTimeout(() => {
+      if (wasDelivered(key)) return
+      markDelivered(key, true)
+      try { latestPick.current({ requestId: request.id, label: receipt.label, ref: receipt.ref }, receipt.binding) }
+      catch (cause) { markDelivered(key, false); setError(cause instanceof Error ? cause.message : String(cause)) }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [matches, receipt, autoResume, disabled, ready, key, request.id])
+  if (!matches || !returned) return null
+  async function preview() {
+    if (busy || disabled || !ready) return
     setBusy(true); setError('')
     try {
-      const binding = await materialReturnBinding(request.pendingCheckpoint!, returned!.materialId, returned!.productId, returned!.preparation)
-      if (binding.materialRevision !== returned!.materialRevision || binding.productRevision !== returned!.productRevision || JSON.stringify(binding.preparation)!==JSON.stringify(returned!.preparation))
-        throw new Error('The material or product changed. Reopen the creation request to review the saved records.')
-      onPick({ requestId: request.id, label: request.absence?.mention ?? request.query ?? binding.materialId,
-        ref: { kind: 'record', type: binding.preparation ? 'material-instance' : binding.productId ? 'vendor-product' : 'material', id: binding.preparation?.instanceId ?? binding.productId ?? binding.materialId } }, binding)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause)); setBusy(false)
-    }
+      const current = await readMaterialReturnReceipt(returned!)
+      setReceipt(current)
+      markDelivered(key, true)
+      latestPick.current({ requestId: request.id, label: current.label, ref: current.ref }, current.binding)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
+    finally { setBusy(false) }
   }
-  return <div>
-    <button type="button" disabled={busy || disabled} onClick={() => void preview()}>Preview original instruction</button>
+  return <section className="material-return-receipt" aria-label="Material returned to conversation">
+    {receipt ? <p role="status">Selected material: <strong>{receipt.label}</strong>. <a href={`/record/${encodeURIComponent(receipt.ref.id)}`}>Saved record</a></p>
+      : !error && <p role="status">Checking the selected material…</p>}
+    <button type="button" disabled={busy || disabled || !ready} onClick={() => void preview()}>Preview original instruction</button>
     {error && <p role="alert">{error}</p>}
-  </div>
+  </section>
 }

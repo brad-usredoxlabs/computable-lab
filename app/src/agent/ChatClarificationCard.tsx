@@ -246,6 +246,7 @@ export function ChatClarificationCard({
                         request.journey!,
                         surfaceRegistry,
                         request.pendingCheckpoint,
+                        request.id,
                       )
                       return (
                       <li key={door.id}>

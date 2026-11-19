@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { useTheme } from './useTheme'
 import { useViewport } from './useViewport'
@@ -211,7 +212,10 @@ function WorkspaceMain({
   const hasRight = rightPane !== undefined && rightPane !== null
   const hasNav = navPane !== undefined && navPane !== null
   const { isMobile } = useViewport()
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const location = useLocation()
+  const materialReturn = new URLSearchParams(location.search).get('materialReturn')
+  const [drawerOpen, setDrawerOpen] = useState(() => isMobile && Boolean(materialReturn))
+  useEffect(() => { if (isMobile && materialReturn) setDrawerOpen(true) }, [isMobile, materialReturn])
 
   const topBar = viewerToolbar ? (
     <div className="cl-workspace__toolbar">{viewerToolbar}</div>

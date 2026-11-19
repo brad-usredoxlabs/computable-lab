@@ -109,9 +109,10 @@ describe('journeyDoorHref — declared routes (AC3)', () => {
 
 it('routes a material clarifier to its dedicated focused surface and retains the checkpoint', () => {
   const checkpoint = { checkpointId: 'cp:material', endpoint: 'event-editor', threadId: 'thread1', scope: 'run:RUN-material' }
-  const href = journeyDoorHref({ id: 'add-from-vendor-or-ontology', surface: 'material-acquisition', candidateLabel: 'DMEM' }, journey, registry, checkpoint)
+  const href = journeyDoorHref({ id: 'add-from-vendor-or-ontology', surface: 'material-acquisition', candidateLabel: 'DMEM' }, journey, registry, checkpoint, 'material-fact')
   const url = new URL(href!, 'http://localhost')
   expect(url.pathname).toBe('/ingestion/materials')
+  expect(url.searchParams.get('clarificationRequest')).toBe('material-fact')
   expect(JSON.parse(url.searchParams.get('pendingCheckpoint')!)).toEqual(checkpoint)
   expect(url.searchParams.get('prefillName')).toBe('DMEM')
 })

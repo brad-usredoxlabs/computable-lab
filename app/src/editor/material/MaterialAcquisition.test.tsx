@@ -15,7 +15,7 @@ const checkpoint = { checkpointId: 'cp:original-turn', endpoint: 'event-editor',
 const ontology: SlashSuggestion = { key: 'ontology:NCIT:C185409', label: "Dulbecco's Modified Eagle Medium", badge: 'NCIT', subtitle: 'NCIT:C185409', detail: { ontology: 'NCIT', definition: 'DMEM culture medium' }, mention: { type: 'material', entityKind: 'material', id: 'NCIT:C185409', label: "Dulbecco's Modified Eagle Medium" } }
 function Location() { return <output data-testid="location">{useLocation().pathname}{useLocation().search}</output> }
 function mount() {
-  const query = new URLSearchParams({ prefillName: 'DMEM', pendingCheckpoint: JSON.stringify(checkpoint), returnTo: '/runs/RUN-test' })
+  const query = new URLSearchParams({ prefillName: 'DMEM', clarificationRequest: 'material-fact', pendingCheckpoint: JSON.stringify(checkpoint), returnTo: '/runs/RUN-test' })
   return render(<MemoryRouter initialEntries={[`/ingestion/materials?${query}`]}><MaterialAcquisition /><Location /></MemoryRouter>)
 }
 it('uses the /m resolver, stages the exact term without writes, and returns the committed concept on confirmation', async () => {
@@ -31,7 +31,9 @@ it('uses the /m resolver, stages the exact term without writes, and returns the 
   fireEvent.click(screen.getByRole('button', { name: 'Use material and return' }))
   await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('/runs/RUN-test?materialReturn='))
   expect(create).toHaveBeenCalledTimes(1)
-  const returned = JSON.parse(new URL(screen.getByTestId('location').textContent!, 'http://localhost').searchParams.get('materialReturn')!)
+  const url = new URL(screen.getByTestId('location').textContent!, 'http://localhost')
+  expect(url.searchParams.get('materialReturnRequest')).toBe('material-fact')
+  const returned = JSON.parse(url.searchParams.get('materialReturn')!)
   expect(returned).toEqual({ checkpoint, materialId: saved.recordId, materialRevision: 'mat-r1' })
 })
 it('uses a saved material without creating a duplicate', async () => {

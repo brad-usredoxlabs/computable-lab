@@ -64,6 +64,7 @@ export function journeyDoorHref(
   journey: JourneyDoorContext,
   registry?: readonly SurfaceSpec[],
   checkpoint?: JourneyCheckpointRef,
+  sourceRequestId?: string,
 ): string | null {
   if (registry === undefined) return null
   const route = declaredSurfaceRoute(
@@ -81,6 +82,7 @@ export function journeyDoorHref(
     checkpoint: journey.checkpointRef,
   })
   if (journey.createdType) params.set('createdType', journey.createdType)
+  if (sourceRequestId) params.set('clarificationRequest', sourceRequestId)
   if (checkpoint) {
     params.set('pendingCheckpoint', JSON.stringify(checkpoint))
     const origin = labwareOriginRoute(window.location.href)
