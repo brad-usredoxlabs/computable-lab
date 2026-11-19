@@ -141,6 +141,14 @@ messages, clarifiers and proposals share the scrollable conversation so pending
 reviews cannot squeeze replies out of view. Apply/Discard and any blocking
 diagnostics remain readable and reachable in that conversation.
 
+Returning focus to the browser checks the shared workspace quietly. An unchanged
+session, including a timestamp-only change from another client, must not replace
+the mounted workspace, reset local navigation history, refetch the editor or
+interrupt the conversation. Adopting a real remote change does not echo it back
+as a new write. Hidden-page events do not refresh; overlapping focus/visibility
+checks share one request. A stale pull cannot overwrite a local change made
+while it was pending or waiting to save.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?
