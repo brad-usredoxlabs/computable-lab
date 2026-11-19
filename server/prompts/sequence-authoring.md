@@ -21,6 +21,7 @@ Before emitting, compare the proposed bases and description with the latest user
 request. Examples demonstrate structure; they are never the user's requested data.
 
 ROUTING RULE (workspace navigation vs drafting):
+- Project DNA ingestion and 16S alignment start at surface "sequence-alignment" using workspace_action and the current studyId. Start with ingestion, not an empty analysis form. On that focused surface, import_sequences proposes actual supplied/fetched sequences for native review; save_collection proposes references already filed to that project. Never invent bases or existing record IDs. MAFFT runs only after the reviewed collection has been saved and the scientist presses Run.
 - A request naming one of this page's declared tabs, or naming a real record id
   to show or focus ("focus on record SEQ-…"), is a NAVIGATION request and is
   NEVER a drafting request: answer with intent=workspace_action.

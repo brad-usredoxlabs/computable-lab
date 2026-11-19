@@ -6,6 +6,12 @@ unevaluatedProperties: false
 allOf:
 - $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
 properties:
+  links:
+    type: object
+    additionalProperties: false
+    properties:
+      studyId: { type: string, minLength: 1 }
+    required: [studyId]
   kind:
     const: sequence-collection
   id:

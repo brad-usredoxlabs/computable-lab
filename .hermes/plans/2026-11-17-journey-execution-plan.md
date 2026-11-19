@@ -1,5 +1,14 @@
 # Journey integration execution plan
 
+2026-11-19 DNA slice: the focused `/ingestion/dna/:studyId` journey now starts with
+reviewed multi-sequence ingestion, files accepted sequences to the project, stages
+an immutable collection through FormDraftService, runs the existing MAFFT adapter
+only on explicit Run, and reopens saved selection/results from the server. Marker
+matching is configurable and advisory; selection remains editable. Real MAFFT,
+reload without scientific writes, and phone conversation continuity are covered.
+The longer NCBI search/checkpoint declaration and primer/probe overlay remain
+separate work; this slice does not claim those capabilities are implemented.
+
 Work from the local integration checkout at `3b4f44169` on a dedicated branch and worktree. Drive the existing app and server against disposable local records. No Hermes scheduler is required. Keep searches, test output and build caches local. The current app and server dependency directories resolve to VAST, so provision local dependencies in the worktree before running the browser suite.
 
 ## Starting evidence

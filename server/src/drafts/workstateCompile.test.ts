@@ -112,6 +112,12 @@ const protoTab = { surface: 'protocol-review', target: { term: 'ZymoBIOMICS extr
 
 // ------------------------------------------------------------------- tests --
 describe('workstate proposal compilation (pure module)', () => {
+  it('projects a real project into the focused DNA ingestion surface without scientific writes', async () => {
+    const compiled=await compileWorkstateIntent(intent([{surface:'sequence-alignment',target:{recordId:'STU-TEST1'}}],{index:0}),deps);
+    expect(compiled.ok,JSON.stringify(compiled.diagnostics)).toBe(true);
+    if(!compiled.ok)return;
+    expect(compiled.result.sessionDocument).toMatchObject({activeTabId:'sequence-alignment:STU-TEST1',tabs:[{kind:'sequence-alignment',studyId:'STU-TEST1'}]});
+  });
   it('opens the source workbench alongside its original run with a distinct, reloadable tab', async () => {
     const compiled = await compileWorkstateIntent(intent([
       { surface: 'run-plan', target: { recordId: 'RUN-TEST1' } },

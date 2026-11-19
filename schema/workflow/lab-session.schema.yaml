@@ -53,6 +53,7 @@ properties:
           - registry
           - protocol-review
           - protocol-workbench
+          - sequence-alignment
           - collection
           - splash
         title:

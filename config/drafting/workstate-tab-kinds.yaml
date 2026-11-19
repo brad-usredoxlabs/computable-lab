@@ -19,6 +19,11 @@
 # - record kinds with no entry here produce an UNMAPPABLE_RECORD_KIND diagnostic
 #   (e.g. local-protocol today), never a guessed tab.
 surfaces:
+  sequence-alignment:
+    study:
+      tabKind: sequence-alignment
+      idField: studyId
+      idPrefix: sequence-alignment
   protocol-workbench:
     run:
       tabKind: protocol-workbench

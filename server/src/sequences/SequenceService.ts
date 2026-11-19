@@ -8,7 +8,7 @@ import type { Predicate } from '../lint/types.js';
 import { normalizeSequence, type AlphabetSpec } from './sequenceEngine.js';
 import { sequenceConfig, SEQUENCE_SCHEMA, inspectEndpoint, builtinEngineHash, discoverEndpoints, deployEndpoint, type Endpoint } from './sequenceRuntime.js';
 const common = 'https://computable-lab.com/schema/computable-lab/';
-export class SequenceError extends Error { constructor(message: string, public status = 422) { super(message); } }
+export class SequenceError extends Error { constructor(message: string, public status = 422, public runId?:string, public runStatus?:unknown) { super(message); } }
 export class SequenceService {
   constructor(private ctx: AppContext, private actor: string, private now: () => string = () => new Date().toISOString()) {}
   validate(request: unknown): Record<string, any> {
@@ -66,6 +66,11 @@ export class SequenceService {
   private async perform(req: Record<string,any>, hash: string): Promise<Record<string,unknown>> {
     const id=(prefix:string)=>`${prefix}-${hash.slice(0,24)}`;
     switch(req.operation) {
+      case 'import_sequences': {
+        const sequences=[];
+        for(const [index,sequence] of req.sequences.entries())sequences.push(await this.perform({operation:'save_sequence',sequence:{...sequence,links:{studyId:req.studyId}}},contentHash({batch:hash,index})));
+        return {sequences};
+      }
       case 'pin_sequence': return {revisionRef:await this.pin(req.sequenceRef,['sequence'])};
       case 'save_sequence': {
         const alphabets=await sequenceConfig('alphabets'); const raw=String(req.sequence.residues);
@@ -102,7 +107,7 @@ export class SequenceService {
       }
       case 'save_collection': {
         const members=[];for(const ref of req.members) members.push(await this.pin(ref,['sequence']));
-        const record=await this.save({kind:'sequence-collection',id:id('SEQSET'),label:req.label,members},SEQUENCE_SCHEMA+'sequence-collection.schema.yaml');
+        const record=await this.save({kind:'sequence-collection',id:id('SEQSET'),label:req.label,members,...(req.links?{links:req.links}:{})},SEQUENCE_SCHEMA+'sequence-collection.schema.yaml');
         return {recordId:record.recordId,revisionRef:await this.pin({id:record.recordId},['sequence-collection'])};
       }
       case 'create_oligo': {
@@ -153,7 +158,9 @@ export class SequenceService {
           const saved=await this.ctx.store.update({envelope:{...queued,payload:{...object(queued.payload),frozenExecutionRef:revisionRef(frozen.recordId)}},message:`Freeze analysis execution ${recordId}`});
           if(!saved.success)throw new SequenceError(saved.error ?? 'Could not freeze execution.');
         }
-        const run=await new AnalysisRunner(this.ctx).executeRun(recordId);
+        let run;
+        try {run=await new AnalysisRunner(this.ctx).executeRun(recordId);}
+        catch(error){const failed=await this.ctx.store.get(recordId);throw new SequenceError((error as Error).message,422,recordId,object(failed?.payload).status);}
         const stored=object((await this.ctx.store.get(recordId))!.payload);
         return {...run,manifest:stored.outputManifest};
       }

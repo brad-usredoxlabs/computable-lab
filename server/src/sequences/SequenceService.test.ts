@@ -11,6 +11,7 @@ import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import type { AppContext } from '../server.js';
 import { SequenceService } from './SequenceService.js';
+import { StorageService } from '../storage/StorageService.js';
 import { SEQUENCE_SCHEMA } from './sequenceRuntime.js';
 let ctx: AppContext; let root: string; let service: SequenceService;
 beforeAll(async()=>{
@@ -19,7 +20,7 @@ beforeAll(async()=>{
  expect(loaded.errors).toEqual([]);registry.addSchemas(loaded.entries);
  const validator=createValidator();for(const id of registry.getTopologicalOrder()) {const e=registry.getById(id);if(e)validator.addSchema(e.schema,id);}
  const store=createRecordStore(createLocalRepoAdapter({basePath:root}),validator,new LintEngine());
- ctx={store,validator,schemaRegistry:registry,workspaceRoot:root,recordsDir:root} as AppContext;service=new SequenceService(ctx,'USR-test');
+ ctx={store,validator,schemaRegistry:registry,workspaceRoot:root,recordsDir:root,storageService:new StorageService([{id:'test-local',label:'Test files',kind:'local-mount',mountPath:join(root,'artifacts'),default:true}])} as AppContext;service=new SequenceService(ctx,'USR-test');
 },30000);
 afterAll(async()=>{if(root)await rm(root,{recursive:true,force:true});});
 const ref=(id:string)=>({kind:'record',id,type:'sequence'});

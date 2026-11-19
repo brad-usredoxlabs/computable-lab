@@ -362,6 +362,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
       return 'ai'
     case 'protocol-review':
     case 'protocol-workbench':
+    case 'sequence-alignment':
       return 'ai'
     case 'document':
       return 'ai'

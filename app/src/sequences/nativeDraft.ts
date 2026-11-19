@@ -19,7 +19,12 @@ export class NativeDraftController {
   private editVersion=0
   private current: NativeCompilation|null=null
   private work: Promise<void> = Promise.resolve()
-  constructor(private compileApi: Api, private acceptApi: Api, private changed: (state:NativeDraftState)=>void=()=>{}) {}
+  constructor(private compileApi: Api, private acceptApi: Api, private changed: (state:NativeDraftState)=>void=()=>{}, private adapter='sequence-authoring') {}
+  restore(compiled:NativeCompilation,intent:Record<string,any>,baseline:any={},incomplete=false) {
+    this.baseline=structuredClone(baseline);this.current=compiled
+    this.emit({active:true,pending:false,saving:false,incomplete,error:'',compiled,intent})
+  }
+  checkpoint() {return {compiled:this.state.compiled,intent:this.state.intent,baseline:structuredClone(this.baseline),incomplete:this.state.incomplete}}
   private emit(patch: Partial<NativeDraftState>) {this.state={...this.state,...patch};this.changed(this.state)}
   propose(baseline: any, intent: Record<string,any>, target?: {recordId:string;contentHash?:string}, userRequest?: string) {
     if(this.state.saving||this.state.incomplete)throw new Error('Save is in progress; retry acceptance before editing.')
@@ -44,7 +49,7 @@ export class NativeDraftController {
       const version=this.editVersion
       const intent=structuredClone(this.state.intent)
       try {
-        const result=await this.compileApi({adapter:'sequence-authoring',intent,...(this.userRequest?{userRequest:this.userRequest}:{}),...(this.target?{target:this.target}:{}),...(this.current?{draftId:this.current.draftId,revision:this.current.revision}:{})}) as NativeCompilation
+        const result=await this.compileApi({adapter:this.adapter,intent,...(this.userRequest?{userRequest:this.userRequest}:{}),...(this.target?{target:this.target}:{}),...(this.current?{draftId:this.current.draftId,revision:this.current.revision}:{})}) as NativeCompilation
         if(generation!==this.generation)return
         this.current=result
         if(version===this.editVersion)this.emit({compiled:result,pending:false})

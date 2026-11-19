@@ -4,6 +4,7 @@ import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { object } from '../revisions/RecordRevisionService.js';
 import { SequenceService } from '../sequences/SequenceService.js';
+import { stageAlignmentCollection, stageSequenceIngestion } from '../sequences/AlignmentWorkspace.js';
 import { sequenceRequestDiagnostics } from '../sequences/sequenceRequestFidelity.js';
 import { compileWorkstateIntent, workstateDepsFromContext } from './workstateCompile.js';
 import { compileAnalysisIntent, analysisDepsFromContext } from './analysisCompile.js';
@@ -42,6 +43,14 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'sequence-ingestion': {
+    stage(context,actor,intent,_target,now) { return stageSequenceIngestion(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
+  'sequence-collection': {
+    stage(context,actor,intent,_target,now) { return stageAlignmentCollection(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
   'protocol-workbench': {
     stage(context, actor, intent, _target, now) { return stageProtocolWorkbench(context, actor, intent, now); },
     async onAccept(writes, acceptedAt) { return stampProtocolPromotions(writes, acceptedAt); },

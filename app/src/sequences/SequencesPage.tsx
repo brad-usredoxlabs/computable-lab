@@ -65,8 +65,9 @@ export function SequencesPage() {
  // shared loadSurfaceRegistry cache — gate which records the agent path may
  // select. No kind literals here; an unloaded/undeclared list is fail-closed.
  const [selectableKinds,setSelectableKinds]=useState<readonly string[]>([])
+ const navigationHandler=useRef<((action:AiAgentActionEnvelope)=>string|undefined)|undefined>()
  useEffect(()=>{let cancelled=false;void loadSurfaceRegistry().then(surfaces=>{if(cancelled)return;const entry=surfaces.find(s=>s.id==='sequences');setSelectableKinds(entry?.selectableKinds??[])});return()=>{cancelled=true}},[])
- const onAgentAction=useCallback((action:AiAgentActionEnvelope)=>createSequencesAgentActionHandler({tabs,selectableKinds,records:()=>records.map(r=>({recordId:r.recordId,kind:r.payload.kind})),selected:()=>selected,editorCanLeave:()=>editorRef.current?.canLeave(),setTab:(t)=>selectTab(t as typeof tabs[number]),selectRecord})(action),[records,selected,selectableKinds])
+ const onAgentAction=useCallback((action:AiAgentActionEnvelope)=>action.action==='open-surface'&&action.surface!=='sequences'?navigationHandler.current?.(action):createSequencesAgentActionHandler({tabs,selectableKinds,records:()=>records.map(r=>({recordId:r.recordId,kind:r.payload.kind})),selected:()=>selected,editorCanLeave:()=>editorRef.current?.canLeave(),setTab:(t)=>selectTab(t as typeof tabs[number]),selectRecord})(action),[records,selected,selectableKinds])
  const onSequenceProposal=useCallback((p:Record<string,unknown>,userRequest?:string)=>{
   if(['save_sequence','create_oligo'].includes(String(p.operation))){
    selectTab('Editor');setProposal('');editorRef.current?.propose(p,userRequest);sessionStorage.removeItem('cl-sequence-proposal')
@@ -74,7 +75,8 @@ export function SequencesPage() {
  },[])
  useEffect(()=>{try{const pending=JSON.parse(sessionStorage.getItem('cl-sequence-proposal')??'null');if(pending)onSequenceProposal(pending)}catch{/* Keep malformed handoffs inspectable. */}},[onSequenceProposal])
  const aiContext=useMemo(()=>({surface:'sequences' as const,summary:`Sequence workspace — ${tab}`,surfaceContext:{...editorContext,selectedRecordId:selected,records:records.map(r=>({id:r.recordId,kind:r.payload.kind,label:r.payload.label??r.payload.name??r.payload.title,alphabet:r.payload.alphabet,length:r.payload.length,...(r.recordId===selected&&r.payload.residues?.length<=20000?{residues:r.payload.residues}:{}),...(r.payload.kind==='sequence-endpoint'?{configuration:r.payload}:{}),...(r.payload.oligos?{oligos:r.payload.oligos}:{}),...(r.payload.channel_label?{channel:r.payload.channel_label}:{}),...(r.payload.outputArtifactRefs?{outputArtifactRefs:r.payload.outputArtifactRefs}:{}),...(r.payload.statement?{statement:r.payload.statement}:{}),...(r.payload.kind==='measurement-context'?{measurementContext:r.payload}:{}),...(r.payload.kind==='sequence-interpretation-rule'?{rule:r.payload}:{})})),availableOperations:contract?.capabilities?.engines,selection:inputs,collectionSelection:members,parameters,lastActionResult:result}}),[tab,selected,records,contract,inputs,parameters,result,editorContext,members])
- useSurfaceChat({aiContext,onSequenceProposal,endpoint:'sequences',proposalScopeKey:`${selected}:${editorContext.proposalScopeKey}`,onAgentAction})
+ const surfaceChat=useSurfaceChat({aiContext,onSequenceProposal,endpoint:'sequences',proposalScopeKey:`${selected}:${editorContext.proposalScopeKey}`,onAgentAction})
+ navigationHandler.current=surfaceChat?.flow?.handleAgentAction
  // Working focus is DERIVED from the resolved surface state only (tab/selected/
  // records) — zero model calls, zero AI prose (HARNESS-SEQ-1).
  const selectedRecord=records.find(r=>r.recordId===selected)

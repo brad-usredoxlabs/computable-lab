@@ -54,3 +54,19 @@
 .sequence-library__row { display: flex; align-items: flex-start; gap: .5rem; margin: .4rem 0; }
 .sequence-library__row > input[type=checkbox] { margin-top: .55rem; flex: 0 0 auto; }
 .sequence-library__row > button { flex: 1 1 auto; min-width: 0; }
+
+.dna-alignment-page { max-width: 100%; min-width: 0; padding-bottom: 4rem; }
+.dna-alignment-page h1 { margin-top: .4rem; }
+.dna-alignment-page p, .dna-alignment-page small { overflow-wrap: anywhere; }
+.dna-alignment-row { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--cl-border); }
+.dna-alignment-row input { flex: 0 0 auto; width: auto; margin-top: .2rem; }
+.dna-alignment-row small, .sequence-alignment small { display: block; font-size: .75rem; color: var(--cl-text-dim); }
+.dna-alignment-page .sequence-review-bar { top: 0; padding: .5rem; }
+.dna-alignment-page textarea { width: 100%; box-sizing: border-box; }
+.dna-alignment-page .sequence-proposed textarea { border: 2px dashed var(--cl-accent, #456bdd); }
+.dna-alignment-page.sequence-proposed input:not([type=checkbox]):not([type=file]), .dna-alignment-page.sequence-proposed textarea { border: 2px dashed var(--cl-accent, #456bdd); }
+@media (max-width: 600px) {
+ .dna-alignment-page input, .dna-alignment-page textarea, .dna-alignment-page select { font-size: 16px; }
+ .dna-alignment-page .sequence-review-bar { position: static; }
+ .dna-alignment-page button { min-height: 2.5rem; }
+}

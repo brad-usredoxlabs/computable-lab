@@ -106,6 +106,7 @@ export function IngestionPage() {
               <VendorPdfWorkflowTab />
             ) : active === 'sequences' ? (
               <Suspense fallback={<p className="ingestion-page__loading">Loading sequences…</p>}>
+                <p><a href={`/ingestion/dna${searchParams.get('studyId')?`/${encodeURIComponent(searchParams.get('studyId')!)}`:''}`}>Ingest DNA for alignment</a></p>
                 <SequenceSearch />
               </Suspense>
             ) : (

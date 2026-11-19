@@ -8,7 +8,7 @@ async function workspaceApi<T = any>(path: string, body?: unknown): Promise<T> {
  if(body!==undefined&&!form)headers['Content-Type']='application/json'
  const response=await fetch(`${API_BASE}${path}`,{method:body===undefined?'GET':'POST',headers,...(body!==undefined?{body:form?body:JSON.stringify(body)}:{})})
  const result=await response.json()
- if(!response.ok)throw Object.assign(new Error(result.message??result.error??`HTTP ${response.status}`),{status:response.status})
+ if(!response.ok)throw Object.assign(new Error(result.message??result.error??`HTTP ${response.status}`),{status:response.status,...(result.runId?{runId:result.runId,runStatus:result.runStatus}:{})})
  return result as T
 }
 export function requestId() {

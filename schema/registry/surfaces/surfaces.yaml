@@ -115,6 +115,16 @@ surfaces:
     selectableKinds: [material, labware, protocol-step]
     aiRole: "extract a protocol from a source document"
 
+  - id: sequence-alignment
+    label: "DNA ingestion and alignment"
+    path: "/ingestion/dna/:studyId"
+    params:
+      studyId: project
+    navigationReview:
+      scopeField: studyId
+    objectTypes: [project]
+    selectableKinds: [sequence, sequence-collection, analysis-run]
+    aiRole: "Align project DNA: start here by ingesting multiple DNA sequences, review and save an immutable reference collection, then explicitly run MAFFT. For project 16S alignment use workspace_action open-surface with this surface; the compiler binds the current studyId. Do not invent sequences or execute the analysis while navigating."
   - id: sequences
     label: "Sequences"
     path: "/sequences"

@@ -114,6 +114,15 @@ export type WorkspaceTab =
     }
   | {
       id: string
+      kind: 'sequence-alignment'
+      studyId: string
+      title: string
+      collectionId?: string
+      alignmentRunId?: string
+      stage?: 'review'
+    }
+  | {
+      id: string
       kind: 'protocol-review'
       /** The vendor-PDF record (VPDF-*) under review. */
       recordId: string
@@ -227,6 +236,7 @@ export type EntityTabType = 'project' | 'run' | 'claim' | 'lab'
 export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
   switch (tab.kind) {
     case 'project':
+    case 'sequence-alignment':
       return 'project'
     case 'run':
     case 'execution':

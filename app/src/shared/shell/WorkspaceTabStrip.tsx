@@ -198,6 +198,8 @@ export function tabPath(tab: WorkspaceTab): string | null {
       return `/ingestion/vendor-pdf/${tab.recordId}${tab.runId ? `?runId=${encodeURIComponent(tab.runId)}` : ''}`
     case 'protocol-workbench':
       return `/runs/${encodeURIComponent(tab.runId)}/protocol`
+    case 'sequence-alignment':
+      return `/ingestion/dna/${encodeURIComponent(tab.studyId)}${tab.alignmentRunId?`?alignment=${encodeURIComponent(tab.alignmentRunId)}`:tab.collectionId?`?collection=${encodeURIComponent(tab.collectionId)}`:tab.stage?'?stage=review':''}`
     case 'project-details':
       return null
     case 'record-create': {

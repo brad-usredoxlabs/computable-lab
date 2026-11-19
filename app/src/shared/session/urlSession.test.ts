@@ -80,6 +80,7 @@ describe('tabFromStableId (mirror of stableTabId)', () => {
       ['protocol-review:VPDF-1', 'protocol-review', { recordId: 'VPDF-1' }],
       ['protocol-review:VPDF-2:RUN-1', 'protocol-review', { recordId: 'VPDF-2', runId: 'RUN-1' }],
       ['protocol-workbench:RUN-1', 'protocol-workbench', { runId: 'RUN-1' }],
+      ['sequence-alignment:STU-DNA', 'sequence-alignment', { studyId: 'STU-DNA' }],
     ]
     for (const [id, kind, fields] of cases) {
       const tab = tabFromStableId(id)

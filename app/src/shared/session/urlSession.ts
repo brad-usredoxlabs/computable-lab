@@ -170,6 +170,11 @@ export function tabFromStableId(id: string): WorkspaceTab | null {
       if (!runId) return null
       return { id: trimmed, kind: 'protocol-workbench', runId, title: `Protocol · ${runId}` }
     }
+    case 'sequence-alignment': {
+      const studyId = rest[0]
+      if (!studyId) return null
+      return { id: trimmed, kind: 'sequence-alignment', studyId, title: `DNA · ${studyId}` }
+    }
     case 'splash':
       return { id: `splash:${slotSuffix()}`, kind: 'splash', title: 'New Tab' }
     default: {

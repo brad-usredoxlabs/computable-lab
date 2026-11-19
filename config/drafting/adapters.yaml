@@ -1,5 +1,20 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  sequence-ingestion:
+    domain: sequences
+    operations: [import_sequences]
+    projection:
+      sequences: sequences
+      studyId: studyId
+    humanReviewedCreate: true
+  sequence-collection:
+    domain: sequences
+    operations: [save_collection]
+    projection:
+      label: label
+      members: members
+      links: links
+    humanReviewedCreate: true
   protocol-workbench:
     domain: protocols
     operations: [save-protocol-workbench]

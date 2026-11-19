@@ -1,0 +1,25 @@
+version: 1
+projectKind: study
+membershipPath: links.studyId
+sequenceKind: sequence
+collectionKind: sequence-collection
+engine: mafft
+alphabets: [dna, rna, iupac_dna, iupac_rna]
+alphabetFamilies:
+  dna: dna
+  iupac_dna: dna
+  rna: rna
+  iupac_rna: rna
+minimumMembers: 2
+catalogLimit: 10000
+excludeOligoReferencesFromSuggestions: true
+matchFields: [label, description, keywords]
+markers:
+  - id: 16s-rrna
+    label: 16S rRNA
+    pattern: '\b16s\b|small.subunit ribosomal RNA'
+    excludePattern: '\b(primer|probe|oligo)\b'
+defaultMarker: 16s-rrna
+parameters:
+  strategy: auto
+  maxIterations: 0
