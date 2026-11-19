@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../shared/api/client'
 import { useCreationField } from '../../collections/useCreationField'
@@ -11,8 +11,8 @@ import type { RecordRef } from '../../shared/ref'
 import type { VendorExaHit } from '../../shared/api/client'
 import { VendorProductReview } from './VendorProductReview'
 
-/** A focused material-identity task. Search and selection are read-only;
- * confirmation uses the existing /m materialization and committed return spine. */
+/** A focused material-identity task. Vendor selection authorizes journey intake;
+ * other selections use confirmation and the existing committed return spine. */
 export function MaterialAcquisition() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -24,6 +24,7 @@ export function MaterialAcquisition() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [vendorReview, setVendorReview] = useState<VendorExaHit | null>(null)
+  useEffect(() => { setVendorReview(null); setSelected(null) }, [checkpoint?.checkpointId])
   async function finish(ref: RecordRef) {
     if (!checkpoint) { navigate(`/record/${encodeURIComponent(ref.id)}`); return }
     const saved = await apiClient.getRecord(ref.id)
@@ -53,12 +54,12 @@ export function MaterialAcquisition() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
     finally { setBusy(false) }
   }
-  if (vendorReview) return <VendorProductReview key={vendorReview.url} candidate={vendorReview} onBack={() => setVendorReview(null)}
+  if (vendorReview) return <VendorProductReview key={`${checkpoint?.checkpointId??''}:${vendorReview.url}`} candidate={vendorReview} autoComplete={Boolean(checkpoint)} onBack={() => setVendorReview(null)}
     onAccepted={result => finish({kind:'record',type:'vendor-product',id:result.productId,label:result.label})}/>
   return <section className="material-acquisition" aria-label="Choose a material">
     <div className="material-acquisition__content">
       <h2>Add a material</h2>
-      <p>Find the material you meant, then confirm to return to your conversation.</p>
+      <p>Find the material you meant. Vendor selections start ingestion automatically.</p>
       <MaterialSearch disabled={busy} initialQuery={params.get('prefillName') ?? ''}
         onQueryChange={() => { setSelected(null); setSavedSelection(null); setError('') }} {...(checkpoint ? { allowedKinds } : {})}
         onSelect={item => { if (!busy) { setSelected(item); setSavedSelection({ key: item.key, label: item.label }); setError(''); if(item.vendorCandidate)setVendorReview(item.vendorCandidate) } }} />

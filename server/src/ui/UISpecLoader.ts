@@ -18,6 +18,7 @@ import type {
  */
 const VALID_WIDGET_TYPES: Set<string> = new Set([
   'vendor-documents',
+  'vendor-evidence',
   'text', 'textarea', 'number', 'select', 'multiselect',
   'checkbox', 'radio', 'date', 'datetime', 'ref', 'reflist', 'record-ref',
   'array', 'object', 'hidden', 'readonly', 'custom', 'markdown',

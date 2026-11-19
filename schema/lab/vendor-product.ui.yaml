@@ -78,6 +78,10 @@ form:
       label: "Attached documents"
       help: "Stored originals, document roles, media types, source links and recorded extraction details."
       readonly: true
+    - path: "$.field_evidence"
+      widget: "vendor-evidence"
+      label: "Evidence for extracted fields"
+      readonly: true
   - title: "Composition drafts"
     fields:
     - path: "$.composition_drafts"

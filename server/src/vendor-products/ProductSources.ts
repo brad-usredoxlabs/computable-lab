@@ -9,6 +9,8 @@ import { extractHtmlText } from '../extract/HtmlTextAdapter.js';
 import { object, withRecordLock } from '../revisions/RecordRevisionService.js';
 import { productIntakePolicy } from './policy.js';
 import { BASE, type ProductSource } from './types.js';
+import { discoverVendorDocuments } from './ProductDocumentDiscovery.js';
+import { storedSourceUrl, type DocumentCandidate } from './VendorDocumentRegistry.js';
 
 export interface ProductIntakeRequest {
   url: string; title: string; documentUrl?: string; documentKind?: string; priorExtractionId?: string;
@@ -53,6 +55,7 @@ async function fetchDocument(url: string) {
   return { bytes, mediaType: pdf ? 'application/pdf' : reported || 'text/html', url: response.url || url };
 }
 async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: { url?: string; title: string; mediaType: string; documentKind: string; fileName?: string }) {
+  if (input.url) input = {...input, url: storedSourceUrl(input.url)};
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const actorKey = createHash('sha256').update(actor).digest('hex').slice(0, 8).toUpperCase();
   const id = `VPDF-${sha256.slice(0, 16).toUpperCase()}-${actorKey}`;
@@ -97,22 +100,36 @@ export async function acquireProductSources(ctx: AppContext, actor: string, inpu
   // Resolve storage before any download: never silently put originals in git.
   ctx.storageService.defaultDeviceId();
   const sources: ProductSource[] = [...previousSources], warnings: string[] = [];
-  const queue: Array<{ url: string; title: string; documentKind: string }> = [];
+  const queue: DocumentCandidate[] = [];
+  let html = '';
   try {
     const page = await fetchDocument(input.url);
     sources.push(await saveSource(ctx, actor, page.bytes, { url: page.url, title: input.title, mediaType: page.mediaType, documentKind: page.mediaType === 'application/pdf' ? 'product_sheet' : 'other' }));
-    if (page.mediaType.includes('html')) queue.push(...discoverProductDocuments(page.bytes.toString('utf8'), page.url));
+    if (page.mediaType.includes('html')) { html = page.bytes.toString('utf8'); queue.push(...discoverProductDocuments(html, page.url)); }
   } catch (error) { warnings.push(`Product page: ${error instanceof Error ? error.message : String(error)}`); }
+  const productRoles = productIntakePolicy().source.documentRoles.filter(role => role.target === 'vendor-product');
+  if (input.documentKind && productIntakePolicy().source.documentRoles.some(role => role.kind === input.documentKind && role.target !== 'vendor-product'))
+    throw new Error('This certificate belongs to the material instance and its actual lot, rather than the catalog product.');
+  const registered = await discoverVendorDocuments(ctx, input, html, queue, {skipSearch:true});
+  queue.unshift(...registered.documents); warnings.push(...registered.warnings);
   if (input.documentUrl) queue.unshift({ url: input.documentUrl, title: 'Attached product document', documentKind: input.documentKind ?? 'product_sheet' });
-  const kinds = new Set<string>();
-  for (const document of queue) {
-    if (kinds.has(document.documentKind) || kinds.size >= productIntakePolicy().source.maxDocuments) continue;
+  const kinds = new Set(sources.map(source => source.documentKind)), attempted = new Set<string>();
+  async function download(document: DocumentCandidate) {
+    if (!productRoles.some(role => role.kind === document.documentKind) && document.documentKind !== 'other') return;
+    if (kinds.has(document.documentKind) || kinds.size >= productIntakePolicy().source.maxDocuments) return;
+    if (attempted.has(document.url)) return;
+    attempted.add(document.url);
     try {
       const downloaded = await fetchDocument(document.url);
+      if (document.formats && !document.formats.includes(downloaded.mediaType)) throw new Error('The vendor returned an unexpected document format');
       sources.push(await saveSource(ctx, actor, downloaded.bytes, { ...document, url: downloaded.url, mediaType: downloaded.mediaType }));
       kinds.add(document.documentKind);
     } catch (error) { warnings.push(`${document.title}: ${error instanceof Error ? error.message : String(error)}`); }
   }
+  for (const document of queue) await download(document);
+  const searched = await discoverVendorDocuments(ctx, input, html, sources.filter(source => source.url).map(source => ({url:source.url!, title:source.title,documentKind:source.documentKind})), {searchOnly:true});
+  warnings.push(...searched.warnings);
+  for (const document of searched.documents) await download(document);
   if (input.upload) {
     const bytes = Buffer.from(input.upload.contentBase64, 'base64');
     if (bytes.length > productIntakePolicy().source.maxBytes) throw new Error('Uploaded source exceeds the configured limit');

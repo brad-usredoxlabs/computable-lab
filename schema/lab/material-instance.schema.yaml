@@ -10,12 +10,38 @@ type: object
 unevaluatedProperties: false
 allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
+- if:
+    required: [documents]
+    properties:
+      documents:
+        type: array
+        contains:
+          type: object
+          required: [document_kind]
+          properties:
+            document_kind: {const: certificate_of_analysis}
+  then:
+    required: [lot]
+    properties:
+      lot:
+        type: object
+        required: [lot_number]
+        properties:
+          lot_number: {type: string, minLength: 1}
 
 # Explicitly allow FAIRCommon provenance fields at root level.
 # The allOf $ref to FAIRCommon defines these, but Ajv unevaluatedProperties
 # resolution can be fragile with relative refs. Inlining ensures they're
 # always recognized as evaluated properties.
 properties:
+  documents:
+    type: array
+    description: Stored originals specific to this actual lot or instance, including its CoA.
+    items: {$ref: './datatypes/source-document.schema.yaml'}
+  field_evidence:
+    type: array
+    description: Lot/instance-specific source citations, including CoA measurements; never evidence about every catalog item.
+    items: {$ref: './datatypes/record-field-evidence.schema.yaml'}
   kind:
     const: "material-instance"
 

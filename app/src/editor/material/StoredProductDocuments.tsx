@@ -6,7 +6,7 @@ export function StoredDocumentLink({ sourceId, title, fileName }: { sourceId: st
   return <span><a href={`/api/vendor-product-intake/sources/${encodeURIComponent(sourceId)}/content`} onClick={event => {
     event.preventDefault(); if (busy) return
     setBusy(true); setError('')
-    void vendorProductApi.download(sourceId, fileName ?? title).catch(error => setError(error instanceof Error ? error.message : String(error))).finally(() => setBusy(false))
+    void vendorProductApi.download(sourceId, fileName).catch(error => setError(error instanceof Error ? error.message : String(error))).finally(() => setBusy(false))
   }}>{busy ? 'Downloading…' : `Download ${title}`}</a>{error && <span role="alert"> {error}</span>}</span>
 }
 export function StoredProductDocuments({ value }: {value: unknown}) {
@@ -18,4 +18,25 @@ export function StoredProductDocuments({ value }: {value: unknown}) {
     {document.file_ref?.source_url && <p><a href={document.file_ref.source_url} target="_blank" rel="noreferrer">Vendor source</a></p>}
     {document.extraction && <details><summary>Extraction details</summary><pre>{JSON.stringify(document.extraction,null,2)}</pre></details>}
   </li>)}</ul>
+}
+
+interface FieldEvidenceView {
+  field: string; source_ref: {id: string}; page: number; quote: string;
+  source_value: string | number; source_unit?: string;
+  recorded_value: string | number; recorded_unit?: string;
+  relationship: 'supports' | 'reviewed_edit';
+}
+export function StoredProductEvidence({ value }: {value: unknown}) {
+  const entries = Array.isArray(value) ? value as FieldEvidenceView[] : []
+  if (!entries.length) return <p>No extracted field evidence recorded.</p>
+  return <details className="stored-product-evidence">
+    <summary>Source evidence for {entries.length} fields</summary>
+    {entries.map(entry => <details key={`${entry.field}:${entry.source_ref.id}:${entry.page}`}>
+      <summary>{entry.field}: {entry.recorded_value} {entry.recorded_unit}</summary>
+      <p>{entry.relationship === 'reviewed_edit' ? 'Recorded after editing' : 'Supported by source'}</p>
+      <p>Source value: {entry.source_value} {entry.source_unit} · page {entry.page}</p>
+      <blockquote>{entry.quote}</blockquote>
+      <StoredDocumentLink sourceId={entry.source_ref.id} title={`source for ${entry.field}`}/>
+    </details>)}
+  </details>
 }

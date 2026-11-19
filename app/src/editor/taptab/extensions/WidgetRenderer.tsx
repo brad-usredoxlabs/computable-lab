@@ -16,7 +16,7 @@ import { DatetimeWidget } from '../widgets/DatetimeWidget';
 import { MultiselectWidget } from '../widgets/MultiselectWidget';
 import { ReflistWidget, type ReflistEntry } from '../widgets/ReflistWidget';
 import { ArrayWidget, type ArrayItemHint } from '../widgets/ArrayWidget';
-import { StoredProductDocuments } from '../../material/StoredProductDocuments';
+import { StoredProductDocuments, StoredProductEvidence } from '../../material/StoredProductDocuments';
 import { ObjectWidget } from '../widgets/ObjectWidget';
 import { ChipComboboxWidget } from '../widgets/ChipComboboxWidget';
 import {
@@ -317,6 +317,7 @@ export function WidgetRenderer({
   }
 
   if (widget === 'vendor-documents') return <StoredProductDocuments value={value}/>;
+  if (widget === 'vendor-evidence') return <StoredProductEvidence value={value}/>;
 
   if (widget === 'array') {
     return (

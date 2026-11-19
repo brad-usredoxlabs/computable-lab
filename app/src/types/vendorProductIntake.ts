@@ -6,7 +6,8 @@ export interface ProductFact {
 export interface ProductIntakePolicy {
   fields: Record<string, { label: string; target: string; path: string; type: string; required?: boolean; unit?: string; sourceUnitScales?: Record<string, number> }>
   ontologyRoles: Array<{ id: string; label: string; ontologies: string[]; prefixes: string[] }>
-  source: { documentRoles: Array<{kind: string; pattern: string}>; maxBytes: number }
+  source: { documentRoles: Array<{kind: string; pattern: string; label?: string; target?: string}>; maxBytes: number }
+  journey?: {selectionAuthorizesIntake: boolean}
 }
 export interface ProductSource {
   id: string; title: string; url?: string; documentKind: string; mediaType: string; sha256: string | null

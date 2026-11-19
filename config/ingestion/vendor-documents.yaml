@@ -1,0 +1,101 @@
+# Vendor document discovery policy. No credentials or signed download URLs.
+# Paths/APIs describe public vendor services; challenge pages are never bypassed.
+version: 1
+defaults:
+  country: US
+  language: en
+  searchResults: 5
+  searchCharacters: 1400
+  identityMetaNames: [product-id, sku, catalog-number]
+  identityJsonLdFields: [sku, mpn, productID]
+  searchQuery: '"{productId}" {vendor} {terms}'
+  signedQueryPrefixes: [X-Amz-, X-Goog-]
+journey:
+  selectionAuthorizesIntake: true
+documentRoles:
+  - kind: specification_sheet
+    label: Specifications
+    target: vendor-product
+    formats: [text/html, application/pdf]
+    searchTerms: 'product specifications'
+    pattern: 'specification|spec.?sheet'
+  - kind: safety_data_sheet
+    label: Safety data sheet
+    target: vendor-product
+    formats: [application/pdf, text/html]
+    searchTerms: 'safety data sheet SDS PDF'
+    pattern: 'safety.?data|safety.?sheet|(?:^|[^a-z])sds(?:[^a-z]|$)|msds'
+  - kind: certificate_of_analysis
+    label: Certificate of analysis
+    target: material-instance
+    requires: [lot_number]
+    formats: [application/pdf, text/html]
+    searchTerms: 'certificate of analysis CoA lot {lot_number}'
+    pattern: 'certificate|(?:^|[^a-z])co[af]a?(?:[^a-z]|$)'
+  - kind: product_sheet
+    label: Product sheet
+    target: vendor-product
+    formats: [application/pdf, text/html]
+    searchTerms: 'product datasheet PDF'
+    pattern: 'datasheet|data.?sheet|technical.?data|technical.?sheet|product.?sheet|product.?information'
+vendors:
+  - id: abcam
+    name: Abcam
+    productHosts: [abcam.com, abcam.cn, abcam.co.jp]
+    documentHosts: [abcam.com, abcam.cn, abcam.co.jp, wercs-api-prod-bucket.s3.eu-west-1.amazonaws.com]
+    identityPattern: '(?<productId>ab[0-9]+)'
+    transforms: {productId: lowercase}
+    access:
+      mode: public
+      challenge: report-and-fallback
+      notes: Public website document API supplies datasheet paths and temporary SDS URLs; never persist signing parameters.
+    references:
+      - https://www.abcam.com/eds/blocks/product-downloads/product-downloads.js
+      - https://www.abcam.com/eds/scripts/environment.js
+    api:
+      url: https://proxy-gateway.abcam.com/product
+      method: POST
+      headers: {Content-Type: application/json, X-Abcam-App-Id: b2c-public-website}
+      body:
+        query: >-
+          query { document(filter:{countryCode:"{country}",productCode:"{productId}",languageCode:"{language}"}) {
+          datasheet { name url } sds { name displayName url countryCode languageCode } } }
+      documents:
+        - {kind: product_sheet, path: data.document.datasheet, urlField: url, titleField: name, baseUrl: 'https://doc.abcam.com/'}
+        - {kind: safety_data_sheet, path: data.document.sds, urlField: url, titleField: displayName, languageField: languageCode, countryField: countryCode}
+    lotDocuments:
+      kind: certificate_of_analysis
+      requires: [lot_number]
+      notes: The public document API exposes certificates only for the supplied product code and actual lot number.
+  - id: sigma
+    name: Sigma-Aldrich
+    productHosts: [sigmaaldrich.com]
+    documentHosts: [sigmaaldrich.com, merckmillipore.com]
+    identityPattern: '/product/(?<brand>[^/?#]+)/(?<productId>[^/?#]+)'
+    transforms: {brand: uppercase, productId: uppercase}
+    access:
+      mode: public
+      challenge: report-and-fallback
+      notes: Region-specific pages can reject server access. Try declared public sources and search; report unavailable originals honestly.
+    references:
+      - https://www.sigmaaldrich.com/US/en/product/sigma/c6643
+      - https://www.sigmaaldrich.com/US/en/sds/SIGMA/C6643
+    links:
+      - {kind: safety_data_sheet, url: 'https://www.sigmaaldrich.com/{country}/{language}/sds/{brand}/{productId}'}
+    lotDocuments:
+      kind: certificate_of_analysis
+      requires: [lot_number]
+      notes: CoA requires the purchased catalog number and lot; specification pages describe the catalog product and may be HTML.
+  - id: cayman
+    name: Cayman Chemical
+    productHosts: [caymanchem.com]
+    documentHosts: [caymanchem.com]
+    identityPattern: '/product/(?<productId>[0-9]+)'
+    access:
+      mode: public
+      challenge: report-and-fallback
+      notes: Discover linked official product inserts and SDS; use scoped web search for missing documents.
+    lotDocuments:
+      kind: certificate_of_analysis
+      requires: [lot_number]
+      notes: Attach the certificate for the purchased lot to its material instance.

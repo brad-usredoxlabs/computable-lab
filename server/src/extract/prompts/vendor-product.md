@@ -1,6 +1,6 @@
 ---
 target_kind: vendor-product
-version: "1"
+version: "2"
 description: Evidence-grounded vendor product facts for a human-reviewed intake
 schema_refs:
   - https://computable-lab.com/schema/computable-lab/vendor-product-intake.schema.yaml
@@ -19,6 +19,10 @@ Molecular weight is a positive number: copy the stated unit (g/mol, Da or kDa)
 without conversion. When a source explicitly labels Molecular weight/MW but
 omits the unit, use g/mol. The review compiler handles declared unit conversions.
 Preserve salt/hydrate/mixture identity.
+Use product-level statements from the selected product's documents. A lot-specific
+CoA or batch measurement does not establish a property of every catalog item.
+Do not substitute a component's CAS/molecular weight for the identity of a mixture,
+or an SDS composition percentage for a product purity declaration.
 Use one fact per field when evidence agrees. Preserve conflicting alternatives as
 separate facts and describe the disagreement in warnings. Missing fields remain
 missing; report them in warnings. Do not invent ontology CURIEs or physical inventory.

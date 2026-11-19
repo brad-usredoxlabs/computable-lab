@@ -5,6 +5,7 @@
 
 export type WidgetType =
   | 'vendor-documents'
+  | 'vendor-evidence'
   | 'text'
   | 'textarea'
   | 'number'

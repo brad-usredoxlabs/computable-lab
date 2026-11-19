@@ -12,6 +12,10 @@ allOf:
 required: [ kind, id, name, domain ]
 
 properties:
+  field_evidence:
+    type: array
+    description: Source citations for the recorded material identity and chemistry.
+    items: {$ref: './datatypes/record-field-evidence.schema.yaml'}
   kind:
     const: "material"
 

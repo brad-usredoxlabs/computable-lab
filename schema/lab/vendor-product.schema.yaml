@@ -78,6 +78,11 @@ properties:
   provenance:
     type: object
 
+  field_evidence:
+    type: array
+    description: Stored-source citations for the product's recorded fields, including vendor-reported chemistry.
+    items: {$ref: './datatypes/record-field-evidence.schema.yaml'}
+
   product_url:
     type: string
     format: uri
@@ -97,83 +102,7 @@ properties:
 
   documents:
     type: array
-    items:
-      type: object
-      additionalProperties: false
-      required: [ id, file_ref, provenance ]
-      properties:
-        id:
-          type: string
-        source_ref:
-          $ref: "./datatypes/ref.schema.yaml"
-        data_ref:
-          $ref: "./datatypes/ref.schema.yaml"
-        download_url:
-          type: string
-          description: "Authenticated app route to the stored original document."
-        title:
-          type: string
-        document_kind:
-          type: string
-          enum:
-          - product_sheet
-          - specification_sheet
-          - formulation_sheet
-          - certificate_of_analysis
-          - safety_data_sheet
-          - label
-          - other
-        file_ref:
-          $ref: "./datatypes/file-ref.schema.yaml"
-        provenance:
-          type: object
-          additionalProperties: false
-          required: [ source_type, added_at ]
-          properties:
-            source_type:
-              type: string
-              enum:
-              - upload
-              - url
-              - vendor_page
-              - manual
-            added_at:
-              type: string
-              format: date-time
-            note:
-              type: string
-        extraction:
-          type: object
-          additionalProperties: false
-          properties:
-            method:
-              type: string
-              enum: [ plain_text, pdf_text, ocr, html_section_parser, unsupported, failed ]
-            extracted_at:
-              type: string
-              format: date-time
-            page_count:
-              type: integer
-              minimum: 1
-            pages:
-              type: array
-              items:
-                type: object
-                additionalProperties: false
-                required: [ page_number, method ]
-                properties:
-                  page_number:
-                    type: integer
-                    minimum: 1
-                  method:
-                    type: string
-                    enum: [ plain_text, pdf_text, ocr, html_section_parser, unsupported, failed ]
-            ocr_attempted:
-              type: boolean
-            ocr_available:
-              type: boolean
-            text_excerpt:
-              type: string
+    items: {$ref: "./datatypes/source-document.schema.yaml"}
 
   composition_drafts:
     type: array

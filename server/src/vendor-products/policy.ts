@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
+import { loadVendorDocumentRegistry, type DocumentRole } from './VendorDocumentRegistry.js';
 
 export interface ProductIntakePolicy {
-  source: { maxBytes: number; timeoutMs: number; maxDocuments: number; maxTextCharacters: number; uploadMediaTypes: Record<string, string>; pdfLinkPattern: string; preferredDocumentPattern: string; userAgent: string; documentRoles: Array<{kind: string; pattern: string}> };
+  source: { maxBytes: number; timeoutMs: number; maxDocuments: number; maxTextCharacters: number; uploadMediaTypes: Record<string, string>; pdfLinkPattern: string; preferredDocumentPattern: string; userAgent: string; documentRoles: DocumentRole[] };
+  journey: {selectionAuthorizesIntake: boolean};
   materialDefaults: { domain: string; status: string };
-  fields: Record<string, { label: string; target: 'material' | 'product'; path: string; type: 'string' | 'number'; required?: boolean; unit?: string; domain?: string; sourceUnitScales?: Record<string, number> }>;
+  fields: Record<string, { label: string; target: 'material' | 'product'; path: string; productPath?: string; type: 'string' | 'number'; required?: boolean; unit?: string; domain?: string; sourceUnitScales?: Record<string, number> }>;
   ontologyRoles: Array<{ id: string; label: string; ontologies: string[]; prefixes: string[]; productOnly?: boolean }>;
 }
 export function productIntakePolicy(): ProductIntakePolicy {
-  return parse(readFileSync(new URL('../../../config/ingestion/vendor-product.yaml', import.meta.url), 'utf8')) as ProductIntakePolicy;
+  const config = parse(readFileSync(new URL('../../../config/ingestion/vendor-product.yaml', import.meta.url), 'utf8'));
+  const registry = loadVendorDocumentRegistry();
+  return {...config, source: {...config.source, documentRoles: registry.documentRoles}, journey: registry.journey} as ProductIntakePolicy;
 }

@@ -32,6 +32,7 @@ describe('reviewed vendor product intake uses staged compiler writes', () => {
     const product = (await h.ctx.store.get(String(result.productId)))!.payload as any;
     expect(product).toMatchObject({ catalog_number: 'ABC-123', molecular_weight: { value: 242.7, unit: 'g/mol' }, chemical_properties: { cas_number: '637-07-0' }, ontology_links: [{ role: 'chemical' }] });
     expect(product.documents).toHaveLength(1);
+    expect(product.field_evidence).toEqual(expect.arrayContaining([expect.objectContaining({field:'chemical_properties.cas_number',source_ref:{kind:'record',id:sourceId,type:'vendor-pdf'},source_value:'637-07-0',recorded_value:'637-07-0',relationship:'supports',page:1,quote:'637-07-0'})]));
     const concept = (await h.ctx.store.get(String(result.materialId)))!.payload as any;
     expect(concept.name).toBe('Clofibrate');
     expect(concept.name).not.toContain('search result');
@@ -47,6 +48,7 @@ describe('reviewed vendor product intake uses staged compiler writes', () => {
     expect(draft.canAccept, JSON.stringify(draft.diagnostics)).toBe(true);
     const product = draft.writes.find(w => (w.payload as any).kind === 'vendor-product')!.payload as any;
     expect(product.catalog_number).toBe('ABC-123-LONG');
+    expect(product.field_evidence.find((entry:any)=>entry.field==='catalog_number')).toMatchObject({source_value:'ABC-123',recorded_value:'ABC-123-LONG',relationship:'reviewed_edit'});
     expect(product.chemical_properties?.cas_number).toBeUndefined();
   });
   it('blocks ontology references attached under the wrong biological role', async () => {
@@ -54,6 +56,14 @@ describe('reviewed vendor product intake uses staged compiler writes', () => {
     const draft = await compile('XDR-vendor-roles', { ontologyLinks: [{ role: 'species', ref: { kind: 'ontology', id: 'UBERON:0002107', namespace: 'UBERON', label: 'liver' } }] });
     expect(draft.canAccept).toBe(false);
     expect(draft.writes).toEqual([]);
+  });
+  it('refuses to attach a lot certificate to the catalog product',async()=>{
+    await extraction('XDR-vendor-coa');
+    const original=(await h.ctx.store.get('XDR-vendor-coa'))!,payload=original.payload as any;
+    payload.candidates[0].draft.sources[0].documentKind='certificate_of_analysis';
+    expect((await h.ctx.store.update({envelope:{...original,payload}})).success).toBe(true);
+    const draft=await compile('XDR-vendor-coa');
+    expect(draft.canAccept).toBe(false);expect(draft.writes).toEqual([]);
   });
   it('refuses another actor extraction without creating product records', async () => {
     await extraction('XDR-vendor-actor');

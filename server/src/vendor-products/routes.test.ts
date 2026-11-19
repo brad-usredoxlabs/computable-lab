@@ -66,6 +66,7 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   const accepted=await post('/api/drafts/accept',{draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
   expect(accepted.statusCode,accepted.payload).toBe(200);expect(ai.calls).toBe(before);
   const product=(await h.ctx.store.get(accepted.json().productId))!.payload as any;
+  expect(product.field_evidence.find((entry:any)=>entry.field==='chemical_properties.cas_number')).toMatchObject({data_ref:{type:'data-reference'},source_sha256:expect.stringMatching(/^[a-f0-9]{64}$/),relationship:'supports'});
   const sds=product.documents.find((doc:any)=>doc.document_kind==='safety_data_sheet');expect(sds.data_ref.type).toBe('data-reference');
   const content=await app.inject({method:'GET',url:sds.download_url,headers:{'x-user-id':actor}});
   expect(content.statusCode,content.payload).toBe(200);expect(content.headers['content-type']).toContain('text/html');
@@ -79,6 +80,15 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   const before=await h.ctx.store.list({kind:'vendor-product'}), source=(await h.ctx.store.get(review.sources[0].id))!;
   const payload=source.payload as any;const updated=await h.ctx.store.update({envelope:{...source,payload:{...payload,title:'Changed since review'}}});expect(updated.success).toBe(true);
   const response=await post('/api/drafts/accept',{draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+  expect(response.statusCode).toBe(409);expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+ });
+ it('refuses a stored-file pointer changed after compilation',async()=>{
+  const review=(await post('/api/vendor-product-intake',{url:'https://vendor.example/file-pointer-drift',title:'File pointer dependency'})).json();
+  expect(review.compiled.canAccept).toBe(true);
+  const reference=(await h.ctx.store.get(review.sources[0].dataRefId))!;
+  expect((await h.ctx.store.update({envelope:{...reference,payload:{...(reference.payload as any),path:'changed-source.html'}}})).success).toBe(true);
+  const before=await h.ctx.store.list({kind:'vendor-product'});
+  const response=await post('/api/drafts/accept',{draftId:review.compiled.draftId,revision:review.compiled.revision,reviewHash:review.compiled.reviewHash});
   expect(response.statusCode).toBe(409);expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
  });
 });

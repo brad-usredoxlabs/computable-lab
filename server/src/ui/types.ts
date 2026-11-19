@@ -10,6 +10,7 @@
  */
 export type WidgetType =
   | 'vendor-documents'
+  | 'vendor-evidence'
   | 'text'           // Single-line text input
   | 'textarea'       // Multi-line text input
   | 'number'         // Numeric input

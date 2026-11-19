@@ -7,6 +7,46 @@ use the shared PDF/text extraction and inference infrastructure. An unavailable
 PDF is reported honestly; the reviewer can supply a PDF URL or upload the file.
 Readable HTML is a labeled fallback, never described as a downloaded PDF.
 
+Vendor selection starts acquisition and extraction immediately. A declarative
+vendor-document registry defines vendor hosts, catalog identifiers, document
+roles, discovery links/APIs/templates, actual file formats, country/language,
+public access requirements and lot-dependent certificates. The generic discovery
+engine follows the registry and uses the configured Exa web search as a fallback
+for missing product documents. Search results must match the selected product's
+catalog identity and declared official document hosts; general catalogs and a
+different product's documents are not silently ingested. Download the original
+bytes, not a search engine's summary masquerading as a document. Credentials and
+temporary signed download query strings do not belong in registry files.
+
+During a material clarification journey, selecting the vendor product explicitly
+authorizes its intake. If the evidence-grounded compiler returns a complete,
+unambiguous result, accept that exact draft through the ordinary acceptance API
+and return to the original dialogue without another start/save decision. Missing
+or conflicting required facts remain on the editable review surface. This
+selection authorization does not authorize a physical material addition or an
+experimental event. Outside the journey, selection still starts extraction,
+with an explicit save for the resulting review. Manual source controls are a
+collapsed fallback, never the first task imposed on the biologist. StrictMode,
+rerenders and retries must not duplicate acquisition or acceptance; leaving the
+surface invalidates its pending return action.
+
+Product sheets, specifications and SDS describe the catalog product. A CoA
+describes an actual manufactured lot: its attachment target is the material
+instance with the corresponding vendor product and lot number. Product identity
+intake must not request a lot number, select an arbitrary lot certificate, or
+attach CoA measurements to the reusable catalog product or material concept.
+
+Every acquired source preserves its original PDF bytes or HTML capture on the
+configured lab storage provider (S3 when configured), with a content hash and
+data-reference. The product's document links point to those stored originals.
+Structured field evidence records the destination field, extracted and recorded
+values/units, source document and data-reference, checksum, page and exact quote.
+An edited value is explicitly distinguished from a source-supported value;
+manual values cannot acquire fabricated document support. Unit conversions use
+the declared conversion policy. This is record-field provenance, not a fabricated
+experimental result or a claim about biological effects. Instance evidence has
+the same source contract, with lot-specific CoAs supporting that instance's fields.
+
 The SDS is a first-class source role. Discover and download it when linked, or
 let the biologist attach its URL/file. Preserve the original bytes in the lab's
 configured storage bucket/device through the existing ArtifactBlobStore and
@@ -33,8 +73,8 @@ references and evidence spans. The model proposes facts, not arbitrary record
 paths. The deterministic draft compiler validates and projects the reviewed
 material and vendor product using the shared FormDraftService, staged store,
 CompilerKernel, review hash and accept lifecycle. Direct edits recompile without
-inference; acceptance performs no new AI calls. Reading, selecting, downloading,
-extracting and previewing create no canonical material/product records. Source
+inference; acceptance performs no new AI calls. Downloading, extracting and
+previewing create no canonical material/product records. Source
 artifacts and review history may be persisted. Changing the source invalidates
 the previous preview, and a stale response cannot replace the current choice.
 
@@ -44,7 +84,8 @@ grade and storage to purchased product identity. Vendor-reported chemistry and
 evidence remain inspectable on the product. Preserve role-specific ontology links
 and source-document references. Do not replace an existing concept's scientific
 fields silently or create duplicate vendor products on retries. Only explicit
-acceptance commits the reviewed records; completing intake returns their identities
+acceptance or the journey's explicit product-selection authorization commits
+the compiled records; completing intake returns their identities
 to the original dialogue through the existing material journey.
 
 Verify real PDF download/extraction, quotation grounding and units, review edits,

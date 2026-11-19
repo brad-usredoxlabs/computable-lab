@@ -18,6 +18,7 @@ export interface TapTabEditorHandle {
  */
 export type WidgetType =
   | 'vendor-documents'
+  | 'vendor-evidence'
   | 'text'
   | 'number'
   | 'date'
