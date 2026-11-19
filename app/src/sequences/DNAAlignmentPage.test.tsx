@@ -13,6 +13,11 @@ const catalog={config,marker:{id:'16s-rrna',label:'16S rRNA'},projects:[],projec
 const mount=(query='')=>render(<MemoryRouter initialEntries={['/ingestion/dna/STU-x'+query]}><Routes><Route path="/ingestion/dna/:studyId" element={<DNAAlignmentPage/>}/></Routes></MemoryRouter>)
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks()})
 describe('DNA ingestion to saved alignment',()=>{
+ it('offers the existing project creator when there is no project to file DNA into',async()=>{
+  mocks.api.mockResolvedValue({...catalog,project:undefined,projects:[],candidates:[]})
+  render(<MemoryRouter initialEntries={['/ingestion/dna']}><Routes><Route path="/ingestion/dna" element={<DNAAlignmentPage/>}/></Routes></MemoryRouter>)
+  expect(await screen.findByRole('link',{name:'Create project'})).toHaveAttribute('href','/record/new/study')
+ });
  it('restores the reviewed name and corrected selection while the catalog loads, then rejects to the saved baseline',async()=>{
   const intent={operation:'save_collection',label:'My corrected set',members:[{id:'SEQ-a'}],links:{studyId:'STU-x'}}
   sessionStorage.setItem('cl.dna-alignment:STU-x',JSON.stringify({adapter:'sequence-collection',intent,baseline:{label:'Before review',selection:['SEQ-b'],stage:'review'},compiled:{draftId:'DF-restore',revision:3,reviewHash:'reviewed',canAccept:true,projection:intent,diagnostics:[],writes:[]}}))
