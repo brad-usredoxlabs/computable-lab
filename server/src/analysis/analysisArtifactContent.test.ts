@@ -18,6 +18,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -92,7 +93,7 @@ describe('GC-10 OQ-1(a) — GET /api/analysis-artifacts/:id/content (ratified re
         id: DREF,
         storageDeviceId: 'usb0',
         path: CONTENT_PATH,
-        contentHash: 'test-sha',
+        contentHash: createHash('sha256').update(JSON.stringify(CONTENT)).digest('hex'),
       },
     });
     // Inline-only artifact (no dataReferenceRef) — the named-error leg.

@@ -103,11 +103,17 @@ export function ChromatogramView({
   markerArtifact,
   bindings,
   siblings,
+  selectedPeakId,
+  onSelectPeak,
+  showMarkerTable = true,
 }: {
   artifact: RenderableArtifact
   markerArtifact?: RenderableArtifact
   bindings?: Record<string, unknown>
   siblings?: RenderableArtifact[]
+  selectedPeakId?: string | null
+  onSelectPeak?: (peakId: string | null) => void
+  showMarkerTable?: boolean
 }) {
   const b = (bindings ?? {}) as ChromatogramBindings
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -211,7 +217,9 @@ export function ChromatogramView({
     viewBoxWidth: W,
   })
   const { domain, sel, hoverX } = inter
-  const [activePeak, setActivePeak] = useState<string | null>(null)
+  const [localPeak, setLocalPeak] = useState<string | null>(null)
+  const activePeak = selectedPeakId === undefined ? localPeak : selectedPeakId
+  const setActivePeak = (value: string | null) => { setLocalPeak(value); onSelectPeak?.(value) }
 
   const xToPx = (x: number): number => {
     if (!domain) return PAD_L
@@ -467,7 +475,7 @@ export function ChromatogramView({
           carries the unit ONCE (from parsed.xUnit — data, never a literal;
           absent unit ⇒ bare field name, nothing invented). The RT cells are
           numeric-only (the per-cell unit append is removed). */}
-      {markers.length > 0 && (
+      {showMarkerTable && markers.length > 0 && (
         <div className="chromatogram__tablewrap">
           {skippedNoRt > 0 && (
             <div className="chromatogram__skipnote" data-testid="chromatogram-skipped">

@@ -11,6 +11,7 @@
  * GET-only and read-only (it writes nothing to the store or storage).
  */
 import type { AppContext } from '../server.js';
+import { createHash } from 'node:crypto';
 import { AnalysisServiceError } from '../analysis/analysisService.js';
 
 export interface ArtifactContentResult {
@@ -47,7 +48,7 @@ export async function getAnalysisArtifactContent(
   if (!drefEnv) {
     throw new AnalysisServiceError('NOT_FOUND', `data-reference not found: ${drefId}`, 404);
   }
-  const dp = drefEnv.payload as { storageDeviceId?: string; path?: string };
+  const dp = drefEnv.payload as { storageDeviceId?: string; path?: string; contentHash?: string };
   if (!dp.storageDeviceId || !dp.path) {
     throw new AnalysisServiceError(
       'BAD_DATA_REFERENCE',
@@ -62,9 +63,13 @@ export async function getAnalysisArtifactContent(
   const stream = await provider.read(dp.path);
   const chunks: Buffer[] = [];
   for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  if (dp.contentHash && createHash('sha256').update(bytes).digest('hex') !== dp.contentHash) {
+    throw new AnalysisServiceError('CONTENT_HASH_MISMATCH', `artifact ${artifactId} content hash changed; reload its producing analysis`, 409);
+  }
   let content: unknown;
   try {
-    content = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    content = JSON.parse(bytes.toString('utf8'));
   } catch (err) {
     throw new AnalysisServiceError(
       'CONTENT_NOT_JSON',

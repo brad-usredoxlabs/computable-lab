@@ -1,0 +1,21 @@
+.gc-review { min-width:0; max-width:100%; margin:.75rem 0; padding:.85rem; border:1px solid var(--cl-border); border-radius:8px; background:var(--cl-bg); color:var(--cl-text); }
+.gc-review header { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:.5rem; }
+.gc-review h3,.gc-review h4 { margin:0 0 .4rem; font-weight:600; }
+.gc-review p { margin:.5rem 0; font-size:.88rem; overflow-wrap:anywhere; }
+.gc-review label { display:flex; flex-direction:column; gap:.35rem; margin:.65rem 0; }
+.gc-review input,.gc-review select { min-height:40px; padding:.4rem; max-width:100%; color:var(--cl-text); background:var(--cl-bg-elev); border:1px solid var(--cl-border); border-radius:5px; }
+.gc-review button,.gc-review-launches button { min-height:44px; padding:.5rem .7rem; border:1px solid var(--cl-border-strong); border-radius:6px; background:var(--cl-bg-elev); color:var(--cl-text); }
+.gc-review button:focus-visible { outline:2px solid var(--cl-accent); outline-offset:2px; }
+.gc-review button:disabled { opacity:.6; }
+.gc-review [role='alert'] { color:var(--cl-danger); white-space:pre-wrap; }
+.gc-review details { margin:.6rem 0; }
+.gc-review summary { cursor:pointer; min-height:40px; padding:.5rem 0; }
+.gc-review .paramform__group { min-width:0; }
+.gc-review__identity { border:1px solid var(--cl-border-strong); padding:.75rem; border-radius:6px; margin:1rem 0; }
+.gc-review__table { max-height:25rem; overflow:auto; max-width:100%; }
+.gc-review__table table { width:100%; border-collapse:collapse; font-size:.85rem; }
+.gc-review__table th,.gc-review__table td { padding:.4rem; border-bottom:1px solid var(--cl-border); text-align:left; }
+.gc-review__table th { background:var(--cl-bg-elev); position:sticky; top:0; }
+.gc-review__table .is-selected { background:var(--cl-bg-elev-2); }
+.gc-review-launches { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:.65rem; }
+@media(max-width:600px){.gc-review {padding:.6rem;} .gc-review header button {margin-left:auto;} .gc-review__table {max-height:20rem;} }

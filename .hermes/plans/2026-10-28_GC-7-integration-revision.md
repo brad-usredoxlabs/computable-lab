@@ -702,3 +702,21 @@ code is touched.
    `sdkVersion: "0.3.0"` — re-pin against shipped values AT DISPATCH (B1 step 1). Checked: GC-6
    spec :202-203, :613-615 fold, shipped ctx/`__init__` [F]. Minor; fold at promotion.
 
+
+
+## 2026-11-19 native review continuation
+
+Attached GC entries offer an in-place chromatogram review beside the persistent
+conversation. A declared recipe binds the bundled dependency-free engine and
+its input contract. Native settings compile through FormDraftService, acceptance
+creates the queued run and preserves entry history, and explicit integration
+executes that accepted run. The original NAS files are immutable and hash checked.
+
+The same review shows the stored full-resolution signal and measured peak table.
+Selecting a peak on the plot or table opens an ontology identity picker. Saving
+a provisional identity recompiles an update to the existing gc-method, retaining
+the producing run, peak artifact, measured retention time and reviewer. Revisions
+replace that peak's current identity without removing unrelated assignments.
+A changed source, artifact checksum or concurrent method edit requires review
+again. Names survive reload; no calibration or quantitative interpretation is
+automatically approved by naming a peak.

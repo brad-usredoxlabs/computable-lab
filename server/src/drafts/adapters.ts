@@ -1,5 +1,6 @@
 import { stagePreparation } from '../materials/PreparationDraft.js';
 import { stageVendorProduct } from '../vendor-products/ProductDraft.js';
+import { stageGcReview } from '../analysis/GcReview.js';
 import { stageProtocolWorkbench, stampProtocolPromotions } from '../ingestion/ProtocolWorkbenchSave.js';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
@@ -44,6 +45,10 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'gc-review': {
+    stage(context,actor,intent,_target,now) { return stageGcReview(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
   'vendor-product-ingestion': {
     stage(context, actor, intent) { return stageVendorProduct(context, actor, intent); },
     project(projection) { return projection; },

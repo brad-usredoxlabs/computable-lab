@@ -8,7 +8,10 @@
   padding: 1rem 1.25rem;
   border: 1px solid var(--cl-border, #d0d7de);
   border-radius: 8px;
-  background: var(--cl-surface-subtle, #f6f8fa);
+  background: var(--cl-bg-elev, #f6f8fa);
+  color: var(--cl-text, #1f2328);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .gc-run-sheet h2 {
@@ -38,7 +41,7 @@
 }
 
 .gc-run-table thead th {
-  background: var(--cl-surface, #fff);
+  background: var(--cl-bg-elev-2, #eaeef2);
   position: sticky;
   top: 0;
 }

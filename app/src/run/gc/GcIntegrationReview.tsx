@@ -1,0 +1,105 @@
+import {useEffect,useRef,useState} from 'react'
+import {gcReviewApi,type GcReviewState,type GcAssignment} from './gcReviewClient'
+import {apiClient} from '../../shared/api/client'
+import type {OntologyRef} from '../../shared/ref'
+import {ParameterForm,collectDefaults} from '../../analysis/ParameterForm'
+import {ChromatogramView} from '../../analysis/ChromatogramView'
+import type {RenderableArtifact} from '../../analysis/ViewRenderer'
+import {RefCombobox} from '../../editor/taptab/RefCombobox'
+import './GcIntegrationReview.css'
+
+type Peak=Record<string,unknown>
+interface Result {runId:string;signal:RenderableArtifact;peaks:RenderableArtifact;rows:Peak[];columns:Array<{name:string;units?:string}>}
+const object=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{}
+export function GcIntegrationReview({entryId,onClose,onUpdated}:{entryId:string;onClose:()=>void;onUpdated:()=>void}){
+ const [data,setData]=useState<GcReviewState|null>(null),[parameters,setParameters]=useState<Record<string,unknown>|null>(null)
+ const [result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState('Loading chromatogram review…'),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ const [selected,setSelected]=useState<string|null>(null),[compound,setCompound]=useState<OntologyRef|null>(null),[picking,setPicking]=useState(false),[windowMin,setWindowMin]=useState(0.15)
+ const mounted=useRef(true),editor=useRef<HTMLElement>(null),resultRequest=useRef(0)
+ async function showRun(runId:string,policy:GcReviewState['policy']){
+  const request=++resultRequest.current
+  const {record}=await apiClient.getAnalysisRun(runId),payload=record.payload
+  if(payload.status!=='succeeded')throw new Error(`Integration ${payload.status}. No new peak results are available.`)
+  const refs=object(object(payload.outputManifest).artifactRefs)
+  async function artifact(name:string){
+   const id=object(refs[name]).artifactRecordId;if(typeof id!=='string')throw new Error(`This integration has no ${name} output.`)
+   const record=await apiClient.getRecord(id),p=record.payload
+   return {id,name:String(p.name),dataKind:String(p.dataKind),...(p.inlineValue!==undefined?{inlineValue:p.inlineValue}:{}),...(p.dataReferenceRef?{dataReferenceRef:p.dataReferenceRef as {id:string}}:{})} as RenderableArtifact
+  }
+  const [signal,peaks]=await Promise.all([artifact(policy.outputs.signal),artifact(policy.outputs.peaks)])
+  const table=object(peaks.inlineValue??await apiClient.getAnalysisArtifactContent(peaks.id!))
+  if(!Array.isArray(table.rows))throw new Error('The integration has no measured peak table.')
+  if(!mounted.current||request!==resultRequest.current)return
+  setResult({runId,signal,peaks,rows:table.rows.map(object),columns:Array.isArray(table.columns)?table.columns:[]});setSelected(null);setCompound(null);setPicking(false)
+ }
+ async function load(){
+  const next=await gcReviewApi.load(entryId);if(!mounted.current)return next
+  setData(next);setParameters(current=>current??collectDefaults(next.policy.parameterSchema))
+  return next
+ }
+ useEffect(()=>{
+  mounted.current=true;let current=true
+  void (async()=>{
+   try{const next=await gcReviewApi.load(entryId);if(!current)return;setData(next);setParameters(collectDefaults(next.policy.parameterSchema));setWindowMin(next.policy.assignmentSchema.properties.rtWindowMin.default)
+    const prior=[...next.runs].reverse().find(run=>run.status==='succeeded');if(prior)await showRun(prior.recordId,next.policy)
+   }catch(e){if(current)setError((e as Error).message)}finally{if(current)setBusy('')}
+  })()
+  return()=>{current=false;mounted.current=false;resultRequest.current++}
+ },[entryId])
+ async function acceptIntent(intent:Record<string,unknown>){
+  const draft=await gcReviewApi.compile(intent)
+  if(!draft.canAccept)throw new Error(draft.diagnostics.map(d=>d.message).join('\n')||'Review the integration settings.')
+  if(!mounted.current)return null
+  return gcReviewApi.accept(draft)
+ }
+ async function integrate(){
+  if(!data||!parameters||busy)return
+  setBusy('Integrating the attached signal…');setError('');setNotice('')
+  try{
+   const accepted=await acceptIntent({operation:'integrate-gc',entryId,parameters});if(!accepted?.analysisRunId||!mounted.current)return
+   await apiClient.executeAnalysisRun(accepted.analysisRunId)
+   if(!mounted.current)return
+   const next=await load();await showRun(accepted.analysisRunId,next.policy);setNotice('Integration saved. Review the peaks; no calibration has been applied.');onUpdated()
+  }catch(e){if(mounted.current){setError((e as Error).message);await load().catch(()=>{});onUpdated()}}
+  finally{if(mounted.current)setBusy('')}
+ }
+ const fields=data?.policy.peakFields
+ const peak=selected!==null?result?.rows[Number(selected)]:undefined
+ const assignments=data?.method.payload.analysis?.compound_assignments??[]
+ function saved(row:Peak):GcAssignment|undefined{return assignments.find(a=>a.provenance.source_run_ref.id===result?.runId&&a.provenance.source_peak_label===String(row[fields!.id!]))}
+ function select(index:string|null){
+  setSelected(index);const row=index!==null?result?.rows[Number(index)]:undefined
+  setCompound(row?saved(row)?.compound_ref??null:null);setPicking(!!row&&!saved(row));setNotice('');setError('')
+  if(row)setWindowMin(saved(row)?.rt_window_min??data!.policy.assignmentSchema.properties.rtWindowMin.default)
+  if(index!==null)requestAnimationFrame(()=>editor.current?.scrollIntoView?.({block:'nearest'}))
+ }
+ async function saveName(){
+  if(!peak||!compound||!result||!fields||busy)return
+  setBusy('Saving provisional peak identity…');setError('');setNotice('')
+  try{const accepted=await acceptIntent({operation:'assign-gc-peak',entryId,analysisRunId:result.runId,peak:peak[fields.id!],compoundRef:compound,rtWindowMin:windowMin});if(accepted&&mounted.current){await load();setNotice('Provisional peak identity saved.');setPicking(false);onUpdated()}}
+  catch(e){if(mounted.current)setError((e as Error).message)}finally{if(mounted.current)setBusy('')}
+ }
+ const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${saved(row)?.label??''}`}))??[]
+ return <section className="gc-review" aria-label="GC chromatogram review">
+  <header><div><h3>{data?.entry.payload.sampleName??'Chromatogram review'}</h3><p>{data?.package.payload.title}</p></div><button type="button" onClick={onClose}>Close review</button></header>
+  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{busy&&<p role="status">{busy}</p>}
+  {data&&parameters&&<>
+   <p>Integration is uncalibrated. Saved peak names are provisional identities.</p>
+   <details><summary>Integration settings</summary><p>{data.policy.methodNotes}</p><ParameterForm schema={data.policy.parameterSchema} value={parameters} onChange={setParameters} disabled={!!busy} testIdPrefix="gc-params"/></details>
+   <button type="button" disabled={!!busy} onClick={()=>void integrate()}>Integrate trace</button>
+   {data.runs.length>0&&<label>Saved integrations<select aria-label="Saved integrations" value={result?.runId??''} disabled={!!busy} onChange={event=>{const id=event.target.value;if(!id)return;setBusy('Loading saved integration…');setError('');void showRun(id,data.policy).catch(e=>setError((e as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}><option value="">Choose an integration…</option>{data.runs.map(run=><option key={run.recordId} value={run.recordId}>{run.title} · {run.status}</option>)}</select></label>}
+  </>}
+  {result&&fields&&<>
+   <p>{result.rows.length} detected peaks · {assignments.filter(a=>a.provenance.source_run_ref.id===result.runId).length} provisionally named</p>
+   <ChromatogramView artifact={result.signal} markerArtifact={{...result.peaks,inlineValue:{rows:displayRows}}} bindings={{markerRtField:fields.rt,markerLabelField:'displayLabel',markerSaturatedField:fields.saturated,markerFlagsField:fields.flags}} selectedPeakId={selected} onSelectPeak={select} showMarkerTable={false}/>
+   {peak&&<section ref={editor} className="gc-review__identity" aria-label="Selected peak identity"><h4>Peak {String(peak[fields.id!])} · {String(peak[fields.rt!])} min</h4>
+    <p>{compound?`${compound.label} · ${compound.id}`:'Choose the identity supported by your reference material.'}</p>
+    {!picking&&<button type="button" disabled={!!busy} onClick={()=>setPicking(true)}>Change identity</button>}
+    {picking&&<RefCombobox value="" refKind="material" suggestionPlan={data?.policy.identitySearch} onCancel={()=>setPicking(false)} onSelect={(value,_source,term)=>{const id=term?.oboId??value;setCompound({kind:'ontology',id,namespace:id.split(':')[0]!,label:term?.label??value,...(term?.iri?{uri:term.iri}:{})});setPicking(false)}}/>}
+    <label>Retention matching window (min)<input type="number" step="any" min="0" value={windowMin} disabled={!!busy} onChange={event=>setWindowMin(Number(event.target.value))}/></label>
+    <button type="button" disabled={!!busy||!compound} onClick={()=>void saveName()}>Save provisional name</button>
+   </section>}
+   <div className="gc-review__table"><table><thead><tr>{data?.policy.peakColumns.map(column=><th key={column.field}>{column.label}{result.columns.find(c=>c.name===column.field)?.units?` (${result.columns.find(c=>c.name===column.field)!.units})`:''}</th>)}<th>Provisional identity</th></tr></thead><tbody>{result.rows.map((row,index)=><tr key={index} className={selected===String(index)?'is-selected':''}>{data?.policy.peakColumns.map((column,i)=><td key={column.field}>{i===0?<button type="button" aria-label={`Select peak ${row[fields.id!]}`} onClick={()=>select(String(index))}>{String(row[column.field]??'—')}</button>:Array.isArray(row[column.field])?(row[column.field] as unknown[]).join(', '):String(row[column.field]??'—')}</td>)}<td>{saved(row)?.label??'Unassigned'}</td></tr>)}</tbody></table></div>
+  </>}
+ </section>
+}

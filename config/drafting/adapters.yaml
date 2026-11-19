@@ -1,5 +1,11 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  gc-review:
+    domain: analysis
+    operations: [integrate-gc, assign-gc-peak]
+    projection: {}
+    humanReviewedCreate: true
+    allowUpdates: true
   vendor-product-ingestion:
     domain: materials
     operations: [ingest-vendor-product]

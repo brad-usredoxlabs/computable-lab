@@ -56,6 +56,16 @@ properties:
     type: string
     description: "Version of computable_lab_analysis the script targets."
 
+  gcReview:
+    type: object
+    additionalProperties: false
+    required: [entryRef, methodRef, acquisitionPackageRef, recipeHash]
+    properties:
+      entryRef: {$ref: './datatypes/ref.schema.yaml'}
+      methodRef: {$ref: './datatypes/ref.schema.yaml'}
+      acquisitionPackageRef: {$ref: './datatypes/ref.schema.yaml'}
+      recipeHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+
   methodNotes:
     type: string
     description: "Algorithm, preprocessing, parameter meaning, assumptions, exclusions."

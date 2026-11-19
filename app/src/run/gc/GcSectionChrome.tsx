@@ -51,6 +51,7 @@ import {
 } from './gcRunSheetModel'
 import { buildGcSampleAdd } from './gcSheetCreate'
 import { GcAttachPanel } from './GcAttachPanel'
+import { GcIntegrationReview } from './GcIntegrationReview'
 
 /** One linked entry's payload (for the Analyze handoff + method/sample refs). */
 export interface GcChromeEntry {
@@ -93,6 +94,7 @@ export function GcSectionChrome({
 }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [reviewEntryId,setReviewEntryId] = useState<string|null>(null)
   const [methods, setMethods] = useState<MethodRecord[]>([])
   const [revisions, setRevisions] = useState<RevisionRecord[]>([])
   const [methodId, setMethodId] = useState('')
@@ -276,6 +278,8 @@ export function GcSectionChrome({
 
   return (
     <div className="gc-chrome" data-testid="gc-chrome">
+      <div className="gc-review-launches">{entries.filter(entry=>entry.payload.acquisitionPackageRef?.id).map(entry=><button type="button" key={entry.recordId} onClick={()=>setReviewEntryId(entry.recordId)}>Review chromatogram · {String(entry.payload.sampleName??entry.recordId)}</button>)}</div>
+      {reviewEntryId&&<GcIntegrationReview key={reviewEntryId} entryId={reviewEntryId} onClose={()=>setReviewEntryId(null)} onUpdated={onEntryUpdated}/>}
       <button type="button" data-testid="gc-chrome-toggle" onClick={() => setOpen((o) => !o)}>
         {open ? 'Hide method / samples / attach / analyze' : 'Configure method / samples / attach / analyze'}
       </button>

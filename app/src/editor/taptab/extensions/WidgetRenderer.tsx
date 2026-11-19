@@ -176,17 +176,18 @@ export function WidgetRenderer({
   const [editing, setEditing] = useState(false);
   const editText = useMemo(() => formatWidgetEditValue(value), [value]);
   const [localValue, setLocalValue] = useState(editText);
+  const commitValue = () => widget === 'number' && localValue.trim() !== '' && Number.isFinite(Number(localValue)) ? Number(localValue) : localValue;
 
   useEffect(() => {
     if (!editing) setLocalValue(editText);
   }, [editing, editText]);
 
   const handleInputBlur = () => {
-    if (editing) { onCommit(localValue); setEditing(false); }
+    if (editing) { onCommit(commitValue()); setEditing(false); }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') { e.preventDefault(); onCommit(localValue); setEditing(false); }
+    if (e.key === 'Enter') { e.preventDefault(); onCommit(commitValue()); setEditing(false); }
     else if (e.key === 'Escape') { e.preventDefault(); setLocalValue(editText); setEditing(false); onCancel(); }
     else if (e.key === 'Tab') {
       // Keydowns inside the React NodeView never reach ProseMirror's
@@ -194,7 +195,7 @@ export function WidgetRenderer({
       e.preventDefault();
       e.stopPropagation();
       const from = e.currentTarget as HTMLElement;
-      onCommit(localValue);
+      onCommit(commitValue());
       setEditing(false);
       focusAdjacentTapTabField(from, e.shiftKey);
     }

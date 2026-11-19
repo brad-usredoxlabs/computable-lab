@@ -1,5 +1,6 @@
 import { registerDraftRoutes } from './drafts/draftRoutes.js';
 import { registerVendorProductIntakeRoutes } from './vendor-products/routes.js';
+import { registerGcReviewRoutes } from './analysis/GcReview.js';
 import { sequenceConfig } from './sequences/sequenceRuntime.js';
 import { sequenceActionPromptSchema } from './sequences/sequenceIntent.js';
 import { registerSequenceRoutes } from './sequences/sequenceRoutes.js';
@@ -1675,6 +1676,7 @@ export async function createServer(
     registerSequenceRoutes(instance, ctx, toolRegistry, { getAiDeps: () => { const c = protocolIdeAiDeps.current; return c?.llmClient ? { llmClient: c.llmClient as OligoAiReadClient, ...(c.model ? { model: c.model } : {}) } : undefined; } });
     registerDraftRoutes(instance, ctx);
     registerVendorProductIntakeRoutes(instance, ctx);
+    registerGcReviewRoutes(instance, ctx);
     const routeOpts: import('./api/routes.js').RouteOptions = {
       recordHandlers,
       // labware-definition search's second source; the route has no other reader.

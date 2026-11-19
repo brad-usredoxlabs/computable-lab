@@ -213,6 +213,8 @@ properties:
                   $ref: "./datatypes/ref.schema.yaml"
                 source_peak_label:
                   type: string
+                source_peak_artifact_ref:
+                  $ref: "./datatypes/ref.schema.yaml"
             # FAME-3: the REPORTING face as a declaration (the FID face is the
             # entry's identity; the basis note renders beside it). NO enum — a
             # missing basis term is a scientist-minted local term via the
