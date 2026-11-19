@@ -35,6 +35,7 @@
  *   - Reset button     = restore the FULL data extent
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import './ChromatogramView.css'
 import { apiClient } from '../shared/api/client'
 import type { RenderableArtifact } from './ViewRenderer'
 import {
