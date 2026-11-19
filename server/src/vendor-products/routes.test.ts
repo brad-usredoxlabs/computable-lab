@@ -73,6 +73,36 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   expect(content.headers['content-disposition']).toContain('attachment');expect(content.payload).toContain('Safety data sheet');
   expect((await app.inject({method:'GET',url:sds.download_url,headers:{'x-user-id':'USR-OTHER'}})).statusCode).toBe(404);
  });
+ it('restores multiple saved roles on re-ingestion and saves an explicitly removed link',async()=>{
+  const links=[{role:'species',ref:{kind:'ontology',id:'NCBITaxon:9606',namespace:'NCBITaxon',label:'Homo sapiens'}},{role:'tissue',ref:{kind:'ontology',id:'UBERON:0002107',namespace:'UBERON',label:'liver'}}];
+  const identity={role:'identity',ref:{kind:'ontology',id:'CHEBI:3750',namespace:'CHEBI',label:'clofibrate'}};
+  links.push(identity);
+  const original=(await post('/api/vendor-product-intake',{url:'https://vendor.example/ontology-product',title:'Ontology persistence fixture'})).json();
+  expect(original.compiled.canAccept).toBe(true);
+  const created=await post('/api/drafts/accept',{draftId:original.compiled.draftId,revision:original.compiled.revision,reviewHash:original.compiled.reviewHash});
+  expect(created.statusCode,created.payload).toBe(200);
+  const saved=(await h.ctx.store.get(created.json().productId))!;
+  expect((await h.ctx.store.update({envelope:{...saved,payload:{...(saved.payload as any),ontology_links:links}}})).success).toBe(true);
+  const extracted=await post('/api/vendor-product-intake',{url:'https://vendor.example/ontology-product',title:'Saved product'});
+  expect(extracted.statusCode,extracted.payload).toBe(200);
+  const review=extracted.json();expect(review.ontologyLinks).toEqual(links);
+  const compiled=(await post('/api/drafts/compile',{adapter:'vendor-product-ingestion',draftId:review.compiled.draftId,revision:review.compiled.revision,intent:{operation:'ingest-vendor-product',extractionId:review.extractionId,mappings:review.suggestedMappings,ontologyLinks:[identity,links[1]]}})).json();
+  expect(compiled.canAccept,JSON.stringify(compiled.diagnostics)).toBe(true);
+  const accepted=await post('/api/drafts/accept',{draftId:compiled.draftId,revision:compiled.revision,reviewHash:compiled.reviewHash});
+  expect(accepted.statusCode,accepted.payload).toBe(200);
+  expect(((await h.ctx.store.get(saved.recordId))!.payload as any).ontology_links).toEqual([identity,links[1]]);
+ });
+ it('refuses to recompile old ontology selections over a concurrent product edit',async()=>{
+  const input={url:'https://vendor.example/ontology-concurrency',title:'Concurrent ontology change'};
+  const original=(await post('/api/vendor-product-intake',input)).json();
+  const created=await post('/api/drafts/accept',{draftId:original.compiled.draftId,revision:original.compiled.revision,reviewHash:original.compiled.reviewHash});
+  expect(created.statusCode,created.payload).toBe(200);
+  const review=(await post('/api/vendor-product-intake',input)).json();
+  const product=(await h.ctx.store.get(created.json().productId))!;
+  expect((await h.ctx.store.update({envelope:{...product,payload:{...(product.payload as any),ontology_links:[{role:'species',ref:{kind:'ontology',id:'NCBITaxon:9606',namespace:'NCBITaxon',label:'Homo sapiens'}}]}}})).success).toBe(true);
+  const compiled=(await post('/api/drafts/compile',{adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:review.extractionId,mappings:review.suggestedMappings,ontologyLinks:[]}})).json();
+  expect(compiled.canAccept).toBe(false);expect(compiled.writes).toEqual([]);
+ });
  it('refuses a source changed after compilation without committing a new product',async()=>{
   const review=(await post('/api/vendor-product-intake',{url:'https://vendor.example/stale',title:'Stale source validation'})).json();
   const draft=(await post('/api/drafts/compile',{adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:review.extractionId,mappings:review.candidate.facts.map((fact:any)=>({factId:fact.id,field:fact.field,value:fact.value})),ontologyLinks:[]}})).json();

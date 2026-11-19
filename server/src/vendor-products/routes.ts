@@ -32,7 +32,7 @@ export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: App
       }
       const acquired = await acquireProductSources(ctx, actor.userId, request.body, previous);
       const extracted = await extractProductCandidate(ctx, actor.userId, request.body, acquired.sources, { client: createInferenceClient(inference), inference });
-      const compiled = await new FormDraftService(ctx, actor.userId).compile({adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:[]}});
+      const compiled = await new FormDraftService(ctx, actor.userId).compile({adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks}});
       return { ...extracted, compiled, warnings: acquired.warnings };
     } catch (error) { return reply.code(422).send({ error: 'PRODUCT_INTAKE_FAILED', message: error instanceof Error ? error.message : 'Product intake failed' }); }
   });

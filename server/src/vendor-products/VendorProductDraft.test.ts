@@ -57,6 +57,19 @@ describe('reviewed vendor product intake uses staged compiler writes', () => {
     expect(draft.canAccept).toBe(false);
     expect(draft.writes).toEqual([]);
   });
+  it('keeps organism/tissue origins out of identity classes and accepts one primary identity',async()=>{
+    await extraction('XDR-primary-identity');
+    const links=[{role:'identity',ref:{kind:'ontology',id:'CLO:0000001',namespace:'CLO',label:'Cell line fixture'}},{role:'species',ref:{kind:'ontology',id:'NCBITaxon:9606',namespace:'NCBITaxon',label:'Homo sapiens'}},{role:'tissue',ref:{kind:'ontology',id:'UBERON:0002107',namespace:'UBERON',label:'liver'}}];
+    const draft=await compile('XDR-primary-identity',{mappings:mappings.map(row=>row.field==='material_name'?{...row,value:'New cell line fixture'}:row),ontologyLinks:links});
+    expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+    const material=draft.writes.find(write=>(write.payload as any).kind==='material')!.payload as any;
+    expect(material.class).toEqual([links[0]!.ref]);expect(material.ontology_links).toEqual(links);
+  });
+  it('blocks two primary identity links rather than silently picking one',async()=>{
+    await extraction('XDR-two-primary');
+    const draft=await compile('XDR-two-primary',{ontologyLinks:[{role:'identity',ref:{kind:'ontology',id:'CHEBI:3750',namespace:'CHEBI',label:'clofibrate'}},{role:'identity',ref:{kind:'ontology',id:'NCIT:C616',namespace:'NCIT',label:'Clofibrate'}}]});
+    expect(draft.canAccept).toBe(false);expect(draft.writes).toEqual([]);
+  });
   it('refuses to attach a lot certificate to the catalog product',async()=>{
     await extraction('XDR-vendor-coa');
     const original=(await h.ctx.store.get('XDR-vendor-coa'))!,payload=original.payload as any;

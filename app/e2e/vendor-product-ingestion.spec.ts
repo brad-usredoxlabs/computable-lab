@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
 import { createEditorProjectionService } from '../../server/src/ui/EditorProjectionService'
@@ -41,11 +41,11 @@ test('selecting a vendor product completes the material journey without another 
  expect(extractions).toBe(1);expect(accepts).toBe(1)
 })
 
-for(const viewport of [{width:390,height:844},{width:320,height:568}]){
- test(`vendor source review, ontology links and stored SDS at ${viewport.width}px`,async({browser,baseURL})=>{
+for(const theme of ['light','dark'])for(const viewport of [{width:390,height:844},{width:320,height:568}]){
+ test(`vendor source review, ontology links and stored SDS at ${viewport.width}px (${theme})`,async({browser,baseURL})=>{
   const context=await browser.newContext({baseURL,viewport,isMobile:true,hasTouch:true,acceptDownloads:true})
-  const page=await context.newPage();let accepted=false,oldCreates=0,extractions=0,compiledBody:any
-  await page.addInitScript(()=>localStorage.setItem('cl.currentUserId','USR-BRAD'))
+  const page=await context.newPage();let accepted=false,oldCreates=0,extractions=0,compiledBody:any,savedLinks:any[]=[]
+  await page.addInitScript(theme=>{localStorage.setItem('cl.currentUserId','USR-BRAD');localStorage.setItem('cl-theme',theme)},theme)
   await page.route('**/api/**',async route=>{
    const path=new URL(route.request().url()).pathname
    if(path==='/api/config')return route.fulfill({json:{integrations:{exa:{enabled:true}}}})
@@ -54,10 +54,13 @@ for(const viewport of [{width:390,height:844},{width:320,height:568}]){
    if(path==='/api/vendor/exa/search')return route.fulfill({json:{configured:true,items:[{id:'vendor-hit',title:'Vendor fixture Clofibrate',url:'https://vendor.example/clofibrate',category:'catalog',source:'exa'}]}})
    if(path==='/api/vendor/exa/from'){oldCreates++;return route.fulfill({status:400,json:{error:'Premature materialization'}})}
    if(path==='/api/vendor-product-intake/policy')return route.fulfill({json:policy})
-   if(path==='/api/vendor-product-intake'){extractions++;return route.fulfill({json:{extractionId:'XDR-browser',policy,candidate:{facts,warnings:[]},sources,warnings:[],compiled:{draftId:'DRAFT-browser',revision:1,reviewHash:'initial-review',canAccept:true,diagnostics:[],result:{materialId,productId,label:'Clofibrate'}}}})}
-   if(path==='/api/ontology/search')return route.fulfill({json:{results:[{id:'NCBITaxon:9606',label:'Homo sapiens',namespace:'ncbitaxon',uri:'http://purl.obolibrary.org/obo/NCBITaxon_9606'}]}})
+   if(path==='/api/vendor-product-intake'){extractions++;return route.fulfill({json:{extractionId:'XDR-browser',policy,ontologyLinks:savedLinks,candidate:{facts,warnings:[]},sources,warnings:[],compiled:{draftId:'DRAFT-browser',revision:1,reviewHash:'initial-review',canAccept:true,diagnostics:[],result:{materialId,productId,label:'Clofibrate'}}}})}
+   if(path==='/api/ontology/search'){
+    const ontologies=new URL(route.request().url()).searchParams.get('ontologies')
+    return route.fulfill({json:{results:ontologies==='uberon'?[{id:'UBERON:0002107',label:'liver',namespace:'uberon',uri:'http://purl.obolibrary.org/obo/UBERON_0002107'}]:ontologies==='ncbitaxon'?[{id:'NCBITaxon:9606',label:'Homo sapiens',namespace:'ncbitaxon',uri:'http://purl.obolibrary.org/obo/NCBITaxon_9606'}]:[{id:'CHEBI:3750',label:'clofibrate',namespace:'chebi',uri:'http://purl.obolibrary.org/obo/CHEBI_3750'},{id:'NCIT:C616',label:'Clofibrate identity alternative',namespace:'ncit',uri:'http://purl.obolibrary.org/obo/NCIT_C616'}]}})
+   }
    if(path==='/api/drafts/compile'){compiledBody=route.request().postDataJSON();return route.fulfill({json:{draftId:'DRAFT-browser',revision:1,reviewHash:'browser-review',canAccept:true,diagnostics:[],result:{materialId,productId,label:'Clofibrate'}}})}
-   if(path==='/api/drafts/accept'){accepted=true;return route.fulfill({json:{materialId,productId,label:'Clofibrate'}})}
+   if(path==='/api/drafts/accept'){accepted=true;savedLinks=compiledBody.intent.ontologyLinks;return route.fulfill({json:{materialId,productId,label:'Clofibrate'}})}
    if(path==='/api/records/'+productId)return route.fulfill({json:{record:product}})
    if(path==='/api/ui/record/'+productId)return route.fulfill({json:{record:product,uiSpec,schema}})
    if(path==='/api/ui/record/'+productId+'/editor')return route.fulfill({json:projection})
@@ -74,16 +77,40 @@ for(const viewport of [{width:390,height:844},{width:320,height:568}]){
   await expect(page.getByRole('heading',{name:'Ingest vendor product',exact:true})).toBeVisible()
   await expect(page.getByRole('button',{name:'Download and extract',exact:true})).toHaveCount(0)
   await expect(page.getByRole('textbox',{name:'CAS number',exact:true})).toHaveValue('637-07-0')
+  await expectContrast(page.getByRole('textbox',{name:'CAS number',exact:true}))
   expect(accepted).toBe(false);expect(oldCreates).toBe(0)
   await expect(page.getByTestId('harness-chat-pane')).toBeAttached()
   await page.getByRole('combobox',{name:'Ontology role',exact:true}).selectOption('species')
-  await page.getByRole('textbox',{name:'Search Species ontology',exact:true}).fill('human')
-  await page.getByRole('button',{name:/Homo sapiens/}).tap()
+  await page.getByRole('textbox',{name:'Search From organism ontology',exact:true}).fill('human')
+  const organismResult=page.getByRole('button',{name:/Homo sapiens/})
+  await expect(organismResult).toBeVisible();await expectContrast(organismResult)
+  expect(await organismResult.evaluate(element=>getComputedStyle(element).borderTopStyle)).toBe('solid')
+  await organismResult.tap()
+  await expect(page.getByRole('textbox',{name:'From organism ontology link',exact:true})).toHaveValue('Homo sapiens')
+  await page.getByRole('button',{name:'Add another ontology link',exact:true}).tap()
+  await page.getByRole('combobox',{name:'Ontology role',exact:true}).selectOption('tissue')
+  await page.getByRole('textbox',{name:'Search From tissue ontology',exact:true}).fill('liver')
+  await page.getByRole('button',{name:/liver/}).tap()
+  await expect(page.getByRole('textbox',{name:'From tissue ontology link',exact:true})).toHaveValue('liver')
+  await page.getByRole('button',{name:'Add another ontology link',exact:true}).tap()
+  await page.getByRole('combobox',{name:'Ontology role',exact:true}).selectOption('identity')
+  await page.getByRole('textbox',{name:'Search Primary identity (I am) ontology',exact:true}).fill('clofibrate')
+  await page.getByRole('button',{name:/clofibrate CHEBI:3750/}).tap()
+  await expect(page.getByRole('textbox',{name:'Primary identity (I am) ontology link',exact:true})).toHaveValue('clofibrate')
+  await page.getByRole('button',{name:'Change primary identity',exact:true}).tap()
+  await page.getByRole('textbox',{name:'Search Primary identity (I am) ontology',exact:true}).fill('clofibrate')
+  await page.getByRole('button',{name:/Clofibrate identity alternative NCIT:C616/}).tap()
+  await expect(page.getByRole('textbox',{name:'Primary identity (I am) ontology link',exact:true})).toHaveValue('Clofibrate identity alternative')
+  await expect(page.getByRole('textbox',{name:'From tissue ontology link',exact:true})).toHaveValue('liver')
+  await expectContrast(page.getByRole('textbox',{name:'From organism ontology link',exact:true}))
+  await page.getByRole('textbox',{name:'From organism ontology link',exact:true}).scrollIntoViewIfNeeded()
+  await page.screenshot({path:test.info().outputPath('ontology-links-'+theme+'.png')})
   await page.getByRole('textbox',{name:'Catalog number',exact:true}).fill('CAT-123-REVIEWED')
   const review=page.getByRole('button',{name:'Review mapped fields',exact:true})
   await expect(review).toBeInViewport({ratio:1});await review.tap()
   await expect(page.getByRole('button',{name:'Save product and return',exact:true})).toBeEnabled()
-  expect(compiledBody.intent.ontologyLinks[0].role).toBe('species')
+  expect(compiledBody.intent.ontologyLinks.map((link:any)=>link.role)).toEqual(['species','tissue','identity'])
+  expect(compiledBody.intent.ontologyLinks.filter((link:any)=>link.role==='identity')).toEqual([expect.objectContaining({ref:expect.objectContaining({id:'NCIT:C616'})})])
   expect(compiledBody.intent.mappings.some((row:any)=>row.field==='catalog_number'&&row.value==='CAT-123-REVIEWED')).toBe(true)
   expect(extractions).toBe(1);expect(oldCreates).toBe(0)
   const summary=page.locator('summary').filter({hasText:'Safety data sheet'});await summary.tap()
@@ -99,6 +126,26 @@ for(const viewport of [{width:390,height:844},{width:320,height:568}]){
   expect((await evidenceDownload).suggestedFilename()).toBe('product-sheet.pdf')
   await expect(page.getByTestId('harness-chat-pane')).toBeAttached()
   await page.screenshot({path:test.info().outputPath('stored-product-documents.png')})
+  await page.goto('/ingestion/materials?prefillName=clofibrate')
+  await page.getByRole('button').filter({hasText:'Vendor fixture Clofibrate'}).tap()
+  await expect(page.getByRole('textbox',{name:'From organism ontology link',exact:true})).toHaveValue('Homo sapiens')
+  await expect(page.getByRole('textbox',{name:'From tissue ontology link',exact:true})).toHaveValue('liver')
+  await expect(page.getByRole('textbox',{name:'Primary identity (I am) ontology link',exact:true})).toHaveValue('Clofibrate identity alternative')
   await context.close()
  })
+}
+
+async function expectContrast(locator:Locator){
+ const colors=await locator.evaluate(element=>{
+  const text=getComputedStyle(element).color
+  let node:Element|null=element,background=''
+  while(node){const color=getComputedStyle(node).backgroundColor;if(color!=='transparent'&&color!=='rgba(0, 0, 0, 0)'){background=color;break}node=node.parentElement}
+  return {text,background}
+ })
+ const luminance=(color:string)=>{
+  const rgb=(color.match(/[\d.]+/g)??[]).slice(0,3).map(Number).map(value=>{const s=value/255;return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4})
+  return .2126*rgb[0]!+.7152*rgb[1]!+.0722*rgb[2]!
+ }
+ const a=luminance(colors.text),b=luminance(colors.background)
+ expect((Math.max(a,b)+.05)/(Math.min(a,b)+.05),JSON.stringify(colors)).toBeGreaterThanOrEqual(4.5)
 }

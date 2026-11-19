@@ -8,7 +8,8 @@ import { loadExtractionPrompt } from '../extract/prompts/loader.js';
 import { schemaContext } from '../extract/prompts/schemaContext.js';
 import { resolveThinkingLevel } from '../ai/thinkingLevels.js';
 import { productIntakePolicy, type ProductIntakePolicy } from './policy.js';
-import { BASE, INTAKE_SCHEMA, type ProductCandidate, type ProductSource, type StoredProductExtraction } from './types.js';
+import { contentHash, object } from '../revisions/RecordRevisionService.js';
+import { BASE, INTAKE_SCHEMA, type ProductCandidate, type ProductSource, type StoredProductExtraction, type ProductReview } from './types.js';
 
 const normalized = (text: string) => text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
 export function suggestedProductMappings(candidate: ProductCandidate, policy: ProductIntakePolicy = productIntakePolicy()) {
@@ -74,8 +75,13 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       const recordId = `XDR-${randomUUID()}`;
       const matchingProducts = (await ctx.store.list({kind:'vendor-product'})).filter(record => (record.payload as Record<string,unknown>).product_url === input.url);
       if (matchingProducts.length > 1) throw new Error('Several saved products use this URL. Resolve the duplicate product identities before re-ingesting.');
+      const existingProduct = matchingProducts[0];
+      if (existingProduct && ctx.authorizationService && !await ctx.authorizationService.canAccess(actor, 'read', existingProduct)) throw new Error('The saved product is unavailable');
+      const savedLinks = object(existingProduct?.payload).ontology_links;
+      const ontologyLinks = (Array.isArray(savedLinks) ? savedLinks : []) as ProductReview['ontologyLinks'];
       const draft: StoredProductExtraction = { actor, productUrl: input.url, title: input.title,
-        ...(matchingProducts[0] ? {existingProductId:matchingProducts[0].recordId} : {}),
+        ...(existingProduct ? {existingProductId:existingProduct.recordId,existingProductHash:contentHash(existingProduct.payload)} : {}),
+        ontologyLinks,
         sources: sources.map(source => ({ id: source.id, sha256: source.sha256, documentKind: source.documentKind })), candidate };
       const envelope = { recordId, schemaId: BASE + 'workflow/extraction-draft.schema.yaml', payload: {
         kind: 'extraction-draft', recordId, source_artifact: { kind: 'file', id: sources[0]!.id }, status: 'pending_review',
@@ -84,7 +90,7 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       const saved = await ctx.store.create({ envelope });
       if (!saved.success) throw new Error(saved.error ?? 'Could not save product extraction review');
       if (ctx.authorizationService) await ctx.authorizationService.ensureOwnerPolicy(envelope, actor);
-      return { extractionId: recordId, candidate, sources, policy, suggestedMappings: suggestedProductMappings(candidate, policy) };
+      return { extractionId: recordId, candidate, sources, policy, ontologyLinks, suggestedMappings: suggestedProductMappings(candidate, policy) };
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
       request.messages.push({ role: 'assistant', content: response.content }, { role: 'user', content: `Correct the complete extraction using only the supplied source pages. Exact evidence and missing facts matter.\n${failure}` });

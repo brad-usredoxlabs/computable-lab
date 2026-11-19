@@ -77,3 +77,30 @@ it('scopes species links to NCBI Taxonomy and retains their ontology role',async
  fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
  await waitFor(()=>expect(vendorProductApi.compile).toHaveBeenCalledWith(expect.objectContaining({ontologyLinks:[{role:'species',ref:expect.objectContaining({id:'NCBITaxon:9606',namespace:'NCBITaxon'})}]}),undefined))
 })
+it('restores saved ontology links and retains them when another source is extracted',async()=>{
+ const links=[{role:'species',ref:{kind:'ontology' as const,id:'NCBITaxon:9606',namespace:'NCBITaxon',label:'Homo sapiens'}}]
+ vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,ontologyLinks:links,compiled})
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/> )
+ expect(await screen.findByRole('textbox',{name:'Species ontology link'})).toHaveValue('Homo sapiens')
+ fireEvent.click(screen.getByText('Add a source manually'))
+ fireEvent.change(screen.getByRole('textbox',{name:'Document URL (PDF or HTML)'}),{target:{value:'https://vendor.example/extra.pdf'}})
+ fireEvent.click(screen.getByRole('button',{name:'Add source and extract again'}))
+ await waitFor(()=>expect(vendorProductApi.extract).toHaveBeenCalledTimes(2))
+ expect(screen.getByRole('textbox',{name:'Species ontology link'})).toHaveValue('Homo sapiens')
+})
+it('keeps a removed link removed when another source is extracted',async()=>{
+ const species={role:'species',ref:{kind:'ontology' as const,id:'NCBITaxon:9606',namespace:'NCBITaxon',label:'Homo sapiens'}}
+ const tissue={role:'tissue',ref:{kind:'ontology' as const,id:'UBERON:0002107',namespace:'UBERON',label:'liver'}}
+ const tissueRole={id:'tissue',label:'Tissue origin',ontologies:['uberon'],prefixes:['UBERON']}
+ vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,policy:{...policy,ontologyRoles:[...policy.ontologyRoles,tissueRole]},ontologyLinks:[species,tissue],compiled})
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/> )
+ fireEvent.click(await screen.findByRole('button',{name:'Remove Homo sapiens'}))
+ fireEvent.click(screen.getByText('Add a source manually'))
+ fireEvent.change(screen.getByRole('textbox',{name:'Document URL (PDF or HTML)'}),{target:{value:'https://vendor.example/extra.pdf'}})
+ fireEvent.click(screen.getByRole('button',{name:'Add source and extract again'}))
+ await waitFor(()=>expect(vendorProductApi.extract).toHaveBeenCalledTimes(2))
+ expect(screen.queryByRole('textbox',{name:'Species ontology link'})).toBeNull()
+ expect(screen.getByRole('textbox',{name:'Tissue origin ontology link'})).toHaveValue('liver')
+ fireEvent.click(await screen.findByRole('button',{name:'Review mapped fields'}))
+ await waitFor(()=>expect(vendorProductApi.compile).toHaveBeenCalledWith(expect.objectContaining({ontologyLinks:[tissue]}),expect.anything()))
+})

@@ -113,11 +113,8 @@ properties:
     uniqueItems: true
 
   ontology_links:
-    type: array
+    $ref: "https://computable-lab.com/schema/computable-lab/datatypes/ontology-links.schema.yaml"
     description: "Reviewed ontology links retaining species, tissue, cell-type and identity roles."
-    uniqueItems: true
-    items:
-      $ref: "https://computable-lab.com/schema/computable-lab/datatypes/ontology-role-link.schema.yaml"
 
   pipetteHints:
     type: object

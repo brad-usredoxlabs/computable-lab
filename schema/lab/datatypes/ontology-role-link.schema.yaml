@@ -7,7 +7,7 @@ required: [role, ref]
 properties:
   role:
     type: string
-    enum: [chemical, species, tissue, cell_type, biological_process, labware, equipment]
+    enum: [identity, chemical, species, tissue, cell_type, biological_process, labware, equipment]
   ref:
     type: object
     additionalProperties: false

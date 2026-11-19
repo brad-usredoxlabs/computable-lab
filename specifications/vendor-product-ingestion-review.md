@@ -88,6 +88,20 @@ acceptance or the journey's explicit product-selection authorization commits
 the compiled records; completing intake returns their identities
 to the original dialogue through the existing material journey.
 
+Ontology links are a collection of role/reference pairs, not a single value.
+At most one link is the primary identity (role `identity`: "I am this").
+Organism and tissue links describe origin ("from this organism/tissue") and do
+not become identity classes. Primary identity can be selected or replaced while
+the origin links remain intact. The vocabulary and relationship semantics live
+in YAML; the collection schema enforces the primary-link cardinality.
+Selected labels and CURIEs remain visible in persistent rows; adding an organism,
+tissue, cell-type or another classification never replaces another role's link.
+Each row can be removed independently. Existing links populate re-ingestion,
+and unsaved additions survive recompilation or attaching another source.
+Search results are styled, keyboard-operable choices with a label, CURIE and
+ontology source. Field text, selected references and result text use paired
+foreground/background theme tokens and remain readable in light and dark modes.
+
 Verify real PDF download/extraction, quotation grounding and units, review edits,
 ontology scope, no canonical writes before acceptance, actor ownership, stale
 source/refusal and retry behavior, and mobile confirmation/chat retention. Deploy

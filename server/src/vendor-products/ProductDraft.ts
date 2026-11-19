@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AppContext } from '../server.js';
-import { object } from '../revisions/RecordRevisionService.js';
+import { contentHash, object } from '../revisions/RecordRevisionService.js';
 import { localMaterialIdForLabel } from '../materials/termId.js';
 import { productIntakePolicy } from './policy.js';
 import { validateProductEvidence, suggestedProductMappings } from './ProductExtraction.js';
@@ -70,12 +70,15 @@ export async function stageVendorProduct(ctx: AppContext, actor: string, raw: Re
   const existingMaterial = await ctx.store.get(materialId);
   if (!existingMaterial) {
     material.id = materialId;
-    material.class = review.ontologyLinks.filter(link => !policy.ontologyRoles.find(role => role.id === link.role)?.productOnly).map(link => link.ref);
+    material.class = review.ontologyLinks.map(link => ({link, role:policy.ontologyRoles.find(role => role.id === link.role)!}))
+      .filter(row => row.role.classifiesMaterial && !row.role.productOnly)
+      .sort((a,b) => (a.role.classOrder ?? 0) - (b.role.classOrder ?? 0)).map(row => row.link.ref);
     material.ontology_links = review.ontologyLinks;
   }
   const productId = stored.existingProductId ?? `VPR-${createHash('sha256').update(stored.productUrl).digest('hex').slice(0, 16).toUpperCase()}`;
   const existingProduct = await ctx.store.get(productId);
   if (existingProduct && object(existingProduct.payload).product_url !== stored.productUrl) throw new Error('The saved product identity changed. Extract and review again.');
+  if (stored.existingProductHash && (!existingProduct || contentHash(existingProduct.payload) !== stored.existingProductHash)) throw new Error('The saved product changed since extraction. Reload its source before editing.');
   Object.assign(product, { id: productId, material_ref: { kind: 'record', id: materialId, type: 'material', label: material.name },
     ontology_links: review.ontologyLinks,
     documents: sources.map(source => ({ id: source.envelope.recordId, title: source.payload.title, document_kind: source.kind,
@@ -125,7 +128,9 @@ export async function stageVendorProduct(ctx: AppContext, actor: string, raw: Re
     .map(link => [`${link.role}:${link.ref.id}`, link])).values()];
   if (existingProduct) {
     product.documents = documents;
-    product.ontology_links = ontologyLinks;
+    // New extractions carry the full editable baseline, so removals are explicit.
+    // Older drafts without that baseline retain their additive behavior.
+    product.ontology_links = stored.ontologyLinks ? review.ontologyLinks : ontologyLinks;
     product.chemical_properties = { ...object(prior.chemical_properties), ...object(product.chemical_properties) };
     product.field_evidence = [...(Array.isArray(prior.field_evidence) ? prior.field_evidence : []).filter(entry => !productFieldsWritten.has(String(entry.field))), ...productEvidence];
   }

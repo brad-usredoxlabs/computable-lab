@@ -1,11 +1,12 @@
+.vendor-product-review { color:var(--cl-text,#1f2328); }
 .vendor-product-review .material-acquisition__content { overflow-wrap:anywhere; }
 .vendor-product-review label { display:flex; flex-direction:column; gap:4px; margin:10px 0; }
-.vendor-product-review input,.vendor-product-review select { width:100%; min-height:44px; border:1px solid #cbd5e1; border-radius:6px; padding:8px; background:var(--color-bg-primary,#fff); color:inherit; }
+.vendor-product-review input,.vendor-product-review select { width:100%; min-height:44px; border:1px solid var(--cl-border-strong,#afb8c1); border-radius:6px; padding:8px; background:var(--cl-bg-elev,#f6f8fa); color:var(--cl-text,#1f2328); }
 .vendor-product-review h3 { margin-top:20px; font-weight:600; }
 .vendor-product-review details { padding:8px 0; }
 .vendor-product-review summary { cursor:pointer; }
 .vendor-product-review pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:300px; overflow:auto; font-size:12px; }
-.vendor-product-review blockquote { border-left:3px solid #94a3b8; padding:6px 10px; margin:6px 0; font-size:13px; }
-.vendor-product-review__mapping { border-bottom:1px solid #e2e8f0; padding:10px 0; }
+.vendor-product-review blockquote { border-left:3px solid var(--cl-border-strong,#afb8c1); padding:6px 10px; margin:6px 0; font-size:13px; }
+.vendor-product-review__mapping { border-bottom:1px solid var(--cl-border,#d0d7de); padding:10px 0; }
 .vendor-product-review .material-acquisition__actions p { font-size:12px; }
 .vendor-product-review a,.stored-product-documents a { text-decoration:underline; }

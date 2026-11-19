@@ -5,7 +5,7 @@ export interface ProductFact {
 }
 export interface ProductIntakePolicy {
   fields: Record<string, { label: string; target: string; path: string; type: string; required?: boolean; unit?: string; sourceUnitScales?: Record<string, number> }>
-  ontologyRoles: Array<{ id: string; label: string; ontologies: string[]; prefixes: string[] }>
+  ontologyRoles: Array<{ id: string; label: string; ontologies: string[]; prefixes: string[]; relationship?: 'identity' | 'origin' | 'classification' | 'association' }>
   source: { documentRoles: Array<{kind: string; pattern: string; label?: string; target?: string}>; maxBytes: number }
   journey?: {selectionAuthorizesIntake: boolean}
 }
@@ -17,6 +17,7 @@ export interface ProductExtraction {
   extractionId: string; candidate: { facts: ProductFact[]; warnings: string[] }
   sources: ProductSource[]; warnings: string[]; policy: ProductIntakePolicy
   suggestedMappings?: ProductReview['mappings']
+  ontologyLinks?: ProductReview['ontologyLinks']
   compiled?: ProductCompiled
 }
 export interface ProductReview {

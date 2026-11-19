@@ -68,6 +68,4 @@ $defs:
                 - {type: 'null'}
             value: {type: [string, number]}
       ontologyLinks:
-        type: array
-        uniqueItems: true
-        items: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ontology-role-link.schema.yaml'}
+        $ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ontology-links.schema.yaml'

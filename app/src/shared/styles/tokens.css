@@ -120,6 +120,27 @@
   --shell-accent-hover: #79c0ff;
   --shell-danger: var(--cl-danger);
   --shell-warning: var(--cl-warn);
+
+  /* Legacy/new forms share the shell's paired palette in both themes. */
+  --color-bg: var(--cl-bg);
+  --color-bg-primary: var(--cl-bg-elev);
+  --color-bg-secondary: var(--cl-bg-elev-2);
+  --color-text: var(--cl-text);
+  --color-text-muted: var(--cl-text-dim);
+  --color-border: var(--cl-border);
+}
+
+@layer base {
+  .cl-app :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden']), select, textarea) {
+    color: var(--cl-text);
+    background-color: var(--cl-bg-elev);
+    border-color: var(--cl-border);
+    color-scheme: inherit;
+  }
+  .cl-app :where(input, textarea)::placeholder {
+    color: var(--cl-text-dim);
+    opacity: 1;
+  }
 }
 
 .cl-app[data-theme='light'] {

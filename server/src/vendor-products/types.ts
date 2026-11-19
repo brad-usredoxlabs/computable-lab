@@ -15,6 +15,8 @@ export interface ProductSource {
 export interface StoredProductExtraction {
   actor: string; productUrl: string; title: string;
   existingProductId?: string;
+  existingProductHash?: string;
+  ontologyLinks?: ProductReview['ontologyLinks'];
   sources: Array<{ id: string; sha256: string | null; documentKind?: string }>;
   candidate: ProductCandidate;
 }

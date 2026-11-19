@@ -1,0 +1,13 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/datatypes/ontology-links.schema.yaml
+title: One primary identity and any number of typed ontology links
+type: array
+uniqueItems: true
+items: {$ref: './ontology-role-link.schema.yaml'}
+contains:
+  type: object
+  required: [role]
+  properties:
+    role: {const: identity}
+minContains: 0
+maxContains: 1
