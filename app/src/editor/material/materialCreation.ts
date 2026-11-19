@@ -28,3 +28,19 @@ export async function ensureOntologyMaterial(ref: OntologyRef): Promise<RecordRe
   }
   return { kind: 'record', id, type: 'material', label: ref.label }
 }
+
+/** Explicit identity acceptance teaches the lab's own spelling, through the
+ * ordinary authorized record writer. Never use the edited search query here. */
+export async function rememberMaterialSpelling(recordId: string, spelling: string): Promise<void> {
+  const alias = spelling.trim()
+  if (!alias) return
+  const saved = await apiClient.getRecord(recordId)
+  const synonyms = Array.isArray(saved.payload.synonyms) ? saved.payload.synonyms : []
+  const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
+  if ([saved.payload.name, ...synonyms].some(value => typeof value === 'string' && normalize(value) === normalize(alias))) return
+  const revision = saved.meta?.contentSha ?? saved.meta?.commitSha
+  if (!revision) throw new Error('The material has no saved revision. Review its record before remembering this name.')
+  await apiClient.updateRecord(recordId, { ...saved.payload, synonyms: [...synonyms, alias] }, {
+    expectedSha: revision, message: `Remember accepted material name "${alias}"`,
+  })
+}

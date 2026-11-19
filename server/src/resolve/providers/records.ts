@@ -108,7 +108,8 @@ export function createRecordProvider(store: RecordStore, kinds: string[] = DEFAU
       for (const record of records) {
         const payload = record.payload as Record<string, unknown>;
         const fields = matchableStrings(payload);
-        if (!fields.some((f) => f.includes(needle))) continue;
+        const matchedAlias = fields.find(f => f === needle) ?? fields.find(f => f.includes(needle));
+        if (!matchedAlias) continue;
         const label = String(payload.name ?? payload.title ?? payload.label ?? payload.display_name ?? record.recordId);
         const definition = firstString(payload.definition, payload.description);
         const iri = firstString(payload.iri, payload.uri);
@@ -117,6 +118,7 @@ export function createRecordProvider(store: RecordStore, kinds: string[] = DEFAU
           label,
           namespace: 'local',
           level: KIND_LEVEL[kind] ?? 'unknown',
+          matchedAlias,
           ...(definition ? { definition } : {}),
           ...(iri ? { uri: iri } : {}),
           // L2-P1-AMBIGUITY-TIER-RULE-1 u1: the record kind rides the existing

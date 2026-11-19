@@ -215,7 +215,8 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
           // provider only returns records whose normalized alias matched, so the
           // loose lexical re-filter (which strips single-char tokens like "F" in
           // "F praus") must NOT drop them — it would lose "FPRAUS" as a query.
-          .filter((hit) => spec.source === 'canonical-term' || hasLexicalSupport(trimmed, hit.label, hit.definition))
+          .filter((hit) => spec.source === 'canonical-term' || hasLexicalSupport(trimmed, hit.label, hit.definition) ||
+            (spec.source === 'local-record' && hit.matchedAlias && hasLexicalSupport(trimmed, hit.matchedAlias)))
           .map((hit) => toCandidate(hit, spec, trimmed, opts.level));
       }),
     );
@@ -252,10 +253,11 @@ function toCandidate(
     namespace: namespaceOf(hit),
     tier: spec.tier,
     level,
-    score: TIER_BASE[spec.tier] + matchBonus(term, hit.label) + levelBonus,
+    score: TIER_BASE[spec.tier] + Math.max(matchBonus(term, hit.label), spec.source === 'local-record' && hit.matchedAlias ? matchBonus(term, hit.matchedAlias) : 0) + levelBonus,
     source: spec.source,
     ...(hit.uri ? { uri: hit.uri } : {}),
     ...(hit.definition ? { definition: hit.definition } : {}),
+    ...(hit.matchedAlias ? { matchedAlias: hit.matchedAlias } : {}),
     ...(hit.termKind ? { termKind: hit.termKind } : {}),
     ...(hit.domain ? { domain: hit.domain } : {}),
     ...(hit.formulationDeclared ? { formulationDeclared: hit.formulationDeclared } : {}),

@@ -43,6 +43,8 @@ export interface ProviderHit {
   level?: MaterialLevel;
   /** Term definition / description text, when the provider has one. */
   definition?: string;
+  /** Saved name/synonym that actually matched, independent of display label. */
+  matchedAlias?: string;
   /** Term kind when the hit is a canonical term (material|organism|condition|...). */
   termKind?: string;
   /** Material/physical domain hint when the hit carries one (e.g. cell_line). */
@@ -67,6 +69,8 @@ export interface RankedCandidate {
   uri?: string;
   /** Term definition / description text, when the source ontology or record has one. */
   definition?: string;
+  /** Saved name/synonym that actually matched, independent of display label. */
+  matchedAlias?: string;
   /** Term kind when the hit is a canonical term (material|organism|condition|...). */
   termKind?: string;
   /** Material/physical domain hint when the hit carries one (e.g. cell_line). */

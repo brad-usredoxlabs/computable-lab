@@ -24,6 +24,7 @@ it('uses the /m resolver, stages the exact term without writes, and returns the 
   const saved = { recordId: ontologyMaterialId(ref), schemaId: 'material', payload: { kind: 'material', class: [ref] }, meta: { contentSha: 'mat-r1' } }
   vi.spyOn(apiClient, 'getRecord').mockRejectedValueOnce(new ApiError({ status: 404, code: 'not_found', message: 'Missing' })).mockResolvedValue(saved)
   const create = vi.spyOn(apiClient, 'createRecord').mockResolvedValue({ record: saved, validation: { valid: true, errors: [] }, lint: { passed: true, diagnostics: [] } })
+  vi.spyOn(apiClient, 'updateRecord').mockResolvedValue({ record: saved, validation: { valid: true, errors: [] }, lint: { passed: true, diagnostics: [] } })
   mount()
   fireEvent.mouseDown(await screen.findByRole('button', { name: /Dulbecco/ }))
   expect(resolveMaterial).toHaveBeenCalledWith('DMEM', expect.objectContaining({ onUpdate: expect.any(Function) }))
@@ -38,13 +39,32 @@ it('uses the /m resolver, stages the exact term without writes, and returns the 
 })
 it('uses a saved material without creating a duplicate', async () => {
   vi.mocked(resolveMaterial).mockResolvedValue([{ ...ontology, key: 'material:MAT-DMEM', mention: { type: 'material', entityKind: 'material', id: 'MAT-DMEM', label: 'DMEM' } }])
-  vi.spyOn(apiClient, 'getRecord').mockResolvedValue({ recordId: 'MAT-DMEM', schemaId: 'material', payload: { kind: 'material' }, meta: { contentSha: 'r1' } })
+  vi.spyOn(apiClient, 'getRecord').mockResolvedValue({ recordId: 'MAT-DMEM', schemaId: 'material', payload: { kind: 'material', name: 'DMEM' }, meta: { contentSha: 'r1' } })
   const create = vi.spyOn(apiClient, 'createRecord')
   mount()
   fireEvent.mouseDown(await screen.findByRole('button', { name: /Dulbecco/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Use material and return' }))
   await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('materialReturn='))
   expect(create).not.toHaveBeenCalled()
+})
+
+it('remembers the original clarification spelling after searching by the full ontology name, before returning its updated revision', async () => {
+  vi.mocked(resolveMaterial).mockResolvedValue([ontology])
+  let saved = { recordId: 'MAT-ncit-ncit-c185409', schemaId: 'material', payload: { kind: 'material', name: ontology.label, synonyms: ['Existing synonym'], class: [{ kind: 'ontology', namespace: 'NCIT', id: 'NCIT:C185409' }] }, meta: { contentSha: 'r1' } }
+  vi.spyOn(apiClient, 'getRecord').mockImplementation(async () => saved)
+  const update = vi.spyOn(apiClient, 'updateRecord').mockImplementation(async (_id, payload) => {
+    saved = { ...saved, payload: payload as typeof saved.payload, meta: { contentSha: 'r2' } }
+    return { record: saved, validation: { valid: true, errors: [] }, lint: { passed: true, diagnostics: [] } }
+  })
+  mount()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search materials' }), { target: { value: ontology.label } })
+  fireEvent.mouseDown(await screen.findByRole('button', { name: /Dulbecco/ }))
+  expect(update).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Use material and return' }))
+  await waitFor(() => expect(update).toHaveBeenCalledWith(saved.recordId, expect.objectContaining({ name: ontology.label, synonyms: ['Existing synonym', 'DMEM'] }), expect.objectContaining({ expectedSha: 'r1' })))
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('materialReturn='))
+  const returned = JSON.parse(new URL(screen.getByTestId('location').textContent!, 'http://localhost').searchParams.get('materialReturn')!)
+  expect(returned.materialRevision).toBe('r2')
 })
 it('defers the /m local-creation callback until confirmation and keeps errors on the focused surface', async () => {
   const mint = vi.fn().mockRejectedValue(new Error('Material could not be saved'))
@@ -56,6 +76,17 @@ it('defers the /m local-creation callback until confirmation and keeps errors on
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Material could not be saved')
   expect(mint).toHaveBeenCalledTimes(1)
   expect(screen.getByTestId('location').textContent).toContain('/ingestion/materials')
+})
+
+it('keeps the material task open when the accepted lab name could not be saved', async () => {
+  vi.mocked(resolveMaterial).mockResolvedValue([ontology])
+  vi.spyOn(apiClient, 'getRecord').mockResolvedValue({ recordId: 'MAT-ncit-ncit-c185409', schemaId: 'material', payload: { kind: 'material', name: ontology.label, class: [{ kind: 'ontology', namespace: 'NCIT', id: 'NCIT:C185409' }] }, meta: { contentSha: 'r1' } })
+  vi.spyOn(apiClient, 'updateRecord').mockRejectedValue(new Error('The material changed; review it again.'))
+  mount()
+  fireEvent.mouseDown(await screen.findByRole('button', { name: /Dulbecco/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Use material and return' }))
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'The material changed; review it again.')
+  expect(screen.getByTestId('location').textContent).not.toContain('materialReturn=')
 })
 
 it('keeps confirmation present but disabled until a result is reviewed, and resets it when the query changes', async () => {

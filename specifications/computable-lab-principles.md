@@ -120,6 +120,14 @@ phones, reveal that dialogue when returning. Remaining questions stay explicit;
 compiled plate changes still require Apply. A failed or stale receipt offers a
 visible retry rather than silently repeating delivery.
 
+Accepting a material identity also remembers the original material spelling as a
+synonym on that saved concept or catalog product, using the ordinary authorized,
+revision-checked record update. Subsequent instructions, threads and sessions
+resolve that spelling through the shared resolver without repeating the identity
+question. Search text alone never teaches a synonym. Keep the accepted provenance
+level: a product alias names that product; an ingredient never becomes an alias
+for a prepared mixture. Existing competing meanings still require clarification.
+
 On phones, material confirmation stays within the visible task pane with a
 touch-sized action. Results and long review details scroll independently above
 it. Selecting a result dismisses the search keyboard; chat remains available.

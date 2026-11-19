@@ -104,6 +104,15 @@ const addMaterialContract: ScientistIntentArgContract = {
 };
 
 describe('record provider (tier 1) — vendor-product kind carries its level', () => {
+  it.each(['DMEM', 'growth feed'])('keeps the saved lab synonym %s through the shared spine even without overlap with the preferred name', async (spelling) => {
+    const store = new RecordsFixtureStore([{
+      recordId: 'MAT-dmem', schemaId: SCHEMA('material'),
+      payload: { kind: 'material', name: "Dulbecco's Modified Eagle Medium", synonyms: ['DMEM', 'growth feed'], description: 'Culture medium' },
+    }]);
+    const spine = createResolveSpine({ recordProvider: createRecordProvider(store) });
+    const out = await spine.resolve(spelling, { localOnly: true });
+    expect(out[0]).toMatchObject({ curie: 'local:MAT-dmem', level: 'concept' });
+  });
   it('a kind:vendor-product record hit carries level vendor-product (not unknown)', async () => {
     const store = new RecordsFixtureStore(fixtureRecords());
     const provider = createRecordProvider(store);

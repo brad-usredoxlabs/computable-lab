@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../shared/api/client'
 import { useCreationField } from '../../collections/useCreationField'
 import { materialJourneyCheckpoint, materialReturnBinding, materialReturnHref } from '../../agent/materialCreation'
-import { ensureOntologyMaterial } from './materialCreation'
+import { ensureOntologyMaterial, rememberMaterialSpelling } from './materialCreation'
 import { MaterialSearch } from '../../shared/taptab/slashMenu/MaterialSearch'
 import type { SlashSuggestion } from '../../shared/taptab/slashMenu/types'
 import { useSurfaceRegistry } from '../../shared/surfaces/registry'
@@ -41,6 +41,7 @@ export function MaterialAcquisition() {
         throw new Error('This question needs a material identity. Choose its material concept or catalog product rather than a preparation or aliquot.')
       const materialId = saved.payload.kind === 'material' ? ref.id : (saved.payload.material_ref as RecordRef | undefined)?.id
       if (!materialId) throw new Error('The selected product has no material concept. Review its record before continuing.')
+      await rememberMaterialSpelling(ref.id, params.get('prefillName') ?? '')
       const binding = await materialReturnBinding(checkpoint, materialId, saved.payload.kind === 'vendor-product' ? ref.id : undefined)
       navigate(materialReturnHref(params.get('returnTo') ?? '', binding, params.get('clarificationRequest') ?? undefined))
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
@@ -59,6 +60,7 @@ export function MaterialAcquisition() {
         <p>{selected.badge} · {selected.subtitle ?? ('id' in selected.mention ? selected.mention.id : '')}</p>
         {selected.detail?.definition && <p>{selected.detail.definition}</p>}
         <p>Confirms this material identity. Inventory and physical additions still require their own confirmation.</p>
+        {checkpoint && params.get('prefillName')?.trim() && <p>Remember “{params.get('prefillName')}” as a name for this material in your lab.</p>}
       </section>}
       {error && <p role="alert">{error}</p>}
     </div>
