@@ -39,4 +39,10 @@ describe('reviewed primer and probe comparison',()=>{
   expect(document.querySelector('pre')?.textContent).toBe('AC-G')
   expect(document.querySelector('[data-state="mismatch"]')?.textContent).toBe('C')
  });
+ it('renders long fixed-column gap stretches without thousands of browser elements',()=>{
+  const aligned='AC'+'-'.repeat(5000)
+  render(<OligoOverlayRows comparison={{oligos:[{recordId:'o',label:'Short primer',role:'primer',orientations:[{orientation:'as-supplied',aligned,unmappedBases:0,perReference:[{referenceId:'ref',baseMap:[{alignmentColumn:1,state:'exact'},{alignmentColumn:2,state:'mismatch'}],queryGapColumns:[]}]}]}]}} referenceId="ref"/>)
+  expect(document.querySelector('pre')?.textContent).toBe(aligned)
+  expect(document.querySelectorAll('pre span').length).toBeLessThan(10)
+ });
 })

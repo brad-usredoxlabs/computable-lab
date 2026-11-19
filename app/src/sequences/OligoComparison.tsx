@@ -14,6 +14,15 @@ interface Props {studyId:string;alignmentRunId:string;comparisonId?:string;endpo
 const emptyDraft=():NativeDraftState=>({active:false,pending:false,saving:false,incomplete:false,error:'',compiled:null,intent:{}})
 const orientationLabel=(value:string)=>value==='as-supplied'?'As supplied':value==='reverse-complement'?'Reverse complement':value==='tie'?'Tie':'No placement'
 const modificationText=(rows:Oligo['modifications'])=>rows.map(row=>`${row.position}: ${row.label} (${row.role})`).join('; ')
+function overlayRuns(aligned:string,states:Map<number,string>) {
+ const runs:Array<{text:string;state:string;start:number;end:number}>=[]
+ for(let i=0;i<aligned.length;i++) {
+  const state=states.get(i+1)??'outside';const previous=runs[runs.length-1]
+  if(previous?.state===state){previous.text+=aligned[i];previous.end=i+1}
+  else runs.push({text:aligned[i]!,state,start:i+1,end:i+1})
+ }
+ return runs
+}
 
 /** Both overlay orientations share the backbone's one horizontal scrolling container. */
 export function OligoOverlayRows({comparison,referenceId}:{comparison:any;referenceId:string}) {
@@ -21,7 +30,7 @@ export function OligoOverlayRows({comparison,referenceId}:{comparison:any;refere
   const match=orientation.perReference.find((row:any)=>row.referenceId===referenceId)
   const states=new Map<number,string>((match?.baseMap??[]).filter((row:any)=>row.alignmentColumn!==null).map((row:any)=>[row.alignmentColumn,row.state]))
   for(const col of match?.queryGapColumns??[])states.set(col,'query-gap')
-  return <div className="oligo-overlay-row" key={`${oligo.recordId}:${orientation.orientation}`}><strong>{oligo.label} · {oligo.role} · <span>{orientationLabel(orientation.orientation)}</span></strong><small>{orientation.unmappedBases?`${orientation.unmappedBases} original bases outside fixed alignment columns`:'All original bases accounted for in fixed columns'}</small><pre aria-label={`${oligo.label} ${orientationLabel(orientation.orientation)} overlay`}>{[...orientation.aligned].map((base,i)=><span key={i} data-state={states.get(i+1)??'outside'} title={`Alignment column ${i+1}${states.has(i+1)?` · ${states.get(i+1)}`:''}`}>{base}</span>)}</pre></div>
+  return <div className="oligo-overlay-row" key={`${oligo.recordId}:${orientation.orientation}`}><strong>{oligo.label} · {oligo.role} · <span>{orientationLabel(orientation.orientation)}</span></strong><small>{orientation.unmappedBases?`${orientation.unmappedBases} original bases outside fixed alignment columns`:'All original bases accounted for in fixed columns'}</small><pre aria-label={`${oligo.label} ${orientationLabel(orientation.orientation)} overlay`}>{overlayRuns(orientation.aligned,states).map(run=><span key={run.start} data-state={run.state} title={`Alignment ${run.start===run.end?`column ${run.start}`:`columns ${run.start}–${run.end}`} · ${run.state}`}>{run.text}</span>)}</pre></div>
  }))}</>
 }
 
