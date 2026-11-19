@@ -43,3 +43,11 @@ it('keeps a blocked draft visible without accepting or executing it',async()=>{
  fireEvent.click(await screen.findByRole('button',{name:'Integrate trace'}))
  await screen.findByText('Source hash changed');expect(gcReviewApi.accept).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled()
 })
+it('restores the processing settings from a saved integration',async()=>{
+ vi.mocked(gcReviewApi.load).mockResolvedValue({...state,policy:{...policy,parameterSchema:{type:'object',properties:{peak_width_s:{type:'number',title:'Expected peak width (s)',default:12}}}}} as any)
+ vi.mocked(apiClient.getAnalysisRun).mockResolvedValue({record:{payload:{status:'succeeded',parameters:{peak_width_s:24},outputManifest:{artifactRefs:{peak_table:{artifactRecordId:'AOUT-PEAK'},signal_plus_baseline:{artifactRecordId:'AOUT-SIGNAL'}}}}}} as any)
+ render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()}/> )
+ await screen.findByTestId('chromatogram-svg')
+ fireEvent.click(screen.getByText('Integration settings'))
+ expect(screen.getByRole('spinbutton')).toHaveValue(24)
+})

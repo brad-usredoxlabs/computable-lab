@@ -30,6 +30,7 @@ export function GcIntegrationReview({entryId,onClose,onUpdated}:{entryId:string;
   const table=object(peaks.inlineValue??await apiClient.getAnalysisArtifactContent(peaks.id!))
   if(!Array.isArray(table.rows))throw new Error('The integration has no measured peak table.')
   if(!mounted.current||request!==resultRequest.current)return
+  setParameters({...collectDefaults(policy.parameterSchema),...object(payload.parameters)})
   setResult({runId,signal,peaks,rows:table.rows.map(object),columns:Array.isArray(table.columns)?table.columns:[]});setSelected(null);setCompound(null);setPicking(false)
  }
  async function load(){

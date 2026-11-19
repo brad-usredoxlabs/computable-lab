@@ -3,6 +3,7 @@ import { useTagSuggestions } from '../../shared/hooks/useTagSuggestions';
 import { useResolveOntology } from '../hooks/useResolveOntology';
 import { focusAdjacentTapTabField } from './tabNavPlugin';
 import type { StructuredValue } from '../../shared/forms/suggestionPlan';
+import './RefCombobox.css';
 
 export interface RefComboboxProps {
   value: string;
@@ -106,7 +107,7 @@ export function RefCombobox({
   // material picker use, so the combobox agrees with the rest of the app.
   // (The previous direct browser→EBI useOLSSearch returned nothing on the
   // appliance, where the network path to OLS4 isn't available.)
-  const { results: ontologyResults, loading: ontologyLoading } = useResolveOntology({
+  const { results: resolvedOntologyResults, loading: ontologyLoading } = useResolveOntology({
     query,
     enabled: useOls && query.length >= 2,
     debounceMs: 400,
@@ -115,6 +116,10 @@ export function RefCombobox({
     maxResults: 40,
     includeLocalObo,
   });
+  const allowedOntologies = suggestionPlan?.ontologies.map(name => name.toLowerCase()) ?? [];
+  const ontologyResults = allowedOntologies.length === 0 ? resolvedOntologyResults : resolvedOntologyResults.filter(result =>
+    allowedOntologies.includes((result.namespace || result.curie?.split(':')[0] || '').toLowerCase()),
+  );
 
   // Combine results into a single list (headers are NOT included in this array)
   const combinedResults: CombinedResult[] = [

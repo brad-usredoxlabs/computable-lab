@@ -15,7 +15,7 @@ peakColumns:
 assignmentDefaults: {assignment_state: provisional}
 identitySearch:
   sources: [ols, local-obo]
-  ontologies: [chebi]
+  ontologies: [chebi, fame-local]
   searchField: keywords
   isRef: true
   isCombobox: true
