@@ -376,6 +376,7 @@ function vendorExaSuggestions(
           : { type: 'material' as const, entityKind: 'vendor-product' as const, id: '' as const }
     return {
       key: `vendor-exa:${hit.url}`,
+      vendorCandidate: hit,
       label: hit.title,
       badge: 'Web',
       subtitle: hit.url,

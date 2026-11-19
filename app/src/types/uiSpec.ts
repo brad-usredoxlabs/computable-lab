@@ -4,6 +4,7 @@
  */
 
 export type WidgetType =
+  | 'vendor-documents'
   | 'text'
   | 'textarea'
   | 'number'

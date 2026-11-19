@@ -111,6 +111,10 @@ properties:
   file:
     $ref: "./datatypes/file-ref.schema.yaml"
 
+  dataReferenceRef:
+    $ref: "./datatypes/ref.schema.yaml"
+    description: "Data-plane pointer when original bytes are stored in the configured lab storage device."
+
   extractedText:
     type: array
     description: "Per-page extracted plain text (index 0 is page 1)."

@@ -17,6 +17,7 @@ export interface TapTabEditorHandle {
  * Includes composite widgets: datetime, multiselect, reflist, array, object, readonly.
  */
 export type WidgetType =
+  | 'vendor-documents'
   | 'text'
   | 'number'
   | 'date'

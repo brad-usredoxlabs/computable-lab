@@ -1,0 +1,86 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { recordHarness, create, BASE } from '../contracts/recordHarness.js';
+import { FormDraftService } from '../drafts/FormDraftService.js';
+
+let h: Awaited<ReturnType<typeof recordHarness>>;
+const actor = 'USR-CONTRACT';
+const sourceId = 'VPDF-PRODUCT-TEST';
+const facts = [
+  ['material_name', 'Clofibrate'], ['product_name', 'Clofibrate'], ['vendor', 'Test vendor'],
+  ['catalog_number', 'ABC-123'], ['cas_number', '637-07-0'], ['molecular_weight', 242.7],
+].map(([field, value], i) => ({ id: `fact-${i}`, field, value, ...(field === 'molecular_weight' ? { unit: 'g/mol' } : {}), evidence: { sourceId, page: 1, quote: `${value}` } }));
+const mappings = facts.map(fact => ({ factId: fact.id, field: fact.field, value: fact.value }));
+const intent = (id: string, extra = {}) => ({ operation: 'ingest-vendor-product', extractionId: id, mappings, ontologyLinks: [], ...extra });
+beforeAll(async () => {
+  h = await recordHarness();
+  await create(h.ctx, 'user', { kind: 'user', recordId: 'USR-OTHER', username: 'other', displayName: 'Other user', email: 'other@example.test', status: 'active' });
+  await create(h.ctx, 'vendor-pdf', { kind: 'vendor-pdf', recordId: sourceId, title: 'Product sheet', state: 'extracted', source: { engine: 'upload', url: 'https://vendor.example/product.pdf', ingestedAt: '2026-11-19T12:00:00Z' }, extractedText: [{ pageNumber: 1, text: facts.map(f => f.value).join('\n') }] });
+}, 30000);
+afterAll(async () => h?.close());
+async function extraction(id: string) {
+  await create(h.ctx, 'workflow/extraction-draft', { kind: 'extraction-draft', recordId: id, source_artifact: { kind: 'file', id: sourceId }, status: 'pending_review', candidates: [{ target_kind: 'vendor-product', confidence: 1, draft: { actor, productUrl: `https://vendor.example/${id}`, title: 'A search result title is not a material', sources: [{ id: sourceId, sha256: null }], candidate: { facts, warnings: [] } } }] });
+}
+const compile = (id: string, extra = {}) => new FormDraftService(h.ctx, actor).compile({ adapter: 'vendor-product-ingestion', intent: intent(id, extra) });
+describe('reviewed vendor product intake uses staged compiler writes', () => {
+  it('creates no materials before acceptance and preserves reviewed chemistry, source and role links', async () => {
+    await extraction('XDR-vendor-review');
+    const before = await h.ctx.store.list({ kind: 'vendor-product' });
+    const draft = await compile('XDR-vendor-review', { ontologyLinks: [{ role: 'chemical', ref: { kind: 'ontology', id: 'CHEBI:3750', namespace: 'CHEBI', label: 'clofibrate' } }] });
+    expect(draft.canAccept, JSON.stringify(draft.diagnostics)).toBe(true);
+    expect(await h.ctx.store.list({ kind: 'vendor-product' })).toEqual(before);
+    const result = await new FormDraftService(h.ctx, actor).accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
+    const product = (await h.ctx.store.get(String(result.productId)))!.payload as any;
+    expect(product).toMatchObject({ catalog_number: 'ABC-123', molecular_weight: { value: 242.7, unit: 'g/mol' }, chemical_properties: { cas_number: '637-07-0' }, ontology_links: [{ role: 'chemical' }] });
+    expect(product.documents).toHaveLength(1);
+    const concept = (await h.ctx.store.get(String(result.materialId)))!.payload as any;
+    expect(concept.name).toBe('Clofibrate');
+    expect(concept.name).not.toContain('search result');
+    expect(concept.chemical_properties.cas_number).toBe('637-07-0');
+    const repeated = await new FormDraftService(h.ctx, actor).accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
+    expect(repeated.productId).toBe(result.productId);
+    expect(await h.ctx.store.list({ kind: 'vendor-product' })).toHaveLength(before.length + 1);
+  });
+  it('recompiles native edits and omitted mappings without another extraction', async () => {
+    await extraction('XDR-vendor-edits');
+    const edited = mappings.map(f => f.field === 'cas_number' ? { ...f, field: null } : f.field === 'catalog_number' ? { ...f, value: 'ABC-123-LONG' } : f);
+    const draft = await compile('XDR-vendor-edits', { mappings: edited });
+    expect(draft.canAccept, JSON.stringify(draft.diagnostics)).toBe(true);
+    const product = draft.writes.find(w => (w.payload as any).kind === 'vendor-product')!.payload as any;
+    expect(product.catalog_number).toBe('ABC-123-LONG');
+    expect(product.chemical_properties?.cas_number).toBeUndefined();
+  });
+  it('blocks ontology references attached under the wrong biological role', async () => {
+    await extraction('XDR-vendor-roles');
+    const draft = await compile('XDR-vendor-roles', { ontologyLinks: [{ role: 'species', ref: { kind: 'ontology', id: 'UBERON:0002107', namespace: 'UBERON', label: 'liver' } }] });
+    expect(draft.canAccept).toBe(false);
+    expect(draft.writes).toEqual([]);
+  });
+  it('refuses another actor extraction without creating product records', async () => {
+    await extraction('XDR-vendor-actor');
+    const draft = await new FormDraftService(h.ctx, 'USR-OTHER').compile({ adapter: 'vendor-product-ingestion', intent: intent('XDR-vendor-actor') });
+    expect(draft.canAccept).toBe(false);
+  });
+  it('preserves existing SDS links, ontology roles and unmapped chemistry when a product is re-ingested', async () => {
+    await extraction('XDR-vendor-preserve');
+    const original=(await h.ctx.store.get('XDR-vendor-preserve'))!;
+    const firstPayload=original.payload as any;
+    firstPayload.candidates[0].draft.sources[0].documentKind='safety_data_sheet';
+    expect((await h.ctx.store.update({envelope:{...original,payload:firstPayload}})).success).toBe(true);
+    const first=await compile('XDR-vendor-preserve',{ontologyLinks:[{role:'chemical',ref:{kind:'ontology',id:'CHEBI:3750',namespace:'CHEBI',label:'clofibrate'}}]});
+    expect(first.canAccept,JSON.stringify(first.diagnostics)).toBe(true);
+    const service=new FormDraftService(h.ctx,actor);
+    const saved=await service.accept({draftId:first.draftId,revision:first.revision,reviewHash:first.reviewHash});
+    await extraction('XDR-vendor-refresh');
+    const refresh=(await h.ctx.store.get('XDR-vendor-refresh'))!,refreshPayload=refresh.payload as any;
+    refreshPayload.candidates[0].draft.productUrl=firstPayload.candidates[0].draft.productUrl;
+    expect((await h.ctx.store.update({envelope:{...refresh,payload:refreshPayload}})).success).toBe(true);
+    const second=await compile('XDR-vendor-refresh',{mappings:mappings.map(row=>row.field==='cas_number'?{...row,field:null}:row)});
+    expect(second.canAccept,JSON.stringify(second.diagnostics)).toBe(true);
+    const result=await service.accept({draftId:second.draftId,revision:second.revision,reviewHash:second.reviewHash});
+    expect(result.productId).toBe(saved.productId);
+    const product=(await h.ctx.store.get(String(result.productId)))!.payload as any;
+    expect(product.documents.some((document:any)=>document.document_kind==='safety_data_sheet')).toBe(true);
+    expect(product.ontology_links).toHaveLength(1);
+    expect(product.chemical_properties.cas_number).toBe('637-07-0');
+  });
+});

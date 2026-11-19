@@ -104,12 +104,20 @@ properties:
       properties:
         id:
           type: string
+        source_ref:
+          $ref: "./datatypes/ref.schema.yaml"
+        data_ref:
+          $ref: "./datatypes/ref.schema.yaml"
+        download_url:
+          type: string
+          description: "Authenticated app route to the stored original document."
         title:
           type: string
         document_kind:
           type: string
           enum:
           - product_sheet
+          - specification_sheet
           - formulation_sheet
           - certificate_of_analysis
           - safety_data_sheet
@@ -250,6 +258,24 @@ properties:
 
   description:
     type: string
+
+  molecular_weight:
+    description: "Vendor-reported molecular weight from the reviewed product document."
+    type: object
+    additionalProperties: false
+    required: [value, unit]
+    properties:
+      value: {type: number, exclusiveMinimum: 0}
+      unit: {const: g/mol}
+
+  chemical_properties:
+    $ref: "https://computable-lab.com/schema/computable-lab/datatypes/chemical-properties.schema.yaml"
+
+  ontology_links:
+    type: array
+    uniqueItems: true
+    items:
+      $ref: "https://computable-lab.com/schema/computable-lab/datatypes/ontology-role-link.schema.yaml"
 
   synonyms:
     type: array

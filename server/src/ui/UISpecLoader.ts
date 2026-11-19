@@ -17,6 +17,7 @@ import type {
  * Valid widget types for validation.
  */
 const VALID_WIDGET_TYPES: Set<string> = new Set([
+  'vendor-documents',
   'text', 'textarea', 'number', 'select', 'multiselect',
   'checkbox', 'radio', 'date', 'datetime', 'ref', 'reflist', 'record-ref',
   'array', 'object', 'hidden', 'readonly', 'custom', 'markdown',

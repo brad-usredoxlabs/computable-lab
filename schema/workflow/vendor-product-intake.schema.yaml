@@ -1,0 +1,73 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/vendor-product-intake.schema.yaml
+title: Vendor product extraction and review
+type: object
+additionalProperties: false
+required: [facts, warnings]
+properties:
+  facts:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, field, value, evidence]
+      properties:
+        id: {type: string, minLength: 1}
+        field: {$ref: '#/$defs/field'}
+        value: {type: [string, number]}
+        unit: {type: string}
+        evidence:
+          type: object
+          additionalProperties: false
+          required: [sourceId, page, quote]
+          properties:
+            sourceId: {type: string, minLength: 1}
+            page: {type: integer, minimum: 1}
+            quote: {type: string, minLength: 1}
+  warnings: {type: array, items: {type: string}}
+$defs:
+  field:
+    type: string
+    enum: [material_name, product_name, vendor, catalog_number, cas_number, molecular_weight, molecular_formula, solubility, package_size, grade, storage, description]
+  request:
+    type: object
+    additionalProperties: false
+    required: [url, title]
+    properties:
+      url: {type: string, format: uri, pattern: '^https?://'}
+      title: {type: string, minLength: 1}
+      documentUrl: {type: string, format: uri, pattern: '^https?://'}
+      documentKind: {type: string, enum: [product_sheet, specification_sheet, certificate_of_analysis, safety_data_sheet, other]}
+      priorExtractionId: {type: string, pattern: '^XDR-'}
+      upload:
+        type: object
+        additionalProperties: false
+        required: [fileName, contentBase64]
+        properties:
+          fileName: {type: string, minLength: 1}
+          contentBase64: {type: string, minLength: 1}
+  review:
+    type: object
+    additionalProperties: false
+    required: [operation, extractionId, mappings, ontologyLinks]
+    properties:
+      operation: {const: ingest-vendor-product}
+      extractionId: {type: string, pattern: '^XDR-'}
+      requestId: {type: string}
+      mappings:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [factId, field, value]
+          properties:
+            factId: {type: string, minLength: 1}
+            field:
+              anyOf:
+                - {$ref: '#/$defs/field'}
+                - {type: 'null'}
+            value: {type: [string, number]}
+      ontologyLinks:
+        type: array
+        uniqueItems: true
+        items: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ontology-role-link.schema.yaml'}

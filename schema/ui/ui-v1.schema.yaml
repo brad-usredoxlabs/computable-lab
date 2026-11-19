@@ -173,6 +173,7 @@ definitions:
         - "datetime"
         - "ref"
         - "array"
+        - "vendor-documents"
         - "object"
         - "markdown"
         - "code"

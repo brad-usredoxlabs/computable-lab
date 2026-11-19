@@ -1,0 +1,57 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { VendorProductReview } from './VendorProductReview'
+import { vendorProductApi } from '../../shared/api/vendorProductClient'
+vi.mock('../../shared/api/vendorProductClient', () => ({ vendorProductApi: { policy: vi.fn(), extract: vi.fn(), compile: vi.fn(), accept: vi.fn(), ontology: vi.fn(), download: vi.fn() } }))
+const field = (label: string, path: string, type = 'string') => ({ label, target: 'material', path, type })
+const policy = { fields: { material_name: field('Material name', 'name'), product_name: field('Product name', 'name'), vendor: field('Vendor', 'vendor'), catalog_number: field('Catalog number', 'catalog_number'), cas_number: field('CAS number', 'chemical_properties.cas_number'), molecular_weight: {...field('Molecular weight','molecular_weight','number'),unit:'g/mol'} }, ontologyRoles: [{id:'chemical',label:'Chemical identity',ontologies:['chebi'],prefixes:['CHEBI']},{id:'species',label:'Species',ontologies:['ncbitaxon'],prefixes:['NCBITaxon']}], source:{documentRoles:[{kind:'safety_data_sheet',pattern:'sds'}],maxBytes:1000000} }
+const facts = [['material_name','Clofibrate'],['product_name','Clofibrate'],['vendor','Supplier'],['catalog_number','CAT-123'],['cas_number','637-07-0'],['molecular_weight',242.7]].map(([key,value],i)=>({id:`f${i}`,field:String(key),value:value!,evidence:{sourceId:'VPDF-PRODUCT',page:1,quote:`${value}`}}))
+const extraction = { extractionId:'XDR-review',candidate:{facts,warnings:[]},warnings:[],policy,sources:[{id:'VPDF-PRODUCT',title:'Product PDF',documentKind:'product_sheet',mediaType:'application/pdf',sha256:'abc',pages:[{pageNumber:1,text:'Clofibrate CAS 637-07-0. Molecular weight 242.7 g/mol.'}]},{id:'VPDF-SDS',title:'Safety data sheet',documentKind:'safety_data_sheet',mediaType:'application/pdf',sha256:'def',pages:[]}] }
+const candidate = {id:'hit',title:'Supplier full search title',url:'https://vendor.example/product',category:'catalog' as const,source:'exa' as const}
+const compiled = {draftId:'DRAFT-product',revision:1,reviewHash:'review-hash',canAccept:true,diagnostics:[],result:{materialId:'MAT-clofibrate',productId:'VPR-product',label:'Clofibrate'}}
+beforeEach(()=>{vi.mocked(vendorProductApi.policy).mockResolvedValue(policy);vi.mocked(vendorProductApi.extract).mockResolvedValue(extraction);vi.mocked(vendorProductApi.compile).mockResolvedValue(compiled);vi.mocked(vendorProductApi.accept).mockResolvedValue(compiled.result)})
+afterEach(()=>{cleanup();vi.resetAllMocks()})
+it('uses the initial compiled preview while requiring an explicit save',async()=>{
+ vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,compiled})
+ const accepted=vi.fn();render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={accepted}/> )
+ fireEvent.click(await screen.findByRole('button',{name:'Download and extract'}))
+ const save=await screen.findByRole('button',{name:'Save product and return'})
+ expect(vendorProductApi.accept).not.toHaveBeenCalled();expect(vendorProductApi.compile).not.toHaveBeenCalled()
+ fireEvent.click(save)
+ await waitFor(()=>expect(accepted).toHaveBeenCalledWith(compiled.result))
+})
+it('reviews evidence and editable mappings before an explicit compiled acceptance',async()=>{
+ const accepted=vi.fn();render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={accepted}/> )
+ fireEvent.click(await screen.findByRole('button',{name:'Download and extract'}))
+ await screen.findByDisplayValue('637-07-0')
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+ expect(screen.getByText('Safety data sheet')).toBeTruthy()
+ fireEvent.change(screen.getByRole('textbox',{name:'CAS number'}),{target:{value:'reviewed-CAS'}})
+ fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
+ await screen.findByRole('button',{name:'Save product and return'})
+ expect(vendorProductApi.compile).toHaveBeenCalledWith(expect.objectContaining({mappings:expect.arrayContaining([expect.objectContaining({field:'cas_number',value:'reviewed-CAS'})])}),undefined)
+ expect(vendorProductApi.extract).toHaveBeenCalledTimes(1)
+ fireEvent.click(screen.getByRole('button',{name:'Save product and return'}))
+ await waitFor(()=>expect(accepted).toHaveBeenCalledWith(compiled.result))
+})
+it('invalidates a compiled review after native edits without invoking AI again',async()=>{
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/> )
+ fireEvent.click(await screen.findByRole('button',{name:'Download and extract'}))
+ await screen.findByDisplayValue('637-07-0');fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
+ await screen.findByRole('button',{name:'Save product and return'})
+ fireEvent.change(screen.getByRole('textbox',{name:'Catalog number'}),{target:{value:'CAT-456'}})
+ expect(screen.queryByRole('button',{name:'Save product and return'})).toBeNull()
+ expect(screen.getByRole('button',{name:'Review mapped fields'})).toBeEnabled()
+ expect(vendorProductApi.extract).toHaveBeenCalledTimes(1)
+})
+it('scopes species links to NCBI Taxonomy and retains their ontology role',async()=>{
+ vi.mocked(vendorProductApi.ontology).mockResolvedValue({results:[{id:'CHEBI:1',label:'Wrong chemical',namespace:'CHEBI',uri:'https://example.test/CHEBI_1'},{id:'NCBITaxon:9606',label:'Homo sapiens',namespace:'ncbitaxon',uri:'http://purl.obolibrary.org/obo/NCBITaxon_9606'}]})
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/> )
+ fireEvent.click(await screen.findByRole('button',{name:'Download and extract'}));await screen.findByDisplayValue('637-07-0')
+ fireEvent.change(screen.getByRole('combobox',{name:'Ontology role'}),{target:{value:'species'}})
+ fireEvent.change(screen.getByRole('textbox',{name:'Search Species ontology'}),{target:{value:'human'}})
+ fireEvent.click(await screen.findByRole('button',{name:/Homo sapiens/}))
+ expect(screen.queryByText('Wrong chemical')).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
+ await waitFor(()=>expect(vendorProductApi.compile).toHaveBeenCalledWith(expect.objectContaining({ontologyLinks:[{role:'species',ref:expect.objectContaining({id:'NCBITaxon:9606',namespace:'NCBITaxon'})}]}),undefined))
+})

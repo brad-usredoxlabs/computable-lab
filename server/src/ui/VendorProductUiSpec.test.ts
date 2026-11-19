@@ -94,7 +94,7 @@ describe('vendor-product ui spec (g1viewable)', () => {
     const docSlot = projection.slots.find((s) => s.path === '$.documents')!;
     // The client's read-only array rail prints each item's fields — this is
     // what makes documents[].extraction.method visible on the record page.
-    expect(docSlot.widget).toBe('array');
+    expect(docSlot.widget).toBe('vendor-documents');
     expect(docSlot.readOnly).toBe(true);
     expect(projection.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
   });

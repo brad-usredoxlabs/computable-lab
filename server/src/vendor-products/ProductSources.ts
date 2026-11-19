@@ -1,0 +1,134 @@
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, basename } from 'node:path';
+import type { AppContext } from '../server.js';
+import { ArtifactBlobStore, createArtifactBlobStoreRecorder } from '../ingestion/ArtifactBlobStore.js';
+import { extractVendorPdfText } from '../vendor-documents/pdfAcquisition.js';
+import { extractHtmlText } from '../extract/HtmlTextAdapter.js';
+import { object, withRecordLock } from '../revisions/RecordRevisionService.js';
+import { productIntakePolicy } from './policy.js';
+import { BASE, type ProductSource } from './types.js';
+
+export interface ProductIntakeRequest {
+  url: string; title: string; documentUrl?: string; documentKind?: string; priorExtractionId?: string;
+  upload?: { fileName: string; contentBase64: string };
+}
+function httpUrl(value: string, base?: string) {
+  const url = new URL(value.replaceAll('&amp;', '&'), base);
+  if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Source links must use HTTP or HTTPS');
+  return url.href;
+}
+export function discoverProductDocuments(html: string, base: string) {
+  const config = productIntakePolicy().source, seen = new Set<string>();
+  const docs: Array<{ url: string; title: string; documentKind: string }> = [];
+  for (const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/giu)) {
+    const raw = match[1]!, title = (match[2] ?? '').replace(/<[^>]*>/gu, ' ').replace(/\s+/gu, ' ').trim();
+    let url: string; try { url = httpUrl(raw, base); } catch { continue; }
+    if (seen.has(url)) continue;
+    const role = config.documentRoles.find(role => new RegExp(role.pattern, 'iu').test(`${url} ${title}`));
+    if (!role && !new RegExp(config.pdfLinkPattern, 'iu').test(url)) continue;
+    seen.add(url); docs.push({ url, title: title || basename(new URL(url).pathname), documentKind: role?.kind ?? 'product_sheet' });
+  }
+  return docs;
+}
+async function fetchDocument(url: string) {
+  const config = productIntakePolicy().source;
+  const response = await fetch(httpUrl(url), { signal: AbortSignal.timeout(config.timeoutMs), headers: {
+    'User-Agent': config.userAgent, Accept: 'application/pdf,text/html;q=0.9,*/*;q=0.5',
+    'Accept-Language': 'en-US,en;q=0.9', Referer: new URL(url).origin + '/',
+  } });
+  if (!response.ok) throw new Error(`Source download returned HTTP ${response.status}`);
+  const chunks: Buffer[] = []; let size = 0;
+  if (!response.body) throw new Error('Source download returned no body');
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > config.maxBytes) throw new Error('Source exceeds the configured download limit');
+    chunks.push(Buffer.from(chunk));
+  }
+  const bytes = Buffer.concat(chunks), pdf = bytes.subarray(0, 5).toString() === '%PDF-';
+  const reported = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
+  if (reported === 'application/pdf' && !pdf) throw new Error('The source claimed PDF but did not return PDF bytes');
+  if (!pdf && !reported.includes('html') && !reported.startsWith('text/')) throw new Error('This source is neither a readable document page nor a PDF');
+  return { bytes, mediaType: pdf ? 'application/pdf' : reported || 'text/html', url: response.url || url };
+}
+async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: { url?: string; title: string; mediaType: string; documentKind: string; fileName?: string }) {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const actorKey = createHash('sha256').update(actor).digest('hex').slice(0, 8).toUpperCase();
+  const id = `VPDF-${sha256.slice(0, 16).toUpperCase()}-${actorKey}`;
+  return withRecordLock(ctx.store, id, async () => {
+    const prior = await ctx.store.get(id);
+    if (prior) return sourceView(prior.recordId, object(prior.payload), input.documentKind);
+    const fileName = input.fileName ?? `${sha256.slice(0, 16)}.${input.mediaType === 'application/pdf' ? 'pdf' : input.mediaType.includes('html') ? 'html' : 'txt'}`;
+    const blob = await withRecordLock(ctx.store, 'vendor-product-blob-allocation', () => new ArtifactBlobStore(ctx.storageService, 'vendor-documents', createArtifactBlobStoreRecorder(ctx.store)).save({ artifactId: id, fileName, contentBase64: bytes.toString('base64') }));
+    let pages: ProductSource['pages'] = [], failure: string | undefined;
+    if (input.mediaType === 'application/pdf') {
+      const workspace = await mkdtemp(join(tmpdir(), 'cl-product-text-'));
+      try {
+        const extracted = await extractVendorPdfText({ workspaceRoot: workspace, contentBase64: bytes.toString('base64'), fileName, mode: 'both' });
+        pages = extracted.layoutText?.pages ?? (extracted.plainText ? [{ pageNumber: 1, text: extracted.plainText.text }] : []);
+      } catch (error) { failure = error instanceof Error ? error.message : 'PDF text extraction failed'; }
+      finally { await rm(workspace, { recursive: true, force: true }); }
+    } else pages = [{ pageNumber: 1, text: input.mediaType.includes('html') ? (await extractHtmlText(bytes)).text : bytes.toString('utf8') }];
+    const envelope = { recordId: id, schemaId: BASE + 'vendor-pdf.schema.yaml', payload: {
+      kind: 'vendor-pdf', recordId: id, title: input.title, state: pages.some(page => page.text.trim()) ? 'extracted' : 'ingested',
+      source: { engine: input.url ? 'exa' : 'upload', ...(input.url ? { url: input.url } : {}), ingestedAt: new Date().toISOString(), mediaKind: input.mediaType === 'application/pdf' ? 'pdf' : 'text', pageCount: pages.length },
+      file: { file_name: fileName, media_type: input.mediaType, ...(input.url ? { source_url: input.url } : {}), size_bytes: blob.sizeBytes, sha256, stored_path: blob.storedPath },
+      dataReferenceRef: { kind: 'record', id: blob.drefId, type: 'data-reference' }, extractedText: pages,
+      ...(failure ? { extractionDiagnostics: [{ severity: 'warning', code: 'PRODUCT_DOCUMENT_TEXT_UNAVAILABLE', message: failure }] } : {}),
+    } };
+    const saved = await ctx.store.create({ envelope });
+    if (!saved.success) throw new Error(`Could not save the source document: ${JSON.stringify(saved)}`);
+    if (ctx.authorizationService) {
+      await ctx.authorizationService.ensureOwnerPolicy(envelope, actor);
+      const dataRef = await ctx.store.get(blob.drefId);
+      if (dataRef) await ctx.authorizationService.ensureOwnerPolicy(dataRef, actor);
+    }
+    return sourceView(id, envelope.payload, input.documentKind);
+  });
+}
+export function sourceView(id: string, payload: Record<string, unknown>, documentKind: string): ProductSource {
+  const file = object(payload.file), origin = object(payload.source);
+  return { id, title: String(payload.title), ...(origin.url ? { url: String(origin.url) } : {}), documentKind,
+    mediaType: String(file.media_type), sha256: typeof file.sha256 === 'string' ? file.sha256 : null,
+    ...(object(payload.dataReferenceRef).id ? { dataRefId: String(object(payload.dataReferenceRef).id) } : {}), pages: (payload.extractedText ?? []) as ProductSource['pages'] };
+}
+export async function acquireProductSources(ctx: AppContext, actor: string, input: ProductIntakeRequest, previousSources: ProductSource[] = []) {
+  // Resolve storage before any download: never silently put originals in git.
+  ctx.storageService.defaultDeviceId();
+  const sources: ProductSource[] = [...previousSources], warnings: string[] = [];
+  const queue: Array<{ url: string; title: string; documentKind: string }> = [];
+  try {
+    const page = await fetchDocument(input.url);
+    sources.push(await saveSource(ctx, actor, page.bytes, { url: page.url, title: input.title, mediaType: page.mediaType, documentKind: page.mediaType === 'application/pdf' ? 'product_sheet' : 'other' }));
+    if (page.mediaType.includes('html')) queue.push(...discoverProductDocuments(page.bytes.toString('utf8'), page.url));
+  } catch (error) { warnings.push(`Product page: ${error instanceof Error ? error.message : String(error)}`); }
+  if (input.documentUrl) queue.unshift({ url: input.documentUrl, title: 'Attached product document', documentKind: input.documentKind ?? 'product_sheet' });
+  const kinds = new Set<string>();
+  for (const document of queue) {
+    if (kinds.has(document.documentKind) || kinds.size >= productIntakePolicy().source.maxDocuments) continue;
+    try {
+      const downloaded = await fetchDocument(document.url);
+      sources.push(await saveSource(ctx, actor, downloaded.bytes, { ...document, url: downloaded.url, mediaType: downloaded.mediaType }));
+      kinds.add(document.documentKind);
+    } catch (error) { warnings.push(`${document.title}: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  if (input.upload) {
+    const bytes = Buffer.from(input.upload.contentBase64, 'base64');
+    if (bytes.length > productIntakePolicy().source.maxBytes) throw new Error('Uploaded source exceeds the configured limit');
+    const pdf = bytes.subarray(0, 5).toString() === '%PDF-';
+    if (!pdf && input.upload.fileName.toLowerCase().endsWith('.pdf')) throw new Error('Uploaded PDF does not contain PDF bytes');
+    const extension = input.upload.fileName.split('.').at(-1)?.toLowerCase() ?? '';
+    const mediaType = pdf ? 'application/pdf' : productIntakePolicy().source.uploadMediaTypes[extension];
+    if (!mediaType || (!pdf && mediaType === 'application/pdf')) throw new Error('Unsupported document format. Attach a PDF, HTML page or text file.');
+    if (!pdf) {
+      try { if (new TextDecoder('utf-8', { fatal: true }).decode(bytes).includes('\0')) throw new Error('Binary content'); }
+      catch { throw new Error('Unsupported document format: the uploaded file is not readable text.'); }
+    }
+    sources.push(await saveSource(ctx, actor, bytes, { fileName: input.upload.fileName, title: input.upload.fileName, mediaType, documentKind: input.documentKind ?? 'product_sheet' }));
+  }
+  if (!sources.some(source => source.pages.some(page => page.text.trim()))) throw new Error(`No readable source was acquired. Add a document URL or upload the source. ${warnings.join(' ')}`);
+  if (!sources.some(source => source.mediaType === 'application/pdf')) warnings.push('No PDF was downloaded. The available HTML/text sources are preserved in their original format; you can attach a PDF.');
+  if (!sources.some(source => source.documentKind === 'safety_data_sheet')) warnings.push('No SDS was acquired automatically. Add its URL or upload it before finishing if needed.');
+  return { sources: [...new Map(sources.map(source => [`${source.id}:${source.documentKind}`, source])).values()], warnings };
+}

@@ -9,6 +9,7 @@
  * Supported widget types for form fields.
  */
 export type WidgetType =
+  | 'vendor-documents'
   | 'text'           // Single-line text input
   | 'textarea'       // Multi-line text input
   | 'number'         // Numeric input

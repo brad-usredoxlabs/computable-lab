@@ -8,8 +8,8 @@
 # field rows: the record page resolves a row's value with the dotted-only
 # getValueAtPath (app/src/shared/lib/formHelpers.ts:15-25 via
 # documentMapper.ts:283), so a `[*]` row renders its label with an EMPTY value.
-# The read-only array rail (ArrayWidget.tsx:214-232) prints every item's
-# fields, which is what makes the recorded extraction method visible.
+# Documents use a dedicated read-only widget for authenticated original-file
+# downloads. Composition drafts retain the generic array rendering.
 uiVersion: 1
 schemaId: "https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml"
 
@@ -59,12 +59,24 @@ form:
       widget: "text"
       label: "Product URL"
       readonly: true
+    - path: "$.molecular_weight"
+      widget: "object"
+      label: "Vendor-reported molecular weight"
+      readonly: true
+    - path: "$.chemical_properties"
+      widget: "object"
+      label: "Vendor-reported chemistry"
+      readonly: true
+    - path: "$.ontology_links"
+      widget: "array"
+      label: "Ontology links by role"
+      readonly: true
   - title: "Documents"
     fields:
     - path: "$.documents"
-      widget: "array"
+      widget: "vendor-documents"
       label: "Attached documents"
-      help: "One entry per document: title, kind, file media type, and the extraction method recorded for it."
+      help: "Stored originals, document roles, media types, source links and recorded extraction details."
       readonly: true
   - title: "Composition drafts"
     fields:

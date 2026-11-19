@@ -1659,7 +1659,7 @@ export async function extractPdfFromUrl(url: string): Promise<ExtractPdfFromUrlR
   })
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {

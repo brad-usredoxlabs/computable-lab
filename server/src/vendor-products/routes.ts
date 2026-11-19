@@ -1,0 +1,59 @@
+import type { FastifyInstance } from 'fastify';
+import type { AppContext } from '../server.js';
+import { resolveAiProfile } from '../config/types.js';
+import { createInferenceClient } from '../ai/InferenceClient.js';
+import { object } from '../revisions/RecordRevisionService.js';
+import { productIntakePolicy } from './policy.js';
+import { acquireProductSources, sourceView, type ProductIntakeRequest } from './ProductSources.js';
+import { extractProductCandidate } from './ProductExtraction.js';
+import { INTAKE_SCHEMA, type ProductSource, type StoredProductExtraction } from './types.js';
+import { FormDraftService } from '../drafts/FormDraftService.js';
+
+export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: AppContext) {
+  app.get('/vendor-product-intake/policy', async () => productIntakePolicy());
+  app.post<{ Body: ProductIntakeRequest }>('/vendor-product-intake', { bodyLimit: productIntakePolicy().source.maxBytes * 2 }, async (request, reply) => {
+    const actor = await ctx.localIdentityService.resolveRequestUser(request);
+    if (!actor.userId) return reply.code(401).send({ error: 'UNAUTHENTICATED', message: 'Select or sign in as a user.' });
+    const valid = ctx.validator.validate(request.body, INTAKE_SCHEMA + '#/$defs/request');
+    if (!valid.valid) return reply.code(400).send({ error: 'INVALID_PRODUCT_SOURCE', message: JSON.stringify(valid.errors) });
+    try {
+      const inference = ctx.appConfig?.ai ? resolveAiProfile(ctx.appConfig.ai)?.inference : undefined;
+      if (!inference?.baseUrl) throw new Error('Configure AI inference before extracting a vendor product.');
+      const previous: ProductSource[] = [];
+      if (request.body.priorExtractionId) {
+        const record = await ctx.store.get(request.body.priorExtractionId);
+        const draft = (object(record?.payload).candidates as Array<{ draft: StoredProductExtraction }> | undefined)?.[0]?.draft;
+        if (!record || !draft || draft.actor !== actor.userId || draft.productUrl !== request.body.url || !await ctx.authorizationService.canAccess(actor.userId, 'read', record)) throw new Error('Previous extraction is unavailable for this product');
+        for (const ref of draft.sources) {
+          const source = await ctx.store.get(ref.id);
+          if (!source || !await ctx.authorizationService.canAccess(actor.userId, 'read', source) || (object(object(source.payload).file).sha256 ?? null) !== ref.sha256) throw new Error('An earlier source changed or is unavailable');
+          previous.push(sourceView(ref.id, object(source.payload), ref.documentKind ?? 'product_sheet'));
+        }
+      }
+      const acquired = await acquireProductSources(ctx, actor.userId, request.body, previous);
+      const extracted = await extractProductCandidate(ctx, actor.userId, request.body, acquired.sources, { client: createInferenceClient(inference), inference });
+      const compiled = await new FormDraftService(ctx, actor.userId).compile({adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:[]}});
+      return { ...extracted, compiled, warnings: acquired.warnings };
+    } catch (error) { return reply.code(422).send({ error: 'PRODUCT_INTAKE_FAILED', message: error instanceof Error ? error.message : 'Product intake failed' }); }
+  });
+  app.get<{ Params: { sourceId: string } }>('/vendor-product-intake/sources/:sourceId/content', async (request, reply) => {
+    const actor = await ctx.localIdentityService.resolveRequestUser(request);
+    if (!actor.userId) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
+    const source = await ctx.store.get(request.params.sourceId);
+    if (!source || object(source.payload).kind !== 'vendor-pdf' || !await ctx.authorizationService.canAccess(actor.userId, 'read', source)) return reply.code(404).send({ error: 'SOURCE_UNAVAILABLE' });
+    const payload = object(source.payload), refId = object(payload.dataReferenceRef).id;
+    const ref = typeof refId === 'string' ? await ctx.store.get(refId) : null;
+    if (!ref || object(ref.payload).kind !== 'data-reference' || !await ctx.authorizationService.canAccess(actor.userId, 'read', ref)) return reply.code(404).send({ error: 'FILE_UNAVAILABLE' });
+    const pointer = object(ref.payload), file = object(payload.file);
+    if (pointer.contentHash !== file.sha256) return reply.code(409).send({ error: 'SOURCE_CHANGED' });
+    const stream = await ctx.storageService.getProvider(String(pointer.storageDeviceId)).read(String(pointer.path));
+    reply.header('Content-Type', String(file.media_type));
+    const fileName = String(file.file_name);
+    const asciiName = fileName.replace(/[^\x20-\x7e]|["\\]/gu, '_');
+    const encodedName = encodeURIComponent(fileName).replace(/['()*]/gu, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+    reply.header('Content-Disposition', `attachment; filename="${asciiName}"; filename*=UTF-8''${encodedName}`);
+    reply.header('Content-Security-Policy', 'sandbox');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    return reply.send(stream);
+  });
+}

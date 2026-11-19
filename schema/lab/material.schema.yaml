@@ -108,6 +108,13 @@ properties:
           description: "Optional free-text or citation note for this activity."
     uniqueItems: true
 
+  ontology_links:
+    type: array
+    description: "Reviewed ontology links retaining species, tissue, cell-type and identity roles."
+    uniqueItems: true
+    items:
+      $ref: "https://computable-lab.com/schema/computable-lab/datatypes/ontology-role-link.schema.yaml"
+
   pipetteHints:
     type: object
     description: "Default liquid handling parameters for this material class."

@@ -1,0 +1,94 @@
+import { randomUUID } from 'node:crypto';
+import type { AppContext } from '../server.js';
+import type { InferenceClient } from '../ai/types.js';
+import type { InferenceConfig } from '../config/types.js';
+import { completionText } from '../ai/completionText.js';
+import { extractJsonObject } from '../extract/OpenAICompatibleExtractor.js';
+import { loadExtractionPrompt } from '../extract/prompts/loader.js';
+import { schemaContext } from '../extract/prompts/schemaContext.js';
+import { resolveThinkingLevel } from '../ai/thinkingLevels.js';
+import { productIntakePolicy, type ProductIntakePolicy } from './policy.js';
+import { BASE, INTAKE_SCHEMA, type ProductCandidate, type ProductSource, type StoredProductExtraction } from './types.js';
+
+const normalized = (text: string) => text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+export function suggestedProductMappings(candidate: ProductCandidate, policy: ProductIntakePolicy = productIntakePolicy()) {
+  return candidate.facts.map(fact => ({ factId: fact.id, field: fact.field,
+    value: typeof fact.value === 'number' && fact.unit ? fact.value * (policy.fields[fact.field]?.sourceUnitScales?.[fact.unit] ?? 1) : fact.value,
+  }));
+}
+export function validateProductEvidence(candidate: ProductCandidate, sources: ProductSource[]): string[] {
+  const errors: string[] = [], ids = new Set<string>(), policy = productIntakePolicy();
+  for (const fact of candidate.facts) {
+    if (ids.has(fact.id)) errors.push(`Duplicate fact id: ${fact.id}`);
+    ids.add(fact.id);
+    const page = sources.find(source => source.id === fact.evidence.sourceId)?.pages.find(page => page.pageNumber === fact.evidence.page);
+    if (!page || !normalized(page.text).includes(normalized(fact.evidence.quote))) errors.push(`${fact.id}: quotation is not on the cited source page`);
+    const value = normalized(String(fact.value));
+    const supported = typeof fact.value === 'number'
+      ? [...fact.evidence.quote.matchAll(/[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?/gu)].some(match => Number(match[0]) === fact.value)
+      : normalized(fact.evidence.quote).toLowerCase().includes(value.toLowerCase());
+    if (!supported) errors.push(`${fact.id}: value is not supported by the quotation`);
+    const field = policy.fields[fact.field];
+    if (!field || typeof fact.value !== field.type || (field.unit && (fact.unit === undefined || !(fact.unit in (field.sourceUnitScales ?? { [field.unit]: 1 }))))) errors.push(`${fact.id}: field value or unit does not match its declared mapping`);
+    if (field?.sourceUnitScales && fact.unit) {
+      const explicit = Object.keys(field.sourceUnitScales).sort((a,b)=>b.length-a.length).find(unit => {
+        const escaped=unit.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&');
+        return new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`,'u').test(fact.evidence.quote);
+      });
+      if (explicit && explicit !== fact.unit) errors.push(`${fact.id}: preserve the source unit ${explicit}; do not convert it during extraction`);
+    }
+  }
+  return errors;
+}
+export async function extractProductCandidate(ctx: AppContext, actor: string, input: { url: string; title: string }, sources: ProductSource[], ai: { client: InferenceClient; inference: InferenceConfig }) {
+  const prompt = loadExtractionPrompt('vendor-product'), policy = productIntakePolicy();
+  const thinking = resolveThinkingLevel(ai.inference.thinkingLevels, undefined, ai.inference.defaultThinkingLevel);
+  if (!thinking.ok) throw new Error(thinking.error);
+  let remaining = policy.source.maxTextCharacters;
+  const supplied = sources.map(source => ({ ...source, pages: source.pages.map(page => {
+    const text = page.text.slice(0, Math.max(0, remaining)); remaining -= text.length;
+    return { ...page, text };
+  }) }));
+  const request = {
+    ...thinking.resolved.params, model: ai.inference.model,
+    response_format: { type: 'json_object' as const },
+    ...(ai.inference.maxTokens !== undefined ? { max_tokens: ai.inference.maxTokens } : {}),
+    messages: [
+      { role: 'system' as const, content: `${prompt.body}\n\nSchema:\n${JSON.stringify(schemaContext(ctx.schemaRegistry, prompt.metadata.schema_refs ?? []))}` },
+      { role: 'user' as const, content: JSON.stringify({ productPage: input.url, sources: supplied }) },
+    ] as Array<import('../ai/types.js').ChatMessage>,
+  };
+  let failure = 'No extraction returned';
+  for (let attempt = 0; attempt < (prompt.metadata.max_attempts ?? 1); attempt++) {
+    const response = await completionText(ai.client, request);
+    if (response.finishReason === 'length') throw new Error('Product extraction was truncated. Increase the configured AI output budget and retry.');
+    try {
+      const json = extractJsonObject(response.content);
+      if (!json) throw new Error('Product extraction did not return complete JSON');
+      const candidate = JSON.parse(json) as ProductCandidate;
+      const valid = ctx.validator.validate(candidate, INTAKE_SCHEMA);
+      if (!valid.valid) throw new Error(`Product candidate schema: ${JSON.stringify(valid.errors)}`);
+      const errors = validateProductEvidence(candidate, supplied);
+      if (errors.length) throw new Error(errors.join('; '));
+      if (remaining <= 0) candidate.warnings.push('The extraction input reached its text limit. Review source coverage against the stored originals.');
+      const recordId = `XDR-${randomUUID()}`;
+      const matchingProducts = (await ctx.store.list({kind:'vendor-product'})).filter(record => (record.payload as Record<string,unknown>).product_url === input.url);
+      if (matchingProducts.length > 1) throw new Error('Several saved products use this URL. Resolve the duplicate product identities before re-ingesting.');
+      const draft: StoredProductExtraction = { actor, productUrl: input.url, title: input.title,
+        ...(matchingProducts[0] ? {existingProductId:matchingProducts[0].recordId} : {}),
+        sources: sources.map(source => ({ id: source.id, sha256: source.sha256, documentKind: source.documentKind })), candidate };
+      const envelope = { recordId, schemaId: BASE + 'workflow/extraction-draft.schema.yaml', payload: {
+        kind: 'extraction-draft', recordId, source_artifact: { kind: 'file', id: sources[0]!.id }, status: 'pending_review',
+        candidates: [{ target_kind: 'vendor-product', confidence: 1, draft }],
+      } };
+      const saved = await ctx.store.create({ envelope });
+      if (!saved.success) throw new Error(saved.error ?? 'Could not save product extraction review');
+      if (ctx.authorizationService) await ctx.authorizationService.ensureOwnerPolicy(envelope, actor);
+      return { extractionId: recordId, candidate, sources, policy, suggestedMappings: suggestedProductMappings(candidate, policy) };
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+      request.messages.push({ role: 'assistant', content: response.content }, { role: 'user', content: `Correct the complete extraction using only the supplied source pages. Exact evidence and missing facts matter.\n${failure}` });
+    }
+  }
+  throw new Error(`Product extraction could not be grounded: ${failure}`);
+}

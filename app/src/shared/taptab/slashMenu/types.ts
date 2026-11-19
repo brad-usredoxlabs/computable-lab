@@ -9,6 +9,7 @@
  */
 
 import type { SelectionContextValue } from '../../context/SelectionContext'
+import type { VendorExaHit } from '../../api/client'
 
 export type SlashCommandKind = 'material' | 'labware' | 'protocol' | 'source' | 'target' | 'tube' | 'equipment'
 
@@ -35,6 +36,8 @@ export interface SlashSuggestionDetail {
 
 /** A suggestion shown in the menu and inserted as a mention on select. */
 export interface SlashSuggestion {
+  /** A vendor selection is ingested and reviewed before canonical materialization. */
+  vendorCandidate?: VendorExaHit
   /** Stable key for React lists + dedupe across resolvers. */
   key: string
   label: string

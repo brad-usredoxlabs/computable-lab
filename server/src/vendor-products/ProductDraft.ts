@@ -1,0 +1,101 @@
+import { createHash } from 'node:crypto';
+import type { AppContext } from '../server.js';
+import { object } from '../revisions/RecordRevisionService.js';
+import { localMaterialIdForLabel } from '../materials/termId.js';
+import { productIntakePolicy } from './policy.js';
+import { validateProductEvidence } from './ProductExtraction.js';
+import { sourceView } from './ProductSources.js';
+import { BASE, INTAKE_SCHEMA, type ProductReview, type StoredProductExtraction } from './types.js';
+
+function setPath(target: Record<string, unknown>, path: string, value: unknown) {
+  const parts = path.split('.'); let current = target;
+  for (const part of parts.slice(0, -1)) current = (current[part] ??= {}) as Record<string, unknown>;
+  current[parts.at(-1)!] = value;
+}
+export async function stageVendorProduct(ctx: AppContext, actor: string, raw: Record<string, unknown>) {
+  const clean = { ...raw }; delete clean.requestId;
+  const valid = ctx.validator.validate(clean, INTAKE_SCHEMA + '#/$defs/review');
+  if (!valid.valid) throw new Error(`Product review: ${JSON.stringify(valid.errors)}`);
+  const review = clean as unknown as ProductReview;
+  const extraction = await ctx.store.get(review.extractionId);
+  if (!extraction || object(extraction.payload).kind !== 'extraction-draft') throw new Error('Product extraction is unavailable');
+  if (ctx.authorizationService && !await ctx.authorizationService.canAccess(actor, 'read', extraction)) throw new Error('Product extraction is unavailable');
+  const payload = extraction.payload as { candidates: Array<{ target_kind: string; draft: StoredProductExtraction }> };
+  const stored = payload.candidates.find(candidate => candidate.target_kind === 'vendor-product')?.draft;
+  if (!stored || stored.actor !== actor) throw new Error('Product extraction belongs to another actor');
+  const policy = productIntakePolicy();
+  const material: Record<string, unknown> = { kind: 'material', ...policy.materialDefaults };
+  const product: Record<string, unknown> = { kind: 'vendor-product', product_url: stored.productUrl };
+  const mapped = new Set<string>();
+  const facts = new Map(stored.candidate.facts.map(fact => [fact.id, fact]));
+  for (const mapping of review.mappings) {
+    if (mapping.field === null || mapping.value === '') continue;
+    if (!facts.has(mapping.factId) && mapping.factId !== `manual:${mapping.field}`) throw new Error('A mapping refers to a different extraction');
+    if (mapped.has(mapping.field)) throw new Error(`Choose one value for ${mapping.field}; conflicting source alternatives need review`);
+    const field = policy.fields[mapping.field];
+    if (!field || typeof mapping.value !== field.type || (typeof mapping.value === 'number' && (!Number.isFinite(mapping.value) || mapping.value <= 0))) throw new Error(`Invalid reviewed value for ${mapping.field}`);
+    mapped.add(mapping.field);
+    const value = field.unit ? { value: mapping.value, unit: field.unit } : mapping.value;
+    setPath(field.target === 'material' ? material : product, field.path, value);
+    if (field.domain) material.domain = field.domain;
+  }
+  for (const [key, field] of Object.entries(policy.fields)) if (field.required && !mapped.has(key)) throw new Error(`Review the missing ${field.label}`);
+  for (const link of review.ontologyLinks) {
+    const role = policy.ontologyRoles.find(role => role.id === link.role);
+    if (!role || !role.prefixes.includes(link.ref.namespace) || !link.ref.id.startsWith(`${link.ref.namespace}:`)) throw new Error(`Ontology link does not match the ${link.role} role`);
+  }
+  const sources = [];
+  for (const expected of stored.sources) {
+    const source = await ctx.store.get(expected.id);
+    if (!source || (ctx.authorizationService && !await ctx.authorizationService.canAccess(actor, 'read', source))) throw new Error('A product document is unavailable');
+    const sourcePayload = object(source.payload), file = object(sourcePayload.file);
+    if ((file.sha256 ?? null) !== expected.sha256) throw new Error('A product source changed. Extract and review it again.');
+    sources.push({ envelope: source, payload: sourcePayload, file, kind: expected.documentKind ?? 'product_sheet' });
+  }
+  const candidateValidation = ctx.validator.validate(stored.candidate, INTAKE_SCHEMA);
+  if (!candidateValidation.valid) throw new Error('The stored extraction is invalid; extract the source again.');
+  const evidenceErrors = validateProductEvidence(stored.candidate, sources.map(source => sourceView(source.envelope.recordId, source.payload, source.kind)));
+  if (evidenceErrors.length) throw new Error(`The stored evidence changed: ${evidenceErrors.join('; ')}`);
+  const materialId = localMaterialIdForLabel(String(material.name));
+  const existingMaterial = await ctx.store.get(materialId);
+  if (!existingMaterial) {
+    material.id = materialId;
+    material.class = review.ontologyLinks.filter(link => !policy.ontologyRoles.find(role => role.id === link.role)?.productOnly).map(link => link.ref);
+    material.ontology_links = review.ontologyLinks;
+    const created = await ctx.store.create({ envelope: { recordId: materialId, schemaId: BASE + 'material.schema.yaml', payload: material } });
+    if (!created.success) throw new Error(`Material staging failed: ${JSON.stringify(created)}`);
+  }
+  const productId = stored.existingProductId ?? `VPR-${createHash('sha256').update(stored.productUrl).digest('hex').slice(0, 16).toUpperCase()}`;
+  const existingProduct = await ctx.store.get(productId);
+  if (existingProduct && object(existingProduct.payload).product_url !== stored.productUrl) throw new Error('The saved product identity changed. Extract and review again.');
+  Object.assign(product, { id: productId, material_ref: { kind: 'record', id: materialId, type: 'material', label: material.name },
+    ...(material.molecular_weight ? { molecular_weight: material.molecular_weight } : {}),
+    ...(material.chemical_properties ? { chemical_properties: material.chemical_properties } : {}),
+    ontology_links: review.ontologyLinks,
+    documents: sources.map(source => ({ id: source.envelope.recordId, title: source.payload.title, document_kind: source.kind,
+      source_ref: { kind: 'record', id: source.envelope.recordId, type: 'vendor-pdf' },
+      ...(source.payload.dataReferenceRef ? { data_ref: source.payload.dataReferenceRef } : {}),
+      file_ref: Object.keys(source.file).length ? source.file : { file_name: String(source.payload.title), media_type: 'text/plain' },
+      download_url: `/api/vendor-product-intake/sources/${encodeURIComponent(source.envelope.recordId)}/content`,
+      provenance: { source_type: object(source.payload.source).engine === 'upload' ? 'upload' : 'url', added_at: object(source.payload.source).ingestedAt },
+    })),
+    provenance: { extractionId: review.extractionId, reviewedMappings: review.mappings, evidence: stored.candidate.facts },
+  });
+  const envelope = { recordId: productId, schemaId: BASE + 'vendor-product.schema.yaml', payload: product };
+  // Updates preserve unrelated existing product data; both writes are staged.
+  const prior = object(existingProduct?.payload);
+  const documents = [...new Map([...(Array.isArray(prior.documents) ? prior.documents : []), ...(product.documents as Array<Record<string, unknown>>)]
+    .map(document => [`${document.id}:${document.document_kind}`, document])).values()];
+  const ontologyLinks = [...new Map([...(Array.isArray(prior.ontology_links) ? prior.ontology_links : []), ...review.ontologyLinks]
+    .map(link => [`${link.role}:${link.ref.id}`, link])).values()];
+  if (existingProduct) {
+    product.documents = documents;
+    product.ontology_links = ontologyLinks;
+    product.chemical_properties = { ...object(prior.chemical_properties), ...object(product.chemical_properties) };
+  }
+  const saved = existingProduct
+    ? await ctx.store.update({ envelope: { ...existingProduct, payload: { ...prior, ...product } } })
+    : await ctx.store.create({ envelope });
+  if (!saved.success) throw new Error(`Product staging failed: ${JSON.stringify(saved)}`);
+  return { materialId, productId, label: product.name, material, product, reusedMaterial: !!existingMaterial, updatedProduct: !!existingProduct };
+}
