@@ -1,8 +1,9 @@
 /* ChatLog — the shared conversation log (HARNESS-SEQ-1). These are the
    `.sequence-chat*` rules moved verbatim from SequencesPage.css; the
    `sequence-chat` class name is pinned by e2e/sequence-chat-scroll.spec.ts. */
-.sequence-chat { display:flex; flex-direction:column; min-height:0; box-sizing:border-box; overflow:hidden; }
-.sequence-chat > :not(.sequence-chat-messages) { flex-shrink:0; }
+.sequence-chat { display:flex; flex-direction:column; min-height:0; min-width:0; box-sizing:border-box; overflow:hidden; color:var(--cl-text); font-size:.875rem; }
+.sequence-chat > :not(.sequence-chat-transcript) { flex-shrink:0; }
+.sequence-chat-transcript { display:flex; flex:1 1 auto; position:relative; min-height:0; }
 .sequence-chat-messages { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; overflow-wrap:anywhere; overscroll-behavior:contain; white-space:pre-wrap; }
 .sequence-chat-content { display:flex; flex-direction:column; justify-content:flex-end; min-height:100%; }
 .sequence-chat-content > div { flex-shrink:0; }
@@ -14,6 +15,23 @@
 .sequence-chat button { color:var(--cl-text, #1f2328); background:var(--cl-bg-elev, #f6f8fa); border:1px solid var(--cl-border, #aaa); border-radius:.3rem; padding:.4rem .6rem; cursor:pointer; }
 .sequence-chat button:disabled { opacity:.5; cursor:default; }
 .sequence-chat .sequence-hint { font-size:.8rem; color:var(--cl-text-dim, #555); }
+
+/* Only focus and this small composer sit outside the conversation scrollport. */
+.sequence-chat .sequence-chat-composer { flex:0 0 auto; padding:6px 8px max(4px, env(safe-area-inset-bottom)); border-top:1px solid var(--cl-border); }
+.sequence-chat .sequence-chat-composer__label { margin:0; }
+.sequence-chat .sequence-chat-composer textarea { margin:0; min-height:44px; max-height:min(120px, 24dvh); resize:vertical; font:inherit; line-height:1.4; }
+.sequence-chat-composer__actions { display:flex; align-items:center; gap:4px; min-width:0; margin-top:4px; }
+.sequence-chat-composer__actions button, .sequence-chat-composer__actions summary { box-sizing:border-box; min-width:44px; height:44px; padding:0 10px; margin:0; font:inherit; font-size:12px; flex:0 0 auto; }
+.sequence-chat-composer__spacer { flex:1; }
+.sequence-chat .sequence-chat-composer__send { background:var(--cl-accent); color:var(--cl-on-accent, white); border-color:var(--cl-accent); }
+.sequence-chat-composer__status { margin:4px 0; font-size:12px; }
+.sequence-chat-visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
+.sequence-chat-trailing { flex:none; padding-bottom:6px; }
+.sequence-chat-latest { position:absolute; right:12px; bottom:8px; z-index:2; box-shadow:0 2px 8px #0002; }
+.sequence-chat { position:relative; }
+@media (max-width:768px) {
+  .sequence-chat .sequence-chat-composer textarea { font-size:16px; }
+}
 
 /* Clarification turn. On a phone the pane is ~340px wide: options must STACK
  * full-width and wrap their own text. The old wrap-in-a-row layout let a long

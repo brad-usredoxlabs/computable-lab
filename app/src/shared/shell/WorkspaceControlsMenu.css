@@ -1,0 +1,9 @@
+.workspace-controls { position:relative; color:var(--cl-text); font-size:12px; }
+.workspace-controls > summary { display:flex; align-items:center; min-height:36px; padding:0 10px; border:1px solid var(--cl-border); border-radius:6px; cursor:pointer; list-style:none; }
+.workspace-controls > summary::-webkit-details-marker { display:none; }
+.workspace-controls__content { position:absolute; top:calc(100% + 6px); right:0; width:min(460px, calc(100vw - 24px)); max-height:70dvh; overflow:auto; padding:12px; background:var(--cl-bg-elev); border:1px solid var(--cl-border); border-radius:8px; box-shadow:0 8px 24px #0003; z-index:100; }
+.workspace-controls__content .run-workspace-toolbar, .workspace-controls__content .viewer-toolbar { display:flex; flex-wrap:wrap; gap:8px; height:auto; padding:0; border:0; }
+@media (max-width:768px) {
+  .workspace-controls > summary { min-height:44px; }
+  .workspace-controls__content { position:static; width:100%; max-height:60dvh; box-sizing:border-box; margin-top:6px; }
+}

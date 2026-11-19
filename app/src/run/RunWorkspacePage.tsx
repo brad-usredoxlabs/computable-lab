@@ -237,7 +237,7 @@ export function RunWorkspacePage() {
               <RunWorkspaceShell
                 navPane={<RunNavPane title={title} runId={runId} studyId={resolvedStudyId} />}
                 rightPaneHasChat rightPane={<HarnessChatPane />}
-                viewerToolbar={
+                controls={
                   <div className="run-workspace-toolbar">
                     <ModeToggle mode={mode} onChange={setMode} />
                     {/* u1acqdoor: the ONE toolbar entry into the run's data.

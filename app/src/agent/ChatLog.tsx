@@ -13,7 +13,7 @@
  * onClarificationPick (the next chat turn), never a blocking card. The answer
  * text reuses lane 2's exported clarificationAnswerPrompt — import-only.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AiClarification, AiClarificationAnswer, AiClarificationRequest, ChatMessage, MaterialJourneyReturn } from '../types/ai'
 import { clarificationAnswerPrompt } from '../shared/hooks/clarificationAnswerPrompt'
 import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pane/ai/ClarificationPicker'
@@ -43,6 +43,10 @@ import { ANSWER_KIND_WORD } from '../shared/taptab/slashMenu/tokens'
 import './ChatLog.css'
 
 export interface ChatLogProps {
+  /** Current review cards/diagnostics scroll with the conversation. */
+  trailingContent?: ReactNode
+  /** Small history/new-thread/resume actions share the Send row. */
+  composerActions?: ReactNode
   messages: ChatMessage[]
   isStreaming: boolean
   composerDisabled?: boolean
@@ -249,7 +253,7 @@ export function clarificationBubbleText(content: string): string {
   return clarificationAnsweredText(content)
 }
 
-export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom }: ChatLogProps) {
+export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions }: ChatLogProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const followingRef = useRef(true)
@@ -554,9 +558,8 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
   // conditional spread keeps the key ABSENT on a clean turn (never an empty
   // attribute, never `undefined`), the same discipline the sibling lineage
   // uses at MessageLog.tsx:225 / useChatThread.ts:239.
-  return <aside className="sequences-page sequence-chat" {...(recoveredFrom ? { 'data-recovered-from': recoveredFrom.driver } : {})}>
-    <h2>AI Chat</h2>
-    <p className="sequence-hint">Ask for an edit, a draft or a navigation. Review proposed actions before applying them.</p>
+  return <aside className="sequence-chat" {...(recoveredFrom ? { 'data-recovered-from': recoveredFrom.driver } : {})}>
+    <div className="sequence-chat-transcript">
     <div className="sequence-chat-messages" ref={scrollerRef} onScroll={onScroll} role="log" aria-label="Conversation" aria-live="polite" tabIndex={0}>
       <div className="sequence-chat-content" ref={contentRef}>
         {messages.map((message, index) => {
@@ -738,12 +741,20 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           )}
         </div>
         })}
+        {trailingContent && <div className="sequence-chat-trailing">{trailingContent}</div>}
       </div>
     </div>
     {!following && <button className="sequence-chat-latest" onClick={followLatest}>Latest messages <span aria-hidden="true">↓</span></button>}
-    <label>Message<textarea rows={4} value={prompt} onChange={event => onPromptChange(event.target.value)}/></label>
-    {composerDisabled && <p role="status">Loading conversation…</p>}
-    <button disabled={isStreaming || composerDisabled || !prompt.trim()} onClick={onSend}>Send</button>
-    {isStreaming && <button data-testid="interpreting-stop" onClick={onCancel}>Cancel</button>}
+    </div>
+    <form className="sequence-chat-composer" onSubmit={event => { event.preventDefault(); if (!isStreaming && !composerDisabled && prompt.trim()) onSend() }}>
+      <label className="sequence-chat-composer__label"><span className="sequence-chat-visually-hidden">Message</span><textarea rows={2} placeholder="Message…" value={prompt} onChange={event => onPromptChange(event.target.value)}/></label>
+      {composerDisabled && <p className="sequence-chat-composer__status" role="status">Loading conversation…</p>}
+      <div className="sequence-chat-composer__actions">
+        {composerActions}
+        <span className="sequence-chat-composer__spacer" />
+        {isStreaming && <button type="button" data-testid="interpreting-stop" onClick={onCancel}>Cancel</button>}
+        <button type="submit" className="sequence-chat-composer__send" disabled={isStreaming || composerDisabled || !prompt.trim()}>Send</button>
+      </div>
+    </form>
   </aside>
 }

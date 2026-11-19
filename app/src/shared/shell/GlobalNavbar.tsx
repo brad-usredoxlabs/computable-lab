@@ -9,7 +9,7 @@
  *   [Computable Lab]  Projects  Runs  Claims  Lab  [Find anything…]  [+ Create]  [User] [Settings]
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { SettingsMenuButton } from '../../event-editor/projects/SettingsMenuButton'
 import { UserSwitcher } from './UserSwitcher'
@@ -30,7 +30,7 @@ const DESTINATIONS: { id: PrimaryDestination; label: string; path: string }[] = 
   { id: 'registry', label: 'Registry', path: '/registry' },
 ]
 
-export function GlobalNavbar() {
+export function GlobalNavbar({ controls }: { controls?: ReactNode } = {}) {
   const navigate = useNavigate()
   const location = useLocation()
   const { isMobile } = useViewport()
@@ -128,6 +128,7 @@ export function GlobalNavbar() {
             <div className="global-navbar__menu-search">
               <GlobalSearchBar />
             </div>
+            {controls && <div className="global-navbar__menu-controls" data-menu-keep-open="true">{controls}</div>}
             <div className="global-navbar__menu-footer" data-menu-keep-open="true">
               <div className="global-navbar__menu-actions">
                 <CreateMenu />
@@ -160,6 +161,7 @@ export function GlobalNavbar() {
         <CreateMenu />
       </div>
       <div className="global-navbar__trailing">
+        {controls}
         <UserSwitcher />
         <SettingsMenuButton />
       </div>

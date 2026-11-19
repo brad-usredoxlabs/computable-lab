@@ -70,6 +70,7 @@
   align-items: center;
   gap: 4px;
 }
+.global-navbar__menu-controls { padding:8px 12px; }
 
 /* ---- Mobile: collapse destinations into a hamburger slide-down menu ---- */
 

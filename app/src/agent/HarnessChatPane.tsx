@@ -22,7 +22,6 @@
  * picker. No rename affordance.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useOptionalAiPanel } from '../shared/context/AiPanelContext'
 import { getThreadTabId } from '../shared/api/threadTabIds'
 import { ChatLog } from './ChatLog'
@@ -30,28 +29,12 @@ import { WorkstateProposalCard } from '../event-editor/right-pane/ai/WorkstatePr
 import { ChainProposalCard } from '../event-editor/right-pane/ai/ChainProposalCard'
 import { ChatPreviewCard } from './ChatPreviewCard'
 import { SurfaceFocusHeader } from './SurfaceFocusHeader'
-import {
-  SourcesStrip,
-  type AddedSource,
-} from '../event-editor/right-pane/ai/SourcesStrip'
-import { AddSourceModal } from '../event-editor/right-pane/ai/AddSourceModal'
-import { RunInEventEditorButton } from '../event-editor/right-pane/ai/RunInEventEditorButton'
-import { useOptionalWorkspace } from '../event-editor/workspace/WorkspaceContext'
 import { useOptionalEventEditor } from '../event-editor/EventEditorContext'
-import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
-import { openContent } from '../shared/lib/openContent'
-import type { WorkspaceTab } from '../event-editor/workspace/types'
 import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
 import type { ThreadSummary } from '../shared/api/aiThreadClient'
 import './HarnessChatPane.css'
 import { useSurfaceChatSession } from './SurfaceChatSessionContext'
-// L2-CHAT-UI-1 LEG D step 5 (OQ-4 PORT): the attached-sources strip chrome
-// (SourcesStrip / AddSourceModal / RunInEventEditorButton) was AiTabPanel-owned.
-// Its styles live in right-pane/ai/ai.css, whose ONLY importer (AiTabPanel) died
-// in the deletion commit — so the pane imports ai.css directly to keep the
-// stripped chrome's classes (sources-strip*, add-source*, run-in-event-editor*,
-// message-log*, chat-input*) reachable. The step-8 dead-CSS sweep keeps the
-// selectors the pane's survivors still render and deletes the rest.
+// Shared clarification controls still use the AI panel styles.
 import '../event-editor/right-pane/ai/ai.css'
 
 export interface HarnessChatPaneProps {
@@ -135,145 +118,53 @@ function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
 
   return (
     <div className="harness-chat-pane__threads" data-testid="thread-picker">
-      <select
-        className="harness-chat-pane__threads-select"
-        aria-label="Threads"
-        data-testid="thread-picker-select"
-        value={activeId ?? ''}
-        onChange={(event) => {
-          const value = event.target.value
-          if (!value) return
-          switchThread(value)
-          void load()
-        }}
-        disabled={!activeId}
-      >
-        <option value="" disabled>
-          {loading ? 'Loading threads…' : rows.length === 0 ? 'No threads yet' : 'Threads…'}
-        </option>
-        {options.map((t) => (
-          <option key={t.threadId} value={t.threadId}>
-            {`${t.title || '(empty)'}${t.updatedAt ? ` — ${t.updatedAt.slice(0, 16).replace('T', ' ')}` : ''}`}
-          </option>
-        ))}
-      </select>
+      <details className="harness-chat-pane__history">
+        <summary aria-label="Conversation history" title="Conversation history">History</summary>
+        <div className="harness-chat-pane__history-popup">
+          <select
+            className="harness-chat-pane__threads-select"
+            aria-label="Threads"
+            data-testid="thread-picker-select"
+            value={activeId ?? ''}
+            onChange={(event) => {
+              const value = event.target.value
+              if (!value) return
+              switchThread(value)
+              void load()
+            }}
+            disabled={!activeId}
+          >
+            <option value="" disabled>
+              {loading ? 'Loading threads…' : rows.length === 0 ? 'No threads yet' : 'Threads…'}
+            </option>
+            {options.map((t) => (
+              <option key={t.threadId} value={t.threadId}>
+                {`${t.title || '(empty)'}${t.updatedAt ? ` — ${t.updatedAt.slice(0, 16).replace('T', ' ')}` : ''}`}
+              </option>
+            ))}
+          </select>
+          {error ? (
+            <span className="harness-chat-pane__threads-error" role="status">
+              {error}
+            </span>
+          ) : null}
+        </div>
+      </details>
       <button
         type="button"
         className="harness-chat-pane__threads-new"
         data-testid="thread-picker-new"
+        aria-label="New thread"
+        title="New thread"
         onClick={() => {
           newThread()
           void load()
         }}
       >
-        New thread
+        +
       </button>
-      {error ? (
-        <span className="harness-chat-pane__threads-error" role="status">
-          {error}
-        </span>
-      ) : null}
+
     </div>
-  )
-}
-
-/**
- * AttachedSourcesChrome — the attached-sources strip, ported onto the
- * universal pane (L2-CHAT-UI-1 LEG D step 5, OQ-4 PORT).
- *
- * AiTabPanel owned this chrome (SourcesStrip + AddSourceModal +
- * RunInEventEditorButton); the panel died in the deletion commit, so the
- * components (byte-identical, their own testids survive) mount here in the
- * pane's header region instead. Session-local state, exactly as AiTabPanel's:
- * the strip shows ONLY sources the user attached this mount, the modal ingests
- * a vendor PDF (onIngested appends a chip + the user can open it in the
- * viewer), and the run-in-event-editor button composes a prefill (prompt +
- * active viewer excerpt) and STAGES it in the pane's own composer (the pane's
- * local `prompt` state — the universal pane's replacement for ChatInput's
- * prefill prop). Phase 7b does NOT auto-send (the button's own contract,
- * RunInEventEditorButton.tsx:13-16): the composed text lands in the composer
- * and the user presses Send.
- *
- * Renders ONLY when the host is a workspace (RunInEventEditorButton needs
- * useWorkspace; outside one there is no active viewer tab, so the strip's
- * "+ Add source" attach flow is the whole chrome). Surface-agnostic: no
- * surface-name branching anywhere (D0 grammar).
- */
-function AttachedSourcesChrome({
-  studyId,
-  activeTab,
-  onPrefill,
-}: {
-  studyId: string
-  activeTab: WorkspaceTab | null
-  /** Stages the run-in-event-editor composed text in the pane's composer. */
-  onPrefill: (text: string) => void
-}) {
-  const navigate = useNavigate()
-  const openTabs = useOptionalOpenTabs()
-  const [addedSources, setAddedSources] = useState<AddedSource[]>([])
-  const [addSourceOpen, setAddSourceOpen] = useState(false)
-
-  const handleSourceIngested = useCallback(
-    (artifactId: string, info: { title?: string; sourceUrl: string; vendor?: string }) => {
-      setAddedSources((prev) => {
-        if (prev.some((s) => s.artifactId === artifactId)) return prev
-        return [...prev, { artifactId, title: info.title ?? artifactId }]
-      })
-    },
-    [],
-  )
-
-  const handleOpenSource = useCallback(
-    (artifactId: string) => {
-      const existing = addedSources.find((s) => s.artifactId === artifactId)
-      const tab: WorkspaceTab = {
-        id: `tab-pdf-${artifactId}`,
-        kind: 'pdf',
-        artifactId,
-        title: existing?.title ?? artifactId,
-      }
-      openContent(openTabs, navigate, tab, `/artifact/pdf/${artifactId}`)
-    },
-    [addedSources, openTabs, navigate],
-  )
-
-  return (
-    <>
-      <div className="harness-chat-pane__sources" data-testid="harness-chat-sources">
-        <SourcesStrip
-          addedSources={addedSources}
-          onAddSource={() => setAddSourceOpen(true)}
-          onOpenSource={handleOpenSource}
-        />
-        {/* Visible only for non-deck (pdf/document) viewers — the component's
-            own visibility rule; the ghost-preview flow lands somewhere the
-            user can see it. */}
-        <RunInEventEditorButton
-          activeTab={activeTab}
-          promptDraft=""
-          onPrefilled={(text) => {
-            // STAGE, do not send — the button's own Phase 7b contract
-            // (RunInEventEditorButton.tsx:13-16: "does NOT automatically send
-            // the prompt — it stages it … so the user reviews the composed
-            // text first") and the legacy wiring (AiTabPanel.tsx:1595-1599
-            // setPrefill + :1629 ChatInput prefill) both stage into the
-            // composer. The pane owns its composer state, so staging = the
-            // pane's local `prompt`; the user presses Send. The attached
-            // sources stay session-local chips — the legacy panel never
-            // attached them to the prompt either (Phase 9 upload support
-            // was never wired; AiTabPanel.tsx:223-227).
-            onPrefill(text)
-          }}
-        />
-      </div>
-      <AddSourceModal
-        isOpen={addSourceOpen}
-        studyId={studyId}
-        onIngested={handleSourceIngested}
-        onClose={() => setAddSourceOpen(false)}
-      />
-    </>
   )
 }
 
@@ -297,17 +188,6 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const [localPrompt, setLocalPrompt] = useState('')
   const prompt = session?.prompt ?? localPrompt
   const setPrompt = session?.setPrompt ?? setLocalPrompt
-
-  // L2-CHAT-UI-1 LEG D step 5 (OQ-4 PORT): the attached-sources chrome mounts
-  // ONLY on workspace hosts (RunInEventEditorButton internally calls the
-  // throwing useWorkspace; outside a WorkspaceProvider there is no active
-  // viewer tab, so the strip's attach flow is not applicable). useOptional*
-  // is safe provider-free (returns null), so this derivation never throws —
-  // the chrome (and the run button) render only when a workspace exists.
-  const ws = useOptionalWorkspace()
-  const activeTab = ws?.state.activeTabId
-    ? ws.state.tabs.find((t: WorkspaceTab) => t.id === ws.state.activeTabId) ?? null
-    : null
 
   // L2-CLARIFY-TARGET-1 UI-gate fix 1 / D2 (ruling Q2): the host SUPPLIES the
   // slot's selection as DATA. The deck's real selection lives in
@@ -357,7 +237,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         <div className="harness-chat-pane__empty" role="status">
           No surface has registered a chat with this panel.
         </div>
-        <label>Message<textarea rows={4} value={prompt} disabled onChange={event => setPrompt(event.target.value)}/></label>
+        <label>Message<textarea rows={2} value={prompt} disabled onChange={event => setPrompt(event.target.value)}/></label>
         <button disabled>Send</button>
       </aside>
     )
@@ -366,108 +246,79 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   return (
     <div className="harness-chat-pane" data-testid="harness-chat-pane">
       <SurfaceFocusHeader />
-      {/* L2-THREAD-SCOPED-1: the per-tab thread picker — ONLY on
-          thread-scoped chats (ThreadPicker returns null otherwise — no
-          dead chrome). */}
-      <ThreadPicker chat={chat} />
-      {/* L2-CHAT-UI-1 LEG D step 5 (OQ-4 PORT): the attached-sources strip
-          (SourcesStrip + AddSourceModal + RunInEventEditorButton) — ported
-          onto the universal pane from the dead AiTabPanel. Workspace-hosts
-          only (the run button needs useWorkspace); surface-agnostic. */}
-      {ws ? (
-        <AttachedSourcesChrome
-          studyId={ws.state.studyId}
-          activeTab={activeTab}
-          onPrefill={(text) => {
-            // ChatInput prefill semantics (AiTabPanel's ChatInput.tsx:143-156):
-            // the composed text REPLACES the composer contents — the user
-            // reviews the composed text, then sends it with Send.
-            setPrompt(text)
-          }}
-        />
-      ) : null}
-      {/* L2-CHAT-1 §3: the universal honest-failure wall — a success that
-          produced nothing mountable is a REPORTED failure in plain language
-          (the universal port of AiTabPanel's ai-tab-honest-wall). Owned by
-          its turn: the next send clears it in useAiChat.
-          L2-CHAT-1 FIX1 D5: role=alert (assertive) — parity with the legacy
-          ai-tab-honest-wall (AiTabPanel.tsx:1437); a reported failure must
-          be announced loudly, not as a polite status. */}
-      {chat.honestWall ? (
-        <div className="harness-chat-pane__honest-wall" data-testid="honest-wall" role="alert">
-          {chat.honestWall}
-        </div>
-      ) : null}
-      {/* L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the NAMED-REASON state —
-          the user-selected thread's read returned no messages in this tab.
-          Rendered in the transcript region, keyed off the hook's structured
-          `threadUnreadable` predicate (single writer: the hydration effect —
-          never re-derived from the list's messageCount, never seeded from
-          another tab). The wording names what was attempted (thread id +
-          scope); it does NOT claim the thread is empty. Clears on the next
-          readable read or on switch/new/re-key. */}
-      {chat.threadUnreadable ? (
-        <div
-          className="harness-chat-pane__thread-unreadable"
-          data-testid="thread-unreadable"
-          role="status"
-        >
-          {`This tab could not read the messages for thread ${chat.threadUnreadable.threadId} (scope ${chat.threadUnreadable.scope || 'default'}). The read of the selected thread returned no messages here — that is not a claim the thread is empty.`}
-        </div>
-      ) : null}
-      {/* Staged deck proposal: apply/discard + per-event drop, reachable even
-          when the deck itself is off screen (mobile drawer). */}
-      <ChatPreviewCard chat={chat} {...(session && !session.canApplyPreview ? { applyUnavailableReason: 'Return to the event editor to apply this proposal.' } : {})} />
-      {proposalFlow?.card ? (
-        <div className="harness-chat-pane__proposal" data-testid="harness-chat-proposal">
-          {/* L2-CHAT-UI-1 LEG D0 (ruling CHATUI1-legD-OQ2 §3): branch on the
-              card's ADAPTER — the flow's card state carries it (the universal
-              seam's replacement for AiTabPanel's private flowCardAdapterRef):
-              'chain' mounts the execute-chain wall (ChainProposalCard — its
-              strings are the server-built card document the flow carried
-              verbatim), every other adapter mounts the composition card
-              (the existing render, untouched). ONE switch on the adapter
-              constant — no surface-name branching (the pane and the flow
-              stay surface-agnostic). Same conditional-spread key-absent
-              discipline as the AiTabPanel chain arm (exactOptionalProperty
-              types): an absent optional key is ABSENT, never undefined. */}
-          {proposalFlow.card.adapter === 'chain' ? (
-            <ChainProposalCard
-              phase={proposalFlow.card.phase}
-              {...(proposalFlow.card.chainCard ? { card: proposalFlow.card.chainCard } : {})}
-              {...(proposalFlow.card.summary !== undefined ? { summary: proposalFlow.card.summary } : {})}
-              {...(proposalFlow.card.diagnostics ? { diagnostics: proposalFlow.card.diagnostics } : {})}
-              {...(proposalFlow.card.draftId !== undefined ? { draftId: proposalFlow.card.draftId } : {})}
-              {...(proposalFlow.card.revision !== undefined ? { revision: proposalFlow.card.revision } : {})}
-              onAccept={() => void proposalFlow.acceptWorkstate()}
-              onReject={proposalFlow.rejectWorkstate}
-            />
-          ) : (
-            <WorkstateProposalCard
-              {...proposalFlow.card}
-              onAccept={() => void proposalFlow.acceptWorkstate()}
-              onReject={() => proposalFlow.rejectWorkstate()}
-            />
-          )}
-        </div>
-      ) : null}
-      {/* L2-P1-RETURN-LEG-1 u4 (LEG C): ONE control in the settled
-          cold-reloaded state — rehydrated transcript with a completed
-          deck-adopt. Click = the last user message VERBATIM into the
-          composer (setPrompt); nothing auto-sent, the person reviews and
-          presses Send. Absent while a turn is streaming or when the
-          transcript has no completed adopt (never dead chrome). */}
-      {showResume && lastUserMessage ? (
-        <button
-          type="button"
-          className="harness-chat-pane__resume"
-          data-testid="resume-instruction"
-          onClick={() => setPrompt(lastUserMessage)}
-        >
-          Resume instruction
-        </button>
-      ) : null}
       <ChatLog
+        trailingContent={<>
+          {/* L2-CHAT-1 §3: the universal honest-failure wall — a success that
+              produced nothing mountable is a REPORTED failure in plain language
+              (the universal port of AiTabPanel's ai-tab-honest-wall). Owned by
+              its turn: the next send clears it in useAiChat.
+              L2-CHAT-1 FIX1 D5: role=alert (assertive) — parity with the legacy
+              ai-tab-honest-wall (AiTabPanel.tsx:1437); a reported failure must
+              be announced loudly, not as a polite status. */}
+          {chat.honestWall ? (
+            <div className="harness-chat-pane__honest-wall" data-testid="honest-wall" role="alert">
+              {chat.honestWall}
+            </div>
+          ) : null}
+          {/* L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the NAMED-REASON state —
+              the user-selected thread's read returned no messages in this tab.
+              Rendered in the transcript region, keyed off the hook's structured
+              `threadUnreadable` predicate (single writer: the hydration effect —
+              never re-derived from the list's messageCount, never seeded from
+              another tab). The wording names what was attempted (thread id +
+              scope); it does NOT claim the thread is empty. Clears on the next
+              readable read or on switch/new/re-key. */}
+          {chat.threadUnreadable ? (
+            <div
+              className="harness-chat-pane__thread-unreadable"
+              data-testid="thread-unreadable"
+              role="status"
+            >
+              {`This tab could not read the messages for thread ${chat.threadUnreadable.threadId} (scope ${chat.threadUnreadable.scope || 'default'}). The read of the selected thread returned no messages here — that is not a claim the thread is empty.`}
+            </div>
+          ) : null}
+          {/* Staged deck proposal: apply/discard + per-event drop, reachable even
+              when the deck itself is off screen (mobile drawer). */}
+          <ChatPreviewCard chat={chat} {...(session && !session.canApplyPreview ? { applyUnavailableReason: 'Return to the event editor to apply this proposal.' } : {})} />
+          {proposalFlow?.card ? (
+            <div className="harness-chat-pane__proposal" data-testid="harness-chat-proposal">
+              {/* L2-CHAT-UI-1 LEG D0 (ruling CHATUI1-legD-OQ2 §3): branch on the
+                  card's ADAPTER — the flow's card state carries it (the universal
+                  seam's replacement for AiTabPanel's private flowCardAdapterRef):
+                  'chain' mounts the execute-chain wall (ChainProposalCard — its
+                  strings are the server-built card document the flow carried
+                  verbatim), every other adapter mounts the composition card
+                  (the existing render, untouched). ONE switch on the adapter
+                  constant — no surface-name branching (the pane and the flow
+                  stay surface-agnostic). Same conditional-spread key-absent
+                  discipline as the AiTabPanel chain arm (exactOptionalProperty
+                  types): an absent optional key is ABSENT, never undefined. */}
+              {proposalFlow.card.adapter === 'chain' ? (
+                <ChainProposalCard
+                  phase={proposalFlow.card.phase}
+                  {...(proposalFlow.card.chainCard ? { card: proposalFlow.card.chainCard } : {})}
+                  {...(proposalFlow.card.summary !== undefined ? { summary: proposalFlow.card.summary } : {})}
+                  {...(proposalFlow.card.diagnostics ? { diagnostics: proposalFlow.card.diagnostics } : {})}
+                  {...(proposalFlow.card.draftId !== undefined ? { draftId: proposalFlow.card.draftId } : {})}
+                  {...(proposalFlow.card.revision !== undefined ? { revision: proposalFlow.card.revision } : {})}
+                  onAccept={() => void proposalFlow.acceptWorkstate()}
+                  onReject={proposalFlow.rejectWorkstate}
+                />
+              ) : (
+                <WorkstateProposalCard
+                  {...proposalFlow.card}
+                  onAccept={() => void proposalFlow.acceptWorkstate()}
+                  onReject={() => proposalFlow.rejectWorkstate()}
+                />
+              )}
+            </div>
+          ) : null}
+        </>}
+        composerActions={<>
+          <ThreadPicker chat={chat} />
+          {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
+            aria-label="Resume instruction" title="Resume the last instruction" onClick={() => setPrompt(lastUserMessage)}>Resume</button> : null}
+        </>}
         messages={chat.messages}
         isStreaming={chat.isStreaming}
         composerDisabled={chat.isThreadLoading ?? false}

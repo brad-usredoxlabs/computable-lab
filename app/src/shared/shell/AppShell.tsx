@@ -62,6 +62,8 @@ export interface AppShellProps {
   topbarRight?: ReactNode
   topbarTabs?: ReactNode
   viewerToolbar?: ReactNode
+  /** Optional manual controls inside the existing global navigation menu. */
+  workspaceControls?: ReactNode
   leftPane?: ReactNode
   rightPane?: ReactNode
   /** The supplied pane already contains the anchored conversation. */
@@ -102,6 +104,7 @@ export function AppShell({
   topbarRight,
   topbarTabs,
   viewerToolbar,
+  workspaceControls,
   navPane,
   leftPane,
   rightPane,
@@ -148,7 +151,7 @@ export function AppShell({
         // The legacy stacked layout below keeps its multi-slot topbar
         // untouched for /protocols, /browser, /literature, /settings.
         <header className="topbar topbar--workspace">
-          <GlobalNavbar />
+          <GlobalNavbar {...(workspaceControls ? { controls: workspaceControls } : {})} />
           <div className="topbar__tabs">{topbarTabs ?? <WorkspaceTabStrip />}</div>
           {/* Persistent "where am I" surface chip, visible on every workspace route. */}
           <div className="topbar__surface">

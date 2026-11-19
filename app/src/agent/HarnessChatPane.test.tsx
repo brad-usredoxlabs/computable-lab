@@ -74,6 +74,23 @@ function Registrant({
 }
 
 describe('HarnessChatPane', () => {
+  it('gives the transcript the review content and keeps thread/resume actions beside Send', async () => {
+    const chat = stubChat({
+      messages: [message('u1', 'user', 'add 1ul of 1 mM clofibrate in DMSO'), message('a1', 'assistant', 'Choose the source stock.'), message('s1', 'system', 'Accepted 1 event')],
+      hasPreview: true, previewEvents: [{ eventId: 'EVT-1', event_type: 'add_material' }] as never,
+      threadId: 'thread-1', listThreads: vi.fn(async () => []), switchThread: vi.fn(), newThread: vi.fn(),
+    })
+    render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+    const log = screen.getByRole('log', { name: 'Conversation' })
+    expect(log).toContainElement(screen.getByTestId('chat-preview'))
+    const actions = screen.getByRole('button', { name: 'Send' }).closest('.sequence-chat-composer__actions')
+    expect(actions).not.toBeNull()
+    expect(actions).toContainElement(screen.getByRole('button', { name: 'New thread' }))
+    expect(actions).toContainElement(screen.getByTestId('resume-instruction'))
+    expect(screen.queryByText('AI Chat')).toBeNull()
+    expect(screen.queryByText(/Ask for an edit, a draft/)).toBeNull()
+    expect(screen.getByLabelText('Message')).toHaveAttribute('rows', '2')
+  })
   it('renders the pending compile card from the registered proposal flow', () => {
     const chat = stubChat()
     const accept = vi.fn()

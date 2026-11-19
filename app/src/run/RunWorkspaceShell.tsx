@@ -6,6 +6,7 @@
 import { type ReactNode } from 'react'
 import { AppShell } from '../shared/shell'
 import { WorkspaceTabStrip } from '../shared/shell/WorkspaceTabStrip'
+import { WorkspaceControlsMenu } from '../shared/shell/WorkspaceControlsMenu'
 import './RunWorkspaceShell.css'
 
 export interface RunWorkspaceShellProps {
@@ -13,10 +14,10 @@ export interface RunWorkspaceShellProps {
   navPane?: ReactNode
   rightPane?: ReactNode
   rightPaneHasChat?: boolean
-  viewerToolbar?: ReactNode
+  controls?: ReactNode
 }
 
-export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasChat, viewerToolbar }: RunWorkspaceShellProps) {
+export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasChat, controls }: RunWorkspaceShellProps) {
   return (
     <AppShell
       brand="Run Workspace"
@@ -26,7 +27,7 @@ export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasCh
       {...(rightPaneHasChat ? { rightPaneHasChat } : {})}
       {...(navPane ? { navPane } : {})}
       {...(rightPane ? { rightPane } : {})}
-      {...(viewerToolbar ? { viewerToolbar } : {})}
+      {...(controls ? { workspaceControls: <WorkspaceControlsMenu label="Run controls">{controls}</WorkspaceControlsMenu> } : {})}
     />
   )
 }

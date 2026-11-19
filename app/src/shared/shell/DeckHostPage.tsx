@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { AppShell } from './AppShell'
 import { WorkspaceTabStrip } from './WorkspaceTabStrip'
+import { WorkspaceControlsMenu } from './WorkspaceControlsMenu'
 import { useOptionalOpenTabs } from './OpenTabsContext'
 import { RightPane } from '../../event-editor/right-pane/RightPane'
 import { WorkspaceProvider } from '../../event-editor/workspace/WorkspaceContext'
@@ -152,7 +153,7 @@ export function DeckHostPage() {
                 brand={meta.title}
                 layout="workspace"
                 topbarTabs={<WorkspaceTabStrip />}
-                viewerToolbar={<DeckToolbar tab={deckTab} breadcrumb={breadcrumb} />}
+                workspaceControls={<WorkspaceControlsMenu label="Deck controls"><DeckToolbar tab={deckTab} breadcrumb={breadcrumb} /></WorkspaceControlsMenu>}
                 leftPane={leftPane}
                 rightPaneHasChat rightPane={<RightPane />}
               />

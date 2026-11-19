@@ -132,6 +132,15 @@ On phones, material confirmation stays within the visible task pane with a
 touch-sized action. Results and long review details scroll independently above
 it. Selecting a result dismisses the search keyboard; chat remains available.
 
+The conversation gets the screen space. Keep workspace tabs and a compact
+Working Focus header; run modes and deck tools belong in an on-demand menu,
+never persistent toolbar rows above the conversation. Do not put source intake,
+empty-source guidance or a thread picker above the transcript. Keep New thread,
+history and a compact resume action beside Send. The message input starts small;
+messages, clarifiers and proposals share the scrollable conversation so pending
+reviews cannot squeeze replies out of view. Apply/Discard and any blocking
+diagnostics remain readable and reachable in that conversation.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?
