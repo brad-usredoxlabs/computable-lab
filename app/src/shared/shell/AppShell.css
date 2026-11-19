@@ -349,6 +349,8 @@
 }
 
 .cl-app--workspace .cl-workspace__panels {
+  /* The optional toolbar owns row 1; without it, row 1 stays empty. */
+  grid-row: 2;
   min-height: 0;
   min-width: 0;
 }
@@ -502,6 +504,7 @@
    Only rendered in the isMobile branch of WorkspaceMain. When docked it sits
    ~90% off-screen; its revealed edge stays tappable to pull it into place. */
 .cl-app--workspace .cl-workspace__drawer-stage {
+  grid-row: 2;
   position: relative;
   min-height: 0;
   min-width: 0;

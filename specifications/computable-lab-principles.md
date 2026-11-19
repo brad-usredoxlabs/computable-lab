@@ -114,6 +114,10 @@ ingestion entry and declared route. A clarifier detour shows only material searc
 writes; explicit confirmation owns materialization. Returning to an interrupted
 instruction still requires the existing committed-record receipt and Resume gate.
 
+On phones, material confirmation stays within the visible task pane with a
+touch-sized action. Results and long review details scroll independently above
+it. Selecting a result dismisses the search keyboard; chat remains available.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?

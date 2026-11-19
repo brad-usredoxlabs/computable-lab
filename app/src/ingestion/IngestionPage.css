@@ -76,7 +76,63 @@
   font-size: 0.9rem;
 }
 
-.material-acquisition { padding: 1.5rem; max-width: 64rem; margin: 0 auto; }
+.material-acquisition {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: 64rem;
+  margin: 0 auto;
+}
+.material-acquisition__content {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 1.5rem;
+}
+.material-acquisition__actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  border-top: 1px solid var(--cl-border);
+  background: var(--cl-bg);
+  padding: .75rem 1.5rem max(.75rem, env(safe-area-inset-bottom));
+}
+.material-acquisition__selection {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.material-acquisition__confirm {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: .65rem 1rem;
+  border: 1px solid var(--cl-border);
+  border-radius: .5rem;
+  background: var(--cl-bg-elev);
+  font-weight: 600;
+}
+.material-acquisition__confirm:disabled { opacity: .55; }
+@media (max-width: 768px) {
+  /* Leave the chat drawer's docked edge clear of task text and controls. */
+  .material-acquisition__content { padding: 1rem 3.5rem 1rem 1rem; }
+  .material-acquisition__actions {
+    align-items: stretch;
+    flex-direction: column;
+    padding: .75rem max(3.5rem, env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) 1rem;
+  }
+  .material-search-page input { font-size: 16px; }
+}
 .material-search-page label { display: grid; gap: .5rem; font-weight: 600; }
 .material-search-page input { width: 100%; box-sizing: border-box; padding: .75rem; margin-bottom: 1rem; border: 1px solid var(--cl-border); border-radius: .5rem; background: var(--cl-bg-elev); color: var(--cl-text); }
 .material-search-page .slash-suggestion-list { max-height: 55vh; box-shadow: none; }

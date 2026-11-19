@@ -55,3 +55,15 @@ it('defers the /m local-creation callback until confirmation and keeps errors on
   expect(mint).toHaveBeenCalledTimes(1)
   expect(screen.getByTestId('location').textContent).toContain('/ingestion/materials')
 })
+
+it('keeps confirmation present but disabled until a result is reviewed, and resets it when the query changes', async () => {
+  vi.mocked(resolveMaterial).mockResolvedValue([ontology])
+  const create = vi.spyOn(apiClient, 'createRecord')
+  mount()
+  expect(screen.getByRole('button', { name: 'Use material and return' })).toHaveProperty('disabled', true)
+  fireEvent.mouseDown(await screen.findByRole('button', { name: /Dulbecco/ }))
+  expect(screen.getByRole('button', { name: 'Use material and return' })).toHaveProperty('disabled', false)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search materials' }), { target: { value: 'water' } })
+  expect(screen.getByRole('button', { name: 'Use material and return' })).toHaveProperty('disabled', true)
+  expect(create).not.toHaveBeenCalled()
+})

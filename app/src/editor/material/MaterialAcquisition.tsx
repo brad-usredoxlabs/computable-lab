@@ -47,19 +47,24 @@ export function MaterialAcquisition() {
     finally { setBusy(false) }
   }
   return <section className="material-acquisition" aria-label="Choose a material">
-    <h2>Add a material</h2>
-    <p>Find the material you meant, then confirm to return to your conversation.</p>
-    <MaterialSearch disabled={busy} initialQuery={params.get('prefillName') ?? ''}
-      onQueryChange={() => { setSelected(null); setSavedSelection(null); setError('') }} {...(checkpoint ? { allowedKinds } : {})}
-      onSelect={item => { if (!busy) { setSelected(item); setSavedSelection({ key: item.key, label: item.label }); setError('') } }} />
-    {!selected && savedSelection && <p>Previously selected: {savedSelection.label}. Select it in the search results to review it again.</p>}
-    {selected && <div className="material-acquisition__review" aria-label="Review selected material">
-      <h3>{selected.label}</h3>
-      <p>{selected.badge} · {selected.subtitle ?? ('id' in selected.mention ? selected.mention.id : '')}</p>
-      {selected.detail?.definition && <p>{selected.detail.definition}</p>}
-      <p>Confirms this material identity. Inventory and physical additions still require their own confirmation.</p>
-      <button type="button" disabled={busy} onClick={() => void accept()}>{busy ? 'Saving…' : checkpoint ? 'Use material and return' : 'Use material'}</button>
-    </div>}
-    {error && <p role="alert">{error}</p>}
+    <div className="material-acquisition__content">
+      <h2>Add a material</h2>
+      <p>Find the material you meant, then confirm to return to your conversation.</p>
+      <MaterialSearch disabled={busy} initialQuery={params.get('prefillName') ?? ''}
+        onQueryChange={() => { setSelected(null); setSavedSelection(null); setError('') }} {...(checkpoint ? { allowedKinds } : {})}
+        onSelect={item => { if (!busy) { setSelected(item); setSavedSelection({ key: item.key, label: item.label }); setError('') } }} />
+      {!selected && savedSelection && <p>Previously selected: {savedSelection.label}. Select it in the search results to review it again.</p>}
+      {selected && <section className="material-acquisition__review" aria-label="Review selected material">
+        <h3>{selected.label}</h3>
+        <p>{selected.badge} · {selected.subtitle ?? ('id' in selected.mention ? selected.mention.id : '')}</p>
+        {selected.detail?.definition && <p>{selected.detail.definition}</p>}
+        <p>Confirms this material identity. Inventory and physical additions still require their own confirmation.</p>
+      </section>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+    <footer className="material-acquisition__actions" aria-label="Material confirmation">
+      <p className="material-acquisition__selection" title={selected?.label}>{selected ? selected.label : 'Select a search result to continue.'}</p>
+      <button className="material-acquisition__confirm" type="button" disabled={!selected || busy} onClick={() => void accept()}>{busy ? 'Saving…' : checkpoint ? 'Use material and return' : 'Use material'}</button>
+    </footer>
   </section>
 }

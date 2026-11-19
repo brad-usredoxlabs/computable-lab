@@ -19,6 +19,7 @@ export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds,
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const selection = useSelection()
+  const input = useRef<HTMLInputElement>(null)
   const list = useRef<SlashSuggestionListHandle>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -41,9 +42,9 @@ export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds,
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [query, selection, materialLayer])
   return <div className="material-search-page">
-    <label>Search materials<input autoFocus disabled={disabled} value={query} placeholder="Material name or catalog number"
+    <label>Search materials<input ref={input} autoFocus disabled={disabled} value={query} placeholder="Material name or catalog number"
       onChange={event => { setQuery(event.target.value); onQueryChange?.() }} onKeyDown={event => { if (list.current?.onKeyDown(event.nativeEvent)) event.preventDefault() }} /></label>
     {error && <p role="alert">{error}</p>}
-    <SlashSuggestionList ref={list} items={(allowedKinds ? items.filter(item => item.mention.type === 'material' && allowedKinds.includes(item.mention.entityKind)) : items).map(item => disabled ? { ...item, disabled: true } : item)} loading={loading} command={onSelect} emptyLabel="No matches. Try a material name, synonym or catalog number." />
+    <SlashSuggestionList ref={list} items={(allowedKinds ? items.filter(item => item.mention.type === 'material' && allowedKinds.includes(item.mention.entityKind)) : items).map(item => disabled ? { ...item, disabled: true } : item)} loading={loading} command={item => { input.current?.blur(); onSelect(item) }} emptyLabel="No matches. Try a material name, synonym or catalog number." />
   </div>
 }
