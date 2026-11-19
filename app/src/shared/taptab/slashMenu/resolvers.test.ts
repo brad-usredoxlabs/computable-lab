@@ -452,6 +452,38 @@ describe('resolveEquipment', () => {
 })
 
 describe('SHORTHAND-CORPUS WS6 D1 — the vendor Exa tier honors the declared integration flag', () => {
+  for (const reason of ['key_rejected', 'not_configured'] as const) {
+    it(`reports ${reason} without discarding local material matches`, async () => {
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL) => ({
+        ok: true,
+        json: async () => String(input).includes('/vendor/exa/search')
+          ? { configured: false, reason, items: [] }
+          : { items: String(input).includes('/materials/search') ? [{ recordId: 'MAT-CLOFIBRATE', kind: 'material', title: 'Clofibrate', category: 'concept-only' }] : [], candidates: [] },
+      } as Response))
+      const status = vi.fn()
+      const out = await resolveMaterial('clofibrate', ctx({ onUpdate: vi.fn(), onVendorStatus: status }))
+      await vi.waitFor(() => expect(status).toHaveBeenCalledWith(reason))
+      expect(out.some(row => row.label === 'Clofibrate')).toBe(true)
+      expect(status).toHaveBeenCalledWith('searching')
+      expect(status).not.toHaveBeenCalledWith('ready')
+    })
+  }
+  it('reports a transient vendor failure and retries on the next search', async () => {
+    let fail = true
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/vendor/exa/search')) {
+        if (fail) throw new Error('Network unavailable')
+        return { ok: true, json: async () => ({ configured: true, items: [] }) } as Response
+      }
+      return { ok: true, json: async () => ({ items: [], candidates: [] }) } as Response
+    })
+    const status = vi.fn()
+    await resolveMaterial('clofibrate', ctx({ onUpdate: vi.fn(), onVendorStatus: status }))
+    await vi.waitFor(() => expect(status).toHaveBeenCalledWith('request_failed'))
+    fail = false
+    await resolveMaterial('clofibrate', ctx({ onUpdate: vi.fn(), onVendorStatus: status }))
+    await vi.waitFor(() => expect(status).toHaveBeenCalledWith('ready'))
+  })
   // Gate r4 defect: with no vendor credential the lane's POST /api/vendor/exa/
   // search 502s deterministically, and the browser logs a resource error the
   // app cannot suppress. The slash-menu tier is a DECLARED capability

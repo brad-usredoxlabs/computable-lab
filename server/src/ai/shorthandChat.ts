@@ -601,6 +601,9 @@ export async function compileShorthandDeterministically(
     spine: reuseBindings.length > 0
       ? composeSpineWithReuseBindings(spine, reuseBindings)
       : spine,
+    ...(reuseBindings.length > 0 ? {
+      acceptedNounBindings: reuseBindings.map(({ label, ref }) => ({ label, ref: recordIdFromCurie(ref) })),
+    } : {}),
     ...(deps.searchLabwareByHint ? { searchLabwareByHint: deps.searchLabwareByHint } : {}),
     ...(deps.scientistAnswers ? { scientistAnswers: deps.scientistAnswers } : {}),
     ...(deps.answeredClarificationLabels

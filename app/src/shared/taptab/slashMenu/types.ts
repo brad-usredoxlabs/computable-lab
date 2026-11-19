@@ -162,7 +162,11 @@ export type SlashMention =
  * Promise resolves (used by /m to show local hits immediately and merge
  * remote-ontology hits in as they arrive).
  */
+export type VendorSearchStatus = 'searching' | 'ready' | 'disabled' | 'not_configured' | 'key_rejected' | 'request_failed'
+
 export interface SlashResolverContext {
+  /** Vendor capability and request state, independent of local/ontology results. */
+  onVendorStatus?: (status: VendorSearchStatus) => void
   selection: SelectionContextValue | null
   signal: AbortSignal
   /**

@@ -412,28 +412,37 @@ function vendorExaSuggestions(
  * untouched. Enabled/absent: behavior is byte-identical to before.
  */
 function appendVendorExaHits(
-  ctx: { signal: AbortSignal; onUpdate?: SlashResolverContext['onUpdate'] },
+  ctx: Pick<SlashResolverContext, 'signal' | 'onUpdate' | 'onVendorStatus'>,
   seen: Set<string>,
   q: string,
   category: 'catalog' | 'labware' | 'equipment',
 ): void {
   if (!q || !ctx.onUpdate) return
   void exaVendorEnabled().then((enabled) => {
-    if (!enabled || ctx.signal.aborted) return
+    if (ctx.signal.aborted) return
+    if (!enabled) { ctx.onVendorStatus?.('disabled'); return }
+    ctx.onVendorStatus?.('searching')
     return apiClient
       .searchVendorExa({ q, category, limit: PAGE })
       .then((res) => {
         if (ctx.signal.aborted) return
+        if (res.configured === false) {
+          ctx.onVendorStatus?.(res.reason === 'key_rejected' ? 'key_rejected' : 'not_configured')
+          return
+        }
         const additions = vendorExaSuggestions(res.items ?? [], category).filter((s) => {
           if (seen.has(s.key)) return false
           seen.add(s.key)
           return true
         })
         if (additions.length > 0) ctx.onUpdate!(additions)
+        ctx.onVendorStatus?.('ready')
       })
       .catch(() => {
-        /* Exa unavailable — silently drop; user has earlier paints */
+        if (!ctx.signal.aborted) ctx.onVendorStatus?.('request_failed')
       })
+  }).catch(() => {
+    if (!ctx.signal.aborted) ctx.onVendorStatus?.('request_failed')
   })
 }
 

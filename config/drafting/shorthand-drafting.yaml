@@ -71,6 +71,13 @@ nounShape:
   residueIgnorePatterns:
     - "(?<![\\p{L}\\p{N}-])\\d+(?![\\p{L}\\p{N}-])"
     - "(?<![\\p{L}\\p{N}-])(?:ul|\\u00b5l|ml|l|cells|cell|well|wells|per)(?![\\p{L}\\p{N}-])"
+  # A concentration is descriptive glue only when its value and unit are
+  # already carried by a component. A mismatched dose must remain unresolved.
+  declaredQuantityResidues:
+    - valuePath: concentration.value
+      unitPath: concentration.unit
+      pattern: '(?<![\p{L}\p{N}-])(?<value>(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)\s*(?<unit>[\p{L}µμ]+(?:\s*/\s*[\p{L}µμ]+)?)(?![\p{L}\p{N}-])'
+      unitAliases: {'µ': u, 'μ': u}
   # FIX c2/D3 (spec B7 "must NOT touch labware/source/target"): the domains
   # whose vocabulary-DECLARED scalar args the redundancy strip may touch. The
   # strip skips any arg whose declared `domain:` is not listed here — a DATA

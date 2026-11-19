@@ -36,6 +36,13 @@ export interface NounShapePolicy {
   /** Compiled quantity/unit residue patterns (DATA): glue the residue step
    *  may also delete (bare counts, unit abbreviations). */
   residueIgnorePatterns: readonly RegExp[];
+  /** Quantity text can be removed only when it matches a declared component value and unit. */
+  declaredQuantityResidues?: readonly {
+    valuePath: string;
+    unitPath: string;
+    pattern: RegExp;
+    unitAliases: Readonly<Record<string, string>>;
+  }[];
   /** FIX c2/D3 (DATA): the vocabulary `domain:` values whose scalar args the
    *  redundancy strip may touch. Absent section ⇒ no confinement (silent-off
    *  parity). The TS never names a domain — it reads this set. */
@@ -91,6 +98,23 @@ export function loadNounShape(path: URL | string = NOUN_SHAPE_POLICY_PATH): Noun
   };
   const compiled = compileList(patterns, 'mintRefusePatterns');
   const residueIgnorePatterns = compileList(residueIgnore, 'residueIgnorePatterns');
+  const quantityRaw = (section as Record<string, unknown>).declaredQuantityResidues;
+  if (quantityRaw !== undefined && !Array.isArray(quantityRaw)) {
+    throw new Error(`noun-shape data (${displayPath}): declaredQuantityResidues must be a list`);
+  }
+  const declaredQuantityResidues = Array.isArray(quantityRaw) ? quantityRaw : [];
+  const quantities = declaredQuantityResidues.map(raw => {
+    const rule = raw as Record<string, unknown>;
+    if (!rule || typeof rule.valuePath !== 'string' || !rule.valuePath.trim() || typeof rule.unitPath !== 'string' || !rule.unitPath.trim() || typeof rule.pattern !== 'string') {
+      throw new Error(`noun-shape data (${displayPath}): quantity residues require valuePath, unitPath and pattern`);
+    }
+    const aliases = rule.unitAliases ?? {};
+    if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases) || !Object.values(aliases).every(value => typeof value === 'string')) {
+      throw new Error(`noun-shape data (${displayPath}): quantity unitAliases must map strings to strings`);
+    }
+    const pattern = compileList([rule.pattern], 'declaredQuantityResidues')[0]!;
+    return { valuePath: rule.valuePath, unitPath: rule.unitPath, pattern, unitAliases: aliases as Record<string, string> };
+  });
   const blobDetectPatterns = compileList(blobDetectRaw, 'blobDetectPatterns');
   let stripDomains: ReadonlySet<string> | null = null;
   if (stripDomainsRaw !== undefined) {
@@ -106,7 +130,7 @@ export function loadNounShape(path: URL | string = NOUN_SHAPE_POLICY_PATH): Noun
     }
     for (const word of connectives) words.add(word.trim().toLowerCase());
   }
-  return { mintRefusePatterns: compiled, connectives: words, residueIgnorePatterns, stripDomains, blobDetectPatterns };
+  return { mintRefusePatterns: compiled, connectives: words, residueIgnorePatterns, stripDomains, blobDetectPatterns, declaredQuantityResidues: quantities };
 }
 
 /** FIX c2/D1: the replay bar's prose-blob DETECTOR — keyed on the DATA
