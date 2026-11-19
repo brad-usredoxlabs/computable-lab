@@ -807,6 +807,11 @@ export interface AiLabwareSummary {
   name: string
   rows?: number
   columns?: number
+  addressing?: {type:'grid'|'linear'|'single'}
+  wellIds?: string[]
+  definitionId?: string
+  maxVolumeUl?: number
+  layoutFamily?: string
 }
 
 export interface AiWellSelection {

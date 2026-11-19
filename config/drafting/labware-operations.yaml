@@ -22,6 +22,7 @@ operations:
       orbital_shaking: { label: Shake, wholeLabwareWhenWellsOmitted: true }
       vortex: { label: Vortex, wholeLabwareWhenWellsOmitted: true }
 fields:
+  - { key: channels, format: '{value}-channel' }
   - { key: buffer_label, format: '{value}' }
   - { key: assumedDoublingTimeHours, format: '{value} h doubling time (assumed)' }
   - { key: duration, format: '{value}' }

@@ -3069,7 +3069,7 @@ export const apiClient = {
   async getProtocolAuthoring(runId: string): Promise<ProtocolAuthoringView> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`)
   },
-  async getRunProtocolView(runId: string, protocolId: string): Promise<{ protocolId: string; protocol: RecordEnvelope; revisionRef?: { id: string }; readOnly: boolean; bindings: unknown }> {
+  async getRunProtocolView(runId: string, protocolId: string): Promise<{ protocolId: string; protocol: RecordEnvelope; revisionRef?: { id: string }; sourceContext?:{recordId:string;revisionRef?:{id:string};text:string}; readOnly: boolean; bindings: unknown }> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-view?protocolId=${encodeURIComponent(protocolId)}`)
   },
   async getProtocolAcceptance(runId: string): Promise<ProtocolAcceptanceView> {

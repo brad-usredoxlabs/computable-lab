@@ -109,6 +109,7 @@ assumedValues:
 # Additional quantity dimensions for the shared statement-grounding grammar.
 # Match the declared field's own value and unit, never an unrelated count or %.
 quantityStatementPatterns:
+  channels: '(?<![\w.])(\d+)[-\s]*channels?\b'
   cycles: '(?<![\w.])(\d+)\s*(?:[x×](?!\w)(?=\s*(?:with\b|using\b|then\b|[.,;]|$))|times?\b|cycles?\b|washes\b)'
   assumedDoublingTimeHours: '(?<![\w.])(\d+(?:\.\d+)?)[-\s]*(?:hours?|hrs?|h)\s+(?:cell\s+)?doubling\s*time\b'
   temperatureC: '(?<![\w.])(-?\d+(?:\.\d+)?)\s*(?:°\s*C\b|degrees?(?:\s*(?:Celsius|C)\b)?\b(?!\s*(?:Fahrenheit|F|Kelvin|K)\b)|Celsius\b|C\b)'

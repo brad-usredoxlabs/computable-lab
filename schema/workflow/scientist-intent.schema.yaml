@@ -178,6 +178,9 @@ properties:
         volume: {}
         volumeUl:
           type: number
+        channels:
+          type: integer
+          minimum: 1
         cycles:
           type: integer
           minimum: 0

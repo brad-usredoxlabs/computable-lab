@@ -6,6 +6,10 @@ additionalProperties: false
 required: [ source, target, volume_uL ]
 
 properties:
+  channels:
+    type: integer
+    minimum: 1
+    description: "Requested pipette channels. Nominal volume remains per destination well."
   source:
     type: object
     additionalProperties: false

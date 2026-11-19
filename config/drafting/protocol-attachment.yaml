@@ -4,3 +4,7 @@ runKinds: [run, planned-run]
 protocolKinds: [protocol, local-protocol]
 stepSources:
   local-protocol: inherits_from
+referenceText:
+  field: humanStepsText
+  parentRefPath: [source, ref]
+  parentRefKinds: [record]

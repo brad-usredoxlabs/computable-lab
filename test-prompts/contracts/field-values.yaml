@@ -1,6 +1,7 @@
 # Distinct test values, never defaults for scientific records.
 values:
   assumedDoublingTimeHours: 31
+  channels: 8
   source: contract source
   target: contract destination
   labware: contract plate

@@ -366,6 +366,9 @@ export interface AttachedProtocolInstrumentRole {
  */
 export interface AttachedProtocolContext {
   recordId: string;
+  readOnly?: boolean;
+  revisionRef?: {id:string};
+  sourceContext?: {recordId:string; revisionRef?:{id:string}; text:string};
   sha?: string;
   steps: AttachedProtocolStep[];
   labwareRoles?: AttachedProtocolLabwareRole[];
@@ -535,6 +538,10 @@ export interface LabwareSummary {
   };
   rows?: number;
   columns?: number;
+  wellIds?: string[];
+  definitionId?: string;
+  maxVolumeUl?: number;
+  layoutFamily?: string;
 }
 
 export interface DeckPlacementSummary {

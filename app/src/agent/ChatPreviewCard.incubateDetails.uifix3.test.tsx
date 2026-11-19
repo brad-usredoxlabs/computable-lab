@@ -79,6 +79,11 @@ function CardHost({ chat }: { chat: UseAiChatReturn }) {
 }
 
 describe('ChatPreviewCard — L2-SUITE-A-uifix3 D6: the incubate detail fields are on the card face', () => {
+  it('shows the requested channel count alongside a proposed transfer volume',()=>{
+    renderCard(stubChat({hasPreview:true,previewEvents:[{eventId:'transfer',event_type:'transfer',details:{wells:['A2'],volume:{value:100,unit:'uL'},channels:8}}] as never}))
+    expect(screen.getByTestId('chat-preview')).toHaveTextContent('100 uL')
+    expect(screen.getByTestId('chat-preview')).toHaveTextContent('8-channel')
+  })
   it('the REAL committed incubate record (duration "overnight" + temperature 37) shows "overnight · 37 °C" on the card (the gate P8 shape)', () => {
     // The gate's exact accepted record bytes (run-main 96-09): the card face
     // must carry the detail the record carries — not kind only.

@@ -160,7 +160,7 @@ export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolS
           if (cancelled) return
           const payload = view.protocol.payload
           const sha = view.readOnly ? undefined : view.protocol.meta?.contentSha ?? view.protocol.meta?.commitSha
-          sel?.setProtocol({ recordId: view.protocolId, title: String(payload.title ?? selectedProtocolId), ...(view.revisionRef ? { revisionRef: view.revisionRef } : {}), ...(sha ? { sha } : {}) })
+          sel?.setProtocol({ recordId: view.protocolId, title: String(payload.title ?? selectedProtocolId), ...(view.revisionRef ? { revisionRef: view.revisionRef } : {}), ...(view.sourceContext ? {sourceContext:view.sourceContext} : {}), ...(sha ? { sha } : {}) })
           sel?.setLabwareBindings(labwareBindingsFromPayload({ bindings: view.bindings }))
           sel?.setResources(protocolResourceSummaries(payload))
           const steps = (Array.isArray(payload.steps) ? payload.steps : []) as Array<Record<string, unknown>>

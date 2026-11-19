@@ -23,6 +23,7 @@
  * only string literals with comparison roles.
  */
 import type { ScientistIntentVocabulary } from '../scientistIntent/vocabulary.js';
+import {declaredArgumentValue} from '../scientistIntent/vocabulary.js';
 import type {
   ScientistIntent,
   ScientistIntentActionLocation,
@@ -349,7 +350,7 @@ function answeredSlotBindings(
     for (const contract of vocabulary.argContracts(action.action)) {
       // The declared KIND field decides eligibility (data), never a name table.
       if (contract.kind !== 'resolvable') continue;
-      const raw = fields[contract.name];
+      const raw = declaredArgumentValue(fields,contract);
       // Scalar slot values only (the door's scalar arm): a raw string equal to
       // the answered KEY — exact-label identity, never containment.
       if (typeof raw !== 'string') continue;

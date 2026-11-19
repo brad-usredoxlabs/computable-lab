@@ -1,4 +1,6 @@
 import { planCountedSourceTransfer, type CountedSource } from '../materials/CountedSourceTransfer.js';
+import {readFileSync} from 'node:fs';
+import {parse as parseEndpointPolicy} from 'yaml';
 /**
  * SHORTHAND-CHAT — the chat-side scientist-intent seam (product-side).
  *
@@ -412,9 +414,18 @@ export function bindShorthandEventsToDeck<T extends object>(
   // with the existing details-side repair arms (Task 21/22, COMP-1) intact.
   const kept: T[] = [];
   const unboundRefs: UnboundLabwareRef[] = [];
+  const endpointPolicy=parseEndpointPolicy(readFileSync(new URL('../../../config/drafting/event-transfer-endpoints.yaml',import.meta.url),'utf8')) as {eventTypes:string[];endpoints:Array<{field:string;aliases:string[];wellsField:string;wellAliases:string[];mirrorWells?:string[];unlessPresent?:string[]}>};
   for (const raw of events) {
     const ev = raw as Record<string, unknown>;
-    const refusal = classifyRefusal(ev.labwareId);
+    const rawDetails=ev.details && typeof ev.details==='object' ? ev.details as Record<string,unknown> : undefined;
+    const endpoints=rawDetails && endpointPolicy.eventTypes.includes(String(ev.event_type)) ? endpointPolicy.endpoints.filter(endpoint=>!endpoint.unlessPresent?.some(key=>rawDetails[key]!==undefined)) : [];
+    const endpointRefs=endpoints.flatMap(endpoint=>endpoint.aliases.map(key=>rawDetails?.[key]).filter(ref=>typeof ref==='string'));
+    const conflict=endpoints.map(endpoint=>{
+      const refs=endpoint.aliases.map(key=>rawDetails?.[key]).filter((ref):ref is string=>typeof ref==='string');
+      const ids=[...new Set(refs.map(ref=>bindRef(ref)??ref))];
+      return ids.length>1 ? {label:refs[0]!,candidates:ids,reason:'ambiguous' as const} : undefined;
+    }).find(Boolean);
+    const refusal = conflict ?? [ev.labwareId,...endpointRefs].map(classifyRefusal).find(Boolean);
     if (refusal) {
       unboundRefs.push(
         typeof ev.eventId === 'string' && ev.eventId.length > 0
@@ -435,6 +446,22 @@ export function bindShorthandEventsToDeck<T extends object>(
       const d = details as Record<string, unknown>;
       const nextDetails: Record<string, unknown> = { ...d };
       let dChanged = false;
+      for(const endpoint of endpoints){
+        const refs=endpoint.aliases.filter(key=>typeof d[key]==='string');
+        const first=refs[0];
+        if(!first)continue;
+        const id=bindRef(d[first]) ?? d[first];
+        nextDetails[endpoint.field]=id;
+        for(const key of refs)nextDetails[key]=bindRef(d[key]) ?? d[key];
+        const wellKey=endpoint.wellAliases.find(key=>d[key]!==undefined);
+        const declared=wellKey ? d[wellKey] : undefined;
+        if(Array.isArray(declared)||typeof declared==='string'){
+          const wells=expandWellTokens((Array.isArray(declared)?declared:[declared]) as string[]);
+          nextDetails[endpoint.wellsField]=wells;
+          for(const key of endpoint.mirrorWells??[])nextDetails[key]=wells;
+        }
+        dChanged=true;
+      }
       const boundDetail = bindRef(d.labwareId);
       if (boundDetail) {
         nextDetails.labwareId = boundDetail;

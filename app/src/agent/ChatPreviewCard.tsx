@@ -116,9 +116,10 @@ function eventDetailLine(event: { details?: unknown }, excludedFields?: Readonly
       parts.push(`${t.value} ${unit}`)
     }
   }
-  if (!excludedFields?.has('co2Percent')) {
-    const co2=operationDetailValue('co2Percent',details.co2Percent)
-    if(co2)parts.push(co2)
+  for(const field of ['co2Percent','channels']) {
+    if(excludedFields?.has(field))continue
+    const value=operationDetailValue(field,details[field])
+    if(value)parts.push(value)
   }
   return parts.length > 0 ? parts.join(' · ') : null
 }

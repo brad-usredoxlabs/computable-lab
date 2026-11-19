@@ -76,6 +76,21 @@ it('requires write access to attach but lets an existing attachment be selected 
   expect(selection.canAccept, JSON.stringify(selection.diagnostics)).toBe(true);
   expect(selection.writes).toEqual([]);
 });
+it('carries the pinned family source text without borrowing a changed head or hidden source', async () => {
+  const draft = await compile(); await new FormDraftService(h.ctx, actor).accept(tuple(draft));
+  const procedureId = String(source.saved.procedureId);
+  const procedure = object((await h.ctx.store.get(procedureId))!.payload);
+  const familyRef = object(object(procedure.source).ref);
+  const family = (await h.ctx.store.get(String(familyRef.id)))!;
+  const originalText = object(family.payload).humanStepsText;
+  expect(typeof originalText).toBe('string');
+  await h.ctx.store.update({envelope:{...family,payload:{...object(family.payload),humanStepsText:'Unreviewed replacement instructions'}},actor});
+  const view = await readRunProtocolView(h.ctx,actor,runId,procedureId);
+  expect(object(view).sourceContext).toEqual({recordId:family.recordId,revisionRef:familyRef.revisionRef,text:originalText});
+  const can = h.ctx.authorizationService.canAccess.bind(h.ctx.authorizationService);
+  vi.spyOn(h.ctx.authorizationService,'canAccess').mockImplementation((who,action,record)=> record.recordId===family.recordId ? Promise.resolve(false) : can(who,action,record));
+  await expect(readRunProtocolView(h.ctx,actor,runId,procedureId)).rejects.toThrow(/unavailable/i);
+});
 it('cannot stage an attachment when the run is read-only', async () => {
   const can = h.ctx.authorizationService.canAccess.bind(h.ctx.authorizationService);
   vi.spyOn(h.ctx.authorizationService, 'canAccess').mockImplementation((who, action, record) => action === 'write' && record.recordId === runId ? Promise.resolve(false) : can(who, action, record));

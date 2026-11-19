@@ -343,6 +343,12 @@ verbs:
     class: simple
     policyRef: hint-authority
     args:
+      - name: channels
+        kind: quantity
+        required: false
+        teaching: >-
+          Carry an explicitly requested pipette channel count. Volume is per
+          destination well, including when all channels draw from one trough.
       - name: source
         kind: resolvable
         required: false

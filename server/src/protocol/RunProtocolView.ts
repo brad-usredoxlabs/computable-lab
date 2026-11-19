@@ -6,7 +6,7 @@ import { object, RecordRevisionService, token, type RevisionRef } from '../revis
 import { protocolRefsOf, withAttachedProtocol } from './runProtocolList.js';
 import { reviewedWorkbench, workbenchSavePolicy } from '../ingestion/ProtocolWorkbenchSave.js';
 
-const attachmentPolicy = () => parse(readFileSync(new URL('../../../config/drafting/protocol-attachment.yaml', import.meta.url), 'utf8')) as { runKinds: string[]; protocolKinds: string[]; stepSources?: Record<string, string> };
+const attachmentPolicy = () => parse(readFileSync(new URL('../../../config/drafting/protocol-attachment.yaml', import.meta.url), 'utf8')) as { runKinds: string[]; protocolKinds: string[]; stepSources?: Record<string, string>; referenceText?: {field:string; parentRefPath:string[]; parentRefKinds:string[]} };
 async function read(ctx: AppContext, actor: string, id: string) {
   const record = await ctx.store.get(id);
   if (!record || !await ctx.authorizationService.canAccess(actor, 'read', record)) throw new Error('Protocol context is unavailable');
@@ -36,6 +36,7 @@ export async function readRunProtocolView(ctx: AppContext, actor: string, runId:
   if (ref.revisionRef !== undefined && typeof object(ref.revisionRef).id !== 'string') throw new Error('The attached protocol revision is invalid');
   const pin = typeof object(ref.revisionRef).id === 'string' ? ref.revisionRef as RevisionRef : undefined;
   let protocol = await snapshot(ctx, actor, protocolId, pin);
+  let protocolPin = pin;
   const policy = attachmentPolicy(), kind = String(object(protocol.payload).kind);
   if (!policy.protocolKinds.includes(kind)) throw new Error('The attached record is not a protocol');
   const sourceKey = policy.stepSources?.[kind];
@@ -43,10 +44,26 @@ export async function readRunProtocolView(ctx: AppContext, actor: string, runId:
     const parent = object(object(protocol.payload)[sourceKey]);
     if (typeof parent.id !== 'string' || pin && typeof object(parent.revisionRef).id !== 'string') throw new Error('The pinned protocol needs a preserved parent revision');
     protocol = await snapshot(ctx, actor, parent.id, parent.revisionRef as RevisionRef | undefined);
+    protocolPin = parent.revisionRef as RevisionRef | undefined;
+  }
+  let sourceContext: {recordId:string; revisionRef?:RevisionRef; text:string} | undefined;
+  if (policy.referenceText) {
+    const config = policy.referenceText;
+    let source = protocol, sourcePin = protocolPin;
+    let parent: unknown = protocol.payload;
+    for (const key of config.parentRefPath) parent = object(parent)[key];
+    if (!object(source.payload)[config.field] && config.parentRefKinds.includes(String(object(parent).kind)) && typeof object(parent).id === 'string') {
+      const parentRef = object(parent);
+      if (pin && typeof object(parentRef.revisionRef).id !== 'string') throw new Error('The pinned source protocol needs a preserved reference revision');
+      sourcePin = parentRef.revisionRef as RevisionRef | undefined;
+      source = await snapshot(ctx,actor,String(parentRef.id),sourcePin);
+    }
+    const text = object(source.payload)[config.field];
+    if (typeof text === 'string' && text.trim()) sourceContext = {recordId:source.recordId,...(sourcePin?{revisionRef:sourcePin}:{}),text};
   }
   const parentRunId = object(object(run.payload).plannedRunRef).id;
   const bindings = object(run.payload).bindings ?? (typeof parentRunId === 'string' ? object((await read(ctx, actor, parentRunId)).payload).bindings : undefined) ?? {};
-  return { runId, protocolId, protocol, ...(pin ? { revisionRef: pin } : {}), readOnly: !!pin, bindings };
+  return { runId, protocolId, protocol, ...(pin ? { revisionRef: pin } : {}), ...(sourceContext?{sourceContext}:{}), readOnly: !!pin, bindings };
 }
 
 /** Resolve a typed run-tab request against existing attachment and save

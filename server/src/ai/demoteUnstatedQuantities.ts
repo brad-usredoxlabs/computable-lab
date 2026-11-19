@@ -72,7 +72,7 @@
  */
 import type { ScientistIntent } from '../compiler/scientistIntent/types.js';
 import { defaultScientistIntentVocabulary } from '../compiler/scientistIntent/vocabulary.js';
-import { extractQuantity, clauseStatesKind, declaredQuantityIsStated } from './reconcileDraftQuantities.js';
+import { extractQuantity, clauseStatesKind, declaredQuantityIsStated, declaredQuantityUnit } from './reconcileDraftQuantities.js';
 
 /** One slot demoted by {@link demoteUnstatedQuantities} (for the note). */
 export interface DemotedSlot {
@@ -171,8 +171,8 @@ function slotDeclaredKind(contractName: string): 'volume' | 'count' {
  * `words` is the scientist's own turn (the prompt + appended clarification
  * answers — the same string the LLM was asked to draft from). The ONE
  * extractor (`extractQuantity`) adjudicates "stated" — this module does not
- * re-parse prose, write a second quantity grammar, or invent a unit
- * conversion.
+ * re-parse prose or write a second quantity grammar. Scalar and object units
+ * are compared through the shared lexicon's declared conversion factors.
  */
 export function demoteUnstatedQuantities(
   doc: ScientistIntent,
@@ -239,7 +239,7 @@ export function demoteUnstatedQuantities(
         // prevents over-keep of an unrelated amount.
         // When there is no label, the full adjudicator runs (VALUE-MATCH + clause).
         const stated = declaredQuantityIsStated(words,contract.name,slotValue)
-          ?? labelResult ?? clauseStatesKind(words, verb, slotDeclaredKind(contract.name), slotValue);
+          ?? labelResult ?? clauseStatesKind(words, verb, slotDeclaredKind(contract.name), slotValue,typeof qObj?.unit==='string'?qObj.unit:declaredQuantityUnit(fieldName));
         if (stated) continue; // the scientist stated an amount for this slot — keep it
         // Demote: strip the field and disclose.
         delete fields[fieldName];

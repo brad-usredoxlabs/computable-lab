@@ -95,6 +95,7 @@ export interface ProtocolIdentityRef {
    *  Published once the record fetch lands; absent until then. */
   sha?: string
   revisionRef?: { id: string }
+  sourceContext?: {recordId:string; revisionRef?:{id:string}; text:string}
 }
 
 interface ProtocolSelectionState {

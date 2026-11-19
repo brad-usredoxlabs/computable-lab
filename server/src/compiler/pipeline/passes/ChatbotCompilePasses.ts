@@ -2714,7 +2714,19 @@ export function createResolveRolesPass(
         };
       }
 
-      for (const ev of events) {
+      for (const original of events) {
+        const rawDetails = original.details as Record<string,unknown> | undefined;
+        const snapshot = rawDetails?.composition_snapshot;
+        // Bind each declared ingredient independently. Resolving a mixture's
+        // nouns must not leave its snapshot pointing at new mint affordances.
+        const ev = Array.isArray(snapshot) ? {...original,details:{...rawDetails,composition_snapshot:snapshot.map(raw=>{
+          if (!raw || typeof raw!=='object') return raw;
+          const entry=raw as Record<string,unknown>, key=entry.componentRef?'componentRef':'component_ref';
+          const ref=entry[key] as Record<string,unknown>|undefined;
+          const binding=ref?.kind==='draft' && typeof ref.label==='string' ? nounBindings?.[ref.label] : undefined;
+          if (!binding?.recordId) return raw;
+          return {...entry,[key]:{kind:'record',type:'material',id:binding.recordId,...(binding.resolvedLabel?{label:binding.resolvedLabel}:{}),...opts?.materialReference?.(binding.recordId)}};
+        })}} : original;
         const details = ev.details as Record<string, unknown> | undefined;
         const role = details?.role as string | undefined;
         const lookupKey = typeof details?.material === 'string' ? details.material : typeof details?.recordId === 'string' ? details.recordId : undefined;

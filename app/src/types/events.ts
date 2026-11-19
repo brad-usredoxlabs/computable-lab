@@ -186,6 +186,8 @@ export interface AddMaterialDetails extends BaseEventDetails {
  * Transfer event details
  */
 export interface TransferDetails extends BaseEventDetails {
+  /** Explicitly requested pipette channel count; volume remains per well. */
+  channels?: number
   /** Source labware for cross-labware transfers */
   source_labwareId?: string
   source_wells?: WellId[]
@@ -746,7 +748,7 @@ export function getEventSummary(event: PlateEvent): string {
     }
     case 'transfer': {
       const d = event.details as TransferDetails
-      return `Transfer ${d.volume ? `${d.volume.value} ${d.volume.unit}` : ''} ${wellStr}`.trim()
+      return `Transfer ${d.volume ? `${d.volume.value} ${d.volume.unit}` : ''} ${wellStr}${d.channels ? ` · ${d.channels}-channel` : ''}`.trim()
     }
     case 'mix': {
       const d = event.details as MixDetails

@@ -24,6 +24,7 @@ import { buildEligibilityEnvelope } from './eligibility/facts.js';
 import { evaluateCandidateEligibility, type CandidateEligibility } from './eligibility/evaluate.js';
 import type { MaterialEligibilityPolicy } from './eligibility/policy.js';
 import type { ScientistIntentVocabulary, ScientistIntentArgContract } from '../scientistIntent/vocabulary.js';
+import {declaredArgumentValue} from '../scientistIntent/vocabulary.js';
 import type { ScientistIntent, ScientistIntentActionKind, ScientistIntentActionLocation } from '../scientistIntent/types.js';
 import { isWellAddressLiteral } from '../scientistIntent/normalizeScientistIntent.js';
 import type {
@@ -503,7 +504,7 @@ export async function resolveScientistIntentNouns(
     for (const contract of vocab.argContracts(verb)) {
       if (contract.kind !== 'resolvable' && contract.kind !== 'wells') continue;
       const fields = action as unknown as Record<string, unknown>;
-      const raw = fields[contract.name];
+      const raw = declaredArgumentValue(fields,contract);
 
       // Declared-cardinality arm (Stage B): an array-valued many-arg becomes
       // one request per entry. Malformed entries are Ajv's job (the wire

@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { createLabware } from '../../types/labware'
+import { createLabware, getLabwareWellIds } from '../../types/labware'
 import type { PlateEvent } from '../../types/events'
 import { buildAcceptedEventGraphProjection } from './acceptedEventGraphProjection'
 
 describe('buildAcceptedEventGraphProjection', () => {
+  it('keeps a common trough definition, capacity and actual sole address in chat context',()=>{
+    const reservoir=createLabware('reservoir_1','source')
+    const projection=buildAcceptedEventGraphProjection({labwares:new Map([[reservoir.labwareId,reservoir]]),events:[],vocabPackId:'general',availableVerbs:[]})
+    expect(projection.labwares[0]).toMatchObject({wellIds:getLabwareWellIds(reservoir),maxVolumeUl:reservoir.geometry?.maxVolume_uL})
+  })
   it('projects accepted event graph state into labware, event, selection, and well snapshots', () => {
     const plate = createLabware('plate_96', 'plate1')
     const event: PlateEvent = {

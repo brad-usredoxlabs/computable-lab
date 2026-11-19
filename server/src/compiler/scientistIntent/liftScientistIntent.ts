@@ -62,7 +62,7 @@ const ALLOWED_PARAM_KEYS = new Set<string>([
   'target', 'targetHint', 'targetWells',
   'labware', 'labwareHint',
   'factor', 'points', 'replicates', 'ratio',
-  'volume', 'volumeUl', 'count', 'cycles', 'duration', 'temperatureC', 'co2Percent', 'rpm',
+  'volume', 'volumeUl', 'channels', 'count', 'cycles', 'duration', 'temperatureC', 'co2Percent', 'rpm',
   'mode', 'wavelength', 'instrument', 'assayId', 'readout', 'material',
   // SPINE-1 expected-domain slots (declaration only — the wire schema accepts
   // them; the lift must not silently drop what the schema allows).
@@ -180,7 +180,7 @@ export function liftAction(
     if (canonicalKey === 'action' || canonicalKey === 'verb') continue;
     let v: unknown = value;
     if (canonicalKey === 'duration' && durationAliases !== undefined) v = durationAliases;
-    if (['volume', 'volumeUl', 'count', 'cycles', 'factor', 'points', 'replicates', 'temperatureC', 'co2Percent', 'assumedDoublingTimeHours', 'rpm'].includes(canonicalKey)) {
+    if (['volume', 'volumeUl', 'channels', 'count', 'cycles', 'factor', 'points', 'replicates', 'temperatureC', 'co2Percent', 'assumedDoublingTimeHours', 'rpm'].includes(canonicalKey)) {
       v = coerceNumeric(v);
     }
     // Strip clearly-invalid `ratio` noise (">=4000 xg", unbounded text).

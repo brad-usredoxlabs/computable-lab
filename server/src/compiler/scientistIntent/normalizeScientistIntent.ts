@@ -708,6 +708,7 @@ function toCandidateEvent(
   const mappings: Array<[string, string[]]> = [
     ['material', ['material', 'source_name']],
     ['volume_uL', ['volumeUl']],
+    ['channels', ['channels']],
     ['volume', ['volume']],
     ['cycles', ['cycles']],
     ['duration', ['duration']],

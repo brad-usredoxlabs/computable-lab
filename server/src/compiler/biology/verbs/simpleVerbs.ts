@@ -750,6 +750,7 @@ export const transferExpander: BiologyVerbExpander = {
         ...(targetLabware ? { destination_labware: targetLabware } : {}),
         ...(sourceWell ? { source_well: sourceWell } : {}),
         ...(sourceWells ? { source_wells: sourceWells } : {}),
+        ...(params.channels !== undefined ? {channels:params.channels} : {}),
         ...(targetWell ? { well: targetWell } : {}),
         ...(targetWells ? { wells: targetWells } : {}),
         ...(wellRole ? { role: wellRole } : {}),
