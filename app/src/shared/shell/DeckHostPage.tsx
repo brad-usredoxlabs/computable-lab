@@ -154,7 +154,7 @@ export function DeckHostPage() {
                 topbarTabs={<WorkspaceTabStrip />}
                 viewerToolbar={<DeckToolbar tab={deckTab} breadcrumb={breadcrumb} />}
                 leftPane={leftPane}
-                rightPane={<RightPane />}
+                rightPaneHasChat rightPane={<RightPane />}
               />
             </ProtocolSelectionProvider>
           </ChatFocusProvider>

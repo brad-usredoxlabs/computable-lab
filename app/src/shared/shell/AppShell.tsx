@@ -6,10 +6,14 @@ import { BrandMenu } from './BrandMenu'
 import { GlobalNavbar } from './GlobalNavbar'
 import { WorkspaceTabStrip } from './WorkspaceTabStrip'
 import { SurfaceIndicator } from './SurfaceIndicator'
+import { HarnessChatPane } from '../../agent/HarnessChatPane'
+import { useSurfaceChatSession } from '../../agent/SurfaceChatSessionContext'
 import './AppShell.css'
 
 /**
- * AppShell — the one shared chrome for every appliance endpoint.
+ * AppShell — shared chrome with an anchored conversation on every routed page.
+ * When the app session is present, tools share space with chat and legacy
+ * stacked pages receive the same workspace split.
  *
  * Phase 0 lifted this out of `EventEditorShell` so the four endpoints
  * (/browser, /event-editor, /protocols, /literature) all compose under
@@ -59,6 +63,8 @@ export interface AppShellProps {
   viewerToolbar?: ReactNode
   leftPane?: ReactNode
   rightPane?: ReactNode
+  /** The supplied pane already contains the anchored conversation. */
+  rightPaneHasChat?: boolean
   /**
    * Optional third column in the workspace layout: a left navigation rail
    * (concepts/steps, provenance, cohorts). When supplied alongside leftPane +
@@ -71,6 +77,8 @@ export interface AppShellProps {
   fixItLauncher?: ReactNode
   rootClassName?: string
   bare?: boolean
+  /** A clarifier task shows only its title, return action, working pane and chat. */
+  focusMode?: boolean
   layout?: 'stacked' | 'workspace'
   /**
    * When set, react-resizable-panels persists the pane sizes to localStorage
@@ -96,17 +104,23 @@ export function AppShell({
   navPane,
   leftPane,
   rightPane,
+  rightPaneHasChat,
   dock,
   fixItLauncher,
   rootClassName,
   bare,
+  focusMode,
   layout = 'stacked',
   panelAutoSaveId,
   mainPaneDefaultSize,
   children,
 }: AppShellProps) {
   const { resolvedTheme } = useTheme()
-  const isWorkspace = layout === 'workspace' && !bare
+  const session = useSurfaceChatSession()
+  const isWorkspace = (layout === 'workspace' || !!session) && !bare
+  const chatPane = session && rightPane && !rightPaneHasChat
+    ? <div className="cl-tools-and-chat"><div className="cl-tools-and-chat__tools">{rightPane}</div><HarnessChatPane /></div>
+    : rightPane ?? (session ? <HarnessChatPane /> : undefined)
   const cls = [
     'cl-app',
     bare ? 'cl-app--bare' : '',
@@ -126,7 +140,7 @@ export function AppShell({
 
   return (
     <div className={cls} data-theme={resolvedTheme}>
-      {isWorkspace ? (
+      {focusMode ? <header className="topbar cl-task-header"><strong>{brand}</strong>{topbarRight}</header> : isWorkspace ? (
         // Phase 1: the workspace header is two rows:
         //   1. GlobalNavbar — persistent 4-destination nav + search + create
         //   2. Tab strip — open workspace tabs (passed via topbarTabs prop)
@@ -153,8 +167,8 @@ export function AppShell({
           {...(mainPaneDefaultSize !== undefined ? { mainPaneDefaultSize } : {})}
           viewerToolbar={viewerToolbar}
           navPane={navPane}
-          leftPane={leftPane}
-          rightPane={rightPane}
+          leftPane={leftPane ?? children}
+          rightPane={chatPane}
           panelAutoSaveId={panelAutoSaveId}
         />
       ) : (

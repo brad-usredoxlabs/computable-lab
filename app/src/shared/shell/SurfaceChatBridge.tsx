@@ -22,7 +22,7 @@
  *      merges published slices into the base, resolves the posted surface);
  *   4. wires the ghost/adoption/deck-layout handlers from the published `deck`
  *      slice ONLY when the host's `ghost_mount` is true;
- *   5. calls useSurfaceChat exactly once.
+ *   5. publishes these live options to the app conversation via useSurfaceChat.
  *
  * NO HOST-NAME COMPARISON (bait #8 / V-8): the `host` id only indexes the YAML
  * entry; endpoint/scope/ghost-wiring/surface all key off the entry's DATA and
@@ -309,7 +309,7 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
     // same idiom as the scope line above).
     ...(scopeStatus === 'provisional' ? { scopeStatus } : {}),
     ...(handlers ? handlers : {}),
-  })
+  }, 0)
 
   // Working-focus publish (the pane's SurfaceFocusHeader carrier). Data-driven,
   // no host-name comparison (V-8): the collector's `deckSurfaceWins` signal (the

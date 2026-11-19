@@ -23,6 +23,7 @@ export type SurfaceId =
   | 'knowledge'
   | 'find'
   | 'ingestion'
+  | 'material-acquisition'
   | 'sequences'
   | 'protocol-review'
 

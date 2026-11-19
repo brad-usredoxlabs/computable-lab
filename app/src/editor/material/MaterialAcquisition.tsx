@@ -1,101 +1,65 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useMaterialSearch } from '../../event-editor/material/useMaterialSearch'
-import { apiClient, type VendorSearchResult } from '../../shared/api/client'
-import { ontologyRefFromCandidate, type OntologyRef, type RecordRef } from '../../shared/ref'
+import { apiClient } from '../../shared/api/client'
 import { useCreationField } from '../../collections/useCreationField'
 import { materialJourneyCheckpoint, materialReturnBinding, materialReturnHref } from '../../agent/materialCreation'
 import { ensureOntologyMaterial } from './materialCreation'
-import { VendorProductBuilderModal } from './VendorProductBuilderModal'
+import { MaterialSearch } from '../../shared/taptab/slashMenu/MaterialSearch'
+import type { SlashSuggestion } from '../../shared/taptab/slashMenu/types'
+import { useSurfaceRegistry } from '../../shared/surfaces/registry'
+import type { RecordRef } from '../../shared/ref'
 
-/** The declared vendor/ontology door uses the existing resolve spine and
- * product builder. Search and selection stage input; acceptance owns writes. */
+/** A focused material-identity task. Search and selection are read-only;
+ * confirmation uses the existing /m materialization and committed return spine. */
 export function MaterialAcquisition() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const checkpoint = materialJourneyCheckpoint(params)
-  const attempt = checkpoint?.checkpointId
-  const initialName = params.get('prefillName') ?? ''
-  const search = useMaterialSearch()
-  const [ontology, setOntology] = useCreationField<OntologyRef | null>(attempt, 'ontology', null)
-  const [product, setProduct] = useCreationField<VendorSearchResult | null>(attempt, 'product', null)
-  const [building, setBuilding] = useState(false)
-  const [vendors, setVendors] = useState<VendorSearchResult[]>([])
-  const [vendorLoading, setVendorLoading] = useState(false)
-  const [vendorError, setVendorError] = useState('')
+  const registry = useSurfaceRegistry()
+  const allowedKinds = registry?.find(surface => surface.id === 'material-acquisition')?.selectableKinds ?? []
+  const [selected, setSelected] = useState<SlashSuggestion | null>(null)
+  const [savedSelection, setSavedSelection] = useCreationField<{ key: string; label: string } | null>(checkpoint?.checkpointId, 'search-selection', null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => { search.setQuery(initialName) }, []) // seed once; subsequent edits belong to the person
-  useEffect(() => {
-    const q = search.query.trim()
-    if (q.length < 2) { setVendors([]); setVendorLoading(false); return }
-    let active = true
-    setVendorLoading(true); setVendorError('')
-    const timer = window.setTimeout(() => {
-      apiClient.searchVendorProducts({ q, vendors: ['thermo', 'sigma', 'fisher', 'vwr', 'cayman', 'thomas'], limit: 10 })
-        .then(result => { if (active) setVendors(result.items) })
-        .catch(cause => { if (active) { setVendors([]); setVendorError(cause instanceof Error ? cause.message : String(cause)) } })
-        .finally(() => { if (active) setVendorLoading(false) })
-    }, 350)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [search.query])
-
-  async function finish(ref: RecordRef) {
+  async function accept() {
+    if (!selected || busy) return
     setBusy(true); setError('')
     try {
-      if (!checkpoint) { navigate('/lab/materials'); return }
+      let ref: RecordRef
+      if (selected.key.startsWith('ontology:') && selected.mention.type === 'material') {
+        const id = selected.mention.id
+        const namespace = selected.detail?.ontology ?? id.split(':')[0]
+        ref = await ensureOntologyMaterial({ kind: 'ontology', namespace, id, label: selected.label })
+      } else {
+        const mention = selected.resolveMention ? await selected.resolveMention() : selected.mention
+        if (!mention || mention.type !== 'material' || !mention.id) throw new Error('Choose a material result before continuing.')
+        ref = { kind: 'record', type: mention.entityKind, id: mention.id, label: mention.label }
+      }
+      if (!checkpoint) { navigate(`/record/${encodeURIComponent(ref.id)}`); return }
       const saved = await apiClient.getRecord(ref.id)
-      const materialId = ref.type === 'material' ? ref.id : (saved.payload.material_ref as RecordRef | undefined)?.id
-      if (!materialId) throw new Error('The accepted product has no material concept.')
-      const binding = await materialReturnBinding(checkpoint, materialId, ref.type === 'vendor-product' ? ref.id : undefined)
+      if (saved.payload.kind !== 'material' && saved.payload.kind !== 'vendor-product')
+        throw new Error('This question needs a material identity. Choose its material concept or catalog product rather than a preparation or aliquot.')
+      const materialId = saved.payload.kind === 'material' ? ref.id : (saved.payload.material_ref as RecordRef | undefined)?.id
+      if (!materialId) throw new Error('The selected product has no material concept. Review its record before continuing.')
+      const binding = await materialReturnBinding(checkpoint, materialId, saved.payload.kind === 'vendor-product' ? ref.id : undefined)
       navigate(materialReturnHref(params.get('returnTo') ?? '', binding))
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
     finally { setBusy(false) }
   }
-  async function acceptConcept() {
-    if (!ontology || busy) return
-    setBusy(true); setError('')
-    try { await finish(await ensureOntologyMaterial(ontology)) }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); setBusy(false) }
-  }
-  return <section aria-label="Add a material from a vendor or ontology">
+  return <section className="material-acquisition" aria-label="Choose a material">
     <h2>Add a material</h2>
-    <label>Search materials
-      <input value={search.query} onChange={event => search.setQuery(event.target.value)} placeholder="Material name or catalog number" />
-    </label>
-    <p>Choose an exact ontology term, or choose a vendor product and then its ontology term.</p>
-    {search.error && <p role="alert">{search.error}</p>}
-    {vendorError && <p role="alert">{vendorError}</p>}
-    <h3>Ontology terms</h3>
-    {search.loadingOntology && <p>Searching ontologies…</p>}
-    <ul style={{ listStyle: 'none', padding: 0 }}>
-      {search.ontologyResults.map(candidate => <li key={`${candidate.source}:${candidate.curie}`}>
-        <button type="button" title={candidate.definition || candidate.label} onClick={() => {
-          setOntology(ontologyRefFromCandidate(candidate)); setError(''); if (product) setBuilding(true)
-        }}>{candidate.curie} — {candidate.label}</button>
-      </li>)}
-    </ul>
-    <h3>Vendor products</h3>
-    {vendorLoading && <p>Searching vendor catalogs…</p>}
-    {!vendorLoading && !vendors.length && <p>No vendor matches. Ontology-only creation is available.</p>}
-    <ul style={{ listStyle: 'none', padding: 0 }}>
-      {vendors.map((candidate, index) => <li key={`${candidate.vendor}:${candidate.catalogNumber}:${index}`}>
-        <button type="button" title={[candidate.name, candidate.description, candidate.productUrl].filter(Boolean).join('\n')}
-          onClick={() => { setProduct(candidate); setError(''); if (ontology) setBuilding(true) }}>
-          {candidate.vendor} · {candidate.catalogNumber} — {candidate.name}
-        </button>
-      </li>)}
-    </ul>
-    {product && !ontology && <p>Choose the exact ontology term for {product.name} ({product.catalogNumber}) above.</p>}
-    {ontology && <div aria-label="Review material concept">
-      <h3>Review material concept</h3>
-      <p>{ontology.label} · {ontology.id}</p>
-      <p>Ontology-only acceptance records the concept. Vendor, lot and inventory remain unspecified.</p>
-      <button type="button" disabled={busy} onClick={() => { setProduct(null); void acceptConcept() }}>Accept ontology material</button>{' '}
-      <button type="button" disabled={busy} onClick={() => setBuilding(true)}>Add vendor product</button>
+    <p>Find the material you meant, then confirm to return to your conversation.</p>
+    <MaterialSearch disabled={busy} initialQuery={params.get('prefillName') ?? ''}
+      onQueryChange={() => { setSelected(null); setSavedSelection(null); setError('') }} {...(checkpoint ? { allowedKinds } : {})}
+      onSelect={item => { if (!busy) { setSelected(item); setSavedSelection({ key: item.key, label: item.label }); setError('') } }} />
+    {!selected && savedSelection && <p>Previously selected: {savedSelection.label}. Select it in the search results to review it again.</p>}
+    {selected && <div className="material-acquisition__review" aria-label="Review selected material">
+      <h3>{selected.label}</h3>
+      <p>{selected.badge} · {selected.subtitle ?? ('id' in selected.mention ? selected.mention.id : '')}</p>
+      {selected.detail?.definition && <p>{selected.detail.definition}</p>}
+      <p>Confirms this material identity. Inventory and physical additions still require their own confirmation.</p>
+      <button type="button" disabled={busy} onClick={() => void accept()}>{busy ? 'Saving…' : checkpoint ? 'Use material and return' : 'Use material'}</button>
     </div>}
     {error && <p role="alert">{error}</p>}
-    {building && ontology && <VendorProductBuilderModal key={`${attempt ?? ''}:${ontology.id}`} isOpen ontologyRef={ontology}
-      initialSearchResult={product} creationRequest={attempt} onClose={() => setBuilding(false)} onSave={ref => void finish(ref)} />}
   </section>
 }

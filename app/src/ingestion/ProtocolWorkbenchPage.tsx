@@ -165,7 +165,7 @@ export function ProtocolWorkbenchPage() {
   const selectVisible = !checkpoint || checkpoint.status !== 'ready' || choosing
   return <>
     <SurfaceChatBridge host="protocol-workbench" base={{ context, scope: runId }} />
-    <AppShell brand="Protocol workbench" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPane={<HarnessChatPane />} leftPane={
+    <AppShell brand="Protocol workbench" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPaneHasChat rightPane={<HarnessChatPane />} leftPane={
       <main className="protocol-workbench" data-testid="protocol-workbench">
         <header>
           <Link to={`/runs/${encodeURIComponent(runId)}`} onClick={(event: MouseEvent<HTMLAnchorElement>) => {

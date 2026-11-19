@@ -9,8 +9,7 @@
 
 import { lazy, Suspense, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AiPanelProvider, useRegisterAiChat } from '../shared/context/AiPanelContext'
-import { useAiChat } from '../shared/hooks/useAiChat'
+import { useSurfaceChat } from '../agent/useSurfaceChat'
 import type { AiContext } from '../types/aiContext'
 
 const LiteratureExplorer = lazy(() =>
@@ -43,9 +42,7 @@ export function resolveLiteratureView(raw: string | null): LiteratureView {
 
 export function LiteratureBody() {
   return (
-    <AiPanelProvider>
-      <LiteratureBodyInner />
-    </AiPanelProvider>
+    <LiteratureBodyInner />
   )
 }
 
@@ -70,8 +67,7 @@ function LiteratureBodyInner() {
     }),
     [view, recordId],
   )
-  const aiChat = useAiChat({ aiContext, endpoint: 'literature' })
-  useRegisterAiChat(aiChat)
+  useSurfaceChat({ aiContext, endpoint: 'literature' }, 0)
 
   const setView = (next: LiteratureView) => {
     const params = new URLSearchParams(searchParams)

@@ -26,7 +26,7 @@ vi.mock('../shared/surfaces/registry', () => ({
   loadSurfaceRegistry: () =>
     Promise.resolve([
       { id: 'formulation-create', label: 'Prepare a local formulation', path: '/lab/formulations/new', objectTypes: ['material'], selectableKinds: ['material'] },
-      { id: 'ingestion', label: 'Ingestion', path: '/ingestion', objectTypes: ['document'], selectableKinds: ['material'] },
+      { id: 'material-acquisition', label: 'Add materials', path: '/ingestion/materials', objectTypes: ['material'], selectableKinds: ['material', 'vendor-product'] },
       { id: 'record-create', label: 'Record create', path: '/record/new/:nodeType', params: { nodeType: 'record' }, objectTypes: ['record'], selectableKinds: [] },
     ]),
 }))
@@ -110,7 +110,7 @@ describe('ChatClarificationCard — declared noun-create doors (unit u1journey)'
     // AC3: the route is the DECLARED surface's registry path (door 1 →
     // `ingestion` → `/ingestion`), not a TypeScript literal — once loaded.
     await waitFor(() => {
-      expect(new URL(door1.getAttribute('href') ?? '', 'http://localhost').pathname).toBe('/ingestion')
+      expect(new URL(door1.getAttribute('href') ?? '', 'http://localhost').pathname).toBe('/ingestion/materials')
     })
     const url = new URL(door1.getAttribute('href') ?? '', 'http://localhost')
     expect(url.searchParams.get('prefillName')).toBe(NOUN)

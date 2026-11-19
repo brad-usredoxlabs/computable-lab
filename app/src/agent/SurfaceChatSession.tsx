@@ -1,0 +1,118 @@
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
+import type { UseAiChatOptions } from '../shared/hooks/useAiChat'
+import type { ApplianceEndpoint } from '../shared/api/aiThreadClient'
+import { setThreadTabId } from '../shared/api/aiThreadClient'
+import { materialJourneyCheckpoint } from './materialCreation'
+import { useOwnedSurfaceChat, type SurfaceChat } from './useOwnedSurfaceChat'
+import { ChatProtocolFocusContext, SurfaceChatSessionContext, type FocusProtocolStep } from './SurfaceChatSessionContext'
+
+const callbacks = ['onAcceptEvent', 'onAddLabwareFromRecord', 'onSequenceProposal', 'onProposalDrafted', 'onPreviewDiscarded', 'onPreviewAccept', 'onStagedExtras', 'onDeckLayout', 'onAgentAction', 'onWorkstateProposal', 'onAnalysisProposal', 'onRecordDraftProposal', 'onChainProposal'] as const
+const ACTIVE_BINDING_KEY = 'cl.ai-active-conversation'
+const endpoints: ApplianceEndpoint[] = ['browser', 'event-editor', 'protocols', 'literature', 'sequences']
+function signature(options: UseAiChatOptions): string {
+  return JSON.stringify([options.aiContext, options.endpoint, options.scope, options.scopeStatus, options.proposalScopeKey, callbacks.filter(key => options[key])])
+}
+
+/** A single runtime above Routes. Losing a surface releases its write callbacks,
+ * while retaining the thread binding, transcript and unfinished composer. */
+export function SurfaceChatSessionProvider({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  const runtime = useRef<SurfaceChat | null>(null)
+  const fallback = useMemo<UseAiChatOptions['aiContext']>(() => ({
+    surface: 'analysis',
+    summary: location.pathname === '/ingestion/materials' ? 'Choose a material' : `Workspace · ${location.pathname}`,
+    surfaceContext: { route: location.pathname, candidate: new URLSearchParams(location.search).get('prefillName') ?? '' },
+  }), [location.pathname, location.search])
+  const fallbackRef = useRef(fallback)
+  fallbackRef.current = fallback
+  const active = useRef<{ owner: symbol; options: UseAiChatOptions; focus?: FocusProtocolStep } | null>(null)
+  const publishers = useRef(new Map<symbol, { options: UseAiChatOptions; focus?: FocusProtocolStep; priority: number }>())
+  const [options, setOptions] = useState<UseAiChatOptions>(() => {
+    const checkpoint = materialJourneyCheckpoint(new URLSearchParams(location.search))
+    if (checkpoint && endpoints.includes(checkpoint.endpoint as ApplianceEndpoint)) {
+      setThreadTabId(checkpoint.scope, checkpoint.threadId)
+      return { aiContext: fallback, endpoint: checkpoint.endpoint as ApplianceEndpoint, ...(checkpoint.scope ? { scope: checkpoint.scope } : {}) }
+    }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(ACTIVE_BINDING_KEY) ?? 'null')
+      if (saved && endpoints.includes(saved.endpoint) && (saved.scope === undefined || typeof saved.scope === 'string'))
+        return { aiContext: fallback, endpoint: saved.endpoint, ...(saved.scope !== undefined ? { scope: saved.scope } : {}) }
+    } catch { /* A fresh tab starts a workspace conversation. */ }
+    return { aiContext: fallback, endpoint: 'browser' }
+  })
+  const optionsRef = useRef(options)
+  const [prompt, setPrompt] = useState(() => {
+    try { return sessionStorage.getItem('cl.ai-composer-draft') ?? '' } catch { return '' }
+  })
+  useLayoutEffect(() => {
+    try { sessionStorage.setItem('cl.ai-composer-draft', prompt) } catch { /* Storage may be unavailable. */ }
+  }, [prompt])
+  const updateOptions = useCallback((next: UseAiChatOptions) => { optionsRef.current = next; setOptions(next) }, [])
+  const boundFocus = useRef(false)
+  const boundOwner = useRef<symbol | null>(null)
+  const publish = useCallback((owner: symbol, next: UseAiChatOptions, focus?: FocusProtocolStep, priority = 1) => {
+    publishers.current.set(owner, { options: next, priority, ...(focus ? { focus } : {}) })
+    const incumbent = active.current && publishers.current.get(active.current.owner)
+    if (active.current?.owner !== owner && incumbent && incumbent.priority >= priority) return
+    active.current = { owner, options: next, ...(focus ? { focus } : {}) }
+    const previous = optionsRef.current
+    // A returning editor resolves its scope asynchronously. Retain the existing
+    // conversation binding while that scope decision is provisional.
+    const resolved = next.scopeStatus === 'provisional' ? { ...next, endpoint: previous.endpoint, scope: previous.scope } : next
+    if (boundOwner.current === owner && boundFocus.current === Boolean(focus) && signature(previous) === signature(resolved)) return
+    boundFocus.current = Boolean(focus)
+    boundOwner.current = owner
+    const { aiContext, endpoint, scope, scopeStatus, proposalScopeKey } = resolved
+    const callbackBinding = JSON.stringify([next.endpoint, next.scope, next.proposalScopeKey])
+    updateOptions({ aiContext, ...(endpoint ? { endpoint } : {}), ...(scope !== undefined ? { scope } : {}),
+      ...(scopeStatus ? { scopeStatus } : {}), ...(proposalScopeKey ? { proposalScopeKey } : {}),
+      ...Object.fromEntries(callbacks.filter(key => next[key]).map(key => [key, (...args: unknown[]) => {
+        if (active.current?.owner !== owner || JSON.stringify([active.current.options.endpoint, active.current.options.scope, active.current.options.proposalScopeKey]) !== callbackBinding) return
+        const handler = active.current.options[key] as ((...args: unknown[]) => unknown) | undefined
+        return handler?.(...args)
+      }])) })
+  }, [updateOptions])
+  const release = useCallback((owner: symbol) => {
+    publishers.current.delete(owner)
+    if (active.current?.owner !== owner) return
+    active.current = null
+    const next = [...publishers.current].sort((a, b) => b[1].priority - a[1].priority)[0]
+    if (next) { publish(next[0], next[1].options, next[1].focus, next[1].priority); return }
+    const previous = optionsRef.current
+    updateOptions({ aiContext: fallbackRef.current, ...(previous.endpoint ? { endpoint: previous.endpoint } : {}), ...(previous.scope !== undefined ? { scope: previous.scope } : {}) })
+  }, [publish, updateOptions])
+  useLayoutEffect(() => {
+    if (!active.current && optionsRef.current.aiContext !== fallback) updateOptions({ ...optionsRef.current, aiContext: fallback })
+  }, [fallback, updateOptions])
+  useLayoutEffect(() => {
+    if (options.scopeStatus === 'provisional') return
+    try { sessionStorage.setItem(ACTIVE_BINDING_KEY, JSON.stringify({ endpoint: options.endpoint, scope: options.scope })) } catch { /* Storage may be unavailable. */ }
+  }, [options.endpoint, options.scope, options.scopeStatus])
+  const focus = useCallback<FocusProtocolStep>(step => active.current?.focus?.(step), [])
+  const canApplyPreview = Boolean(active.current?.options.onPreviewAccept || active.current?.options.onAcceptEvent || active.current?.options.onAddLabwareFromRecord)
+  const value = useMemo(() => ({
+    get session(): SurfaceChat {
+      if (!runtime.current) throw new Error('The conversation runtime must mount before its surfaces.')
+      return runtime.current
+    },
+    publish, release, prompt, setPrompt, canApplyPreview,
+  }), [publish, release, prompt, canApplyPreview])
+  return <ChatProtocolFocusContext.Provider value={active.current?.focus ? focus : undefined}>
+    <SurfaceChatSessionContext.Provider value={value}>
+      <SessionRuntime key={`${options.endpoint ?? ''}:${options.scope ?? ''}`} options={options} runtime={runtime} />
+      {children}
+    </SurfaceChatSessionContext.Provider>
+  </ChatProtocolFocusContext.Provider>
+}
+
+/** Only the runtime changes when a different scoped conversation is selected.
+ * The routed page stays mounted. A journey detour retains the same binding. */
+function SessionRuntime({ options, runtime }: { options: UseAiChatOptions; runtime: React.MutableRefObject<SurfaceChat | null> }) {
+  const session = useOwnedSurfaceChat(options)
+  runtime.current = session
+  const latest = useRef(session)
+  latest.current = session
+  useLayoutEffect(() => () => latest.current.chat.cancelStream(), [])
+  return null
+}

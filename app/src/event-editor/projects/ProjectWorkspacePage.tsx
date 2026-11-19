@@ -277,7 +277,7 @@ function WorkspaceShellHost({
         panelAutoSaveId={`project:${studyId}`}
         viewerToolbar={<ViewerToolbar tab={activeTab} />}
         leftPane={<LeftPane activeTab={activeTab} studyId={studyId} />}
-        rightPane={<RightPane />}
+        rightPaneHasChat rightPane={<RightPane />}
       />
     </ProtocolSelectionProvider>
   )

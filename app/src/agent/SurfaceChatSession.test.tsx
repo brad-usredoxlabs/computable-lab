@@ -1,0 +1,73 @@
+import { StrictMode, useState } from 'react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Link, Route, Routes } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+import { AiPanelProvider, useOptionalAiPanel } from '../shared/context/AiPanelContext'
+import { useSurfaceChat } from './useSurfaceChat'
+import { useSurfaceChatSession } from './SurfaceChatSessionContext'
+import { SurfaceChatSessionProvider } from './SurfaceChatSession'
+
+const probe = vi.hoisted(() => ({ mounts: 0, surfaceMounts: 0, cancel: vi.fn(), options: null as any, accept: vi.fn() }))
+vi.mock('../shared/hooks/useAiChat', () => ({ useAiChat: (options: any) => {
+  probe.options = options
+  const [messages, setMessages] = useState(() => { probe.mounts++; return [] as any[] })
+  return { messages, isStreaming: false, previewEvents: [], previewLabwareAdditions: [], unresolvedRefs: [],
+    cancelStream: probe.cancel, threadId: 'original-thread', threadIndexScope: { endpoint: options.endpoint, scope: options.scope },
+    sendPrompt: (content: string) => setMessages([...messages, { role: 'user', content }]) }
+} }))
+vi.mock('../shared/ai/useWorkstateProposalFlow', () => ({ useWorkstateProposalFlow: () => ({ card: null }) }))
+afterEach(() => { cleanup(); probe.mounts = 0; probe.surfaceMounts = 0; probe.cancel.mockClear(); probe.accept.mockClear(); sessionStorage.clear() })
+const context = { surface: 'event-editor' as const, summary: 'Original run', surfaceContext: {} }
+function Editor() { useSurfaceChat({ aiContext: context, endpoint: 'event-editor', scope: 'EVG-test', onAcceptEvent: probe.accept }); return <Link to="/ingestion/materials?prefillName=DMEM">Find material</Link> }
+function Conversation() { const panel = useOptionalAiPanel(); const session = useSurfaceChatSession(); return <aside><output data-testid="can-apply">{String(session?.canApplyPreview)}</output><textarea aria-label="Draft" value={session?.prompt ?? ''} onChange={event => session?.setPrompt(event.target.value)} /><button onClick={() => panel?.chat?.sendPrompt('add 100 ul of DMEM')}>Send</button>{panel?.chat?.messages.map((m, i) => <p key={i}>{m.content}</p>)}</aside> }
+it('retains the conversation through a route without an editor and drops the editor callbacks', async () => {
+  render(<AiPanelProvider><MemoryRouter initialEntries={['/runs/RUN-test']}><SurfaceChatSessionProvider><Conversation /><Routes><Route path="/runs/:id" element={<Editor />} /><Route path="/ingestion/materials" element={<h1>Choose a material</h1>} /></Routes></SurfaceChatSessionProvider></MemoryRouter></AiPanelProvider>)
+  await waitFor(() => expect(probe.options.scope).toBe('EVG-test'))
+  expect(screen.getByTestId('can-apply').textContent).toBe('true')
+  const mounts = probe.mounts
+  fireEvent.click(screen.getByText('Send'))
+  expect(screen.getByText('add 100 ul of DMEM')).toBeDefined()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Draft' }), { target: { value: 'Keep this unfinished message' } })
+  const oldCallback = probe.options.onAcceptEvent
+  fireEvent.click(screen.getByText('Find material'))
+  await screen.findByText('Choose a material')
+  expect(screen.getByText('add 100 ul of DMEM')).toBeDefined()
+  expect(probe.mounts).toBe(mounts)
+  expect(screen.getByTestId('can-apply').textContent).toBe('false')
+  expect(screen.getByRole('textbox', { name: 'Draft' })).toHaveProperty('value', 'Keep this unfinished message')
+  oldCallback?.({})
+  expect(probe.options.endpoint).toBe('event-editor')
+  expect(probe.options.scope).toBe('EVG-test')
+  expect(probe.options.aiContext.surfaceContext.route).toBe('/ingestion/materials')
+  probe.options.onAcceptEvent?.({})
+  expect(probe.accept).not.toHaveBeenCalled()
+})
+
+it('restores the checkpoint thread binding when the focused door is opened cold', async () => {
+  const checkpoint = { checkpointId: 'cp1', endpoint: 'event-editor', scope: 'EVG-original', threadId: 'original-thread' }
+  const query = new URLSearchParams({ pendingCheckpoint: JSON.stringify(checkpoint) })
+  render(<AiPanelProvider><MemoryRouter initialEntries={[`/ingestion/materials?${query}`]}><SurfaceChatSessionProvider><Conversation /></SurfaceChatSessionProvider></MemoryRouter></AiPanelProvider>)
+  await waitFor(() => expect(probe.options.scope).toBe('EVG-original'))
+  expect(probe.options.endpoint).toBe('event-editor')
+  expect(sessionStorage.getItem('cl.ai-thread-tab-ids')).toContain('original-thread')
+})
+
+
+it('switches scoped runtimes without remounting the routed surface under StrictMode', async () => {
+  function ScopeSwitcher() {
+    const [scope, setScope] = useState(() => { probe.surfaceMounts++; return 'EVG-one' })
+    useSurfaceChat({ aiContext: { ...context, surfaceContext: { scope } }, endpoint: 'event-editor', scope, onAcceptEvent: probe.accept })
+    return <button onClick={() => setScope('EVG-two')}>{scope}</button>
+  }
+  render(<StrictMode><AiPanelProvider><MemoryRouter><SurfaceChatSessionProvider><ScopeSwitcher /><Conversation /></SurfaceChatSessionProvider></MemoryRouter></AiPanelProvider></StrictMode>)
+  await waitFor(() => expect(probe.options.scope).toBe('EVG-one'))
+  const mounts = probe.surfaceMounts
+  const oldCallback = probe.options.onAcceptEvent
+  fireEvent.click(screen.getByText('EVG-one'))
+  await waitFor(() => expect(probe.options.scope).toBe('EVG-two'))
+  expect(screen.getByText('EVG-two')).toBeDefined()
+  expect(probe.surfaceMounts).toBe(mounts)
+  expect(probe.cancel).toHaveBeenCalled()
+  oldCallback?.({})
+  expect(probe.accept).not.toHaveBeenCalled()
+})

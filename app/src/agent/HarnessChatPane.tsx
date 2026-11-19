@@ -44,6 +44,7 @@ import type { WorkspaceTab } from '../event-editor/workspace/types'
 import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
 import type { ThreadSummary } from '../shared/api/aiThreadClient'
 import './HarnessChatPane.css'
+import { useSurfaceChatSession } from './SurfaceChatSessionContext'
 // L2-CHAT-UI-1 LEG D step 5 (OQ-4 PORT): the attached-sources strip chrome
 // (SourcesStrip / AddSourceModal / RunInEventEditorButton) was AiTabPanel-owned.
 // Its styles live in right-pane/ai/ai.css, whose ONLY importer (AiTabPanel) died
@@ -292,7 +293,10 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const panel = useOptionalAiPanel()
   const chat = panel?.chat ?? null
   const proposalFlow = panel?.proposalFlow ?? null
-  const [prompt, setPrompt] = useState('')
+  const session = useSurfaceChatSession()
+  const [localPrompt, setLocalPrompt] = useState('')
+  const prompt = session?.prompt ?? localPrompt
+  const setPrompt = session?.setPrompt ?? setLocalPrompt
 
   // L2-CHAT-UI-1 LEG D step 5 (OQ-4 PORT): the attached-sources chrome mounts
   // ONLY on workspace hosts (RunInEventEditorButton internally calls the
@@ -413,7 +417,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       ) : null}
       {/* Staged deck proposal: apply/discard + per-event drop, reachable even
           when the deck itself is off screen (mobile drawer). */}
-      <ChatPreviewCard chat={chat} />
+      <ChatPreviewCard chat={chat} {...(session && !session.canApplyPreview ? { applyUnavailableReason: 'Return to the event editor to apply this proposal.' } : {})} />
       {proposalFlow?.card ? (
         <div className="harness-chat-pane__proposal" data-testid="harness-chat-proposal">
           {/* L2-CHAT-UI-1 LEG D0 (ruling CHATUI1-legD-OQ2 §3): branch on the

@@ -91,6 +91,12 @@ surfaces:
     objectTypes: [run]
     selectableKinds: [document]
     aiRole: "Acquire a protocol source for this run. Propose workspace_action open-surface; the current run is bound by the compiler and navigation requires Accept. A kit name is a source search phrase, never the target run. Extraction, protocol acceptance and attachment are separate actions."
+  - id: material-acquisition
+    label: "Add materials"
+    path: "/ingestion/materials"
+    objectTypes: [material]
+    selectableKinds: [material, vendor-product]
+    aiRole: "Find materials using the shared material search; explicit acceptance saves a concept or product and returns to the interrupted instruction."
   - id: ingestion
     label: "Ingestion"
     path: "/ingestion"

@@ -18,7 +18,8 @@
  * (this hook performs ZERO putSession calls — the accepted apply pushes
  * exactly once through that effect, thanks to its payload-equality skip).
  */
-import { useCallback, useRef } from 'react'
+import { useCallback, useContext, useRef } from 'react'
+import { ChatProtocolFocusContext } from '../../agent/SurfaceChatSessionContext'
 import { useNavigate } from 'react-router-dom'
 import { useOptionalOpenTabs } from '../shell/OpenTabsContext'
 import { tabPath } from '../shell/WorkspaceTabStrip'
@@ -58,6 +59,7 @@ export function useWorkstateExecutor(): WorkstateExecutor {
   const navigate = useNavigate()
   const registry = useSurfaceRegistry()
   const protocolSelection = useProtocolSelection()
+  const sessionFocus = useContext(ChatProtocolFocusContext)
   const applyDocument = useApplySessionDocument()
 
   // Executor-level duplicate guard (NOT an effect-level one: React StrictMode
@@ -71,10 +73,10 @@ export function useWorkstateExecutor(): WorkstateExecutor {
       return applyTier1Action(plan, {
         openTabs,
         navigate,
-        ...(protocolSelection ? { focusProtocolStep: protocolSelection.setFocusedStep } : {}),
+        ...((protocolSelection?.setFocusedStep ?? sessionFocus) ? { focusProtocolStep: protocolSelection?.setFocusedStep ?? sessionFocus! } : {}),
       })
     },
-    [registry, openTabs, navigate, protocolSelection],
+    [registry, openTabs, navigate, protocolSelection, sessionFocus],
   )
 
   const applyAcceptedWorkstate = useCallback(

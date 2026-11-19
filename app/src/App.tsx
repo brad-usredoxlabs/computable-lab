@@ -27,13 +27,14 @@ import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ErrorBoundary } from './shell/ErrorBoundary'
 import { SelectionProvider } from './shared/context/SelectionContext'
-import { ThemeProvider } from './shared/shell'
+import { AppShell, ThemeProvider } from './shared/shell'
 import { OpenTabsProvider } from './shared/shell/OpenTabsContext'
 import { useMentionNavigation } from './shared/taptab/slashMenu'
 import { Slot } from './extensions'
 import { useRecordHistory } from './shared/shell/useRecordHistory'
 import { useSessionSync } from './shared/session/useSessionSync'
 import { TabUrlSync } from './shared/shell/TabUrlSync'
+import { SurfaceChatSessionProvider } from './agent/SurfaceChatSession'
 import './shared/styles/tokens.css'
 
 const FormulationJourneyPage = lazy(async () => import('./editor/material/FormulationJourneyPage').then(m => ({default:m.FormulationJourneyPage})))
@@ -88,7 +89,7 @@ const LabwareEditorRoutePage = lazy(async () => import('./graph/LabwareEditorRou
 // now imported by RegistryHostPage (the shell host), not routed directly.
 
 function DeferredRoute({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<div style={{ padding: '1rem' }}>Loading...</div>}>{children}</Suspense>
+  return <Suspense fallback={<AppShell brand="Loading" layout="workspace" leftPane={<p role="status">Loading…</p>} />}>{children}</Suspense>
 }
 
 /** Renders nothing; wires the document-level mention-click handler. Must
@@ -128,10 +129,10 @@ function SessionSync(): null {
 
 function NotFoundRoute() {
   return (
-    <main style={{ padding: '2rem' }} data-testid="not-found-route">
+    <AppShell brand="Page not found"><main style={{ padding: '2rem' }} data-testid="not-found-route">
       <h1>404</h1>
       <p>That route is not part of this appliance UI.</p>
-    </main>
+    </main></AppShell>
   )
 }
 
@@ -149,6 +150,7 @@ export function App() {
         <SelectionProvider>
           <OpenTabsProvider>
             <BrowserRouter>
+              <SurfaceChatSessionProvider>
               <MentionNavigator />
               <RecordHistoryListener />
               <SessionSync />
@@ -262,6 +264,7 @@ export function App() {
               {/* Phase 7: retired legacy URLs do not redirect. */}
               <Route path="*" element={<NotFoundRoute />} />
               </Routes>
+              </SurfaceChatSessionProvider>
             </BrowserRouter>
           </OpenTabsProvider>
         </SelectionProvider>

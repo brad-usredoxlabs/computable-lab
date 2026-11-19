@@ -236,7 +236,7 @@ export function RunWorkspacePage() {
               <SurfaceChatBridge host="run-workspace" base={{ context: aiContext, scope: runId }} />
               <RunWorkspaceShell
                 navPane={<RunNavPane title={title} runId={runId} studyId={resolvedStudyId} />}
-                rightPane={<HarnessChatPane />}
+                rightPaneHasChat rightPane={<HarnessChatPane />}
                 viewerToolbar={
                   <div className="run-workspace-toolbar">
                     <ModeToggle mode={mode} onChange={setMode} />

@@ -99,6 +99,21 @@ Pending, invalid, stale, or policy-blocked proposals cannot be accepted. Superse
 
 ---
 
+## 13. The AI Conversation Anchors Every Page
+
+Computable Lab is an AI harness for biology. The conversation drives the main
+pane and remains available on every routed page, including acquisition, creation,
+settings and loading states. A journey detour retains the originating thread,
+messages and unfinished composer text. Reloading a checkpoint-bearing door can
+restore that thread. Navigating away removes the old surface's mutation handlers;
+conversation continuity never authorizes writes to an unmounted editor.
+
+Material acquisition is the `/m` material search presented as a page: the same
+resolver, ranking, provenance and progressive results. Materials have a named
+ingestion entry and declared route. A clarifier detour shows only material search, review, confirmation and a return-to-conversation action; unrelated intake tabs and workspace navigation are absent. Browsing and choosing a result perform no
+writes; explicit confirmation owns materialization. Returning to an interrupted
+instruction still requires the existing committed-record receipt and Resume gate.
+
 ## Examples
 
 ### Example: What Creates a Positive Control for ROS?

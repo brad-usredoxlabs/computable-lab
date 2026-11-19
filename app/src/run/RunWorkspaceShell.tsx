@@ -12,16 +12,18 @@ export interface RunWorkspaceShellProps {
   children: ReactNode
   navPane?: ReactNode
   rightPane?: ReactNode
+  rightPaneHasChat?: boolean
   viewerToolbar?: ReactNode
 }
 
-export function RunWorkspaceShell({ children, navPane, rightPane, viewerToolbar }: RunWorkspaceShellProps) {
+export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasChat, viewerToolbar }: RunWorkspaceShellProps) {
   return (
     <AppShell
       brand="Run Workspace"
       layout="workspace"
       topbarTabs={<WorkspaceTabStrip />}
       leftPane={children}
+      {...(rightPaneHasChat ? { rightPaneHasChat } : {})}
       {...(navPane ? { navPane } : {})}
       {...(rightPane ? { rightPane } : {})}
       {...(viewerToolbar ? { viewerToolbar } : {})}

@@ -17,7 +17,7 @@
 # are ADMITTED but available_now: false — the executor leg is unresolved
 # below and owned by a later wiring unit.
 journey_id: journey-noun-create
-revision: 2
+revision: 3
 authoring_actor:
   actor_kind: agent
   actor_id: journey-author
@@ -67,9 +67,9 @@ alternatives:
     # GOVERNED-WRITE-ADMISSION admits each alternative as a landing place for
     # ONE admitted write (records.create) — never a handler this document invents.
     - alternative_id: add-from-vendor-or-ontology
-      summary: "add the noun from a vendor or ontology: the person lands on the ingestion surface; the path searches through journey.vendor-web-search and journey.ontology-lookup; the accept mints the noun through journey.material-create"
+      summary: "add the noun from a vendor or ontology: the person lands on a focused material search using the shared /m resolver; the path searches through journey.vendor-web-search and journey.ontology-lookup; the accept mints the noun through journey.material-create"
       capability_ref: journey.material-create
-      surface: ingestion
+      surface: material-acquisition
     - alternative_id: local-formulation
       summary: "author the noun as a local formulation: the person lands on the formulation-create surface; the accept mints the formulation through journey.material-create"
       capability_ref: journey.material-create

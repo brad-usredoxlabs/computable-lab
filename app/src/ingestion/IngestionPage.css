@@ -75,3 +75,9 @@
   color: var(--cl-text-muted, #666);
   font-size: 0.9rem;
 }
+
+.material-acquisition { padding: 1.5rem; max-width: 64rem; margin: 0 auto; }
+.material-search-page label { display: grid; gap: .5rem; font-weight: 600; }
+.material-search-page input { width: 100%; box-sizing: border-box; padding: .75rem; margin-bottom: 1rem; border: 1px solid var(--cl-border); border-radius: .5rem; background: var(--cl-bg-elev); color: var(--cl-text); }
+.material-search-page .slash-suggestion-list { max-height: 55vh; box-shadow: none; }
+.material-acquisition__review { margin-top: 1rem; border-top: 1px solid var(--cl-border); padding-top: 1rem; }

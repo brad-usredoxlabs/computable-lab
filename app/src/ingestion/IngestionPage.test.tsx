@@ -35,6 +35,7 @@ vi.mock('../sequences/SequenceSearch', () => ({
 import { ThemeProvider } from '../shared/shell'
 import { OpenTabsProvider } from '../shared/shell/OpenTabsContext'
 import { IngestionPage } from './IngestionPage'
+vi.mock('../shared/taptab/slashMenu/resolvers', () => ({ resolveMaterial: async () => [] }))
 
 afterEach(() => {
   cleanup()
@@ -101,6 +102,7 @@ describe('IngestionPage', () => {
       .map((el) => el.getAttribute('data-testid'))
     expect(tabIds).toEqual([
       'ingestion-tab-vendor-pdf',
+      'ingestion-tab-materials',
       'ingestion-tab-literature',
       'ingestion-tab-sequences',
       'ingestion-tab-oligo-orders',
@@ -141,3 +143,12 @@ describe('IngestionPage', () => {
     expect(tab.textContent).toBe('Documents')
     expect(screen.getByTestId('ingestion-body-vendor-pdf')).toBeDefined()
   })
+
+it('opens the material clarifier as a focused task without intake or workspace navigation', async () => {
+  renderAt('/ingestion/materials?prefillName=DMEM&journey=journey-noun-create&createdType=material&returnTo=%2Fruns%2FRUN-test')
+  expect(await screen.findByRole('heading', { name: 'Add a material' })).toBeDefined()
+  expect(screen.queryByTestId('ingestion-tab-literature')).toBeNull()
+  expect(screen.queryByTestId('ingestion-tab-vendor-pdf')).toBeNull()
+  expect(screen.queryByText('Bring external documents in as first-class lab objects for extraction.')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Back to conversation' })).toBeDefined()
+})

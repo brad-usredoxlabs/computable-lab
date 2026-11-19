@@ -14,6 +14,7 @@ import type { SurfaceSpec } from '../shared/surfaces'
 import { journeyDoorHref } from './journeyDoorHref'
 
 const registry = [
+  { id: 'material-acquisition', label: 'Add materials', path: '/ingestion/materials', objectTypes: ['material'], selectableKinds: ['material'] },
   { id: 'ingestion', label: 'Ingestion', path: '/ingestion', objectTypes: ['document'], selectableKinds: ['material'] },
   {
     id: 'record-create',
@@ -103,4 +104,14 @@ describe('journeyDoorHref — declared routes (AC3)', () => {
       journeyDoorHref({ id: 'local-formulation', surface: 'record-create', candidateLabel: 'DMEM' }, journey, noSlot),
     ).toBeNull()
   })
+})
+
+
+it('routes a material clarifier to its dedicated focused surface and retains the checkpoint', () => {
+  const checkpoint = { checkpointId: 'cp:material', endpoint: 'event-editor', threadId: 'thread1', scope: 'run:RUN-material' }
+  const href = journeyDoorHref({ id: 'add-from-vendor-or-ontology', surface: 'material-acquisition', candidateLabel: 'DMEM' }, journey, registry, checkpoint)
+  const url = new URL(href!, 'http://localhost')
+  expect(url.pathname).toBe('/ingestion/materials')
+  expect(JSON.parse(url.searchParams.get('pendingCheckpoint')!)).toEqual(checkpoint)
+  expect(url.searchParams.get('prefillName')).toBe('DMEM')
 })
