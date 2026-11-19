@@ -31,10 +31,10 @@ vi.mock('../hooks/useResolveOntology', () => ({
   useResolveOntology: vi.fn((_opts: { query: string; enabled?: boolean }) => ({
     results: [
       {
-        obo_id: 'CL:0000084',
+        curie: 'CL:0000084',
         label: 'T cell',
-        iri: 'http://purl.obolibrary.org/obo/CL_0000084',
-        ontology_name: 'cl',
+        uri: 'http://purl.obolibrary.org/obo/CL_0000084',
+        namespace: 'cl',
       },
     ],
     loading: false,
@@ -129,7 +129,7 @@ describe('RefCombobox', () => {
 
     expect(onSelect).toHaveBeenCalled();
     const callArgs = onSelect.mock.calls[0];
-    expect(callArgs[0]).toBe('T cell'); // Ontology result label
+    expect(callArgs[0]).toBe('CL:0000084'); // Ontology identifier
     expect(callArgs[1]).toBe('ontology'); // Source type
 
     // Verify structured value carries IRI and ontology metadata
@@ -210,7 +210,8 @@ describe('RefCombobox', () => {
       />
     );
 
-    // Navigate to ontology result
+    // The result from CL is outside the field's declared CHEBI scope.
+    expect(screen.queryByText('T cell')).not.toBeInTheDocument();
     const input = screen.getByRole('textbox');
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'ArrowDown' });
@@ -218,8 +219,7 @@ describe('RefCombobox', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     const termData = onSelect.mock.calls[0][2] as { __structured__?: StructuredValue };
-    expect(termData.__structured__!.metadata?.ontology).toBe('cl'); // From the mock result
-    // The ontologies restriction is passed to the hook, which would filter in real usage
+    expect(termData.__structured__!.source).toBe('local');
   });
 
   it('calls onCancel on Escape', () => {
