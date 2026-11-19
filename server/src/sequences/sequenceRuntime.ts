@@ -8,7 +8,9 @@ import { parse } from 'yaml';
 import type { AppContext } from '../server.js';
 import type { OutputManifest } from '../analysis/analysisRunner.js';
 import { RecordRevisionService } from '../revisions/RecordRevisionService.js';
-import { virtualPcr, parseFasta, type AlphabetSpec, type PcrParameters, type Template } from './sequenceEngine.js';
+import { virtualPcr, parseFasta, normalizeSequence, reverseComplement, type AlphabetSpec, type PcrParameters, type Template } from './sequenceEngine.js';
+import {parsePlacementMap,scorePlacement,comparePlacementOrientations,validateBackbone,type AlignmentRow,type Orientation,type PlacementPolicy} from './oligoPlacement.js';
+import {readSequenceArtifact} from './sequenceArtifacts.js';
 const exec = promisify(execFile);
 export const SEQUENCE_SCHEMA = 'https://computable-lab.com/schema/bio/';
 export async function sequenceConfig(name: string): Promise<Record<string, any>> {
@@ -89,19 +91,79 @@ export async function resolveSequences(ctx: AppContext, ref: {id: string}, seen 
   }
   throw new Error(`Expected a sequence, oligo or collection revision; got ${String(p.kind)}.`);
 }
+export async function oligoPlacementAdapterHash():Promise<string> {
+ const hash=createHash('sha256');
+ for(const name of ['sequenceRuntime','oligoPlacement','sequenceArtifacts']) {
+  try{hash.update(await readFile(new URL(`./${name}.js`,import.meta.url)));}catch{hash.update(await readFile(new URL(`./${name}.ts`,import.meta.url)));}
+ }
+ hash.update(await readFile(new URL('../../../config/sequence-analysis/alphabets.yaml',import.meta.url)));
+ hash.update(await readFile(new URL('../../../config/sequence-analysis/oligo-placement.yaml',import.meta.url)));
+ return hash.digest('hex');
+}
+async function executeOligoFragments(ctx:AppContext,endpoint:Endpoint,inputs:Record<string,{id:string}>,parameters:Record<string,unknown>,dir:string) {
+ const config=await sequenceConfig('oligo-placement');const revisions=new RecordRevisionService(ctx.store);
+ const source=(await revisions.read(inputs.alignment!)).payload.snapshot as Record<string,any>;
+ const sourceMethod=(await revisions.read(source.frozenRevisionRef)).payload.snapshot as Record<string,any>;
+ if(source.kind!=='analysis-run'||source.status!=='succeeded'||sourceMethod.sequenceMethod?.operation!==config.sourceOperation)throw new Error('The frozen input is not a successful reference alignment.');
+ const artifact=source.outputManifest?.artifacts?.find((a:Record<string,unknown>)=>a.dataKind==='alignment');
+ if(!artifact)throw new Error('The frozen source has no alignment artifact.');
+ const backbone=await readSequenceArtifact(ctx,artifact,inputs.alignmentData?async id=>{
+  const data=await revisions.read(inputs.alignmentData!);if(data.payload.sourceRecordId!==id)throw new Error('Frozen alignment data does not match its source artifact.');
+  return {recordId:id,schemaId:data.payload.sourceSchemaId,payload:data.payload.snapshot};
+ }:undefined) as AlignmentRow[];validateBackbone(backbone);
+ const selection=parameters.selection as Array<{input:string;recordId:string;label:string;role:string}>;
+ const policy=parameters.policy as PlacementPolicy;
+ const validation=ctx.validator.validate(parameters,SEQUENCE_SCHEMA+'oligo-placement-parameters.schema.yaml');
+ if(!validation.valid)throw new Error('Invalid frozen comparison parameters.');
+ const width=backbone[0]!.aligned.length;
+ if(selection.length>config.maxOligos||width>config.maxAlignmentColumns||width*backbone.length*selection.length*2>config.maxComparisonCells)throw new Error('The frozen comparison exceeds configured workload limits.');
+ const alphabet=(await sequenceConfig('alphabets'))[policy.alphabet] as AlphabetSpec;
+ const queries=[];const expected=new Map<string,string>();
+ for(const [i,row] of selection.entries()) {
+  const resolved=await resolveSequences(ctx,inputs[row.input]!);if(resolved.length!==1)throw new Error('Each oligo input must resolve to one frozen sequence.');
+  const residues=normalizeSequence(resolved[0]!.residues,alphabet);if(residues.length>config.maxOligoResidues)throw new Error('Oligo exceeds the configured comparison limit.');
+  const orientations=[{orientation:'as-supplied' as Orientation,key:`o${i}_plus`,residues},{orientation:'reverse-complement' as Orientation,key:`o${i}_minus`,residues:reverseComplement(residues,alphabet)}];
+  orientations.forEach(q=>expected.set(q.key,q.residues));queries.push({row,residues,orientations,revisionId:inputs[row.input]!.id});
+ }
+ const referenceFile=join(dir,'fixed-references.fasta');const fragmentFile=join(dir,'oligos.fasta');
+ await writeFile(referenceFile,backbone.map((r,i)=>`>r${i}\n${r.aligned}\n`).join(''));
+ await writeFile(fragmentFile,[...expected].map(([key,residues])=>`>${key}\n${residues}\n`).join(''));
+ const output=parseFasta(await command(endpoint,[...config.mafftArguments,'--thread',String(endpoint.threads),'--threadit','0','--addfragments',fragmentFile,referenceFile],dir));
+ const outputById=new Map(output.map(row=>[row.label.split(/\s/)[0]!,row.residues]));
+ if(outputById.size!==output.length||output.length!==backbone.length+expected.size)throw new Error('MAFFT returned missing, extra or repeated alignment rows.');
+ backbone.forEach((row,i)=>{if(outputById.get(`r${i}`)?.toUpperCase()!==row.aligned.toUpperCase())throw new Error('MAFFT changed the fixed reference alignment.');});
+ const maps=parsePlacementMap(await readFile(`${fragmentFile}.map`,'utf8'),expected);
+ const oligos=queries.map(query=>{
+  const orientations=query.orientations.map(q=>{
+   const aligned=outputById.get(q.key);const map=maps.get(q.key)!;
+   if(!aligned||aligned.length!==width)throw new Error('MAFFT changed the fixed alignment width.');
+   const mappedColumns=new Set(map.filter((c):c is number=>c!==null));
+   map.forEach((column,index)=>{if(column!==null&&aligned[column-1]?.toUpperCase()!==q.residues[index])throw new Error('Fragment alignment disagrees with its base map.');});
+   for(let col=0;col<width;col++)if(aligned[col]!=='-'&&!mappedColumns.has(col+1))throw new Error('Fragment alignment contains an unaccounted base.');
+   const perReference=backbone.map(reference=>scorePlacement(reference,q.residues,map,q.orientation,alphabet,policy));
+   return {orientation:q.orientation,residues:q.residues,aligned,coordinateMap:map.map((column,index)=>({oligoPosition:q.orientation==='as-supplied'?index+1:map.length-index,alignmentColumn:column})),perReference,score:perReference.reduce((n,r)=>n+r.score,0),mappedBases:mappedColumns.size,unmappedBases:map.filter(c=>c===null).length};
+  });
+  return {recordId:query.row.recordId,revisionId:query.revisionId,label:query.row.label,role:query.row.role,residues:query.residues,orientations,preferredOrientation:comparePlacementOrientations(orientations[0]!,orientations[1]!),perReference:backbone.map((ref,i)=>({referenceId:ref.sequenceId,preferredOrientation:comparePlacementOrientations(orientations[0]!.perReference[i]!,orientations[1]!.perReference[i]!)}))};
+ });
+ return {sourceAlignmentId:parameters.sourceAlignmentId,policy,backbone,oligos};
+}
 export async function executeSequenceMethod(ctx: AppContext, method: Record<string, any>, inputs: Record<string, {id:string}>, parameters: Record<string, unknown>, dir: string): Promise<OutputManifest> {
   const revisions = new RecordRevisionService(ctx.store);
   const endpoint = (await revisions.read(method.endpointRevisionRef)).payload.snapshot as unknown as Endpoint;
   await inspectEndpoint(endpoint);
   const op = String(method.operation);
-  if (endpoint.engine !== op) throw new Error('Method engine differs from its pinned endpoint.');
+  const capabilities=await sequenceConfig('capabilities');
+  if (endpoint.engine !== (capabilities.methods?.[op]?.engine??op)) throw new Error('Method engine differs from its pinned endpoint.');
   const limits=(await sequenceConfig('capabilities')).limits;
   const checkSize=(sequences:Template[])=>{if(sequences.length>limits.maxSequenceCount || sequences.reduce((n,s)=>n+s.residues.length,0)>limits.maxReferenceResidues)throw new Error('Reference collection exceeds this endpoint workload limit. Review the workload limits in the sequence analysis configuration.');};
   const manifest: OutputManifest = { version:1, artifacts:[], views:[], metrics:[], logs:[] };
   const publish = (name: string, dataKind: string, value: unknown, renderer = 'table') => {
     manifest.artifacts.push({ name, dataKind, value }); manifest.views.push({name,renderer,artifact:name});
   };
-  if (op === 'virtual-pcr') {
+  if (op === 'oligo-placement') {
+    if(method.adapterSha256!==await oligoPlacementAdapterHash())throw new Error('The comparison adapter changed. Review a new comparison before running.');
+    publish('oligo-comparison','sequence-hits',await executeOligoFragments(ctx,endpoint,inputs,parameters,dir));
+  } else if (op === 'virtual-pcr') {
     const alphabets = await sequenceConfig('alphabets');
     const [references, forward, reverse, probe] = await Promise.all([
       resolveSequences(ctx,inputs.references!),resolveSequences(ctx,inputs.forward!),resolveSequences(ctx,inputs.reverse!),

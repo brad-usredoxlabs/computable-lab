@@ -65,6 +65,22 @@
 .dna-alignment-page textarea { width: 100%; box-sizing: border-box; }
 .dna-alignment-page .sequence-proposed textarea { border: 2px dashed var(--cl-accent, #456bdd); }
 .dna-alignment-page.sequence-proposed input:not([type=checkbox]):not([type=file]), .dna-alignment-page.sequence-proposed textarea { border: 2px dashed var(--cl-accent, #456bdd); }
+.oligo-comparison { margin-top: 1rem; border-top: 1px solid var(--cl-border); padding-top: .6rem; min-width: 0; }
+.oligo-comparison h2, .oligo-comparison h3, .oligo-comparison h4 { margin: .4rem 0; }
+.oligo-choice { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--cl-border); padding: .4rem 0; }
+.oligo-choice > label:first-child { display: flex; flex-direction: row; align-items: flex-start; gap: .4rem; flex: 1; min-width: 0; }
+.oligo-choice input[type=checkbox] { width: auto; flex: 0 0 auto; margin-top: .2rem; }
+.oligo-choice small { display: block; }
+.oligo-role { max-width: 7rem; }
+.oligo-reviewed-bases { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0; }
+.oligo-comparison-result { border-bottom: 1px solid var(--cl-border); padding: .6rem 0; }
+.oligo-score { display: block; }
+.oligo-reference-result { margin: .6rem 0; padding-left: .6rem; border-left: 2px solid var(--cl-border); }
+.oligo-overlay-row { border-top: 1px dashed var(--cl-accent, #456bdd); padding-top: .3rem; }
+.oligo-overlay-row [data-state=exact] { color: var(--cl-text); background: rgba(35,150,80,.15); }
+.oligo-overlay-row [data-state=compatible] { color: var(--cl-text); background: rgba(200,160,0,.25); }
+.oligo-overlay-row [data-state=mismatch] { color: var(--cl-text); background: rgba(230,45,45,.3); text-decoration: underline; font-weight: bold; }
+.oligo-overlay-row [data-state=reference-gap], .oligo-overlay-row [data-state=query-gap] { color: var(--cl-text); background: rgba(150,70,215,.25); }
 @media (max-width: 600px) {
  .dna-alignment-page input, .dna-alignment-page textarea, .dna-alignment-page select { font-size: 16px; }
  .dna-alignment-page .sequence-review-bar { position: static; }

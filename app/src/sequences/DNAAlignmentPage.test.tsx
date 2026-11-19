@@ -44,7 +44,7 @@ describe('DNA ingestion to saved alignment',()=>{
   expect(screen.getByLabelText('Select 16S one')).toHaveProperty('checked',true)
  });
  it('reopens saved immutable rows after reload without an import or engine call',async()=>{
-  mocks.api.mockImplementation(async(path:string)=>path==='/alignment/ANR-saved'?{studyId:'STU-x',collection:{recordId:'SET-1',label:'Saved references',revisionRef:{id:'REV-set'}},members:[{recordId:'SEQ-a',revisionId:'REV-a',label:'16S one',length:5},{recordId:'SEQ-b',revisionId:'REV-b',label:'16S two',length:6}],runId:'ANR-saved',status:'succeeded',manifest:{artifacts:[{name:'alignment',dataKind:'alignment',value:[{sequenceId:'SEQ-a',revisionId:'REV-a',aligned:'AACG-T'},{sequenceId:'SEQ-b',revisionId:'REV-b',aligned:'AACGTT'}]}]},runs:[]}:catalog)
+  mocks.api.mockImplementation(async(path:string)=>path.includes('/oligo-placement/options?')?{config:{roles:[],defaultRole:'primer',policy:{scores:{}}},candidates:[],comparisons:[],warnings:[]}:path==='/alignment/ANR-saved'?{studyId:'STU-x',collection:{recordId:'SET-1',label:'Saved references',revisionRef:{id:'REV-set'}},members:[{recordId:'SEQ-a',revisionId:'REV-a',label:'16S one',length:5},{recordId:'SEQ-b',revisionId:'REV-b',label:'16S two',length:6}],runId:'ANR-saved',status:'succeeded',manifest:{artifacts:[{name:'alignment',dataKind:'alignment',value:[{sequenceId:'SEQ-a',revisionId:'REV-a',aligned:'AACG-T'},{sequenceId:'SEQ-b',revisionId:'REV-b',aligned:'AACGTT'}]}]},runs:[]}:catalog)
   mount('?alignment=ANR-saved'); await screen.findByText('AACG-T')
   expect(screen.getByText('Saved references')).toBeTruthy()
   expect(mocks.draft).not.toHaveBeenCalled()

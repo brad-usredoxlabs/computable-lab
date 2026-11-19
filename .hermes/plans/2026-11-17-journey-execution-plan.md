@@ -1,5 +1,13 @@
 # Journey integration execution plan
 
+2026-11-19 DNA slice 2: primer/probe selection and inline DNA ingestion now feed a
+native FormDraftService review of pinned sources and contextual roles. Existing
+MAFFT fragment mode compares both orientations while preserving the saved backbone;
+scores, ambiguity, gaps and unmapped bases remain explicit. The existing analysis
+run/artifact chain stores results, including storage-backed data, and comparison
+URLs restore the selection and overlay without execution. See
+`specifications/oligo-placement.md` for the contract and acceptance evidence.
+
 2026-11-19 DNA slice: the focused `/ingestion/dna/:studyId` journey now starts with
 reviewed multi-sequence ingestion, files accepted sequences to the project, stages
 an immutable collection through FormDraftService, runs the existing MAFFT adapter

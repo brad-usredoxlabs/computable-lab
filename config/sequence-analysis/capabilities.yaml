@@ -1,4 +1,7 @@
 version: 1
+methods:
+  oligo-placement:
+    engine: mafft
 actionSchema: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
 engines:
 - id: virtual-pcr
@@ -29,6 +32,7 @@ frozenRunFields:
 - inputs
 - parameters
 limits:
+  maxArtifactBytes: 67108864
   maxReferenceResidues: 20000000
   maxOligoResidues: 2000
   maxSequenceCount: 10000

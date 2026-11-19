@@ -3,6 +3,7 @@ export interface NativeCompilation {
   projection: Record<string,any>; diagnostics: Array<{message:string; severity:string}>
   writes: Array<{recordId:string; payload:Record<string,any>}>
   normalizedIntent?: {payload:Record<string,any>}
+  result?: Record<string,any>
 }
 export interface NativeDraftState {
   active: boolean; pending: boolean; saving: boolean; incomplete: boolean; error: string

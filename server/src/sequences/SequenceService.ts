@@ -3,6 +3,7 @@ import type { AppContext } from '../server.js';
 import type { RecordEnvelope } from '../store/types.js';
 import { RecordRevisionService, contentHash, object, revisionRef, withRecordLock } from '../revisions/RecordRevisionService.js';
 import { AnalysisRunner } from '../analysis/analysisRunner.js';
+import {prepareOligoPlacement} from './OligoPlacementWorkspace.js';
 import { evaluatePredicate } from '../lint/PredicateEvaluator.js';
 import type { Predicate } from '../lint/types.js';
 import { normalizeSequence, type AlphabetSpec } from './sequenceEngine.js';
@@ -66,6 +67,7 @@ export class SequenceService {
   private async perform(req: Record<string,any>, hash: string): Promise<Record<string,unknown>> {
     const id=(prefix:string)=>`${prefix}-${hash.slice(0,24)}`;
     switch(req.operation) {
+      case 'prepare_oligo_placement': return prepareOligoPlacement(this,this.ctx,this.actor,req,hash,this.now);
       case 'import_sequences': {
         const sequences=[];
         for(const [index,sequence] of req.sequences.entries())sequences.push(await this.perform({operation:'save_sequence',sequence:{...sequence,links:{studyId:req.studyId}}},contentHash({batch:hash,index})));

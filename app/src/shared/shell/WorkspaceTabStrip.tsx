@@ -198,8 +198,14 @@ export function tabPath(tab: WorkspaceTab): string | null {
       return `/ingestion/vendor-pdf/${tab.recordId}${tab.runId ? `?runId=${encodeURIComponent(tab.runId)}` : ''}`
     case 'protocol-workbench':
       return `/runs/${encodeURIComponent(tab.runId)}/protocol`
-    case 'sequence-alignment':
-      return `/ingestion/dna/${encodeURIComponent(tab.studyId)}${tab.alignmentRunId?`?alignment=${encodeURIComponent(tab.alignmentRunId)}`:tab.collectionId?`?collection=${encodeURIComponent(tab.collectionId)}`:tab.stage?'?stage=review':''}`
+    case 'sequence-alignment': {
+      const query=new URLSearchParams()
+      if(tab.alignmentRunId)query.set('alignment',tab.alignmentRunId)
+      else if(tab.collectionId)query.set('collection',tab.collectionId)
+      else if(tab.stage)query.set('stage',tab.stage)
+      if(tab.comparisonRunId)query.set('comparison',tab.comparisonRunId)
+      return `/ingestion/dna/${encodeURIComponent(tab.studyId)}${query.size?`?${query}`:''}`
+    }
     case 'project-details':
       return null
     case 'record-create': {

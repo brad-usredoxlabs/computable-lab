@@ -41,7 +41,10 @@ properties:
     additionalProperties: false
     required: [operation, endpointRevisionRef]
     properties:
-      operation: {type: string, enum: [virtual-pcr, mafft, blastn]}
+      operation: {type: string, enum: [virtual-pcr, mafft, blastn, oligo-placement]}
+      adapterSha256:
+        type: string
+        pattern: '^[a-f0-9]{64}$'
       endpointRevisionRef:
         $ref: "./datatypes/ref.schema.yaml"
 

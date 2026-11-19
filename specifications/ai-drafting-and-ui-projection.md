@@ -100,6 +100,8 @@ normalization and persisted values identical to manual authoring.
 | Surface | Adoption |
 | --- | --- |
 | Sequence/oligo authoring | First native form application, compile/accept API |
+| Project DNA ingestion and reference collections | Focused native forms, staged batch import and immutable collection review |
+| Primers/probes on saved alignments | Native selection, bases and role review; staged frozen run, explicit acceptance and existing MAFFT fragment execution |
 | Event graph drafting | Existing draft preview and accept/discard are the reference pattern |
 | Protocol edits (lane 2 PROTO-AI) | Existing ChangesPanel remains the review surface; no new per-op rail approvals |
 | Cross-page invocation and composition | Universal contract specified; runtime adoption must be tracked by surface and is not supplied by the first form adapter |

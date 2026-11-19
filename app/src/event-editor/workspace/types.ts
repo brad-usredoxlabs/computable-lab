@@ -119,6 +119,7 @@ export type WorkspaceTab =
       title: string
       collectionId?: string
       alignmentRunId?: string
+      comparisonRunId?: string
       stage?: 'review'
     }
   | {

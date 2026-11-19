@@ -3,6 +3,7 @@ import type { RecordEnvelope } from '../store/types.js';
 import { RecordRevisionService, object, revisionRef } from '../revisions/RecordRevisionService.js';
 import { SequenceService, SequenceError } from './SequenceService.js';
 import { sequenceConfig } from './sequenceRuntime.js';
+import {hydrateSequenceManifest} from './sequenceArtifacts.js';
 
 const at = (value: unknown, path: string): unknown => path.split('.').reduce((v,key)=>object(v)[key],value);
 async function accessible(ctx: AppContext, actor: string, kind: string, limit: number) {
@@ -90,6 +91,6 @@ export async function reopenAlignment(ctx: AppContext, actor: string, id: string
   members.push({recordId:revision.payload.sourceRecordId,revisionId:revision.recordId,label:String(p.label??revision.payload.sourceRecordId),alphabet:p.alphabet,length:String(p.residues).length});
  }
  return {studyId,collection:{recordId:String(pinned?object(collection.payload).sourceRecordId:collection.recordId),label:String(snapshot.label??collection.recordId),revisionRef:pinned?revisionRef(collection.recordId):null},members,
-  ...(run?{runId:run.recordId,status:object(run.payload).status,manifest:object(run.payload).outputManifest,parameters:object(run.payload).parameters}:{}),
+  ...(run?{runId:run.recordId,status:object(run.payload).status,manifest:object(run.payload).outputManifest?await hydrateSequenceManifest(ctx,object(object(run.payload).outputManifest),id=>service.read(id)):undefined,parameters:object(run.payload).parameters}:{}),
   runs:(await accessible(ctx,actor,'analysis-run',10000)).filter(r=>object(object(object(r.payload).inputs).queries).id===collection.recordId).map(r=>({recordId:r.recordId,title:object(r.payload).title,status:object(r.payload).status}))};
 }

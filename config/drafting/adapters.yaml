@@ -1,5 +1,14 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  oligo-placement:
+    domain: sequences
+    operations: [prepare_oligo_placement]
+    projection:
+      label: label
+      alignmentRef: alignmentRef
+      endpointRef: endpointRef
+      oligos: oligos
+    humanReviewedCreate: true
   sequence-ingestion:
     domain: sequences
     operations: [import_sequences]

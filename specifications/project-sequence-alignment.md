@@ -7,8 +7,8 @@ Batch ingestion compiles through FormDraftService and never partly imports an
 invalid batch. Existing project references remain available in the next step.
 The scientist can then ask to align the project's 16S sequences, review the exact
 selection, accept a named collection, run the existing MAFFT adapter, and reopen
-the saved alignment. Primer/probe comparison and reverse complements are a later
-slice.
+the saved alignment. [Slice 2](oligo-placement.md) adds reviewed primer/probe
+placement in both orientations against this fixed backbone.
 
 Project membership is explicit `links.studyId` on sequence and collection records.
 Unfiled sequences and other projects are never silently included. Marker matching

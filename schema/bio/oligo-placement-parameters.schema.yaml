@@ -1,0 +1,40 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/bio/oligo-placement-parameters.schema.yaml
+title: Fixed alignment oligo comparison parameters
+type: object
+additionalProperties: false
+required: [sourceAlignmentId, selection, policy]
+properties:
+  sourceAlignmentId: { type: string, minLength: 1 }
+  selection:
+    type: array
+    minItems: 1
+    maxItems: 100
+    items:
+      type: object
+      additionalProperties: false
+      required: [input, recordId, label, role]
+      properties:
+        input: { type: string, minLength: 1 }
+        recordId: { type: string, minLength: 1 }
+        label: { type: string }
+        role: { enum: [primer, probe] }
+  policy:
+    type: object
+    additionalProperties: false
+    required: [version, alphabet, ambiguity, scores]
+    properties:
+      version: { const: 1 }
+      alphabet: { const: iupac_dna }
+      ambiguity: { const: template-subset-of-query }
+      scores:
+        type: object
+        additionalProperties: false
+        required: [exact, compatible, mismatch, referenceGap, queryGap, unmapped]
+        properties:
+          exact: &score { type: number, minimum: -100, maximum: 100 }
+          compatible: *score
+          mismatch: *score
+          referenceGap: *score
+          queryGap: *score
+          unmapped: *score

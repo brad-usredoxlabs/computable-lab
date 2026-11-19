@@ -8,6 +8,8 @@ import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { draftApi, sequenceApi, recordRef, requestId } from './api'
 import { NativeDraftController, type NativeDraftState } from './nativeDraft'
 import { SequenceResults } from './SequenceResults'
+import {OligoComparison,OligoOverlayRows,type OligoComparisonHandle,type OligoComparisonResult} from './OligoComparison'
+import {parseDnaFasta} from './fasta'
 import './SequencesPage.css'
 
 interface Candidate {recordId:string;label:string;length:number;alphabet:string;eligible:boolean;suggested:boolean;revisionId?:string}
@@ -15,19 +17,14 @@ interface SourceSequence {label:string;residues:string;alphabet:string;topology:
 interface Catalog {project?:{recordId:string;payload:{title:string}};projects:Array<{recordId:string;payload:{title:string}}>;candidates:Candidate[];endpoints:Array<{recordId:string;payload:{label:string;version:string}}>;marker:{id:string;label:string};config:{minimumMembers:number;parameters:Record<string,unknown>}}
 interface SavedAlignment {studyId:string;collection:{recordId:string;label:string;revisionRef:{id:string}|null};members:Candidate[];runId?:string;status?:string;manifest?:any;runs:Array<{recordId:string;title:string;status:string}>}
 
-function fastaRows(text:string):SourceSequence[] {
- if(!text.trimStart().startsWith('>'))throw new Error('FASTA must start with a >name header.')
- return text.trimStart().split(/^>/m).filter(s=>s.trim()).map(entry=>{
-  const [name,...lines]=entry.split(/\r?\n/);const residues=lines.join('').replace(/\s/g,'')
-  if(!name?.trim()||!residues)throw new Error('Every FASTA entry needs a name and sequence.')
-  return {label:name.trim(),residues,alphabet:/U/i.test(residues)?'iupac_rna':'iupac_dna',topology:'linear'}
- })
-}
+const fastaRows=parseDnaFasta
 const initialDraft=():NativeDraftState=>({active:false,pending:false,saving:false,incomplete:false,error:'',compiled:null,intent:{}})
 
 /** Focused ingestion → reviewed immutable collection → the existing MAFFT executor. */
 export function DNAAlignmentPage() {
  const {studyId=''}=useParams();const navigate=useNavigate();const [search,setSearch]=useSearchParams();const openTab=useOptionalOpenTabs()?.openTab
+ const comparisonRef=useRef<OligoComparisonHandle>(null)
+ const [oligoContext,setOligoContext]=useState<Record<string,unknown>>({});const [oligoResult,setOligoResult]=useState<OligoComparisonResult|null>(null)
  const [catalog,setCatalog]=useState<Catalog|null>(null);const [saved,setSaved]=useState<SavedAlignment|null>(null)
  const [fasta,setFasta]=useState('');const [accessions,setAccessions]=useState('');const sourceRows=useRef<SourceSequence[]>([])
  const [selection,setSelection]=useState<string[]>([]);const [label,setLabel]=useState('');const [endpoint,setEndpoint]=useState('')
@@ -68,11 +65,11 @@ export function DNAAlignmentPage() {
   }).catch(e=>{if(!cancelled)setError(e.message)})
   return()=>{cancelled=true}
  },[savedId,studyId])
- const collectionParam=search.get('collection');const alignmentParam=search.get('alignment')
+ const collectionParam=search.get('collection');const alignmentParam=search.get('alignment');const comparisonParam=search.get('comparison')
  useEffect(()=>{
   if(!studyId||!catalog?.project)return
-  openTab?.({id:`sequence-alignment:${studyId}`,kind:'sequence-alignment',studyId,title:`DNA · ${catalog.project.payload.title}`,...(collectionParam?{collectionId:collectionParam}:{}),...(alignmentParam?{alignmentRunId:alignmentParam}:{}),...(stage==='review'?{stage:'review' as const}:{})},true)
- },[openTab,studyId,catalog?.project?.payload.title,collectionParam,alignmentParam,stage])
+  openTab?.({id:`sequence-alignment:${studyId}`,kind:'sequence-alignment',studyId,title:`DNA · ${catalog.project.payload.title}`,...(collectionParam?{collectionId:collectionParam}:{}),...(alignmentParam?{alignmentRunId:alignmentParam}:{}),...(comparisonParam?{comparisonRunId:comparisonParam}:{}),...(stage==='review'?{stage:'review' as const}:{})},true)
+ },[openTab,studyId,catalog?.project?.payload.title,collectionParam,alignmentParam,comparisonParam,stage])
  useEffect(()=>{
   controller.current=null;setDraft(initialDraft())
   if(savedId)return
@@ -139,13 +136,14 @@ export function DNAAlignmentPage() {
    setSearch(prev=>{const next=new URLSearchParams(prev);next.set('alignment',result.recordId);return next},{replace:true})
   }catch(e){setError((e as Error).message);const failure=e as {runId?:string;runStatus?:string};if(failure.runId&&failure.runStatus==='failed')setSearch(prev=>{const next=new URLSearchParams(prev);next.set('alignment',failure.runId!);return next},{replace:true})}finally{setBusy(false)}
  }
- const aiContext=useMemo(()=>({surface:'sequences' as const,summary:`DNA alignment — ${stage}`,surfaceContext:{studyId,alignmentStage:stage,marker:catalog?.marker,collectionSelection:selection,collection:saved?.collection,alignmentRunId:saved?.runId,records:catalog?.candidates,workingImport:fasta,...(draft.active?{draft:draft.intent,diagnostics:draft.compiled?.diagnostics}:{})}}),[studyId,stage,catalog,selection,saved,fasta,draft])
- const onProposal=useCallback((proposal:Record<string,unknown>)=>{
+ const aiContext=useMemo(()=>({surface:'sequences' as const,summary:`DNA alignment — ${stage}`,surfaceContext:{studyId,alignmentStage:stage,oligoComparison:oligoContext.sourceAlignmentId===saved?.runId?oligoContext:{},marker:catalog?.marker,collectionSelection:selection,collection:saved?.collection,alignmentRunId:saved?.runId,records:catalog?.candidates,workingImport:fasta,...(draft.active?{draft:draft.intent,diagnostics:draft.compiled?.diagnostics}:{})}}),[studyId,stage,catalog,selection,saved,fasta,draft,oligoContext])
+ const onProposal=useCallback((proposal:Record<string,unknown>,userRequest?:string)=>{
+  if(saved?.runId&&saved.status==='succeeded'&&['prepare_oligo_placement','import_sequences','create_oligo','save_sequence'].includes(String(proposal.operation))){comparisonRef.current?.propose(proposal,userRequest);return}
   if(proposal.operation==='import_sequences'){setFasta((proposal.sequences as SourceSequence[]).map(r=>`>${r.label}\n${r.residues}`).join('\n'));compile('sequence-ingestion',{...proposal,studyId});return}
   if(proposal.operation==='save_collection'&&!savedId){compile('sequence-collection',{...proposal,links:{studyId}});setSelection((proposal.members as Array<{id:string}>).map(row=>row.id));setLabel(String(proposal.label));setSearch(prev=>{const next=new URLSearchParams(prev);next.set('stage','review');return next},{replace:true});return}
   setError('Review the DNA import and collection here, then use Run MAFFT on the saved collection.')
- },[compile,studyId,savedId,setSearch])
- useSurfaceChat({aiContext,endpoint:'sequences',onSequenceProposal:onProposal,proposalScopeKey:`alignment:${studyId}:${stage}`})
+ },[compile,studyId,savedId,setSearch,saved?.runId,saved?.status])
+ useSurfaceChat({aiContext,endpoint:'sequences',onSequenceProposal:onProposal,proposalScopeKey:`alignment:${studyId}:${stage}:${savedId??''}`})
  const locked=busy||draft.saving||draft.incomplete
  const reviewBar=draft.active&&<div className="sequence-review-bar" aria-label="Review proposed sequences">
   <span>{draft.pending?'Compiling review…':adapter==='sequence-ingestion'?`${draft.intent.sequences?.length??0} sequences ready for review`:`${draft.intent.members?.length??0} references in this collection`}</span>
@@ -189,8 +187,9 @@ export function DNAAlignmentPage() {
      {saved.status==='failed'&&<p role="alert">MAFFT failed. The saved collection is unchanged; review the endpoint and start a new attempt.</p>}
      <button disabled={busy||!endpoint||!saved.collection.revisionRef} onClick={()=>void run(saved.status==='failed')}>{saved.status==='failed'?'Start a new MAFFT attempt':error&&sessionStorage.getItem(attemptKey)?'Retry MAFFT request':'Run MAFFT'}</button>
     </>}
-    <SequenceResults manifest={saved.manifest} labels={Object.fromEntries(saved.members.map(row=>[row.recordId,row.label]))}/>
-    {saved.runs.filter(row=>row.recordId!==saved.runId).map(row=><p key={row.recordId}><button onClick={()=>setSearch(prev=>{const next=new URLSearchParams(prev);next.set('alignment',row.recordId);return next})}>Reopen {row.title} · {row.status}</button></p>)}
+    <SequenceResults manifest={saved.manifest} labels={Object.fromEntries(saved.members.map(row=>[row.recordId,row.label]))} overlays={oligoResult&&oligoResult.comparison.sourceAlignmentId===saved.runId?<OligoOverlayRows comparison={oligoResult.comparison} referenceId={oligoResult.referenceId}/>:undefined}/>
+    {saved.runId&&saved.status==='succeeded'&&<OligoComparison key={saved.runId} ref={comparisonRef} studyId={studyId} alignmentRunId={saved.runId} comparisonId={comparisonParam??undefined} endpoints={catalog?.endpoints??[]} referenceLabels={Object.fromEntries(saved.members.map(row=>[row.recordId,row.label]))} onSaved={id=>setSearch(prev=>{const next=new URLSearchParams(prev);next.set('comparison',id);return next},{replace:true})} onContext={setOligoContext} onResult={setOligoResult}/>}
+    {saved.runs.filter(row=>row.recordId!==saved.runId).map(row=><p key={row.recordId}><button onClick={()=>setSearch(prev=>{const next=new URLSearchParams(prev);next.set('alignment',row.recordId);next.delete('comparison');return next})}>Reopen {row.title} · {row.status}</button></p>)}
    </>}
   </>}
   {busy&&<p role="status">{stage==='result'?'Running MAFFT…':'Fetching sequences…'}</p>}{notice&&<p role="status">{notice}</p>}{(error||draft.error)&&<p role="alert">{error||draft.error}</p>}

@@ -1,0 +1,28 @@
+version: 1
+engine: mafft
+operation: oligo-placement
+sourceOperation: mafft
+allowedFamily: dna
+roles: [primer, probe]
+defaultRole: primer
+sequenceScope: project
+oligoScope: readable
+excludeBackboneMembers: true
+maxOligos: 100
+uniqueOligos: true
+maxOligoResidues: 2000
+maxAlignmentColumns: 100000
+maxComparisonCells: 20000000
+artifactName: oligo-comparison
+mafftArguments: [--auto, --keeplength, --mapout]
+policy:
+  version: 1
+  alphabet: iupac_dna
+  ambiguity: template-subset-of-query
+  scores:
+    exact: 2
+    compatible: 0
+    mismatch: -3
+    referenceGap: -4
+    queryGap: -4
+    unmapped: -4
