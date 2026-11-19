@@ -26,6 +26,41 @@
 # that emits shorthand anyway raises a clarification that can never fold.
 surfaces: [run-workspace, event-editor]
 
+# Structural validity alone does not establish that a stated mixture was extracted.
+# Re-ask the model from compiler evidence; the harness never parses chemistry prose.
+compositionDrafting:
+  repairReasons: [unrealized-mixture-blob-material]
+  contextualRepairs:
+    - reason: missing-required-argument
+      argument: targetWells
+      contextArrayPaths: [selectedWells, selectedWells.wells]
+  guidance: >-
+    A stated concentration of a solute in a solvent is a composition, just like
+    a ratio or a medium with additives. Emit each named component in composition
+    (or params.composition): the solute with role: solute and its stated
+    concentration: {value: <number>, unit: <unit>}, and the solvent with role:
+    solvent. Keep the addition's volumeUl separate from the solute concentration.
+    Do not put the complete solution phrase in material as the only noun.
+    Do not infer solvent fractions, preparation volumes, stock strengths, or
+    final well concentrations. Preserve the specified labware and targetWells;
+    selected wells are supplied context, not a question to ask again.
+  repairInstruction: >-
+    The deterministic compiler rejected an unresolved mixture description.
+    Correct the extraction, using the original request and rejected shorthand
+    below. Return agent_intent with event_shorthand and a complete corrected
+    scientist-intent YAML document. Extract the stated components, roles and
+    concentrations into composition. For an omitted target selection, use the
+    supplied selected wells or the scientist's explicit target instructions.
+    Keep all other actions, volumes, labware,
+    target wells and the intentId. Do not ask the scientist to create the whole
+    phrase as a material or restate information already supplied. Do not invent
+    scientific details. The corrected document will be compiled again.
+  status: 'The AI omitted supplied details; asking it to correct the shorthand…'
+  failure: >-
+    The AI could not extract a usable composition or target selection from this request.
+    Nothing was applied. Retry the instruction or review its shorthand; the
+    complete solution phrase has not been offered as a material to create.
+
 # SH-QA-3 (OQ1 ruling): the NOUN-SHAPE policy — what counts as a CURIE-worthy
 # lab term vs a prose sentence is DECLARED DATA, never a TypeScript branch and
 # never a magic character count (bait B1). Loaded PER call (the drafting-config

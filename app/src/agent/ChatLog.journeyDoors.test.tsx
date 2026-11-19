@@ -40,6 +40,15 @@ const props = { isStreaming: false, prompt: '', onPromptChange: vi.fn(), onSend:
 afterEach(cleanup)
 
 describe('ChatLog — single-fact arm renders the DECLARED journey doors (AC2)', () => {
+  it('uses the declared journey for an ambiguous material with inline candidates', async () => {
+    const mod = await import(JOURNEY_MOD)
+    const journey = mod.nounCreateJourneyForCandidate(NOUN)
+    const request = { id: 'ambiguous-material', kind: 'material', prompt: 'Choose the matching material.', menuProvider: '/m', options: [{ id: 'MAT-local', label: 'Local material' }], journey } as AiClarificationRequest
+    render(<ChatLog {...props} onClarificationPick={vi.fn()} messages={[{ id: 'ambiguous-turn', role: 'assistant', content: request.prompt, timestamp: 0, clarificationRequests: [request] }]} />)
+    await waitFor(() => expect(screen.getAllByTestId(/^chat-clarification-door-/)).toHaveLength(journey.doors.length))
+    expect(screen.queryByText(/not a local term/i)).toBeNull()
+    expect(screen.queryByText('None of these — search…')).toBeNull()
+  })
   it('renders one anchor per declared door and NOT the labware create link', async () => {
     const mod = await import(JOURNEY_MOD)
     const declared = mod.nounCreateJourneyForCandidate(NOUN)

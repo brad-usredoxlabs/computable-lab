@@ -69,7 +69,7 @@ import { selectSubmitCall } from './selectSubmitCall.js';
 import type { SubmitCallLike } from './selectSubmitCall.js';
 import { shadowRouterDepsFromConfig, shadowRouteIfNeeded, type ShadowRouterPick } from './shadowRouterAdapter.js';
 import { resolveDraftMaterials } from './resolveDraftMaterials.js';
-import { surfaceDraftsShorthand } from './shorthandDrafting.js';
+import { loadShorthandDraftingPolicy, shorthandRepairContext, surfaceDraftsShorthand } from './shorthandDrafting.js';
 import { loadForcedToolCompliancePolicy, forcedToolComplianceEntry, defaultForcedToolCompliancePolicyPath } from './forcedToolCompliance.js';
 import { reviewAskWallFor, reviewOpsWallFor, type ReviewWallRefusal } from './reviewWriteWall.js';
 import { sequencesFocusGuard } from './sequencesFocusGuard.js';
@@ -1506,7 +1506,12 @@ export function createAgentOrchestrator(
     }
     if (deps.residentContext) systemSections.push(deps.residentContext);
     systemSections.push(SUBMIT_SUGGESTION_INSTRUCTION);
-    if (forceDraftTool) systemSections.push(surfaceDraftsShorthand(args.surface) ? FORCED_DRAFT_TOOL_INSTRUCTION_SHORTHAND : FORCED_DRAFT_TOOL_INSTRUCTION);
+    if (forceDraftTool) {
+      const draftingPolicy = loadShorthandDraftingPolicy();
+      const shorthand = draftingPolicy?.surfaces.includes(args.surface ?? '');
+      systemSections.push(shorthand ? FORCED_DRAFT_TOOL_INSTRUCTION_SHORTHAND : FORCED_DRAFT_TOOL_INSTRUCTION);
+      if (shorthand && draftingPolicy?.compositionDrafting) systemSections.push(draftingPolicy.compositionDrafting.guidance);
+    }
     // Pushed LAST so they sit adjacent to the forced-tool instruction (OQ1
     // ruling: the grounding block carries the compose_analysis routing rule;
     // the rules block carries the compose_workstate tab/target rule — pinned
@@ -1582,6 +1587,8 @@ export function createAgentOrchestrator(
       // answerable card (the model chose to ask), and otherwise ONE contract-
       // quoting repair re-ask, then the honest last-resort failure.
       let emptyShorthandRepairAsked = false;
+      let compositionRepairAsked = false;
+      const compositionDrafting = shorthandSurface ? loadShorthandDraftingPolicy()?.compositionDrafting : undefined;
       const conversationKey = deriveContextCacheKey(surface, context);
       // L2-INTENTID-REDRAFT-1 (spec §2): the ANSWER turn's identity-stability
       // capture. The fold arm consumes the held intent (takeHeldShorthandIntent)
@@ -3572,6 +3579,35 @@ export function createAgentOrchestrator(
                 const unwiredResult: AgentResult = { success: false, error: unwired };
                 shorthandSummary(unwiredResult);
                 return unwiredResult;
+              }
+
+              const repairContext = compositionDrafting ? shorthandRepairContext(context, compositionDrafting) : {};
+              const extractionFaults = compositionDrafting && compiledSh.clarifications.filter(fact =>
+                compositionDrafting.repairReasons.includes(fact.reason) || compositionDrafting.contextualRepairs.some(rule =>
+                  rule.reason === fact.reason && rule.argument === fact.actionLocation?.argument && rule.contextArrayPaths.some(path =>
+                    Array.isArray(repairContext[path]) && (repairContext[path] as unknown[]).length > 0)));
+              if (extractionFaults && extractionFaults.length > 0) {
+                onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: false, durationMs: 0 });
+                if (!compositionRepairAsked && turn + 1 < effectiveMaxTurns) {
+                  compositionRepairAsked = true;
+                  onEvent?.({ type: 'status', message: compositionDrafting!.status });
+                  for (const call of assistantMsg.tool_calls ?? []) {
+                    messages.push({ role: 'tool', tool_call_id: call.id, content: call === submitCall
+                      ? JSON.stringify({ valid: false, compilerFacts: extractionFaults })
+                      : 'Ignored additional proposal; no action executed.' });
+                  }
+                  messages.push({ role: 'user', content: [
+                    compositionDrafting!.repairInstruction, compositionDrafting!.guidance,
+                    `Original request:\n${effectivePrompt}`,
+                    `Rejected shorthand:\n${shorthandYaml}`,
+                    `Supplied editor context:\n${JSON.stringify(repairContext)}`,
+                    `Compiler facts:\n${JSON.stringify(extractionFaults)}`,
+                  ].join('\n\n') });
+                  continue;
+                }
+                const failed: AgentResult = { success: false, error: compositionDrafting!.failure, shorthand: shorthandYaml };
+                shorthandSummary(failed);
+                return failed;
               }
 
               // CARD1-D2 (fix5 U2): the re-extract ANSWER turn's answered-fact

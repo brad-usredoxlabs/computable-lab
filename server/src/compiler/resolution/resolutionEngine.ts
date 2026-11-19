@@ -165,6 +165,7 @@ function clarificationFor(
 ): Clarification {
   const ordered = sortCandidates(candidates);
   const actionLocation = req.actionLocation;
+  const journey = isMaterialNounContract(req.declared) ? nounCreateJourneyForCandidate(req.label, reason) : undefined;
   return {
     label: req.label,
     reason,
@@ -172,6 +173,7 @@ function clarificationFor(
       ? { candidates: ordered.map((c) => candidateFact(c, runs?.get(c))) }
       : {}),
     ...(actionLocation ? { actionLocation } : {}),
+    ...(journey ? { journey } : {}),
   };
 }
 
@@ -413,17 +415,6 @@ export async function resolveNoun(
     clarifications.push(clarificationFor(req, 'unknown-address', []));
   } else {
     const clarification = clarificationFor(req, UNKNOWN_NOUN_REASON, mints);
-    // L2-NOUN-CREATION-JOURNEY-1 (unit u1journey): an unbound MATERIAL noun is
-    // created through the DECLARED creation journey, so its clarification
-    // carries the journey's own door list (read from
-    // config/journey/declarations/noun-create.yaml at this seam — the render
-    // side re-serves it verbatim and never coins a door). Non-material nouns
-    // (an instrument, a piece of labware) get no journey: creating a material
-    // would answer a different question.
-    if (isMaterialNounContract(req.declared)) {
-      const journey = nounCreateJourneyForCandidate(req.label);
-      if (journey) clarification.journey = journey;
-    }
     if (deps.termsForSuggestions) {
       const suggestions = nearMissSuggestions(req.label, await deps.termsForSuggestions());
       if (suggestions.length > 0) {

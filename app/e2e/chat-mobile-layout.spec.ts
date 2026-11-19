@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { nounCreateJourneyForCandidate } from '../../server/src/compiler/journey/journeyDeclarationDoors'
 
 const runId = 'RUN-chat-layout-fixture'
 const graphId = 'EVG-chat-layout-fixture'
@@ -6,6 +7,52 @@ const threadId = 'thread-chat-layout-fixture'
 const stamp = '2026-11-19T01:00:00Z'
 const run = { recordId: runId, schemaId: 'https://computable-lab.com/schema/computable-lab/run.schema.yaml', payload: { kind: 'run', recordId: runId, title: 'Phone conversation layout', studyId: 'STU-scratch', methodEventGraphId: graphId, status: 'planned', methodPlatform: 'manual', createdAt: stamp, createdBy: 'USR-BRAD' }, meta: { contentSha: 'run-layout-r1' } }
 const graph = { recordId: graphId, schemaId: 'https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml', payload: { kind: 'event-graph', id: graphId, runId, name: 'Phone conversation layout', status: 'draft', events: [], labwares: [], links: { runId, studyId: 'STU-scratch' } }, meta: { contentSha: 'graph-layout-r1' } }
+
+for (const grouped of [false, true]) {
+  test(`ambiguous material opens focused acquisition with conversation retained (${grouped ? 'grouped' : 'single'})`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    const page = await context.newPage()
+    const requests = [{ id: 'ambiguous-clofibrate', kind: 'material', prompt: 'Choose the matching clofibrate material.', menuProvider: '/m', query: 'clofibrate',
+      options: [{ id: 'MAT-local-clofibrate', label: 'Local clofibrate' }, { id: 'CHEBI:3750', label: 'clofibrate ontology term' }],
+      journey: nounCreateJourneyForCandidate('clofibrate', 'ambiguous-noun'),
+      unresolvedFact: { label: 'clofibrate', reason: 'ambiguous-noun' },
+    }, ...(grouped ? [{ id: 'well-target', kind: 'general', prompt: 'Which wells?', options: [], menuProvider: 'choice', clarifyControl: { kind: 'wells', question: 'Which wells?' } }] : [])]
+    const messages = [
+      { role: 'user', content: 'add 1ul of 1mM clofibrate in DMSO', createdAt: stamp },
+      { role: 'assistant', content: requests[0]!.prompt, createdAt: stamp, metadata: { clarificationTurnId: 'ambiguous-material-turn', clarificationRequests: requests } },
+    ]
+    const thread = { endpoint: 'event-editor', userId: 'USR-BRAD', messages, mentions: [], updatedAt: stamp }
+    await page.addInitScript(({ runId, threadId }) => {
+      sessionStorage.setItem('cl.ai-thread-tab-ids', JSON.stringify({ [runId]: threadId }))
+      sessionStorage.setItem('cl.ai-active-conversation', JSON.stringify({ endpoint: 'event-editor', scope: runId }))
+      localStorage.setItem('cl.currentUserId', 'USR-BRAD')
+    }, { runId, threadId })
+    await page.route('**/api/**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === `/api/ui/record/${runId}`) return route.fulfill({ json: { record: run, uiSpec: null, schema: null } })
+      if (path === `/api/records/${runId}`) return route.fulfill({ json: { record: run } })
+      if (path === `/api/records/${graphId}`) return route.fulfill({ json: { record: graph } })
+      if (path.startsWith('/api/ai/threads/')) return route.fulfill({ json: path.endsWith('/threads') ? { threads: [{ threadId, title: 'Clofibrate journey', updatedAt: stamp, messageCount: messages.length }] } : thread })
+      if (path === '/api/materials/search' || path === '/api/materials/formulations/summary') return route.fulfill({ json: { items: [] } })
+      if (path === '/api/resolve') return route.fulfill({ json: { candidates: [] } })
+      if (path === '/api/vendor/exa/search') return route.fulfill({ json: { configured: true, items: [] } })
+      if (route.request().method() !== 'GET') return route.fulfill({ json: {} })
+      return route.continue()
+    })
+    await page.goto(`/runs/${runId}`)
+    await expect(page.getByRole('main', { name: 'Deck stage' })).toBeVisible()
+    await page.getByRole('button', { name: 'Show panel', exact: true }).tap()
+    const door = page.getByTestId('chat-clarification-door-add-from-vendor-or-ontology')
+    await expect(door).toBeVisible()
+    await expect(page.getByText('None of these — search…', { exact: true })).toHaveCount(0)
+    await door.tap()
+    await expect(page.getByRole('textbox', { name: 'Search materials', exact: true })).toHaveValue('clofibrate')
+    await expect(page.getByTestId('harness-chat-pane')).toBeAttached()
+    await expect(page.getByRole('log', { name: 'Conversation' })).toContainText('add 1ul of 1mM clofibrate in DMSO')
+    await expect(page.getByRole('tab', { name: 'Literature', exact: true })).toHaveCount(0)
+    await context.close()
+  })
+}
 
 for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 390, height: 400 }]) {
   test(`conversation owns the phone pane at ${size.width}x${size.height}`, async ({ browser, baseURL }) => {

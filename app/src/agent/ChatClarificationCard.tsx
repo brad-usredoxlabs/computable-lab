@@ -220,9 +220,9 @@ export function ChatClarificationCard({
                 picker (the same per-slot picker identity law the panel
                 documents), else the numbered options, else the typed
                 parameter box. */}
-            {absence && options.length === 0 ? (
+            {(request.journey?.doors.length ?? 0) > 0 || (absence && options.length === 0) ? (
               <div className="chat-clarification-card__absent">
-                <p className="chat-clarification-card__absent-reason">{absence.reason}</p>
+                {absence && <p className="chat-clarification-card__absent-reason">{absence.reason}</p>}
                 {/* L2-NOUN-CREATION-JOURNEY-1 (unit u1journey): an unbound
                     MATERIAL noun is created through the DECLARED journey —
                     ONE door per `journey.doors[]` alternative, read from
@@ -268,7 +268,7 @@ export function ChatClarificationCard({
                   <JourneyDoorLink
                     className="chat-clarification-card__absent-create"
                     data-testid="chat-clarification-absent-create"
-                    href={labwareCreateHref(absence.mention, turnKey, request.id)}
+                    href={labwareCreateHref(absence!.mention, turnKey, request.id)}
                   >
                     Create this record
                   </JourneyDoorLink>

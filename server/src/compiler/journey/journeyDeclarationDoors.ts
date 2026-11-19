@@ -279,10 +279,18 @@ export function notALocalTermReason(label: string): string {
  * source, and the door carries it so the landing surface can prefill it
  * without minting anything.
  */
-export function nounCreateJourneyForCandidate(candidateLabel: string): (JourneyDeclarationRef & {
+export function nounCreateJourneyForCandidate(candidateLabel: string, reason?: string): (JourneyDeclarationRef & {
   candidateLabel: string;
   doors: Array<JourneyDeclarationDoor & { candidateLabel: string }>;
 }) | undefined {
+  if (reason !== undefined) {
+    const path = join(JOURNEY_DECLARATIONS_DIR, '..', 'material-clarification.yaml');
+    const policy = parse(readFileSync(path, 'utf8')) as { reasons?: unknown };
+    if (!Array.isArray(policy?.reasons) || !policy.reasons.every(value => typeof value === 'string')) {
+      throw new Error(`material clarification policy (${path}): reasons must be a string list`);
+    }
+    if (!policy.reasons.includes(reason)) return undefined;
+  }
   const declared = loadJourneyDeclaration(NOUN_CREATION_JOURNEY_ID);
   if (!declared) return undefined;
   return {

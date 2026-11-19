@@ -454,7 +454,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           onAnswer={(answer) => onClarificationPick(clarificationAnswerPrompt(answer, request), answer, request)}
           selectedWells={selectedWells}
         />
-      ) : request.absence != null && options.length === 0 ? (
+      ) : (journey?.doors.length ?? 0) > 0 || (request.absence != null && options.length === 0) ? (
         // L2-P1-ABSENCE-SINGLE-ARM-1 (u1singlearm) — RULING 1 (the decision
         // ABSENCE-RENDERING-AND-PROBE-TIERS-l2-20261114): the absence branch
         // mounts when ANY request carries an absence payload, independent of
@@ -469,7 +469,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
         // pick, and the card mounts it the same way. options.length === 0
         // mirrors the card (an absence WITH options offers the options).
         <div className="chat-clarification-card__absent">
-          <p className="chat-clarification-card__absent-reason">{request.absence.reason}</p>
+          {request.absence && <p className="chat-clarification-card__absent-reason">{request.absence.reason}</p>}
           {/* L2-NOUN-CREATION-JOURNEY-1 (u1journey c2 FIX 2): an unbound
               MATERIAL noun carries the DECLARED journey on the fact. This
               single-fact arm must render the SAME doors the grouped card
@@ -517,7 +517,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
               <a
                 className="chat-clarification-card__absent-create"
                 data-testid="chat-clarification-absent-create"
-                href={labwareCreateHref(request.absence.mention, messageId, request.id)}
+                href={labwareCreateHref(request.absence!.mention, messageId, request.id)}
               >
                 Create this record
               </a>
@@ -695,7 +695,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           {answered ? (
             <div className="chat-log-clarification-answered" data-testid="chat-log-clarification-answered">
               Answered: {answerMessage ? clarificationAnsweredText(answerMessage.content) : ''} — {clarificationQuestion(message)}
-              {onClarificationPick && message.clarificationRequests?.filter(request => request.kind === 'material' && request.absence).map(request => {
+              {onClarificationPick && message.clarificationRequests?.filter(request => request.kind === 'material' && (request.absence || request.journey)).map(request => {
                 const original = messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content
                 return original ? <MaterialResumeButton key={request.id} request={request} disabled={composerDisabled || isStreaming}
                   onPick={(answer, binding) => onClarificationPick(original, answer, request, binding)} /> : null
@@ -709,9 +709,9 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           ) : (
             <>
               {message.clarification && !(message.clarificationRequests?.length) && renderClarificationBlock(message, restoredAnswerable)}
-              {onClarificationPick && (message.clarificationRequests?.length ?? 0) > 1 && message.clarificationRequests?.filter(request => request.kind === 'material' && request.absence).map(request => {
+              {onClarificationPick && (message.clarificationRequests?.length ?? 0) > 1 && message.clarificationRequests?.filter(request => request.kind === 'material' && (request.absence || request.journey)).map(request => {
                 const original = messages.slice(0, index).reverse().find(turn => turn.role === 'user')?.content
-                return original ? <MaterialResumeButton key={request.id} request={request} autoResume={Boolean(new URLSearchParams(window.location.search).get('materialReturnRequest')) || message.clarificationRequests?.filter(fact => fact.kind === 'material' && fact.absence).length === 1} disabled={composerDisabled || isStreaming}
+                return original ? <MaterialResumeButton key={request.id} request={request} autoResume={Boolean(new URLSearchParams(window.location.search).get('materialReturnRequest')) || message.clarificationRequests?.filter(fact => fact.kind === 'material' && (fact.absence || fact.journey)).length === 1} disabled={composerDisabled || isStreaming}
                   onPick={(answer, binding) => onClarificationPick(original, answer, request, binding)} /> : null
               })}
               {message.clarificationRequests && message.clarificationRequests.length > 1 && onClarificationSubmit ? (

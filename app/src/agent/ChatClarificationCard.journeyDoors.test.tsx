@@ -73,6 +73,14 @@ afterEach(() => {
 })
 
 describe('ChatClarificationCard — declared noun-create doors (unit u1journey)', () => {
+  it('uses journey doors for an ambiguous noun with candidates, without claiming it is absent', async () => {
+    const { journey } = await declaredJourney()
+    const request = { ...requestFor(journey, ''), absence: undefined, options: [{ id: 'MAT-local', label: 'Local material' }] } as AiClarificationRequest
+    renderCard([request])
+    await waitFor(() => expect(screen.getAllByTestId(/^chat-clarification-door-/)).toHaveLength(journey.doors.length))
+    expect(screen.queryByText(/not a local term/i)).toBeNull()
+    expect(screen.queryByText('None of these — search…')).toBeNull()
+  })
   it('renders one door per DECLARED alternative and states the noun is not a local term (AC2)', async () => {
     const { mod, journey } = await declaredJourney()
     const reason = mod.notALocalTermReason(NOUN)

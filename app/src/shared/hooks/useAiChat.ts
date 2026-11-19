@@ -1420,7 +1420,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // body. The schema's `messages[].metadata` accepts an open object;
       // we forward every structured field that isn't already a primitive.
       const metadata: Record<string, unknown> = {}
-      if (m.clarificationRequests?.some(request => request.absence)) metadata.clarificationTurnId = m.id
+      if (m.clarificationRequests?.some(request => request.absence || request.journey)) metadata.clarificationTurnId = m.id
       if (m.sequenceProposal) metadata.sequenceProposal = m.sequenceProposal
       if (m.sequenceProposalRequest) metadata.sequenceProposalRequest = m.sequenceProposalRequest
       if (m.events && m.events.length > 0) metadata.events = m.events
