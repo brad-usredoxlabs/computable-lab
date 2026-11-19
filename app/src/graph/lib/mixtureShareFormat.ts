@@ -18,6 +18,8 @@ export const MIXTURE_SHARE_CONVENTION_PATH = 'config/drafting/composition-fracti
 
 export interface MixtureShareConvention {
   displayRoundingFactor: number
+  sourceReferenceFields: string[]
+  componentVolumeAggregation?: {unit:string; basis:string; amountKind:string; excludedRoles:string[]}
 }
 
 /**
@@ -49,7 +51,12 @@ export function loadMixtureShareConvention(rawText: string = conventionRaw): Mix
   if (typeof factor !== 'number' || !isFinite(factor) || factor <= 0) {
     throw new Error(`mixture-share convention (${displayPath}): \`displayRoundingFactor\` must be a positive number`)
   }
-  return { displayRoundingFactor: factor }
+  const sourceFields = doc.sourceReferenceFields ?? []
+  if (!Array.isArray(sourceFields) || !sourceFields.every(field => typeof field === 'string' && field.length > 0)) {
+    throw new Error(`mixture-share convention (${displayPath}): sourceReferenceFields must be a list of field names`)
+  }
+  const aggregation=doc.componentVolumeAggregation as MixtureShareConvention['componentVolumeAggregation']
+  return { displayRoundingFactor: factor, sourceReferenceFields: sourceFields, ...(aggregation?{componentVolumeAggregation:aggregation}:{}) }
 }
 
 // ---- Concentration display ladder (L2-PROMPT2-TOOLTIP-FINAL-CONC-1) ----

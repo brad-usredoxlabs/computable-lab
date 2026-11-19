@@ -155,7 +155,8 @@ describe('BiologyVerbExpander verb expanders', () => {
       expect(events).toHaveLength(1);
       expect(events[0].event_type).toBe('incubate');
       expect(events[0].details.duration).toBe('PT2H');
-      expect(events[0].details.temperature).toBe(42);
+      // New incubation events use the declared quantity shape; legacy numbers remain readable.
+      expect(events[0].details.temperature).toEqual({value:42,unit:'C'});
     });
   });
 

@@ -12,11 +12,13 @@ import type { CompositionEntryValue, ConcentrationValue, FormulationKind, Materi
  * Event type discriminator - matches kernel schema enum
  */
 export type EventType =
+  | 'create_container'
   | 'add_material'
   | 'transfer'
   | 'multi_dispense'
   | 'mix'
   | 'wash'
+  | 'aspirate'
   | 'incubate'
   | 'read'
   | 'centrifuge'
@@ -33,11 +35,13 @@ export type EventType =
  * Event type display names
  */
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
+  create_container: 'Place Labware',
   add_material: 'Add Material',
   transfer: 'Transfer',
   multi_dispense: 'Multi-Dispense',
   mix: 'Mix',
   wash: 'Wash',
+  aspirate: 'Aspirate',
   incubate: 'Incubate',
   read: 'Read',
   centrifuge: 'Centrifuge',
@@ -55,11 +59,13 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
  * Event type icons (emoji for now, could be SVG later)
  */
 export const EVENT_TYPE_ICONS: Record<EventType, string> = {
+  create_container: '🧫',
   add_material: '💧',
   transfer: '↔️',
   multi_dispense: '⬇️⬇️',
   mix: '🔄',
   wash: '🚿',
+  aspirate: '↥',
   incubate: '🌡️',
   read: '📊',
   centrifuge: '🔄',
@@ -77,11 +83,13 @@ export const EVENT_TYPE_ICONS: Record<EventType, string> = {
  * Event type colors
  */
 export const EVENT_TYPE_COLORS: Record<EventType, string> = {
+  create_container: '#fd7e14',
   add_material: '#339af0',
   transfer: '#be4bdb',
   multi_dispense: '#7950f2',
   mix: '#20c997',
   wash: '#74c0fc',
+  aspirate: '#74c0fc',
   incubate: '#f59f00',
   read: '#ff6b6b',
   centrifuge: '#15aabf',
@@ -163,6 +171,8 @@ export interface AddMaterialDetails extends BaseEventDetails {
   /** Culture-system/condition term refs (term.kind: condition) — anoxic, organ-on-a-chip, ... */
   condition_refs?: Ref[]
   /** Optional source/counter density (count_per_volume, e.g. cells/uL). */
+  counter_density_origin?: 'assumed' | 'reported' | 'measured'
+  cell_growth_mode?: 'adherent' | 'suspension' | 'unknown'
   counter_density?: ConcentrationValue
   note?: string
   instance_lot?: {
@@ -176,6 +186,8 @@ export interface AddMaterialDetails extends BaseEventDetails {
  * Transfer event details
  */
 export interface TransferDetails extends BaseEventDetails {
+  /** Explicitly requested pipette channel count; volume remains per well. */
+  channels?: number
   /** Source labware for cross-labware transfers */
   source_labwareId?: string
   source_wells?: WellId[]
@@ -248,7 +260,13 @@ export interface MixDetails extends BaseEventDetails {
 /**
  * Wash event details
  */
+export interface AspirationDetails extends BaseEventDetails {
+  volume?: {value: number; unit: string}
+  growth_assumption?: {doublingTimeHours: number; origin: 'assumed'}
+}
 export interface WashDetails extends BaseEventDetails {
+  buffer_label?: string
+  remove_after?: boolean
   buffer_ref?: string
   volume?: { value: number; unit: string }
   cycles?: number
@@ -258,8 +276,11 @@ export interface WashDetails extends BaseEventDetails {
  * Incubate event details
  */
 export interface IncubateDetails extends BaseEventDetails {
-  duration?: string // ISO duration
+  duration?: string // Declared duration
   temperature?: { value: number; unit: string }
+  co2Percent?: number
+  rpm?: number
+  atmosphere?: string
 }
 
 /**
@@ -338,6 +359,7 @@ export type EventDetails =
   | TransferDetails
   | MixDetails
   | WashDetails
+  | AspirationDetails
   | IncubateDetails
   | ReadDetails
   | HarvestDetails
@@ -726,7 +748,7 @@ export function getEventSummary(event: PlateEvent): string {
     }
     case 'transfer': {
       const d = event.details as TransferDetails
-      return `Transfer ${d.volume ? `${d.volume.value} ${d.volume.unit}` : ''} ${wellStr}`.trim()
+      return `Transfer ${d.volume ? `${d.volume.value} ${d.volume.unit}` : ''} ${wellStr}${d.channels ? ` · ${d.channels}-channel` : ''}`.trim()
     }
     case 'mix': {
       const d = event.details as MixDetails

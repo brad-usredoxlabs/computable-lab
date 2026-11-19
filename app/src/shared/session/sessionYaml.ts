@@ -39,6 +39,16 @@ export interface SessionDocument {
   activeTabId?: string | null
   tabs: SessionTabDoc[]
 }
+/** Preserve unrelated tabs while applying a reviewed protocol handoff. */
+export function mergeSessionDocument(current: OpenTabsState, incoming: SessionDocument): SessionDocument {
+  const tabs = new Map<string, SessionTabDoc>()
+  for (const entry of current.tabs) {
+    const { id: _id, ...tab } = entry.tab
+    tabs.set(stableTabId(entry.tab), { ...tab, activeRightPaneMode: entry.activeRightPaneMode, ...(entry.breadcrumb.length ? { breadcrumb: entry.breadcrumb } : {}) })
+  }
+  for (const tab of incoming.tabs) tabs.set(stableTabId(tab as unknown as WorkspaceTab), tab)
+  return { ...incoming, tabs: [...tabs.values()] }
+}
 
 /** Serialize the live session to the AI-emittable document. */
 export function sessionToYaml(state: OpenTabsState): string {

@@ -1,3 +1,6 @@
+import { planCountedSourceTransfer, type CountedSource } from '../materials/CountedSourceTransfer.js';
+import {readFileSync} from 'node:fs';
+import {parse as parseEndpointPolicy} from 'yaml';
 /**
  * SHORTHAND-CHAT — the chat-side scientist-intent seam (product-side).
  *
@@ -411,9 +414,18 @@ export function bindShorthandEventsToDeck<T extends object>(
   // with the existing details-side repair arms (Task 21/22, COMP-1) intact.
   const kept: T[] = [];
   const unboundRefs: UnboundLabwareRef[] = [];
+  const endpointPolicy=parseEndpointPolicy(readFileSync(new URL('../../../config/drafting/event-transfer-endpoints.yaml',import.meta.url),'utf8')) as {eventTypes:string[];endpoints:Array<{field:string;aliases:string[];wellsField:string;wellAliases:string[];mirrorWells?:string[];unlessPresent?:string[]}>};
   for (const raw of events) {
     const ev = raw as Record<string, unknown>;
-    const refusal = classifyRefusal(ev.labwareId);
+    const rawDetails=ev.details && typeof ev.details==='object' ? ev.details as Record<string,unknown> : undefined;
+    const endpoints=rawDetails && endpointPolicy.eventTypes.includes(String(ev.event_type)) ? endpointPolicy.endpoints.filter(endpoint=>!endpoint.unlessPresent?.some(key=>rawDetails[key]!==undefined)) : [];
+    const endpointRefs=endpoints.flatMap(endpoint=>endpoint.aliases.map(key=>rawDetails?.[key]).filter(ref=>typeof ref==='string'));
+    const conflict=endpoints.map(endpoint=>{
+      const refs=endpoint.aliases.map(key=>rawDetails?.[key]).filter((ref):ref is string=>typeof ref==='string');
+      const ids=[...new Set(refs.map(ref=>bindRef(ref)??ref))];
+      return ids.length>1 ? {label:refs[0]!,candidates:ids,reason:'ambiguous' as const} : undefined;
+    }).find(Boolean);
+    const refusal = conflict ?? [ev.labwareId,...endpointRefs].map(classifyRefusal).find(Boolean);
     if (refusal) {
       unboundRefs.push(
         typeof ev.eventId === 'string' && ev.eventId.length > 0
@@ -434,6 +446,22 @@ export function bindShorthandEventsToDeck<T extends object>(
       const d = details as Record<string, unknown>;
       const nextDetails: Record<string, unknown> = { ...d };
       let dChanged = false;
+      for(const endpoint of endpoints){
+        const refs=endpoint.aliases.filter(key=>typeof d[key]==='string');
+        const first=refs[0];
+        if(!first)continue;
+        const id=bindRef(d[first]) ?? d[first];
+        nextDetails[endpoint.field]=id;
+        for(const key of refs)nextDetails[key]=bindRef(d[key]) ?? d[key];
+        const wellKey=endpoint.wellAliases.find(key=>d[key]!==undefined);
+        const declared=wellKey ? d[wellKey] : undefined;
+        if(Array.isArray(declared)||typeof declared==='string'){
+          const wells=expandWellTokens((Array.isArray(declared)?declared:[declared]) as string[]);
+          nextDetails[endpoint.wellsField]=wells;
+          for(const key of endpoint.mirrorWells??[])nextDetails[key]=wells;
+        }
+        dChanged=true;
+      }
       const boundDetail = bindRef(d.labwareId);
       if (boundDetail) {
         nextDetails.labwareId = boundDetail;
@@ -588,7 +616,7 @@ export async function compileShorthandDeterministically(
     // GATE-4-D1: the composition prefetch lookup — conditional spread so the
     // key is ABSENT (not undefined) when empty, respecting exactOptionalPropertyTypes.
     ...(materialCompositionMap
-      ? { materialComposition: (id: string) => materialCompositionMap!.get(id) }
+      ? { materialComposition: (id: string) => materialCompositionMap!.get(id), materialReference:(id:string)=>materialCompositionMap!.references.get(id) }
       : {}),
   });
 }
@@ -625,6 +653,10 @@ export function parseShorthandForChat(yamlText: string): ScientistIntent {
 // ---------------------------------------------------------------------------
 
 export interface HeldShorthandIntent {
+  /** Set only after checkpoint validation of a reviewed physical preparation.
+   * The source/ingredient argument vocabulary comes from preparation-return.yaml. */
+  acceptedSource?: { recordId: string; label: string; argument: string; replacesArguments: string[]; counted?: CountedSource };
+
   /** The document VERBATIM as the model emitted it (what was compiled). */
   yaml: string;
   /** The Ajv-validated parse of that document. */
@@ -667,6 +699,10 @@ export interface AnsweredSlot {
 
 const MAX_HELD_CONVERSATIONS = 64;
 const heldIntents = new Map<string, HeldShorthandIntent>();
+
+export function peekHeldShorthandIntent(key: string): HeldShorthandIntent | null {
+  return heldIntents.get(key) ?? null;
+}
 
 /**
  * REVISE-GHOST-1 (OQ-1 ruling): the ACTIVE proposal's accepted label->ref
@@ -1037,9 +1073,12 @@ export function clarificationsFromUnresolvedFacts(
   const canonicalPolicy = loadCanonicalLabelPolicy();
   return facts.map((fact) => {
     const loc = fact.actionLocation;
-    const domain = loc?.action && typeof loc.argument === 'string'
+    const declaredDomain = loc?.action && typeof loc.argument === 'string'
       ? vocabulary.argContracts(loc.action).find((contract) => contract.name === loc.argument)?.domain
       : undefined;
+    const domains = Array.isArray(declaredDomain) ? declaredDomain : [declaredDomain];
+    const kinds = ['labware', 'material'].filter(kind => domains.includes(kind));
+    const domain = kinds.length === 1 ? kinds[0] : undefined;
     const kind = domain === 'labware' ? 'labware' : domain === 'material' ? 'material' : 'general';
     // The reading arm is STRUCTURAL (factReadings): a readings-bearing
     // fact is a choice card; every other fact keeps the domain map verbatim.
@@ -1176,19 +1215,21 @@ export function clarificationsFromUnresolvedFacts(
     // server's own words and offers one door per declared alternative — the
     // "Which wells?" face is not this fact's answer (a well range cannot
     // identify a material). Reads the journey structurally, like the
-    // reading/candidate arms: a fact without a journey maps byte-identically.
-    const journeyAbsence = journey !== undefined && candidateOptions.length === 0 && readings === undefined
-      ? { mention: journey.candidateLabel, reason: notALocalTermReason(journey.candidateLabel) }
+    // reading/candidate arms. A compiler-confirmed labware miss uses the
+    // same absence channel to open its existing definition creation page.
+    const missingLabware = kind === 'labware' && fact.reason === 'unknown-noun' ? humanLabel : undefined;
+    const absentLabel = journey?.candidateLabel ?? missingLabware;
+    const journeyAbsence = absentLabel !== undefined && candidateOptions.length === 0 && readings === undefined
+      ? { mention: absentLabel, reason: notALocalTermReason(absentLabel) }
       : undefined;
     return {
       id: factRequestId(fact),
       kind,
-      // The READING arm's prompt is the bar's OWN data-derived message (the
-      // message is consulted ONLY on this arm — a fact without readings keeps
-      // the noun template byte-identically, whatever else it carries).
+      // Reading and unsupported-field bars use their own data-derived
+      // explanation; other facts retain the noun template.
       // The assumed-value arm (clarifyControl present) uses the DATA question
       // instead of the noun template (it would say `The draft names "volumeUl"…`).
-      prompt: assumedPrompt ?? (readings && message ? message : nounPrompt),
+      prompt: assumedPrompt ?? (message && (readings || fact.reason === 'unrealized-declared-argument') ? message : nounPrompt),
       origin: 'harness',
       // The assumed-value arms key off the DECLARED argument name so the
       // answer sentence reads `Use 100 uL for volumeUl.`; every other fact
@@ -1541,6 +1582,26 @@ export function foldAnswersIntoShorthand(
     if (!loc || typeof loc.actionIndex !== 'number' || typeof loc.argument !== 'string') return null;
     const action = doc.actions[loc.actionIndex] as Record<string, unknown> | undefined;
     if (!action) return null;
+    const source = held.acceptedSource;
+    if (source && refIdOf(answer, fact) === source.recordId &&
+        [source.argument, ...source.replacesArguments].includes(loc.argument)) {
+      if(source.counted) Object.assign(action,planCountedSourceTransfer(action,source.counted));
+      action[source.argument] = source.label;
+      const params = action.params as Record<string, unknown> | undefined;
+      if (params) delete params[source.argument];
+      for (const argument of source.replacesArguments) {
+        delete action[argument];
+        if (params) delete params[argument];
+      }
+      for (const related of held.clarifications) {
+        if (related.actionLocation?.actionIndex === loc.actionIndex &&
+            [source.argument, ...source.replacesArguments].includes(related.actionLocation.argument ?? '')) answered.add(related);
+      }
+      answeredSlots.push({ actionIndex: loc.actionIndex, argument: source.argument, label: source.label });
+      // Never alias a bare ingredient to the complete prepared mixture.
+      bindings.push({ label: source.label, ref: `local:${source.recordId}` });
+      continue;
+    }
     // L2-CLARIFY-TARGET-1 (Change 3): the DECLARED-kind splice arm. A `quantity`
     // or `wells` slot cannot reach the string/array splice below (a numeric or
     // ABSENT slot returns null at the `else` arm) — so a card answer for a
@@ -1651,6 +1712,7 @@ export function foldAnswersIntoShorthand(
       .map((a) => (typeof a.label === 'string' ? a.label.trim() : ''))
       .filter((l) => l.length > 0),
   );
+  for (const fact of answered) filledLabels.add(fact.label);
   doc.unresolved = doc.unresolved.filter((fact) => !filledLabels.has(fact.label));
   const yamlText = stringifyYaml({
     intentId: doc.intentId,
@@ -1809,6 +1871,7 @@ export function foldNullArm(
       .map((a) => (typeof a.label === 'string' ? a.label.trim() : ''))
       .filter((l) => l.length > 0),
   );
+  for (const fact of answered) filledLabels.add(fact.label);
   doc.unresolved = doc.unresolved.filter((fact) => !filledLabels.has(fact.label));
   const yamlText = stringifyYaml({
     intentId: doc.intentId,

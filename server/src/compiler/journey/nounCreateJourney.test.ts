@@ -52,7 +52,7 @@ describe('noun-create journey declaration (data, linted against real registries)
   it('pins journey_id and revision', () => {
     const doc = loadDeclaration();
     expect(doc.journey_id).toBe('journey-noun-create');
-    expect(doc.revision).toBe(1);
+    expect(doc.revision).toBe(3);
   });
 
   it('pins exactly ONE human_in_the_loop step whose human_task declares the alternatives', () => {
@@ -113,7 +113,7 @@ describe('noun-create journey declaration (data, linted against real registries)
     // on the ingestion surface, the other two on record-create; every accept
     // mints the noun through journey.material-create (GOVERNED-WRITE-ADMISSION —
     // ONE admitted write, never a handler the document invents).
-    const expectedSurfaces = ['ingestion', 'record-create', 'record-create'];
+    const expectedSurfaces = ['material-acquisition', 'formulation-create', 'record-create'];
     options.forEach((option, i) => {
       expect(option.capability_ref, 'every option must name the capability it invokes').toBe('journey.material-create');
       expect(option.surface, 'every option must name the surface the person lands on').toBe(expectedSurfaces[i]);

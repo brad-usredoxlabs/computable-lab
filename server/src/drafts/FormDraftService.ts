@@ -16,22 +16,24 @@ import { DEFAULT_CONFIG as DEFAULT_APP_CONFIG } from '../config/types.js';
 import { stagingStore } from './StagingStore.js';
 import { resumeAfterMaterialCreation } from '../compiler/journey/nounCreateResume.js';
 import { loadJourneyDocument, journeyRefFromDocument } from '../compiler/journey/journeyDeclarationDoors.js';
-import { PendingIntentStore, type ResumeResult } from '../ai-threads/PendingIntentStore.js';
+import { restoreCheckpoint } from '../compiler/journey/checkpointRestoreCheck.js';
+import { PendingIntentStore } from '../ai-threads/PendingIntentStore.js';
 
 export class DraftError extends Error {constructor(message:string,public status=422){super(message)}}
 
 const schemaId = 'https://computable-lab.com/schema/computable-lab/form-draft.schema.yaml';
 const pipelinePath = fileURLToPath(new URL('../../../schema/registry/compile-pipelines/form-draft-compile.yaml', import.meta.url));
-interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean }
+interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean; allowUpdates?: boolean }
 interface DraftInput { adapter: string; intent: Record<string,unknown>; userRequest?: string; target?: { recordId: string; contentHash?: string } }
 interface DraftRecord {
   kind: 'form-draft'; id: string; actor: string; revision: number; createdAt: string;
-  status: 'review'|'incomplete'|'accepted'; input: DraftInput; compiled: CompiledDraft;
+  status: 'review'|'incomplete'|'accepted'|'rejected'; input: DraftInput; compiled: CompiledDraft;
 }
 export interface CompiledDraft extends CompilationResult {
   draftId: string; revision: number; reviewHash: string; canAccept: boolean;
   projection: Record<string,unknown>; writes: RecordEnvelope[]; reads: Record<string,string>;
   result: Record<string,unknown>; trace: PassStatusEntry[];
+  updates?: RecordEnvelope[];
 }
 const adapters = () => (parse(readFileSync(new URL('../../../config/drafting/adapters.yaml', import.meta.url),'utf8')) as {adapters:Record<string,AdapterSpec>}).adapters;
 
@@ -92,9 +94,11 @@ export class FormDraftService {
       return compiled;
     });
   }
-  private async evaluate(draft: Omit<DraftRecord,'compiled'>, adapter: AdapterSpec, hidden: Set<string> = new Set()): Promise<CompiledDraft> {
-    const stage = stagingStore(this.ctx.store,hidden);
-    // Authoring runs against a store with staged creates and no executable/update capabilities.
+  private async evaluate(draft: Omit<DraftRecord,'compiled'>, adapter: AdapterSpec, hidden: Set<string> = new Set(), baselines = new Map<string, RecordEnvelope>()): Promise<CompiledDraft> {
+    const stage = stagingStore(this.ctx.store,hidden, { allowUpdates: adapter.allowUpdates === true, baselines,
+      canWrite: record => this.ctx.authorizationService ? this.ctx.authorizationService.canAccess(this.actor, 'write', record) : Promise.resolve(false),
+    });
+    // Authoring stages validated writes; updates require an explicit adapter capability.
     // Only staged records get owner access; canonical reads use the ordinary authorization service.
     const context: AppContext = {...this.ctx,store:new Proxy(this.ctx.store,{
       get:(_target,key)=>{
@@ -150,7 +154,7 @@ export class FormDraftService {
       const scope = {organizationId:bundleId};
       compilation = new CompilerKernel().evaluateRequest({
         normalizedIntent:{domain:adapter.domain,intentId:draft.id,version:'1',summary:'Review native form authoring',payload:intent,requiredFacts:[]},
-        candidateBindings:[...stage.writes.values()].map(w=>({bindingId:w.recordId,slot:w.recordId,candidateType:String(object(w.payload).kind),candidateId:w.recordId,resolution:stagedResolution,payload:w.payload,provenance:[{kind:'user-input',id:draft.id}]})),
+        candidateBindings:[...stage.writes.values()].map(w=>({bindingId:w.recordId,slot:w.recordId,candidateType:String(object(w.payload).kind),candidateId:w.recordId,resolution:stage.updates.has(w.recordId)?'exact':stagedResolution,payload:w.payload,provenance:[{kind:'user-input',id:draft.id}]})),
         plan:{planId:`${draft.id}-${draft.revision}`,steps:[...stage.writes.values()],requiresOperator:true},
         policyProfiles:bundle?[{id:bundle.id,scope:'organization',scopeId:bundleId,settings:bundle.settings}]:[],activeScope:scope,diagnostics,
         provenance:{actor:this.actor,sources:[...stage.reads.keys()].map(id=>({kind:'record',id}))},
@@ -167,8 +171,9 @@ export class FormDraftService {
     if(!pipeline.ok || !compilation!) throw new DraftError(pipeline.diagnostics.map(x=>x.message).join('; ')||'Draft compilation failed.');
     const canAccept = compilation!.diagnostics.every(d=>d.severity!=='error' && !['policy-blocked','execution-blocked','needs-missing-fact'].includes(d.outcome))
       && compilation!.policy.decisions.every(d=>d.disposition==='allowed');
-    const stable = {intent,projection,writes:[...stage.writes.values()],reads:Object.fromEntries(stage.reads),policy:compilation!.policy,result,diagnostics:compilation!.diagnostics};
-    return {...compilation!,draftId:draft.id,revision:draft.revision,reviewHash:contentHash(stable),canAccept,projection,writes:stable.writes,reads:stable.reads,result,trace:pipeline.pass_statuses};
+    const updates = stage.updates.size ? { updates: [...stage.updates.values()] } : {};
+    const stable = {intent,projection,writes:[...stage.writes.values()],reads:Object.fromEntries(stage.reads),policy:compilation!.policy,result,diagnostics:compilation!.diagnostics,...updates};
+    return {...compilation!,draftId:draft.id,revision:draft.revision,reviewHash:contentHash(stable),canAccept,projection,writes:stable.writes,reads:stable.reads,result,trace:pipeline.pass_statuses,...updates};
   }
   async accept(raw: unknown): Promise<Record<string,unknown>> {
     this.validate(raw,'accept');
@@ -176,17 +181,20 @@ export class FormDraftService {
     return withRecordLock(this.ctx.store,id,async()=>{
       let {env,draft} = await this.read(id);
       if(draft.revision!==body.revision || draft.compiled.reviewHash!==body.reviewHash) throw new DraftError('Draft changed. Review the current revision before accepting.',409);
-      if(draft.status==='accepted') return draft.compiled.result;
+      if(draft.status==='accepted') return this.acceptedResult(draft);
+      if(draft.status==='rejected') throw new DraftError('This review was rejected. Compile a new review before accepting.',409);
       const lockSources=async<T>(ids:string[],fn:()=>Promise<T>):Promise<T>=>ids.length?withRecordLock(this.ctx.store,`write:${ids[0]}`,()=>lockSources(ids.slice(1),fn)):fn();
       return lockSources(Object.keys(draft.compiled.reads).sort(),async()=>{
       if(!draft.compiled.canAccept) throw new DraftError('Draft is blocked. Correct the validation or policy diagnostics.');
+      const baselines = new Map((draft.compiled.updates ?? []).map(before => [before.recordId, before]));
       for(const [source,hash] of Object.entries(draft.compiled.reads)){
         const record=await this.authorizedRead(source);
-        if(contentHash(record.payload)!==hash) throw new DraftError('Source changed. Reload and review the draft.',409);
+        const written = draft.status === 'incomplete' && baselines.has(source) && draft.compiled.writes.find(write => write.recordId === source);
+        if(contentHash(record.payload)!==hash && (!written || record.schemaId !== written.schemaId || contentHash(record.payload) !== contentHash(written.payload))) throw new DraftError('Source changed. Reload and review the draft.',409);
       }
       const adapter=adapters()[draft.input.adapter];
       if(!adapter || !adapter.operations.includes(String(draft.input.intent.operation))) throw new DraftError('Draft adapter is no longer available.');
-      const compiled=await this.evaluate(draft,adapter,new Set(draft.compiled.writes.map(w=>w.recordId)));
+      const compiled=await this.evaluate(draft,adapter,new Set(draft.compiled.writes.filter(w=>!baselines.has(w.recordId)).map(w=>w.recordId)),baselines);
       if(!compiled.canAccept || compiled.reviewHash!==body.reviewHash) throw new DraftError('Draft or policy changed. Recompile and review before accepting.',409);
       // Adapter-level accept-time composition (architect ruling MATRESRECV
       // D1/D2 option (a)): the generic loop ASKS the adapter — invoked iff
@@ -223,9 +231,16 @@ export class FormDraftService {
         for(const key of exempt)delete copy[key];
         return copy;
       };
+      const isAfter = (prior: RecordEnvelope, write: RecordEnvelope) => prior.schemaId === write.schemaId && contentHash(comparable(prior.payload,write.recordId)) === contentHash(comparable(write.payload,write.recordId));
+      const isBefore = (prior: RecordEnvelope, write: RecordEnvelope) => {
+        const before = baselines.get(write.recordId);
+        return !!before && prior.schemaId === before.schemaId && contentHash(prior.payload) === contentHash(before.payload);
+      };
       for(const write of writes){
         const prior=await this.ctx.store.get(write.recordId);
-        if(prior && (prior.schemaId!==write.schemaId || contentHash(comparable(prior.payload,write.recordId))!==contentHash(comparable(write.payload,write.recordId))))throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+        if(baselines.has(write.recordId) && (!prior || !isAfter(prior,write) && !isBefore(prior,write))) throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+        if(prior && !isAfter(prior,write) && !isBefore(prior,write))throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+        if(baselines.has(write.recordId) && this.ctx.authorizationService && !await this.ctx.authorizationService.canAccess(this.actor,'write',prior!))throw new DraftError('Write access denied.',403);
       }
       // No writes until the entire plan has passed schema/lint/policy validation again.
       await this.persist({...draft,status:'incomplete'},env);
@@ -233,8 +248,14 @@ export class FormDraftService {
       try {
         for(const write of writes){
           const prior=await this.ctx.store.get(write.recordId);
-          if(prior && (prior.schemaId!==write.schemaId || contentHash(comparable(prior.payload,write.recordId))!==contentHash(comparable(write.payload,write.recordId)))) throw new DraftError(`Record ${write.recordId} changed during save.`,409);
-          if(!prior){
+          if(baselines.has(write.recordId)) {
+            if(!prior || !isAfter(prior,write) && !isBefore(prior,write))throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+            if(!isAfter(prior,write)) {
+              const saved=await this.ctx.store.update({envelope:write,...(token(prior)?{expectedSha:token(prior)!}:{}),actor:this.actor,message:`Accept draft ${id}`});
+              if(!saved.success)throw new DraftError(saved.error??`Could not update ${write.recordId}`);
+            }
+          } else if(prior && !isAfter(prior,write)) throw new DraftError(`Record ${write.recordId} changed during save.`,409);
+          else if(!prior){
             const saved=await this.ctx.store.create({envelope:write,message:`Accept draft ${id}`});
             if(!saved.success) throw new DraftError(saved.error??`Could not save ${write.recordId}`);
           }
@@ -248,12 +269,28 @@ export class FormDraftService {
         // flips the checkpoint to 'resumed' at most once. Every refusal is NOTED on
         // the result; the seam never throws out of accept and never re-commits the
         // creation. Unlinked drafts: the checkpoint store is untouched.
-        const journeyResume = await this.resumeNounCreateJourney(draft);
-        return journeyResume ? {...compiled.result,journeyResume} : compiled.result;
+        return this.acceptedResult(draft);
       }catch(error){throw new DraftError(`Save incomplete; retry Accept and save to finish the same draft. ${(error as Error).message}`,503);}
       });
     });
   }
+  async reject(raw: unknown) {
+    this.validate(raw, 'accept');
+    const body = object(raw), id = String(body.draftId);
+    return withRecordLock(this.ctx.store, id, async () => {
+      const { env, draft } = await this.read(id);
+      if (draft.revision !== body.revision || draft.compiled.reviewHash !== body.reviewHash) throw new DraftError('Draft changed. Review the current revision.', 409);
+      if (draft.status === 'rejected') return { rejected: true };
+      if (draft.status !== 'review') throw new DraftError('A saved or incomplete save cannot be rejected. Finish the existing save first.', 409);
+      await this.persist({ ...draft, status: 'rejected' }, env);
+      return { rejected: true };
+    });
+  }
+  private async acceptedResult(draft: DraftRecord): Promise<Record<string, unknown>> {
+    const journeyResume = await this.resumeNounCreateJourney(draft);
+    return journeyResume ? { ...draft.compiled.result, journeyResume } : draft.compiled.result;
+  }
+
   /** L2-NOUN-CREATION-JOURNEY-1 (u2resume-v2) — the return half of the declared noun-create
    * journey, live at the accept seam. The link is DATA on the draft record (input.journey —
    * the open object of form-draft.schema.yaml): the parked checkpoint id, the ai-threads
@@ -268,6 +305,7 @@ export class FormDraftService {
       // Same root server.ts:1012-1013 wires (env override first; the workspace default otherwise).
       const store = new PendingIntentStore({
         rootDir: process.env.AI_THREADS_ROOT || join(this.ctx.workspaceRoot, 'var', 'ai-threads'),
+        originCheck: cp => restoreCheckpoint(cp, this.ctx.store),
         userId: this.actor,
         endpoint: typeof link.endpoint === 'string' && link.endpoint !== '' ? link.endpoint : 'agent-chat',
         threadId: typeof link.threadRef === 'string' ? link.threadRef : '',
@@ -278,33 +316,45 @@ export class FormDraftService {
       if(declaration === undefined) return note({ code: 'journey-declaration-missing', message: `no shipped journey declaration declares '${checkpoint.journey_ref}'` });
       const journey = journeyRefFromDocument(declaration);
       const committedRecordId = typeof link.materialRecordId === 'string' ? link.materialRecordId : '';
-      const materialEnv = committedRecordId !== '' ? await this.ctx.store.get(committedRecordId) : null;
-      if(!materialEnv) return note({ code: 'material-record-missing', message: `the draft declares material record '${committedRecordId}' but it is not stored` });
-      const committedRevision = token(materialEnv) ?? 'unobserved';
-      const verdict = resumeAfterMaterialCreation({
-        checkpoint,
-        journey,
-        creation: { committedRecordId, committedRevision, resultType: 'completed', acceptedBy: { actor: this.actor, at: this.clock() } },
-      });
-      if(verdict.kind !== 'resume') return note({ code: verdict.code, message: verdict.message });
-      const resume: ResumeResult = await store.resume(checkpoint.checkpoint_id, {
-        expectedVersion: checkpoint.concurrency_version,
-        receiptId: `RESUME-${draft.id}-v${checkpoint.concurrency_version}`,
-        resumedAt: this.clock(),
-        resumedBy: this.actor,
-        outcome: `draft ${draft.id} committed record ${committedRecordId}; the origin turn resumes by identity`,
-      });
-      if(!resume.ok) return note({ code: resume.diagnostics[0]?.code ?? 'resume-refused', message: resume.diagnostics.map(d => d.code).join(',') });
+      const write = draft.compiled.writes.find(output => output.recordId === committedRecordId);
+      if (!write) return note({ code: 'output-not-in-draft', message: 'The linked record is not an output of the accepted draft.' });
+      const materialEnv = await this.ctx.store.get(committedRecordId);
+      if (!materialEnv) return note({ code: 'material-record-missing', message: `Committed record ${committedRecordId} is missing.` });
+      if (materialEnv.schemaId !== write.schemaId || contentHash(materialEnv.payload) !== contentHash(write.payload))
+        return note({ code: 'output-changed', message: `Record ${committedRecordId} differs from the reviewed output.` });
+      const committedRevision = token(materialEnv);
+      if (!committedRevision) return note({ code: 'output-revision-missing', message: `No stored revision for ${committedRecordId}.` });
+
+      const receiptId = `RESUME-${draft.id}-r${draft.revision}`;
+      let receipt = checkpoint.resume_receipt;
+      let delta;
+      if (checkpoint.status === 'resumed' && receipt?.receipt_id === receiptId) {
+        const origin = await restoreCheckpoint(checkpoint, this.ctx.store);
+        if (!origin.restorable) return note({ code: origin.code, message: origin.message });
+        delta = checkpoint.context_deltas?.find(item => item.delta_id === receipt?.delta_id &&
+          item.entries.some(entry => entry.source_records.some(source =>
+            source.record_id === committedRecordId && source.revision === committedRevision)));
+        if (!delta) return note({ code: 'output-revision-mismatch', message: 'The completion no longer matches its retained output revision.' });
+      } else {
+        const at = this.clock();
+        const verdict = resumeAfterMaterialCreation({
+          checkpoint, journey,
+          creation: { committedRecordId, committedRevision, resultType: 'completed', acceptedBy: { actor: this.actor, at } },
+        });
+        if (verdict.kind !== 'resume') return note({ code: verdict.code, message: verdict.message });
+        delta = verdict.delta;
+        const resumed = await store.resume(checkpoint.checkpoint_id, {
+          expectedVersion: checkpoint.concurrency_version, receiptId, resumedAt: at, resumedBy: this.actor,
+          outcome: `draft ${draft.id} committed record ${committedRecordId}; the origin turn resumes by identity`,
+          delta,
+        });
+        if (!resumed.ok) return note(resumed.diagnostics[0] ?? { code: 'resume-refused', message: 'Checkpoint resume refused.' });
+        receipt = resumed.checkpoint.resume_receipt;
+      }
       return {
-        resumed: true,
-        checkpointId: checkpoint.checkpoint_id,
-        originPromptText: verdict.originPromptText,
-        delta: verdict.delta,
-        checkpointRef: verdict.checkpointRef,
-        requireExplicitResume: verdict.requireExplicitResume,
-        committedRecordId,
-        committedRevision,
-        receipt: resume.checkpoint.resume_receipt,
+        resumed: true, checkpointId: checkpoint.checkpoint_id, originPromptText: checkpoint.request_anchor.verbatim_text,
+        delta, checkpointRef: journey.checkpointRef, requireExplicitResume: journey.requireExplicitResume,
+        committedRecordId, committedRevision, receipt,
       };
     } catch(error) {
       return note({ code: 'resume-error', message: (error as Error).message });

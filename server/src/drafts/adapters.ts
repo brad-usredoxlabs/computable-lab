@@ -1,3 +1,5 @@
+import { stagePreparation } from '../materials/PreparationDraft.js';
+import { stageProtocolWorkbench, stampProtocolPromotions } from '../ingestion/ProtocolWorkbenchSave.js';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { object } from '../revisions/RecordRevisionService.js';
@@ -40,6 +42,15 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'protocol-workbench': {
+    stage(context, actor, intent, _target, now) { return stageProtocolWorkbench(context, actor, intent, now); },
+    async onAccept(writes, acceptedAt) { return stampProtocolPromotions(writes, acceptedAt); },
+    project(projection) { return projection; },
+  },
+  'formulation-preparation': {
+    stage(context,actor,intent,_target,now) { return stagePreparation(context,actor,intent,now); },
+    project(projection) { return projection; },
+  },
   'sequence-authoring': {
     checkRequest: sequenceRequestDiagnostics,
     async stage(context,actor,intent,targetId,now) {
@@ -60,14 +71,14 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
   // needs-missing-fact diagnostic with canAccept:false — the generic gate, not
   // an adapter-name branch.
   'workstate': {
-    async stage(context,_actor,intent) {
-      const compiled = await compileWorkstateIntent(intent, workstateDepsFromContext(context));
+    async stage(context,actor,intent) {
+      const compiled = await compileWorkstateIntent(intent, workstateDepsFromContext(context,actor));
       if(!compiled.ok)throw new Error(compiled.diagnostics.map(d=>`${d.code} ${d.path}: ${d.message}`).join('; '));
       return {...compiled.result};
     },
     project(projection) {
-      // Zero writes to fold in: the projection is the intent echo; the session
-      // document rides in `result` (the accept response body).
+      // The native session document rides in result. Explicit protocol
+      // attachment updates are staged through the shared write boundary.
       return projection;
     },
   },

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { ApiError } from '../types.js';
@@ -23,6 +23,7 @@ import {
 import { documentFormatFor } from '../../extract/decodeAttachment.js';
 import { extractVendorProtocolCandidateFromInput } from '../../ingestion/vendor-protocol/VendorProtocolCandidateService.js';
 import type { RecordStore } from '../../store/types.js';
+import type { AcquisitionResult } from '../../ingestion/ProtocolSourceWorkbench.js';
 import { createEnvelope } from '../../types/RecordEnvelope.js';
 import type {
   ExtractedCandidateItem,
@@ -869,6 +870,29 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
   const workspaceRoot = options.workspaceRoot;
   const store = options.store;
   return {
+    /** Source acquisition without protocol-candidate extraction. Uses the
+     * same download, format decoding and durable document writer as intake. */
+    async acquireGraphLemurPdfSource(
+      request: FastifyRequest<{ Body: { url: string; title?: string; vendor?: string; query?: string } }>,
+      reply: FastifyReply,
+    ): Promise<AcquisitionResult | ApiError> {
+      if (!workspaceRoot) return { error: 'WORKSPACE_NOT_CONFIGURED', message: 'Document storage is unavailable' };
+      const { url, title } = request.body;
+      let download;
+      try {
+        download = await downloadVendorPdf({ url, workspaceRoot, ...(title ? { title, outputName: title } : {}) }).catch(async directError => {
+          if (looksLikePdfUrl(url)) throw directError;
+          const resolved = await resolveGraphLemurPdfUrl(url);
+          return downloadVendorPdf({ url: resolved.pdfUrl, workspaceRoot, ...(title ? { title, outputName: title } : {}) });
+        });
+      } catch {
+        return { requiresUpload: true, message: 'Automatic download could not read this source. Open it in your browser, download the document, then upload it here.' };
+      }
+      const bytes = await readFile(join(workspaceRoot, download.relativePath));
+      const body = { ...request.body, fileName: basename(download.relativePath), contentBase64: bytes.toString('base64') };
+      const uploaded = Object.assign(Object.create(request), { body });
+      return this.ingestGraphLemurPdfUpload(uploaded, reply, 'exa');
+    },
     async searchVendors(
       request: FastifyRequest<{
         Querystring: {
@@ -1456,6 +1480,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         };
       }>,
       reply: FastifyReply,
+      acquisitionEngine: 'upload' | 'exa' = 'upload',
     ): Promise<GraphLemurPdfIngestResponse | ApiError> {
       const body = request.body ?? {};
       const contentBase64 = stringValue(body.contentBase64);
@@ -1581,7 +1606,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
             // are declared in vendor-pdf.schema.yaml; source is
             // additionalProperties:false, so undeclared stamps would fail the
             // real envelope at runtime.
-            engine: 'upload' as const,
+            engine: acquisitionEngine,
             ...(vendor ? { vendor } : {}),
             ...(url ? { url } : {}),
             ...(ingestQuery ? { query: ingestQuery } : {}),

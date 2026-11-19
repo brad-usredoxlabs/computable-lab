@@ -3,7 +3,7 @@ import type { AppContext } from '../server.js';
 import { FormDraftService, DraftError } from './FormDraftService.js';
 
 export function registerDraftRoutes(app: FastifyInstance, ctx: AppContext) {
-  for (const action of ['compile','accept'] as const) {
+  for (const action of ['compile','accept','reject'] as const) {
     app.post(`/drafts/${action}`, async (request, reply) => {
       try {
         const actor = await ctx.localIdentityService.resolveRequestUser(request);

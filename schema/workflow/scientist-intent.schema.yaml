@@ -58,6 +58,7 @@ $defs:
     - source_wells_to_duplicate_target_columns
     - repeat_rows
     - bead_beat
+    - aspirate
 
 properties:
   intentId:
@@ -76,6 +77,13 @@ properties:
       unevaluatedProperties: false
       required:
       - action
+      allOf:
+      - if:
+          properties: {action: {const: wash}}
+          required: [action]
+        then:
+          properties:
+            cycles: {type: integer, minimum: 1}
       properties:
         action:
           $ref: '#/$defs/actionVerb'
@@ -151,6 +159,10 @@ properties:
           minLength: 1
 
         # ---- quantities / parameters ----
+        count:
+          type: number
+          exclusiveMinimum: 0
+          description: Explicit absolute count per destination well; source density is a separate fact.
         source_name:
           type: string
         factor:
@@ -166,6 +178,9 @@ properties:
         volume: {}
         volumeUl:
           type: number
+        channels:
+          type: integer
+          minimum: 1
         cycles:
           type: integer
           minimum: 0
@@ -173,6 +188,13 @@ properties:
           type: string
         temperatureC:
           type: number
+        co2Percent:
+          type: number
+          minimum: 0
+          maximum: 100
+        assumedDoublingTimeHours:
+          type: number
+          exclusiveMinimum: 0
         rpm:
           type: number
         material:

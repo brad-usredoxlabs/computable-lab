@@ -47,6 +47,7 @@ const registry = parseYaml(hostRegistryRaw) as Registry
 // event-editor, and `analysis` four times (the four-way collision). The host
 // ORDER is the manifest's order (the shrink-guard pins it).
 const EXPECTED_HOSTS = [
+  'protocol-workbench',
   'run-workspace',
   'event-editor',
   'project-deck-tab',
@@ -55,6 +56,7 @@ const EXPECTED_HOSTS = [
   'registry-host',
 ] as const
 const EXPECTED_SURFACES = [
+  'ingestion',
   'run-workspace',
   'event-editor',
   'analysis',
@@ -65,7 +67,7 @@ const EXPECTED_SURFACES = [
 
 describe('chatDoorRegistry — the ONE door registry (config/chat/chat-hosts.yaml)', () => {
   it('pin 1: every host entry carries required_providers, optional_providers, ghost_mount (total declaration)', () => {
-    expect(registry.hosts).toHaveLength(6)
+    expect(registry.hosts).toHaveLength(EXPECTED_HOSTS.length)
     for (const host of registry.hosts) {
       expect(host, `host ${host.id} id`).toBeTruthy()
       expect(

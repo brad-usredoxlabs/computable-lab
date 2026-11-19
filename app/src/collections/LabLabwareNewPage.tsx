@@ -10,8 +10,12 @@
  * Blocked (name the block), NoProposals (honest empty state), and thrown error.
  */
 
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { labwareCreationIds, labwareOriginRoute, labwareReturnHref, readLabwareCreation } from '../agent/labwareCreation'
+import { VendorProductCreateModal } from './VendorProductCreateModal'
+import type { RecordEnvelope } from '../types/kernel'
+import { useCreationField } from './useCreationField'
 import { AppShell } from '../shared/shell'
 import { apiClient } from '../shared/api/client'
 import type { SpecSheetProposal } from '../shared/api/client'
@@ -127,9 +131,9 @@ function buildPayloadFromProposals(
   displayName: string,
   schema?: Record<string, unknown>,
   extractedUrl?: string,
-  ontologyRef?: OntologyRef
+  ontologyRef?: OntologyRef,
+  recordId = mintRecordId(),
 ): Record<string, unknown> {
-  const recordId = mintRecordId()
 
   // D4: derive kind/type from schema const, fallback to literals
   const props: Record<string, unknown> | undefined =
@@ -340,32 +344,83 @@ function collectInvalidRequiredPaths(
 }
 
 export function LabLabwareNewPage() {
+  const [params] = useSearchParams()
+  const attempt = params.get('creationRequest')
+  if (attempt === null) return <LabwareDefinitionForm />
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attempt)) {
+    return <AppShell brand="Add a labware definition"><p role="alert">Invalid creation request. Reopen the request from chat.</p></AppShell>
+  }
+  return <LabwareCreationProgress key={attempt} attempt={attempt} origin={labwareOriginRoute(params.get('returnTo'))} />
+}
+
+/** The same chat door always names the same writes. Read the actual records
+ * before offering another create, including after loss of the POST response. */
+function LabwareCreationProgress({ attempt, origin }: { attempt: string; origin: string | null }) {
+  const { definitionId, productId } = labwareCreationIds(attempt)
+  const [records, setRecords] = useState<{ definition: RecordEnvelope | null; product: RecordEnvelope | null }>()
+  const [error, setError] = useState('')
+  const [readVersion, setReadVersion] = useState(0)
+  const [showProduct, setShowProduct] = useState(false)
+  const refresh = () => setReadVersion(version => version + 1)
+
+  useEffect(() => {
+    let active = true
+    readLabwareCreation(attempt).then(saved => {
+      if (!active) return
+      setRecords(saved)
+      setError('')
+    }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : String(reason)) })
+    return () => { active = false }
+  }, [attempt, readVersion])
+
+  if (error) return <AppShell brand="Labware creation"><p role="alert">{error}</p><button onClick={refresh}>Check saved records</button></AppShell>
+  if (!records) return <AppShell brand="Labware creation"><p role="status">Checking saved records…</p></AppShell>
+  if (!records.definition) return <LabwareDefinitionForm recordId={definitionId} onCheckSaved={refresh} />
+
+  const { definition, product } = records
+  const anchor = definition.payload.ontology_ref as OntologyRef | undefined
+  return <AppShell brand="Labware creation">
+    <h2>Saved labware definition</h2>
+    <p><Link to={`/record/${definitionId}`}>{String(definition.payload.display_name)} ({definitionId})</Link></p>
+    {anchor && <p>{anchor.namespace} · {anchor.id} — {anchor.label}</p>}
+    {typeof definition.payload.unanchored_reason === 'string' && <p>Unanchored — {definition.payload.unanchored_reason}</p>}
+    {product ? <p><Link to={`/record/${productId}`}>{String(product.payload.vendor)} {String(product.payload.catalog_number)} ({productId})</Link></p> :
+      <button onClick={() => setShowProduct(true)}>Add vendor product</button>}
+    <p>Deck placement is pending.</p>
+    {origin && <Link to={labwareReturnHref(origin, attempt, definition, product)}>Return to the Event Editor</Link>}
+    {showProduct && !product && <VendorProductCreateModal isOpen definitions={[definition]} initialDefinitionId={definitionId}
+      recordId={productId} onCheckSaved={refresh} onSuccess={() => setShowProduct(false)} onClose={() => setShowProduct(false)} />}
+  </AppShell>
+}
+
+function LabwareDefinitionForm({ recordId, onCheckSaved }: { recordId?: string; onCheckSaved?: () => void }) {
   const navigate = useNavigate()
 
-  const [name, setName] = useState(() => initialPrefillName())
-  const [sheetUrl, setSheetUrl] = useState('')
-  const [proposals, setProposals] = useState<SpecSheetProposal[] | null>(null)
+  const [name, setName] = useCreationField(recordId, 'name', () => initialPrefillName())
+  const [sheetUrl, setSheetUrl] = useCreationField(recordId, 'sheetUrl', '')
+  const [proposals, setProposals] = useCreationField<SpecSheetProposal[] | null>(recordId, 'proposals', null)
   const [state, setState] = useState<
     'idle' | 'extracting' | 'success' | 'not_configured' | 'blocked' | 'no_proposals' | 'error'
-  >('idle')
+  >(() => proposals?.length ? 'success' : 'idle')
   const [blockInfo, setBlockInfo] = useState<{ url: string; reason: string } | null>(null)
   const [noProposalsInfo, setNoProposalsInfo] = useState<{ url: string; reason: string } | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   // u2geom: the person's manual geometry declarations — the EXACT fields the
   // schema declares, every value seeded to '' (no defaults, no invented values)
-  const [manualGeometry, setManualGeometry] = useState<Record<string, string>>(() =>
+  const [manualGeometry, setManualGeometry] = useCreationField<Record<string, string>>(recordId, 'geometry', () =>
     Object.fromEntries(MANUAL_GEOMETRY_FIELDS.map((f) => [f.targetField, ''])),
   )
   // D3: freeze the extraction URL at extraction time
-  const [extractedFromUrl, setExtractedFromUrl] = useState<string | null>(null)
+  const [extractedFromUrl, setExtractedFromUrl] = useCreationField<string | null>(recordId, 'extractedFromUrl', null)
   // u3anchor — the ontology anchor: the EXISTING resolve spine (same
   // useMaterialSearch the materials create surface uses; consumed, not forked).
   // The hook owns the query state; the input binds to it. Set ONLY by an
   // explicit row click — no autopick of the first result
   // (LabMaterialNewPage precedent; D8 ghost-first).
   const { query, setQuery, ontologyResults, loadingOntology, error: ontologyError, searchOntology } = useMaterialSearch()
-  const [ontologyRef, setOntologyRef] = useState<OntologyRef | null>(null)
+  const [ontologyRef, setOntologyRef] = useCreationField<OntologyRef | null>(recordId, 'ontologyRef', null)
+  const [unanchoredReason, setUnanchoredReason] = useCreationField(recordId, 'unanchoredReason', '')
 
   // u2geom — each NON-EMPTY manual entry becomes a SpecSheetProposal-shaped row
   // (data, not a second builder) so it enters the SAME buildPayloadFromProposals
@@ -447,15 +502,14 @@ export function LabLabwareNewPage() {
     setSaving(true)
     try {
       const info = await apiClient.getSchema(LABWARE_DEFINITION_SCHEMA)
-      const payload = buildPayloadFromProposals(allProposals, name.trim(), info.schema, extractedFromUrl ?? undefined, ontologyRef ?? undefined)
-      // u3anchor: a labware definition without a declared ontology anchor is
-      // refused by NAME before the POST — the same named-refusal discipline as
-      // the required-field pre-flight beside it (Ajv stays the sole validator).
-      // Never invent a value: the anchor exists only as the explicit term the
-      // person picked from the resolve spine.
+      const payload = buildPayloadFromProposals(allProposals, name.trim(), info.schema, extractedFromUrl ?? undefined, ontologyRef ?? undefined, recordId)
       if (!ontologyRef) {
-        setErrorMessage('Cannot save: no ontology anchor chosen. Search for the labware term and pick the row that names it.')
-        return
+        const reason = unanchoredReason.trim()
+        if (!reason) {
+          setErrorMessage('Cannot save: no ontology anchor chosen. Pick a matching term or enter a reason to save unanchored.')
+          return
+        }
+        payload.unanchored_reason = reason
       }
       // Named refusal before the POST: Ajv on the server stays the sole validator,
       // but a payload that cannot satisfy the schema's required fields is refused
@@ -469,9 +523,11 @@ export function LabLabwareNewPage() {
         }
       }
       await apiClient.createRecord(LABWARE_DEFINITION_SCHEMA, payload)
-      navigate('/lab/labware')
+      if (onCheckSaved) onCheckSaved()
+      else navigate('/lab/labware')
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err))
+      onCheckSaved?.()
     } finally {
       setSaving(false)
     }
@@ -635,7 +691,10 @@ export function LabLabwareNewPage() {
                 <button
                   type="button"
                   data-testid="lab-labware-ontology-candidate"
-                  onClick={() => setOntologyRef(ontologyRefFromCandidate(candidate))}
+                  onClick={() => {
+                    setOntologyRef(ontologyRefFromCandidate(candidate))
+                    setUnanchoredReason('')
+                  }}
                   style={{ textAlign: 'left', width: '100%', padding: '0.5rem', margin: '0.25rem 0', border: '1px solid var(--cl-border)', borderRadius: '6px', background: 'var(--cl-bg-elev)', cursor: 'pointer' }}
                 >
                   <span data-testid="lab-labware-ontology-namespace" style={{ fontWeight: 600 }}>{candidate.namespace}</span>
@@ -651,7 +710,14 @@ export function LabLabwareNewPage() {
             </div>
           ) : (
             <div data-testid="lab-labware-ontology-none" style={{ marginTop: '0.5rem', fontSize: '0.85rem', color: '#666' }}>
-              No anchor picked yet.
+              <label>
+                Reason to save unanchored
+                <input
+                  value={unanchoredReason}
+                  onChange={event => setUnanchoredReason(event.target.value)}
+                  placeholder="Why does no term fit?"
+                />
+              </label>
             </div>
           )}
         </div>

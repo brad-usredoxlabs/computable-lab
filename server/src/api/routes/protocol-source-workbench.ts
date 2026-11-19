@@ -1,0 +1,117 @@
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import type { AppContext } from '../../server.js';
+import type { VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js';
+import { ProtocolSourceWorkbench, WORKBENCH_SCHEMA, type SourceRequest } from '../../ingestion/ProtocolSourceWorkbench.js';
+import { loadWorkstateTabKindMapping } from '../../drafts/workstateCompile.js';
+import { ProtocolWorkbenchDrafting, type AuthoringRequest } from '../../ingestion/ProtocolWorkbenchDrafting.js';
+import type { SourceDocument } from '../../ingestion/SourceFamilyExtractor.js';
+import type { ProtocolCandidate } from '../../ingestion/vendor-protocol/types.js';
+import { ProtocolWorkbenchAcceptance } from '../../ingestion/ProtocolWorkbenchAcceptance.js';
+import { DraftError } from '../../drafts/FormDraftService.js';
+import { readRunProtocolView } from '../../protocol/RunProtocolView.js';
+
+export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, ctx: AppContext, documents: VendorSearchHandlers, drafting?: {
+  extractionVersion: string;
+  extract: (source: SourceDocument) => Promise<ProtocolCandidate>;
+  semantic: (candidateId: string, draftId: string) => Promise<string>;
+}) {
+  const workbench = new ProtocolSourceWorkbench(ctx.store,
+    (actor, record) => ctx.authorizationService.canAccess(actor, 'read', record));
+  const engine = drafting ? new ProtocolWorkbenchDrafting({
+    store: ctx.store, sourceWorkbench: workbench, validate: ctx.validator.validate.bind(ctx.validator), ...drafting,
+    visible: (actor, record) => ctx.authorizationService.canAccess(actor, 'read', record),
+    onCreated: async (actor, record) => { await ctx.authorizationService.ensureOwnerPolicy(record, actor); },
+  }) : null;
+  async function authorize(request: FastifyRequest<{ Params: { runId: string } }>, reply: FastifyReply) {
+    const actor = await ctx.localIdentityService.resolveRequestUser(request);
+    if (!actor.userId) { reply.code(401).send({ error: 'UNAUTHENTICATED' }); return null; }
+    const run = await ctx.store.get(request.params.runId);
+    const kind = (run?.payload as { kind?: string } | undefined)?.kind;
+    if (!run || !kind || !loadWorkstateTabKindMapping('protocol-workbench')[kind]
+      || !(await ctx.authorizationService.canAccess(actor.userId, 'read', run))) {
+      reply.code(404).send({ error: 'NOT_FOUND', message: 'Run is unavailable' }); return null;
+    }
+    return actor.userId;
+  }
+  fastify.get<{ Params: { runId: string }; Querystring: { protocolId: string } }>('/runs/:runId/protocol-view', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    const validation = ctx.validator.validate(request.query, `${WORKBENCH_SCHEMA}#/$defs/protocolViewRequest`);
+    if (!validation.valid) return reply.code(400).send({ error: 'PROTOCOL_REQUIRED', message: validation.errors });
+    try { return await readRunProtocolView(ctx, actor, request.params.runId, request.query.protocolId); }
+    catch (error) { return reply.code(409).send({ error: 'PROTOCOL_VIEW_UNAVAILABLE', message: error instanceof Error ? error.message : 'Protocol view unavailable' }); }
+  });
+  fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-authoring', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    if (!engine) return reply.code(503).send({ error: 'DRAFTING_UNAVAILABLE' });
+    try { return await engine.get(actor, request.params.runId); }
+    catch (error) { return reply.code(409).send({ error: 'PROTOCOL_SOURCE_UNAVAILABLE', message: error instanceof Error ? error.message : 'Source is unavailable' }); }
+  });
+  fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-acceptance', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    try { return await new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId).get(); }
+    catch (error) { return reply.code(error instanceof DraftError ? error.status : 409).send({ error: 'PROTOCOL_REVIEW_BLOCKED', message: error instanceof Error ? error.message : 'Save review unavailable' }); }
+  });
+  fastify.post<{ Params: { runId: string }; Body: { operation: 'compile' | 'accept' | 'reject' | 'attach'; workbenchToken: string; reviewedSourceContext: boolean; draftId: string; revision: number; reviewHash: string; expectedRunToken: string } }>('/runs/:runId/protocol-acceptance', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    const validation = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/acceptanceRequest`);
+    if (!validation.valid) return reply.code(400).send({ error: 'INVALID_SAVE_REQUEST', message: validation.errors });
+    const service = new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId), body = request.body;
+    try {
+      if (body.operation === 'compile') await service.compile(body.workbenchToken, body.reviewedSourceContext);
+      else {
+        const review = { draftId: body.draftId, revision: body.revision, reviewHash: body.reviewHash };
+        if (body.operation === 'attach') return await service.attach(review, body.expectedRunToken);
+        if (body.operation === 'accept') await service.accept(review);
+        else await service.reject(review);
+      }
+      return await service.get();
+    } catch (error) { return reply.code(error instanceof DraftError ? error.status : 409).send({ error: 'PROTOCOL_SAVE_BLOCKED', message: error instanceof Error ? error.message : 'Save operation failed' }); }
+  });
+  fastify.post<{ Params: { runId: string }; Body: AuthoringRequest }>('/runs/:runId/protocol-authoring', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    if (!engine) return reply.code(503).send({ error: 'DRAFTING_UNAVAILABLE' });
+    if (await new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId).hasIncompleteSave()) return reply.code(409).send({ error: 'SAVE_INCOMPLETE', message: 'Finish the incomplete save before changing this draft.' });
+    const valid = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/authoringRequest`);
+    if (!valid.valid) return reply.code(400).send({ error: 'INVALID_DRAFT_REQUEST', message: valid.errors });
+    try { return await engine.run(actor, request.params.runId, request.body); }
+    catch (error) { return reply.code(409).send({ error: 'PROTOCOL_DRAFT_BLOCKED', message: error instanceof Error ? error.message : 'Draft operation failed' }); }
+  });
+  fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-source', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    try { return { workbench: await workbench.get(actor, request.params.runId) }; }
+    catch { return reply.code(409).send({ error: 'SOURCE_UNAVAILABLE', message: 'The selected source is unavailable. Choose another source.' }); }
+  });
+  fastify.post<{ Params: { runId: string }; Body: SourceRequest }>('/runs/:runId/protocol-source', async (request, reply) => {
+    const actor = await authorize(request, reply);
+    if (!actor) return;
+    if (await new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId).hasIncompleteSave()) return reply.code(409).send({ error: 'SAVE_INCOMPLETE', message: 'Finish the incomplete save before changing the source.' });
+    const valid = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/request`);
+    if (!valid.valid) return reply.code(400).send({ error: 'INVALID_SOURCE_REQUEST', message: valid.errors });
+    try {
+      const saved = await workbench.acquire(actor, request.params.runId, request.body, async () => {
+        const { method, ...body } = request.body;
+        const sourceRequest = Object.assign(Object.create(request), { body });
+        const response = method === 'upload'
+          ? await documents.ingestGraphLemurPdfUpload(sourceRequest, reply)
+          : await documents.acquireGraphLemurPdfSource(sourceRequest, reply);
+        if ('error' in response) throw new Error(String(response.message ?? response.error));
+        if (response.recordedArtifact) {
+          const source = await ctx.store.get(response.recordedArtifact.recordId);
+          if (source) await ctx.authorizationService.ensureOwnerPolicy(source, actor);
+        }
+        return response;
+      });
+      const checkpoint = await ctx.store.get(saved.recordId);
+      if (checkpoint) await ctx.authorizationService.ensureOwnerPolicy(checkpoint, actor);
+      return reply.code(200).send({ workbench: saved });
+    } catch (error) {
+      return reply.code(409).send({ error: 'ACQUISITION_CONFLICT', message: error instanceof Error ? error.message : 'Source acquisition failed' });
+    }
+  });
+}

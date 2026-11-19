@@ -15,8 +15,7 @@
 
 import { lazy, Suspense, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AiPanelProvider, useRegisterAiChat } from '../shared/context/AiPanelContext'
-import { useAiChat } from '../shared/hooks/useAiChat'
+import { useSurfaceChat } from '../agent/useSurfaceChat'
 import type { AiContext } from '../types/aiContext'
 
 const ProtocolIdePage = lazy(() =>
@@ -45,9 +44,7 @@ export function resolveProtocolsView(raw: string | null): ProtocolsView {
 
 export function ProtocolsBody() {
   return (
-    <AiPanelProvider>
-      <ProtocolsBodyInner />
-    </AiPanelProvider>
+    <ProtocolsBodyInner />
   )
 }
 
@@ -76,8 +73,7 @@ function ProtocolsBodyInner() {
     }),
     [view, sessionId],
   )
-  const aiChat = useAiChat({ aiContext, endpoint: 'protocols' })
-  useRegisterAiChat(aiChat)
+  useSurfaceChat({ aiContext, endpoint: 'protocols' }, 0)
 
   const setView = (next: ProtocolsView) => {
     const params = new URLSearchParams(searchParams)

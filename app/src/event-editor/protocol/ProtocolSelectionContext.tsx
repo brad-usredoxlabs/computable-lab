@@ -11,7 +11,7 @@
  * ProjectWorkspacePage's WorkspaceShellHost, wrapping the AppShell.
  */
 
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react'
 
 /** Minimal shape of a compiled sub-graph returned by the sub-graph API. */
 export interface ProtocolStepGraph {
@@ -94,6 +94,8 @@ export interface ProtocolIdentityRef {
    *  ground-truth anchor the AI's protocol_edit proposals bind to (PROTO-AI-6).
    *  Published once the record fetch lands; absent until then. */
   sha?: string
+  revisionRef?: { id: string }
+  sourceContext?: {recordId:string; revisionRef?:{id:string}; text:string}
 }
 
 interface ProtocolSelectionState {
@@ -173,7 +175,18 @@ export function ProtocolSelectionProvider({ children }: { children: ReactNode })
   const [stepsPending, setStepsPending] = useState(false)
   const [resources, setResources] = useState<ProtocolResources>(NO_PROTOCOL_RESOURCES)
   const [labwareBindings, setLabwareBindings] = useState<LabwareBindingMap>(NO_LABWARE_BINDINGS)
-  const [protocol, setProtocol] = useState<ProtocolIdentityRef | null>(null)
+  const [protocol, setProtocolState] = useState<ProtocolIdentityRef | null>(null)
+  const identity = useRef<string | null>(null)
+  const setProtocol = useCallback((next: ProtocolIdentityRef | null) => {
+    const key = next ? `${next.recordId}:${next.revisionRef?.id ?? ''}` : null
+    if (identity.current !== key) {
+      identity.current = key
+      setStepsState([]); setStepGraphs({}); setVisibleStepsState(new Set())
+      setActiveStepId(null); setCurrentStepId(null); setFocusedStep(null)
+      setResources(NO_PROTOCOL_RESOURCES); setLabwareBindings(NO_LABWARE_BINDINGS)
+    }
+    setProtocolState(next)
+  }, [])
 
   const setFocusedStep = useCallback((step: { stepId: string; label: string; ordinal?: number } | null) => {
     setFocusStepIdState(step ? step.stepId : null)

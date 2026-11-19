@@ -27,6 +27,11 @@ describe('domainSetFilter', () => {
     expect(result.eligible.length).toBe(1);
     expect(result.rejected.length).toBe(0);
   });
+  it.each(['material-spec','vendor-product','material-instance','aliquot'])('admits the declared material landing-zone member %s without admitting it as labware',termKind=>{
+    const candidates=[makeCandidate({termKind})];
+    expect(filterCandidatesByDeclaredDomain(candidates,'material').eligible).toEqual(candidates);
+    expect(filterCandidatesByDeclaredDomain(candidates,'labware').eligible).toEqual([]);
+  });
 
   it('set membership: material candidate is rejected under labware alone', () => {
     const candidates = [makeCandidate({ termKind: 'material' })];

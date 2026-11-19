@@ -18,13 +18,15 @@
  * (this hook performs ZERO putSession calls — the accepted apply pushes
  * exactly once through that effect, thanks to its payload-equality skip).
  */
-import { useCallback, useRef } from 'react'
+import { useCallback, useContext, useRef } from 'react'
+import { ChatProtocolFocusContext } from '../../agent/SurfaceChatSessionContext'
 import { useNavigate } from 'react-router-dom'
 import { useOptionalOpenTabs } from '../shell/OpenTabsContext'
 import { tabPath } from '../shell/WorkspaceTabStrip'
 import { useSurfaceRegistry } from '../surfaces/registry'
 import { useProtocolSelection } from '../../event-editor/protocol/ProtocolSelectionContext'
 import { useApplySessionDocument } from './useSessionSync'
+import { mergeSessionDocument } from './sessionYaml'
 import { sessionDocumentToState, type SessionDocument } from './sessionYaml'
 import { stableTabId } from './tabId'
 import {
@@ -57,6 +59,7 @@ export function useWorkstateExecutor(): WorkstateExecutor {
   const navigate = useNavigate()
   const registry = useSurfaceRegistry()
   const protocolSelection = useProtocolSelection()
+  const sessionFocus = useContext(ChatProtocolFocusContext)
   const applyDocument = useApplySessionDocument()
 
   // Executor-level duplicate guard (NOT an effect-level one: React StrictMode
@@ -70,10 +73,10 @@ export function useWorkstateExecutor(): WorkstateExecutor {
       return applyTier1Action(plan, {
         openTabs,
         navigate,
-        ...(protocolSelection ? { focusProtocolStep: protocolSelection.setFocusedStep } : {}),
+        ...((protocolSelection?.setFocusedStep ?? sessionFocus) ? { focusProtocolStep: protocolSelection?.setFocusedStep ?? sessionFocus! } : {}),
       })
     },
-    [registry, openTabs, navigate, protocolSelection],
+    [registry, openTabs, navigate, protocolSelection, sessionFocus],
   )
 
   const applyAcceptedWorkstate = useCallback(
@@ -100,7 +103,7 @@ export function useWorkstateExecutor(): WorkstateExecutor {
         // key is recorded only after a successful apply below.
         return { ok: false, kind: 'noop', diagnostics: [validated.diagnostic] }
       }
-      const doc: SessionDocument = validated.doc
+      const doc: SessionDocument = validated.preserveTabs && openTabs ? mergeSessionDocument(openTabs.state, validated.doc) : validated.doc
       applyDocument(doc)
       recordAcceptedApply(identity, seenKeys)
       // The hook's dispatch is async, so the post-apply route is computed from
@@ -117,7 +120,7 @@ export function useWorkstateExecutor(): WorkstateExecutor {
         diagnostics: [],
       }
     },
-    [applyDocument, navigate, seenKeys],
+    [applyDocument, navigate, seenKeys, openTabs],
   )
 
   return { executeTier1, applyAcceptedWorkstate }

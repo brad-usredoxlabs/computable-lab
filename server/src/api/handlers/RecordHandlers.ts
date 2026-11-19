@@ -22,6 +22,7 @@ import type {
 import type { ResolvedIdentity } from '../../identity/GitHubIdentity.js';
 import type { MaterialTrackingConfig } from '../../config/types.js';
 import { MaterialUsagePolicyError, normalizeEventGraphMaterialUsage } from '../../materials/AddMaterialSupport.js';
+import { withPlacementInputs } from '../../run-workspace/placementInputs.js';
 import { randomUUID } from 'node:crypto';
 import { RecordRevisionService, RevisionError, contentHash, controlledContent, object, revisionRef, token } from '../../revisions/RecordRevisionService.js';
 import { acceptProtocolGraph } from '../../revisions/ProtocolUseService.js';
@@ -880,10 +881,10 @@ export function createRecordHandlers(
         }
         
         // Create record
-        const result = await store.create({
+        const result = await withPlacementInputs(store, envelope.payload, undefined, record => canAccess(user, 'read', record), () => store.create({
           envelope,
           ...(message !== undefined ? { message } : {}),
-        });
+        }));
         
         if (!result.success) {
           // Check for validation/lint failures
@@ -1294,7 +1295,7 @@ export function createRecordHandlers(
         };
         
         // Update record
-        const result = await store.update({
+        const result = await withPlacementInputs(store, envelope.payload, existing.payload, record => canAccess(user, 'read', record), () => store.update({
           envelope,
           ...((expectedSha ?? (presentedSignatures?.length ? token(existing) : undefined)) ? { expectedSha: expectedSha ?? token(existing)! } : {}),
           ...(message !== undefined ? { message } : {}),
@@ -1302,7 +1303,7 @@ export function createRecordHandlers(
           // allowed, AND the state value actually changed — exactly when the
           // store's bypass detector must stand down.
           ...(lifecycleTransition !== undefined ? { viaLifecycleApi: true } : {}),
-        });
+        }));
         
         if (!result.success) {
           // Check for validation/lint failures

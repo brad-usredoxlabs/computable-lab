@@ -1,14 +1,19 @@
 import type { RecordStore, RecordEnvelope } from '../store/types.js';
-import { contentHash, object } from '../revisions/RecordRevisionService.js';
+import { contentHash, object, token } from '../revisions/RecordRevisionService.js';
 
 /** A capability boundary: no mutation reaches the backing store during compilation. */
-export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set()) {
+export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set(), options: {
+  allowUpdates?: boolean;
+  baselines?: Map<string, RecordEnvelope>;
+  canWrite?: (record: RecordEnvelope) => Promise<boolean>;
+} = {}) {
   const writes = new Map<string, RecordEnvelope>();
+  const updates = new Map<string, RecordEnvelope>();
   const reads = new Map<string, string>();
   const get = async (id: string) => {
     if (writes.has(id)) return structuredClone(writes.get(id)!);
     if (hidden.has(id)) return null;
-    const record = await backing.get(id);
+    const record = options.baselines?.get(id) ?? await backing.get(id);
     if (record) reads.set(id, contentHash(record.payload));
     return record;
   };
@@ -18,7 +23,20 @@ export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set
     getByPath: prohibited, getWithValidation: prohibited, list: prohibited,
     getVerifiedCommit: async (id, sha) => writes.has(id) ? undefined : backing.getVerifiedCommit?.(id, sha),
     validate: envelope => backing.validate(envelope), lint: envelope => backing.lint(envelope),
-    update: prohibited, delete: prohibited,
+    update: async ({ envelope, expectedSha }) => {
+      if (!options.allowUpdates) return prohibited();
+      const before = updates.get(envelope.recordId) ?? await get(envelope.recordId);
+      if (!before || before.schemaId !== envelope.schemaId) return { success: false, error: 'Update source is unavailable or its schema changed.' };
+      if (expectedSha && token(before) !== expectedSha) return { success: false, error: 'Update source changed during compilation. Reload and review.' };
+      if (!options.canWrite || !await options.canWrite(before)) return { success: false, error: 'Write access denied.' };
+      const validation = await backing.validate(envelope);
+      if (!validation.valid) return { success: false, validation, error: 'Validation failed' };
+      const lint = await backing.lint(envelope);
+      if (!lint.valid) return { success: false, lint, error: `Lint failed: ${JSON.stringify(lint)}` };
+      updates.set(envelope.recordId, structuredClone(before));
+      writes.set(envelope.recordId, structuredClone(envelope));
+      return { success: true, envelope: structuredClone(envelope) };
+    }, delete: prohibited,
     create: async ({ envelope }) => {
       if (await get(envelope.recordId)) return { success: false, error: 'Record already exists.' };
       const validation = await backing.validate(envelope);
@@ -29,5 +47,5 @@ export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set
       return { success: true, envelope: structuredClone(envelope) };
     },
   };
-  return { store, writes, reads, owns: (record: RecordEnvelope) => writes.has(record.recordId) && !!object(record.payload) };
+  return { store, writes, reads, updates, owns: (record: RecordEnvelope) => writes.has(record.recordId) && !!object(record.payload) };
 }

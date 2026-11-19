@@ -1,0 +1,14 @@
+# Primitive compatibility fields bound to native transfer endpoints. All
+# identities must be exact, unambiguous deck/resolved-record matches.
+eventTypes: [transfer, multi_dispense]
+endpoints:
+  - field: source_labwareId
+    aliases: [source_labwareId, source_labware, sourceLabwareId]
+    wellsField: source_wells
+    wellAliases: [source_wells, source_well]
+    unlessPresent: [source_material_ref, material_instance_ref, aliquot_ref, material_spec_ref, vendor_product_ref]
+  - field: dest_labwareId
+    aliases: [dest_labwareId, destination_labware, dest_labware, targetLabwareId]
+    wellsField: dest_wells
+    wellAliases: [dest_wells, wells, destination_well, dest_well, well]
+    mirrorWells: [wells]

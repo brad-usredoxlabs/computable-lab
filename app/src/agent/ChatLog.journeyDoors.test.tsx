@@ -20,7 +20,8 @@ import { ChatLog } from './ChatLog'
 vi.mock('../shared/surfaces/registry', () => ({
   loadSurfaceRegistry: () =>
     Promise.resolve([
-      { id: 'ingestion', label: 'Ingestion', path: '/ingestion', objectTypes: ['document'], selectableKinds: ['material'] },
+      { id: 'formulation-create', label: 'Prepare a local formulation', path: '/lab/formulations/new', objectTypes: ['material'], selectableKinds: ['material'] },
+      { id: 'material-acquisition', label: 'Add materials', path: '/ingestion/materials', objectTypes: ['material'], selectableKinds: ['material', 'vendor-product'] },
       { id: 'record-create', label: 'Record create', path: '/record/new/:nodeType', params: { nodeType: 'record' }, objectTypes: ['record'], selectableKinds: [] },
     ]),
 }))
@@ -84,7 +85,7 @@ describe('ChatLog — single-fact arm renders the DECLARED journey doors (AC2)',
         const href = screen.getByTestId(`chat-clarification-door-${door.id}`).getAttribute('href')
         expect(href).not.toBeNull()
         const expectedPath =
-          door.surface === 'record-create' ? `/record/new/${journey.createdType}` : `/${door.surface}`
+          door.surface === 'material-acquisition' ? '/ingestion/materials' : door.surface === 'record-create' ? `/record/new/${journey.createdType}` : door.surface === 'formulation-create' ? '/lab/formulations/new' : `/${door.surface}`
         expect(href!.startsWith(`${expectedPath}?`)).toBe(true)
       }
     })
@@ -135,7 +136,7 @@ describe('ChatLog — single-fact arm renders the DECLARED journey doors (AC2)',
         screen
           .getByTestId('chat-clarification-door-add-from-vendor-or-ontology')
           .getAttribute('href')
-          ?.startsWith('/ingestion?'),
+          ?.startsWith('/ingestion/materials?'),
       ).toBe(true)
     })
   })

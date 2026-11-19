@@ -1,0 +1,40 @@
+/** Own the universal chat and its single governed compile/review/accept flow.
+ * The routed app keeps this runtime above Routes for the active thread binding;
+ * standalone fixtures can own a local runtime through useSurfaceChat. */
+import { useAiChat, type UseAiChatOptions, type UseAiChatReturn, type AiProposalDraft } from '../shared/hooks/useAiChat'
+import { useRegisterAiChat } from '../shared/context/AiPanelContext'
+import {
+  useWorkstateProposalFlow,
+  type WorkstateProposalFlow,
+} from '../shared/ai/useWorkstateProposalFlow'
+
+export type { AiProposalDraft }
+
+export interface SurfaceChat {
+  chat: UseAiChatReturn
+  flow: WorkstateProposalFlow
+}
+
+export function useOwnedSurfaceChat(options: UseAiChatOptions): SurfaceChat {
+  const flow = useWorkstateProposalFlow()
+
+  const chat = useAiChat({
+    ...options,
+    // QMS7-7: one adapter constant per intent; the flow body is shared.
+    onWorkstateProposal: options.onWorkstateProposal ?? ((intent) => void flow.proposeWorkstate('workstate', intent)),
+    onAnalysisProposal: options.onAnalysisProposal ?? ((intent) => void flow.proposeWorkstate('analysis', intent)),
+    onRecordDraftProposal: options.onRecordDraftProposal ?? ((intent) => void flow.proposeWorkstate('record-drafting', intent)),
+    // MATRES-CHAIN (OQ-3(a) ratified): the execute-chain INTENT rides the SAME
+    // flow on the universal seam — one adapter constant ('chain', declared
+    // data at config/drafting/adapters.yaml), the record-drafting line shape
+    // copied verbatim; the flow body is shared machinery, not a fork.
+    // Precedent: AiTabPanel's routed-surface wiring (AiTabPanel.tsx:931-933).
+    onChainProposal: options.onChainProposal ?? ((intent) => void flow.proposeWorkstate('chain', intent)),
+    // PB-CH-8: an agent_action frame is tier-1 — narrow + execute, never guess.
+    onAgentAction: options.onAgentAction ?? ((action) => flow.handleAgentAction(action)),
+  })
+
+  useRegisterAiChat(chat, flow)
+
+  return { chat, flow }
+}

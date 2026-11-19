@@ -7,7 +7,7 @@
  */
 
 import { useState, useCallback, useEffect, useMemo } from 'react'
-import { useRegisterAiChat } from '../shared/context/AiPanelContext'
+import { useSurfaceChat } from '../agent/useSurfaceChat'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { activeProjectFromTabs } from '../shared/shell/activeProject'
 import { linkClaimsToProject } from './claimProjectLink'
@@ -17,7 +17,6 @@ import { KnowledgePreviewPanel } from './literature/KnowledgePreviewPanel'
 import { ExtractionProgress } from './literature/ExtractionProgress'
 import { useBioSourceSearch } from './hooks/useBioSourceSearch'
 import { useKnowledgeExtraction } from './hooks/useKnowledgeExtraction'
-import { useAiChat } from '../shared/hooks/useAiChat'
 import { BIO_SOURCES } from '../types/biosource'
 import type { AiContext } from '../types/aiContext'
 import type { BioSourceId, BioSourceResult } from '../types/biosource'
@@ -72,8 +71,7 @@ export function LiteratureExplorer() {
       hasPreview: Boolean(preview),
     },
   }), [selectedSource, searchSubmitted, results.length, extractingSourceId, preview])
-  const aiChat = useAiChat({ aiContext })
-  useRegisterAiChat(aiChat)
+  useSurfaceChat({ aiContext, endpoint: 'literature' })
 
   // Re-check AI health when page loads
   useEffect(() => {

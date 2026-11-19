@@ -63,6 +63,15 @@ verbs:
       - name: temperatureC
         kind: quantity
         required: false
+        teaching: 'Explicit Celsius setting, e.g. "37 degree" -> temperatureC: 37.'
+      - name: co2Percent
+        kind: quantity
+        required: false
+        teaching: 'Explicit carbon dioxide setting, e.g. "5% CO2" -> co2Percent: 5. Preserve stated incubation conditions; omit unstated ones.'
+      - name: targetWells
+        kind: wells
+        required: false
+        teaching: 'Only include a well subset when explicitly requested. An incubated plate is otherwise whole labware.'
       - name: rpm
         kind: quantity
         required: false
@@ -334,6 +343,12 @@ verbs:
     class: simple
     policyRef: hint-authority
     args:
+      - name: channels
+        kind: quantity
+        required: false
+        teaching: >-
+          Carry an explicitly requested pipette channel count. Volume is per
+          destination well, including when all channels draw from one trough.
       - name: source
         kind: resolvable
         required: false
@@ -596,7 +611,7 @@ verbs:
       - name: material
         kind: resolvable
         required: false
-        domain: material
+        domain: [material, material-spec, material-instance, aliquot, vendor-product]
         # SPINE-8-LEVELFOR: a wash's material must land at the aliquot layer.
         # This DECLARED level is the single source of the (verb,arg)->MaterialLevel
         # mapping: the resolve_nouns pass reads it into deps.levelFor and the
@@ -613,6 +628,10 @@ verbs:
       - name: duration
         kind: scalar
         required: false
+      - name: targetWells
+        kind: wells
+        required: false
+        teaching: 'An omitted subset means whole labware. Emit one wash action with the stated cycles; the compiler keeps every cycle distinct.'
   - name: elute
     class: compound
     policyRef: hint-authority
@@ -906,6 +925,16 @@ verbs:
       - name: cycles
         kind: quantity
         required: false
+  - name: aspirate
+    class: simple
+    policyRef: hint-authority
+    args:
+      - {name: labware, kind: resolvable, required: false, domain: labware, hintEligible: true}
+      - {name: source, kind: resolvable, required: false, domain: labware, hintEligible: true}
+      - {name: targetWells, kind: wells, required: false}
+      - {name: sourceWells, kind: wells, required: false}
+      - {name: volumeUl, kind: quantity, required: false, teaching: 'Omit when removing all liquid; never invent a volume.'}
+      - {name: assumedDoublingTimeHours, kind: quantity, required: false, teaching: 'Only an explicitly approved doubling-time assumption. Never infer a cell-specific default.'}
 # MATRES-ELIG (spec §7.3, memo Q1 RATIFIED 2026-10-20): the canonical
 # referent-level list declared IN the vocabulary data as the lint authority for
 # every argument's `levels` value (lint P7 allIn against this list — no new

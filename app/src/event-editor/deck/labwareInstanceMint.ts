@@ -13,6 +13,7 @@
  * Payload mirrors LabwareInstanceCreateModal.
  */
 import { apiClient } from '../../shared/api/client'
+import { ApiError } from '../../shared/api/errors'
 import type { AiRecordCreation } from '../../types/ai'
 import type { Labware } from '../../types/labware'
 import { localRecordIdFor, sameEntity } from './acceptedRecordCreations'
@@ -157,6 +158,7 @@ export async function mintPlacedLabwareInstances(opts: {
    */
   productRecordId?: string
   createRecord?: (schemaId: string, payload: Record<string, unknown>) => Promise<unknown>
+  getRecord?: typeof apiClient.getRecord
 }): Promise<{ instanceIds: string[]; instanceBindings: Record<string, string>; warnings: string[]; skipped: string[] }> {
   const { previewLabwares, materialized } = opts
   const createRecord = opts.createRecord ?? apiClient.createRecord
@@ -164,15 +166,6 @@ export async function mintPlacedLabwareInstances(opts: {
   const instanceBindings: Record<string, string> = {}
   const warnings: string[] = []
   const skipped: string[] = []
-
-  // One product for the placement (a qualified placement carries exactly one
-  // specific product). Present + non-empty → the instance names it; otherwise
-  // the ref is ABSENT (never an empty string, never a guess).
-  const productRecordId = typeof opts.productRecordId === 'string' ? opts.productRecordId.trim() : ''
-  const vendorProductRef =
-    productRecordId.length > 0
-      ? { kind: 'record', id: productRecordId, type: 'vendor-product' }
-      : undefined
 
   for (const [key, labware] of Object.entries(previewLabwares)) {
     // Record id only: (1) the records-first creation for this placement
@@ -189,15 +182,34 @@ export async function mintPlacedLabwareInstances(opts: {
       continue
     }
 
-    const recordId = mintRecordId()
-    await createRecord(LABWARE_INSTANCE_SCHEMA, {
+    const productId = (labware.productBinding?.productId ?? opts.productRecordId)?.trim()
+    const attempt = labware.productBinding?.creationRequest
+    const recordId = attempt ? `LAB-INST-${attempt.replace(/-/g, '').toUpperCase()}` : mintRecordId()
+    const payload = {
       kind: 'labware-instance',
       recordId,
       labwareId: definitionId,
       // Product identity alongside the definition identity — only when a
       // specific product is in scope. Absent otherwise (optional in the schema).
-      ...(vendorProductRef ? { vendorProductRef } : {}),
-    })
+      ...(productId ? { vendorProductRef: { kind: 'record', id: productId, type: 'vendor-product' } } : {}),
+    }
+    try {
+      await createRecord(LABWARE_INSTANCE_SCHEMA, payload)
+    } catch (error) {
+      if (!attempt) throw error
+      // A previous request can commit before its response is lost. The stable
+      // identity lets a retry verify that write without creating a second plate.
+      let saved
+      try {
+        saved = await (opts.getRecord ?? apiClient.getRecord)(recordId)
+      } catch (readError) {
+        if (ApiError.isApiError(readError) && readError.status === 404) throw error
+        throw readError
+      }
+      const ref = saved.payload.vendorProductRef as { id?: string } | undefined
+      if (saved.recordId !== recordId || saved.payload.kind !== 'labware-instance' ||
+          saved.payload.labwareId !== definitionId || ref?.id !== productId) throw error
+    }
     instanceIds.push(recordId)
     instanceBindings[key] = recordId
   }

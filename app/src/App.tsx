@@ -27,15 +27,17 @@ import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ErrorBoundary } from './shell/ErrorBoundary'
 import { SelectionProvider } from './shared/context/SelectionContext'
-import { ThemeProvider } from './shared/shell'
+import { AppShell, ThemeProvider } from './shared/shell'
 import { OpenTabsProvider } from './shared/shell/OpenTabsContext'
 import { useMentionNavigation } from './shared/taptab/slashMenu'
 import { Slot } from './extensions'
 import { useRecordHistory } from './shared/shell/useRecordHistory'
 import { useSessionSync } from './shared/session/useSessionSync'
 import { TabUrlSync } from './shared/shell/TabUrlSync'
+import { SurfaceChatSessionProvider } from './agent/SurfaceChatSession'
 import './shared/styles/tokens.css'
 
+const FormulationJourneyPage = lazy(async () => import('./editor/material/FormulationJourneyPage').then(m => ({default:m.FormulationJourneyPage})))
 const EventEditorPage = lazy(async () => import('./event-editor/EventEditorPage').then((m) => ({ default: m.EventEditorPage })))
 const ProjectWorkspacePage = lazy(async () => import('./event-editor/projects/ProjectWorkspacePage').then((m) => ({ default: m.ProjectWorkspacePage })))
 const SettingsRoute = lazy(async () => import('./settings/SettingsRoute').then((m) => ({ default: m.SettingsRoute })))
@@ -58,6 +60,7 @@ const GcEvidenceRunPage = lazy(async () => import('./run/gc/GcEvidenceRunPage').
 const LabEntityWorkspace = lazy(async () => import('./lab/LabEntityWorkspace').then((m) => ({ default: m.LabEntityWorkspace })))
 const IngestionPage = lazy(async () => import('./ingestion/IngestionPage').then((m) => ({ default: m.IngestionPage })))
 const ProtocolReviewHostPage = lazy(async () => import('./ingestion/ProtocolReviewHostPage').then((m) => ({ default: m.ProtocolReviewHostPage })))
+const ProtocolWorkbenchPage = lazy(async () => import('./ingestion/ProtocolWorkbenchPage').then((m) => ({ default: m.ProtocolWorkbenchPage })))
 const IntakeTreeListPage = lazy(async () => import('./intake/IntakeTreeListPage').then((m) => ({ default: m.IntakeTreeListPage })))
 const IntakeTreeDetailPage = lazy(async () => import('./intake/IntakeTreeDetailPage').then((m) => ({ default: m.IntakeTreeDetailPage })))
 const SplashRoute = lazy(async () => import('./shared/shell/SplashRoute').then((m) => ({ default: m.SplashRoute })))
@@ -86,7 +89,7 @@ const LabwareEditorRoutePage = lazy(async () => import('./graph/LabwareEditorRou
 // now imported by RegistryHostPage (the shell host), not routed directly.
 
 function DeferredRoute({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<div style={{ padding: '1rem' }}>Loading...</div>}>{children}</Suspense>
+  return <Suspense fallback={<AppShell brand="Loading" layout="workspace" leftPane={<p role="status">Loading…</p>} />}>{children}</Suspense>
 }
 
 /** Renders nothing; wires the document-level mention-click handler. Must
@@ -126,10 +129,10 @@ function SessionSync(): null {
 
 function NotFoundRoute() {
   return (
-    <main style={{ padding: '2rem' }} data-testid="not-found-route">
+    <AppShell brand="Page not found"><main style={{ padding: '2rem' }} data-testid="not-found-route">
       <h1>404</h1>
       <p>That route is not part of this appliance UI.</p>
-    </main>
+    </main></AppShell>
   )
 }
 
@@ -147,6 +150,7 @@ export function App() {
         <SelectionProvider>
           <OpenTabsProvider>
             <BrowserRouter>
+              <SurfaceChatSessionProvider>
               <MentionNavigator />
               <RecordHistoryListener />
               <SessionSync />
@@ -158,6 +162,7 @@ export function App() {
 
               {/* Phase 1: collection views */}
               <Route path="/projects" element={<DeferredRoute><ProjectCollectionView /></DeferredRoute>} />
+              <Route path="/lab/formulations/new" element={<DeferredRoute><FormulationJourneyPage /></DeferredRoute>} />
               <Route path="/runs" element={<DeferredRoute><RunCollectionView /></DeferredRoute>} />
               <Route path="/claims" element={<DeferredRoute><ClaimCollectionView /></DeferredRoute>} />
               <Route path="/claims/:claimId" element={<DeferredRoute><ClaimWorkspace /></DeferredRoute>} />
@@ -217,6 +222,7 @@ export function App() {
                   to /runs/:runId. Old route redirects for one release cycle. */}
               <Route path="/project/:studyId/run/:runId" element={<RunWorkspaceRedirect />} />
               <Route path="/runs/:runId" element={<DeferredRoute><RunWorkspacePage /></DeferredRoute>} />
+              <Route path="/runs/:runId/protocol" element={<DeferredRoute><ProtocolWorkbenchPage /></DeferredRoute>} />
               {/* GC-13 gate-fix (D5, gate G7): a reciprocal claim ->
                   analysis-run link lands on the GC evidence surface (the
                   run's evidence/claim back-links), never the Run·Design
@@ -258,6 +264,7 @@ export function App() {
               {/* Phase 7: retired legacy URLs do not redirect. */}
               <Route path="*" element={<NotFoundRoute />} />
               </Routes>
+              </SurfaceChatSessionProvider>
             </BrowserRouter>
           </OpenTabsProvider>
         </SelectionProvider>

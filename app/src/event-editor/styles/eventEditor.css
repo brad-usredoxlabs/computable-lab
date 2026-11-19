@@ -447,6 +447,7 @@
    column); harmless in the legacy stacked AppShell where it lives in a
    grid 1fr row and align-self: stretch already does the same job. */
 .event-editor__stage-host {
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -3655,6 +3656,47 @@
   gap: 18px;
 }
 
+.plate-meaning,
+.plate-meaning__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--cl-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.plate-meaning {
+  padding-bottom: 16px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--cl-border);
+}
+
+.plate-meaning p { margin: 0; }
+.plate-meaning__membership { overflow-wrap: anywhere; }
+.plate-meaning__summary { padding: 10px; border: 1px solid var(--cl-border); border-radius: 6px; }
+.plate-meaning__summary a { color: var(--cl-accent); }
+.plate-meaning [role="alert"] { color: var(--cl-error, #b91c1c); }
+.focus__meaning { padding: 12px 16px; border-top: 1px solid var(--cl-border); max-height: 45vh; overflow: auto; }
+.focus__meaning > summary { cursor: pointer; color: var(--cl-text); font-size: 13px; }
+.focus__meaning .plate-meaning { padding-top: 12px; }
+
+.event-editor .focus__canvas--meaning {
+  width: 100%;
+  height: min(760px, 100%);
+}
+.event-editor .focus__body--meaning {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
+}
+.event-editor .focus__body--meaning .focus__stage { width: 100%; min-height: 240px; }
+.event-editor .focus__body--meaning .focus__meaning { max-height: none; border-top: 0; border-left: 1px solid var(--cl-border); }
+@media (max-width: 768px) {
+  .event-editor .focus__body--meaning { display: flex; flex-direction: column; }
+  .event-editor .focus__body--meaning .focus__stage { flex: 0 0 220px; min-height: 220px; }
+  .event-editor .focus__body--meaning .focus__meaning { border-left: 0; border-top: 1px solid var(--cl-border); }
+}
+
 .plate-rail__section {
   display: flex;
   flex-direction: column;
@@ -3972,6 +4014,13 @@
 .event-editor .well-tooltip__material-role {
   font-weight: 400;
   color: var(--cl-text-faint);
+}
+
+.event-editor .well-tooltip__growth-note td {
+  padding: 3px 0;
+  color: var(--cl-text);
+  line-height: 1.4;
+  white-space: normal;
 }
 
 .event-editor .well-tooltip__material-conc {

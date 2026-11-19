@@ -18,6 +18,19 @@ async function withTempStore<T>(
 }
 
 describe('AiThreadStore', () => {
+  it('retains simultaneous appends from separate store instances', async () => {
+    await withTempStore(async (store, root) => {
+      const other = new AiThreadStore({ rootDir: root });
+      await Promise.all(Array.from({ length: 12 }, (_, index) =>
+        (index % 2 ? store : other).append('alice', 'event-editor', {
+          message: { role: index % 2 ? 'assistant' : 'user', content: `turn-${index}` },
+        }, undefined, 'concurrent-thread')));
+      const reopened = await new AiThreadStore({ rootDir: root }).getThread('alice', 'event-editor', undefined, 'concurrent-thread');
+      expect(reopened.messages).toHaveLength(12);
+      expect(new Set(reopened.messages.map(message => message.content)).size).toBe(12);
+    });
+  });
+
   it('returns an empty thread when no file exists yet', async () => {
     await withTempStore(async (store) => {
       const thread = await store.getThread('alice', 'browser', undefined, 'tid-1');

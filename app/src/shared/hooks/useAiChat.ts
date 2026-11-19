@@ -9,6 +9,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { streamAssist, getAiHealth } from '../api/aiClient'
+import { recordRevision } from '../../types/kernel'
 import { apiClient } from '../api/client'
 import {
   appendThreadMessage,
@@ -21,7 +22,7 @@ import { parsePromptMentions } from '../lib/aiPromptMentions'
 import type { PlateEvent } from '../../types/events'
 import type { RecordRef } from '../../types/ref'
 import type { AiContext, FileAttachment } from '../../types/aiContext'
-import { labwareDefinitionRecordToPayload, type LabwareRecordPayload } from '../../types/labware'
+import { labwareDefinitionRecordToEditorLabware, labwareDefinitionRecordToPayload, type LabwareProductBinding, type LabwareRecordPayload } from '../../types/labware'
 import { getLabwareDefinitionById } from '../../types/labwareDefinition'
 import type {
   ChatMessage,
@@ -39,6 +40,7 @@ import type {
   AiClarification,
   AiClarificationRequest,
   AiClarificationAnswer,
+  MaterialJourneyReturn,
 } from '../../types/ai'
 
 const FALLBACK_APPLY_TO_GRAPH_TEXT = 'Apply the protocol to the labware graph.'
@@ -180,14 +182,34 @@ function labwareRecordFallbackPayload(recordId: string): LabwareRecordPayload {
 async function resolveLabwareAdditionPayload(addition: AiLabwareAddition): Promise<LabwareRecordPayload> {
   const definitionPayload = labwareDefinitionRecordToPayload(addition.recordId)
   if (definitionPayload) return definitionPayload
+  let record
   try {
-    const record = await apiClient.getRecord(addition.recordId)
-    if (record?.payload) return { ...record.payload, recordId: addition.recordId } as unknown as LabwareRecordPayload
+    record = await apiClient.getRecord(addition.recordId)
   } catch {
-    // Seed/local labware ids are valid editor labware refs even when they are
-    // not backed by /api/records.
+    // Some legacy seed aliases exist only in the editor.
+    return labwareRecordFallbackPayload(addition.recordId)
   }
-  return labwareRecordFallbackPayload(addition.recordId)
+  if (!record?.payload) return labwareRecordFallbackPayload(addition.recordId)
+  if (record.payload.kind !== 'vendor-product') {
+    return { ...record.payload, recordId: addition.recordId } as unknown as LabwareRecordPayload
+  }
+
+  const ref = record.payload.labware_definition_ref as { kind?: string; id?: string } | undefined
+  if (ref?.kind !== 'record' || !ref.id) {
+    throw new Error(`Product ${addition.recordId} has no linked labware definition.`)
+  }
+  const definition = await apiClient.getRecord(ref.id)
+  if (definition?.recordId !== ref.id || definition.payload.kind !== 'labware-definition') {
+    throw new Error(`Product ${addition.recordId} does not link to a labware definition.`)
+  }
+  const payload = { ...definition.payload, recordId: ref.id } as unknown as LabwareRecordPayload
+  if (!labwareDefinitionRecordToEditorLabware(payload, ref.id)) {
+    throw new Error(`The linked definition ${ref.id} needs geometry before placement.`)
+  }
+  const productRevision = recordRevision(record)
+  const definitionRevision = recordRevision(definition)
+  if (!productRevision || !definitionRevision) throw new Error('The saved product or labware definition has no observed revision.')
+  return { ...payload, productBinding: { productId: addition.recordId, productRevision, definitionId: ref.id, definitionRevision } }
 }
 
 const MAX_HISTORY_MESSAGES = 20
@@ -232,9 +254,20 @@ function buildConversationHistory(messages: ChatMessage[]): AiConversationMessag
     }))
 }
 
+/** A committed proposal consumes the handoff. Interrupted or discarded
+ * previews keep it, so the original clarification can recover them. */
+function clearMaterialReturnAfterCommit() {
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('materialReturn')) return
+  url.searchParams.delete('materialReturn')
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+}
+
 export type PreviewEventState = 'pending' | 'accepted' | 'rejected'
 
 export interface UseAiChatReturn {
+  /** Prevent a turn from outrunning restoration of its durable conversation. */
+  isThreadLoading?: boolean
   messages: ChatMessage[]
   isStreaming: boolean
   isAccepting: boolean
@@ -302,7 +335,7 @@ export interface UseAiChatReturn {
   sendPrompt: (
     prompt: string,
     attachments?: FileAttachment[],
-    options?: { clarificationAnswers?: AiClarificationAnswer[] },
+    options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn },
   ) => void
   cancelStream: () => void
   acceptPreview: () => void
@@ -669,13 +702,9 @@ function legacyClarificationFromRequests(
  * extracted as a PURE, exported seam so the union is testable in isolation and
  * byte-stable.
  *
- * Every send of a thread must RE-SEND the requestId-keyed answers the thread
- * has already recorded (the answer user messages, live or rehydrated from
- * `metadata.clarificationAnswers` after a cold reload) UNIONED with this turn's
- * fresh answers, deduped by requestId — a fresh answer supersedes a persisted
- * one for the same requestId. The shipped server drop
- * (`AgentOrchestrator.ts:3085-3098`, P9a-pinned) then closes the re-open leg
- * with ZERO server change.
+ * Callers scope persisted answers to the active instruction. Within that
+ * scope this helper unions rehydrated answers with fresh answers, preserving
+ * request identity and letting a fresh choice supersede an older choice.
  *
  * Invariants the pin locks (defect 6 is closed by these, not by any prose):
  *   - keyed on `requestId` ONLY (never prose / never value): two answers with
@@ -1274,7 +1303,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           const hydrated: ChatMessage[] = thread.messages
             .filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'system')
             .map((m, idx) => ({
-              id: `persisted-${idx}-${m.createdAt}`,
+              id: typeof m.metadata?.clarificationTurnId === 'string' ? m.metadata.clarificationTurnId : `persisted-${idx}-${m.createdAt}`,
               role: m.role as ChatMessage['role'],
               content: m.content,
               ...(m.metadata?.sequenceProposal ? { sequenceProposal: m.metadata.sequenceProposal as Record<string, unknown> } : {}),
@@ -1389,6 +1418,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // body. The schema's `messages[].metadata` accepts an open object;
       // we forward every structured field that isn't already a primitive.
       const metadata: Record<string, unknown> = {}
+      if (m.clarificationRequests?.some(request => request.absence)) metadata.clarificationTurnId = m.id
       if (m.sequenceProposal) metadata.sequenceProposal = m.sequenceProposal
       if (m.sequenceProposalRequest) metadata.sequenceProposalRequest = m.sequenceProposalRequest
       if (m.events && m.events.length > 0) metadata.events = m.events
@@ -1484,13 +1514,19 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // ------------------------------------------------------------------
   // Send a prompt
   // ------------------------------------------------------------------
+  const isThreadLoading = Boolean(endpoint && (scopeStatus === 'provisional' || !activeThread ||
+    activeThread.scope !== (scope ?? '') || !hydratedRef.current))
   const sendPrompt = useCallback(
     async (
       prompt: string,
       attachments?: FileAttachment[],
-      options?: { clarificationAnswers?: AiClarificationAnswer[] },
+      options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn },
     ) => {
       if (isStreaming) return
+      if (isThreadLoading) {
+        setHonestWall('The conversation is still loading. Wait for it to finish, then send your request.')
+        return
+      }
       const submittedProposalScope = proposalScopeRef.current
 
       // L2-CHAT-1: a new send starts a new turn — the honest-failure wall
@@ -1616,6 +1652,15 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
       const ctx = aiContextRef.current
       const contextPayload: Record<string, unknown> = { ...ctx.surfaceContext }
+      const thread = activeThreadRef.current
+      if (endpoint && thread) {
+        contextPayload.journeyThread = {
+          endpoint, threadId: thread.id, ...(thread.scope ? { scope: thread.scope } : {}),
+          messageId: userMsg.id, originRoute: window.location.pathname + window.location.search + window.location.hash,
+        }
+      }
+      if (options?.labwareReturn) contextPayload.journeyReturn = options.labwareReturn
+      if (options?.materialReturn) contextPayload.materialReturn = options.materialReturn
       // L2-CHAT-1: the revision trail round-trip. A revise turn (send while a
       // preview was staged) carries the staged draft + the accumulated
       // revision history back as structured `draftRevision` context — the
@@ -1713,19 +1758,23 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // cardCount 0).
       let relayedRecordDraft = false
 
-      // L2-CLARIFY-CARD-1 (defect 6, ruling l2t1951 Q2 re-send leg): every
-      // send of this thread RE-SENDS the requestId-keyed answers the thread has
-      // already recorded (the answer user messages, live or rehydrated from
-      // `metadata.clarificationAnswers` after a cold reload), UNIONED with this
-      // turn's fresh answers — deduped by requestId, fresh-supersedes-persisted.
-      // The pure, exported seam (unionClarificationAnswers above) owns the
-      // dedup; an empty result is the byte-identical fresh-ask wire shape. The
-      // shipped server drop (`AgentOrchestrator.ts:3085-3098`, P9a-pinned) then
-      // closes the re-open leg with ZERO server change — the follow-up
-      // re-derives the fact and the drop removes it because its requestId is on
-      // the wire again.
+      // Preserve answer identity across partial replies and reloads, within
+      // the active instruction. The pure union owns ordering and deduplication.
       const freshAnswers = options?.clarificationAnswers ?? []
-      const persistedAnswers = messages.flatMap((m) => m.clarificationAnswers ?? [])
+      // Answers belong to an instruction, not to every later operation in the
+      // thread. Keep history intact, and re-send prior answers only while
+      // answering/revising the current instruction. A fresh prompt starts a
+      // fresh scope; this also survives hydration because the anchor is the
+      // user message without a structured clarification answer.
+      let instructionStart = messages.length - 1
+      while (instructionStart >= 0) {
+        const message = messages[instructionStart]!
+        if (message.role === 'user' && !message.clarificationAnswers?.length) break
+        instructionStart--
+      }
+      const persistedAnswers = freshAnswers.length || revisingSource
+        ? messages.slice(instructionStart + 1).flatMap(message => message.clarificationAnswers ?? [])
+        : []
       const resendAnswers = unionClarificationAnswers(persistedAnswers, freshAnswers)
 
         for await (const event of streamAssist(
@@ -1989,14 +2038,6 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                   promptMentions,
                   result.labwareAdditions ?? [],
                 )
-            setPreviewEvents(normalizedPreviewEvents)
-            setPreviewLabwareAdditions(isConfirm ? [] : (result.labwareAdditions ?? []))
-            // Initialize preview event states to 'pending' for all new events
-            const nextStates = new Map<string, PreviewEventState>()
-            normalizedPreviewEvents.forEach((e: PlateEvent) => {
-              nextStates.set(e.eventId, 'pending')
-            })
-            setPreviewEventStatesMap(nextStates)
             // L2-CHAT-1 FIX1 D3: the staged preview carries (source, trail) —
             // legacy AiTabPanel.tsx:642-647 semantics: a REVISE draft's trail is
             // the previous preview's trail + THIS draft's prompt, so the FIRST
@@ -2021,6 +2062,16 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                   labwareRecords[recordId] = await resolveLabwareAdditionPayload({ recordId })
                 }))
               }
+              const expected = options?.labwareReturn
+              if (expected) {
+                const payload = labwareRecords[expected.productId]
+                const actual = payload?.productBinding
+                if (!payload || !actual || actual.productRevision !== expected.productRevision ||
+                    actual.definitionId !== expected.definitionId || actual.definitionRevision !== expected.definitionRevision ||
+                    Object.keys(labwareRecords).length !== 1 || result.recordCreations?.length)
+                  throw new Error('The new preview does not match the reviewed product and definition. Reopen the creation request.')
+                payload.productBinding = expected
+              }
               if (controller.signal.aborted) return
               onProposalDraftedRef.current?.({
                 events: normalizedPreviewEvents,
@@ -2036,6 +2087,14 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               revisionTrailRef.current = []
               stagedSourceRef.current = null
             }
+            setPreviewEvents(normalizedPreviewEvents)
+            setPreviewLabwareAdditions(isConfirm ? [] : (result.labwareAdditions ?? []))
+            // Initialize preview event states to 'pending' for all new events
+            const nextStates = new Map<string, PreviewEventState>()
+            normalizedPreviewEvents.forEach((e: PlateEvent) => {
+              nextStates.set(e.eventId, 'pending')
+            })
+            setPreviewEventStatesMap(nextStates)
             const pending = (result.unresolvedRefs ?? []).filter(
               (p) => p?.ref?.id && !resolvedCache.current.has(p.ref.id)
             )
@@ -2468,7 +2527,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         turnInFlightRef.current = false
       }
     },
-    [isStreaming, previewEvents, messages]
+    [isStreaming, isThreadLoading, endpoint, previewEvents, messages]
   )
 
   // ------------------------------------------------------------------
@@ -2627,6 +2686,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           })
         : null
       if (adoption?.adopted) {
+        clearMaterialReturnAfterCommit()
         // A successful adoption IS the commit — the editor's commit_preview
         // already merged previewLabwares/previewPlacements and nulled the
         // ghost (one adopter stays one: a later deck-bar commit is a
@@ -3008,6 +3068,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // staged state — one adopter, one clear (the one-adopter invariant
       // holds either way).
       if (previewEvents.length === 0 && previewLabwareAdditions.length === 0) return
+      clearMaterialReturnAfterCommit()
       flushSync(() => {
         setPreviewEvents([])
         setPreviewLabwareAdditions([])
@@ -3067,6 +3128,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   return {
     messages,
     isStreaming,
+    isThreadLoading,
     isAccepting,
     previewEvents,
     previewLabwareAdditions,

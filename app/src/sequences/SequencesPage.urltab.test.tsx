@@ -46,7 +46,7 @@ vi.mock('../shared/surfaces/registry', () => ({
 vi.mock('../shared/hooks/useAiChat', () => ({
   useAiChat: (opts: Record<string, unknown>) => {
     chatCapture.opts = opts
-    return { sendPrompt: () => {}, messages: [] }
+    return { sendPrompt: () => {}, messages: [], previewEvents: [], previewLabwareAdditions: [], unresolvedRefs: [] }
   },
 }))
 
@@ -54,6 +54,7 @@ vi.mock('../agent/HarnessChatPane', () => ({
   HarnessChatPane: () => null,
 }))
 
+vi.mock('../shared/ai/useWorkstateProposalFlow', () => ({ useWorkstateProposalFlow: () => ({ card: null }) }))
 import { SequencesPage } from './SequencesPage'
 import { AiPanelProvider } from '../shared/context/AiPanelContext'
 import { OpenTabsProvider } from '../shared/shell/OpenTabsContext'

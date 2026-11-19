@@ -44,6 +44,7 @@ import type { WorkspaceTab } from '../event-editor/workspace/types'
 import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
 import type { ThreadSummary } from '../shared/api/aiThreadClient'
 import './HarnessChatPane.css'
+import { useSurfaceChatSession } from './SurfaceChatSessionContext'
 // L2-CHAT-UI-1 LEG D step 5 (OQ-4 PORT): the attached-sources strip chrome
 // (SourcesStrip / AddSourceModal / RunInEventEditorButton) was AiTabPanel-owned.
 // Its styles live in right-pane/ai/ai.css, whose ONLY importer (AiTabPanel) died
@@ -292,7 +293,10 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const panel = useOptionalAiPanel()
   const chat = panel?.chat ?? null
   const proposalFlow = panel?.proposalFlow ?? null
-  const [prompt, setPrompt] = useState('')
+  const session = useSurfaceChatSession()
+  const [localPrompt, setLocalPrompt] = useState('')
+  const prompt = session?.prompt ?? localPrompt
+  const setPrompt = session?.setPrompt ?? setLocalPrompt
 
   // L2-CHAT-UI-1 LEG D step 5 (OQ-4 PORT): the attached-sources chrome mounts
   // ONLY on workspace hosts (RunInEventEditorButton internally calls the
@@ -413,7 +417,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       ) : null}
       {/* Staged deck proposal: apply/discard + per-event drop, reachable even
           when the deck itself is off screen (mobile drawer). */}
-      <ChatPreviewCard chat={chat} />
+      <ChatPreviewCard chat={chat} {...(session && !session.canApplyPreview ? { applyUnavailableReason: 'Return to the event editor to apply this proposal.' } : {})} />
       {proposalFlow?.card ? (
         <div className="harness-chat-pane__proposal" data-testid="harness-chat-proposal">
           {/* L2-CHAT-UI-1 LEG D0 (ruling CHATUI1-legD-OQ2 §3): branch on the
@@ -466,6 +470,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       <ChatLog
         messages={chat.messages}
         isStreaming={chat.isStreaming}
+        composerDisabled={chat.isThreadLoading ?? false}
         // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the drafting
         // transcript exposes the recovery marker the hook recorded. Same
         // conditional-spread key-absent discipline as the card props above:
@@ -474,7 +479,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         {...(chat.statusRecoveredFrom ? { recoveredFrom: chat.statusRecoveredFrom } : {})}
         prompt={prompt}
         onPromptChange={setPrompt}
-        onSend={() => { chat.sendPrompt(prompt); setPrompt('') }}
+        onSend={() => { if (!chat.isThreadLoading) { chat.sendPrompt(prompt); setPrompt('') } }}
         onCancel={chat.cancelStream}
         selectedWells={selectedWells}
         {...(onReviewProposal ? { onReview: onReviewProposal } : {})}
@@ -482,8 +487,8 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         // answer rides the SAME turn as data so the server can fold the
         // scientist's choice onto the held intent instead of re-drafting the
         // ambiguous noun and re-asking forever (the DMEM loop).
-        onClarificationPick={(answerText, answer) => {
-          chat.sendPrompt(answerText, undefined, { clarificationAnswers: [answer] })
+        onClarificationPick={(answerText, answer, _request, binding) => {
+          chat.sendPrompt(answerText, undefined, { clarificationAnswers: [answer], ...(binding && ('materialId' in binding ? { materialReturn: binding } : { labwareReturn: binding })) })
         }}
         // L2-CLARIFY-CARD-1 (P4): the grouped card (a sentence with MULTIPLE
         // unresolved facts) answers the WHOLE sentence in ONE turn — the batch

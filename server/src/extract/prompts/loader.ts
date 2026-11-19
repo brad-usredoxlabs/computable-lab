@@ -19,6 +19,8 @@ const __dirname = path.dirname(__filename);
  * Metadata extracted from prompt frontmatter.
  */
 export interface ExtractionPromptMetadata {
+  schema_refs?: string[];
+  max_attempts?: number;
   target_kind: string;
   version: string;
   description: string;
@@ -77,9 +79,15 @@ function parseFrontmatter(content: string, filePath: string): { metadata: Extrac
       throw new Error(`invalid frontmatter in ${filePath}: ${field} must be a string`);
     }
   }
+  if (metadata.schema_refs !== undefined && (!Array.isArray(metadata.schema_refs) || !metadata.schema_refs.every(ref => typeof ref === 'string' && ref.trim()))) {
+    throw new Error(`invalid frontmatter in ${filePath}: schema_refs must be an array of non-empty strings`);
+  }
+  if (metadata.max_attempts !== undefined && (!Number.isInteger(metadata.max_attempts) || (metadata.max_attempts as number) < 1)) throw new Error(`invalid frontmatter in ${filePath}: max_attempts must be a positive integer`);
 
   return {
     metadata: {
+      ...(Array.isArray(metadata.schema_refs) ? { schema_refs: metadata.schema_refs as string[] } : {}),
+      ...(typeof metadata.max_attempts === 'number' ? { max_attempts: metadata.max_attempts } : {}),
       target_kind: metadata.target_kind as string,
       version: metadata.version as string,
       description: metadata.description as string

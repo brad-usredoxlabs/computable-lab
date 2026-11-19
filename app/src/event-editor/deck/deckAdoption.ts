@@ -25,6 +25,9 @@
  *  - the `onPreviewAccept` accept seam (useAiChat), which DeckSurfaceChat /
  *    RunSurfaceChatBridge wire from the editor state via this module.
  */
+import { apiClient } from '../../shared/api/client'
+import { recordRevision } from '../../types/kernel'
+import { bindReturnedPlacementEvents } from './returnedPlacementEvents'
 import type { Equipment } from '../../types/equipment'
 import type { Labware } from '../../types/labware'
 import type { PlateEvent } from '../../types/events'
@@ -174,6 +177,32 @@ export async function adoptStagedPreview(
   const unplaceable = findUnplaceableLabware(preview.previewLabwares, preview.recordCreations)
   if (unplaceable.length > 0) return refuseUnplaceableLabware(unplaceable)
 
+  let expectedGraphRevision: string | undefined
+  let creationId: string | undefined
+  // Verify the exact product and geometry reviewed in this preview before the first write.
+  for (const vessel of Object.values(preview.previewLabwares)) {
+    const binding = vessel.productBinding
+    if (!binding) continue
+    const [product, definition] = await Promise.all([apiClient.getRecord(binding.productId), apiClient.getRecord(binding.definitionId)])
+    const ref = product.payload.labware_definition_ref as { id?: string } | undefined
+    if (product.payload.kind !== 'vendor-product' || definition.payload.kind !== 'labware-definition' ||
+        ref?.id !== definition.recordId || vessel.sourceRecordId !== definition.recordId ||
+        recordRevision(product) !== binding.productRevision || recordRevision(definition) !== binding.definitionRevision)
+      throw new Error('The selected product or its labware definition changed. Review a fresh placement preview.')
+    const origins = binding.checkpoint?.originRecordRevisions ?? []
+    for (const origin of origins) {
+      const current = await apiClient.getRecord(origin.record_id)
+      if (recordRevision(current) !== origin.revision)
+        throw new Error(`The original run or graph ${origin.record_id} changed. Reload it before reviewing this placement.`)
+    }
+    if (binding.creationRequest) creationId = `EVG-${binding.creationRequest}`
+  }
+  if (creationId && state.eventGraphId) {
+    const graph = await apiClient.getRecord(state.eventGraphId)
+    expectedGraphRevision = recordRevision(graph)
+    if (!expectedGraphRevision) throw new Error('The saved graph has no revision to check. Reload it before placing this plate.')
+  }
+
   // 2. The ADDs first: records the lab does not have become real records
   //    here (records-first: an existing match is reused with a warning).
   const creations = await materializeAcceptedRecordCreations(preview.recordCreations, {
@@ -218,11 +247,15 @@ export async function adoptStagedPreview(
   )
 
   // 4. Rewrite the accepted events' ontology refs to the minted records.
-  const acceptedEvents = rewriteAcceptedOntologyRefs(preview.previewEvents, materialized)
+  const acceptedEvents = rewriteAcceptedOntologyRefs(
+    bindReturnedPlacementEvents(preview.previewEvents, preview.previewLabwares, preview.previewPlacements), materialized,
+  )
 
   // 5. Durable persist of the whole graph (events + labwares + placements).
   const persisted = await persistAcceptedEventGraph({
     eventGraphId: state.eventGraphId,
+    ...(!state.eventGraphId && creationId ? { creationId } : {}),
+    ...(expectedGraphRevision ? { expectedSha: expectedGraphRevision } : {}),
     runId: state.runId,
     events: [...state.events, ...acceptedEvents],
     labwares: { ...state.labwares, ...preview.previewLabwares },

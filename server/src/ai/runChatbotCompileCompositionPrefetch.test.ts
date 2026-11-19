@@ -43,7 +43,7 @@ function makeStore(specs: RecordEnvelope[], nonSpecs: RecordEnvelope[] = []) {
       list: vi.fn(async (filter: RecordFilter | undefined) => {
         if (filter) calls.push(filter);
         // BEHAVIOURAL: reads filter?.kind and branches
-        return filter?.kind === 'material-spec' ? [...specs] : [...specs, ...nonSpecs];
+        return [...specs, ...nonSpecs].map(record => ({...record, payload:{kind:(record as any).kind, ...(record.payload as object)}})).filter(record => (record.payload as any).kind === filter?.kind);
       }),
       get: vi.fn(async () => null),
     },
@@ -346,7 +346,7 @@ describe('composition prefetch — behavioural (pass-level)', () => {
     expect(details.composition_snapshot[0].concentration).toEqual(concentration);
     // Absent optional fields stay absent (exactOptionalPropertyTypes), never undefined.
     expect(details.composition_snapshot[1]).not.toHaveProperty('concentration');
-    expect(details.material_ref.type).toBe('material-spec');
+    expect(details.material_spec_ref.type).toBe('material-spec');
   });
 
   it('D-2: array composition is expanded into composition_snapshot', () => {

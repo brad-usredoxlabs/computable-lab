@@ -1,4 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockDownloadVendorPdf = vi.hoisted(() => vi.fn());
@@ -547,6 +550,39 @@ describe('GraphLemur PDF ingest', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('acquires a source through the document writer without running protocol extraction', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'cl-source-acquisition-'));
+    try {
+      const bytes = Buffer.from('%PDF source bytes');
+      await writeFile(join(root, 'source.pdf'), bytes);
+      mockDownloadVendorPdf.mockResolvedValue(downloadResult('https://vendor.example/source.pdf', 'source.pdf'));
+      const handlers = createVendorSearchHandlers({ workspaceRoot: root });
+      const write = vi.spyOn(handlers, 'ingestGraphLemurPdfUpload').mockResolvedValue({
+        sourcePdf: { url: 'https://vendor.example/source.pdf' },
+        sourceProtocolCandidate: { kind: 'vendor-protocol-candidate', title: 'Vendor manual' },
+        extraction: { requestedUrl: 'https://vendor.example/source.pdf', resolvedPdfUrl: 'https://vendor.example/source.pdf', resolution: 'direct', artifactPath: 'source.pdf', pageCount: 1, sectionCount: 0, tableCount: 0, diagnostics: [] },
+        recordedArtifact: { recordId: 'VPDF-ONE', extractedTextPageCount: 1 },
+      });
+      const response = await handlers.acquireGraphLemurPdfSource(
+        { body: { url: 'https://vendor.example/source.pdf', title: 'Vendor manual', query: 'lipid staining' } } as FastifyRequest<{ Body: { url: string } }>,
+        makeMockReply(),
+      );
+      expect(response).toMatchObject({ recordedArtifact: { recordId: 'VPDF-ONE' } });
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({ body: expect.objectContaining({ url: 'https://vendor.example/source.pdf', query: 'lipid staining', contentBase64: bytes.toString('base64') }) }), expect.anything(), 'exa');
+      expect(mockExtractVendorProtocolCandidateFromInput).not.toHaveBeenCalled();
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
+  it('offers upload when source download is blocked without persisting fallback protocol content', async () => {
+    mockDownloadVendorPdf.mockRejectedValue(new Error('403'));
+    const handlers = createVendorSearchHandlers({ workspaceRoot: '/workspace' });
+    const write = vi.spyOn(handlers, 'ingestGraphLemurPdfUpload');
+    const response = await handlers.acquireGraphLemurPdfSource({ body: { url: 'https://vendor.example/source.pdf' } } as FastifyRequest<{ Body: { url: string } }>, makeMockReply());
+    expect(response).toMatchObject({ requiresUpload: true });
+    expect(write).not.toHaveBeenCalled();
+    expect(mockExtractVendorProtocolCandidateFromInput).not.toHaveBeenCalled();
   });
 
   it('downloads and extracts a direct PDF source', async () => {

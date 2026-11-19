@@ -16,6 +16,12 @@ description: >
   # share ONE route: plan/design/execute/results are MODES of one run tab.
 
 surfaces:
+  - id: formulation-create
+    label: "Prepare a local formulation"
+    path: "/lab/formulations/new"
+    objectTypes: [material]
+    selectableKinds: [material]
+    aiRole: "review a formulation and explicit preparation attestation"
   - id: find
     label: "Find / Search"
     path: "/find"
@@ -74,9 +80,29 @@ surfaces:
     objectTypes: [project]
     selectableKinds: []
     aiRole: "project home"
+  - id: protocol-workbench
+    label: "Protocol workbench"
+    path: "/runs/:runId/protocol"
+    params:
+      runId: run
+    navigationReview:
+      returnSurface: run-plan
+      scopeField: runId
+    objectTypes: [run]
+    selectableKinds: [document]
+    aiRole: "Acquire a protocol source for this run. Propose workspace_action open-surface; the current run is bound by the compiler and navigation requires Accept. A kit name is a source search phrase, never the target run. Extraction, protocol acceptance and attachment are separate actions."
+  - id: material-acquisition
+    label: "Add materials"
+    path: "/ingestion/materials"
+    objectTypes: [material]
+    selectableKinds: [material, vendor-product]
+    aiRole: "Find materials using the shared material search; explicit acceptance saves a concept or product and returns to the interrupted instruction."
   - id: ingestion
     label: "Ingestion"
     path: "/ingestion"
+    scopedSurface:
+      scopeField: runId
+      surface: protocol-workbench
     objectTypes: [document]
     selectableKinds: [material, labware]
     aiRole: "source documents and extraction jobs"

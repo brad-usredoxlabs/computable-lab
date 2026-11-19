@@ -56,6 +56,8 @@ const TABS_BY_KIND: WorkspaceTab[] = [
   { id: 'pdf:ART-1', kind: 'pdf', artifactId: 'ART-1', title: 'Vendor PDF' },
   { id: 'document:ART-2', kind: 'document', artifactId: 'ART-2', title: 'Derived doc' },
   { id: 'protocol-review:VPDF-1', kind: 'protocol-review', recordId: 'VPDF-1', title: 'Vendor review' },
+  { id: 'protocol-review:VPDF-2:RUN-1', kind: 'protocol-review', recordId: 'VPDF-2', runId: 'RUN-1', title: 'Source review for run' },
+  { id: 'protocol-workbench:RUN-1', kind: 'protocol-workbench', runId: 'RUN-1', title: 'Protocol source' },
   { id: 'splash:mslot:def456', kind: 'splash', title: 'New Tab' },
 ]
 
@@ -76,6 +78,8 @@ describe('tabFromStableId (mirror of stableTabId)', () => {
       ['pdf:ART-1', 'pdf', { artifactId: 'ART-1' }],
       ['document:ART-2', 'document', { artifactId: 'ART-2' }],
       ['protocol-review:VPDF-1', 'protocol-review', { recordId: 'VPDF-1' }],
+      ['protocol-review:VPDF-2:RUN-1', 'protocol-review', { recordId: 'VPDF-2', runId: 'RUN-1' }],
+      ['protocol-workbench:RUN-1', 'protocol-workbench', { runId: 'RUN-1' }],
     ]
     for (const [id, kind, fields] of cases) {
       const tab = tabFromStableId(id)

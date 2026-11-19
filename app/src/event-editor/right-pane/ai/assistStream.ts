@@ -31,6 +31,9 @@ import type { DraftTermRow } from './TermPanel'
  */
 export interface AssistAttachedProtocol {
   recordId: string
+  readOnly?: boolean
+  revisionRef?: {id:string}
+  sourceContext?: {recordId:string; revisionRef?:{id:string}; text:string}
   /** Current content sha of the attached record — the staleness anchor for
    *  expectedSha at proposal-apply time; absent until the record fetch lands. */
   sha?: string

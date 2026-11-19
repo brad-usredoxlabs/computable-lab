@@ -96,7 +96,7 @@ function normalizeDocument(value: unknown, vocabulary: ScientistIntentVocabulary
         else if (typeof a[key] === 'string' && (a[key] as string).trim()) clean[key] = (a[key] as string).trim();
       }
       for (const key of [
-        'factor', 'points', 'replicates', 'volumeUl', 'cycles', 'temperatureC', 'rpm',
+        'factor', 'points', 'replicates', 'volumeUl', 'channels', 'count', 'cycles', 'temperatureC', 'co2Percent', 'assumedDoublingTimeHours', 'rpm',
       ] as const) {
         if (typeof a[key] === 'number' && Number.isFinite(a[key])) clean[key] = a[key];
       }

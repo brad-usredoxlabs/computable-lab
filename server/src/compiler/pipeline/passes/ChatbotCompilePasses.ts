@@ -1,3 +1,4 @@
+import { MATERIAL_LAYER_FIELD } from '../../../ai/materialRefFields.js';
 /**
  * ChatbotCompilePasses - Factory functions for passes in the chatbot-compile pipeline.
  * 
@@ -2597,6 +2598,7 @@ export interface ResolveRolesPassOptions {
    * Synchronous — no awaits, no async.
    */
   materialComposition?: (recordId: string) => readonly unknown[] | undefined;
+  materialReference?: (recordId: string) => Record<string,unknown> | undefined;
 }
 
 /**
@@ -2608,23 +2610,28 @@ export interface ResolveRolesPassOptions {
  * prevents duplicate local vocabulary.
  *
  * @param store — record store (may be undefined when the caller has none).
- * @returns Map of recordId -> composition array (undefined when no specs carry composition).
+ * @returns Composition arrays inherited through saved specification references,
+ * plus canonical source references. Undefined only when there is no store.
  */
 export async function buildMaterialCompositionLookup(
   store: RecordStore | undefined,
-): Promise<Map<string, readonly unknown[]> | undefined> {
+): Promise<(Map<string, readonly unknown[]> & { references: Map<string, Record<string,unknown>> }) | undefined> {
   if (!store) return undefined;
-  const materialSpecs = await store.list({ kind: 'material-spec', schemaId: 'https://computable-lab.com/schema/computable-lab/material-spec.schema.yaml', limit: 10000 });
-  const compMap = new Map<string, readonly unknown[]>();
-  for (const env of materialSpecs) {
-    const payload = env.payload as Record<string, unknown> | undefined;
-    const formulation = payload?.formulation as Record<string, unknown> | undefined;
-    const composition = formulation?.composition;
-    if (Array.isArray(composition) && composition.length > 0) {
-      compMap.set(env.recordId, composition);
-    }
+  const records = (await Promise.all(Object.keys(MATERIAL_LAYER_FIELD).map(kind => store.list({kind,schemaId:`https://computable-lab.com/schema/computable-lab/${kind}.schema.yaml`,limit:10000})))).flat();
+  const compMap = Object.assign(new Map<string, readonly unknown[]>(), {references:new Map<string,Record<string,unknown>>()});
+  for (const env of records) {
+    const payload = env.payload as Record<string,unknown>;
+    if (typeof payload.kind !== 'string' || !(payload.kind in MATERIAL_LAYER_FIELD)) continue;
+    compMap.references.set(env.recordId,{kind:'record',type:payload.kind,id:env.recordId,
+      ...(typeof payload.name==='string'?{label:payload.name}:{})});
+    const formulation = payload.formulation as Record<string,unknown> | undefined;
+    if(payload.kind === 'material-spec' && Array.isArray(formulation?.composition) && formulation.composition.length)compMap.set(env.recordId,formulation.composition);
   }
-  return compMap.size > 0 ? compMap : undefined;
+  for (const env of records) {
+    const spec = (env.payload as Record<string,unknown>).material_spec_ref as {id?:string} | undefined;
+    if(spec?.id && compMap.has(spec.id))compMap.set(env.recordId,compMap.get(spec.id)!);
+  }
+  return compMap;
 }
 
 export function createResolveRolesPass(
@@ -2671,6 +2678,7 @@ export function createResolveRolesPass(
        * honest gap arm — the binding carries no composition role. */
       function buildMaterialEmission(
         recordId: string,
+        resolvedLabel?: string,
       ): Record<string, unknown> {
         // If a composition lookup is available and returns entries, expand them
         // into the snapshot (one level — the formulation's declared entries).
@@ -2685,6 +2693,8 @@ export function createResolveRolesPass(
           kind: 'record' as const,
           type: (hasComposition ? 'material-spec' : 'material') as 'material' | 'material-spec',
           id: recordId,
+          ...(resolvedLabel ? { label: resolvedLabel } : {}),
+          ...opts?.materialReference?.(recordId),
         };
         const snapshot = hasComposition
           ? (compositionEntries as Array<{ component_ref: unknown; role: string; concentration?: unknown; participation?: unknown; source?: unknown }>).map((entry) => ({
@@ -2697,17 +2707,37 @@ export function createResolveRolesPass(
           : [{ component_ref: typedRef, role: 'other' as const }];
 
         return {
-          material_ref: typedRef,
+          [MATERIAL_LAYER_FIELD[typedRef.type as keyof typeof MATERIAL_LAYER_FIELD] ?? 'material_ref']: typedRef,
           // composition-entry.schema.yaml §11: component_ref $ref ./ref.schema.yaml
           // §22: 'other' is the honest gap arm (no declared role on the binding)
           composition_snapshot: snapshot,
         };
       }
 
-      for (const ev of events) {
+      for (const original of events) {
+        const rawDetails = original.details as Record<string,unknown> | undefined;
+        const snapshot = rawDetails?.composition_snapshot;
+        // Bind each declared ingredient independently. Resolving a mixture's
+        // nouns must not leave its snapshot pointing at new mint affordances.
+        const ev = Array.isArray(snapshot) ? {...original,details:{...rawDetails,composition_snapshot:snapshot.map(raw=>{
+          if (!raw || typeof raw!=='object') return raw;
+          const entry=raw as Record<string,unknown>, key=entry.componentRef?'componentRef':'component_ref';
+          const ref=entry[key] as Record<string,unknown>|undefined;
+          const binding=ref?.kind==='draft' && typeof ref.label==='string' ? nounBindings?.[ref.label] : undefined;
+          if (!binding?.recordId) return raw;
+          return {...entry,[key]:{kind:'record',type:'material',id:binding.recordId,...(binding.resolvedLabel?{label:binding.resolvedLabel}:{}),...opts?.materialReference?.(binding.recordId)}};
+        })}} : original;
         const details = ev.details as Record<string, unknown> | undefined;
         const role = details?.role as string | undefined;
         const lookupKey = typeof details?.material === 'string' ? details.material : typeof details?.recordId === 'string' ? details.recordId : undefined;
+
+        if (ev.event_type === 'wash' && lookupKey) {
+          const binding = nounBindings?.[lookupKey];
+          if (binding?.recordId) {
+            out.push({...ev, details: {...ev.details, buffer_ref: binding.recordId, buffer_label: binding.resolvedLabel ?? lookupKey}});
+            continue;
+          }
+        }
 
         if (!role) {
           // No role — pass through unchanged, but still emit material_ref +
@@ -2718,7 +2748,7 @@ export function createResolveRolesPass(
             if (materialBinding?.recordId) {
               const enrichedDetails = {
                 ...ev.details,
-                ...buildMaterialEmission(materialBinding.recordId),
+                ...buildMaterialEmission(materialBinding.recordId, materialBinding.resolvedLabel),
               } as Record<string, unknown>;
               out.push({ ...ev, details: enrichedDetails });
               continue;
@@ -2792,7 +2822,7 @@ export function createResolveRolesPass(
             if (materialBinding?.recordId) {
               Object.assign(
                 expandedEvent.details as Record<string, unknown>,
-                buildMaterialEmission(materialBinding.recordId),
+                buildMaterialEmission(materialBinding.recordId, materialBinding.resolvedLabel),
               );
             }
           }

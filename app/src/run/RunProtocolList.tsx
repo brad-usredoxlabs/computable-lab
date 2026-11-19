@@ -1,7 +1,7 @@
 /**
  * RunProtocolList — the run surface's protocols in payload order (lead first),
- * plus the attach/detach affordance. Mutations name the PLANNED-RUN id
- * (run → plannedRunRef → PLR), never the run record id; after a mutation the
+ * plus the attach/detach affordance. Mutations name the record carrying the
+ * refs (the run itself, or its legacy planned-run wrapper); after a mutation the
  * list is re-read from the server (returned `protocolRefs` order, labels from
  * the PLR record), never guessed locally. Publishes nothing into
  * ProtocolSelectionContext (that context names ONE protocol). Reads stay
@@ -15,6 +15,8 @@ import { protocolRefsOf, type ReadProtocolRef } from './runProtocolRefs'
 
 export interface RunProtocolListProps {
   runId: string
+  activeProtocolId?: string
+  onSelect?: (id: string) => void
 }
 
 const wrapStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '0 8px' }
@@ -54,20 +56,22 @@ function toCandidate(env: { recordId: string; payload: Record<string, unknown> }
   return label ? { id: env.recordId, label } : { id: env.recordId }
 }
 
-/** Resolve run → plannedRunRef → PLR and read its ordered protocol refs. */
+/** Direct run refs or the legacy planned-run wrapper supply the ordered list. */
 async function readRunProtocols(runId: string): Promise<{ plannedRunId: string; refs: ReadProtocolRef[] } | null> {
   // Both the run envelope and the PLR are tree-store records: /api/records/:id 404s for them,
   // only /ui/record/:id serves them (advc-c1 D1 — the read threw before the PLR arm ran).
   const runResp = await apiClient.getRecordWithUI(runId)
   const run = (runResp.record?.payload ?? null) as Record<string, unknown> | null
   const plr = run?.plannedRunRef as { id?: string } | undefined
+  const direct = protocolRefsOf(run)
+  if (direct.length) return { plannedRunId: runId, refs: direct }
   if (typeof plr?.id !== 'string') return null
   const plrResp = await apiClient.getRecordWithUI(plr.id)
   const payload = (plrResp.record?.payload ?? null) as Record<string, unknown> | null
   return { plannedRunId: plr.id, refs: protocolRefsOf(payload) }
 }
 
-export function RunProtocolList({ runId }: RunProtocolListProps) {
+export function RunProtocolList({ runId, activeProtocolId, onSelect }: RunProtocolListProps) {
   const [refs, setRefs] = useState<ReadProtocolRef[]>([])
   const [plannedRunId, setPlannedRunId] = useState<string | null>(null)
   const [candidates, setCandidates] = useState<ReadProtocolRef[] | null>(null)
@@ -138,7 +142,7 @@ export function RunProtocolList({ runId }: RunProtocolListProps) {
     void mutate(`${base}/${encodeURIComponent(protocolId)}`, { method: 'DELETE' })
   }
 
-  // A run with no planned run has no protocol surface at all (unchanged).
+  // A run with no direct refs or planned-run wrapper has no protocol list yet.
   if (!plannedRunId) return null
 
   const heading = refs.length === 0 ? 'No methods' : refs.length === 1 ? '1 method' : `${refs.length} methods`
@@ -151,6 +155,7 @@ export function RunProtocolList({ runId }: RunProtocolListProps) {
           {refs.map((ref, i) => (
             <li key={ref.id} style={rowStyle} data-lead={i === 0 ? 'true' : undefined}>
               <span>{ref.label ?? ref.id}{i === 0 ? ' (lead)' : ''}</span>
+              {onSelect && <button type="button" style={controlStyle} aria-label={`Select ${ref.label ?? ref.id}`} aria-pressed={activeProtocolId ? activeProtocolId === ref.id : i === 0} onClick={() => onSelect(ref.id)}>Select</button>}
               <button
                 type="button" style={controlStyle} aria-label={`Detach ${ref.label ?? ref.id}`}
                 disabled={busy} onClick={() => detach(ref.id)}

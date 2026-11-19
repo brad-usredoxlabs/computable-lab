@@ -14,6 +14,7 @@ import type { SurfaceSpec } from '../shared/surfaces'
 import { journeyDoorHref } from './journeyDoorHref'
 
 const registry = [
+  { id: 'material-acquisition', label: 'Add materials', path: '/ingestion/materials', objectTypes: ['material'], selectableKinds: ['material'] },
   { id: 'ingestion', label: 'Ingestion', path: '/ingestion', objectTypes: ['document'], selectableKinds: ['material'] },
   {
     id: 'record-create',
@@ -32,6 +33,15 @@ const journey = {
 }
 
 describe('journeyDoorHref — declared routes (AC3)', () => {
+  it('carries the saved turn checkpoint and local origin through a reloadable door', () => {
+    history.replaceState(null, '', '/runs/RUN-material?ws=run%3ARUN-material')
+    const checkpoint = { checkpointId: 'cp:turn-1', endpoint: 'run-workspace', threadId: 'thread-1', scope: 'run:RUN-material' }
+    const href = journeyDoorHref({ id: 'vendor-door', surface: 'ingestion', candidateLabel: 'DMEM' }, journey, registry, checkpoint)
+    const params = new URL(href!, location.origin).searchParams
+    expect(JSON.parse(params.get('pendingCheckpoint')!)).toEqual(checkpoint)
+    expect(params.get('returnTo')).toBe('/runs/RUN-material?ws=run%3ARUN-material')
+    expect(params.get('createdType')).toBe('material')
+  })
   it('routes an ingestion door to the registry path for `ingestion`, no token invented', () => {
     const href = journeyDoorHref(
       { id: 'add-from-vendor-or-ontology', surface: 'ingestion', candidateLabel: 'DMEM' },
@@ -94,4 +104,14 @@ describe('journeyDoorHref — declared routes (AC3)', () => {
       journeyDoorHref({ id: 'local-formulation', surface: 'record-create', candidateLabel: 'DMEM' }, journey, noSlot),
     ).toBeNull()
   })
+})
+
+
+it('routes a material clarifier to its dedicated focused surface and retains the checkpoint', () => {
+  const checkpoint = { checkpointId: 'cp:material', endpoint: 'event-editor', threadId: 'thread1', scope: 'run:RUN-material' }
+  const href = journeyDoorHref({ id: 'add-from-vendor-or-ontology', surface: 'material-acquisition', candidateLabel: 'DMEM' }, journey, registry, checkpoint)
+  const url = new URL(href!, 'http://localhost')
+  expect(url.pathname).toBe('/ingestion/materials')
+  expect(JSON.parse(url.searchParams.get('pendingCheckpoint')!)).toEqual(checkpoint)
+  expect(url.searchParams.get('prefillName')).toBe('DMEM')
 })

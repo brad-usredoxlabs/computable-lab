@@ -366,6 +366,9 @@ export interface AttachedProtocolInstrumentRole {
  */
 export interface AttachedProtocolContext {
   recordId: string;
+  readOnly?: boolean;
+  revisionRef?: {id:string};
+  sourceContext?: {recordId:string; revisionRef?:{id:string}; text:string};
   sha?: string;
   steps: AttachedProtocolStep[];
   labwareRoles?: AttachedProtocolLabwareRole[];
@@ -382,7 +385,17 @@ export interface ActiveDeckScope {
   focusedLabwareId?: string;
 }
 
+export interface MaterialJourneyReturn {
+  checkpoint: JourneyCheckpointRef;
+  materialId: string; materialRevision: string;
+  productId?: string; productRevision?: string;
+  preparation?: {specId: string; specRevision: string; recipeId: string; recipeRevision: string; instanceId: string; instanceRevision: string; derivationId: string; derivationRevision: string}
+}
+
 export interface EditorContext {
+  materialReturn?: MaterialJourneyReturn;
+  journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string };
+  journeyReturn?: { checkpoint?: JourneyCheckpointRef; productId: string; productRevision: string; definitionId: string; definitionRevision: string; creationRequest?: string };
   /** Current labware definitions. */
   labwares: LabwareSummary[];
   /**
@@ -525,6 +538,10 @@ export interface LabwareSummary {
   };
   rows?: number;
   columns?: number;
+  wellIds?: string[];
+  definitionId?: string;
+  maxVolumeUl?: number;
+  layoutFamily?: string;
 }
 
 export interface DeckPlacementSummary {
@@ -593,7 +610,16 @@ export interface AgentClarification {
   allowCreateLocal?: boolean;
 }
 
+export interface JourneyCheckpointRef {
+  checkpointId: string;
+  threadId: string;
+  endpoint: string;
+  scope?: string;
+  originRecordRevisions?: Array<{ record_id: string; revision: string }>;
+}
+
 export interface AgentClarificationRequest {
+  pendingCheckpoint?: JourneyCheckpointRef;
   id: string;
   kind: AgentClarificationKind;
   prompt: string;

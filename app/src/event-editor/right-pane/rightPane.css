@@ -122,3 +122,7 @@
   color: var(--cl-text-faint);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
 }
+
+.right-pane__tools { flex: 0 1 auto; max-height: 50%; overflow: auto; border-bottom: 1px solid var(--cl-border); }
+.right-pane__tools[hidden] { display: none; }
+.right-pane__body > .harness-chat-pane { flex: 1; min-height: 0; }

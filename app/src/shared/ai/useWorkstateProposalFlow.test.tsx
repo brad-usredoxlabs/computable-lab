@@ -21,6 +21,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useWorkstateProposalFlow } from './useWorkstateProposalFlow'
+import { ApiError } from '../api/errors'
 import { apiClient } from '../api/client'
 import type { WorkstateExecutor } from '../session/useWorkstateExecutor'
 
@@ -35,6 +36,9 @@ const executorCalls = vi.hoisted(() => ({
   executeTier1: vi.fn(),
   applyAcceptedWorkstate: vi.fn(),
 }))
+vi.mock('../surfaces/registry', () => ({ useSurfaceRegistry: () => [
+  { id: 'protocol-workbench', label: 'Protocol workbench', navigationReview: { returnSurface: 'run-plan' } },
+] }))
 
 vi.mock('../session/useWorkstateExecutor', () => ({
   useWorkstateExecutor: () => executorCalls as unknown as WorkstateExecutor,
@@ -74,6 +78,21 @@ function setup() {
 }
 
 describe('useWorkstateProposalFlow — compile→card lifecycle', () => {
+  it('compiles declared review navigation and requires Accept before leaving the run', async () => {
+    const result = setup()
+    act(() => { result.current.handleAgentAction({ action: 'open-surface', surface: 'protocol-workbench', target: { kind: 'record', type: 'planned-run', id: 'RUN-ONE', label: 'Original run' } }) })
+    await waitFor(() => expect(result.current.card?.phase).toBe('review'))
+    expect(executorCalls.executeTier1).not.toHaveBeenCalled()
+    expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+    expect(apiClient.compileWorkstateDraft).toHaveBeenCalledWith({ adapter: 'workstate', intent: {
+      operation: 'compose-workstate', tabs: [
+        { surface: 'run-plan', target: { recordId: 'RUN-ONE' } },
+        { surface: 'protocol-workbench', target: { recordId: 'RUN-ONE' }, title: 'Protocol workbench · Original run' },
+      ], activeTab: { index: 1 },
+    } })
+    act(() => result.current.rejectWorkstate())
+    expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+  })
   it('proposal fires the compile with the adapter as a parameter; card is the compiling slot (NO accept control)', async () => {
     const result = setup()
     act(() => {
@@ -435,4 +454,31 @@ describe('useWorkstateProposalFlow — edit-record target (FAME-3 D1)', () => {
     const reqBody = vi.mocked(apiClient.compileWorkstateDraft).mock.calls[0]?.[0] as Record<string, unknown>
     expect('target' in reqBody).toBe(false)
   })
+})
+
+it('returns an accepted domain result to its native owner and restores its separate pending identity after reload', async () => {
+  const accepted = vi.fn()
+  const first = renderHook(() => useWorkstateProposalFlow({ storageKey: 'prep:origin-1', onAccepted: accepted }))
+  await act(async () => { await first.result.current.proposeWorkstate('formulation-preparation', {operation:'compose-formulation-preparation'}) })
+  expect(sessionStorage.getItem('prep:origin-1')).not.toBeNull()
+  first.unmount()
+  const second = renderHook(() => useWorkstateProposalFlow({ storageKey: 'prep:origin-1', onAccepted: accepted }))
+  await waitFor(() => expect(second.result.current.card?.phase).toBe('review'))
+  await act(async () => { await second.result.current.acceptWorkstate() })
+  expect(accepted).toHaveBeenCalledWith(COMPILED_OK.result)
+  expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled()
+  expect(sessionStorage.getItem('prep:origin-1')).toBeNull()
+})
+
+it('keeps a partial accept retryable with the same identity and blocks abandonment', async () => {
+  const result = setup()
+  await act(async () => { await result.current.proposeWorkstate('workstate', INTENT) })
+  vi.mocked(apiClient.acceptWorkstateDraft).mockRejectedValueOnce(new ApiError({ status: 503, code: 'DRAFT_FAILED', message: 'Save incomplete; retry the same draft' }))
+  await act(async () => { await result.current.acceptWorkstate() })
+  expect(result.current.card?.phase).toBe('incomplete')
+  act(() => result.current.rejectWorkstate())
+  expect(result.current.card?.phase).toBe('incomplete')
+  await act(async () => { await result.current.acceptWorkstate() })
+  expect(result.current.card?.phase).toBe('applied')
+  expect(apiClient.acceptWorkstateDraft).toHaveBeenNthCalledWith(2, { draftId: 'DRAFT-11', revision: 2, reviewHash: 'b'.repeat(64) })
 })

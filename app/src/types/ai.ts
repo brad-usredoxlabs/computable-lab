@@ -276,7 +276,25 @@ export interface AiClarification {
   allowCreateLocal?: boolean
 }
 
+export interface MaterialJourneyReturn {
+  checkpoint: JourneyCheckpointRef
+  materialId: string
+  materialRevision: string
+  productId?: string
+  productRevision?: string
+  preparation?: {specId: string; specRevision: string; recipeId: string; recipeRevision: string; instanceId: string; instanceRevision: string; derivationId: string; derivationRevision: string}
+}
+
+export interface JourneyCheckpointRef {
+  checkpointId: string
+  threadId: string
+  endpoint: string
+  scope?: string
+  originRecordRevisions?: Array<{ record_id: string; revision: string }>
+}
+
 export interface AiClarificationRequest {
+  pendingCheckpoint?: JourneyCheckpointRef
   id: string
   kind: AiClarificationKind
   prompt: string
@@ -789,6 +807,11 @@ export interface AiLabwareSummary {
   name: string
   rows?: number
   columns?: number
+  addressing?: {type:'grid'|'linear'|'single'}
+  wellIds?: string[]
+  definitionId?: string
+  maxVolumeUl?: number
+  layoutFamily?: string
 }
 
 export interface AiWellSelection {

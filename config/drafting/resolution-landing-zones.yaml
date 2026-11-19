@@ -1,0 +1,3 @@
+# Record kinds in a semantic landing zone. This does not relax referent-level
+# eligibility: concept, formulation, product, instance and aliquot stay distinct.
+material: [material, material-spec, formulation, vendor-product, material-instance, aliquot]

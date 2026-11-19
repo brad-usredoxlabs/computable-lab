@@ -18,7 +18,25 @@
 #   NOT producible from a proposal.
 # - record kinds with no entry here produce an UNMAPPABLE_RECORD_KIND diagnostic
 #   (e.g. local-protocol today), never a guessed tab.
+surfaces:
+  protocol-workbench:
+    run:
+      tabKind: protocol-workbench
+      idField: runId
+      idPrefix: protocol-workbench
+    planned-run:
+      tabKind: protocol-workbench
+      idField: runId
+      idPrefix: protocol-workbench
+    execution-run:
+      tabKind: protocol-workbench
+      idField: runId
+      idPrefix: protocol-workbench
 kinds:
+  run:
+    tabKind: run
+    idField: runId
+    idPrefix: run
   planned-run:
     tabKind: run
     idField: runId

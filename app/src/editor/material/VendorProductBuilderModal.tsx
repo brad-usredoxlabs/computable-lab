@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useCreationField } from '../../collections/useCreationField'
+import { ensureOntologyMaterial, ontologyMaterialId } from './materialCreation'
 import type { OntologyRef, RecordRef } from '../../shared/ref'
+import { ApiError } from '../../shared/api/errors'
+import { recordRevision } from '../../types/kernel'
 import { apiClient, type VendorSearchResult, type VendorName, type SpecSheetExtractResult, type SpecSheetProposal } from '../../shared/api/client'
 import {
   CONCENTRATION_UNITS,
@@ -11,7 +15,6 @@ import {
   generateMaterialId,
   generateMaterialSelectionPolicyId,
   generateVendorProductId,
-  inferDomainFromNamespace,
   type CompositionDraftValue,
   type VendorDocumentValue,
   withInferredConcentrationBasis,
@@ -33,16 +36,8 @@ interface VendorProductBuilderModalProps {
   onClose: () => void
   ontologyRef: OntologyRef | null
   initialSearchResult?: VendorSearchResult | null
+  creationRequest?: string
   onSave: (ref: RecordRef) => void
-}
-
-function stableOntologyMaterialId(ref: OntologyRef): string {
-  const seed = `${ref.namespace}-${ref.id}`
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 28)
-  return seed ? `MAT-${seed}` : generateMaterialId(ref.label || ref.id)
 }
 
 function selectSuggestedDraft(drafts: CompositionDraftValue[]): CompositionDraftValue | null {
@@ -93,23 +88,23 @@ function fileNameFromUrl(url: string): string {
   }
 }
 
-export function VendorProductBuilderModal({ isOpen, onClose, ontologyRef, initialSearchResult = null, onSave }: VendorProductBuilderModalProps) {
+export function VendorProductBuilderModal({ isOpen, onClose, ontologyRef, initialSearchResult = null, creationRequest, onSave }: VendorProductBuilderModalProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<VendorSearchResult[]>([])
   const [searchStatus, setSearchStatus] = useState<Array<{ vendor: VendorName; success: boolean; error?: string }>>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
-  const [vendor, setVendor] = useState('')
-  const [catalogNumber, setCatalogNumber] = useState('')
-  const [name, setName] = useState('')
-  const [grade, setGrade] = useState('')
-  const [packageSize, setPackageSize] = useState('')
-  const [formulation, setFormulation] = useState('')
-  const [productUrl, setProductUrl] = useState('')
-  const [description, setDescription] = useState('')
+  const [vendor, setVendor] = useCreationField(creationRequest, 'vendor', initialSearchResult ? VENDOR_DISPLAY_NAMES[initialSearchResult.vendor] : '')
+  const [catalogNumber, setCatalogNumber] = useCreationField(creationRequest, 'catalogNumber', initialSearchResult?.catalogNumber || '')
+  const [name, setName] = useCreationField(creationRequest, 'name', initialSearchResult?.name || ontologyRef?.label || '')
+  const [grade, setGrade] = useCreationField(creationRequest, 'grade', initialSearchResult?.grade || '')
+  const [packageSize, setPackageSize] = useCreationField(creationRequest, 'packageSize', '')
+  const [formulation, setFormulation] = useCreationField(creationRequest, 'formulation', initialSearchResult?.formulation || '')
+  const [productUrl, setProductUrl] = useCreationField(creationRequest, 'productUrl', initialSearchResult?.productUrl || '')
+  const [description, setDescription] = useCreationField(creationRequest, 'description', initialSearchResult?.description || '')
   const [declaredConcentration, setDeclaredConcentration] = useState<NonNullable<VendorSearchResult['declaredConcentration']> | undefined>(undefined)
   const [compositionSourceText, setCompositionSourceText] = useState('')
-  const [vendorProductId, setVendorProductId] = useState('')
+  const [vendorProductId, setVendorProductId] = useCreationField(creationRequest, 'vendorProductId', '')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [htmlSourceUrl, setHtmlSourceUrl] = useState('')
   const [vendorDocuments, setVendorDocuments] = useState<VendorDocumentValue[]>([])
@@ -126,6 +121,7 @@ export function VendorProductBuilderModal({ isOpen, onClose, ontologyRef, initia
 
   useEffect(() => {
     if (!isOpen) return
+    if (creationRequest) { setSearchQuery(initialSearchResult?.name || ontologyRef?.label || ''); return }
     const initialQuery = initialSearchResult?.name || ontologyRef?.label || ''
     setSearchQuery(initialQuery)
     setSearchResults([])
@@ -158,7 +154,7 @@ export function VendorProductBuilderModal({ isOpen, onClose, ontologyRef, initia
   }, [initialSearchResult, isOpen, ontologyRef])
 
   const materialId = useMemo(() => {
-    if (ontologyRef) return stableOntologyMaterialId(ontologyRef)
+    if (ontologyRef) return ontologyMaterialId(ontologyRef)
     return generateMaterialId(name || 'material')
   }, [name, ontologyRef])
 
@@ -238,42 +234,18 @@ export function VendorProductBuilderModal({ isOpen, onClose, ontologyRef, initia
     setCompositionSourceText(result.compositionSourceText || result.formulation || '')
   }
 
-  async function ensureMaterialRecord(): Promise<{ kind: 'record'; id: string; type: 'material'; label: string }> {
+  async function ensureMaterialRecord(): Promise<RecordRef> {
+    if (activeRef) return ensureOntologyMaterial(activeRef)
     const existingMaterial = await apiClient.getRecord(materialId).catch(() => null)
-    if (existingMaterial) {
-      return {
-        kind: 'record' as const,
-        id: materialId,
-        type: 'material',
-        label: activeRef?.label || name.trim(),
-      }
-    }
-    await apiClient.createRecord(MATERIAL_SCHEMA_ID, {
-      kind: 'material',
-      id: materialId,
-      name: activeRef?.label || name.trim(),
-      domain: activeRef ? inferDomainFromNamespace(activeRef.namespace) : 'chemical',
-      ...(activeRef ? {
-        class: [{
-          kind: activeRef.kind,
-          id: activeRef.id,
-          namespace: activeRef.namespace,
-          label: activeRef.label,
-          ...(activeRef.uri ? { uri: activeRef.uri } : {}),
-        }],
-      } : {}),
+    if (!existingMaterial) await apiClient.createRecord(MATERIAL_SCHEMA_ID, {
+      kind: 'material', id: materialId, name: name.trim(), domain: 'chemical',
     })
-    return {
-      kind: 'record' as const,
-      id: materialId,
-      type: 'material',
-      label: activeRef?.label || name.trim(),
-    }
+    return { kind: 'record', id: materialId, type: 'material', label: name.trim() }
   }
 
   function buildVendorProductPayload(
     resolvedVendorProductId: string,
-    materialRef: { kind: 'record'; id: string; type: 'material'; label: string },
+    materialRef: RecordRef,
     existingPayload?: Record<string, unknown> | null,
   ): Record<string, unknown> {
     const manualDeclaredComposition = declaredConcentration
@@ -334,17 +306,27 @@ export function VendorProductBuilderModal({ isOpen, onClose, ontologyRef, initia
     // minting a new random id, so re-adding the same product updates it.
     const matchedRecord = vendorProductId
       ? null
-      : await apiClient.findVendorProductByCatalog(vendor, catalogNumber).catch(() => null)
+      : await apiClient.findVendorProductByCatalog(vendor, catalogNumber).catch(error => { if (creationRequest) throw error; return null })
     const resolvedVendorProductId = vendorProductId
       || matchedRecord?.recordId
       || generateVendorProductId(vendor, catalogNumber)
     if (!vendorProductId) setVendorProductId(resolvedVendorProductId)
     const existingRecord = matchedRecord
-      || await apiClient.getRecord(resolvedVendorProductId).catch(() => null)
+      || await apiClient.getRecord(resolvedVendorProductId).catch(error => {
+        if (creationRequest && !(ApiError.isApiError(error) && error.status === 404)) throw error
+        return null
+      })
     const existingPayload = existingRecord?.payload as Record<string, unknown> | undefined
+    if (creationRequest && existingRecord) {
+      const savedMaterial = existingPayload?.material_ref as RecordRef | undefined
+      if (existingPayload?.kind !== 'vendor-product' || savedMaterial?.kind !== 'record' || savedMaterial.id !== materialRef.id ||
+          existingPayload.catalog_number !== catalogNumber.trim() || String(existingPayload.vendor).trim().toLowerCase() !== vendor.trim().toLowerCase())
+        throw new Error('The saved product has a different material or catalog identity. Review that record before continuing.')
+    }
     const payload = buildVendorProductPayload(resolvedVendorProductId, materialRef, existingPayload)
     if (existingRecord) {
-      await apiClient.updateRecord(resolvedVendorProductId, payload)
+      if (creationRequest && recordRevision(existingRecord)) await apiClient.updateRecord(resolvedVendorProductId, payload, { expectedSha: recordRevision(existingRecord)! })
+      else await apiClient.updateRecord(resolvedVendorProductId, payload)
     } else {
       await apiClient.createRecord(VENDOR_PRODUCT_SCHEMA_ID, payload)
     }
@@ -357,7 +339,7 @@ export function VendorProductBuilderModal({ isOpen, onClose, ontologyRef, initia
    * an identical default row so re-saving the same product is not additive.
    */
   async function writeDefaultPolicy(
-    materialRef: { kind: 'record'; id: string; type: 'material'; label: string },
+    materialRef: RecordRef,
     resolvedVendorProductId: string,
   ) {
     const listed = await apiClient.listRecordsByKind('material-selection-policy', 200).catch(() => null)
@@ -370,7 +352,7 @@ export function VendorProductBuilderModal({ isOpen, onClose, ontologyRef, initia
     if (alreadyDeclared) return
     await apiClient.createRecord(POLICY_SCHEMA_ID, {
       kind: 'material-selection-policy',
-      recordId: generateMaterialSelectionPolicyId(materialRef.label),
+      recordId: generateMaterialSelectionPolicyId(materialRef.label ?? materialRef.id),
       title: `Default vendor product for ${materialRef.label}`,
       material_ref: materialRef,
       vendor_product_ref: { kind: 'record', id: resolvedVendorProductId, type: 'vendor-product' },

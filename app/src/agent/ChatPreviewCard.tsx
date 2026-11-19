@@ -20,6 +20,7 @@ import { useMemo } from 'react'
 import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
 import { proposalRowFact, recordIdsFromLastUserMessage } from './proposalRowFacts'
 import './ChatPreviewCard.css'
+import {operationDetailValue} from '../shared/lib/labwareOperations'
 
 // L2-CLARIFY-TARGET-1 (Change 5 / P7): ONE module constant for the proposal's
 // reject verb — the bar's OWN word at :192 (the D1 guardrail's "row-action
@@ -115,10 +116,15 @@ function eventDetailLine(event: { details?: unknown }, excludedFields?: Readonly
       parts.push(`${t.value} ${unit}`)
     }
   }
+  for(const field of ['co2Percent','channels']) {
+    if(excludedFields?.has(field))continue
+    const value=operationDetailValue(field,details[field])
+    if(value)parts.push(value)
+  }
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-export function ChatPreviewCard({ chat }: { chat: UseAiChatReturn }) {
+export function ChatPreviewCard({ chat, applyUnavailableReason }: { chat: UseAiChatReturn; applyUnavailableReason?: string }) {
   // L2-CLARIFY-TARGET-1 (Change 5 / P7): `material label → record id` from the
   // LAST user message (the answer sentence of the turn that produced the
   // preview) via the EXISTING `parsePromptMentions` — no new grammar, no
@@ -159,6 +165,7 @@ export function ChatPreviewCard({ chat }: { chat: UseAiChatReturn }) {
         </span>
       </header>
 
+      {applyUnavailableReason && <p className="chat-preview__blocked" role="status">{applyUnavailableReason}</p>}
       {unresolved.length > 0 ? (
         <p className="chat-preview__blocked" data-testid="chat-preview-unresolved">
           {unresolved.length} term{unresolved.length === 1 ? '' : 's'} still unresolved — resolve
@@ -268,7 +275,7 @@ export function ChatPreviewCard({ chat }: { chat: UseAiChatReturn }) {
           type="button"
           className="chat-preview__btn chat-preview__btn--apply"
           data-testid="chat-preview-apply"
-          disabled={chat.isAccepting || unresolved.length > 0}
+          disabled={chat.isAccepting || unresolved.length > 0 || Boolean(applyUnavailableReason)}
           onClick={() => chat.acceptPreview()}
         >
           Apply

@@ -60,3 +60,8 @@ describe('describeCellTotal — the five-state table (CELLRATE-1)', () => {
       .toBe('200 cells/mL · per-well total unknown')
   })
 })
+
+it('tolerates binary roundoff without hiding a real disagreement at the display precision',()=>{
+ expect(describeCellTotal({count:10000,density:{value:483,unit:'cells/uL'},volume_uL:10000/483})).not.toContain('unverified');
+ expect(describeCellTotal({count:10000.001,density:{value:483,unit:'cells/uL'},volume_uL:10000/483})).toContain('unverified');
+});

@@ -22,7 +22,8 @@ describe('LabwareGlyph — single-vessel rendering', () => {
     const labware = createLabware(type)
     expect(labware.geometry.maxVolume_uL).toBeGreaterThan(0)
     expect(labware.geometry.minVolume_uL).toBeGreaterThan(0)
-    expect(labware.geometry.maxVolume_uL).toBeGreaterThan(labware.geometry.minVolume_uL)
+    expect(labware.geometry.minVolume_uL).toBeDefined()
+    expect(labware.geometry.maxVolume_uL).toBeGreaterThan(labware.geometry.minVolume_uL!)
   })
 })
 

@@ -1,0 +1,7 @@
+# Unit spellings and scale factors for the shared prose quantity tokenizer.
+# Scalar fields declare their units; quantity objects carry their own units.
+scalarUnits: {volumeUl: uL, volume: uL}
+volumeUnits:
+  - {unit: uL, pattern: '[uµμ]ls?|microlit(?:er|re)s?', scale: 1}
+  - {unit: mL, pattern: 'mls?|millilit(?:er|re)s?', scale: 1000}
+  - {unit: L, pattern: 'ls?|lit(?:er|re)s?', scale: 1000000}

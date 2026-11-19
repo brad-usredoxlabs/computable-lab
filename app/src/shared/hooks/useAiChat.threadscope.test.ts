@@ -113,7 +113,7 @@ describe('useAiChat — provisional scopeStatus gate (unit 2)', () => {
 
   it('P-c: provisional -> settled flips hydrate EXACTLY once; mid-session provisional never clears the pane (C-4)', async () => {
     const { result, rerender } = renderGate()
-    await waitFor(() => expect(result.current.threadId).toBeDefined())
+    await waitFor(() => expect(result.current.isThreadLoading).toBe(false))
     await act(async () => {})
     const settledId = result.current.threadId!
     expect(getThreadCalls()).toHaveLength(1)
@@ -139,12 +139,12 @@ describe('useAiChat — provisional scopeStatus gate (unit 2)', () => {
   it('P-d: sync POSTs gated while provisional mid-session (§3b site 3 / C-4)', async () => {
     // streamAssist mock: yield a done event to complete the stream
     vi.mocked(streamAssist).mockImplementation(async function* (_prompt, _surface, _ctx) {
-      yield { type: 'done', result: { success: true, events: [], notes: [] } }
+      yield { type: 'done', result: { success: false, events: [], notes: [], error: 'Test reply without a proposal.' } }
     })
 
     statusRef.current = undefined
     const { result, rerender } = renderGate()
-    await waitFor(() => expect(result.current.threadId).toBeDefined())
+    await waitFor(() => expect(result.current.isThreadLoading).toBe(false))
     await act(async () => {})
     expect(appendCalls()).toHaveLength(0)
 
@@ -161,35 +161,27 @@ describe('useAiChat — provisional scopeStatus gate (unit 2)', () => {
     await act(async () => {})
     expect(result.current.threadId).toBeDefined()
 
-    // Send while provisional — stream completes but sync effect must NOT POST
+    // Provisional conversations cannot start a turn without a durable origin.
     act(() => { result.current.sendPrompt('Second message provisional') })
     await waitFor(() => expect(result.current.isStreaming).toBe(false), { timeout: 3000 })
     await act(async () => {})
     expect(appendCalls()).toHaveLength(firstSendCount) // zero new POSTs while provisional
 
-    // Settle — the second message must POST exactly once (user + assistant = 2 more)
+    expect(result.current.messages.some(message => message.content === 'Second message provisional')).toBe(false)
+    // Settle, then submit the retained composer text.
     statusRef.current = undefined
     rerender(gateProps())
+    await waitFor(() => expect(result.current.isThreadLoading).toBe(false))
+    act(() => { result.current.sendPrompt('Second message provisional') })
     await waitFor(() => expect(appendCalls()).toHaveLength(firstSendCount + 2), { timeout: 3000 })
 
     vi.mocked(streamAssist).mockClear()
   })
 
-  /**
-   * P-e (C-2 release, empty thread): a turn that COMPLETED during the hold
-   * is persisted on release. This is the D1 defect: when the thread is empty
-   * the hydration GET returns no messages so setMessages returns the same
-   * prev reference → no re-render → the sync effect never re-runs. The
-   * fix bumps a hydrationSeq state in .finally so the sync effect sees a
-   * dep change and persists the in-memory held turn.
-   * Scope assertion (D2): every released POST carries the settled scope header
-   * x-cl-thread-scope: EVG-1, proving the pin distinguishes a scoped release
-   * from an empty-scope POST.
-   */
-  it('P-e (C-2 release, empty thread): a turn that COMPLETED during the hold is persisted on release', async () => {
+  it('P-e: a request starts only after the provisional conversation acquires its durable scope', async () => {
     // streamAssist: complete the stream IMMEDIATELY (before release)
     vi.mocked(streamAssist).mockImplementation(async function* (_prompt, _surface, _ctx) {
-      yield { type: 'done', result: { success: true, events: [], notes: [] } }
+      yield { type: 'done', result: { success: false, events: [], notes: [], error: 'Test reply without a proposal.' } }
     })
 
     const scope = 'EVG-1'
@@ -200,23 +192,22 @@ describe('useAiChat — provisional scopeStatus gate (unit 2)', () => {
     expect(result.current.threadId).toBeUndefined()
     expect(getThreadCalls()).toHaveLength(0)
 
-    // Send while provisional — the turn is held in memory
+    // A premature callback must not bypass the disabled composer.
     act(() => { result.current.sendPrompt('Held message') })
-    // Wait for the stream to COMPLETE — isStreaming goes false BEFORE release
+    // No stream starts during the hold.
     await waitFor(() => expect(result.current.isStreaming).toBe(false), { timeout: 3000 })
     await act(async () => {})
-    // Messages are in memory but nothing has POSTed
-    expect(result.current.messages.length).toBeGreaterThanOrEqual(2)
+    expect(result.current.messages).toEqual([])
     expect(appendCalls()).toHaveLength(0)
 
-    // Release: flip to settled — the lazy-mint effect runs, hydration fires,
-    // and the sync effect must persist the held turn
+    // Release, wait for restoration and submit the still-pending request.
     statusRef.current = undefined
     rerender(gateProps({ scope }))
 
     // Wait for the thread to resolve and persistence to complete
-    await waitFor(() => expect(result.current.threadId).toBeDefined(), { timeout: 3000 })
-    // Wait for POSTs — the held turn (user + assistant = 2 messages) must persist
+    await waitFor(() => expect(result.current.isThreadLoading).toBe(false), { timeout: 3000 })
+    act(() => { result.current.sendPrompt('Held message') })
+    // The user and assistant messages persist once under the settled scope.
     await waitFor(() => expect(appendCalls()).toHaveLength(2), { timeout: 3000 })
 
     // Scope header assertion: every POST carries the settled scope header,

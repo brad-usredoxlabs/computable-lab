@@ -1,0 +1,70 @@
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+const api = vi.hoisted(() => ({ getProtocolAuthoring: vi.fn(), updateProtocolAuthoring: vi.fn(), getEditorDraftProjection: vi.fn() }))
+vi.mock('../shared/api/client', () => ({ apiClient: api }))
+vi.mock('./ProtocolAcceptancePanel', () => ({ ProtocolAcceptancePanel: () => <section>Save review</section> }))
+vi.mock('../editor/taptab/TapTabEditor', () => ({ ProjectionTapTabEditor: ({ data, onUpdate }: { data: { title: string; steps: unknown[] }; onUpdate: (value: unknown) => void }) => <><input aria-label="Protocol title" value={data.title} onChange={event => onUpdate({ ...data, title: event.target.value })} /><p>Editable steps: {data.steps.length}</p></> }))
+import { ProtocolDraftingPanel } from './ProtocolDraftingPanel'
+const base = { token: 'checkpoint-1', sourceToken: 'source-1', source: { id: 'VPDF-ONE', title: 'Manual' }, authoring: { phase: 'choosing' }, candidate: { steps: [{}, {}, {}] }, family: null, questions: [{ axisId: 'cells', question: 'Which cells?', evidence: [{ quote: 'Adherent or suspension cells', page: 2 }], conditions: [{ id: 'adherent', label: 'Adherent' }, { id: 'suspension', label: 'Suspension' }] }], choices: {}, complete: false, stale: false, preview: null }
+beforeEach(() => { vi.resetAllMocks(); api.getProtocolAuthoring.mockResolvedValue(base); api.getEditorDraftProjection.mockResolvedValue({ blocks: [], slots: [] }); api.updateProtocolAuthoring.mockImplementation(async (_id, input) => ({ ...base, token: 'checkpoint-2', choices: input.choices ?? {}, complete: !!input.choices?.cells })) })
+afterEach(cleanup)
+it('shows source-backed choices without starting inference on mount or reload', async () => {
+  const first = render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={vi.fn()} />)
+  await screen.findByText('Which cells?'); expect(api.updateProtocolAuthoring).not.toHaveBeenCalled()
+  expect(screen.getByText('Adherent or suspension cells')).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Draft protocol' }) as HTMLButtonElement).disabled).toBe(true)
+  first.unmount(); render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={vi.fn()} />)
+  await screen.findByText('Which cells?'); expect(api.updateProtocolAuthoring).not.toHaveBeenCalled()
+})
+it('saves a selected source option and keeps page evidence navigable', async () => {
+  const jump = vi.fn(); render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={jump} />)
+  fireEvent.click(await screen.findByLabelText('Adherent'))
+  await waitFor(() => expect(api.updateProtocolAuthoring).toHaveBeenCalledWith('RUN-ONE', expect.objectContaining({ operation: 'choose', sourceId: 'VPDF-ONE', sourceToken: 'source-1', expectedToken: 'checkpoint-1', choices: { cells: 'adherent' } })))
+  fireEvent.click(screen.getByRole('button', { name: 'Source page 2' })); expect(jump).toHaveBeenCalledWith(2)
+})
+it('projects the selected draft into the native editor and recompiles edits without inference', async () => {
+  const ready = { ...base, complete: true, choices: { cells: 'adherent' }, family: { title: 'Whole family', steps: [{}, {}, {}] }, preview: { draft: { kind: 'protocol', recordId: 'PRT-preview', title: 'Selected draft', steps: [{ stepId: 'stain', label: 'Stain cells' }] }, materials: [{ id: 'dye', label: 'Dye', sourceText: 'Dye', provenance: { pageStart: 2 } }], equipment: [], labware: [], sourceSteps: [] } }
+  api.getProtocolAuthoring.mockResolvedValue(ready)
+  api.updateProtocolAuthoring.mockImplementation(async (_id, input) => ({ ...ready, token: 'checkpoint-3', preview: { ...ready.preview, draft: input.draft } }))
+  render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={vi.fn()} />)
+  await screen.findByText('Editable steps: 1')
+  expect(screen.getByText('Dye')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Protocol title'), { target: { value: 'Edited draft' } })
+  await waitFor(() => expect(api.updateProtocolAuthoring).toHaveBeenCalledWith('RUN-ONE', expect.objectContaining({ operation: 'edit', draft: expect.objectContaining({ title: 'Edited draft' }) })))
+  expect(screen.queryByRole('button', { name: 'Accept protocol' })).toBeNull()
+})
+it('blocks drafting stale source state and offers explicit reload', async () => {
+  api.getProtocolAuthoring.mockResolvedValue({ ...base, stale: true })
+  render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={vi.fn()} />)
+  await screen.findByText(/changed.*reload/i)
+  expect(screen.queryByRole('button', { name: 'Draft protocol' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Reload extraction' })).toBeTruthy()
+  expect(api.updateProtocolAuthoring).not.toHaveBeenCalled()
+})
+it('keeps unmapped source conditions reviewable with their page anchors', async () => {
+  const text = 'If an alternate detector is used, transfer samples first.'
+  const jump = vi.fn()
+  api.getProtocolAuthoring.mockResolvedValue({ ...base, sourceContext: [{ page: 3, text }] })
+  render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={jump} />)
+  await screen.findByText(text)
+  fireEvent.click(screen.getByRole('button', { name: 'Source page 3' }))
+  expect(jump).toHaveBeenCalledWith(3)
+  expect(api.updateProtocolAuthoring).not.toHaveBeenCalled()
+})
+it('preserves a later native edit when an earlier save response arrives', async () => {
+  const ready = { ...base, complete: true, choices: { cells: 'adherent' }, family: { steps: [{}, {}, {}] }, preview: { draft: { kind: 'protocol', recordId: 'PRT-preview', title: 'Original', steps: [{ stepId: 'stain', label: 'Stain' }] }, materials: [], equipment: [], labware: [], sourceSteps: [] } }
+  let release!: () => void
+  const firstSave = new Promise<void>(resolve => { release = resolve })
+  api.getProtocolAuthoring.mockResolvedValue(ready)
+  api.updateProtocolAuthoring.mockImplementation(async (_id, input) => {
+    if (input.draft.title === 'First edit') await firstSave
+    return { ...ready, token: 'saved-first', preview: { ...ready.preview, draft: input.draft } }
+  })
+  render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={vi.fn()} />)
+  fireEvent.change(await screen.findByLabelText('Protocol title'), { target: { value: 'First edit' } })
+  await waitFor(() => expect(api.updateProtocolAuthoring).toHaveBeenCalledTimes(1))
+  fireEvent.change(screen.getByLabelText('Protocol title'), { target: { value: 'Later edit' } })
+  release()
+  await waitFor(() => expect(api.updateProtocolAuthoring).toHaveBeenLastCalledWith('RUN-ONE', expect.objectContaining({ expectedToken: 'saved-first', draft: expect.objectContaining({ title: 'Later edit' }) })))
+  expect((screen.getByLabelText('Protocol title') as HTMLInputElement).value).toBe('Later edit')
+})

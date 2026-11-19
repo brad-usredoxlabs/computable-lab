@@ -24,6 +24,7 @@ const SURFACE_BY_PATH: Array<{ pattern: RegExp; surface: SurfaceId }> = [
   { pattern: /^\/knowledge(?:\/|$)/, surface: 'knowledge' },
   { pattern: /^\/artifact\/(?:pdf|document)\//, surface: 'knowledge' },
   { pattern: /^\/ingestion\/vendor-pdf\//, surface: 'protocol-review' },
+  { pattern: /^\/ingestion\/materials(?:\/|$)/, surface: 'material-acquisition' },
   { pattern: /^\/ingestion(?:\/|$)/, surface: 'ingestion' },
   { pattern: /^\/runs\//, surface: 'run-design' },
   { pattern: /^\/run\//, surface: 'run-design' },
@@ -48,6 +49,7 @@ const SURFACE_LABELS: Record<SurfaceId, string> = {
   knowledge: 'Knowledge',
   find: 'Find',
   ingestion: 'Ingestion',
+  'material-acquisition': 'Choose a material',
   'protocol-review': 'Protocol review',
 }
 

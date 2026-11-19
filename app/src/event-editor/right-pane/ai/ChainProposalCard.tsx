@@ -225,6 +225,7 @@ export function ChainProposalCard({
         </p>
       ) : null}
 
+      {phase === 'incomplete' ? <div className="chain-card__actions"><button type="button" onClick={onAccept}>Retry save</button></div> : null}
       {phase === 'review' ? (
         <div className="chain-card__actions">
           <button type="button" className="chain-card__btn chain-card__btn--accept" data-testid="chain-card-accept" onClick={onAccept}>

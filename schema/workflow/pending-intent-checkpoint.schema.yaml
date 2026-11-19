@@ -69,6 +69,12 @@ properties:
     description: "The six $defs names of journey-port.schema.yaml; a test refuses drift from the port schema."
   status: { type: string, enum: [pending, resumable, resumed, cancelled, blocked], description: "The closed lifecycle; any other word (e.g. 'parked') is status-invalid." }
   concurrency_version: { type: integer, minimum: 1, description: "Optimistic concurrency: two tabs resume through this, not last-write-wins." }
+  context_deltas:
+    type: array
+    description: "Accepted observations in attachment order, retained with the checkpoint across restart."
+    items:
+      $ref: "https://computable-lab.com/schema/computable-lab/context-delta.schema.yaml"
+      not: { required: [request_revision], properties: { request_revision: {} }, type: object }
   resume_receipt:
     type: object
     additionalProperties: false
@@ -76,6 +82,7 @@ properties:
     required: [receipt_id, resumed_at, resumed_by, outcome]
     properties:
       receipt_id: { type: string, minLength: 1 }
+      delta_id: { type: string, minLength: 1 }
       resumed_at: { type: string, format: date-time }
       resumed_by: { type: string, minLength: 1 }
       outcome: { type: string, minLength: 1 }

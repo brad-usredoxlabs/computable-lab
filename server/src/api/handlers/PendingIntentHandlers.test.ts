@@ -138,7 +138,7 @@ describe('PendingIntentHandlers — HTTP surface over the checkpoint store (cpro
       matched as unknown as FastifyReply,
     );
     expect(matched.statusCode).toBe(200);
-    expect(matched.body).toEqual({ delta_id: 'delta-1', checkpoint_id: 'cp-journey-1' });
+    expect(matched.body).toEqual({ delta_id: 'delta-1', checkpoint_id: 'cp-journey-1', concurrency_version: 2 });
   });
 
   it('a contract-invalid checkpoint => 400 with the diagnostic codes and NOTHING persisted', async () => {

@@ -69,10 +69,10 @@ type OfferBindingValue = string | null | typeof OFFER_BINDING_AMBIGUOUS
  *  capture time), so the attribution key and the tile key cannot drift. */
 export function resolvePlacementIdentity(
   offerRecordId: string,
-  previewLabwares: Record<string, { sourceRecordId?: string }>,
+  previewLabwares: Record<string, { sourceRecordId?: string; productBinding?: { productId: string } }>,
 ): string {
   const matches = Object.entries(previewLabwares)
-    .filter(([, labware]) => labware.sourceRecordId === offerRecordId)
+    .filter(([, labware]) => labware.sourceRecordId === offerRecordId || labware.productBinding?.productId === offerRecordId)
     .map(([labwareId]) => labwareId)
   return matches.length === 1 ? matches[0]! : offerRecordId
 }

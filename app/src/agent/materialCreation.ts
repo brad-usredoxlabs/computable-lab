@@ -1,0 +1,46 @@
+import { apiClient } from '../shared/api/client'
+import type { JourneyCheckpointRef, MaterialJourneyReturn } from '../types/ai'
+import { recordRevision } from '../types/kernel'
+import { labwareOriginRoute } from './labwareCreation'
+
+/** Read both committed layers; a label or the create response is not a receipt. */
+export async function materialReturnBinding(checkpoint: JourneyCheckpointRef, materialId: string, productId?: string, preparation?: {specId:string; recipeId:string; instanceId:string; derivationId:string}): Promise<MaterialJourneyReturn> {
+  const material = await apiClient.getRecord(materialId)
+  const product = productId ? await apiClient.getRecord(productId) : null
+  const materialRevision = recordRevision(material)
+  const productRevision = product && recordRevision(product)
+  const productMaterial = product?.payload.material_ref as { kind?: string; id?: string } | undefined
+  if (material.payload.kind !== 'material' || !materialRevision ||
+      (productId && (!product || product.payload.kind !== 'vendor-product' || !productRevision || productMaterial?.kind !== 'record' || productMaterial.id !== materialId)))
+    throw new Error('The saved material and product do not match. Review their records before returning.')
+  let savedPreparation: MaterialJourneyReturn['preparation']
+  if (preparation) {
+    const [spec, recipe, instance, derivation] = await Promise.all([preparation.specId,preparation.recipeId,preparation.instanceId,preparation.derivationId].map(id=>apiClient.getRecord(id)))
+    const specRevision=recordRevision(spec),recipeRevision=recordRevision(recipe),instanceRevision=recordRevision(instance),derivationRevision=recordRevision(derivation)
+    if(spec.payload.kind!=='material-spec'||recipe.payload.kind!=='recipe'||instance.payload.kind!=='material-instance'||derivation.payload.kind!=='material-derivation'||
+      (spec.payload.material_ref as {id?:string})?.id!==materialId||
+      (recipe.payload.output_material_spec_ref as {id?:string})?.id!==spec.recordId||
+      (instance.payload.material_spec_ref as {id?:string})?.id!==spec.recordId||
+      (instance.payload.derivation_ref as {id?:string})?.id!==derivation.recordId||
+      !specRevision||!recipeRevision||!instanceRevision||!derivationRevision)throw new Error('The saved stock and formulation do not match. Review their records.')
+    savedPreparation={...preparation,specRevision,recipeRevision,instanceRevision,derivationRevision}
+  }
+  return { checkpoint, materialId, materialRevision, ...(product && productRevision ? { productId: product.recordId, productRevision } : {}), ...(savedPreparation?{preparation:savedPreparation}:{}) }
+}
+
+export function materialReturnHref(origin: string, binding: MaterialJourneyReturn): string {
+  const route = labwareOriginRoute(origin)
+  if (!route) throw new Error('The original editor route is unavailable. The saved material is still in the library.')
+  const url = new URL(route, window.location.origin)
+  url.searchParams.set('materialReturn', JSON.stringify(binding))
+  return url.pathname + url.search + url.hash
+}
+
+export function materialJourneyCheckpoint(params: URLSearchParams): JourneyCheckpointRef | undefined {
+  try {
+    const ref = JSON.parse(params.get('pendingCheckpoint') ?? 'null') as JourneyCheckpointRef | null
+    if (ref && typeof ref.checkpointId === 'string' && typeof ref.endpoint === 'string' && typeof ref.threadId === 'string' &&
+        (ref.scope === undefined || typeof ref.scope === 'string')) return ref
+  } catch { /* An ordinary library create has no interrupted instruction. */ }
+  return undefined
+}

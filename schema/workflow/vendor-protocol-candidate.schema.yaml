@@ -11,6 +11,9 @@ additionalProperties: false
 required: [kind, source, title, sections, materials, equipment, labware, steps, tables, notes, outputs, diagnostics]
 
 properties:
+  branchAxes:
+    description: Source-backed decision annotations; quotations are verified against the source pages before persistence.
+    $ref: './protocol-decision-tree.schema.yaml#/properties/axes'
   kind:
     const: "vendor-protocol-candidate"
 

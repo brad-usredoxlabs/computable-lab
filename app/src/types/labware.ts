@@ -6,6 +6,7 @@
 import type { WellId } from './plate'
 import type { TubeDescriptor } from './events'
 import { nearestTubePreset } from './tubeSizes'
+import { unknownCapacityPolicy } from './labwareFacts'
 import {
   buildAddressingFromDefinition,
   getDefinitionAllowedOrientations,
@@ -242,6 +243,8 @@ export function labwareGeometrySummary(lw: Pick<Labware, 'name' | 'addressing' |
   }
   if (typeof lw.geometry?.maxVolume_uL === 'number' && lw.geometry.maxVolume_uL > 0) {
     parts.push(`${lw.geometry.maxVolume_uL} µL max`)
+  } else if (lw.geometry?.maxVolume_uL === undefined) {
+    parts.push(unknownCapacityPolicy.label)
   }
   return parts.join(' · ')
 }
@@ -388,10 +391,10 @@ export interface AddressingScheme {
  * Labware geometry for volume calculations
  */
 export interface LabwareGeometry {
-  /** Maximum volume per well/slot in µL */
-  maxVolume_uL: number
-  /** Minimum recommended volume in µL */
-  minVolume_uL: number
+  /** Maximum volume per well/slot in µL; absent when unknown. */
+  maxVolume_uL?: number
+  /** Minimum recommended volume in µL; absent when unknown. */
+  minVolume_uL?: number
   /** Well shape (optional for visualization) */
   wellShape?: 'round' | 'square' | 'v-bottom' | 'conical' | 'cylindrical'
   /** Well diameter in mm (optional) */
@@ -411,6 +414,7 @@ export interface Labware {
   recordId?: string
   /** Durable labware-instance created on Apply; distinct from its definition. */
   instanceRecordId?: string
+  productBinding?: LabwareProductBinding
   /** Type of labware */
   labwareType: LabwareType
   /** User-friendly name (e.g., "Source Plate", "Cell Plate 1") */
@@ -1336,8 +1340,8 @@ function createLabwareFromDefinition(definition: LabwareDefinition, labwareType:
   const definitionWarnings = validateLabwareDefinition(definition)
   const addressing = buildAddressingFromDefinition(definition)
   const geometry: LabwareGeometry = {
-    maxVolume_uL: definition.capacity.max_well_volume_uL,
-    minVolume_uL: definition.capacity.min_working_volume_uL ?? 1,
+    ...(definition.capacity?.max_well_volume_uL !== undefined ? { maxVolume_uL: definition.capacity.max_well_volume_uL } : {}),
+    ...(definition.capacity?.min_working_volume_uL !== undefined ? { minVolume_uL: definition.capacity.min_working_volume_uL } : {}),
     wellShape:
       definition.render_hints?.profile === 'reservoir'
         ? 'v-bottom'
@@ -1402,6 +1406,16 @@ function isLegacyLabwareType(value: string): value is LabwareType {
   return value !== 'definition' && Object.prototype.hasOwnProperty.call(LABWARE_CONFIGS, value)
 }
 
+/** Drawing a grid needs its counts. Partial authoring records remain valid
+ * records, but cannot supply missing positions to a placement renderer. */
+function hasRenderableTopology(topology: LabwareDefinition['topology'] | undefined): topology is LabwareDefinition['topology'] {
+  if (!topology) return false
+  if (topology.addressing === 'single') return true
+  const counts = topology.addressing === 'grid' ? [topology.rows, topology.columns]
+    : topology.addressing === 'linear' ? [topology.linear_count] : [undefined]
+  return counts.every(count => typeof count === 'number' && Number.isInteger(count) && count > 0)
+}
+
 /**
  * Build an editor Labware from a definition search hit WITH ITS TOPOLOGY
  * INTACT (spec decision 1). This is the lab-db placement path: arbitrary
@@ -1410,7 +1424,7 @@ function isLegacyLabwareType(value: string): value is LabwareType {
  *
  * labwareType is set from `legacy_labware_types[0]` when it names a real enum
  * member; otherwise the widened 'definition' sentinel, rendered by the hit's
- * display_name. A hit without topology/capacity fails LOUD — the caller keeps
+ * display_name. A hit without complete topology fails LOUD — the caller keeps
  * the legacy record-mapper for topology-less payloads (the exa tier); nothing
  * is silently fabricated.
  */
@@ -1418,9 +1432,9 @@ export function createLabwareFromDefinitionPayload(
   hit: LabwareDefinitionSearchHit,
   name?: string,
 ): Labware {
-  if (!hit.topology || !hit.capacity) {
+  if (!hasRenderableTopology(hit.topology)) {
     throw new Error(
-      `createLabwareFromDefinitionPayload: definition hit "${hit.recordId}" lacks topology/capacity — ` +
+      `createLabwareFromDefinitionPayload: definition hit "${hit.recordId}" lacks complete topology — ` +
       `cannot place without topology. Legacy records with no definition belong in labwareRecordToEditorLabware.`,
     )
   }
@@ -1433,7 +1447,7 @@ export function createLabwareFromDefinitionPayload(
     display_name: hit.label,
     legacy_labware_types: legacyTypes.length > 0 ? legacyTypes : [resolvedType],
     topology: hit.topology,
-    capacity: hit.capacity,
+    ...(hit.capacity ? { capacity: hit.capacity } : {}),
     ...(hit.render_hints ? { render_hints: hit.render_hints } : {}),
     ...(hit.physical_geometry ? { physical_geometry: hit.physical_geometry } : {}),
   }
@@ -1507,7 +1521,8 @@ export function labwareDefinitionRecordToEditorLabware(
   record: LabwareDefinitionRecordPayload | null | undefined,
   fallbackRecordId?: string,
 ): Labware | null {
-  if (!record?.topology || !record.capacity) return null
+  if (!hasRenderableTopology(record?.topology)) return null
+  if (!record) return null
   const definitionId = record.definitionId ?? record.id
   const recordId = record.recordId ?? fallbackRecordId ?? definitionId
   const label = record.display_name ?? record.name ?? definitionId ?? recordId
@@ -1518,7 +1533,7 @@ export function labwareDefinitionRecordToEditorLabware(
     kind: 'labware-definition',
     ...(definitionId ? { definitionId } : {}),
     topology: record.topology,
-    capacity: record.capacity,
+    ...(record.capacity ? { capacity: record.capacity } : {}),
     ...(record.render_hints ? { render_hints: record.render_hints } : {}),
     ...(record.physical_geometry ? { physical_geometry: record.physical_geometry } : {}),
     ...(record.legacy_labware_types ? { legacy_labware_types: record.legacy_labware_types } : {}),
@@ -1528,7 +1543,7 @@ export function labwareDefinitionRecordToEditorLabware(
 export function normalizeLabwareWithDefinition(labware: Labware): Labware {
   const byId = getLabwareDefinitionById(labware.definitionId)
   const byType = getLabwareDefinitionByLegacyType(labware.labwareType)
-  const definition = byId || byType
+  const definition = byId || (labware.definitionSource === 'registry' ? null : byType)
   if (!definition) {
     return {
       ...labware,
@@ -1539,8 +1554,10 @@ export function normalizeLabwareWithDefinition(labware: Labware): Labware {
   const addressing = buildAddressingFromDefinition(definition)
   const mergedAddressing = labware.addressing?.type ? labware.addressing : addressing
   const mergedGeometry: LabwareGeometry = {
-    maxVolume_uL: labware.geometry?.maxVolume_uL ?? definition.capacity.max_well_volume_uL,
-    minVolume_uL: labware.geometry?.minVolume_uL ?? definition.capacity.min_working_volume_uL ?? 1,
+    ...(labware.geometry?.maxVolume_uL !== undefined || definition.capacity?.max_well_volume_uL !== undefined
+      ? { maxVolume_uL: labware.geometry?.maxVolume_uL ?? definition.capacity!.max_well_volume_uL } : {}),
+    ...(labware.geometry?.minVolume_uL !== undefined || definition.capacity?.min_working_volume_uL !== undefined
+      ? { minVolume_uL: labware.geometry?.minVolume_uL ?? definition.capacity!.min_working_volume_uL } : {}),
     ...(labware.geometry?.wellShape ? { wellShape: labware.geometry.wellShape } : {}),
   }
   const orientationAllowed = definition.topology.orientation_allowed || []
@@ -1677,7 +1694,7 @@ export function isTubeRack(labware: Labware): boolean {
  * the first option, or a descriptor derived from the rack's nominal geometry
  * (capacity = the rack's max well volume; label = nearest preset size).
  */
-export function defaultTubeForLabware(labware: Labware): TubeDescriptor {
+export function defaultTubeForLabware(labware: Labware): TubeDescriptor | null {
   if (labware.tubeOptions && labware.tubeOptions.length > 0) {
     const byLabel = labware.defaultTubeSizeLabel
       ? labware.tubeOptions.find((tube) => tube.sizeLabel === labware.defaultTubeSizeLabel)
@@ -1685,6 +1702,7 @@ export function defaultTubeForLabware(labware: Labware): TubeDescriptor {
     return byLabel ?? labware.tubeOptions[0]
   }
   const maxVolume_uL = labware.geometry.maxVolume_uL
+  if (maxVolume_uL === undefined || !Number.isFinite(maxVolume_uL) || maxVolume_uL <= 0) return null
   const preset = nearestTubePreset(maxVolume_uL)
   return {
     sizeLabel: preset.sizeLabel,
@@ -1722,7 +1740,17 @@ export function parseGridWellId(wellId: WellId, labware: Labware): { row: number
  * Payload shape for a persisted labware record from the record store.
  * This is the shape returned from the /ai/search-records endpoint for labware records.
  */
+export interface LabwareProductBinding {
+  checkpoint?: import('./ai').JourneyCheckpointRef
+  creationRequest?: string
+  productId: string
+  productRevision: string
+  definitionId: string
+  definitionRevision: string
+}
+
 export interface LabwareRecordPayload {
+  productBinding?: LabwareProductBinding
   kind: 'labware'
   recordId: string
   name: string
@@ -1777,7 +1805,11 @@ export function labwareRecordToEditorLabware(
   // A hydrated definition is authoritative. Routing it through a legacy
   // rendering type would silently substitute the first vendor's geometry.
   const definitionLabware = labwareDefinitionRecordToEditorLabware(record, record.recordId)
-  if (definitionLabware) return { ...definitionLabware, labwareId: record.recordId }
+  if (definitionLabware) return {
+    ...definitionLabware,
+    labwareId: record.recordId,
+    ...(record.productBinding ? { productBinding: record.productBinding } : {}),
+  }
   const editorType = pickEditorLabwareType(record)
   // Delegate geometry/wells/etc. to the existing factory, then overwrite
   // name + a few metadata fields from the record.

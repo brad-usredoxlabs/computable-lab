@@ -40,6 +40,7 @@ export interface ArithmeticRule {
   againstValuePath?: string;
   againstUnitPath?: string;
   comparison?: string;
+  tolerance?: number;
   declaredCountPath?: string;
   /** Optional DATA field: the per-item field whose values the readout counts
    *  (labelled through the card copy's dispositionLabels map). */
@@ -126,6 +127,8 @@ export function loadChainArithmeticPolicy(filePath = defaultChainArithmeticPath(
       throw new Error(`Malformed chain arithmetic policy at ${filePath}: rules[${i}] must be a mapping`);
     }
     const r = entry as Record<string, unknown>;
+    if (r.tolerance !== undefined && (typeof r.tolerance !== 'number' || !Number.isFinite(r.tolerance) || r.tolerance < 0))
+      throw new Error(`Malformed arithmetic policy at ${filePath}: tolerance must be a non-negative number`);
     return {
       id: requireString(r.id, `rules[${i}].id`, filePath),
       title: requireString(r.title, `rules[${i}].title`, filePath),
@@ -136,6 +139,7 @@ export function loadChainArithmeticPolicy(filePath = defaultChainArithmeticPath(
       ...(typeof r.againstValuePath === 'string' ? { againstValuePath: r.againstValuePath } : {}),
       ...(typeof r.againstUnitPath === 'string' ? { againstUnitPath: r.againstUnitPath } : {}),
       ...(typeof r.comparison === 'string' ? { comparison: r.comparison } : {}),
+      ...(typeof r.tolerance === 'number' && Number.isFinite(r.tolerance) && r.tolerance >= 0 ? {tolerance:r.tolerance} : {}),
       ...(typeof r.declaredCountPath === 'string' ? { declaredCountPath: r.declaredCountPath } : {}),
       ...(typeof r.countFieldPath === 'string' ? { countFieldPath: r.countFieldPath } : {}),
       message: requireString(r.message, `rules[${i}].message`, filePath),
@@ -243,9 +247,10 @@ export function evaluateChainArithmetic(policy: ChainArithmeticPolicy, draft: Re
       const againstScaled = against.value * againstFactor;
       const failed = rule.comparison === 'lte'
         ? sum > againstScaled
+        : rule.comparison === 'eq' ? Math.abs(sum - againstScaled) > (rule.tolerance ?? 0)
         : (() => { throw new Error(`Chain arithmetic rule '${rule.id}' declares unsupported comparison '${rule.comparison ?? ''}'`); })();
       if (failed) {
-        violations.push({ ruleId: rule.id, message: `${rule.id}: ${rule.message} (sum ${sum} > ${againstScaled} on the declared unit scale)` });
+        violations.push({ ruleId: rule.id, message: `${rule.id}: ${rule.message} (sum ${sum}, expected ${rule.comparison} ${againstScaled} on the declared unit scale)` });
       }
       continue;
     }

@@ -381,7 +381,7 @@ export async function runChatbotCompile(
 
   registry.register(createResolveRolesPass({
     ...(materialCompositionLookup
-      ? { materialComposition: (id: string) => materialCompositionLookup!.get(id) }
+      ? { materialComposition: (id: string) => materialCompositionLookup!.get(id), materialReference:(id:string)=>materialCompositionLookup!.references.get(id) }
       : {}),
   }));
   registry.register(createLabStatePass());

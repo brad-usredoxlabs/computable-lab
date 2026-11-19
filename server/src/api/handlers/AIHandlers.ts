@@ -18,6 +18,7 @@ import { type UploadedFile } from '../../ai/FileContentExtractor.js';
 import { deriveContextCacheKey } from '../../ai/systemPrompt.js';
 import { clearHeldShorthandIntent, clearAcceptedShorthandBindings } from '../../ai/shorthandChat.js';
 import type { PromptWarmupManager } from '../../ai/warm/PromptWarmupManager.js';
+import type { CreationJourneyCheckpoint } from '../../ai-threads/CreationJourneyCheckpoint.js';
 
 export interface DraftEventsBody {
   prompt: string;
@@ -270,6 +271,7 @@ export function createAIHandlers(
   orchestrator: AgentOrchestrator,
   getWarmup?: () => PromptWarmupManager | undefined,
   resolveLedgerActor?: (request: FastifyRequest) => Promise<string | null>,
+  journeyCheckpoints?: CreationJourneyCheckpoint,
 ): AIHandlers {
   return {
     async draftEvents(
@@ -570,17 +572,23 @@ export function createAIHandlers(
           ? await resolveLedgerActor(request).catch(() => null)
           : null;
 
-        const result = await orchestrator.run({
+        if ((editorContext.journeyReturn || editorContext.materialReturn) && (!ledgerActor || !journeyCheckpoints))
+          throw new Error('The creation return requires a resolved user and checkpoint storage.');
+        const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
-          context: editorContext,
+          context: restoredContext,
           surface: surface as AiSurface,
           ...(history ? { history } : {}),
           ...(fileAttachments.length > 0 ? { attachments: fileAttachments } : {}),
-          ...(clarificationAnswers ? { clarificationAnswers } : {}),
+          ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           ...(ledgerActor !== null ? { ledgerActor } : {}),
           onEvent: sendEvent,
         });
+
+        const result = ledgerActor && journeyCheckpoints
+          ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, editorContext, compile, clarificationAnswers)
+          : await compile(editorContext);
 
         sendEvent({ type: 'done', result });
       } catch (err) {

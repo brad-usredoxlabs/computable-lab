@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   labwareDefinitionRecordToEditorLabware,
   labwareRecordToEditorLabware,
+  normalizeLabwareWithDefinition,
+  labwareGeometrySummary,
   type LabwareDefinitionRecordPayload,
   type LabwareRecordPayload,
 } from './labware'
@@ -35,6 +37,24 @@ const GENERIC_96: LabwareDefinitionRecordPayload = {
 }
 
 describe('definition-intact binding for an AI labware addition', () => {
+  it('places the declared topology with unknown capacity without borrowing legacy facts', () => {
+    const { capacity: _capacity, ...knownTopology } = GENERIC_96
+    const labware = labwareDefinitionRecordToEditorLabware({ ...knownTopology, recordId: 'LW-test-unknown', id: 'test/unknown',
+      topology: { addressing: 'grid', rows: 16, columns: 24 }, legacy_labware_types: ['plate_384'] })!
+    expect(labware).not.toBeNull()
+    expect(labware.addressing).toMatchObject({ rows: 16, columns: 24 })
+    expect(labware.geometry).not.toHaveProperty('maxVolume_uL')
+    expect(labware.geometry).not.toHaveProperty('minVolume_uL')
+    expect(normalizeLabwareWithDefinition(labware).geometry).not.toHaveProperty('maxVolume_uL')
+    expect(labwareGeometrySummary(labware)).toContain('Capacity unknown')
+    expect(JSON.parse(JSON.stringify(labware)).geometry).not.toHaveProperty('maxVolume_uL')
+  })
+
+  it('keeps a partial grid definition unplaceable rather than inventing its missing columns', () => {
+    expect(labwareDefinitionRecordToEditorLabware({ id: 'partial-grid', display_name: 'Partial',
+      topology: { addressing: 'grid', rows: 16 } })).toBeNull()
+  })
+
   it('AC1: the confirmed generic 96-well definition binds its own topology (350 uL), not nest 200 uL', () => {
     const labware = labwareDefinitionRecordToEditorLabware(
       GENERIC_96,

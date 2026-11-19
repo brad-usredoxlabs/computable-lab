@@ -22,7 +22,7 @@
  *      merges published slices into the base, resolves the posted surface);
  *   4. wires the ghost/adoption/deck-layout handlers from the published `deck`
  *      slice ONLY when the host's `ghost_mount` is true;
- *   5. calls useSurfaceChat exactly once.
+ *   5. publishes these live options to the app conversation via useSurfaceChat.
  *
  * NO HOST-NAME COMPARISON (bait #8 / V-8): the `host` id only indexes the YAML
  * entry; endpoint/scope/ghost-wiring/surface all key off the entry's DATA and
@@ -47,6 +47,7 @@ import {
 } from '../lib/collectSurfaceContext'
 import { useSetChatFocus } from '../../agent/ChatFocusContext'
 import { useProtocolSelection } from '../../event-editor/protocol/ProtocolSelectionContext'
+import { protocolChatContext } from '../../event-editor/protocol/protocolChatContext'
 import { parse as parseYaml } from 'yaml'
 import chatHostsRaw from '../../../../config/chat/chat-hosts.yaml?raw'
 
@@ -65,6 +66,7 @@ interface RegistryHost {
   required_providers?: string[]
   optional_providers?: string[]
   ghost_mount?: boolean
+  thread_scope?: 'base' | 'deck'
 }
 
 function loadDoorRegistry(): { byId: Map<string, DoorEntry> } {
@@ -88,6 +90,7 @@ function loadDoorRegistry(): { byId: Map<string, DoorEntry> } {
       required_providers: h.required_providers ?? [],
       optional_providers: h.optional_providers ?? [],
       ghost_mount: h.ghost_mount ?? false,
+      ...(h.thread_scope ? { thread_scope: h.thread_scope } : {}),
     })
   }
   return { byId }
@@ -272,7 +275,7 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
     entry.required_providers.includes('deck') ||
     entry.optional_providers.includes('deck')
   const expectsScope = declaresDeck && (scopePending ?? true)
-  const deckScope = deckSlice?.scope
+  const deckScope = entry.thread_scope === 'base' && deckSlice ? scope : deckSlice?.scope
   // Provisional only while the slice's SCOPE VALUE is absent. A published-but-scope-less
   // slice is STILL provisional (DeckChatSlice publishes the bundle before
   // state.eventGraphId resolves — the slice's PRESENCE is never the signal).
@@ -294,8 +297,10 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   // Thread-scope segment guard (the server mirror — the dots-only refusal the
   // host-page pins assert on isThreadSegmentSafe). Exported (kept from the old
   // bridge) so the refusal stays unit-pinnable.
+  const selection = useProtocolSelection()
+  const attachedProtocol = protocolChatContext(selection)
   useSurfaceChat({
-    aiContext: collected.aiContext,
+    aiContext: selection ? {...collected.aiContext,surfaceContext:{...collected.aiContext.surfaceContext,attachedProtocol}} : collected.aiContext,
     endpoint,
     ...(scope !== undefined && isThreadSegmentSafe(scope) ? { scope } : {}),
     // The settle state travels WITH the value (the unit-2 gate holds the
@@ -304,7 +309,7 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
     // same idiom as the scope line above).
     ...(scopeStatus === 'provisional' ? { scopeStatus } : {}),
     ...(handlers ? handlers : {}),
-  })
+  }, 0)
 
   // Working-focus publish (the pane's SurfaceFocusHeader carrier). Data-driven,
   // no host-name comparison (V-8): the collector's `deckSurfaceWins` signal (the
@@ -323,7 +328,6 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   // slice store cannot reach a provider mounted ABOVE the registrar (the run
   // page's ProtocolSelectionProvider is above its AiPanelProvider).
   const setFocus = useSetChatFocus()
-  const selection = useProtocolSelection()
   const deckFocus = collected.deckSurfaceWins ? deckSlice?.focus : undefined
   const focusSurface = collected.aiContext.surface
   const focusLabel = deckFocus?.label ?? collected.aiContext.summary

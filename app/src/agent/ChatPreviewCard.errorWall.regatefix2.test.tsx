@@ -101,3 +101,11 @@ describe('ChatPreviewCard — regatefix2 D1: the adoption refusal wall', () => {
     expect(screen.queryByTestId('chat-preview-error')).toBeNull()
   })
 })
+
+it('keeps the proposal visible while the editor is unavailable and disables Apply with a return instruction', () => {
+  const chat = stubChat({ hasPreview: true })
+  render(<ChatPreviewCard chat={chat} applyUnavailableReason="Return to the event editor to apply this proposal." />)
+  expect(screen.getByTestId('chat-preview-apply')).toHaveProperty('disabled', true)
+  expect(screen.getByText('Return to the event editor to apply this proposal.')).toBeDefined()
+  expect(screen.getByTestId('chat-preview-discard')).toHaveProperty('disabled', false)
+})

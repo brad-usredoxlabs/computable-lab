@@ -289,3 +289,29 @@ describe('record provider (tier 1) — g3 D2: display_name-only definition is ma
     expect(hits.length).toBe(0);
   });
 });
+
+it('carries saved formulation evidence for a physical stock, but refuses a missing specification or a bare concentration', async () => {
+  const stock: RecordEnvelope = {recordId:'MINST-prepared',schemaId:SCHEMA('material-instance'),payload:{kind:'material-instance',name:'1 mM compound in solvent',material_spec_ref:{kind:'record',type:'material-spec',id:'MSP-prepared'},concentration:{value:1,unit:'mM'}}};
+  const spec: RecordEnvelope = {recordId:'MSP-prepared',schemaId:SCHEMA('material-spec'),payload:{kind:'material-spec',formulation:{concentration:{value:1,unit:'mM'},solvent_ref:{kind:'ontology',namespace:'TEST',id:'TEST:solvent'}}}};
+  const store = new RecordsFixtureStore([stock,spec]);
+  const provider = createRecordProvider(store,['material-instance']);
+  const hits = await provider('compound',10);
+  expect(hits).toHaveLength(1);
+  expect(hits[0]).toMatchObject({curie:'local:MINST-prepared',level:'instance',formulationDeclared:true});
+  store.records.pop();
+  expect((await provider('compound',10))[0]).not.toHaveProperty('formulationDeclared');
+});
+
+it('recognizes a measured multi-component formulation through a stock specification without requiring a fictitious primary solute',async()=>{
+ const records:RecordEnvelope[]=[
+  {recordId:'MINST-mix',schemaId:SCHEMA('material-instance'),payload:{kind:'material-instance',name:'Medium with serum',material_spec_ref:{kind:'record',id:'MSP-mix'}}},
+  {recordId:'MSP-mix',schemaId:SCHEMA('material-spec'),payload:{kind:'material-spec',name:'Medium with serum',formulation:{composition:[
+   {component_ref:{kind:'record',id:'MAT-medium'},role:'other',concentration:{value:90,unit:'% v/v',basis:'volume_fraction'}},
+   {component_ref:{kind:'record',id:'MAT-serum'},role:'additive',concentration:{value:10,unit:'% v/v',basis:'volume_fraction'}},
+  ]}}},
+ ];
+ const provider=createRecordProvider(new RecordsFixtureStore(records),['material-instance']);
+ expect((await provider('Medium',10))[0]).toMatchObject({curie:'local:MINST-mix',formulationDeclared:true});
+ delete (records[1]!.payload as any).formulation.composition[1].concentration;
+ expect((await provider('Medium',10))[0]).not.toHaveProperty('formulationDeclared');
+});

@@ -22,7 +22,7 @@
  * expectedSha lock is the correctness backstop either way).
  */
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell'
 import { WorkspaceTabStrip } from '../shared/shell/WorkspaceTabStrip'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
@@ -33,6 +33,8 @@ import { ReviewAiPanel } from './protocol-review/ReviewAiPanel'
 
 export function ProtocolReviewHostPage() {
   const { recordId } = useParams<{ recordId: string }>()
+  const [searchParams] = useSearchParams()
+  const runId = searchParams.get('runId')
   const openTabs = useOptionalOpenTabs()
   const [title, setTitle] = useState<string | null>(null)
   // Bumped when an accepted chat edit lands: the key below remounts the left
@@ -68,19 +70,27 @@ export function ProtocolReviewHostPage() {
   useEffect(() => {
     if (!recordId || !navigateActiveTab) return
     navigateActiveTab({
-      id: protocolReviewTabId(recordId),
+      id: protocolReviewTabId(recordId, runId ?? undefined),
       kind: 'protocol-review',
       recordId,
+      ...(runId ? { runId } : {}),
       title: title ?? recordId,
     })
-  }, [recordId, title, navigateActiveTab])
+  }, [recordId, title, navigateActiveTab, runId])
 
   return (
     <AppShell
       brand={title ?? 'Protocol review'}
       layout="workspace"
       topbarTabs={<WorkspaceTabStrip />}
-      leftPane={<VendorPdfReviewPage key={`${recordId}:${draftNonce}`} embedded />}
+      leftPane={<>
+        {runId && <div className="protocol-review-run-context" style={{ padding: '12px 24px', borderBottom: '1px solid var(--color-border, #7776)' }}>
+          <Link to={`/runs/${encodeURIComponent(runId)}/protocol`}>Back to source workbench</Link>{' · '}
+          <Link to={`/runs/${encodeURIComponent(runId)}`}>Return to run</Link>
+          <span style={{ display: 'block', marginTop: 4 }}>Source for run {runId}. Extraction and draft review happen here; the protocol has not been attached.</span>
+        </div>}
+        <VendorPdfReviewPage key={`${recordId}:${draftNonce}`} embedded />
+      </>}
       {...(recordId ? { rightPane: <ReviewAiPanel recordId={recordId} onDraftApplied={onDraftApplied} /> } : {})}
     />
   )

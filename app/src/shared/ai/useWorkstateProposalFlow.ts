@@ -30,6 +30,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiClient } from '../api/client'
+import { ApiError, NetworkError } from '../api/errors'
 import { useWorkstateExecutor } from '../session/useWorkstateExecutor'
 import type {
   WorkstateCardDiagnostic,
@@ -40,6 +41,7 @@ import type {
 } from '../../event-editor/right-pane/ai/WorkstateProposalCard'
 import type { ChainCardView } from '../../event-editor/right-pane/ai/ChainProposalCard'
 import type { AiAgentActionEnvelope } from '../../types/ai'
+import { useSurfaceRegistry } from '../surfaces/registry'
 
 /** Registered compiled-composition adapters (config/drafting/adapters.yaml).
  *  The adapter is a PARAMETER of the flow — a second adapter is one constant
@@ -51,7 +53,7 @@ import type { AiAgentActionEnvelope } from '../../types/ai'
  *  seam — the flow body stays shared machinery; the only chain-specific
  *  handling is carrying the server-built `card` document verbatim into the
  *  card state (the recordFields precedent — the client builds no copy). */
-export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain'
+export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'formulation-preparation'
 
 /**
  * The mount-side card state. Mirrors WorkstateProposalCard's props so a mount
@@ -104,11 +106,14 @@ export interface WorkstateProposalFlow {
   handleAgentAction: (action: AiAgentActionEnvelope) => string | undefined
 }
 
-export function useWorkstateProposalFlow(): WorkstateProposalFlow {
+export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccepted?: (result: Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>) => void | Promise<void>}): WorkstateProposalFlow {
+  const acceptedSink = useRef(options?.onAccepted)
+  acceptedSink.current = options?.onAccepted
   // The executor is CONSUMED (PB-CH-3): its optional-provider diagnostics
   // (NO_TAB_STORE / NO_FOCUS_PROVIDER) are the conservative shape — no
   // fallbacks are added here.
   const executor = useWorkstateExecutor()
+  const surfaces = useSurfaceRegistry()
 
   // At most one pending draft identity lives in the ref; a newer proposal
   // supersedes an in-flight compile and a late response for a superseded
@@ -132,21 +137,21 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
   // there is no GET /drafts/:id; the identity is what the single writer's
   // stale-identity guard checks (a spent/superseded draft fails accept with a
   // named diagnostic — never a double write).
-  const PENDING_PROPOSAL_KEY = 'cl.workstate-pending-proposal'
+  const PENDING_PROPOSAL_KEY = options?.storageKey ?? 'cl.workstate-pending-proposal'
   const persistPendingProposal = useCallback((entry: { adapter: WorkstateAdapter; identity: { draftId: string; revision: number; reviewHash: string }; cardView: WorkstateProposalCardState }) => {
     try {
       sessionStorage.setItem(PENDING_PROPOSAL_KEY, JSON.stringify(entry))
     } catch {
       // Storage unavailable/full — the in-memory flow is unaffected.
     }
-  }, [])
+  }, [PENDING_PROPOSAL_KEY])
   const clearPendingProposal = useCallback(() => {
     try {
       sessionStorage.removeItem(PENDING_PROPOSAL_KEY)
     } catch {
       // Same conservative shape — persistence never breaks the flow.
     }
-  }, [])
+  }, [PENDING_PROPOSAL_KEY])
 
   // One-shot rehydration on mount: a stored entry survives the reload; a
   // fresh mount (compileSeqRef 0, no card) restores the card at phase
@@ -193,7 +198,7 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
     // current card — cardRef.current drives acceptWorkstate's guard.
     setCard({
       adapter: obj.adapter as WorkstateAdapter,
-      phase: 'review',
+      phase: view.phase === 'incomplete' ? 'incomplete' : 'review',
       ...(typeof view.adapter === 'string' ? { adapter: view.adapter as WorkstateAdapter } : {}),
       ...(typeof view.summary === 'string' ? { summary: view.summary } : {}),
       ...(Array.isArray(view.tabs) ? { tabs: view.tabs as WorkstateProposalCardState['tabs'] } : {}),
@@ -210,6 +215,7 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
 
   const proposeWorkstate = useCallback(
     async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string }) => {
+      if (cardRef.current?.phase === 'incomplete') return
       const seq = compileSeqRef.current + 1
       compileSeqRef.current = seq
       setCard({ adapter, phase: 'compiling' })
@@ -306,14 +312,16 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
   const acceptWorkstate = useCallback(async () => {
     const identity = pendingDraftRef.current
     const current = cardRef.current
-    if (!identity || !current || current.phase !== 'review') return
+    if (!identity || !current || current.phase !== 'review' && current.phase !== 'incomplete') return
     try {
       const body = await apiClient.acceptWorkstateDraft({
         draftId: identity.draftId,
         revision: identity.revision,
         reviewHash: identity.reviewHash,
       })
-      const outcome = executor.applyAcceptedWorkstate(body, { accepted: true }, identity)
+      const sink = acceptedSink.current
+      if (sink) await sink(body)
+      const outcome = sink ? {ok: true, diagnostics: []} : executor.applyAcceptedWorkstate(body, { accepted: true }, identity)
       if (outcome.ok) {
         // Spent card: controls disappear (no dead buttons). The accepted apply
         // pushes exactly once through useSessionSync's existing debounced effect.
@@ -329,17 +337,21 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
         diagnostics: outcome.diagnostics.map((d) => ({ code: d.code, message: d.message })),
       })
     } catch (error) {
-      setCard({
+      const retryable = error instanceof NetworkError || ApiError.isApiError(error) && error.status === 503
+      const failed: WorkstateProposalCardState = {
         ...current,
-        phase: 'blocked',
+        phase: retryable ? 'incomplete' : 'blocked',
         diagnostics: [{ message: error instanceof Error ? error.message : 'Accept failed — nothing was written.' }],
-      })
+      }
+      setCard(failed)
+      if (retryable) persistPendingProposal({ adapter: current.adapter, identity, cardView: failed })
     }
-  }, [executor, setCard, clearPendingProposal])
+  }, [executor, setCard, clearPendingProposal, persistPendingProposal])
 
   // Reject = abandon. There is NO reject endpoint (PB-CH-2 §6): zero store
   // calls, zero fetches, the pending identity cleared.
   const rejectWorkstate = useCallback(() => {
+    if (cardRef.current?.phase === 'incomplete') return
     pendingDraftRef.current = null
     clearPendingProposal() // abandon is durable too — the bar is gone on reload
     compileSeqRef.current += 1 // any in-flight compile is now superseded
@@ -352,6 +364,18 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
       // compiler could not have produced (open-surface without a registered
       // surface, focus without a target) is a visible diagnostic, not a guess.
       const targetRef = action.target && 'id' in action.target ? action.target : undefined
+      const destination = action.action === 'open-surface' ? surfaces?.find(surface => surface.id === action.surface) : undefined
+      const review = destination?.navigationReview
+      if (review) {
+        if (!targetRef) return 'This workbench needs a saved target before it can be proposed.'
+        const target = { recordId: targetRef.id }
+        const tabs = [
+          ...(review.returnSurface ? [{ surface: review.returnSurface, target }] : []),
+          { surface: action.surface, target, title: `${destination?.label ?? action.surface} · ${targetRef.label ?? targetRef.id}` },
+        ]
+        void proposeWorkstate('workstate', { operation: 'compose-workstate', tabs, activeTab: { index: tabs.length - 1 } })
+        return undefined
+      }
       const tier1 =
         action.action === 'open-surface'
           ? action.surface
@@ -370,7 +394,7 @@ export function useWorkstateProposalFlow(): WorkstateProposalFlow {
       // Conservative diagnostics are CORRECT behavior — surface the text.
       return outcome.diagnostics.map((d) => d.message).join(' ') || 'The action was not applied — nothing was written.'
     },
-    [executor],
+    [executor, surfaces, proposeWorkstate],
   )
 
   return { card, proposeWorkstate, acceptWorkstate, rejectWorkstate, handleAgentAction }

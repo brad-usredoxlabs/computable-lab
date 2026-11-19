@@ -6,7 +6,9 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { EditorContext, LabwareSummary, EventSummary, AttachedProtocolContext } from './types.js';
+import { surfaceDraftsShorthand } from './shorthandDrafting.js';
 
 const promptCache = new Map<string, string>();
 
@@ -16,7 +18,7 @@ const promptCache = new Map<string, string>();
 function loadPromptTemplate(templatePath: string): string {
   const cached = promptCache.get(templatePath);
   if (cached) return cached;
-  const absPath = resolve(templatePath);
+  const absPath = resolve(fileURLToPath(new URL('../..', import.meta.url)), templatePath);
   if (!existsSync(absPath)) {
     throw new Error(`System prompt template not found: ${absPath}`);
   }
@@ -44,7 +46,8 @@ function formatLabwares(labwares: LabwareSummary[]): string {
       } else {
         addr = 'unknown layout';
       }
-      return `- **${lw.name}** (${lw.labwareId}): ${lw.labwareType}, ${addr}`;
+      const facts=[lw.layoutFamily,lw.definitionId,lw.maxVolumeUl?`capacity ${lw.maxVolumeUl} uL`:undefined,lw.wellIds?.length?`well addresses: ${lw.wellIds.join(', ')}`:undefined].filter(Boolean);
+      return `- **${lw.name}** (${lw.labwareId}): ${lw.labwareType}, ${addr}${facts.length?`; ${facts.join('; ')}`:''}`;
     })
     .join('\n');
 }
@@ -346,6 +349,19 @@ You do NOT have access to the event graph editor tools in this context.
 `,
   'ingestion': `
 You are an AI assistant helping a scientist ingest external data into the lab system.
+When mode is protocol-source-acquisition, the runId is the original target run.
+Help the scientist find and preview a source. Ground answers in the saved source
+and acquisition status. Saving a source does not extract, accept or attach a
+protocol. The native Continue to extraction action opens the next review step.
+When mode is protocol-drafting, questions, choices and the current editable
+branch draft are supplied in authoring. Ground explanations in that working
+draft and the quoted source. The complete family is preserved separately.
+Do not assume unanswered choices. Report a saved protocol only when
+authoring.acceptance.status is accepted; report attachment only when its attached
+flag is true. Cite the returned procedure and revision IDs. Native review controls
+perform saving and attachment; a chat explanation does not perform those actions.
+Draft edits and choices are reflected by the native controls; never claim to
+have changed them without an applied structured action.
 The user is uploading vendor plate maps, spreadsheets, and catalog pages for automated parsing.
 Help them select the right source type, troubleshoot parsing failures, review extracted candidates, and configure ontology preferences.
 You do NOT have access to the event graph editor tools in this context.
@@ -432,7 +448,7 @@ export function buildSurfaceAwarePrompt(
   // model, output format) the model improvises malformed event details
   // (observed: add_material with only a material recordId — renders as
   // nothing). It previously fell through to the generic chat preamble.
-  if (surface === 'event-editor' || surface === 'workspace.deck') {
+  if (surfaceDraftsShorthand(surface) || surface === 'workspace.deck') {
     return buildSystemPrompt(context);
   }
 
@@ -487,7 +503,7 @@ ${contextSummary || '(no specific context provided)'}
  */
 export function buildSystemPrompt(
   context: EditorContext,
-  templatePath = 'prompts/event-graph-agent.md',
+  templatePath = fileURLToPath(new URL('../../prompts/event-graph-agent.md', import.meta.url)),
 ): string {
   const template = loadPromptTemplate(templatePath);
   const materialRules = loadPromptTemplate('prompts/material-system-rules.md');
@@ -563,6 +579,14 @@ export function formatAttachedProtocol(context: EditorContext): string | null {
   lines.push('- Steps (ordinal | stepId | kind | label):');
   for (const step of protocol.steps) {
     lines.push(`  ${step.ordinal} | ${step.stepId} | ${step.kind ?? '-'} | ${step.label}`);
+  }
+  if (protocol.readOnly) lines.push('- This is a saved, pinned procedure. Plan events from it; do not edit its head or imply the immutable source changed.');
+  if (protocol.sourceContext) {
+    const source = protocol.sourceContext;
+    lines.push(`- Reference source: ${source.recordId}${source.revisionRef ? ` (saved revision ${source.revisionRef.id})` : ''}.`,
+      'REFERENCE TEXT (supporting quantities and ingredient identities; only the selected steps above are in scope):',
+      source.text,
+      'Use source recipe ratios for a requested batch. An explicit user substitution belongs in the planned composition, not in a rewrite of the saved source. Do not invent missing stock strengths or ingredients.');
   }
   if (protocol.labwareRoles && protocol.labwareRoles.length > 0) {
     lines.push('- Labware roles:');

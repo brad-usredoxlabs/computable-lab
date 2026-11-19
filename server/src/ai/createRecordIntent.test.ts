@@ -25,6 +25,8 @@ import {
 import { createAgentOrchestrator } from './AgentOrchestrator.js';
 import type { AgentEvent, CompletionRequest, InferenceClient } from './types.js';
 import * as runChatbotCompileModule from './runChatbotCompile.js';
+import { clearHeldShorthandIntent, factRequestId, peekHeldShorthandIntent } from './shorthandChat.js';
+import { deriveContextCacheKey } from './systemPrompt.js';
 
 const USAGE = { promptTokens: 1, completionTokens: 1 };
 
@@ -112,6 +114,46 @@ describe('alsoPlace', () => {
 });
 
 describe('the orchestrator hands creations to the client', () => {
+  it('parks an absent vendor plate placement behind an answerable creation card', async () => {
+    const prompt = 'Place a Thermo Optical-Quality Imaging Plate, 384-well, black-walled, clear bottom (catalog number A58941) on the deck.';
+    const context = { labwares: [], eventSummary: '', vocabPackId: 'liquid-handling/v1', availableVerbs: [], runId: 'RUN-vendor-create-door' };
+    const key = deriveContextCacheKey('run-workspace', context);
+    const completeStream = vi.fn(async function* () {
+      yield { id: 'vendor-placement', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{
+        index: 0, id: 'create-vendor', type: 'function', function: {
+          name: 'agent_intent', arguments: JSON.stringify({ intent: 'create_record',
+            records: [{ kind: 'labware', name: 'Thermo Optical-Quality Imaging Plate', source: 'user-description' }],
+            alsoPlace: { surface: 'slot', slotId: 'PLATE' } }),
+        },
+      }] }, finish_reason: 'tool_calls' }] };
+    });
+    const search = vi.fn(async () => []);
+    const orchestrator = createAgentOrchestrator(
+      { complete: vi.fn(), completeStream },
+      { getToolDefinitions: () => [], executeTool: vi.fn() },
+      { model: 'test-model', temperature: 0.1, maxTokens: 512 },
+      { maxTurns: 2, draftFlowMode: 'preflight-llm' },
+      { searchLabwareByHint: search, searchLabwareDefinitionsByHint: search,
+        store: { get: vi.fn(async () => null), list: vi.fn(async () => []) } as never },
+    );
+    try {
+      const result = await orchestrator.run({ prompt, surface: 'run-workspace', forceDraftTool: true, context });
+      expect(result.events ?? []).toEqual([]);
+      expect(result.recordCreations ?? []).toEqual([]);
+      expect(result.clarificationRequests).toHaveLength(1);
+      const card = result.clarificationRequests![0]!;
+      expect(card).toMatchObject({ kind: 'labware', menuProvider: '/l', options: [],
+        absence: { mention: 'Thermo Optical-Quality Imaging Plate' } });
+      expect(search).toHaveBeenCalled();
+      const held = peekHeldShorthandIntent(key)!;
+      expect(held.doc.sourcePrompt).toBe(prompt);
+      expect(held.doc.actions).toEqual([{ action: 'create_container', labware: card.absence!.mention }]);
+      expect(card.id).toBe(factRequestId(held.clarifications[0]!));
+    } finally {
+      clearHeldShorthandIntent(key);
+    }
+  });
+
   it('returns recordCreations + alsoPlace for a create_record turn', async () => {
     vi.spyOn(runChatbotCompileModule, 'runChatbotCompile').mockResolvedValue({
       events: [],

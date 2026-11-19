@@ -8,6 +8,7 @@ import type {
 import type { PlateEvent } from '../../types/events'
 import { getEventSummary } from '../../types/events'
 import type { Labware } from '../../types/labware'
+import {getLabwareWellIds} from '../../types/labware'
 import type { WellId } from '../../types/plate'
 import { computeLabwareStates, getWellState } from './eventGraph'
 
@@ -108,6 +109,11 @@ function summarizeLabwares(labwares: Map<string, Labware>): AiLabwareSummary[] {
     labwareId: lw.labwareId,
     labwareType: lw.labwareType,
     name: lw.name,
+    addressing:{type:lw.addressing.type},
+    ...(lw.addressing.type==='single'?{wellIds:getLabwareWellIds(lw)}:{}),
+    ...(lw.definitionId?{definitionId:lw.definitionId}:{}),
+    ...(lw.geometry?.maxVolume_uL?{maxVolumeUl:lw.geometry.maxVolume_uL}:{}),
+    ...(lw.layoutFamily?{layoutFamily:lw.layoutFamily}:{}),
     ...(lw.addressing.type === 'grid' ? { rows: lw.addressing.rows ?? 0, columns: lw.addressing.columns ?? 0 } : {}),
   }))
 }

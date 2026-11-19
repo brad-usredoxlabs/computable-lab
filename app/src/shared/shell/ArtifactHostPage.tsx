@@ -147,7 +147,7 @@ export function ArtifactHostPage() {
         topbarTabs={<WorkspaceTabStrip />}
         viewerToolbar={<ViewerToolbar tab={tab} />}
         leftPane={leftPane}
-        rightPane={<RightPane />}
+        rightPaneHasChat rightPane={<RightPane />}
       />
     </WorkspaceProvider>
   )

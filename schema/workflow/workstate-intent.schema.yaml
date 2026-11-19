@@ -17,6 +17,15 @@ required:
 - operation
 - tabs
 properties:
+  protocolHandoff:
+    description: Native turn scope for a saved source-workbench procedure. The compiler binds omitted run-tab protocol selections from this verified review.
+    type: object
+    additionalProperties: false
+    required: [runId, savedReviewId]
+    properties:
+      runId: {type: string, minLength: 1}
+      savedReviewId: {type: string, minLength: 1}
+      attach: {type: boolean}
   operation:
     const: compose-workstate
     description: "The registered workstate verb (config/drafting/adapters.yaml operations list)."
@@ -35,6 +44,11 @@ properties:
       required:
       - surface
       - target
+      allOf:
+        - if: {required: [protocol]}
+          then:
+            properties:
+              surface: {enum: [run-plan, run-design, run-execute]}
       properties:
         surface:
           type: string
@@ -62,6 +76,17 @@ properties:
         title:
           type: string
           description: "Optional display title; the resolved record's authoritative label wins when absent."
+        protocol:
+          description: Select a run's attached protocol, or attach a procedure from an accepted source-workbench review.
+          type: object
+          additionalProperties: false
+          properties:
+            recordId: {type: string, minLength: 1}
+            savedReviewId: {type: string, minLength: 1}
+            attach: {type: boolean}
+          oneOf:
+            - required: [recordId]
+            - required: [savedReviewId]
   activeTab:
     description: >-
       Which PROPOSED tab is active: by index into `tabs`, or by the same target

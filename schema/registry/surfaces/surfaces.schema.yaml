@@ -64,6 +64,19 @@ properties:
         aiRole:
           type: string
           minLength: 1
+        navigationReview:
+          type: object
+          additionalProperties: false
+          properties:
+            returnSurface: {type: string, minLength: 1}
+            scopeField: {type: string, minLength: 1}
+        scopedSurface:
+          type: object
+          additionalProperties: false
+          required: [scopeField, surface]
+          properties:
+            scopeField: {type: string, minLength: 1}
+            surface: {type: string, minLength: 1}
         tabs:
           type: array
           minItems: 1

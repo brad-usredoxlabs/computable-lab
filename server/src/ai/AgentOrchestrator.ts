@@ -1,3 +1,4 @@
+import { recordDeclaresFormulation } from '../resolve/providers/records.js';
 import { sequenceIntentTool, decodeSequenceAction, sequenceAuthoringGuidance } from '../sequences/sequenceIntent.js';
 import { sequenceRequestDiagnostics } from '../sequences/sequenceRequestFidelity.js';
 /**
@@ -27,7 +28,7 @@ import type {
 import type { AiSurface } from './systemPrompt.js';
 import { buildSystemPrompt, buildSurfaceAwarePrompt, buildVolatileContextMessage, deriveContextCacheKey } from './systemPrompt.js';
 import { buildAnalysisGroundingBlockForSurface } from './analysisReferenceGrounding.js';
-import { buildWorkstateRulesBlockForSurface } from './workstateComposeRules.js';
+import { buildWorkstateRulesBlockForSurface, bindWorkstateContext } from './workstateComposeRules.js';
 import { resolveMentionsForPrompt, buildResolvedContextMessage, type ResolvedMention } from './resolveMentions.js';
 import { runChatbotCompile } from './runChatbotCompile.js';
 import {
@@ -577,6 +578,8 @@ const FORCED_DRAFT_HEAD_BULLETS = [
   'EVENT-EDITOR DRAFT MODE:',
   `- You MUST finish this turn by calling the ${AGENT_INTENT_TOOL_NAME} tool exactly once, choosing ONE intent from its menu.`,
   '- To draft events onto the deck (add-material, transfers, labware), choose intent "event_shorthand" and put the WHOLE draft in the `shorthand` field as a scientist-intent YAML document: intentId + actions[] using ONLY the closed action vocabulary, with natural-language noun labels (the lab spine binds them) and numeric parameters. You NEVER write events, well grids, labware record ids, or deck slots yourself — the deterministic compiler expands your shorthand into the event graph.',
+  '- A request to prepare a mixture in a vessel and dispense it is ONE event_shorthand document containing the mixture add_material action and the transfer action. A missing vessel is a symbolic labware noun for the compiler to resolve or offer to create; it is not a request to switch layouts or open workspace tabs. Use deck_layout ONLY when the scientist explicitly asks to change the deck layout. Preserve a stated pipette channel count in transfer.channels.',
+  '- Use existing deck names for source and destination vessels. A single-well vessel lists its actual sole address in context: carry that address in the filling action targetWells and the transfer sourceWells. Never assume that a trough is addressed like a plate.',
   '- To change the deck layout (e.g. switch the deck to the freeform bench), choose intent "deck_layout" and set variantId (e.g. "manual_freeform"); LEAVE the event fields empty. The deck switch is applied and persists — you do not need to draft events for a layout change.',
   '- Do not answer in prose. Do not leave the assistant message empty.',
   '- An instrument is NEVER an event: to put one on the bench emit equipmentRequirements[{recordId:"EQP-…"}] (or classCurie "equipment:<kind>"). Never write place_tube / move_tube / transfer with an instrument id — an instrument has no wells, and the labwareId of a tube or transfer event must name LABWARE. When the user named an instrument (a <resolved_context> equipment id), place THAT record — do not substitute a stand-in that happens to be on the bench.',
@@ -1294,7 +1297,8 @@ async function bindingsToAnsweredSlots(
           : typeof payload?.label === 'string' && payload.label
             ? payload.label
             : binding.label;
-    out.push({ label: binding.label, recordId, recordLabel });
+    out.push({ label: binding.label, recordId, recordLabel,
+      ...(payload && await recordDeclaresFormulation(store, payload) ? {formulationDeclared:true} : {}) });
   }
   return out;
 }
@@ -1688,6 +1692,13 @@ export function createAgentOrchestrator(
       if (shorthandSurface && !deterministicOnly && clarificationAnswers && clarificationAnswers.length > 0) {
         const held = takeHeldShorthandIntent(conversationKey);
         if (held) {
+          // Hydrated threads also carry answers to older operations. When the
+          // current content-keyed question is answered, only this hold's own
+          // answers participate in its fold. Preserve the legacy positional
+          // answer fallback when no current identity is present.
+          const currentRequestIds = new Set(held.clarifications.map(factRequestId));
+          const currentAnswers = clarificationAnswers.filter(answer => currentRequestIds.has(answer.requestId));
+          const scopedAnswers = currentAnswers.length ? currentAnswers : clarificationAnswers;
           // READING-CARD-ANSWER-1 (Ruling 2 + Amendment 2): partition the
           // submitted batch by the STRUCTURAL reading test (the held fact
           // carries readings AND the answer's value is one of that fact's own
@@ -1698,8 +1709,8 @@ export function createAgentOrchestrator(
           // recompile as the §14.2 `scientistAnswers` DATA map (the
           // IntentCompileFromPromptHandlers.ts precedent) so the fraction bar
           // settles. The fold itself stays byte-identical.
-          const { readingAnswers, foldAnswers } = partitionReadingAnswers(held.clarifications, clarificationAnswers);
-          const readingScientistAnswers = scientistAnswersFromReadingAnswers(held.clarifications, clarificationAnswers);
+          const { readingAnswers, foldAnswers } = partitionReadingAnswers(held.clarifications, scopedAnswers);
+          const readingScientistAnswers = scientistAnswersFromReadingAnswers(held.clarifications, scopedAnswers);
           // A batch whose ONLY answers are reading answers needs no document
           // splice — the §14.2 RECORD leg settles the bar in the recompile
           // itself (the held document rides unchanged). The fold's null
@@ -1791,7 +1802,7 @@ export function createAgentOrchestrator(
               // recompile route passes).
               ...(readingScientistAnswers ? { scientistAnswers: readingScientistAnswers } : {}),
               ...(() => {
-                const answeredLabels = answeredClarificationLabelsFromBatch(held.clarifications, clarificationAnswers);
+                const answeredLabels = answeredClarificationLabelsFromBatch(held.clarifications, scopedAnswers);
                 return answeredLabels.length > 0 ? { answeredClarificationLabels: answeredLabels } : {};
               })(),
             }, shorthandDeckLabwares);
@@ -1890,7 +1901,7 @@ export function createAgentOrchestrator(
               // L2-PROMPT2-SCIENCE-CHAIN-1: bind the clarification answers onto
               // the compile's events so card picks land in composition_snapshot
               // as record refs — the model path does this at :4388.
-              const foldBinding = bindFoldPicksOntoCompile(compiledFold, clarificationAnswers);
+              const foldBinding = bindFoldPicksOntoCompile(compiledFold, scopedAnswers);
               if (foldBinding.bound.length > 0) {
                 console.log(
                   `[agent ${tid}] fold-path bound ${foldBinding.bound.length} material pick(s): ` +
@@ -1941,7 +1952,7 @@ export function createAgentOrchestrator(
             // the hold is one-shot and the model turn's result site has no
             // hold left to take.
             fallbackCarryIntentId = held.doc.intentId;
-            fallbackAnsweredLabels = answeredClarificationLabelsFromBatch(held.clarifications, clarificationAnswers);
+            fallbackAnsweredLabels = answeredClarificationLabelsFromBatch(held.clarifications, scopedAnswers);
             // ANSWER-FOLD-NULL-1 (Leg 1, additive-only): name WHICH null arm
             // tripped. The arm is RE-DERIVED by the pure mirror `foldNullArm`
             // (shorthandChat.ts, byte-mirror of the fold's guards) — the fold
@@ -3761,6 +3772,27 @@ export function createAgentOrchestrator(
                   success: false,
                   error: 'create_record requires at least one entry in `records` with a `kind` (equipment | material | labware) and a `name`.',
                 };
+              if (qualifiedLabware && creations.length === 1 && alsoPlace && shorthandSurface) {
+                // The model has already proposed both creation and placement.
+                // Park that bounded operation through the normal clarification
+                // contract while the person identifies the product and definition.
+                const yaml = stringifyShorthandYaml({
+                  intentId: `labware-creation-${tid}`,
+                  sourcePrompt: prompt,
+                  actions: [{ action: 'create_container', labware: qualifiedLabware.name }],
+                });
+                const doc = parseShorthandForChat(yaml);
+                const compiled = await compileShorthandDeterministically(doc, {
+                  ...(deps.store ? { store: deps.store } : {}),
+                  ...(shorthandSearchLabwareByHint ? { searchLabwareByHint: shorthandSearchLabwareByHint } : {}),
+                });
+                if (compiled?.outcome === 'needs-clarification') {
+                  holdShorthandIntent(conversationKey, { yaml, doc, clarifications: compiled.clarifications });
+                  const clarification = shorthandResultFromCompile(compiled, yaml, 'Identify the product before previewing placement.', shorthandDeckLabwares);
+                  creationResult.shorthand = yaml;
+                  if (clarification.clarificationRequests) creationResult.clarificationRequests = clarification.clarificationRequests;
+                }
+              }
               const summary: AgentSummary = {
                 traceId: tid,
                 surface: surfaceName,
@@ -3996,6 +4028,7 @@ export function createAgentOrchestrator(
                     surfaces: deps.surfaces,
                     store: deps.store,
                     ...(surface !== undefined ? { requestingSurface: surface } : {}),
+                    scopeValues: { ...context },
                     // HARNESS-SEQ-2 (OQ2 ruling): the visibility door for
                     // navigation targets — the SAME door the ordinary read
                     // routes use (AuthorizationService.canAccess(actor,'read',
@@ -4076,7 +4109,10 @@ export function createAgentOrchestrator(
                 // applied/refused line is the source of truth. Other surfaces
                 // keep the existing note (pinned by
                 // AgentOrchestrator.workspaceAction.test.ts).
-                const wsResult: AgentResult = surface === 'sequences'
+                const needsReview = compiled.action.surface && deps.surfaces?.get(compiled.action.surface)?.navigationReview;
+                const wsResult: AgentResult = needsReview
+                  ? { success: true, notes: ['Workbench proposed for review. Accept the workspace proposal to continue.'] }
+                  : surface === 'sequences'
                   ? { success: true, notes: ['Action sent — see the workspace.'] }
                   : { success: true, notes: [`${verbLabel} ${resolvedLabel} — nothing was written.`] };
                 const summary: AgentSummary = {
@@ -4147,7 +4183,7 @@ export function createAgentOrchestrator(
             // invalid envelope is NOT rejected here — the compile endpoint owns
             // the diagnostic (canAccept:false + path-named diagnostics).
             if (agentIntent.intent === 'compose_workstate') {
-              const workstate = agentIntent.workstate;
+              const workstate = agentIntent.workstate ? bindWorkstateContext(surface, agentIntent.workstate, { ...context }) : undefined;
               const elapsed = Date.now() - t0;
               if (!workstate) {
                 // The existing error channel (create_record's missing-`records`

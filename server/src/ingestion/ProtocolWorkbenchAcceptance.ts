@@ -1,0 +1,93 @@
+import type { AppContext } from '../server.js';
+import { DraftError, FormDraftService, type CompiledDraft } from '../drafts/FormDraftService.js';
+import { object, token, withRecordLock, RecordRevisionService, type RevisionRef } from '../revisions/RecordRevisionService.js';
+import { withAttachedProtocol, protocolRefsOf } from '../protocol/runProtocolList.js';
+import { reviewedWorkbench, workbenchSavePolicy, protocolAttachmentPolicy } from './ProtocolWorkbenchSave.js';
+
+interface Review { draftId: string; revision: number; reviewHash: string }
+export class ProtocolWorkbenchAcceptance {
+  constructor(private ctx: AppContext, private actor: string, private runId: string) {}
+  private async incompleteSaveId() {
+    const adapter = workbenchSavePolicy().adapter;
+    return (await this.ctx.store.list({ kind: 'form-draft' })).find(record => {
+      const draft = object(record.payload), input = object(draft.input);
+      return draft.actor === this.actor && draft.status === 'incomplete' && input.adapter === adapter && object(input.intent).runId === this.runId;
+    })?.recordId;
+  }
+  async hasIncompleteSave() { return !!await this.incompleteSaveId(); }
+  private async run(action: 'read' | 'write' = 'read') {
+    const run = await this.ctx.store.get(this.runId);
+    const policy = protocolAttachmentPolicy();
+    if (!run || !policy.runKinds.includes(String(object(run.payload).kind)) || !(await this.ctx.authorizationService.canAccess(this.actor, action, run))) throw new DraftError('Originating run is unavailable.', 404);
+    return run;
+  }
+  private async review(id: string) {
+    await this.run();
+    const record = await this.ctx.store.get(id), draft = object(record?.payload), input = object(draft.input);
+    if (!record || draft.kind !== 'form-draft' || draft.actor !== this.actor || input.adapter !== workbenchSavePolicy().adapter || object(input.intent).runId !== this.runId
+      || !(await this.ctx.authorizationService.canAccess(this.actor, 'read', record))) throw new DraftError('Save review is unavailable.', 404);
+    return { record, draft, compiled: draft.compiled as CompiledDraft };
+  }
+  async get() {
+    const run = await this.run(), view = await reviewedWorkbench(this.ctx, this.actor, this.runId);
+    const adapter = workbenchSavePolicy().adapter;
+    const drafts = (await this.ctx.store.list({ kind: 'form-draft' })).filter(record => {
+      const draft = object(record.payload), input = object(draft.input), intent = object(input.intent);
+      return draft.actor === this.actor && input.adapter === adapter && intent.runId === this.runId && (intent.workbenchToken === view.token || draft.status === 'incomplete');
+    }).sort((a, b) => {
+      const priority = (value: unknown) => value === 'incomplete' ? 2 : value === 'accepted' ? 1 : 0;
+      return priority(object(b.payload).status) - priority(object(a.payload).status) || String(object(b.payload).createdAt).localeCompare(String(object(a.payload).createdAt));
+    });
+    const latest = drafts[0];
+    if (!latest) return { status: 'none', runToken: token(run), attached: false };
+    const { draft, compiled } = await this.review(latest.recordId);
+    const ref = protocolRefsOf(object(run.payload)).find(ref => ref.id === compiled.result.procedureId);
+    return { status: draft.status, compiled, runToken: token(run), attached: draft.status === 'accepted' && object(ref?.revisionRef).id === object(compiled.result.procedureRevisionRef).id };
+  }
+  async compile(workbenchToken: string, reviewedSourceContext: boolean) {
+    await this.run();
+    if (await this.hasIncompleteSave()) throw new DraftError('Finish the incomplete save before creating another review.', 409);
+    const policy = workbenchSavePolicy();
+    return new FormDraftService(this.ctx, this.actor).compile({ adapter: policy.adapter,
+      intent: { operation: policy.operation, runId: this.runId, workbenchToken, reviewedSourceContext },
+    });
+  }
+  async accept(input: Review) {
+    await this.review(input.draftId);
+    const incomplete = await this.incompleteSaveId();
+    if (incomplete && incomplete !== input.draftId) throw new DraftError('Finish the incomplete save before accepting another review.', 409);
+    return new FormDraftService(this.ctx, this.actor).accept(input);
+  }
+  async reject(input: Review) {
+    await this.review(input.draftId);
+    return new FormDraftService(this.ctx, this.actor).reject(input);
+  }
+  async attach(input: Review, expectedRunToken: string) {
+    return withRecordLock(this.ctx.store, `write:${this.runId}`, async () => {
+      const { draft, compiled } = await this.review(input.draftId);
+      if (draft.status !== 'accepted') throw new DraftError('Finish saving this procedure before attaching it.', 409);
+      if (draft.revision !== input.revision || compiled.reviewHash !== input.reviewHash) throw new DraftError('Save review changed.', 409);
+      const run = await this.run('write');
+      const current = await reviewedWorkbench(this.ctx, this.actor, this.runId);
+      if (current.stale || object(object(draft.input).intent).workbenchToken !== current.token) throw new DraftError('Workbench changed. Reload the saved procedure before attaching.', 409);
+      const id = String(compiled.result.procedureId), pin = compiled.result.procedureRevisionRef as RevisionRef;
+      const protocol = await this.ctx.store.get(id), revision = await new RecordRevisionService(this.ctx.store).read(pin, id);
+      if (!protocol || !(await this.ctx.authorizationService.canAccess(this.actor, 'read', protocol)) || !(await this.ctx.authorizationService.canAccess(this.actor, 'read', revision))) throw new DraftError('Saved procedure or revision is unavailable.', 404);
+      const policy = protocolAttachmentPolicy();
+      if (!policy.protocolKinds.includes(String(object(protocol.payload).kind))) throw new DraftError('The saved record cannot be attached as a protocol.');
+      const payload = object(run.payload), existing = protocolRefsOf(payload).find(ref => ref.id === id);
+      if (existing) {
+        if (object(existing.revisionRef).id !== pin.id) throw new DraftError('This procedure is already attached with another revision. Review the run first.', 409);
+        return this.get();
+      }
+      if (token(run) !== expectedRunToken) throw new DraftError('Run changed. Reload and review before attaching.', 409);
+      const next = withAttachedProtocol(payload, { kind: 'record', type: String(object(protocol.payload).kind), id, label: String(compiled.result.procedureTitle), revisionRef: pin });
+      const validation = await this.ctx.store.validate({ ...run, payload: next });
+      const lint = await this.ctx.store.lint({ ...run, payload: next });
+      if (!validation.valid || !lint.valid) throw new DraftError(`Run attachment refused: ${JSON.stringify(validation.errors ?? lint)}`);
+      const saved = await this.ctx.store.update({ envelope: { ...run, payload: next }, expectedSha: expectedRunToken, actor: this.actor, message: `Attach reviewed procedure ${id} to ${this.runId}` });
+      if (!saved.success) throw new DraftError(saved.error ?? 'Attachment failed. Reload and retry.', 409);
+      return this.get();
+    });
+  }
+}

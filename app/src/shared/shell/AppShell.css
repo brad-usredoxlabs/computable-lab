@@ -571,3 +571,10 @@
   line-height: 1;
 }
 
+
+/* Surface tools share their column with the anchored conversation. */
+.cl-tools-and-chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cl-tools-and-chat__tools { flex: 0 1 auto; max-height: 50%; overflow: auto; border-bottom: 1px solid var(--cl-border); }
+.cl-tools-and-chat > .harness-chat-pane { flex: 1; min-height: 0; }
+
+.cl-task-header { display: flex; align-items: center; justify-content: space-between; padding: .75rem 1.5rem; gap: 1rem; }

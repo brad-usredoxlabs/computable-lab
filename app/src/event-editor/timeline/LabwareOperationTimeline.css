@@ -1,0 +1,21 @@
+.event-editor .labware-operations {
+  flex: 0 0 auto;
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px 14px;
+  border-top: 1px solid var(--cl-border);
+  background: var(--cl-bg-elev);
+  color: var(--cl-text);
+  font-size: 12px;
+}
+.labware-operations__header { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.labware-operations__header h3 { margin: 0; font-size: 13px; }
+.labware-operations__header > span, .labware-operations__ordinal { color: var(--cl-text-dim); }
+.labware-operations ol { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.labware-operations li { display: flex; gap: 10px; padding: 8px 10px; border: 1px solid var(--cl-border); border-radius: 6px; background: var(--cl-bg-elev-2); }
+.labware-operations li[data-proposed='true'] { border-color: var(--cl-accent); border-style: dashed; }
+.labware-operations__icon { font-size: 20px; }
+.labware-operations__body { flex: 1; min-width: 0; }
+.labware-operations__status { display: inline-block; margin-left: 10px; color: var(--cl-text-dim); font-size: 11px; }
+.labware-operations__conditions { margin-top: 3px; font-weight: 600; }
+.labware-operations p { margin: 6px 0 0; color: var(--cl-text-dim); }

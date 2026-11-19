@@ -233,7 +233,7 @@ export function RecordHostPage() {
           ) : undefined
         }
         leftPane={leftPane}
-        rightPane={<RightPane />}
+        rightPaneHasChat rightPane={<RightPane />}
       />
       {/* The dialog is a fixed-position overlay; it belongs at page level,
           not inside the toolbar row. */}

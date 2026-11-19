@@ -84,7 +84,7 @@ describe("buildSurfaceAwarePrompt('protocol-review') (W2-9 R5)", () => {
     // exactly what its own documented route produces today.
     for (const surface of surfaces) {
       const prompt = buildSurfaceAwarePrompt(surface, baseContext());
-      if (surface === 'event-editor' || surface === 'workspace.deck') {
+      if (surface === 'event-editor' || surface === 'run-workspace' || surface === 'workspace.deck') {
         expect(prompt, surface).toBe(buildSystemPrompt(baseContext()));
       } else if (surface === 'run-workspace:plan') {
         expect(prompt, surface).toContain('## Run Context');

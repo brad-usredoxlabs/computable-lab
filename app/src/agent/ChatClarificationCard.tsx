@@ -25,6 +25,7 @@
  * open-on-request, and the store still holds at most ONE open key.
  */
 import { useEffect, useState } from 'react'
+import { JourneyDoorLink } from './JourneyDoorLink'
 import type { AiClarificationAnswer, AiClarificationRequest } from '../types/ai'
 import { clarificationAnswersPrompt } from '../shared/hooks/clarificationAnswerPrompt'
 import { ClarificationPicker, requestHasPicker } from '../event-editor/right-pane/ai/ClarificationPicker'
@@ -37,6 +38,7 @@ import { ParameterAnswerInput } from '../event-editor/right-pane/ai/ParameterAns
 // Submit, no change to `allAnswered`.
 import { ClarifyAssumedChip } from './ClarifyAssumedChip'
 import { ClarifyWellTargetSlot } from './ClarifyWellTargetSlot'
+import { labwareCreateHref } from './labwareCreation'
 import { journeyDoorHref, journeyDoorLabel, useJourneyDoorSurfaces } from './journeyDoorHref'
 
 export interface ChatClarificationCardProps {
@@ -243,10 +245,11 @@ export function ChatClarificationCard({
                         { ...door, candidateLabel: door.candidateLabel || request.journey!.candidateLabel },
                         request.journey!,
                         surfaceRegistry,
+                        request.pendingCheckpoint,
                       )
                       return (
                       <li key={door.id}>
-                        <a
+                        <JourneyDoorLink
                           className="chat-clarification-card__journey-door"
                           data-testid={`chat-clarification-door-${door.id}`}
                           data-surface={door.surface}
@@ -255,19 +258,19 @@ export function ChatClarificationCard({
                           title={href !== null ? door.summary : `${door.summary} (no declared route is available)`}
                         >
                           {journeyDoorLabel(door.id)}
-                        </a>
+                        </JourneyDoorLink>
                       </li>
                       )
                     })}
                   </ul>
                 ) : (
-                  <a
+                  <JourneyDoorLink
                     className="chat-clarification-card__absent-create"
                     data-testid="chat-clarification-absent-create"
-                    href={`/lab/labware/new?prefillName=${encodeURIComponent(absence.mention)}`}
+                    href={labwareCreateHref(absence.mention, turnKey, request.id)}
                   >
                     Create this record
-                  </a>
+                  </JourneyDoorLink>
                 )}
               </div>
             ) : controlKind === 'quantity' && request.clarifyControl ? (

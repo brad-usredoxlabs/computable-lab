@@ -11,6 +11,7 @@ import type {
   SchemasResponse,
   WriteResponse,
 } from '../../types/kernel'
+import type { ProtocolAuthoringRequest, ProtocolAuthoringView, ProtocolAuthoringState, ProtocolAcceptanceView, ProtocolAcceptanceRequest } from '../../types/protocolWorkbench'
 import type { UISpec, UISpecResponse, RecordWithUIResponse, EditorProjectionResponse } from '../../types/uiSpec'
 import type { PlatformManifest } from '../../types/platformRegistry'
 import type { LabwareDefinitionSearchHit } from '../../types/labware'
@@ -572,11 +573,17 @@ export interface WellRoleAssignmentRecord {
   id: string
   measurement_context_ref: MaterialRefInput
   subject_refs: MaterialRefInput[]
+  well_group_ref?: MaterialRefInput
   role_family: 'sample' | 'control' | 'calibration'
   role_type: string
   readout_def_ref?: MaterialRefInput
   target_ref?: MaterialRefInput
   expected_behavior?: 'increase' | 'decrease' | 'present' | 'absent' | 'range' | 'stable' | 'none'
+  context_role_ref?: MaterialRefInput
+  justification?: string
+  declared_at?: string
+  source_versions?: Record<string, string>
+  supersedes_ref?: MaterialRefInput
   calibration?: {
     standard_level?: string
     nominal_value?: number
@@ -860,6 +867,7 @@ export interface CreateMeasurementContextRequest {
 }
 
 export interface CreateWellRoleAssignmentRequest {
+  requestId?: string
   measurementContextRef: MaterialRefInput
   subjectRefs: MaterialRefInput[]
   roleFamily: 'sample' | 'control' | 'calibration'
@@ -873,6 +881,11 @@ export interface CreateWellRoleAssignmentRequest {
     nominalUnit?: string
   }
   notes?: string
+  groupName?: string
+  contextRoleRef?: MaterialRefInput
+  justification?: string
+  sourceVersions?: Record<string, string>
+  supersedesRef?: MaterialRefInput
 }
 
 export interface CreateWellGroupRequest {
@@ -1347,6 +1360,25 @@ export interface VendorSearchResponse {
   }>
 }
 
+
+export interface ProtocolSourceRequest {
+  method: 'url' | 'upload'
+  url?: string
+  title?: string
+  vendor?: string
+  query?: string
+  fileName?: string
+  contentBase64?: string
+}
+export interface ProtocolSourceCheckpoint {
+  authoring?: ProtocolAuthoringState
+  recordId: string
+  runId: string
+  status: 'acquiring' | 'ready' | 'needs-upload' | 'failed'
+  sourceId?: string
+  selection: Omit<ProtocolSourceRequest, 'contentBase64'> & { sha256?: string }
+  error?: string
+}
 
 export interface GraphLemurPdfSearchResult {
   id: string
@@ -2603,7 +2635,7 @@ export const apiClient = {
      * the SAME adapter-blind seam. MATRES-RECV adds 'receiving' — the fifth
      * registered adapter (config/drafting/adapters.yaml); the stale side was
      * this closed union, not the server registration. */
-    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving'
+    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation'
     intent: Record<string, unknown>
     draftId?: string
     revision?: number
@@ -2646,6 +2678,7 @@ export const apiClient = {
     reviewHash: string
   }): Promise<{
     sessionDocument: unknown
+    preserveTabs?: boolean
     summary?: string
     resolvedTerms?: unknown
     /** Receiving-shaped accepted plan (adapters.ts stage → compiled.result): the
@@ -2653,6 +2686,10 @@ export const apiClient = {
      * Absent-or-value — never a present-but-undefined slot. */
     recordId?: string
     instanceRecordId?: string
+    materialId?: string
+    materialSpecId?: string
+    recipeId?: string
+    derivationId?: string
   }> {
     return request(`/drafts/accept`, {
       method: 'POST',
@@ -2797,8 +2834,9 @@ export const apiClient = {
       editorLayout?: unknown
     },
     acceptProtocolSource = false,
+    concurrency?: { creationId?: string; expectedSha?: string },
   ): Promise<WriteResponse> {
-    const recordId = eventGraphId || generateEventGraphId()
+    const recordId = eventGraphId || concurrency?.creationId || generateEventGraphId()
     const body = {
       schemaId: 'https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml',
       payload: {
@@ -2812,7 +2850,7 @@ export const apiClient = {
 
     const result = eventGraphId
       ? await request<WriteResponse>(`/records/${encodeURIComponent(eventGraphId)}`, {
-          method: 'PUT', body: JSON.stringify({ payload: body.payload }),
+          method: 'PUT', body: JSON.stringify({ payload: body.payload, ...(concurrency?.expectedSha ? { expectedSha: concurrency.expectedSha } : {}) }),
         })
       : await request<WriteResponse>('/records', { method: 'POST', body: JSON.stringify(body) })
     const saved = result.record
@@ -3022,6 +3060,32 @@ export const apiClient = {
     if (params.vendors?.length) qs.set('vendors', params.vendors.join(','))
     if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
     return request<GraphLemurPdfSearchResponse>(`/vendors/graph-lemur/pdfs?${qs.toString()}`)
+  },
+
+  async getProtocolSource(runId: string): Promise<{ workbench: ProtocolSourceCheckpoint | null }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-source`)
+  },
+
+  async getProtocolAuthoring(runId: string): Promise<ProtocolAuthoringView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`)
+  },
+  async getRunProtocolView(runId: string, protocolId: string): Promise<{ protocolId: string; protocol: RecordEnvelope; revisionRef?: { id: string }; sourceContext?:{recordId:string;revisionRef?:{id:string};text:string}; readOnly: boolean; bindings: unknown }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-view?protocolId=${encodeURIComponent(protocolId)}`)
+  },
+  async getProtocolAcceptance(runId: string): Promise<ProtocolAcceptanceView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-acceptance`)
+  },
+
+  async updateProtocolAcceptance(runId: string, intent: ProtocolAcceptanceRequest): Promise<ProtocolAcceptanceView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-acceptance`, { method: 'POST', body: JSON.stringify(intent) })
+  },
+
+  async updateProtocolAuthoring(runId: string, intent: ProtocolAuthoringRequest): Promise<ProtocolAuthoringView> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`, { method: 'POST', body: JSON.stringify(intent) })
+  },
+
+  async acquireProtocolSource(runId: string, source: ProtocolSourceRequest): Promise<{ workbench: ProtocolSourceCheckpoint }> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocol-source`, { method: 'POST', body: JSON.stringify(source) })
   },
 
   async ingestGraphLemurVendorPdf(params: {
@@ -3357,12 +3421,12 @@ export const apiClient = {
     return request(`/semantics/assays${qs.toString() ? `?${qs.toString()}` : ''}`)
   },
 
-  async listMeasurementContexts(sourceRef: string): Promise<{ items: MeasurementContextRecord[] }> {
+  async listMeasurementContexts(sourceRef: string): Promise<{ items: MeasurementContextRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ sourceRef })
     return request(`/semantics/measurement-contexts?${qs.toString()}`)
   },
 
-  async listWellGroups(sourceRef: string): Promise<{ items: WellGroupRecord[] }> {
+  async listWellGroups(sourceRef: string): Promise<{ items: WellGroupRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ sourceRef })
     return request(`/semantics/well-groups?${qs.toString()}`)
   },
@@ -3381,12 +3445,12 @@ export const apiClient = {
     })
   },
 
-  async listWellRoleAssignments(measurementContextRef: string): Promise<{ items: WellRoleAssignmentRecord[] }> {
+  async listWellRoleAssignments(measurementContextRef: string): Promise<{ items: WellRoleAssignmentRecord[]; versions?: Record<string, string> }> {
     const qs = new URLSearchParams({ measurementContextRef })
     return request(`/semantics/well-role-assignments?${qs.toString()}`)
   },
 
-  async createWellRoleAssignment(body: CreateWellRoleAssignmentRequest): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[] }> {
+  async createWellRoleAssignment(body: CreateWellRoleAssignmentRequest): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[]; wellGroupRef?: MaterialRefInput }> {
     return request('/semantics/well-role-assignments', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -5603,6 +5667,10 @@ export const apiClient = {
     if (query.q && query.q.trim()) params.set('q', query.q.trim())
     const suffix = params.toString()
     return request<ProtocolContextResponse>(`/protocol-context${suffix ? `?${suffix}` : ''}`)
+  },
+
+  async attachRunProtocol(runId: string, protocolId: string): Promise<{success:boolean; protocolRefs:string[]}> {
+    return request(`/runs/${encodeURIComponent(runId)}/protocols`,{method:'POST',body:JSON.stringify({protocolId})})
   },
 
   async useProtocolInRun(payload: {

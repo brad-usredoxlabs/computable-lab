@@ -74,6 +74,7 @@ export class PendingIntentHandlers {
     const store = storeFor(request, this.rootDir, this.factory, request.params.endpoint, request.query, this.recordStore);
     const result = await store.save(request.body);
     if (!result.ok) {
+      if (result.diagnostics[0]?.code === 'version_conflict') return reply.status(409).send({ error: 'version_conflict', reason: result.diagnostics[0].message });
       return reply.status(400).send({ error: 'checkpoint rejected by contract', codes: toCodes(result.diagnostics), diagnostics: result.diagnostics });
     }
     // The store validated the document via the one Ajv seam; id/version ride back from the
@@ -137,6 +138,9 @@ export class PendingIntentHandlers {
     // The store confirms the path id against the stored document's own checkpoint_id; we pass it through, never assume it.
     const result = await store.attachDelta(request.body, checkpointId);
     if (!result.ok) {
+      if (result.diagnostics[0]?.code === 'version_conflict') {
+        return reply.status(409).send({ error: 'version_conflict', reason: result.diagnostics[0].message });
+      }
       const refusal = result.diagnostics.find((d) => d.code === 'injection-refused');
       if (refusal !== undefined) {
         return reply.status(422).send({ error: 'injection-refused', code: refusal.code, reason: refusal.message });
@@ -148,7 +152,7 @@ export class PendingIntentHandlers {
       return reply.status(400).send({ error: 'delta rejected by contract', codes: toCodes(result.diagnostics), diagnostics: result.diagnostics });
     }
     // The confirmed document's id, NOT the raw path string: the association is the store's answer.
-    return reply.send({ delta_id: result.delta.delta_id, checkpoint_id: result.checkpointId });
+    return reply.send({ delta_id: result.delta.delta_id, checkpoint_id: result.checkpointId, concurrency_version: result.version });
   }
 }
 
