@@ -12,6 +12,44 @@ const candidate = {id:'hit',title:'Supplier full search title',url:'https://vend
 const compiled = {draftId:'DRAFT-product',revision:1,reviewHash:'review-hash',canAccept:true,diagnostics:[],result:{materialId:'MAT-clofibrate',productId:'VPR-product',label:'Clofibrate'}}
 beforeEach(()=>{vi.mocked(vendorProductApi.policy).mockResolvedValue(policy);vi.mocked(vendorProductApi.extract).mockResolvedValue(extraction);vi.mocked(vendorProductApi.compile).mockResolvedValue(compiled);vi.mocked(vendorProductApi.accept).mockResolvedValue(compiled.result)})
 afterEach(()=>{cleanup();vi.resetAllMocks()})
+const gradeFacts=['97%','98%'].map((value,index)=>({id:`grade-${index}`,field:'grade',value,evidence:{sourceId:'VPDF-PRODUCT',page:1,quote:`Purity: ${value}`}}))
+function conflictingGradeExtraction(){
+ return {...extraction,policy:{...policy,fields:{...policy.fields,grade:field('Grade or purity','grade')}},candidate:{facts:[...facts,...gradeFacts],warnings:[]},compiled:{...compiled,canAccept:false,diagnostics:[{message:'Choose one value for grade'}]}}
+}
+it('lets the reviewer choose and switch between conflicting purity values before saving',async()=>{
+ vi.mocked(vendorProductApi.extract).mockResolvedValue(conflictingGradeExtraction())
+ const accepted=vi.fn();render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={accepted}/> )
+ const higher=await screen.findByRole('radio',{name:/98%/})
+ const lower=screen.getByRole('radio',{name:/97%/})
+ expect(higher).not.toBeChecked();expect(lower).not.toBeChecked()
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+ fireEvent.change(screen.getByRole('textbox',{name:'Catalog number'}),{target:{value:'REVIEWED-CATALOG'}})
+ fireEvent.click(lower);expect(lower).toBeChecked()
+ fireEvent.click(higher);expect(higher).toBeChecked();expect(lower).not.toBeChecked()
+ fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
+ const save=await screen.findByRole('button',{name:'Save product and return'})
+ const review=vi.mocked(vendorProductApi.compile).mock.calls[0]![0]
+ expect(review.mappings.filter(row=>row.field==='grade')).toEqual([{factId:'grade-1',field:'grade',value:'98%'}])
+ expect(review.mappings).toContainEqual({factId:'grade-0',field:null,value:'97%'})
+ expect(review.mappings).toContainEqual(expect.objectContaining({field:'catalog_number',value:'REVIEWED-CATALOG'}))
+ expect(vendorProductApi.extract).toHaveBeenCalledTimes(1)
+ fireEvent.click(save);await waitFor(()=>expect(accepted).toHaveBeenCalledWith(compiled.result))
+ expect(vendorProductApi.accept).toHaveBeenCalledTimes(1)
+})
+it('can exclude both alternatives and choose one again without losing the evidence',async()=>{
+ vi.mocked(vendorProductApi.extract).mockResolvedValue(conflictingGradeExtraction())
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/> )
+ fireEvent.click(await screen.findByRole('radio',{name:'Do not use these values'}))
+ fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
+ await screen.findByRole('button',{name:'Save product and return'})
+ expect(vi.mocked(vendorProductApi.compile).mock.calls[0]![0].mappings.filter(row=>row.field==='grade')).toEqual([])
+ fireEvent.click(screen.getByRole('radio',{name:/97%/}))
+ expect(screen.queryByRole('button',{name:'Save product and return'})).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
+ await screen.findByRole('button',{name:'Save product and return'})
+ expect(vi.mocked(vendorProductApi.compile).mock.calls[1]![0].mappings.filter(row=>row.field==='grade')).toEqual([{factId:'grade-0',field:'grade',value:'97%'}])
+ expect(screen.getByRole('radio',{name:/98%/})).not.toBeChecked()
+})
 it('uses the initial compiled preview while requiring an explicit save',async()=>{
  vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,compiled})
  const accepted=vi.fn();render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={accepted}/> )

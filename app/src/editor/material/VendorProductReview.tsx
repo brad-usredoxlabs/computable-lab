@@ -3,6 +3,7 @@ import type { VendorExaHit } from '../../shared/api/client'
 import { vendorProductApi } from '../../shared/api/vendorProductClient'
 import type { ProductAccepted, ProductCompiled, ProductExtraction, ProductIntakePolicy, ProductReview } from '../../types/vendorProductIntake'
 import { ProductOntologyLinks } from './ProductOntologyLinks'
+import { ProductFieldChoices } from './ProductFieldChoices'
 import { StoredDocumentLink } from './StoredProductDocuments'
 import './VendorProductReview.css'
 
@@ -93,6 +94,7 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
       </details>
       {busy&&<p role="status">{busy}</p>}
       {data&&<>
+        {policy&&<ProductFieldChoices data={data} policy={policy} mappings={mappings} onChange={edit} disabled={!!busy}/>}
         <section aria-label="Extraction details"><h3>Sources and extraction details</h3>
           {data.sources.map(source=><details key={`${source.id}:${source.documentKind}`}><summary>{source.title}</summary><p>{source.documentKind.replace(/_/g,' ')} · {source.mediaType} · {source.pages.length} page(s)</p>
             <StoredDocumentLink sourceId={source.id} title={source.title} fileName={`${source.documentKind}.${source.mediaType==='application/pdf'?'pdf':source.mediaType.includes('html')?'html':'txt'}`}/>

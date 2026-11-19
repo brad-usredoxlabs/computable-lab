@@ -17,8 +17,8 @@ beforeAll(async () => {
   await create(h.ctx, 'vendor-pdf', { kind: 'vendor-pdf', recordId: sourceId, title: 'Product sheet', state: 'extracted', source: { engine: 'upload', url: 'https://vendor.example/product.pdf', ingestedAt: '2026-11-19T12:00:00Z' }, extractedText: [{ pageNumber: 1, text: facts.map(f => f.value).join('\n') }] });
 }, 30000);
 afterAll(async () => h?.close());
-async function extraction(id: string) {
-  await create(h.ctx, 'workflow/extraction-draft', { kind: 'extraction-draft', recordId: id, source_artifact: { kind: 'file', id: sourceId }, status: 'pending_review', candidates: [{ target_kind: 'vendor-product', confidence: 1, draft: { actor, productUrl: `https://vendor.example/${id}`, title: 'A search result title is not a material', sources: [{ id: sourceId, sha256: null }], candidate: { facts, warnings: [] } } }] });
+async function extraction(id: string, extractedFacts = facts, documentId = sourceId) {
+  await create(h.ctx, 'workflow/extraction-draft', { kind: 'extraction-draft', recordId: id, source_artifact: { kind: 'file', id: documentId }, status: 'pending_review', candidates: [{ target_kind: 'vendor-product', confidence: 1, draft: { actor, productUrl: `https://vendor.example/${id}`, title: 'A search result title is not a material', sources: [{ id: documentId, sha256: null }], candidate: { facts: extractedFacts, warnings: [] } } }] });
 }
 const compile = (id: string, extra = {}) => new FormDraftService(h.ctx, actor).compile({ adapter: 'vendor-product-ingestion', intent: intent(id, extra) });
 describe('reviewed vendor product intake uses staged compiler writes', () => {
@@ -50,6 +50,26 @@ describe('reviewed vendor product intake uses staged compiler writes', () => {
     expect(product.catalog_number).toBe('ABC-123-LONG');
     expect(product.field_evidence.find((entry:any)=>entry.field==='catalog_number')).toMatchObject({source_value:'ABC-123',recorded_value:'ABC-123-LONG',relationship:'reviewed_edit'});
     expect(product.chemical_properties?.cas_number).toBeUndefined();
+  });
+  it('accepts only the chosen purity and its evidence after resolving competing source values',async()=>{
+    const documentId='VPDF-GRADE-CHOICES';
+    const gradeFacts=['97%','98%'].map((value,index)=>({id:`grade-${index}`,field:'grade',value,evidence:{sourceId:documentId,page:1,quote:`Purity: ${value}`}}));
+    const extractedFacts=[...facts.map(fact=>({...fact,evidence:{...fact.evidence,sourceId:documentId}})),...gradeFacts];
+    await create(h.ctx,'vendor-pdf',{kind:'vendor-pdf',recordId:documentId,title:'Purity fixture',state:'extracted',source:{engine:'upload',url:'https://vendor.example/purity-fixture',ingestedAt:'2026-11-19T12:00:00Z'},extractedText:[{pageNumber:1,text:extractedFacts.map(fact=>fact.evidence.quote).join('\n')}]});
+    await extraction('XDR-grade-choices',extractedFacts,documentId);
+    const alternatives=[...mappings,...gradeFacts.map(fact=>({factId:fact.id,field:fact.field,value:fact.value}))];
+    const before=await h.ctx.store.list({kind:'vendor-product'});
+    const blocked=await compile('XDR-grade-choices',{mappings:alternatives});
+    expect(blocked.canAccept).toBe(false);expect(blocked.writes).toEqual([]);
+    const draft=await compile('XDR-grade-choices',{mappings:alternatives.map(row=>row.factId==='grade-0'?{...row,field:null}:row)});
+    expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+    expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+    const result=await new FormDraftService(h.ctx,actor).accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+    const product=(await h.ctx.store.get(String(result.productId)))!.payload as any;
+    expect(product.grade).toBe('98%');
+    expect(product.field_evidence.filter((entry:any)=>entry.field==='grade')).toEqual([expect.objectContaining({source_value:'98%',recorded_value:'98%',quote:'Purity: 98%',relationship:'supports'})]);
+    const stored=(await h.ctx.store.get('XDR-grade-choices'))!.payload as any;
+    expect(stored.candidates[0].draft.candidate.facts.filter((fact:any)=>fact.field==='grade')).toHaveLength(2);
   });
   it('blocks ontology references attached under the wrong biological role', async () => {
     await extraction('XDR-vendor-roles');

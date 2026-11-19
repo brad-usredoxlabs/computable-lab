@@ -88,6 +88,17 @@ acceptance or the journey's explicit product-selection authorization commits
 the compiled records; completing intake returns their identities
 to the original dialogue through the existing material journey.
 
+When several extracted facts target one field, show an explicit single-choice
+review above the individual mappings, using the policy's field label. Each
+candidate shows its value, source and page/quotation. No candidate is selected
+while multiple values are still mapped. Choosing one maps that fact and excludes
+the competing mappings; switching the choice preserves unrelated edits and all
+source evidence. The reviewer can also exclude the entire group. Native edits
+invalidate the compiled preview and recompile without another extraction; only
+the accepted selection supplies the record's value and supporting field evidence.
+This applies to every field, including grade/purity, rather than a vendor-specific
+or chemical-specific exception.
+
 Ontology links are a collection of role/reference pairs, not a single value.
 At most one link is the primary identity (role `identity`: "I am this").
 Organism and tissue links describe origin ("from this organism/tissue") and do
