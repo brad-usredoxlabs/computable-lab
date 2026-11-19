@@ -720,3 +720,33 @@ replace that peak's current identity without removing unrelated assignments.
 A changed source, artifact checksum or concurrent method edit requires review
 again. Names survive reload; no calibration or quantitative interpretation is
 automatically approved by naming a peak.
+
+Live browser verification on 2026-11-19 used only the dedicated run
+`RUN-browser-test-restek-3507-utjf4v` on port 5193 and the clearly labelled
+`GCM-BROWSER-RESTEK-20261119` method. Both original v181 signals decoded to
+72,801 points and completed the bundled integration without NumPy/SciPy.
+Raw signal checksums remained unchanged. A provisional CHEBI:77322 assignment
+to standard peak 3 exercised selection, save and full-reload persistence;
+**this is a software test, not an experimentally validated identification**.
+Do not transfer that test assignment into a scientific calibration.
+
+Default settings detected 10 standard candidates and one sample candidate,
+including the solvent region. A second sample integration using the manual's
+1.788-minute off / 6.802-minute on events detected 168 candidates. Both sample
+runs remain in history, and the edited settings survived reload. These counts
+demonstrate why processing settings and candidate identities still require
+scientific review; they do not establish a complete 35077 standard method.
+No vendor area threshold was converted into physical units or silently applied.
+
+The actual ontology resolver, styled dropdown and save control were checked at
+390-pixel phone width in light and dark themes. The chat remained mounted and
+the document had no horizontal overflow. Focused compiler, artifact-integrity,
+engine, review, chart, combobox and numeric-entry tests pass. Existing project
+typecheck errors and the unrelated GC route tests missing AiPanelProvider remain.
+Smoke receipts and screenshots are in
+`~/.local/state/computable-gc-browser-20261119/slice-browser-report.json` and
+`~/.local/state/computable-gc-slice-20261119/` on the development host.
+
+The next scientific slice is to review the standard's integration and identities,
+then bind that reviewed reference to sample matching and explicit calibration /
+quantification. This continuation does not claim that complete workflow passes.

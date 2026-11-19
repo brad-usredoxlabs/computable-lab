@@ -88,7 +88,7 @@ export function GcIntegrationReview({entryId,onClose,onUpdated}:{entryId:string;
    <p>Integration is uncalibrated. Saved peak names are provisional identities.</p>
    <details><summary>Integration settings</summary><p>{data.policy.methodNotes}</p><ParameterForm schema={data.policy.parameterSchema} value={parameters} onChange={setParameters} disabled={!!busy} testIdPrefix="gc-params"/></details>
    <button type="button" disabled={!!busy} onClick={()=>void integrate()}>Integrate trace</button>
-   {data.runs.length>0&&<label>Saved integrations<select aria-label="Saved integrations" value={result?.runId??''} disabled={!!busy} onChange={event=>{const id=event.target.value;if(!id)return;setBusy('Loading saved integration…');setError('');void showRun(id,data.policy).catch(e=>setError((e as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}><option value="">Choose an integration…</option>{data.runs.map(run=><option key={run.recordId} value={run.recordId}>{run.title} · {run.status}</option>)}</select></label>}
+   {data.runs.length>0&&<label>Saved integrations<select aria-label="Saved integrations" value={result?.runId??''} disabled={!!busy} onChange={event=>{const id=event.target.value;if(!id)return;setBusy('Loading saved integration…');setError('');void showRun(id,data.policy).catch(e=>setError((e as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}><option value="">Choose an integration…</option>{data.runs.map((run,index)=><option key={run.recordId} value={run.recordId}>{index+1}. {run.title} · {run.status}</option>)}</select></label>}
   </>}
   {result&&fields&&<>
    <p>{result.rows.length} detected peaks · {assignments.filter(a=>a.provenance.source_run_ref.id===result.runId).length} provisionally named</p>
