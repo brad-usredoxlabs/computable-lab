@@ -959,7 +959,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
    * hydratedRef.current = true without any setState, so a turn that completed
    * during the hold against an empty thread was never POSTed. */
   const [hydrationSeq, setHydrationSeq] = useState(0)
-  /** The last (scope, threadId) key the hydration effect ran for (reset-on-re-key). */
+  /** The last (endpoint, scope, threadId) hydration binding (reset-on-re-key). */
   const lastThreadKeyRef = useRef<string | null>(null)
   // L2-CHAT-UI-1 LEG F (in-flight-turn guard): TRUE from the moment a send
   // mints its messages until the stream settles. The re-key reset below is
@@ -1036,9 +1036,9 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // (absent / 'settled' = default). While provisional the lazy-mint and
   // hydration effects RETURN EARLY — nothing persists under the provisional
   // no-scope bucket (persistence is activation-keyed: the sync effect's
-  // `!activeThread` guard, :1112). The ref keeps the status readable from
-  // the hydration effect WITHOUT joining its deps (a settle flip must not
-  // re-run hydration — C-3). Mid-session widening holds IO ONLY (C-4).
+  // `!activeThread` guard, :1112). The ref keeps imperative callbacks on the
+  // current decision. Hydration observes settle changes and skips bindings
+  // already restored. Mid-session widening holds IO ONLY (C-4).
   const scopeStatusRef = useRef<'settled' | 'provisional'>(scopeStatus ?? 'settled')
   scopeStatusRef.current = scopeStatus ?? 'settled'
 
@@ -1188,11 +1188,10 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       hydratedRef.current = true
       return
     }
-    // L2-THREADSCOPE-FLIP-1 unit 2 (C-2): PROVISIONAL HOLD — via the ref
-    // (OUT of the deps array so a settle flip never re-runs this effect and
-    // double-hydrates). No (scope, id) pair to hydrate while undecided;
-    // `!activeThread` below covers the held-activation path, this is the
-    // explicit IO gate for mid-session widening.
+    // A scope can become provisional after activation but before this effect
+    // runs. Settling must retry the held hydration even when its binding is
+    // unchanged. The completed-binding guard below avoids refetching a thread
+    // that was already restored before the hold.
     if (scopeStatusRef.current === 'provisional') return
     // The tab thread resolves in the lazy-mint effect (one render later) —
     // skip until then so the hydration GET carries the resolved (scope, id)
@@ -1204,7 +1203,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     // navigation, where the lazy-mint effect resolves the new scope's id) —
     // clears the chat so the new thread REHYDRATES (fresh persisted ids; no
     // stale-message carryover; no re-post into the new thread).
-    const threadKey = `${activeThread.scope}\u0000${activeThread.id}`
+    const threadKey = `${endpoint}\u0000${activeThread.scope}\u0000${activeThread.id}`
+    if (lastThreadKeyRef.current === threadKey && hydratedRef.current) return
     const reKeyed =
       lastThreadKeyRef.current !== null && lastThreadKeyRef.current !== threadKey
     // LEG F in-flight-turn guard (advc D1 sharpened): while a turn is in
@@ -1375,7 +1375,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [endpoint, activeThread?.scope, activeThread?.id])
+  }, [endpoint, activeThread?.scope, activeThread?.id, scopeStatus])
 
   useEffect(() => {
     if (!endpoint || !hydratedRef.current || !activeThread) return
@@ -1556,7 +1556,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // wipes; the O2 carry).
       const resumeThread = activeThreadRef.current
       if (resumeThread && deferredReKeyRef.current) {
-        lastThreadKeyRef.current = `${resumeThread.scope}\u0000${resumeThread.id}`
+        lastThreadKeyRef.current = `${endpoint}\u0000${resumeThread.scope}\u0000${resumeThread.id}`
         persistedScopeRef.current = resumeThread.scope
         deferredReKeyRef.current = false
       }

@@ -117,6 +117,17 @@ regulated signature or authorize a lifecycle transition.
 
 ## Required verification
 
+Opening a newly created run must settle its conversation under the run identity,
+including before its first event graph exists. A provisional scope may hold
+conversation I/O temporarily, but settling must resume any hydration that was
+held. Preserve an already restored conversation without refetching or clearing
+its transcript when the same scope becomes provisional and settles again.
+Verify the routed shared conversation runtime under StrictMode as well as the
+standalone hook: after restoration completes, the composer must enable Send.
+Context publishers must restore their published slice when React replays mount
+effects; cleanup during that replay must not leave a mounted run without its
+required deck context.
+
 Prove no canonical records or revisions change before accept or on reject. Verify
 exact FAM/QSY fields, direct-edit recompilation and acceptance without inference,
 actor isolation, stale draft/source rejection, superseded responses, partial failure

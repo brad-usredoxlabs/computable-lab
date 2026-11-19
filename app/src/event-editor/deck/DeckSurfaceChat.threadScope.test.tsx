@@ -21,12 +21,15 @@
  *    (the D3 scenario at the wire seam).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventEditorState } from '../EventEditorContext'
 import { AiPanelProvider } from '../../shared/context/AiPanelContext'
 import { DeckChatSlice } from './DeckChatSlice'
 import { SurfaceChatBridge, DOOR_REQUIRED_RECHECK_DEADLINE_MS } from '../../shared/shell/SurfaceChatBridge'
 import { HarnessChatPane } from '../../agent/HarnessChatPane'
+import { SurfaceChatSessionProvider } from '../../agent/SurfaceChatSession'
 
 const mocks = vi.hoisted(() => ({
   state: null as unknown as EventEditorState,
@@ -221,6 +224,22 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('deck door — deck scope on the wire (FIX1 D1, acceptance (5); T-3 retarget)', () => {
+  it('enables the shared conversation on a fresh run before any event graph exists', async () => {
+    mocks.state = deckState('')
+    mocks.state.runId = 'RUN-new'
+    const base = { context: { surface: 'run-workspace' as const, summary: 'New run', surfaceContext: { runId: 'RUN-new' } }, scope: 'RUN-new' }
+    render(<StrictMode><AiPanelProvider><MemoryRouter initialEntries={['/runs/RUN-new']}><SurfaceChatSessionProvider>
+      <DeckChatSlice />
+      <SurfaceChatBridge host="run-workspace" base={base} />
+      <HarnessChatPane />
+    </SurfaceChatSessionProvider></MemoryRouter></AiPanelProvider></StrictMode>)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'Plan this new run' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
+    expect(screen.queryByText('Loading conversation…')).toBeNull()
+    expect(getThreadCalls().some(call => call.url.endsWith('/event-editor') && call.headers['x-cl-thread-scope'] === 'RUN-new')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(appendCalls().some(call => call.body.includes('Plan this new run') && call.headers['x-cl-thread-scope'] === 'RUN-new')).toBe(true))
+  })
   it('sends x-cl-thread-scope = loaded eventGraphId on get + append and RE-KEYS on deck navigation', async () => {
     autoSeedContents['EVG-seam-A'] = 'deck A turn'
     autoSeedContents['EVG-seam-B'] = 'deck B turn'
@@ -270,6 +289,9 @@ describe('deck door — deck scope on the wire (FIX1 D1, acceptance (5); T-3 ret
     for (const c of appendCalls()) {
       expect(c.headers['x-cl-thread-scope'], `POST scope=${c.headers['x-cl-thread-scope']}`).toBe('EVG-seam-A')
     }
+    // This case navigates after a settled exchange. The separate in-flight
+    // suite checks that a pending reply stays on its original thread.
+    await waitFor(() => expect(appendCalls().some(call => JSON.parse(call.body).message?.role === 'assistant')).toBe(true))
     const postsBeforeNav = appendCalls().length
 
     // Navigate to deck B (the same tab's editor state changes recordId —

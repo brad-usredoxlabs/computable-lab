@@ -378,6 +378,7 @@ describe('useAiChat — LEG F in-flight-turn guard (mount-time scope flip must n
         { initialProps: {} as { scope?: string } },
       )
       await waitFor(() => expect(getThreadCalls()).toHaveLength(1))
+      await waitFor(() => expect(result.current.isThreadLoading).toBe(false))
 
       await act(async () => {
         // sendPrompt is void-returning at the public seam (same convention

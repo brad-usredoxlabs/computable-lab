@@ -163,6 +163,8 @@ export function useSurfaceSlices(): { version: number; getSlice: SurfaceSliceSto
 export function usePublishSurfaceSlice(id: SurfaceSliceId, value: SliceValue | null | undefined): void {
   const store = useSurfaceSliceStore()
   const lastRef = useRef<SliceValue | null>(null)
+  const currentValue = useRef(value)
+  currentValue.current = value
 
   // Render-safe write (ref only, no setState) — the registrar (a later sibling)
   // reads this ref on its own render. Re-written on EVERY render with a
@@ -192,6 +194,13 @@ export function usePublishSurfaceSlice(id: SurfaceSliceId, value: SliceValue | n
   // missing slice, and throws the loud error if it was required.
   useEffect(() => {
     if (!store) return
+    // StrictMode replays cleanup/setup without another render-phase publish.
+    // Restore the mounted publisher before consumers decide its scope is absent.
+    const current = currentValue.current
+    if (current != null && store.getSlice(id) !== current) {
+      store.publishRender(id, current)
+      store.bump()
+    }
     return () => {
       store.clearSlice(id)
     }
