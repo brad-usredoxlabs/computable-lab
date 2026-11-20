@@ -162,7 +162,8 @@ describe('conversation-owned material acquisition', () => {
   });
   it('rejects a product without a material identity before remembering any alias',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!;
-    const product=await create(f.ctx,'vendor-product',{kind:'vendor-product',id:'VPR-WRONG-LAYER',name:'Unrelated product',vendor:'Fixture supplier',catalog_number:'WRONG'});
+    const definition=await create(f.ctx,'labware-definition',{kind:'labware-definition',id:'LWD-WRONG-LAYER',display_name:'Fixture labware',unanchored_reason:'Test fixture'});
+    const product=await create(f.ctx,'vendor-product',{kind:'vendor-product',id:'VPR-WRONG-LAYER',name:'Unrelated product',vendor:'Fixture supplier',catalog_number:'WRONG',labware_definition_ref:{kind:'record',id:definition.recordId,type:'labware-definition'}});
     await expect(f.make().select(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,recordId:product.recordId})).rejects.toThrow(/material/);
     expect(await f.ctx.store.get(product.recordId)).toEqual(product);expect(f.compile).not.toHaveBeenCalled();
   });
