@@ -322,3 +322,32 @@ cases fixture external vendor extraction; the compatibility cases mock backend
 responses. The new chat-entry case uses the running orchestrator/compiler and
 catalog. All six tracked scientist records retain their revisions; no scientist
 plate proposals were accepted and disposable scientific fixtures were removed.
+
+## Verification — CC-04
+
+Tested code: `1f0d6a150`. Selected suites pass **147 server tests and 56 UI tests**.
+These include the shared installed-adapter contract, typed result/layer checks,
+actor-isolated HTTP dispatch, stale edits, bound questions/revisions, streamed-only
+reply recovery, parent suspension/restoration and idempotent child retries.
+The coverage test accounts for all 24 cases and every local prompt document.
+The existing six server and ten app type errors match the previous baseline;
+there are no new type errors.
+
+Eight browser cases pass on :5193. The live chat case recovers a deliberately
+discarded stream on a phone. The material case selects 98% in the native vendor
+review, asks the running AI about the conflicting grades, and retains the same
+task and values. It resolves a child material, restores the parent, restarts the
+actual API process, reloads and opens an independent phone. The explanation,
+98% choice and typed dependency survive. One explicit product save returns the
+original E4/F5 additions and incubation as a native preview, without applying it.
+The ambiguous-noun path also passes. External vendor discovery/extraction is a
+fixture; native draft acceptance and continuation are real. Five standalone
+vendor compatibility cases use mocked backend responses at 320px/390px in both
+themes. These are shared-foundation checks, not full-corpus certification.
+
+All four instances (:5174, :5192, :5193, :5396) serve the same tested code and
+pass health checks after restart. All six protected scientist material/product/
+run/event-graph fingerprints on :5193 are unchanged. Disposable scientific
+fixtures were removed before their actors; their completed task/thread state
+was archived outside the live application. Logs, screenshots, checksums and
+deployment receipts are under `~/.local/state/computable-cc04-20261120/`.

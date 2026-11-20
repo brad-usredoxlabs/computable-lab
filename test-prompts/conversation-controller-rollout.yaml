@@ -926,9 +926,17 @@ gc_evidence:
 foundation_verification:
   owner: CC-04
   material_contract: verified
-  server_suite: 145 passing selected tests; final adapter/coverage recheck recorded separately
-  ui_suite: 56 passing selected UI tests across the broad and final-edit selections
-  browser: Desktop follow-up, child suspension/resume, reload and 390px phone handoff passed on :5174; final deployed
-    campaign pending
+  server_suite: 147 passing selected server tests
+  ui_suite: 56 passing selected UI tests
+  browser: 8 passing cases on :5193, including live AI follow-up, child resume, real API restart, reload and phone
+    handoff. External vendor extraction is a fixture; five standalone compatibility cases mock backend responses.
   receipt: specifications/agent-task-runtime.md#cc-04-shared-interaction-contract
   full_corpus: not_certified
+  deployment:
+    ports:
+    - 5174
+    - 5192
+    - 5193
+    - 5396
+    status: verified
+  tested_code_commit: 1f0d6a150bc7a77b6e6a453988f00f4c0024bf56
