@@ -583,6 +583,8 @@ adapter or qPCR engine and does not certify the remaining prompt corpus.
 
 ## Verification — CC-05b
 
+Implementation: `b1e5fea75`.
+
 Selected suites pass **204 server tests and 48 UI tests**. Composition checks
 cover installed native boundaries, request ownership, incompatible inputs,
 unsupported components, cycles, explicit revisions, concurrent devices, stale
@@ -598,3 +600,32 @@ Typechecking reproduces the exact baseline: six server Fastify multipart errors
 and ten app RJSF/Ajv/test typing errors. The existing RunWorkspacePage ghost-mount
 test also fails identically on the clean `700516226` baseline (expected one preview
 callback, observed zero); its assertion is unchanged.
+
+Two ad-hoc compositions pass in Chromium on both :5174 and :5193: acquire two
+material identities, and combine material acquisition with native labware
+definition/product creation. Initial extraction and component proposals use the
+live configured provider. Every case restarts the actual API between components,
+switches from laptop to a 390px phone, reloads the combined native preview and
+uses one explicit Apply. Saved read-backs verify exact material references,
+1/2 µL volumes, E4/F5 targets, original plate/layout preservation and the new
+384-well definition/product/instance links. Reload does not duplicate events.
+
+Six cases pass on :5193, including those compositions, named A58941 save/Apply
+acknowledgement recovery, generic placement, material intake with dependency
+return/restart/device recovery and live read-only component discussion. Named
+absence and external vendor extraction in the compatibility cases are fixtures;
+native reviews, saves, compiler continuations and Apply are real. No external
+vendor-download or scientific-analysis engine claim follows from this receipt.
+
+Initial intent extraction remains a separate limitation: two early live mixed
+prompts omitted the placement action. The successful mixed prompt explicitly
+names both action types. These checks prove composition of the actual typed
+requests, not complete interpretation of every compound natural-language prompt.
+
+All four ports (:5174, :5192, :5193, :5396) serve the implementation with matching
+component catalogues and healthy APIs. Six existing scientist payloads and
+revisions remain unchanged. Disposable scientific records are removed before
+their actors; task/thread metadata is archived only after actor 404 and no
+remaining scientific fixture files. Logs, failed and successful live attempts,
+screenshots, record proofs, baseline comparisons, cleanup and deployment receipts
+are retained privately in `~/.local/state/computable-cc05b-20261120/`.
