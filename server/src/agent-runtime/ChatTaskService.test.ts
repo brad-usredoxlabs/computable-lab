@@ -100,3 +100,11 @@ it('revises the same root and restores the newest preview after a later question
  const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!;await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,events:[event]}}});
  expect((await f.make().attach(f.actor,f.binding))!.state.activeTaskId).toBeNull();
 });
+it('distinguishes a finished prose turn from pending native work and explicitly starts the next objective',async()=>{
+ const f=await setup();await f.make().run(f.actor,'Original instruction','run-workspace',f.context,async()=>f.result,vi.fn());
+ const previous=(await f.make().attach(f.actor,f.binding))!;expect(previous.projection.turnPurpose).toBe('new-task');
+ const context={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'independent-work'},agentTaskTurn:{conversationId:previous.state.conversationId,taskId:previous.state.activeTaskId!,purpose:'new-task' as const,expectedRevision:previous.state.revision}};
+ const event={eventId:'new-objective-event',event_type:'incubate',details:{labwareId:'plate1',duration:'PT8M'}};
+ expect((await f.make().run(f.actor,'New objective','run-workspace',context,async()=>({...f.result,events:[event]}),vi.fn())).events).toEqual([event]);
+ const current=(await f.make().attach(f.actor,f.binding))!;expect(current.state.tasks).toHaveLength(2);expect(current.state.tasks[0]!.status).toBe('cancelled');expect(current.state.tasks[1]!.prompt).toBe('New objective');expect(current.projection.turnPurpose).toBe('revise');
+});

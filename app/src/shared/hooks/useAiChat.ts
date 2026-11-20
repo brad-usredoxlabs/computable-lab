@@ -1611,14 +1611,14 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // staged draft's source prompt joins the revision trail and rides back
       // to the server as `draftRevision.revisionHistory` (AiTabPanel's
       // round-trip). The CURRENT prompt is the new request, not history.
-      const revising = previewEvents.length > 0 || previewLabwareAdditions.length > 0
+      const revising = options?.taskPurpose!=='new-task'&&(previewEvents.length > 0 || previewLabwareAdditions.length > 0)
       let boundTurn:TaskTurn|undefined
       const boundThread=activeThreadRef.current
       if(endpoint&&boundThread&&!options?.materialReturn&&!options?.labwareReturn){
-        try{boundTurn=await prepareTaskTurn.current?.({endpoint,threadId:boundThread.id,...(boundThread.scope?{scope:boundThread.scope}:{})},options?.taskPurpose??'revise')}
+        try{boundTurn=await prepareTaskTurn.current?.({endpoint,threadId:boundThread.id,...(boundThread.scope?{scope:boundThread.scope}:{})},options?.taskPurpose)}
         catch(cause){setHonestWall((cause as Error).message);return}
       }
-      let turnMode:'dialogue'|'preview'=boundTurn&&(boundTurn.actionId||boundTurn.purpose==='continue')?'dialogue':'preview'
+      let turnMode:'dialogue'|'preview'=boundTurn&&boundTurn.purpose!=='new-task'&&(boundTurn.actionId||boundTurn.purpose==='continue')?'dialogue':'preview'
       // L2-CHAT-1 FIX1 D3: the staged draft's source prompt rides back as
       // `currentPreviewDraft.sourcePrompt` (the legacy pane's shape) — captured
       // here, before the staged source is consumed below.

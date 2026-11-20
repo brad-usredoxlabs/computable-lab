@@ -160,6 +160,12 @@ describe('conversation-owned material acquisition', () => {
     await f.ctx.store.update({envelope:{...selected,payload:{...object(selected.payload),name:'Replaced after selection'}}});
     await expect(f.make().advance(opened.state.conversationId,{taskId:task.taskId})).rejects.toThrow(/changed/);expect(f.compile).not.toHaveBeenCalled();expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
   });
+  it('rejects a product without a material identity before remembering any alias',async()=>{
+    const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!;
+    const product=await create(f.ctx,'vendor-product',{kind:'vendor-product',id:'VPR-WRONG-LAYER',name:'Unrelated product',vendor:'Fixture supplier',catalog_number:'WRONG'});
+    await expect(f.make().select(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,recordId:product.recordId})).rejects.toThrow(/material/);
+    expect(await f.ctx.store.get(product.recordId)).toEqual(product);expect(f.compile).not.toHaveBeenCalled();
+  });
   it('recovers compilation persisted before result consumption without recompiling or duplicating the dialogue',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!;
     await create(f.ctx,'material',{kind:'material',id:'MAT-SELECTED',name:'Reagent',domain:'chemical'});

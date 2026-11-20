@@ -534,7 +534,7 @@ $defs:
   chatPolicy:
     type: object
     additionalProperties: false
-    required: [version, sourceContextFields]
+    required: [version, sourceContextFields, dialogueEvents, dialogueResultFields, dialogueInstruction]
     properties:
       version:
         const: 1

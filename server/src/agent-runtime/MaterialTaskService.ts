@@ -21,7 +21,7 @@ import type { StoredProductExtraction } from '../vendor-products/types.js';
 import { AgentRuntimeError, AgentTaskRuntime } from './AgentTaskRuntime.js';
 import type { AgentTaskState, ReviewReference, RuntimeAction, RuntimeCommand, RuntimeTask } from './types.js';
 import { projectAgentTask,readAgentTask } from './TaskProjection.js';
-import {interactionAdapter,verifyInteractionReferences} from './InteractionAdapters.js';
+import {interactionAdapter,verifyInteractionReferences,bindInteractionResult,adapterForAction} from './InteractionAdapters.js';
 
 const SCHEMA = 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml';
 interface AdapterPolicy { journey: string; returnType: string; surface: string; reviewAdapter: string; layers: {concept: string; product: string; productConceptField: string; nameField: string; aliasesField: string} }
@@ -152,6 +152,9 @@ export class MaterialTaskService {
       this.checkRevision(state,input);const action=this.action(task,input.actionId);
       const selected=await this.read(input.recordId),policy=await this.policy();
       if(![policy.layers.concept,policy.layers.product].includes(String(selected.payload.kind)))throw new AgentRuntimeError('Choose a material identity or catalog product.',422);
+      const adapterId=action.adapterId??await adapterForAction(this.ctx,action.capabilityId,action.surfaceId);
+      if(!adapterId)throw new AgentRuntimeError('The material interaction contract is unavailable.',422);
+      await bindInteractionResult(this.ctx,this.actor,adapterId,{kind:'selection',records:[{recordId:selected.recordId,revision:token(selected)!}]});
       const saved=await this.rememberAlias(selected.recordId,String(action.input.query??''));
       await this.command(id,{type:'record-result',taskId:task.taskId,actionId:action.actionId,result:{kind:'selection',records:[{recordId:saved.recordId,revision:token(saved)!}]}},`selected-${action.actionId}`,state.revision);
       return this.advanceLocked(id,task.taskId);

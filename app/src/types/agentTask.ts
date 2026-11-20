@@ -14,5 +14,5 @@ export interface TaskAction {
 }
 export interface AgentTaskView {
   state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
-  projection:{route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
+  projection:{route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
 }

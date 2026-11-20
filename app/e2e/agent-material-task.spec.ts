@@ -5,6 +5,7 @@ import {factRequestId} from '../../server/src/ai/clarificationIdentity'
 import {localMaterialIdForLabel} from '../../server/src/materials/termId'
 import {parse as parseYaml} from 'yaml'
 import {createHash} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
 
 /** Native task, review, acceptance, continuation and conversation APIs are real.
  * The starting clarifier and external vendor discovery/extraction are fixtures;
@@ -84,6 +85,13 @@ for(const reason of ['unknown-noun','ambiguous-noun'])test(`conversation-owned i
    const selected=await request.post('/api/agent/interactions/'+conversationId+'/select',{headers,data:{taskId,actionId:child.state.tasks[0].currentActionId,recordId:carrierId,expectedRevision:child.state.revision}});expect(selected.ok(),await selected.text()).toBe(true)
    const restored=await selected.json();expect(restored.state.tasks[0].currentActionId).toBe(actionId);expect(restored.state.tasks[0].actions[0].boundInputs['component-row-one'].references.material.recordId).toBe(carrierId)
    await laptop.goto(restored.projection.route);await expect(laptop.getByRole('radio',{name:/98%/})).toBeChecked();expect(extractions).toBe(1)
+   if(process.env.COMPUTABLE_E2E_RESTART_API_SERVICE){
+    execFileSync('/usr/bin/systemctl',['--user','restart',process.env.COMPUTABLE_E2E_RESTART_API_SERVICE])
+    await expect.poll(async()=>{try{return(await request.get('/api/agent/chat-tasks/'+conversationId,{headers})).status()}catch{return 0}},{timeout:60000}).toBe(200)
+    await laptop.reload();await expect(laptop.getByRole('radio',{name:/98%/})).toBeChecked()
+    const afterRestart=await(await request.get('/api/agent/chat-tasks/'+conversationId,{headers})).json();expect(afterRestart.state.tasks[0].actions[0].boundInputs).toEqual(restored.state.tasks[0].actions[0].boundInputs)
+    await test.info().attach('api-restart',{body:JSON.stringify({service:process.env.COMPUTABLE_E2E_RESTART_API_SERVICE,taskId,actionId,afterRestart},null,2),contentType:'application/json'})
+   }
    await test.info().attach('followup-and-dependency',{body:JSON.stringify({answered,restored},null,2),contentType:'application/json'})
   }
   await laptop.reload();await expect(laptop.getByRole('radio',{name:/98%/})).toBeChecked();expect(extractions).toBe(1)

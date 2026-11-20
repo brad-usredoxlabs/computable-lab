@@ -35,7 +35,9 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const proposal=native&&native.updatedAt>=(proposalTurn?.finishedAt??'')?native.continuation:proposalTurn?.delivery;
  const delivery=action&&latestTurn?.actionId===action.actionId&&latestTurn.mode==='dialogue'?latestTurn.delivery:!action?(turnIsLatest?latestTurn!.delivery:proposal):undefined;
  const mode=delivery===latestTurn?.delivery?latestTurn?.mode??'preview':'preview';
- return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&proposal?{proposal}:{})}};
+ const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
+ const turnPurpose=action||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
+ return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&proposal?{proposal}:{})}};
 }
 
 /** Shared restoration for chat and surface adapters. This reconciles metadata

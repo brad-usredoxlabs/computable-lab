@@ -125,7 +125,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     await writes.current
     const state=current.current,task=state&&taskOf(state)
     if(!state||!task||state.state.binding.endpoint!==binding.endpoint||state.state.binding.threadId!==binding.threadId||state.state.binding.scope!==binding.scope)return undefined
-    return {conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,purpose:purpose??'continue',...(task.currentActionId?{actionId:task.currentActionId}:{})}
+    return {conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,purpose:purpose??state.projection.turnPurpose??(task.currentActionId?'continue':'revise'),...(task.currentActionId?{actionId:task.currentActionId}:{})}
   },[])
   const perform=useCallback(async(kind:'select'|'save',value:string|TaskReview)=>{
     const ownership=observed.current
