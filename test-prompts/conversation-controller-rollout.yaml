@@ -164,11 +164,12 @@ cases:
   - material-spec / recipe
   - composition snapshot in original wells
   verification:
-    implementation: unimplemented
-    deployment: not_verified
-    browser: not_run
+    implementation: partial
+    deployment: verified
+    browser: partial
     full_case: not_run
-    note: CC-04 shared material conformance is separate from executing this entire source scenario.
+    note: CC-06 native preparation/child binding, exact E2:H5 dose, plan/attested outputs and recovery are verified. The prior 100 uL DMEM context, final concentration tooltip and complete continued source vignette still require CC-09/CC-16 proof.
+
 - id: prompt-3
   source: corpus
   source_section: Prompt 3
@@ -194,11 +195,12 @@ cases:
   - pinned cell density parameter and protocol
   - converted volume / counted cells
   verification:
-    implementation: unimplemented
-    deployment: not_verified
-    browser: not_run
+    implementation: partial
+    deployment: verified
+    browser: partial
     full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-06 native counted-source preparation preserves assumed 483 cells/uL, protocol parameter, passage and 50/45/5 vendor composition; 32 additions use 10000/483 uL. Protocol/source records start as fixtures; protocol acquisition and the entire preceding plate context remain separate CC-08/CC-09/CC-16 proof.
+
 - id: prompt-3a
   source: corpus
   source_section: Prompt 3a
@@ -414,11 +416,12 @@ cases:
   - material-spec
   - attested material-instance / derivation
   verification:
-    implementation: unimplemented
-    deployment: not_verified
-    browser: not_run
+    implementation: implemented
+    deployment: verified
+    browser: verified
     full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-06 native plan and explicitly attested stock creation are browser-verified on laptop/phone, including saved review, child identities, lost Save acknowledgement, API restart and explicit original editor Apply. This is component/family proof; the entire creation dialogue remains for CC-16.
+
 - id: creation-local-product-sample
   source: creation
   source_section: Button 3
@@ -434,17 +437,19 @@ cases:
   owner: CC-06
   adapters:
   - local-record-creation
+  - local-equipment-creation
   native_operations:
   - ordinary local product / sample / equipment creation
   required_outputs:
   - correctly typed saved local record
   - provenance / unanchored reason where required
   verification:
-    implementation: unimplemented
-    deployment: not_verified
-    browser: not_run
+    implementation: implemented
+    deployment: verified
+    browser: verified
     full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-06 native concept/product/sample forms return correctly typed saved records to the original dialogue, with explicit physical-existence attestation. A live AI equipment proposal completes from its actual native Save, without a competing Apply. Equipment placement and multi-record objectives remain separate; full corpus regression remains CC-16.
+
 - id: explicit-library-transfer
   source: explicit_refs
   slices:

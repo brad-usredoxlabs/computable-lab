@@ -79,3 +79,12 @@ it('validates native ownership and ingredient binding declarations before the co
  expect(f.ctx.validator.validate({owners:{preparation:{...owner,bindings:{compound:{field:'prep.compound',outputs:['material'],shape:'invented'}}}}},schema).valid).toBe(false);
  expect(f.ctx.validator.validate({owners:{preparation:{...owner,unknownPolicy:true}}},schema).valid).toBe(false);
 })
+it.each(['plan','prepared'])('advances a composed whole-source %s only from the actual native saved outputs',async purpose=>{
+ const f=await setup(false),id=f.view.state.conversationId,task=f.view.state.tasks[0]!,requestId=factRequestId((task.intent as unknown as {clarifications:any[]}).clarifications[0]),composition=()=>new CompositionService(f.ctx,f.root,f.actor,f.compile);
+ let view=await composition().compile(id,{taskId:task.taskId,expectedRevision:f.view.state.revision,commandId:'compose-preparation',proposal:{steps:[{id:'source',component:'formulation-preparation',requestId}]}});
+ view=await composition().start(id,{taskId:task.taskId,expectedRevision:view.state.revision,commandId:'start-preparation',reviewHash:view.state.tasks[0]!.composition!.reviewHash});
+ const actionId=view.state.tasks[0]!.currentActionId!,intent={...f.intent,purpose,...(purpose==='prepared'?{preparation:{...f.intent.preparation,attested:true,preparedOn:'2026-11-20T15:00:00Z'}}:{})};
+ const compiled=await f.service().compileReview(id,{taskId:task.taskId,actionId:actionId,expectedRevision:view.state.revision,intent});expect(compiled.compiled.canAccept,JSON.stringify(compiled.compiled.diagnostics)).toBe(true);expect(f.compile).not.toHaveBeenCalled();clearHeldShorthandIntent(f.key);
+ view=await f.controller().dispatch(id,'save',{taskId:task.taskId,actionId:actionId,expectedRevision:compiled.view.state.revision,review:{draftId:compiled.compiled.draftId,revision:compiled.compiled.revision,reviewHash:compiled.compiled.reviewHash}}) as typeof view;
+ expect(view.state.tasks[0]!.composition!.status).toBe('completed');expect(view.state.activeTaskId).toBe(task.taskId);expect((view.projection.delivery!.payload.result as AgentResult).events).toHaveLength(16);expect(f.compile).toHaveBeenCalledTimes(1);expect((await composition().get(id)).state).toEqual(view.state);expect(f.compile).toHaveBeenCalledTimes(1);
+})

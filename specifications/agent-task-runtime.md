@@ -652,3 +652,61 @@ relationships and observed revisions from accepted records. Creating a reusable
 concept never claims a physical sample exists; sample/stock preparation or receipt
 requires the corresponding explicit native attestation. Navigation, hydration,
 rejection and discussion perform no scientific writes.
+
+### CC-06 verification and deployment — 2026-11-20
+
+Implementation `ce58d6bf5` installs `formulation-preparation`,
+`local-record-creation` and `local-equipment-creation` beside the existing material
+and labware components. Native sample creation now has a material-instance UI
+specification; local-product creation exposes only declared authoring fields,
+retaining the document/evidence and server-identity boundaries. Equipment-only
+AI record authoring completes from its actual native Save. Equipment placement,
+multiple-record authoring and subsequent protocol/analysis adapters remain
+separate capabilities.
+
+Targeted verification: **114 backend tests in 14 suites**, **79 UI tests in 12
+suites**, and **9 browser tests on :5193** pass. Backend coverage includes both
+planned and attested preparations running inside a compiled composition: the
+whole-source step covers the two original ingredient facts, advances from actual
+native outputs, restores the cold held instruction and compiles its 16 additions
+once. Cell-source tests preserve the assumed 483 cells/uL, attached protocol
+parameter, passage and source state; the original 10,000-cell dose becomes
+10000/483 uL in exactly 32 wells. Planning creates no physical instance or
+derivation. Native source-revision, actor, interruption and concurrency tests
+remain part of the selected suites.
+
+The deployed browser run exercises planned formulation, explicitly attested
+stock, liquid mixture, cell suspension, local concept, local product and physical
+sample. It verifies native fields/review on laptop and phone, separate ingredient
+detours, lost Save acknowledgements, reload before Apply, one original editor
+Apply, and an API restart after prepared-stock Save. The cell browser case uses
+separate vendor-product sources for the 50/45/5 trypsin/DMEM/FBS composition and
+retains its assumed density and protocol parameter. The dose, wells, actual
+stored specification/recipe and typed output revisions are read back.
+
+Starting intents/clarifiers and source records in these preparation checks are
+explicit fixtures. Native compile, Save, child selection, persistence,
+continuation and Apply use the real services; child result selection uses the
+native HTTP selection API. Separate **live-provider browser checks** ground a
+chat answer in the five-component catalogue and take an AI-proposed equipment
+record through native review/attestation/Save without the old parallel Apply.
+These receipts establish component-family adoption; they do not certify the
+entire preceding DMEM/plate vignette, all final-concentration tooltips, protocol
+acquisition, or the full prompt corpus. The coverage ledger retains those gaps.
+
+Typechecking retains exactly the prior **6 server and 10 app diagnostics**, with
+messages compared against `5a45f1699` apart from line numbers. The unrelated
+Component API fixture still cannot boot its incomplete registry, and the
+writable-identity UI assertion still fails on that unchanged baseline. Two
+existing generic record-form suites need a test-only resolver alias to the
+installed server Ajv package; all 16 checks pass with that real dependency.
+Their source assertions and project dependency configuration were not weakened.
+
+All four worktrees (:5174, :5192, :5193, :5396) serve the same implementation,
+healthy APIs, matching five-component catalogues and native controller UI. The
+six protected scientist record revisions and payload fingerprints remain
+unchanged. Disposable scientific fixtures are removed before their actors;
+task/thread metadata is archived only after actor 404 and no remaining fixture
+files. Logs, baseline comparisons, screenshots, stored record proofs, deployment
+and cleanup receipts are retained privately under
+`~/.local/state/computable-cc06-20261120/`.
