@@ -184,6 +184,10 @@ export function serializeRecord(
   let output = yaml.stringify(outputPayload, {
     indent,
     lineWidth,
+    // YAML double-quoted line continuation can corrupt whitespace-only lines
+    // when source text also requires escapes (e.g. CR). JSON escapes preserve
+    // the exact string; ordinary literal block scalars keep their readability.
+    doubleQuotedAsJSON: true,
   });
   
   // Add meta comments if requested

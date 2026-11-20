@@ -37,6 +37,19 @@ it('rejects invented facts and nonexistent evidence pages before a draft is show
   const errors = validateProductEvidence({ facts: [{ id: 'bad', field: 'cas_number', value: 'invented', evidence: { sourceId: 'source', page: 2, quote: 'CAS absent' } }], warnings: [] }, [{ id: 'source', title: 'Original', documentKind: 'product_sheet', mediaType: 'text/html', sha256: null, pages: [{ pageNumber: 1, text: 'Product name only' }] }]);
   expect(errors).toHaveLength(2);
 });
+
+it('restores a cached source transcription from the unchanged original document',async()=>{
+ const html='<h1>Cached fixture</h1>\r<p>Material 1 g</p>\n <p>Source evidence</p>';
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(html,{headers:{'content-type':'text/html'}})));
+ const first=await acquireProductSources(h.ctx,'USR-CONTRACT',{url:'https://vendor.example/cached-source',title:'Cached fixture'});
+ const source=first.sources[0]!,record=(await h.ctx.store.get(source.id))!;
+ await h.ctx.store.update({envelope:{...record,payload:{...(record.payload as any),extractedText:[{pageNumber:1,text:'Damaged stored transcription'}]}}});
+ const next=await acquireProductSources(h.ctx,'USR-CONTRACT',{url:'https://vendor.example/cached-source',title:'Cached fixture'});
+ expect(next.sources[0]!.pages).toEqual(source.pages);
+ expect(next.sources[0]!.sha256).toBe(source.sha256);
+ const saved=(await h.ctx.store.get(source.id))!.payload as any;
+ expect(saved.extractedText).toEqual(source.pages);
+});
 it('does not accept a molecular weight merely because its digits occur inside a different number', () => {
   const source = { id:'source',title:'Source',documentKind:'product_sheet',mediaType:'text/html',sha256:null,pages:[{pageNumber:1,text:'Molecular weight 1242.70 g/mol.'}] };
   expect(validateProductEvidence({facts:[{id:'wrong-mass',field:'molecular_weight',value:242.7,unit:'g/mol',evidence:{sourceId:'source',page:1,quote:'Molecular weight 1242.70 g/mol.'}}],warnings:[]},[source])).not.toEqual([]);

@@ -61,9 +61,9 @@ async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: 
   const id = `VPDF-${sha256.slice(0, 16).toUpperCase()}-${actorKey}`;
   return withRecordLock(ctx.store, id, async () => {
     const prior = await ctx.store.get(id);
-    if (prior) return sourceView(prior.recordId, object(prior.payload), input.documentKind);
+    if (prior && object(object(prior.payload).file).sha256 !== sha256) throw new Error('The saved source does not match its original document bytes.');
     const fileName = input.fileName ?? `${sha256.slice(0, 16)}.${input.mediaType === 'application/pdf' ? 'pdf' : input.mediaType.includes('html') ? 'html' : 'txt'}`;
-    const blob = await withRecordLock(ctx.store, 'vendor-product-blob-allocation', () => new ArtifactBlobStore(ctx.storageService, 'vendor-documents', createArtifactBlobStoreRecorder(ctx.store)).save({ artifactId: id, fileName, contentBase64: bytes.toString('base64') }));
+    const blob = prior ? null : await withRecordLock(ctx.store, 'vendor-product-blob-allocation', () => new ArtifactBlobStore(ctx.storageService, 'vendor-documents', createArtifactBlobStoreRecorder(ctx.store)).save({ artifactId: id, fileName, contentBase64: bytes.toString('base64') }));
     let pages: ProductSource['pages'] = [], failure: string | undefined;
     if (input.mediaType === 'application/pdf') {
       const workspace = await mkdtemp(join(tmpdir(), 'cl-product-text-'));
@@ -73,21 +73,35 @@ async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: 
       } catch (error) { failure = error instanceof Error ? error.message : 'PDF text extraction failed'; }
       finally { await rm(workspace, { recursive: true, force: true }); }
     } else pages = [{ pageNumber: 1, text: input.mediaType.includes('html') ? (await extractHtmlText(bytes)).text : bytes.toString('utf8') }];
+    if (prior) {
+      const payload=object(prior.payload);
+      // A failed re-extraction must not erase an existing readable source.
+      if (!failure && JSON.stringify(payload.extractedText)!==JSON.stringify(pages)) {
+        if (ctx.authorizationService && !await ctx.authorizationService.canAccess(actor,'write',prior)) throw new Error('The saved source transcription cannot be repaired by this user.');
+        const updated=await ctx.store.update({envelope:{...prior,payload:{...payload,extractedText:pages,state:pages.some(page=>page.text.trim())?'extracted':'ingested'}}});
+        if(!updated.success)throw new Error('The source transcription could not be saved.');
+      }
+      const stored=await ctx.store.get(id);
+      if(!stored)throw new Error('The saved source could not be read back.');
+      return sourceView(id,object(stored.payload),input.documentKind);
+    }
     const envelope = { recordId: id, schemaId: BASE + 'vendor-pdf.schema.yaml', payload: {
       kind: 'vendor-pdf', recordId: id, title: input.title, state: pages.some(page => page.text.trim()) ? 'extracted' : 'ingested',
       source: { engine: input.url ? 'exa' : 'upload', ...(input.url ? { url: input.url } : {}), ingestedAt: new Date().toISOString(), mediaKind: input.mediaType === 'application/pdf' ? 'pdf' : 'text', pageCount: pages.length },
-      file: { file_name: fileName, media_type: input.mediaType, ...(input.url ? { source_url: input.url } : {}), size_bytes: blob.sizeBytes, sha256, stored_path: blob.storedPath },
-      dataReferenceRef: { kind: 'record', id: blob.drefId, type: 'data-reference' }, extractedText: pages,
+      file: { file_name: fileName, media_type: input.mediaType, ...(input.url ? { source_url: input.url } : {}), size_bytes: blob!.sizeBytes, sha256, stored_path: blob!.storedPath },
+      dataReferenceRef: { kind: 'record', id: blob!.drefId, type: 'data-reference' }, extractedText: pages,
       ...(failure ? { extractionDiagnostics: [{ severity: 'warning', code: 'PRODUCT_DOCUMENT_TEXT_UNAVAILABLE', message: failure }] } : {}),
     } };
     const saved = await ctx.store.create({ envelope });
     if (!saved.success) throw new Error(`Could not save the source document: ${JSON.stringify(saved)}`);
     if (ctx.authorizationService) {
       await ctx.authorizationService.ensureOwnerPolicy(envelope, actor);
-      const dataRef = await ctx.store.get(blob.drefId);
+      const dataRef = await ctx.store.get(blob!.drefId);
       if (dataRef) await ctx.authorizationService.ensureOwnerPolicy(dataRef, actor);
     }
-    return sourceView(id, envelope.payload, input.documentKind);
+    const stored=await ctx.store.get(id);
+    if(!stored)throw new Error('The saved source could not be read back.');
+    return sourceView(id, object(stored.payload), input.documentKind);
   });
 }
 export function sourceView(id: string, payload: Record<string, unknown>, documentKind: string): ProductSource {

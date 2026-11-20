@@ -21,9 +21,24 @@ cases:
         payload: {kind: material, id: MAT-CONTRACT, name: Contract reagent, domain: chemical, class: [{kind: ontology, namespace: TEST, id: 'TEST:reagent', label: Contract reagent}], createdBy: USR-CONTRACT}
   - id: vendor-product
     kind: material
+    returnProductId: VPR-CONTRACT
     records:
       - schema: material
         payload: {kind: material, id: MAT-CONTRACT, name: Contract reagent, domain: chemical, class: [{kind: ontology, namespace: TEST, id: 'TEST:reagent', label: Contract reagent}], createdBy: USR-CONTRACT}
+      - schema: vendor-product
+        payload: {kind: vendor-product, id: VPR-CONTRACT, name: Contract reagent product, vendor: Test vendor, catalog_number: TEST-REAGENT, material_ref: {kind: record, type: material, id: MAT-CONTRACT}, createdBy: USR-CONTRACT}
+  - id: vendor-composition
+    kind: material
+    returnProductId: VPR-CONTRACT
+    answerLabel: Contract reagent product (TEST:reagent)
+    composition:
+      - {material: missing contract source, role: solute, concentration: {value: 1, unit: mM}}
+      - {material: Contract carrier, role: solvent}
+    records:
+      - schema: material
+        payload: {kind: material, id: MAT-CONTRACT, name: Contract reagent, domain: chemical, class: [{kind: ontology, namespace: TEST, id: 'TEST:reagent', label: Contract reagent}], createdBy: USR-CONTRACT}
+      - schema: material
+        payload: {kind: material, id: MAT-CARRIER, name: Contract carrier, domain: chemical, class: [{kind: ontology, namespace: TEST, id: 'TEST:carrier', label: Contract carrier}], createdBy: USR-CONTRACT}
       - schema: vendor-product
         payload: {kind: vendor-product, id: VPR-CONTRACT, name: Contract reagent product, vendor: Test vendor, catalog_number: TEST-REAGENT, material_ref: {kind: record, type: material, id: MAT-CONTRACT}, createdBy: USR-CONTRACT}
   - id: single-active-stock

@@ -138,5 +138,8 @@ export async function stageVendorProduct(ctx: AppContext, actor: string, raw: Re
     ? await ctx.store.update({ envelope: { ...existingProduct, payload: { ...prior, ...product } } })
     : await ctx.store.create({ envelope });
   if (!saved.success) throw new Error(`Product staging failed: ${JSON.stringify(saved)}`);
+  const promoted=await ctx.store.update({envelope:{...extraction,payload:{...object(extraction.payload),status:policy.review.acceptedStatus,
+    candidates:payload.candidates.map(candidate=>candidate.target_kind==='vendor-product'?{...candidate,status:policy.review.acceptedStatus}:candidate)}}});
+  if(!promoted.success)throw new Error(`Extraction promotion staging failed: ${JSON.stringify(promoted)}`);
   return { materialId, productId, label: product.name, material, product, reusedMaterial: !!existingMaterial, updatedProduct: !!existingProduct };
 }

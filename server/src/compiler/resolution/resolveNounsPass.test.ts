@@ -574,6 +574,19 @@ describe('comp4.many-cardinality at the pass seam', () => {
     });
   });
 
+  it('binds a reviewed composition component by its saved record while retaining its solvent and other unresolved components',async()=>{
+    const label='Reviewed solute (CHEBI:fixture)';
+    const result=await createResolveNounsPass({
+      intent:intentOf([{...mixtureAction,composition:[{material:label,role:'solute'},{material:'trypsin-EDTA',role:'solvent'},{material:'Unanswered cofactor',role:'additive'}]}]),
+      vocabulary:shippedVocab(),spine:spineReturning({plate:[['local:LAB-plate','96-well plate']],'trypsin-EDTA':[['local:MAT-trypsin','trypsin-EDTA']]}),
+      answeredSlots:[{label,recordId:'VPR-REVIEWED',recordLabel:'Reviewed solute'}],
+    }).run(emptyRunArgs);
+    const output=result.output as ResolveNounsOutput;
+    expect(output.resolvedByLabel[label]?.recordId).toBe('VPR-REVIEWED');
+    expect(output.resolvedByLabel['trypsin-EDTA']?.recordId).toBe('MAT-trypsin');
+    expect(output.clarifications.map(fact=>fact.label)).toEqual(['Unanswered cofactor']);
+  });
+
   it('fixture COPY with cardinality/itemNounField removed: the SAME intent behaves as scalar (no per-entry requests) — the iteration follows DECLARED data, not a TS table', async () => {
     const shippedDir = join(process.cwd(), 'schema', 'scientist-intent');
     const flipDir = join(process.cwd(), 'tmp', 'comp4-passseam-cardinality-flip');

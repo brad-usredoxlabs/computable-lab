@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { recordHarness, create, BASE } from '../contracts/recordHarness.js';
 import { FormDraftService } from '../drafts/FormDraftService.js';
+import {createRecordProvider} from '../resolve/providers/records.js';
 
 let h: Awaited<ReturnType<typeof recordHarness>>;
 const actor = 'USR-CONTRACT';
@@ -28,12 +29,18 @@ describe('reviewed vendor product intake uses staged compiler writes', () => {
     const draft = await compile('XDR-vendor-review', { ontologyLinks: [{ role: 'chemical', ref: { kind: 'ontology', id: 'CHEBI:3750', namespace: 'CHEBI', label: 'clofibrate' } }] });
     expect(draft.canAccept, JSON.stringify(draft.diagnostics)).toBe(true);
     expect(await h.ctx.store.list({ kind: 'vendor-product' })).toEqual(before);
+    expect(await h.ctx.store.get(String(draft.result.materialId))).toBeNull();
+    expect(await createRecordProvider(h.ctx.store)('Clofibrate',50)).toEqual([]);
+    expect(((await h.ctx.store.get('XDR-vendor-review'))!.payload as any).status).toBe('pending_review');
     const result = await new FormDraftService(h.ctx, actor).accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
     const product = (await h.ctx.store.get(String(result.productId)))!.payload as any;
     expect(product).toMatchObject({ catalog_number: 'ABC-123', molecular_weight: { value: 242.7, unit: 'g/mol' }, chemical_properties: { cas_number: '637-07-0' }, ontology_links: [{ role: 'chemical' }] });
     expect(product.documents).toHaveLength(1);
     expect(product.field_evidence).toEqual(expect.arrayContaining([expect.objectContaining({field:'chemical_properties.cas_number',source_ref:{kind:'record',id:sourceId,type:'vendor-pdf'},source_value:'637-07-0',recorded_value:'637-07-0',relationship:'supports',page:1,quote:'637-07-0'})]));
     const concept = (await h.ctx.store.get(String(result.materialId)))!.payload as any;
+    const promoted=(await h.ctx.store.get('XDR-vendor-review'))!.payload as any;
+    expect(promoted.status).toBe('promoted');
+    expect(promoted.candidates[0].status).toBe('promoted');
     expect(concept.name).toBe('Clofibrate');
     expect(concept.name).not.toContain('search result');
     expect(concept.chemical_properties.cas_number).toBe('637-07-0');

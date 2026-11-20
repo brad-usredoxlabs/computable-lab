@@ -12,6 +12,15 @@ const candidate = {id:'hit',title:'Supplier full search title',url:'https://vend
 const compiled = {draftId:'DRAFT-product',revision:1,reviewHash:'review-hash',canAccept:true,diagnostics:[],result:{materialId:'MAT-clofibrate',productId:'VPR-product',label:'Clofibrate'}}
 beforeEach(()=>{vi.mocked(vendorProductApi.policy).mockResolvedValue(policy);vi.mocked(vendorProductApi.extract).mockResolvedValue(extraction);vi.mocked(vendorProductApi.compile).mockResolvedValue(compiled);vi.mocked(vendorProductApi.accept).mockResolvedValue(compiled.result)})
 afterEach(()=>{cleanup();vi.resetAllMocks()})
+it('lets a blocked review recheck the repaired stored evidence without editing a field or extracting again',async()=>{
+ vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,compiled:{...compiled,canAccept:false,diagnostics:[{message:'The stored evidence changed'}]}})
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/> )
+ fireEvent.click(await screen.findByRole('button',{name:'Recheck review'}))
+ await screen.findByRole('button',{name:'Save product and return'})
+ expect(vendorProductApi.compile).toHaveBeenCalledTimes(1)
+ expect(vendorProductApi.extract).toHaveBeenCalledTimes(1)
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+})
 const gradeFacts=['97%','98%'].map((value,index)=>({id:`grade-${index}`,field:'grade',value,evidence:{sourceId:'VPDF-PRODUCT',page:1,quote:`Purity: ${value}`}}))
 function conflictingGradeExtraction(){
  return {...extraction,policy:{...policy,fields:{...policy.fields,grade:field('Grade or purity','grade')}},candidate:{facts:[...facts,...gradeFacts],warnings:[]},compiled:{...compiled,canAccept:false,diagnostics:[{message:'Choose one value for grade'}]}}

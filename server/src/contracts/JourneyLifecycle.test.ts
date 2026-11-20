@@ -13,6 +13,9 @@ import { object } from '../revisions/RecordRevisionService.js';
 interface Fixture {
     id: string;
     kind: 'labware' | 'material' | 'preparation';
+    composition?: Array<Record<string,unknown>>;
+    returnProductId?: string;
+    answerLabel?: string;
     records?: Array<{
         schema: string;
         payload: Record<string, unknown>;
@@ -33,10 +36,10 @@ async function setup(fixture: Fixture) {
     await create(ctx, 'event-graph', { kind: 'event-graph', id: 'EVG-CONTRACT', name: 'Existing method', events: [{ eventId: 'prior', event_type: 'incubate', details: { labwareId: 'plate1', duration: 'PT2M', temperature: 28 } }], labwares: [] });
     await create(ctx, 'run', { kind: 'run', recordId: 'RUN-CONTRACT', title: 'Original run', status: 'planned', methodEventGraphId: 'EVG-CONTRACT', localProtocolRefs: [{ kind: 'record', type: 'protocol', id: 'PRT-CONTRACT' }], createdBy: actor });
     const context: EditorContext = { runId: 'RUN-CONTRACT', eventGraphId: 'EVG-CONTRACT', labwares: [{ labwareId: 'plate1', name: 'plate1', labwareType: 'plate_96' }], eventSummary: 'one earlier event', availableVerbs: [], vocabPackId: 'general', selectedWells: { labwareId: 'plate1', wells: ['A2', 'H5'] }, journeyThread: { endpoint: 'event-editor', threadId: 'thread-' + fixture.id, scope: 'RUN-CONTRACT', messageId: 'original-' + fixture.id, originRoute: '/runs/RUN-CONTRACT' } };
-    const action: Record<string, unknown> = fixture.kind === 'labware' ? { action: 'create_container', labware: 'missing contract plate' } : { action: 'add_material', material: 'missing contract source', labware: 'plate1', targetWells: ['A2', 'H5'], ...(fixture.intent?.cellCulture ? { count: 12345 } : { volumeUl: 73 }) };
+    const action: Record<string, unknown> = fixture.kind === 'labware' ? { action: 'create_container', labware: 'missing contract plate' } : { action: 'add_material', ...(fixture.composition?{composition:fixture.composition}:{material:'missing contract source'}), labware: 'plate1', targetWells: ['A2', 'H5'], ...(fixture.intent?.cellCulture ? { count: 12345 } : { volumeUl: 73 }) };
     const yaml = stringify({ intentId: 'original-' + fixture.id, actions: [action, { action: 'incubate', labware: 'plate1', duration: 'PT7M', temperatureC: 29, co2Percent: 4 }] });
-    const doc = parseShorthandForChat(yaml), argument = fixture.kind === 'labware' ? 'labware' : 'material';
-    const fact = { label: String(action[argument]), reason: 'unknown-noun', actionLocation: { actionIndex: 0, action: fixture.kind === 'labware' ? 'create_container' as const : 'add_material' as const, argument } };
+    const doc = parseShorthandForChat(yaml), argument = fixture.kind === 'labware' ? 'labware' : fixture.composition?'composition':'material';
+    const fact = { label: String(fixture.composition?.[0]?.material??action[argument]), reason: 'unknown-noun', actionLocation: { actionIndex: 0, action: fixture.kind === 'labware' ? 'create_container' as const : 'add_material' as const, argument } };
     const key = deriveContextCacheKey('run-workspace', context);
     keys.push(key);
     holdShorthandIntent(key, { yaml, doc, clarifications: [fact] });
@@ -84,7 +87,7 @@ async function setup(fixture: Fixture) {
             const ids = draft.result;
             return { checkpoint, materialId: String(ids.materialId), materialRevision: await revision(ctx, String(ids.materialId)), preparation: { specId: String(ids.materialSpecId), specRevision: await revision(ctx, String(ids.materialSpecId)), recipeId: String(ids.recipeId), recipeRevision: await revision(ctx, String(ids.recipeId)), instanceId: String(ids.instanceRecordId), instanceRevision: await revision(ctx, String(ids.instanceRecordId)), derivationId: String(ids.derivationId), derivationRevision: await revision(ctx, String(ids.derivationId)) } };
         }
-        return { checkpoint, materialId: 'MAT-CONTRACT', materialRevision: await revision(ctx, 'MAT-CONTRACT'), ...(fixture.id === 'vendor-product' ? { productId: 'VPR-CONTRACT', productRevision: await revision(ctx, 'VPR-CONTRACT') } : {}) };
+        return { checkpoint, materialId: 'MAT-CONTRACT', materialRevision: await revision(ctx, 'MAT-CONTRACT'), ...(fixture.returnProductId ? { productId: fixture.returnProductId, productRevision: await revision(ctx, fixture.returnProductId) } : {}) };
     }
     const returnedContext = (returned: ReturnBinding): EditorContext => ({ ...context, ...('definitionId' in returned ? { journeyReturn: returned } : { materialReturn: returned }) });
     return { ctx, root, key, context, doc, fact, prompt, checkpoint, originalRun, originalGraph, makeCreatedRecords, binding, returnedContext, get draft() { return draft; } };
@@ -116,7 +119,7 @@ describe.each(fixtures)('shared creation lifecycle / $id', fixture => {
         expect(restored.runId).toBe(f.context.runId);
         expect(restored.eventGraphId).toBe(f.context.eventGraphId);
         expect(peekHeldShorthandIntent(f.key)!.doc.actions[1]).toEqual(f.doc.actions[1]);
-        const answer = { requestId: factRequestId(f.fact), label: String(record.payload.name ?? record.payload.display_name), ref: { kind: 'record' as const, id, type: String(record.payload.kind) } };
+        const answer = { requestId: factRequestId(f.fact), label: fixture.answerLabel??String(record.payload.name ?? record.payload.display_name), ref: { kind: 'record' as const, id, type: String(record.payload.kind) } };
         await expect(service.run(actor, f.prompt, 'run-workspace', returned, async () => { throw new Error('contract lost preview response'); }, [answer])).rejects.toThrow('lost preview response');
         const compile = vi.fn((context: EditorContext, answers?: AgentClarificationAnswer[]) => compilePreview(reopened.ctx, f.key, context, answers));
         const results = await Promise.all([service.run(actor, f.prompt, 'run-workspace', returned, compile, [answer]), service.run(actor, f.prompt, 'run-workspace', returned, compile, [answer])]);
@@ -133,6 +136,11 @@ describe.each(fixtures)('shared creation lifecycle / $id', fixture => {
                 expect(additions.map(event => object(event.details).well)).toEqual(['A2', 'H5']);
                 for (const event of additions) {
                     const d = object(event.details);
+                    if(fixture.composition){
+                      expect(d.composition_snapshot,JSON.stringify(d)).toBeDefined();
+                      expect(object(object((d.composition_snapshot as unknown[])[0]).component_ref).id).toBe(fixture.returnProductId);
+                      expect(object(object((d.composition_snapshot as unknown[])[1]).component_ref).id).toBe('MAT-CARRIER');
+                    }
                     expect(object(d.volume).value).toBeCloseTo(fixture.id === 'cell-stock' ? 12345 / 437 : 73, 10);
                     if (fixture.id === 'cell-stock')
                         expect(d.count).toBe(12345);

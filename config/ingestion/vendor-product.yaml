@@ -9,6 +9,7 @@ source:
   preferredDocumentPattern: 'product|data.?sheet|technical|specification'
   userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/122.0 Safari/537.36'
 materialDefaults: {domain: other, status: proposed}
+review: {acceptedStatus: promoted}
 fields:
   material_name: {label: Material name, target: material, path: name, type: string, required: true}
   product_name: {label: Product name, target: product, path: name, type: string, required: true}

@@ -119,7 +119,7 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
       {error&&<p role="alert">{error}</p>}
     </div>
     <footer className="material-acquisition__actions" aria-label="Product confirmation"><p>{data?'Review the mappings and ontology links before saving.':'Download source documents and propose fields for review.'}</p>
-      <button className="material-acquisition__confirm" type="button" disabled={!!busy||completed||(!data&&!error)||!!(data&&!dirty&&!compiled?.canAccept)} onClick={()=>void(!data?extract():dirty?review():accept())}>{busy||(completed?'Product ingested':!data?'Try again':dirty?'Review mapped fields':'Save product and return')}</button>
+      <button className="material-acquisition__confirm" type="button" disabled={!!busy||completed||(!data&&!error)} onClick={()=>void(!data?extract():dirty||!compiled?.canAccept?review():accept())}>{busy||(completed?'Product ingested':!data?'Try again':dirty?'Review mapped fields':!compiled?.canAccept?'Recheck review':'Save product and return')}</button>
     </footer>
   </section>
 }

@@ -159,10 +159,14 @@ function identityKey(fact: {
   actionLocation?: ScientistIntentActionLocation;
   actionIndex?: number;
   argument?: string;
-}): string {
+  verb?: string;
+}, vocabulary?: ScientistIntentVocabulary): string {
   const actionIndex = fact.actionLocation?.actionIndex ?? fact.actionIndex;
   const argument = fact.actionLocation?.argument ?? fact.argument;
   if (actionIndex !== undefined && argument !== undefined) {
+    const verb=fact.actionLocation?.action ?? fact.verb;
+    const contract=verb ? vocabulary?.argContracts(verb).find(c=>c.name===argument) : undefined;
+    if(contract?.cardinality==='many')return `slot:${actionIndex}:${argument}:label:${fact.label}`;
     return `slot:${actionIndex}:${argument}`;
   }
   return `label:${fact.label}`;
@@ -190,6 +194,7 @@ export function reconcileModelUnresolved(
   modelUnresolved: readonly ScientistIntentUnresolvedFact[],
   engineClarifications: readonly ScientistIntentUnresolvedFact[],
   bindings: readonly BoundNoun[],
+  vocabulary?: ScientistIntentVocabulary,
 ): ScientistIntentUnresolvedFact[] {
   // A binding occupies BOTH identities of the slot it bound: the
   // actionIndex+argument slot key AND the label key (§5.1: "actionIndex+argument
@@ -198,16 +203,16 @@ export function reconcileModelUnresolved(
   // identity it carries.
   const boundKeys = new Set<string>();
   for (const b of bindings) {
-    boundKeys.add(identityKey(b));
+    boundKeys.add(identityKey(b,vocabulary));
     boundKeys.add(`label:${b.label}`);
   }
-  const engineByKey = new Map(engineClarifications.map((c) => [identityKey(c), c]));
+  const engineByKey = new Map(engineClarifications.map((c) => [identityKey(c,vocabulary), c]));
 
   // Engine clarifications win verbatim (SPINE-1 frozen shape).
   const merged: ScientistIntentUnresolvedFact[] = engineClarifications.map((c) => ({ ...c }));
 
   for (const item of modelUnresolved) {
-    const key = identityKey(item);
+    const key = identityKey(item,vocabulary);
 
     // DROP: the engine produced an authoritative binding for this slot — the
     // vocabulary's arg-contract + policy data justified the bind; the model's
@@ -351,13 +356,15 @@ function answeredSlotBindings(
       // The declared KIND field decides eligibility (data), never a name table.
       if (contract.kind !== 'resolvable') continue;
       const raw = declaredArgumentValue(fields,contract);
-      // Scalar slot values only (the door's scalar arm): a raw string equal to
-      // the answered KEY — exact-label identity, never containment.
-      if (typeof raw !== 'string') continue;
-      const answer = answerByKey.get(raw.trim());
+      const values=contract.cardinality==='many'&&Array.isArray(raw)&&contract.itemNounField
+        ? raw.map(entry=>entry&&typeof entry==='object'&&!Array.isArray(entry)?(entry as Record<string,unknown>)[contract.itemNounField!]:undefined)
+        : [raw];
+      for(const value of values){
+      if (typeof value !== 'string') continue;
+      const answer = answerByKey.get(value.trim());
       if (!answer) continue;
       out.push({
-        slotKey: `slot:${index}:${contract.name}`,
+        slotKey: identityKey({actionIndex:index,argument:contract.name,verb:action.action,label:answer.label},vocabulary),
         binding: {
           verb: action.action,
           argument: contract.name,
@@ -371,6 +378,7 @@ function answeredSlotBindings(
           actionIndex: index,
         },
       });
+      }
     }
   });
   return out;
@@ -506,7 +514,7 @@ export function createResolveNounsPass(deps: ResolveNounsPassDeps): Pass {
       // by the scientist's chosen record ("settled, do not re-ask"). Engine
       // bindings for untouched slots ride verbatim, in engine order.
       const bindings: BoundNoun[] = [
-        ...engine.bindings.filter((b) => !answeredSlotKeys.has(identityKey(b))),
+        ...engine.bindings.filter((b) => !answeredSlotKeys.has(identityKey(b,deps.vocabulary))),
         ...answered.map((a) => a.binding),
       ];
 
@@ -518,7 +526,7 @@ export function createResolveNounsPass(deps: ResolveNounsPassDeps): Pass {
       // disambiguation the scientist answered). No reason NAME is branched on
       // beyond that stable code the pass itself declares.
       const settledEngineClarifications = engine.clarifications.filter((c) => {
-        if (!answeredSlotKeys.has(identityKey(c))) return true;
+        if (!answeredSlotKeys.has(identityKey(c,deps.vocabulary))) return true;
         return c.reason === MISSING_REQUIRED_ARGUMENT_REASON;
       });
 
@@ -544,6 +552,7 @@ export function createResolveNounsPass(deps: ResolveNounsPassDeps): Pass {
         consumeAnsweredLabelHedges(deps.vocabulary, foldedModelFacts, deps.answeredSlots ?? []),
         [...settledEngineClarifications, ...required],
         bindings,
+        deps.vocabulary,
       );
 
       // SH-QA-1 resolution-aware firing gate: a gated producer fact is MOOT
@@ -561,13 +570,13 @@ export function createResolveNounsPass(deps: ResolveNounsPassDeps): Pass {
       // this switches on engine output + identity keys only.
       const boundSlotKeys = new Map<string, BoundNoun>();
       for (const binding of bindings) {
-        if (binding.actionIndex !== undefined) boundSlotKeys.set(identityKey(binding), binding);
+        if (binding.actionIndex !== undefined) boundSlotKeys.set(identityKey(binding,deps.vocabulary), binding);
       }
       const gatedSurvivors = (deps.resolutionGatedClarifications ?? [])
         .filter((fact) => {
           const loc = fact.actionLocation;
           if (loc?.actionIndex === undefined || typeof loc.argument !== 'string') return true;
-          return boundSlotKeys.get(identityKey(fact))?.formulationDeclared !== true;
+          return boundSlotKeys.get(identityKey(fact,deps.vocabulary))?.formulationDeclared !== true;
         })
         .map((fact) => ({ ...fact }));
 
