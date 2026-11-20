@@ -7,6 +7,9 @@ import type {JourneyCheckpointRef} from '../types/ai'
 interface TaskController {
   view:AgentTaskView|null;loading:boolean;error:string
   interaction:(TaskInteraction&Pick<TaskAction,'workingValues'|'review'|'status'>)|undefined
+  connect:(binding:AgentTaskView['state']['binding'])=>Promise<void>
+  observe:(view:AgentTaskView)=>void
+  detach:()=>void
   launch:(href:string)=>Promise<void>
   refresh:()=>Promise<AgentTaskView|null>
   update:(patch:Record<string,unknown>,review?:TaskReview)=>Promise<void>
@@ -25,21 +28,40 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const location=useLocation(),navigate=useNavigate(),route=useRef(location);route.current=location
   const [view,setView]=useState<AgentTaskView|null>(null),current=useRef(view)
   const [loading,setLoading]=useState(false),[error,setError]=useState('')
+  const observed=useRef(0)
   const writes=useRef<Promise<unknown>>(Promise.resolve()),pendingWrites=useRef(0)
   const editBase=useRef<{revision:number;generation:number}|null>(null),editGeneration=useRef(0)
   const id=new URLSearchParams(location.search).get('agentConversation')
   const adopt=useCallback((next:AgentTaskView,project=false)=>{
+    if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return
     if(current.current?.state.conversationId!==next.state.conversationId||current.current.state.revision!==next.state.revision){current.current=next;setView(next)}
-    if(project){const target=new URL(next.projection.route,window.location.origin);if(route.current.pathname!==target.pathname||new URLSearchParams(route.current.search).get('agentConversation')!==next.state.conversationId)navigate(next.projection.route)}
+    if(project){const target=new URL(next.projection.route,window.location.origin),params=new URLSearchParams(route.current.search);if(route.current.pathname!==target.pathname||params.get('agentConversation')!==next.state.conversationId||params.get('agentTask')!==next.projection.taskId)navigate(next.projection.route,{replace:route.current.pathname===target.pathname})}
+  },[navigate])
+  const observe=useCallback((next:AgentTaskView)=>{
+    if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return
+    observed.current++;setError('');setLoading(false);adopt(next,true)
+  },[adopt])
+  const connect=useCallback(async(binding:AgentTaskView['state']['binding'])=>{
+    if(current.current||new URLSearchParams(route.current.search).has('agentConversation'))return
+    const generation=observed.current,next=await agentTaskApi.attach(binding)
+    if(generation!==observed.current||current.current)return
+    if(next.view)adopt(next.view,true)
+  },[adopt])
+  const detach=useCallback(()=>{
+    observed.current++;editBase.current=null;current.current=null;setView(null);setError('');setLoading(false)
+    const params=new URLSearchParams(route.current.search);params.delete('agentConversation');params.delete('agentTask')
+    navigate(route.current.pathname+(params.size?'?'+params:'')+route.current.hash,{replace:true})
   },[navigate])
   const launch=useCallback(async(href:string)=>{
+    const generation=++observed.current
     setLoading(true);setError('')
     try{
       const params=new URL(href,window.location.origin).searchParams
       const checkpoint=JSON.parse(params.get('pendingCheckpoint')??'null') as JourneyCheckpointRef|null
       if(!checkpoint)throw new Error('Reopen this question in the conversation to recover its original request. A material cannot be returned without its task.')
-      adopt(await agentTaskApi.start({checkpoint,requestId:params.get('clarificationRequest')??'',doorId:params.get('door')??''}),true)
-    }catch(cause){setError((cause as Error).message);throw cause}finally{setLoading(false)}
+      const next=await agentTaskApi.start({checkpoint,requestId:params.get('clarificationRequest')??'',doorId:params.get('door')??''})
+      if(generation===observed.current)adopt(next,true)
+    }catch(cause){if(generation===observed.current)setError((cause as Error).message);throw cause}finally{if(generation===observed.current)setLoading(false)}
   },[adopt])
   useEffect(()=>{
     const params=new URLSearchParams(location.search)
@@ -80,21 +102,25 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const update=useCallback(async(patch:Record<string,unknown>,review?:TaskReview)=>{
     pendingWrites.current++
     const generation=editGeneration.current
+    const ownership=observed.current
     const operation=writes.current.catch(()=>{}).then(async()=>{
       const state=current.current,task=state&&taskOf(state),action=task?.actions.find(action=>action.actionId===task.currentActionId)
       if(!state||!task||!action)throw new Error('The material interaction is no longer active.')
       const reference=review?{draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash}:undefined
       const workingValues={...action.workingValues,...patch,...(reference?{nativeReview:reference,saveError:null}:{})}
       const next=await agentTaskApi.update(state.state.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:editBase.current?.revision??state.state.revision,workingValues,...(reference?{review:reference}:{})})
+      if(ownership!==observed.current)return
       adopt(next)
       if(editGeneration.current===generation)editBase.current=null
       else if(editBase.current)editBase.current.revision=next.state.revision
     })
     writes.current=operation
-    try{await operation;setError('')}catch(cause){setError((cause as Error).message);throw cause}finally{pendingWrites.current--}
+    try{await operation;if(ownership===observed.current)setError('')}catch(cause){if(ownership===observed.current)setError((cause as Error).message);throw cause}finally{pendingWrites.current--}
   },[adopt])
   const perform=useCallback(async(kind:'select'|'save',value:string|TaskReview)=>{
+    const ownership=observed.current
     await writes.current
+    if(ownership!==observed.current)return
     setError('')
     try{
       // Extraction binds its review on the server before returning the document.
@@ -103,11 +129,12 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
       if(state&&task&&kind==='save'&&!action&&task.actions.at(-1)?.continuation){adopt(state,true);return}
       if(!state||!task||!action)throw new Error('The original material task is unavailable.')
       const common={taskId:task.taskId,actionId:action.actionId,expectedRevision:state.state.revision}
-      adopt(kind==='select'?await agentTaskApi.select(state.state.conversationId,{...common,recordId:value as string}):await agentTaskApi.save(state.state.conversationId,{...common,review:value as TaskReview}),true)
-    }catch(cause){await refresh().catch(()=>{});setError((cause as Error).message);throw cause}
+      const next=kind==='select'?await agentTaskApi.select(state.state.conversationId,{...common,recordId:value as string}):await agentTaskApi.save(state.state.conversationId,{...common,review:value as TaskReview})
+      if(ownership===observed.current)adopt(next,true)
+    }catch(cause){if(ownership===observed.current){await refresh().catch(()=>{});setError((cause as Error).message)}throw cause}
   },[adopt,refresh])
   const task=view&&taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
   const interaction=view&&task&&action?{conversationId:view.state.conversationId,taskId:task.taskId,actionId:action.actionId,workingValues:action.workingValues,status:action.status,...(action.review?{review:action.review}:{})}:undefined
-  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,launch,refresh,update,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,launch,refresh,update,perform,navigate])
+  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,detach,launch,refresh,update,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,detach,launch,refresh,update,perform,navigate])
   return <Context.Provider value={value}>{children}{error&&<div role="alert" style={{position:'fixed',bottom:'5rem',right:'1rem',maxWidth:'min(28rem,90vw)',padding:12,zIndex:10000,background:'var(--bg-secondary, #fff)',color:'var(--text-primary, #111)',border:'1px solid currentColor',borderRadius:8}}>{error} <button onClick={()=>window.location.reload()}>Reload task</button></div>}</Context.Provider>
 }

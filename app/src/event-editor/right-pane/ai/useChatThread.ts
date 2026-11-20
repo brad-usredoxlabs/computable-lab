@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react'
+import { useAgentTask } from '../../../agent/AgentTaskProvider'
 import {
   chatReducer,
   initialChatState,
@@ -169,6 +170,8 @@ export function useChatThread({
 }: UseChatThreadOptions): UseChatThreadResult {
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
   const abortRef = useRef<AbortController | null>(null)
+  const task = useAgentTask(), taskObserver = useRef(task?.observe)
+  taskObserver.current = task?.observe
   const isStreaming = state.pending !== null
 
   // Cancel any in-flight stream on unmount so a closed tab doesn't keep
@@ -285,6 +288,9 @@ export function useChatThread({
                 for (const d of event.diagnostics.slice(0, 12)) {
                   dispatch({ type: 'stream-trace', entry: { seq: traceSeq++, kind: 'diagnostic', passId: d.pass_id, code: d.code, severity: d.severity, message: d.message } })
                 }
+                return
+              case 'agent_task':
+                taskObserver.current?.(event.view)
                 return
               case 'draft':
                 dispatch({ type: 'stream-trace', entry: { seq: traceSeq++, kind: 'draft', evidence: `${event.events.length} event(s) drafted` } })

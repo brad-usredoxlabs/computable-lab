@@ -14,7 +14,14 @@ import type {
   AiClarificationAnswer,
 } from '../../types/ai'
 import type { AiSurface } from '../../types/aiContext'
-import { API_BASE } from './base'
+import { API_BASE, getCurrentUserId, getSessionToken } from './base'
+
+function identityHeaders():Record<string,string>{
+  const headers:Record<string,string>={},user=getCurrentUserId(),session=getSessionToken()
+  if(user)headers['x-user-id']=user
+  if(session)headers['x-cl-session']=session
+  return headers
+}
 
 // =============================================================================
 // SSE Streaming
@@ -35,7 +42,7 @@ export async function* streamDraftEvents(
 ): AsyncGenerator<AiStreamEvent> {
   const response = await fetch(`${API_BASE}/ai/draft-events/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       prompt,
       context,
@@ -134,7 +141,7 @@ export async function draftEvents(
 ): Promise<AiAgentResult> {
   const response = await fetch(`${API_BASE}/ai/draft-events`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       prompt,
       context,
@@ -193,7 +200,7 @@ export async function* streamAssist(
       `${API_BASE}/protocol-ide/foundry/${encodeURIComponent(foundryProtocolId)}/${encodeURIComponent(foundryVariant)}/chat`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, history }),
         signal,
       },
@@ -267,6 +274,7 @@ export async function* streamAssist(
     }
     response = await fetch(endpoint, {
       method: 'POST',
+      headers: identityHeaders(),
       body: formData,
       signal,
     })
@@ -288,7 +296,7 @@ export async function* streamAssist(
 
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal,
     })
@@ -352,7 +360,7 @@ export async function* streamRunDraft(
 ): AsyncGenerator<AiStreamEvent> {
   const response = await fetch(`${API_BASE}/runs/${encodeURIComponent(runId)}/${domain}/draft`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
   })
@@ -413,7 +421,9 @@ export async function* streamPipelineSSE(
   init: RequestInit,
   signal?: AbortSignal,
 ): AsyncGenerator<AiStreamEvent> {
-  const response = await fetch(url, { ...init, signal })
+  const headers=new Headers(identityHeaders())
+  new Headers(init.headers).forEach((value,key)=>headers.set(key,value))
+  const response = await fetch(url, { ...init, headers, signal })
 
   if (!response.ok) {
     const text = await response.text().catch(() => '')
@@ -477,7 +487,7 @@ export async function* streamKnowledgeExtraction(
 ): AsyncGenerator<AiStreamEvent> {
   const response = await fetch(`${API_BASE}/ai/extract-knowledge/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
     signal,
   })

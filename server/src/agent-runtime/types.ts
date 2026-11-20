@@ -1,5 +1,6 @@
 import type { ApplianceEndpoint } from '../ai-threads/types.js';
 import type { CompiledDraft } from '../drafts/FormDraftService.js';
+import type { AgentResult } from '../ai/types.js';
 
 /** Transport shapes are defined by workflow/agent-task-runtime.schema.yaml. */
 export interface ConversationBinding {
@@ -33,6 +34,13 @@ export interface RuntimeTask {
   prompt: string;
   context: Record<string, unknown>;
   intent?: Record<string, unknown>;
+  chatTurn?: {
+    messageId: string;
+    requestHash: string;
+    phase: 'compiling' | 'responded' | 'failed';
+    sources: Array<{recordId: string; revision: string}>;
+    delivery?: {deliveryId: string; prompt: string; result: AgentResult};
+  };
   status: 'active' | 'waiting' | 'ready' | 'completed' | 'cancelled';
   actions: RuntimeAction[];
   currentActionId?: string;

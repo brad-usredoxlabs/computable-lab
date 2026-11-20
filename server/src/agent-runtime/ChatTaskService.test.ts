@@ -1,0 +1,90 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {join} from 'node:path';
+import {recordHarness,create} from '../contracts/recordHarness.js';
+import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
+import {CreationJourneyCheckpoint} from '../ai-threads/CreationJourneyCheckpoint.js';
+import {deriveContextCacheKey} from '../ai/systemPrompt.js';
+import {holdShorthandIntent,clearHeldShorthandIntent,parseShorthandForChat,factRequestId} from '../ai/shorthandChat.js';
+import {nounCreateJourneyForCandidate} from '../compiler/journey/journeyDeclarationDoors.js';
+import {ChatTaskService} from './ChatTaskService.js';
+import {AgentTaskRuntime} from './AgentTaskRuntime.js';
+import {MaterialTaskService} from './MaterialTaskService.js';
+import type {AgentResult,EditorContext} from '../ai/types.js';
+
+const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[],keys:string[]=[];
+afterEach(async()=>{vi.restoreAllMocks();keys.splice(0).forEach(clearHeldShorthandIntent);await Promise.all(fixtures.splice(0).map(f=>f.close()));});
+async function setup(){
+ const f=await recordHarness();fixtures.push(f);
+ await create(f.ctx,'event-graph',{kind:'event-graph',id:'EVG-CHAT-TASK',name:'Chat task fixture',events:[],labwares:[]});
+ await create(f.ctx,'run',{kind:'run',recordId:'RUN-CHAT-TASK',title:'Chat task fixture',status:'planned',methodEventGraphId:'EVG-CHAT-TASK',createdBy:'USR-CONTRACT'});
+ const root=join(f.root,'var','ai-threads'),actor='USR-CONTRACT';
+ const context:EditorContext={runId:'RUN-CHAT-TASK',eventGraphId:'EVG-CHAT-TASK',labwares:[],eventSummary:'Original editor',availableVerbs:[],selectedWells:{labwareId:'plate1',wells:['E4','F5']},journeyThread:{endpoint:'event-editor',scope:'RUN-CHAT-TASK',threadId:'chat-task-thread',messageId:'request-one',originRoute:'/runs/RUN-CHAT-TASK'}};
+ const binding={endpoint:'event-editor' as const,scope:'RUN-CHAT-TASK',threadId:'chat-task-thread'};
+ const make=()=>new ChatTaskService(f.ctx,root);
+ const result:AgentResult={success:true,events:[],notes:['Original response'],toolCalls:[]};
+ return {...f,root,actor,context,binding,make,result};
+}
+it('owns the original request before execution, persists delivery and reuses it after restart without inference',async()=>{
+ const f=await setup(),before=await f.ctx.store.get('EVG-CHAT-TASK');
+ const execute=vi.fn(async()=>{const state=await new AgentTaskRuntime(f.ctx,f.root,f.actor).attach({binding:f.binding});expect(state.tasks).toHaveLength(1);expect(state.tasks[0]!.context.editorContext).toEqual(f.context);expect(state.tasks[0]!.chatTurn!.phase).toBe('compiling');return f.result;});
+ const emit=vi.fn();expect(await f.make().run(f.actor,'Original instruction','run-workspace',f.context,execute,emit)).toEqual(f.result);
+ expect(execute).toHaveBeenCalledTimes(1);expect(emit).toHaveBeenCalledTimes(2);
+ const replay=vi.fn();expect(await f.make().run(f.actor,'Original instruction','run-workspace',f.context,replay,vi.fn())).toEqual(f.result);expect(replay).not.toHaveBeenCalled();
+ const attached=await f.make().attach(f.actor,f.binding);expect(attached!.state.tasks).toHaveLength(1);expect(attached!.state.tasks[0]!.chatTurn!.delivery!.result).toEqual(f.result);
+ const thread=await new AiThreadStore({rootDir:f.root}).getThread(f.actor,'event-editor',f.binding.scope,f.binding.threadId);expect(thread.messages.map(m=>m.content)).toEqual(['Original instruction','Original response']);
+ expect(await f.ctx.store.get('EVG-CHAT-TASK')).toEqual(before);
+});
+it('serializes duplicate input and refuses a reused identity with different input',async()=>{
+ const f=await setup();let release:()=>void=()=>{};const gate=new Promise<void>(resolve=>{release=resolve});
+ const execute=vi.fn(async()=>{await gate;return f.result});
+ const first=f.make().run(f.actor,'Original instruction','run-workspace',f.context,execute,vi.fn());
+ await vi.waitFor(()=>expect(execute).toHaveBeenCalledTimes(1));
+ const second=f.make().run(f.actor,'Original instruction','run-workspace',f.context,execute,vi.fn());release();await Promise.all([first,second]);expect(execute).toHaveBeenCalledTimes(1);
+ await expect(f.make().run(f.actor,'Different instruction','run-workspace',f.context,execute,vi.fn())).rejects.toThrow(/different input/i);
+});
+it('keeps late output from superseding a newer request',async()=>{
+ const f=await setup();let release:()=>void=()=>{};const gate=new Promise<void>(resolve=>{release=resolve});let started=false;
+ const first=f.make().run(f.actor,'Old instruction','run-workspace',f.context,async()=>{started=true;await gate;return f.result},vi.fn());
+ const rejected=expect(first).rejects.toThrow(/superseded/i);await vi.waitFor(()=>expect(started).toBe(true));
+ const newer={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'request-two'}};
+ await f.make().run(f.actor,'New instruction','run-workspace',newer,async()=>f.result,vi.fn());release();await rejected;
+ const state=(await f.make().attach(f.actor,f.binding))!.state;expect(state.tasks).toHaveLength(2);expect(state.tasks[0]!.status).toBe('cancelled');expect(state.activeTaskId).toBe(state.tasks[1]!.taskId);
+});
+it('recovers a persisted response after publication failed without compiling again',async()=>{
+ const f=await setup();const original=AiThreadStore.prototype.append;let failed=false;
+ vi.spyOn(AiThreadStore.prototype,'append').mockImplementation(async function(...args){if(args[2].message.role==='assistant'&&!failed){failed=true;throw new Error('Simulated lost publication')}return original.apply(this,args)});
+ await expect(f.make().run(f.actor,'Original instruction','run-workspace',f.context,async()=>f.result,vi.fn())).rejects.toThrow(/lost publication/);
+ await f.make().attach(f.actor,f.binding);
+ const execute=vi.fn();expect(await f.make().run(f.actor,'Original instruction','run-workspace',f.context,execute,vi.fn())).toEqual(f.result);expect(execute).not.toHaveBeenCalled();
+ const thread=await new AiThreadStore({rootDir:f.root}).getThread(f.actor,'event-editor',f.binding.scope,f.binding.threadId);expect(thread.messages).toHaveLength(2);
+});
+it('retains one task identity from chat through a material clarification',async()=>{
+ const f=await setup(),fact={label:'Task reagent',reason:'unknown-noun',actionLocation:{actionIndex:0,action:'add_material' as const,argument:'material'},journey:nounCreateJourneyForCandidate('Task reagent','unknown-noun')!};
+ const yaml='intentId: chat-task-fixture\nactions:\n  - action: add_material\n    material: Task reagent\n    labware: plate1\n    targetWells: [E4, F5]\n    volumeUl: 1\n';
+ const key=deriveContextCacheKey('run-workspace',f.context);keys.push(key);holdShorthandIntent(key,{yaml,doc:parseShorthandForChat(yaml),clarifications:[fact]});
+ const result:AgentResult={...f.result,clarificationRequests:[{id:factRequestId(fact),kind:'material',prompt:'Choose Task reagent',options:[],journey:fact.journey,absence:{mention:fact.label,reason:'Missing local material'}}]};
+ await f.make().run(f.actor,'Add Task reagent','run-workspace',f.context,async()=>{await new CreationJourneyCheckpoint(f.root,f.ctx.store).capture(f.actor,'Add Task reagent','run-workspace',f.context,result);return result},vi.fn());
+ const original=(await f.make().attach(f.actor,f.binding))!.state;
+ const opened=await new MaterialTaskService(f.ctx,f.root,f.actor).start({checkpoint:result.clarificationRequests![0]!.pendingCheckpoint!,requestId:factRequestId(fact),doorId:'add-from-vendor-or-ontology'});
+ expect(opened.state.tasks).toHaveLength(1);expect(opened.state.activeTaskId).toBe(original.activeTaskId);expect(opened.state.tasks[0]!.prompt).toBe('Add Task reagent');
+});
+it('rejects changed sources before replaying an unapplied proposal and isolates actors',async()=>{
+ const f=await setup();await f.make().run(f.actor,'Original instruction','run-workspace',f.context,async()=>({...f.result,events:[{eventId:'evt-fixture',event_type:'incubate',details:{duration:'PT7M'}}] as AgentResult['events']}),vi.fn());
+ expect(await f.make().attach('USR-OTHER',f.binding)).toBeNull();
+ const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!;await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,name:'Changed after preview'}}});
+ await expect(f.make().attach(f.actor,f.binding)).rejects.toThrow(/changed/i);
+});
+it('retains a failed request without automatically retrying inference',async()=>{
+ const f=await setup();await expect(f.make().run(f.actor,'Original instruction','run-workspace',f.context,async()=>{throw new Error('Inference interrupted')},vi.fn())).rejects.toThrow(/Inference interrupted/);
+ const state=(await f.make().attach(f.actor,f.binding))!.state;expect(state.tasks[0]!.chatTurn!.phase).toBe('failed');expect(state.tasks[0]!.prompt).toBe('Original instruction');
+ const execute=vi.fn();const result=await f.make().run(f.actor,'Original instruction','run-workspace',f.context,execute,vi.fn());expect(result.success).toBe(false);expect(execute).not.toHaveBeenCalled();
+});
+it('blocks a proposal when its original graph changes during execution',async()=>{
+ const f=await setup();
+ await expect(f.make().run(f.actor,'Original instruction','run-workspace',f.context,async()=>{
+  const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!;await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,name:'Concurrent edit'}}});
+  return {...f.result,events:[{eventId:'stale-event',event_type:'incubate',details:{duration:'PT7M'}}] as AgentResult['events']};
+ },vi.fn())).rejects.toThrow(/changed/i);
+ const task=(await f.make().attach(f.actor,f.binding))!.state.tasks[0]!;
+ expect(task.chatTurn!.phase).toBe('failed');expect(task.chatTurn!.delivery!.result.events).toEqual([]);
+});

@@ -277,6 +277,7 @@ export interface LedgerAnswerEnvelope {
 }
 
 export type AssistStreamEvent =
+  | { type: 'agent_task'; view: import('../../../types/agentTask').AgentTaskView }
   // C2 relay: the server's draft-recovery marker rides the `status` frame.
   // `driver` is relayed OPAQUELY as a string — this union is NOT an enumeration
   // of the server's driver values (the server union is open to a future YAML

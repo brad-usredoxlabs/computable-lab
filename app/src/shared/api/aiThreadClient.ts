@@ -55,6 +55,7 @@ export interface AiThread {
 }
 
 export interface AppendMessageInput {
+  idempotencyKey?: string
   message: Omit<ThreadMessage, 'createdAt'> & { createdAt?: string }
   mentions?: ThreadMention[]
 }

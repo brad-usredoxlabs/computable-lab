@@ -34,6 +34,7 @@ import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
 import type { ThreadSummary } from '../shared/api/aiThreadClient'
 import './HarnessChatPane.css'
 import { useSurfaceChatSession } from './SurfaceChatSessionContext'
+import { useAgentTask } from './AgentTaskProvider'
 // Shared clarification controls still use the AI panel styles.
 import '../event-editor/right-pane/ai/ai.css'
 
@@ -49,6 +50,7 @@ export interface HarnessChatPaneProps {
  * is a defect.
  */
 function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
+  const task = useAgentTask()
   const listThreads = chat.listThreads
   const switchThread = chat.switchThread
   const newThread = chat.newThread
@@ -129,6 +131,7 @@ function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
             onChange={(event) => {
               const value = event.target.value
               if (!value) return
+              task?.detach()
               switchThread(value)
               void load()
             }}
@@ -157,6 +160,7 @@ function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
         aria-label="New thread"
         title="New thread"
         onClick={() => {
+          task?.detach()
           newThread()
           void load()
         }}
@@ -185,6 +189,8 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const chat = panel?.chat ?? null
   const proposalFlow = panel?.proposalFlow ?? null
   const session = useSurfaceChatSession()
+  const task = useAgentTask()
+  const pendingTurn = task?.view?.state.tasks.find(item => item.taskId === task.view?.state.activeTaskId)?.chatTurn
   const [localPrompt, setLocalPrompt] = useState('')
   const prompt = session?.prompt ?? localPrompt
   const setPrompt = session?.setPrompt ?? setLocalPrompt
@@ -248,6 +254,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       <SurfaceFocusHeader />
       <ChatLog
         trailingContent={<>
+          {!chat.isStreaming && pendingTurn?.phase === 'compiling' && <p role="status" className="chat-log-msg">The saved request is still pending. If it was interrupted, you can resend it.</p>}
           {/* L2-CHAT-1 §3: the universal honest-failure wall — a success that
               produced nothing mountable is a REPORTED failure in plain language
               (the universal port of AiTabPanel's ai-tab-honest-wall). Owned by

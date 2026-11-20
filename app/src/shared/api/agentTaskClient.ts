@@ -5,8 +5,9 @@ import type {ProductExtraction} from '../../types/vendorProductIntake'
 const path=(id:string)=>'/agent/material-tasks/'+encodeURIComponent(id)
 const reviewRef=(review:TaskReview)=>({draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash})
 export const agentTaskApi={
+  attach:(binding:AgentTaskView['state']['binding'])=>request<{view:AgentTaskView|null}>('/agent/chat-tasks/attach',{method:'POST',body:JSON.stringify({binding})}),
   start:(body:{checkpoint:JourneyCheckpointRef;requestId:string;doorId:string})=>request<AgentTaskView>('/agent/material-tasks/start',{method:'POST',body:JSON.stringify(body)}),
-  get:(id:string)=>request<AgentTaskView>(path(id)),
+  get:(id:string)=>request<AgentTaskView>('/agent/chat-tasks/'+encodeURIComponent(id)),
   review:(id:string)=>request<(ProductExtraction&{dirty?:boolean})|null>(path(id)+'/review'),
   update:(id:string,body:{taskId:string;actionId:string;workingValues:Record<string,unknown>;review?:TaskReview;expectedRevision:number})=>request<AgentTaskView>(path(id)+'/update',{method:'POST',keepalive:true,body:JSON.stringify({...body,...(body.review?{review:reviewRef(body.review)}:{})})}),
   select:(id:string,body:{taskId:string;actionId:string;recordId:string;expectedRevision:number})=>request<AgentTaskView>(path(id)+'/select',{method:'POST',body:JSON.stringify(body)}),

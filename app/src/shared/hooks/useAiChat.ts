@@ -12,7 +12,8 @@ import { streamAssist, getAiHealth } from '../api/aiClient'
 import { recordRevision } from '../../types/kernel'
 import { apiClient } from '../api/client'
 import {agentTaskApi} from '../api/agentTaskClient'
-import type {TaskDelivery,TaskInteraction} from '../../types/agentTask'
+import type {TaskDelivery,TaskOwner} from '../../types/agentTask'
+import {useAgentTask} from '../../agent/AgentTaskProvider'
 import {
   appendThreadMessage,
   getThread,
@@ -269,7 +270,7 @@ function clearMaterialReturnAfterCommit() {
 export type PreviewEventState = 'pending' | 'accepted' | 'rejected'
 
 export interface UseAiChatReturn {
-  receiveTaskContinuation?: (delivery:TaskDelivery, interaction:TaskInteraction)=>Promise<void>
+  receiveTaskContinuation?: (delivery:TaskDelivery, interaction:TaskOwner)=>Promise<void>
   /** Prevent a turn from outrunning restoration of its durable conversation. */
   isThreadLoading?: boolean
   messages: ChatMessage[]
@@ -823,7 +824,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // The staged draft's own source prompt + staging time (set by the done
   // handler); joined into the trail when the NEXT send revises it.
   const stagedSourceRef = useRef<{ prompt: string; createdAt: string } | null>(null)
-  const taskDeliveryRef=useRef<TaskInteraction|null>(null)
+  const taskController=useAgentTask(),taskObserver=useRef(taskController?.observe);taskObserver.current=taskController?.observe
+  const taskDeliveryRef=useRef<TaskOwner|null>(null)
   const deliveredTasks=useRef(new Set<string>())
   const settleTask=useCallback((outcome:'accepted'|'rejected')=>{
     const task=taskDeliveryRef.current
@@ -1431,7 +1433,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // body. The schema's `messages[].metadata` accepts an open object;
       // we forward every structured field that isn't already a primitive.
       const metadata: Record<string, unknown> = {}
-      if (m.clarificationRequests?.some(request => request.absence || request.journey)) metadata.clarificationTurnId = m.id
+      metadata.clarificationTurnId = m.id
       if (m.sequenceProposal) metadata.sequenceProposal = m.sequenceProposal
       if (m.sequenceProposalRequest) metadata.sequenceProposalRequest = m.sequenceProposalRequest
       if (m.events && m.events.length > 0) metadata.events = m.events
@@ -1466,6 +1468,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       if (m.attachments && m.attachments.length > 0)
         metadata.attachments = m.attachments
       appendThreadMessage(endpoint, {
+        idempotencyKey: m.id,
         message: {
           role: m.role,
           content: m.content,
@@ -1531,26 +1534,28 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const isThreadLoading = Boolean(endpoint && (scopeStatus === 'provisional' || !activeThread ||
     activeThread.scope !== (scope ?? '') || !hydratedRef.current))
   useEffect(()=>{deliveredTasks.current.clear();taskDeliveryRef.current=null},[endpoint,scope,activeThread?.id])
-  const receiveTaskContinuation=useCallback(async(delivery:TaskDelivery,interaction:TaskInteraction)=>{
+  const receiveTaskContinuation=useCallback(async(delivery:TaskDelivery,interaction:TaskOwner)=>{
     if(isThreadLoading||isStreaming)throw new Error('The original conversation is still loading.')
     if(deliveredTasks.current.has(delivery.deliveryId))return
     const result=delivery.result
     const events=result.assurance?.decision==='CONFIRM'?[]:normalizePreviewEvents(result.events??[],[],result.labwareAdditions??[])
-    if(events.length&&!onProposalDraftedRef.current)throw new Error('The original editor is still loading.')
-    if(events.length){
+    const hasProposal=result.assurance?.decision!=='CONFIRM'&&Boolean(events.length||result.labwareAdditions?.length||result.recordCreations?.length)
+    if(hasProposal&&!onProposalDraftedRef.current)throw new Error('The original editor is still loading.')
+    if(hasProposal){
       onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),prompt:delivery.prompt})
       stagedSourceRef.current={prompt:delivery.prompt,createdAt:new Date().toISOString()};revisionTrailRef.current=[]
     }
     setPreviewEvents(events);setPreviewLabwareAdditions(result.labwareAdditions??[])
     setPreviewEventStatesMap(new Map(events.map(event=>[event.eventId,'pending'] as const)))
     setUnresolvedRefs(result.unresolvedRefs??[]);setAdoptionError(null);setHonestWall(null)
-    const answerId=delivery.deliveryId+'-answer'
-    persistedIdsRef.current.add(answerId);persistedIdsRef.current.add(delivery.deliveryId)
-    const observation:ChatMessage={id:answerId,role:'user',content:`Use ${delivery.answer.label}.`,materialSelectionLabel:delivery.answer.label,clarificationAnswers:[delivery.answer],timestamp:Date.now()}
-    const proposal:ChatMessage={id:delivery.deliveryId,role:'assistant',content:result.error??result.notes?.join('\n')??'The original request is ready for review.',events,clarificationRequests:result.clarificationRequests??[],...(result.shorthand?{shorthand:result.shorthand}:{}),timestamp:Date.now()}
+    const answerId=delivery.deliveryId+'-answer',answer=delivery.answer
+    if(answer)persistedIdsRef.current.add(answerId)
+    persistedIdsRef.current.add(delivery.deliveryId)
+    const observation:ChatMessage|undefined=answer?{id:answerId,role:'user',content:`Use ${answer.label}.`,materialSelectionLabel:answer.label,clarificationAnswers:[answer],timestamp:Date.now()}:undefined
+    const proposal:ChatMessage={id:delivery.deliveryId,role:'assistant',content:result.error||result.clarificationNeeded||result.notes?.join('\n')||'The original request is ready for review.',events,clarificationRequests:result.clarificationRequests??[],...(result.shorthand?{shorthand:result.shorthand}:{}),timestamp:Date.now()}
     setMessages(previous=>{
-      const messages=previous.map(message=>message.id===answerId?observation:message.id===delivery.deliveryId?proposal:message)
-      if(!messages.some(message=>message.id===answerId))messages.push(observation)
+      const messages=previous.map(message=>observation&&message.id===answerId?observation:message.id===delivery.deliveryId?proposal:message)
+      if(observation&&!messages.some(message=>message.id===answerId))messages.push(observation)
       if(!messages.some(message=>message.id===delivery.deliveryId))messages.push(proposal)
       return messages
     })
@@ -1661,7 +1666,11 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           : {}),
       }
 
-      const assistantId = generateMessageId()
+      const assistantId = endpoint && activeThreadRef.current ? userMsg.id+'-reply' : generateMessageId()
+      // The server owns this terminal message, even if the stream disappears
+      // before its ownership frame arrives. A local error bubble must not win
+      // the durable reply's delivery key while inference is still running.
+      if(taskObserver.current&&endpoint&&activeThreadRef.current&&!options?.materialReturn&&!options?.labwareReturn)persistedIdsRef.current.add(assistantId)
       const initialStatus = 'Prompt received. Starting compiler pipeline...'
       const assistantMsg: ChatMessage = {
         id: assistantId,
@@ -1701,6 +1710,11 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         contextPayload.journeyThread = {
           endpoint, threadId: thread.id, ...(thread.scope ? { scope: thread.scope } : {}),
           messageId: userMsg.id, originRoute: window.location.pathname + window.location.search + window.location.hash,
+          messageMetadata: {
+            ...(userMsg.attachments ? {attachments:userMsg.attachments} : {}),
+            ...(userMsg.clarificationAnswers ? {clarificationAnswers:userMsg.clarificationAnswers} : {}),
+            ...(userMsg.materialSelectionLabel ? {materialSelectionLabel:userMsg.materialSelectionLabel} : {}),
+          },
         }
       }
       if (options?.labwareReturn) contextPayload.journeyReturn = options.labwareReturn
@@ -1836,6 +1850,18 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           // the server drop survives a cold reload.)
           resendAnswers,
         )) {
+          if(event.type==='agent_task'){
+            persistedIdsRef.current.add(assistantId)
+            taskObserver.current?.(event.view)
+            const owned=event.view.state.tasks.find(task=>task.taskId===event.view.state.activeTaskId)
+            const delivery=owned?.chatTurn?.delivery
+            if(delivery){
+              deliveredTasks.current.add(delivery.deliveryId)
+              taskDeliveryRef.current={conversationId:event.view.state.conversationId,taskId:owned!.taskId}
+              persistedIdsRef.current.add(delivery.deliveryId)
+            }
+            continue
+          }
           accumulated.push(event)
 
           // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the status
@@ -2088,7 +2114,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             // draft's prompt rides as currentPreviewDraft.sourcePrompt and is
             // never in the trail (the trail starts at the 2nd draft).
             if ((normalizedPreviewEvents.length > 0 || (result.recordCreations?.length ?? 0) > 0) && !isConfirm) {
-              settleTask('rejected')
+              if(!deliveredTasks.current.has(assistantId))settleTask('rejected')
               // L2-P1-CREATE-RECORD-LANDS-1 u1recordsdraft: a records-only turn
               // (zero events) ALSO reaches the deck's proposal review — SAME
               // seam, SAME data path. No onProposalDrafted => non-deck arm below.

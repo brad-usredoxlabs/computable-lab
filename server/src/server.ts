@@ -108,6 +108,7 @@ import { createAnalysisHandlers } from './api/handlers/AnalysisHandlers.js';
 import { AiThreadStore } from './ai-threads/index.js';
 import { CreationJourneyCheckpoint } from './ai-threads/CreationJourneyCheckpoint.js';
 import type { MaterialTaskCompile } from './agent-runtime/MaterialTaskService.js';
+import { ChatTaskService } from './agent-runtime/ChatTaskService.js';
 import { JsonLdIndex } from './jsonld-index/index.js';
 import { JsonLdProjector } from './jsonld/JsonLdProjector.js';
 import { createJsonLdSearchHandlers } from './api/handlers/JsonLdSearchHandlers.js';
@@ -1384,6 +1385,7 @@ export async function createServer(
         // precedent). Unresolved ⇒ null ⇒ the ledger REFUSES the read.
         async (request) => (await ctx.localIdentityService.resolveRequestUser(request)).userId,
         new CreationJourneyCheckpoint(aiThreadsRoot, ctx.store),
+        new ChatTaskService(ctx, aiThreadsRoot),
       );
       ingestionAIHandlersImpl = createIngestionAIHandlers(orchestrator, ctx.store);
       materialAIHandlersImpl = createMaterialAIHandlers(orchestrator, ctx.store);

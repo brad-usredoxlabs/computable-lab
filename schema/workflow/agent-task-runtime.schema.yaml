@@ -193,6 +193,8 @@ $defs:
         type: object
       intent:
         type: object
+      chatTurn:
+        $ref: '#/$defs/chatTurn'
       status:
         $ref: '#/$defs/taskStatus'
       actions:
@@ -505,6 +507,51 @@ $defs:
         type: boolean
       releaseAction:
         type: boolean
+  chatPolicy:
+    type: object
+    additionalProperties: false
+    required: [version, sourceContextFields]
+    properties:
+      version:
+        const: 1
+      sourceContextFields:
+        type: array
+        uniqueItems: true
+        items:
+          $ref: '#/$defs/text'
+  chatTurn:
+    type: object
+    additionalProperties: false
+    required: [messageId, requestHash, phase, sources]
+    properties:
+      messageId:
+        $ref: '#/$defs/identifier'
+      requestHash:
+        $ref: '#/$defs/text'
+      phase:
+        enum: [compiling, responded, failed]
+      sources:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [recordId, revision]
+          properties:
+            recordId:
+              $ref: '#/$defs/text'
+            revision:
+              $ref: '#/$defs/text'
+      delivery:
+        type: object
+        additionalProperties: false
+        required: [deliveryId, prompt, result]
+        properties:
+          deliveryId:
+            $ref: '#/$defs/identifier'
+          prompt:
+            $ref: '#/$defs/text'
+          result:
+            type: object
   materialStart:
     type: object
     additionalProperties: false

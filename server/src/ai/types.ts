@@ -394,7 +394,7 @@ export interface MaterialJourneyReturn {
 
 export interface EditorContext {
   materialReturn?: MaterialJourneyReturn;
-  journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string };
+  journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string; messageMetadata?: Record<string, unknown> };
   journeyReturn?: { checkpoint?: JourneyCheckpointRef; productId: string; productRevision: string; definitionId: string; definitionRevision: string; creationRequest?: string };
   /** Current labware definitions. */
   labwares: LabwareSummary[];
@@ -1040,6 +1040,7 @@ export interface AgentActionPayload {
 }
 
 export type AgentEvent =
+  | { type: 'agent_task'; view: ReturnType<typeof import('../agent-runtime/TaskProjection.js').projectAgentTask> }
   | { type: 'status'; message: string; recoveredFrom?: import('./AgentOrchestrator.js').RecoveredDraft }
   | { type: 'tool_call'; toolName: string; args: Record<string, unknown> }
   | { type: 'tool_result'; toolName: string; success: boolean; durationMs: number }

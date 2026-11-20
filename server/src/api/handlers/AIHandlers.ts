@@ -272,6 +272,7 @@ export function createAIHandlers(
   getWarmup?: () => PromptWarmupManager | undefined,
   resolveLedgerActor?: (request: FastifyRequest) => Promise<string | null>,
   journeyCheckpoints?: CreationJourneyCheckpoint,
+  chatTasks?: import('../../agent-runtime/ChatTaskService.js').ChatTaskService,
 ): AIHandlers {
   return {
     async draftEvents(
@@ -386,6 +387,7 @@ export function createAIHandlers(
 
       try {
         const actor = resolveLedgerActor ? await resolveLedgerActor(request).catch(() => null) : null;
+        if(chatTasks&&context.journeyThread&&!actor)throw new Error('Select or sign in as a lab user before starting a conversation task.');
         const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
           context: restoredContext,
@@ -402,9 +404,10 @@ export function createAIHandlers(
           ...(actor ? { ledgerActor: actor } : {}),
           onEvent: sendEvent,
         });
-        const result = actor && journeyCheckpoints
+        const execute = async () => actor && journeyCheckpoints
           ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', context, compile, clarificationAnswers)
           : await compile(context);
+        const result = actor && chatTasks ? await chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent) : await execute();
 
         sendEvent({ type: 'done', result });
       } catch (err) {
@@ -564,10 +567,6 @@ export function createAIHandlers(
       // is the sole consumer of attachment content.
 
       try {
-        // Auto-extract protocol candidates from PDF attachments before
-        // the orchestrator runs so the candidate is ready to stream.
-        await extractProtocolFromPdfs();
-
         sendEvent({ type: 'status', message: `Processing ${surface} request...` });
 
         // PB-CH-8 (OQ1 ruling): resolve the ledger actor BEFORE the turn runs.
@@ -576,6 +575,7 @@ export function createAIHandlers(
         const ledgerActor = resolveLedgerActor
           ? await resolveLedgerActor(request).catch(() => null)
           : null;
+        if(chatTasks&&editorContext.journeyThread&&!ledgerActor)throw new Error('Select or sign in as a lab user before starting a conversation task.');
 
         if ((editorContext.journeyReturn || editorContext.materialReturn) && (!ledgerActor || !journeyCheckpoints))
           throw new Error('The creation return requires a resolved user and checkpoint storage.');
@@ -591,9 +591,13 @@ export function createAIHandlers(
           onEvent: sendEvent,
         });
 
-        const result = ledgerActor && journeyCheckpoints
-          ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, editorContext, compile, clarificationAnswers)
-          : await compile(editorContext);
+        const execute = async () => {
+          await extractProtocolFromPdfs();
+          return ledgerActor && journeyCheckpoints
+            ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, editorContext, compile, clarificationAnswers)
+            : await compile(editorContext);
+        };
+        const result = ledgerActor && chatTasks ? await chatTasks.run(ledgerActor,prompt,surface as AiSurface,editorContext,execute,sendEvent) : await execute();
 
         sendEvent({ type: 'done', result });
       } catch (err) {

@@ -193,6 +193,7 @@ export interface AiChainProposalEvent {
 }
 
 export type AiStreamEvent =
+  | { type: 'agent_task'; view: import('./agentTask').AgentTaskView }
   | AiStatusEvent
   | AiToolCallEvent
   | AiToolResultEvent

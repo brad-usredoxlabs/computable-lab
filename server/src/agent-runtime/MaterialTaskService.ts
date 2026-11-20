@@ -14,13 +14,13 @@ import { restoreCheckpoint } from '../compiler/journey/checkpointRestoreCheck.js
 import { factRequestId, type HeldShorthandIntent } from '../ai/shorthandChat.js';
 import { contentHash, object, token } from '../revisions/RecordRevisionService.js';
 import { withFileLock } from '../repo/withFileLock.js';
-import { loadDefaultSurfacesRegistry } from '../surfaces/surfaces.js';
 import { FormDraftService } from '../drafts/FormDraftService.js';
 import { productIntakePolicy } from '../vendor-products/policy.js';
 import { sourceView } from '../vendor-products/ProductSources.js';
 import type { StoredProductExtraction } from '../vendor-products/types.js';
 import { AgentRuntimeError, AgentTaskRuntime } from './AgentTaskRuntime.js';
 import type { AgentTaskState, ReviewReference, RuntimeAction, RuntimeCommand, RuntimeTask } from './types.js';
+import { projectAgentTask,readAgentTask } from './TaskProjection.js';
 
 const SCHEMA = 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml';
 interface AdapterPolicy { journey: string; returnType: string; surface: string; reviewAdapter: string; layers: {concept: string; product: string; productConceptField: string; nameField: string; aliasesField: string} }
@@ -84,7 +84,8 @@ export class MaterialTaskService {
     const state = await this.runtime.attach({ binding: { endpoint: input.checkpoint.endpoint, threadId: input.checkpoint.threadId, ...(input.checkpoint.scope ? { scope: input.checkpoint.scope } : {}) } });
     return this.locked(state.conversationId, async () => {
       let current = await this.runtime.get(state.conversationId);
-      const requestId = `request-${contentHash(input.checkpoint.checkpointId).slice(0,32)}`;
+      const chatTask=current.tasks.find(task=>task.chatTurn?.messageId===parked.request_anchor.message_id&&object(task.context.checkpoint).checkpointId===input.checkpoint.checkpointId);
+      const requestId = chatTask?.requestId ?? `request-${contentHash(input.checkpoint.checkpointId).slice(0,32)}`;
       let task = current.tasks.find(task => task.requestId === requestId);
       if (task && task.taskId !== current.activeTaskId) throw new AgentRuntimeError('This request is finished. Send a new request in the conversation.');
       if (!task) {
@@ -108,37 +109,10 @@ export class MaterialTaskService {
     });
   }
   async get(id: string) {
-    return this.locked(id,async()=>{
-      let state=await this.runtime.get(id);
-      const task=state.tasks.find(task=>task.taskId===state.activeTaskId),delivery=task?.actions.at(-1)?.continuation;
-      if(task?.status==='active'&&delivery){
-        const events=(delivery.result as AgentResult).events??[];
-        const ref=task.context.checkpoint as unknown as JourneyCheckpointRef;
-        const parked=await this.checkpoint(ref).load(ref.checkpointId);
-        const graphId=object(parked?.restoration_state.context).eventGraphId;
-        if(events.length&&typeof graphId==='string'){
-          const graph=await this.read(graphId),saved=Array.isArray(graph.payload.events)?graph.payload.events:[];
-          if(events.every(event=>saved.some(candidate=>object(candidate).eventId===event.eventId)))state=await this.command(id,{type:'complete-task',taskId:task.taskId,summary:'The continued proposal is present in the saved event graph.'},`reconciled-${task.taskId}`);
-        }
-      }
-      return this.view(state);
-    });
+    return readAgentTask(this.ctx,this.root,this.actor,id);
   }
   private async view(state: AgentTaskState) {
-    const task = state.tasks.find(task => task.taskId === state.activeTaskId) ?? state.tasks.at(-1);
-    if (!task) throw new AgentRuntimeError('This conversation has no material task.', 404);
-    const action = task.actions.find(action => action.actionId === task.currentActionId);
-    let route = String(task.context.originRoute ?? '');
-    if (action && ['pending','saving'].includes(action.status)) {
-      const surface = loadDefaultSurfacesRegistry(this.ctx.schemaDir).get(action.surfaceId);
-      if (!surface) throw new AgentRuntimeError('The material surface is no longer registered.', 422);
-      route = surface.path;
-    }
-    if (!route.startsWith('/') || route.startsWith('//')) throw new AgentRuntimeError('The original working surface is unavailable.');
-    const url = new URL(route, 'http://task.invalid');
-    url.searchParams.set('agentConversation', state.conversationId); url.searchParams.set('agentTask', task.taskId);
-    if (action && ['pending','saving'].includes(action.status)) url.searchParams.set('prefillName', String(action.input.query ?? task.context.query ?? ''));
-    return { state, projection: { route: url.pathname + url.search + url.hash, originRoute:String(task.context.originRoute), binding: state.binding, taskId: task.taskId } };
+    return projectAgentTask(this.ctx,state);
   }
   async update(id: string, raw: unknown) {
     const input = this.validate<{taskId: string; actionId: string; workingValues: Record<string,unknown>; review?: ReviewReference; expectedRevision?: number}>(raw, 'materialUpdate');

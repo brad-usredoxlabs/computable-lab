@@ -108,6 +108,47 @@ native preview outcome. All resolve the actor and use registered YAML request
 definitions. The per-conversation flow lock serializes continuation and native
 acceptance; a separate extraction lock deduplicates overlapping initial intake.
 
+## Slice 3: ownership begins at chat entry
+
+Authenticated, thread-bound chat requests enter the durable runtime before
+orchestration, compilation or attachment extraction. The saved request includes
+the verbatim prompt, editor context, origin, surface and readable source versions.
+The client receives an agent_task stream frame and retains its stable identity
+on the working route. Material clarification attaches an action to that same
+task instead of replacing it with another copy of the instruction.
+
+Chat-turn metadata and terminal responses are server-owned and absent from the
+public command schema. A per-request kernel lock serializes duplicate execution;
+identical retries reuse the response and conflicting input is refused. New
+requests supersede older idle tasks. Late output cannot replace the new task;
+in-progress native saves must finish before another request can replace them.
+
+The terminal response persists before thread publication and Done. Publication
+uses the same message IDs and delivery keys on client and server. A broken
+stream cannot let a local error bubble occupy the authoritative reply's key.
+Reconnection repairs incomplete publication without inference. Thread metadata
+retains the full structured response and original user-message context.
+
+POST /api/agent/chat-tasks/attach discovers the active task from the existing
+conversation binding, without a task-bearing URL. GET /api/agent/chat-tasks/:id
+uses shared restoration and projection; the material GET remains compatible.
+Native event previews and material clarifiers recover through the existing chat
+and editor boundary. Each delivery mounts once; mobile restoration reveals it.
+New thread and explicit thread selection release the current browser attachment
+while preserving that thread's server-owned task.
+
+Source changes during execution or before replay block an actionable native
+proposal. Apply/Discard retains the ordinary scientific acceptance boundary.
+An interrupted request remains pending and keeps its prompt; reconnecting never
+automatically retries inference, and the scientist can resend it. Protocol, DNA
+and other unsaved native forms still await their own durable surface adapters.
+This slice establishes request ownership, not complete adoption of those forms.
+
+AI streaming now forwards the selected user and login session, matching record
+and thread APIs. Actor resolution remains server-owned, with the session taking
+precedence over the selected-user header. JSON and multipart transports preserve
+their existing bodies and multipart boundary handling.
+
 Required checks: restart before/after result consumption, no transcript copying,
 exact original context and edited values, actor isolation, traversal and corrupt
 state refusal, racing updates from separate instances/processes, duplicate and
@@ -175,3 +216,25 @@ Type checking reports the existing six server multipart and ten app form/test
 errors, with no new errors. A broader server regression selection retains two
 failures reproduced on the untouched prior commit: the frozen surface-ID list
 and a shorthand-cancel route fixture missing listDanglingReferences.
+
+## Verification — slice 3
+
+Selected server suites pass 127 tests, including request ownership before
+execution, duplicates, conflicting retries, actor isolation, superseded output,
+source changes, publication recovery and stable identity through material intake.
+Selected UI regression suites pass 80 tests. One older applied-note fixture fails
+because it sends before thread hydration; the identical failure is reproduced on
+the previous commit. Type checking retains the existing six server and ten app
+errors, with no new errors from this slice.
+
+A browser test uses the running chat/orchestrator/compiler with a disposable
+actor and run. It sends a new request, discards the completed HTTP stream, and
+opens the run in an independent 390px phone context with no task query. The
+phone discovers the task and restores its material clarifier. Selecting a newly
+available catalog material preserves the original task ID, returns E4/F5 as a
+native preview and survives reload. The original user prompt appears once and
+the browser sends one chat request. No plate proposal is accepted. External
+vendor search is disabled in this case; material selection uses the live catalog.
+
+Private verification logs and screenshots remain under
+~/.local/state/computable-agent-material-20261119/ with the chat-entry prefix.

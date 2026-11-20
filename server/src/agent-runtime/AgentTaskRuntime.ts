@@ -107,6 +107,51 @@ export class AgentTaskRuntime {
     return stored.state;
   }
 
+  /** Server-owned chat entry. Public commands cannot manufacture a turn or its
+   * compiled response. One atomic replacement supersedes the old metadata task. */
+  async beginChat(id: string, request: {requestId: string; prompt: string; context: Record<string, unknown>; turn: NonNullable<RuntimeTask['chatTurn']>}): Promise<AgentTaskState> {
+    return this.locked(id, async () => {
+      const stored = await this.load(id);
+      if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
+      const previous = stored.state.tasks.find(task => task.requestId === request.requestId);
+      if (previous) {
+        if (!previous.chatTurn || previous.chatTurn.requestHash !== request.turn.requestHash) throw new AgentRuntimeError('This chat request identity already belongs to different input.');
+        if (previous.taskId !== stored.state.activeTaskId) throw new AgentRuntimeError('This chat request was superseded or finished.');
+        return stored.state;
+      }
+      const lifecycle = await this.lifecycle();
+      if (stored.state.activeTaskId) {
+        const active = stored.state.tasks.find(task => task.taskId === stored.state.activeTaskId)!;
+        if (active.actions.some(action => action.status === 'saving')) throw new AgentRuntimeError('Finish the in-progress native save before starting another request.');
+        await this.apply(stored.state, {type: 'cancel-task', taskId: active.taskId, reason: 'The scientist sent a later request.'}, lifecycle);
+      }
+      await this.apply(stored.state, {type: 'start-task', requestId: request.requestId, prompt: request.prompt, context: structuredClone(request.context)}, lifecycle);
+      stored.state.tasks.at(-1)!.chatTurn = structuredClone(request.turn);
+      stored.state.revision++;
+      stored.state.updatedAt = new Date().toISOString();
+      await this.write(id, stored);
+      return stored.state;
+    });
+  }
+
+  async finishChat(id: string, taskId: string, delivery: NonNullable<NonNullable<RuntimeTask['chatTurn']>['delivery']>, context: Record<string, unknown> = {}, intent?: Record<string, unknown>): Promise<AgentTaskState> {
+    return this.locked(id, async () => {
+      const stored = await this.load(id);
+      if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
+      const task = stored.state.tasks.find(task => task.taskId === taskId);
+      if (!task?.chatTurn || stored.state.activeTaskId !== taskId) throw new AgentRuntimeError('This chat request was superseded. Its late response cannot replace the current proposal.');
+      if (task.chatTurn.delivery) return stored.state;
+      task.chatTurn.delivery = structuredClone(delivery);
+      task.chatTurn.phase = delivery.result.success ? 'responded' : 'failed';
+      task.context = {...task.context, ...structuredClone(context)};
+      if (intent) task.intent = structuredClone(intent);
+      task.updatedAt = stored.state.updatedAt = new Date().toISOString();
+      stored.state.revision++;
+      await this.write(id, stored);
+      return stored.state;
+    });
+  }
+
   async command(id: string, raw: unknown): Promise<RuntimeCommandResponse> {
     const request = structuredClone(this.validate<RuntimeCommandRequest>(raw, 'command'));
     return this.locked(id, async () => {
