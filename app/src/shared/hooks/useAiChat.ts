@@ -2969,7 +2969,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         const combined = resolvedCache.current
         const handler = onAcceptEventRef.current
         if (handler) {
-          settleTask('accepted')
+          // Legacy callbacks provide no durable save receipt. The controller
+          // reconciles completion from the saved graph instead.
           for (const event of eventsToAccept) {
             handler(rewriteEventRefs(event, combined))
           }

@@ -92,7 +92,15 @@ for(const reason of ['unknown-noun','ambiguous-noun'])test(`conversation-owned i
   await test.info().attach('task',{body:JSON.stringify(view,null,2),contentType:'application/json'})
  }finally{
   for(const context of contexts)await context.close()
-  for(const id of [...new Set(ids)].reverse())if(id!==actor)await request.delete('/api/records/'+id,{headers}).catch(()=>{})
-  await request.delete('/api/records/'+actor,{headers:{'x-user-id':'USR-BRAD'}}).catch(()=>{})
+  // Newly created concepts can reference extraction evidence while the native
+  // draft references those concepts. Retry after removing dependent fixtures.
+  let pending=[...new Set(ids)].reverse().filter(id=>id!==actor)
+  for(let pass=0;pass<4&&pending.length;pass++){
+   const remaining:string[]=[]
+   for(const id of pending){const response=await request.delete('/api/records/'+id,{headers});if(!response.ok()&&response.status()!==404)remaining.push(id)}
+   pending=remaining
+  }
+  expect(pending,'Disposable scientific fixtures must be deleted before their actor').toEqual([])
+  const removed=await request.delete('/api/records/'+actor,{headers:{'x-user-id':'USR-BRAD'}});expect(removed.ok(),await removed.text()).toBe(true)
  }
 })

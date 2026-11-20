@@ -160,3 +160,18 @@ scientific event graph remains unchanged because Apply is never clicked.
 Private logs and browser receipts are under
 ~/.local/state/computable-agent-material-20261119/. Existing unrelated typecheck
 and regression failures are recorded separately from these passing checks.
+
+Deployment verification on 2026-11-19: :5174, :5192, :5193 and :5396 serve the
+same implementation and all health checks pass. Both task browser scenarios
+pass on :5193, including a fully visible mobile reply and native preview after
+reload. Five existing vendor UI cases also pass (automatic legacy return and
+320px/390px source review, ontology links and stored SDS in light/dark themes).
+Those vendor compatibility cases use mocked backend responses; the task cases
+exercise the live task/native-draft/continuation backend as described above.
+All six tracked scientist material/product/run/event-graph revisions remain
+unchanged. Disposable scientific fixtures are deleted before their test actor.
+
+Type checking reports the existing six server multipart and ten app form/test
+errors, with no new errors. A broader server regression selection retains two
+failures reproduced on the untouched prior commit: the frozen surface-ID list
+and a shorthand-cancel route fixture missing listDanglingReferences.
