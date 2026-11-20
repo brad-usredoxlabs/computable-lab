@@ -2,19 +2,25 @@
  * ProtocolSelectionContext — shared state between the ProtocolTabPanel
  * (right pane) and the ProtocolPreviewBridge (left pane / canvas).
  *
- * ProtocolTabPanel writes: activeStepId, visibleSteps, stepGraphs.
- * ProtocolPreviewBridge reads: visibleSteps + stepGraphs to compute
- * which events to ghost onto the deck canvas.
+ * The authorized run loader publishes saved steps and a scoped inspection
+ * packet. ProtocolPreviewBridge projects that packet into the editor's separate
+ * inspection channel. Pending AI previews retain their own owner and controls.
  *
  * This context must live ABOVE both the right pane and the left pane
  * in the component tree, so both can access it. It's mounted inside
  * ProjectWorkspacePage's WorkspaceShellHost, wrapping the AppShell.
  */
 
-import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useRef, useMemo, type ReactNode } from 'react'
+
+import type {ProtocolInspection} from '../../types/protocolInspection'
 
 /** Minimal shape of a compiled sub-graph returned by the sub-graph API. */
 export interface ProtocolStepGraph {
+  scopeKey?:string
+  sourceId?:string
+  sourceEventIds?:string[]
+  revisionRef?:{id:string}
   id: string
   name?: string
   description?: string
@@ -88,6 +94,8 @@ export const NO_LABWARE_BINDINGS: LabwareBindingMap = {}
  * from the record).
  */
 export interface ProtocolIdentityRef {
+  scopeKey?:string
+  runId?:string
   recordId: string
   title?: string
   /** The attached record's current content sha (contentSha/commitSha) — the
@@ -100,11 +108,17 @@ export interface ProtocolIdentityRef {
 }
 
 interface ProtocolSelectionState {
+  inspection:ProtocolInspection|null
+  setInspection:(value:ProtocolInspection)=>void
+  boundary:'before'|'after'
+  setBoundary:(value:'before'|'after')=>void
+  inspectionNotice:string
+  setInspectionNotice:(value:string)=>void
   /** The currently selected step (for settings display, etc.). */
   activeStepId: string | null
   /** Step IDs whose events are ghosted onto the canvas. */
   visibleSteps: Set<string>
-  /** Cached sub-graphs keyed by stepId. */
+  /** Current-scope graph aliases by stepId; storage is scoped by method identity. */
   stepGraphs: Record<string, ProtocolStepGraph>
   /**
    * The "live" step in protocol-planning mode. When set (non-null), the
@@ -117,11 +131,8 @@ interface ProtocolSelectionState {
   setCurrentStepId: (id: string | null) => void
   /** Set the active step (null to deselect). */
   setActiveStepId: (id: string | null) => void
-  /**
-   * Single-step focus for investigating a step's REALIZATION. When set, the
-   * preview bridge shows ONLY this step's sub-graph events (concept→realization
-   * isolation). When null, flat "ghost all visible steps" is preserved.
-   */
+  /** Saved-method cursor: prior steps form the before-state, and this step
+   * supplies current effects. Null closes inspection without touching AI. */
   focusStepId: string | null
   /** The focused step's concept identity (label + order) for the indicator/banner. */
   focusedStep: { stepId: string; label: string; ordinal?: number } | null
@@ -171,7 +182,10 @@ export function ProtocolSelectionProvider({ children }: { children: ReactNode })
   const [focusStepId, setFocusStepIdState] = useState<string | null>(null)
   const [focusedStep, setFocusedStepState] = useState<{ stepId: string; label: string; ordinal?: number } | null>(null)
   const [visibleSteps, setVisibleStepsState] = useState<Set<string>>(new Set())
-  const [stepGraphs, setStepGraphs] = useState<Record<string, ProtocolStepGraph>>({})
+  const [scopedGraphs,setScopedGraphs]=useState<Record<string,ProtocolStepGraph>>({})
+  const [inspection,setInspectionState]=useState<ProtocolInspection|null>(null)
+  const [boundary,setBoundary]=useState<'before'|'after'>('after')
+  const [inspectionNotice,setInspectionNotice]=useState('')
   const [steps, setStepsState] = useState<ProtocolStepSummary[]>([])
   const [stepsPending, setStepsPending] = useState(false)
   const [resources, setResources] = useState<ProtocolResources>(NO_PROTOCOL_RESOURCES)
@@ -179,10 +193,10 @@ export function ProtocolSelectionProvider({ children }: { children: ReactNode })
   const [protocol, setProtocolState] = useState<ProtocolIdentityRef | null>(null)
   const identity = useRef<string | null>(null)
   const setProtocol = useCallback((next: ProtocolIdentityRef | null) => {
-    const key = next ? `${next.recordId}:${next.revisionRef?.id ?? ''}` : null
+    const key = next ? next.scopeKey??`${next.runId??''}:${next.recordId}:${next.revisionRef?.id ?? ''}` : null
     if (identity.current !== key) {
       identity.current = key
-      setStepsState([]); setStepGraphs({}); setVisibleStepsState(new Set())
+      setStepsState([]); setScopedGraphs({});setInspectionState(null);setBoundary('after');setInspectionNotice(''); setVisibleStepsState(new Set())
       setActiveStepId(null); setCurrentStepId(null); setFocusedStep(null)
       setResources(NO_PROTOCOL_RESOURCES); setLabwareBindings(NO_LABWARE_BINDINGS)
     }
@@ -190,6 +204,8 @@ export function ProtocolSelectionProvider({ children }: { children: ReactNode })
   }, [])
 
   const setFocusedStep = useCallback((step: { stepId: string; label: string; ordinal?: number } | null) => {
+    setInspectionNotice('')
+    setCurrentStepId(step?.stepId??null);setActiveStepId(step?.stepId??null)
     setFocusStepIdState(step ? step.stepId : null)
     setFocusedStepState(step)
   }, [])
@@ -219,8 +235,16 @@ export function ProtocolSelectionProvider({ children }: { children: ReactNode })
   }, [])
 
   const setStepGraph = useCallback((stepId: string, graph: ProtocolStepGraph) => {
-    setStepGraphs((prev) => ({ ...prev, [stepId]: graph }))
+    const scope=graph.scopeKey??identity.current??'';if(graph.scopeKey&&scope!==identity.current)return
+    setScopedGraphs(prev=>({...prev,[scope+'\0'+stepId]:graph}))
   }, [])
+
+  const setInspection=useCallback((value:ProtocolInspection)=>{
+    if(value.scopeKey!==identity.current)return
+    setInspectionState(value)
+    setScopedGraphs(Object.fromEntries(value.steps.filter(step=>step.graph).map(step=>[value.scopeKey+'\0'+step.stepId,step.graph!])))
+  },[])
+  const stepGraphs=useMemo(()=>Object.fromEntries(Object.entries(scopedGraphs).filter(([key])=>key.startsWith((identity.current??'')+'\0')).map(([key,value])=>[key.slice(key.indexOf('\0')+1),value])),[scopedGraphs,protocol])
 
   const setVisibleSteps = useCallback((stepIds: string[]) => {
     setVisibleStepsState(new Set(stepIds))
@@ -233,6 +257,7 @@ export function ProtocolSelectionProvider({ children }: { children: ReactNode })
   return (
     <ProtocolSelectionContext.Provider
       value={{
+        inspection,setInspection,boundary,setBoundary,inspectionNotice,setInspectionNotice,
         activeStepId,
         currentStepId,
         setCurrentStepId,

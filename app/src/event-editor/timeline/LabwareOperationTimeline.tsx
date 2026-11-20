@@ -8,7 +8,7 @@ import './LabwareOperationTimeline.css'
  * remain with the ordinary Apply/Discard controls. */
 export function LabwareOperationTimeline() {
   const {state} = useEventEditor()
-  const saved = state.events ?? []
+  const saved = state.inspection&&!state.inspection.diagnostics.length?state.inspection.displayEvents:state.events ?? []
   const staged = state.preview?.previewEvents ?? []
   const seen = new Set(saved.map(event => event.eventId))
   const entries = [
@@ -41,7 +41,7 @@ export function LabwareOperationTimeline() {
       return <li key={event.eventId} data-event-id={event.eventId} data-proposed={proposed}>
         <span className="labware-operations__icon" aria-hidden="true">{operation.icon}</span>
         <div className="labware-operations__body">
-          <div><strong>{operation.label}</strong>{' '}<span className="labware-operations__status">{proposed ? 'Proposed' : 'Saved plan'}</span></div>
+          <div><strong>{operation.label}</strong>{' '}<span className="labware-operations__status">{proposed ? 'Proposed' : state.inspection?'Method inspection':'Saved plan'}</span></div>
           <div>{labware.label} · {scope}</div>
           {details && <div className="labware-operations__conditions">{details}</div>}
         </div>

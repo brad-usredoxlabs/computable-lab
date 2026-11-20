@@ -76,6 +76,7 @@ const openTabsMock = (): OpenTabsContextValue => ({
   renameTab: vi.fn(),
   setRightPaneMode: vi.fn(),
   setConversation: vi.fn(),
+  setProtocolInspection:vi.fn(),
   canGoBack: false,
   canGoForward: false,
   back: vi.fn(),

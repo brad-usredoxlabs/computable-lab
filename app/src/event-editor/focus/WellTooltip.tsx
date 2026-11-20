@@ -1,3 +1,6 @@
+import type {PlateEvent} from '../../types/events'
+import {EVENT_TYPE_LABELS} from '../../types/events'
+import {operationDetails} from '../../shared/lib/labwareOperations'
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import {describeProjectedGrowth} from '../../graph/lib/cellStateProjection'
 import { createPortal } from 'react-dom'
@@ -10,6 +13,9 @@ import {
 } from '../../graph/lib/mixtureShareFormat'
 
 interface WellTooltipProps {
+  beforeState?:WellComputedState
+  inspectionLabel?:string
+  currentEvents?:PlateEvent[]
   wellId: WellId
   state: WellComputedState
   /** True when the focused labware is a tube rack (changes the empty label). */
@@ -25,9 +31,8 @@ const MAX_ROWS = 6
 const CURSOR_GAP = 14
 const EDGE_GAP = 8
 
-export function WellTooltip({ wellId, state, isTubeRack = false, clientX, clientY }: WellTooltipProps) {
+export function WellTooltip({ wellId, state, isTubeRack = false, clientX, clientY,beforeState,inspectionLabel,currentEvents=[] }: WellTooltipProps) {
   const empty = state.volume_uL === 0 && state.materials.length === 0 && !state.harvested
-  const emptyLabel = state.tube ? 'Empty tube' : isTubeRack ? 'No tube' : 'Empty'
   const rows = state.materials.slice(0, MAX_ROWS)
   const overflow = state.materials.length - rows.length
 
@@ -37,7 +42,7 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
   const ref = useRef<HTMLDivElement>(null)
   const [host, setHost] = useState<Element | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
-  const measureKey = `${wellId}:${rows.length}:${overflow}:${state.harvested}:${empty}:${state.tube?.sizeLabel ?? ''}`
+  const measureKey = `${inspectionLabel}:${beforeState?.volume_uL}:${beforeState?.materials.length}:${state.volume_uL}:${currentEvents.length}:${wellId}:${rows.length}:${overflow}:${state.harvested}:${empty}:${state.tube?.sizeLabel ?? ''}`
   useLayoutEffect(() => {
     const el = ref.current
     if (el) {
@@ -64,11 +69,24 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
   const tooltip = (
     <div
       ref={ref}
-      className="well-tooltip"
+      className={beforeState?'well-tooltip well-tooltip--inspection':'well-tooltip'}
       style={{ left, top }}
       role="tooltip"
     >
-      <div className="well-tooltip__title">
+      {beforeState&&<><strong>{inspectionLabel} · Before step</strong><WellStateContents wellId={wellId} state={beforeState} isTubeRack={isTubeRack}/><strong>After step</strong></>}
+      <WellStateContents wellId={wellId} state={state} isTubeRack={isTubeRack}/>
+      {beforeState&&currentEvents.length>0&&<div className="well-tooltip__meta">{currentEvents.map(event=><p key={event.eventId}>{EVENT_TYPE_LABELS[event.event_type]??event.event_type} {operationDetails(event)}</p>)}</div>}
+
+    </div>
+  )
+  return host ? createPortal(tooltip, host) : tooltip
+}
+
+function WellStateContents({wellId,state,isTubeRack}:{wellId:WellId;state:WellComputedState;isTubeRack:boolean}){
+ const empty=state.volume_uL===0&&state.materials.length===0&&!state.harvested
+ const emptyLabel=state.tube?'Empty tube':isTubeRack?'No tube':'Empty'
+ const rows=state.materials.slice(0,MAX_ROWS),overflow=state.materials.length-rows.length
+ return <>      <div className="well-tooltip__title">
         <span className="well-tooltip__well-id">{wellId}</span>
         <span className="well-tooltip__volume">{formatVolume(state.volume_uL)}</span>
       </div>
@@ -149,8 +167,5 @@ export function WellTooltip({ wellId, state, isTubeRack = false, clientX, client
         <div className="well-tooltip__meta">
           {state.eventHistory.length} event{state.eventHistory.length === 1 ? '' : 's'} applied
         </div>
-      ) : null}
-    </div>
-  )
-  return host ? createPortal(tooltip, host) : tooltip
+      ) : null}</>
 }

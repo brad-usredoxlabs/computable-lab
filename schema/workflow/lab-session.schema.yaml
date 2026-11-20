@@ -66,6 +66,8 @@ properties:
           type: string
           minLength: 1
           description: Server-verified attached protocol selected in this run tab; independent of lead/order.
+        protocolInspection:
+          $ref: https://computable-lab.com/schema/computable-lab/workflow/protocol-inspection.schema.yaml#/$defs/cursor
         activeRightPaneMode:
           type: string
           enum:

@@ -1,3 +1,4 @@
+import type {ProtocolReplayProjection} from './protocol/protocolReplay'
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { apiClient } from '../shared/api/client'
 import { isRunDeckLock, writeRunDeckMemory, loadAcceptedEventGraph, type RunDeckMemory, type SavedEventGraphCommit } from './eventGraphPersistence'
@@ -281,6 +282,7 @@ export type FixItSessionSnapshot = Pick<
 >
 
 export interface EventEditorState {
+  inspection?:ProtocolReplayProjection|null
   loadState: LoadState
   loadError: string | null
   /** danglingplan (L2-SUBPROTOCOL-EXPAND-1): graph id whose read 404'd (stale pointer, not a transport
@@ -450,6 +452,8 @@ export type EventEditorAction =
   | { type: 'append_event'; event: PlateEvent }
   | { type: 'set_tip'; tipState: TipState }
   | { type: 'dispense_commit'; destLabwareId: string; destWells: WellId[] }
+  | { type: 'set_inspection'; inspection:ProtocolReplayProjection }
+  | { type: 'clear_inspection'; scopeKey:string }
   | { type: 'set_preview'; preview: EventEditorPreview }
   | { type: 'clear_preview' }
   | { type: 'set_graph_lemur_source'; source: EventEditorGraphLemurSource | null }
@@ -502,6 +506,7 @@ const initialState: EventEditorState = {
   events: [],
   tipState: { kind: 'empty' },
   preview: null,
+  inspection:null,
   committedOfferByEvent: {},
   committedOfferAmbiguousByEvent: {},
   graphLemurSource: null,
@@ -1010,6 +1015,8 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
         tipState: { kind: 'empty' },
       }
     }
+    case 'set_inspection': return {...state,inspection:action.inspection}
+    case 'clear_inspection': return state.inspection?.scopeKey===action.scopeKey?{...state,inspection:null}:state
     case 'set_preview': {
       const normalizedPreview = normalizePreviewPlacementLocations(state, action.preview)
       const preview = {
@@ -1369,6 +1376,8 @@ export interface EventEditorActions {
   }) => void
   clearTip: () => void
   appendEvent: (event: PlateEvent) => void
+  setInspection:(inspection:ProtocolReplayProjection)=>void
+  clearInspection:(scopeKey:string)=>void
   setPreview: (preview: EventEditorPreview) => void
   clearPreview: () => void
   commitPreview: (previewEvents?: PlateEvent[], eventGraphId?: string, eventGraphCommit?: SavedEventGraphCommit) => void
@@ -1396,6 +1405,8 @@ export interface EventEditorActions {
 }
 
 interface ContextValue {
+  /** Platform manifests alone do not mean the run's saved graph has loaded. */
+  ready: boolean
   state: EventEditorState
   actions: EventEditorActions
 }
@@ -1706,6 +1717,8 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
       applyDispense: ({ destLabwareId, destWells }) =>
         dispatch({ type: 'dispense_commit', destLabwareId, destWells }),
       clearTip: () => dispatch({ type: 'set_tip', tipState: { kind: 'empty' } }),
+      setInspection:inspection=>dispatch({type:'set_inspection',inspection}),
+      clearInspection:scopeKey=>dispatch({type:'clear_inspection',scopeKey}),
       setPreview: (preview) => dispatch({ type: 'set_preview', preview }),
       clearPreview: () => dispatch({ type: 'clear_preview' }),
       commitPreview: (previewEvents, eventGraphId, eventGraphCommit) => dispatch({
@@ -1743,7 +1756,8 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
     [],
   )
 
-  const value = useMemo<ContextValue>(() => ({ state, actions }), [state, actions])
+  const ready = state.loadState === 'ready' && (!eventGraphId || state.eventGraphId === eventGraphId)
+  const value = useMemo<ContextValue>(() => ({ state, actions, ready }), [state, actions, ready])
 
   return <EventEditorContext.Provider value={value}>{children}</EventEditorContext.Provider>
 }

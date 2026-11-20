@@ -13,7 +13,7 @@ import yaml
 
 args = json.loads(sys.argv[1])
 actor, service = args['actor'], args['service']
-assert re.fullmatch(r'USR-CC08A?-[A-Z0-9]+', actor)
+assert re.fullmatch(r'USR-CC08[AB]?-[A-Z0-9]+', actor)
 assert re.fullmatch(r'computable-(5174|5193)-api\.service', service)
 root = pathlib.Path(args['root']).resolve()
 records, archive = root / 'records', pathlib.Path(args['archive']).resolve() / actor
@@ -23,8 +23,10 @@ for path in records.rglob('*.yaml'):
     if '_index' in path.parts:
         continue
     payload = yaml.safe_load(path.read_text())
-    if isinstance(payload, dict) and payload.get('recordId'):
-        entries[payload['recordId']] = (path, payload)
+    if isinstance(payload, dict):
+        identity = payload.get('recordId') or payload.get('id')
+        if isinstance(identity, str):
+            entries[identity] = (path, payload)
 owned = {id for id, (_, p) in entries.items()
          if p.get('createdBy') == actor or p.get('actor') == actor}
 owned.add(actor)
@@ -32,7 +34,7 @@ for id, (_, p) in entries.items():
     if p.get('kind') == 'access-policy' and p.get('ownerUserId') == actor:
         assert p.get('visibility') == 'private' and not p.get('grants')
         owned.update([id, p['resourceRef']['id']])
-assert entries.get(actor, (None, {}))[1].get('username', '').startswith(('cc08-','cc08a-'))
+assert entries.get(actor, (None, {}))[1].get('username', '').startswith(('cc08-','cc08a-','cc08b-'))
 def references(value):
     if isinstance(value, dict):
         if value.get('kind') == 'record' and isinstance(value.get('id'), str):

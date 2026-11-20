@@ -1,3 +1,4 @@
+import {ProtocolInspectionSession} from './ProtocolInspectionSession'
 /**
  * RunWorkspacePage - Main page for run workspace with Plan/Execute mode toggle.
  * Route: /project/:studyId/run/:runId?mode=plan|execute
@@ -198,6 +199,7 @@ export function RunWorkspacePage() {
 
   return (
     <ProtocolSelectionProvider>
+      <ProtocolInspectionSession runId={runId} />
       <RunProtocolStepsLoader runId={runId} {...(activeProtocolId ? { activeProtocolId } : {})} />
       <WorkspaceProvider studyId={resolvedStudyId}>
         <EventEditorProvider

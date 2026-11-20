@@ -17,6 +17,7 @@ import { InstrumentGlyph } from './InstrumentGlyphs'
  */
 
 interface LabwareGlyphProps {
+  protocolStepStatus?:ReadonlyMap<WellId,'past'|'current'>
   labware: Labware
   orientation: LabwareOrientation
   /**
@@ -209,7 +210,7 @@ function CultureFlaskSvg({ color }: GlasswareSvgProps) {
   )
 }
 
-export function LabwareGlyph({ labware, orientation, affectedWells }: LabwareGlyphProps) {
+export function LabwareGlyph({ labware, orientation, affectedWells,protocolStepStatus }: LabwareGlyphProps) {
   const profile = inferProfile(labware)
   const glasswareType = inferGlasswareType(labware)
   // Fall back to currentColor (the tile text color) — SVG presentation
@@ -313,12 +314,12 @@ export function LabwareGlyph({ labware, orientation, affectedWells }: LabwareGly
     const mark = (row: number, col: number) => {
       const id = wellIdAt(row, col)
       if (id === null || !affectedWells?.has(id)) return {}
-      return { 'data-well-id': id, 'data-affected-well': 'true' }
+      return { 'data-well-id': id, 'data-affected-well': 'true','data-protocol-step-status':protocolStepStatus?.get(id) }
     }
     const markOff = (row: number, col: number) => {
       const id = wellIdAt(row, col)
       if (id === null) return {}
-      return { 'data-well-id': id }
+      return { 'data-well-id': id,'data-protocol-step-status':protocolStepStatus?.get(id) }
     }
     for (let row = 0; row < drawnRows; row++) {
       for (let col = 0; col < drawnCols; col++) {

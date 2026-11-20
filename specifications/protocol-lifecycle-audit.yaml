@@ -143,13 +143,12 @@ components:
 - id: step-preview
   disposition: adapt
   state: partial
-  finding: Step focus and current/past metadata exist; cumulative replay and safe separation from AI draft
-    preview need a shared cursor/overlay contract.
+  finding: CC-08b isolates saved-method inspection from AI proposals and uses the existing scientific replay with a session cursor.
   sources:
   - path: app/src/event-editor/protocol/ProtocolPreviewBridge.tsx
     contains:
-    - focusStepId !== null
-    - actions.setPreview
+    - projectProtocolReplay
+    - actions.setInspection(view)
   - path: app/src/graph/LabwareEventEditor.tsx
     contains:
     - playbackPosition
@@ -253,46 +252,35 @@ gaps:
   receipts:
   - test-prompts/conversation-controller-cc08a-20261120.md
 - id: PG-03
-  requirements:
-  - P3
-  - P4
-  owners:
-  - CC-08b
-  status: open
-  finding: The step fallback compiles only embedded events, while pinned run selection publishes step summaries
-    without populating realization graphs.
-  resolution: Report unrealized executable steps explicitly, resolve the exact local/graph revisions through
-    one authorized loader, and retain documented no-deck-effect steps.
+  requirements: [P3, P4]
+  owners: [CC-08b]
+  status: verified
+  finding: Authorized run inspection resolves exact saved method and graph pins; absent, unpinned, empty, incompatible and inaccessible executable realizations are explicit instead of successful empty graphs.
+  resolution: Strict template binding and canonical Ajv validation share the existing compiler and revision authority. Documentation-only steps declare their no-deck-effect intent.
   sources:
-  - path: server/src/protocol/StepGraphCompiler.ts
-    contains:
-    - const events = Array.isArray(resolved.events)
+  - path: server/src/protocol/ProtocolInspection.ts
+    contains: ['readRunProtocolInspection', 'revisions.read(pin,head.recordId)', "fail('empty')"]
   - path: app/src/run/RunProtocolStepsLoader.tsx
-    contains:
-    - sel?.setSteps(summaries); sel?.setVisibleSteps
+    contains: ['sel?.setInspection(view.inspection)']
+  receipts:
+  - test-prompts/conversation-controller-cc08b-20261120.md
 - id: PG-04
-  requirements:
-  - P3
-  - P4
-  - P5
-  owners:
-  - CC-08b
-  status: open
-  finding: Plan event IDs include array position; preview cache keys are step IDs and focused preview drops
-    preceding steps and uses the AI preview channel.
-  resolution: Namespace attachment/local-revision/step/event identity, replay cumulative before/after state,
-    and separate inspection overlays from unaccepted AI drafts.
+  requirements: [P3, P4, P5]
+  owners: [CC-08b]
+  status: verified
+  finding: Run/method/binding scopes isolate repeated step and event IDs. Saved-method inspection uses cumulative scientific replay and its own channel; the pending AI preview keeps its owner.
+  resolution: Stable identities, an exact session cursor, well coverage and before/after inspection replace ordinal identity and single-step AI ghost replacement. Ambiguous flattened-plan attribution blocks replay.
   sources:
   - path: server/src/protocol/localPlanGraph.ts
-    contains:
-    - 'eventId: `${index}-${stepId}`'
-  - path: app/src/event-editor/protocol/ProtocolSelectionContext.tsx
-    contains:
-    - 'stepGraphs: Record<string, ProtocolStepGraph>'
+    contains: ['encodeURIComponent(input.protocolId)', 'encodeURIComponent(stepId)']
+  - path: app/src/event-editor/protocol/protocolReplay.ts
+    contains: ['beforeEvents', 'afterEvents', 'Ambiguous event attribution']
   - path: app/src/event-editor/protocol/ProtocolPreviewBridge.tsx
-    contains:
-    - sourceSteps = focusStepId
-    - actions.setPreview
+    contains: ['actions.setInspection(view)', 'actions.clearInspection(packet.scopeKey)']
+  - path: app/src/run/ProtocolInspectionSession.tsx
+    contains: ['saved.scopeKey!==packet.scopeKey', 'tabs.setProtocolInspection']
+  receipts:
+  - test-prompts/conversation-controller-cc08b-20261120.md
 - id: PG-05
   requirements:
   - P3
@@ -494,10 +482,11 @@ scenarios:
   - The unrealized/blocked step is explicit and does not appear as a successful empty graph.
   - No newer head or other protocol supplies its events.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08b-20261120.md
 - id: PS-05
   requirements:
   - P3
@@ -517,10 +506,11 @@ scenarios:
   - Untargeted wells, volumes, concentrations, cell count and operation conditions remain correct.
   - Cursor movement changes no plan, execution timestamps, deviations or hardware.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08b-20261120.md
 - id: PS-06
   requirements:
   - P4
@@ -537,10 +527,11 @@ scenarios:
   - The pending AI proposal is neither replaced nor accepted by inspection.
   - Protocol revision, cursor, focus and unsaved proposal remain correctly attributed.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08b-20261120.md
 - id: PS-07
   requirements:
   - P3

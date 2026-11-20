@@ -1,0 +1,66 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/protocol-inspection.schema.yaml
+title: Read-only protocol inspection
+$defs:
+  query:
+    type: object
+    additionalProperties: false
+    required: [protocolId]
+    properties:
+      protocolId: {type: string, minLength: 1}
+  cursor:
+    type: object
+    additionalProperties: false
+    required: [scopeKey, protocolId, revision, stepId, boundary]
+    properties:
+      scopeKey: {type: string, minLength: 1}
+      protocolId: {type: string, minLength: 1}
+      revision: {type: string, minLength: 1}
+      stepId: {type: string, minLength: 1}
+      boundary: {enum: [before, after]}
+  step:
+    type: object
+    additionalProperties: false
+    required: [stepId, status, diagnostics]
+    properties:
+      stepId: {type: string, minLength: 1}
+      status: {enum: [reviewed, needs-realization, blocked, documentation-only]}
+      diagnostics:
+        type: array
+        items: {type: string}
+      graph:
+        type: object
+        additionalProperties: false
+        required: [id, scopeKey, stepId, sourceId, revisionRef, sourceEventIds, labwareIds, events, labwares]
+        properties:
+          id: {type: string}
+          scopeKey: {type: string}
+          stepId: {type: string}
+          sourceId: {type: string}
+          revisionRef:
+            $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+          labwareIds:
+            type: array
+            items: {type: string}
+          sourceEventIds:
+            type: array
+            items: {type: string}
+          events:
+            type: array
+            items:
+              $ref: https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml#/$defs/PlateEvent
+          labwares:
+            type: array
+            items: {type: object}
+  response:
+    type: object
+    additionalProperties: false
+    required: [runId, protocolId, revision, scopeKey, steps]
+    properties:
+      runId: {type: string}
+      protocolId: {type: string}
+      revision: {type: string}
+      scopeKey: {type: string}
+      steps:
+        type: array
+        items: {$ref: '#/$defs/step'}

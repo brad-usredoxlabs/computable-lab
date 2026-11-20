@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 foundation, CC-05 labware adoption, CC-05a component discovery and CC-05b composition and CC-06 native preparation/local creation implemented; CC-06a protocol contract/audit and CC-07 source/branch controller adoption implemented; CC-08 through CC-16, including CC-08a–d, remain planned. Deployment/browser receipts are recorded in the task runtime contract.
+Status: CC-04 through CC-08b, including CC-05a/b, CC-06a and CC-08a, are implemented. CC-08c/08d and CC-09 through CC-16 remain planned. See per-slice deployment/browser receipts; the full corpus is not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -347,6 +347,8 @@ Exit: two protocols with identical step names stay isolated; cumulative replay a
 before/after inspection are correct; stepping/reload changes no canonical plan,
 actual execution, hardware or unaccepted AI proposal.
 
+Implemented; see `test-prompts/conversation-controller-cc08b-20261120.md` for verification and deployment.
+
 ### CC-08c — reusable method/graph publication and instantiation
 
 Implement PG-05/06/10 and PS-07/08/12. Extend the existing local method with a
@@ -566,4 +568,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The next executable delivery is **CC-07: protocol source acquisition and branch review**. CC-06 verification and deployment receipts are recorded in `specifications/agent-task-runtime.md`; this does not certify the full prompt corpus.
+The next executable delivery is **CC-08c: reusable method/graph publication and instantiation**. Per-slice receipts and the lifecycle audit distinguish implemented behavior from full corpus verification.

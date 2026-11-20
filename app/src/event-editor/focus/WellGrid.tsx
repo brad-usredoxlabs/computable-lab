@@ -54,6 +54,7 @@ interface WellGridProps {
    * data; preview/hover states and the selection ring still take precedence.
    */
   compositionStyles?: ReadonlyMap<WellId, { fill: string; stroke: string }>
+  onWellInspect?:(wellId:WellId,position:{clientX:number;clientY:number})=>void
   onHover: (wellId: WellId | null, event: React.MouseEvent | null) => void
   onWellClick?: (wellId: WellId, event: React.MouseEvent) => void
   onWellContextMenu?: (wellId: WellId, event: React.MouseEvent) => void
@@ -86,6 +87,7 @@ export function WellGrid({
   tubeWellIds = EMPTY_TUBES,
   compositionStyles,
   onHover,
+  onWellInspect,
   onWellClick,
   onWellContextMenu,
   onWellRangeSelect,
@@ -264,6 +266,10 @@ export function WellGrid({
           if (!selected) interactive.stroke = composition.stroke
         }
         const common = {
+          tabIndex:onWellInspect?0:undefined,role:onWellInspect?'button':undefined,
+          'aria-label':onWellInspect?`Inspect ${well.wellId}`:undefined,
+          onFocus:onWellInspect?(event:React.FocusEvent<SVGElement>)=>{const rect=event.currentTarget.getBoundingClientRect();onWellInspect(well.wellId,{clientX:rect.left+rect.width/2,clientY:rect.bottom})}:undefined,
+          onKeyDown:onWellInspect?(event:React.KeyboardEvent<SVGElement>)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();const rect=event.currentTarget.getBoundingClientRect();onWellInspect(well.wellId,{clientX:rect.left+rect.width/2,clientY:rect.bottom})}}:undefined,
           'data-well-id': well.wellId,
           'data-hovered': hovered ? 'true' : 'false',
           'data-selected': selected ? 'true' : 'false',

@@ -1,7 +1,8 @@
+import {inspectionWellStatuses} from '../protocol/inspectionView'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useEventEditor } from '../EventEditorContext'
 import { getPlatformManifest, getVariantManifest } from '../../shared/lib/platformRegistry'
-import { computeLabwareStates, getWellState } from '../../graph/lib/eventGraph'
+import { computeLabwareStates, getWellState,getWellEvents } from '../../graph/lib/eventGraph'
 import { buildCompositionStyles, wellCompositionSignature, type WellHueStyle } from '../../graph/lib/wellSignature'
 import { eventsWithPreviewState, labwareMapWithPreviewState, occupiedWellsForLabware, tubeWellsForLabware } from './wellStateProjection'
 import type { Labware } from '../../types/labware'
@@ -126,10 +127,10 @@ export function LabwareFocus() {
   // Auto-dismiss a pinned tooltip after a few seconds — touch users
   // don't have a "move pointer away" gesture to clear it themselves.
   useEffect(() => {
-    if (!hover?.pinned) return
+    if (!hover?.pinned||state.inspection) return
     const timer = window.setTimeout(() => setHover(null), 4000)
     return () => window.clearTimeout(timer)
-  }, [hover])
+  }, [hover,state.inspection])
 
   useEffect(() => {
     const el = stageRef.current
@@ -166,21 +167,20 @@ export function LabwareFocus() {
   const labwareStates = useMemo(() => {
     if (!labware) return null
     return computeLabwareStates(
-      eventsWithPreviewState(state.events, state.preview),
-      labwareMapWithPreviewState(state.labwares, state.preview),
+      eventsWithPreviewState(state.events, state.preview,state.inspection),
+      labwareMapWithPreviewState(state.labwares, state.preview,state.inspection),
     )
-  }, [labware, state.labwares, state.events, state.preview])
+  }, [labware, state.labwares, state.events, state.preview,state.inspection])
 
+  const afterStates=useMemo(()=>state.inspection&&!state.inspection.diagnostics.length?computeLabwareStates(state.inspection.afterEvents,new Map(Object.entries(state.labwares))):null,[state.inspection,state.labwares])
   const previewIndex = useMemo(() => buildPreviewWellIndex(state.preview, [...new Set(state.placements.map((p) => p.labwareId))]), [state.preview, state.placements])
   const previewWells = useMemo(
     () =>
       labware ? new Set<WellId>(previewWellsForLabware(previewIndex, labware.labwareId)) : EMPTY_SET,
     [previewIndex, labware],
   )
-  const protocolStepStatus = useMemo(
-    () => (labware ? previewStepStatusForLabware(previewIndex, labware.labwareId) : undefined),
-    [previewIndex, labware],
-  )
+  const protocolStepStatus=useMemo(()=>state.inspection?inspectionWellStatuses(state.inspection,labware??undefined):(labware?previewStepStatusForLabware(previewIndex,labware.labwareId):undefined),[state.inspection,labware,previewIndex])
+  const beforeStates=useMemo(()=>state.inspection&&!state.inspection.diagnostics.length?computeLabwareStates(state.inspection.beforeEvents,new Map(Object.entries(state.labwares))):null,[state.inspection,state.labwares])
   const occupiedWellIds = useMemo(
     () => occupiedWellsForLabware(labwareStates, labware?.labwareId),
     [labwareStates, labware],
@@ -266,6 +266,7 @@ export function LabwareFocus() {
   const handleWellClick = useCallback(
     (wellId: WellId, event: React.MouseEvent) => {
       if (!labware) return
+      if(state.inspection){setHover({wellId,clientX:event.clientX,clientY:event.clientY,pinned:true});return}
       // Complete a pending "move tube" gesture: the click is the destination.
       if (moveTubeFrom) {
         const labwareId = labware.labwareId
@@ -333,7 +334,7 @@ export function LabwareFocus() {
       actions.setSelection({ labwareId, wells: [wellId], anchor: wellId })
       setSelectionWarning(null)
     },
-    [actions, activePipette, labware, placement, state.selection, moveTubeFrom],
+    [actions, activePipette, labware, placement, state.selection, moveTubeFrom,state.inspection],
   )
 
   // One opener shared by every route into the plate menu (right-click on a
@@ -547,14 +548,15 @@ export function LabwareFocus() {
               }
               setHover({ wellId, clientX: event.clientX, clientY: event.clientY })
             }}
+            onWellInspect={state.inspection?(wellId,position)=>setHover({wellId,...position,pinned:true}):undefined}
             onWellClick={handleWellClick}
             onWellRangeSelect={handleWellRangeSelect}
             onWellContextMenu={(wellId, event) => {
-              openWellMenu(event.clientX, event.clientY, wellId)
+              if(!state.inspection)openWellMenu(event.clientX, event.clientY, wellId)
             }}
           />
           {hover && wellState ? (
-            <WellTooltip wellId={hover.wellId} state={wellState} isTubeRack={labware ? isTubeRack(labware) : false} clientX={hover.clientX} clientY={hover.clientY} />
+            <WellTooltip wellId={hover.wellId} state={afterStates?getWellState(afterStates,labware!.labwareId,hover.wellId):wellState} {...(beforeStates?{beforeState:getWellState(beforeStates,labware!.labwareId,hover.wellId),inspectionLabel:state.inspection!.stepId,currentEvents:getWellEvents(state.inspection!.currentEvents,labware!.labwareId,hover.wellId,new Map(Object.entries(state.labwares)))}: {})} isTubeRack={labware ? isTubeRack(labware) : false} clientX={hover.clientX} clientY={hover.clientY} />
           ) : null}
         </div>
         {!isPreviewPlacement ? <details className="focus__meaning" onToggle={event => setMeaningOpen(event.currentTarget.open)}>

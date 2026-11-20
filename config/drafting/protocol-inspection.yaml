@@ -1,0 +1,29 @@
+version: 1
+schema: https://computable-lab.com/schema/computable-lab/workflow/protocol-inspection.schema.yaml
+graphSchema: https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml
+eventSchema: https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml#/$defs/PlateEvent
+sourceKinds: [event-graph]
+modeField: realizationMode
+documentationMode: documentation-only
+statuses:
+  ready: reviewed
+  missing: needs-realization
+  blocked: blocked
+  documentation: documentation-only
+requireGraphRevision: true
+requireMethodRevision: true
+messages:
+  methodUnpinned: Save and pin this method revision before inspecting its executable steps.
+  missing: This step needs a reviewed event realization.
+  unpinned: Review and pin the step graph before inspecting it.
+  empty: An executable step cannot be realized by an empty graph.
+  documentationConflict: A documentation-only step must not contain executable events.
+  compatibility: Resolve the local method compatibility and correspondence review first.
+  unavailable: The pinned step realization is unavailable or inaccessible.
+  unsupported: This realization source needs native materialization and review before inspection.
+labwareIdPaths:
+- labwareId
+- source_labwareId
+- dest_labwareId
+- source.labwareInstanceId.id
+- target.labwareInstanceId.id

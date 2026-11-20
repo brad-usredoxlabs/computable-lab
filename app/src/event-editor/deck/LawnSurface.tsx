@@ -1,3 +1,4 @@
+import {inspectionWellStatuses} from '../protocol/inspectionView'
 import { useCallback, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { useEventEditor } from '../EventEditorContext'
 import { getPlatformManifest, getVariantManifest } from '../../shared/lib/platformRegistry'
@@ -78,7 +79,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
   const eventWellIndex = useMemo(
     () =>
       buildEventWellIndex(
-        state.events,
+        state.inspection&&!state.inspection.diagnostics.length?state.inspection.displayEvents:state.events,
         state.preview,
         state.committedOfferByEvent,
         // L2-SUITE-A-uifix2 FIX2 (D2): the deck's placed vessels — the
@@ -91,7 +92,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
         // forbids the placed-vessel fallback (never guess its target).
         state.committedOfferAmbiguousByEvent,
       ),
-    [state.events, state.preview, state.committedOfferByEvent, state.placements, state.committedOfferAmbiguousByEvent],
+    [state.events, state.preview,state.inspection, state.committedOfferByEvent, state.placements, state.committedOfferAmbiguousByEvent],
   )
   const ghostLawnPlacements = useMemo(
     () =>
@@ -308,6 +309,7 @@ export function LawnSurface({ widthMm, heightMm, title, primary = false, surface
                 height={tileSize.h}
                 affected={affected}
                 affectedWells={affectedWells}
+                protocolStepStatus={inspectionWellStatuses(state.inspection,labware)}
                 onRemove={() => actions.removePlacement(placement.placementId)}
                 onFocus={() => actions.setFocus(placement.placementId)}
                 onRotate={() => {

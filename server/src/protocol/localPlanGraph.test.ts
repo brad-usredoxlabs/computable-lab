@@ -92,7 +92,7 @@ describe('buildLocalPlanGraph', () => {
     const first = buildLocalPlanGraph({ protocolId: 'PRT-1', protocol: twoStepProtocol, bindings: fullBindings });
     const second = buildLocalPlanGraph({ protocolId: 'PRT-1', protocol: twoStepProtocol, bindings: fullBindings });
     expect(first).toEqual(second);
-    expect(first.ok && first.events.map((e) => e.eventId)).toEqual(['0-add-compound', '1-read-plate']);
+    expect(first.ok && first.events.map((e) => e.eventId)).toEqual(['plan:PRT-1:add-compound', 'plan:PRT-1:read-plate']);
   });
 
   it('names the unbound role and returns no events (no partial graph)', () => {

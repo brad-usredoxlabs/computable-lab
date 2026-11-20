@@ -774,6 +774,11 @@ $defs:
     type: object
     required: [ stepId, label, ordinal, kind ]
     properties:
+      realizationMode:
+        type: string
+        enum: [executable, documentation-only]
+        description: Explicit reviewed classification; missing realization never implies no deck effect.
+
       stepId:
         type: string
         pattern: "^[a-z][a-z0-9-]*$"
@@ -953,6 +958,7 @@ $defs:
       refuses `intent`. D1 concession — intent steps cannot carry literal vendor
       execution params; realization answers belong to local-protocol (W2-7/D9).
     properties:
+      realizationMode: { $ref: "#/$defs/ProtocolStep/properties/realizationMode" }
       stepId: { $ref: "#/$defs/ProtocolStep/properties/stepId" }
       label: { $ref: "#/$defs/ProtocolStep/properties/label" }
       description: { $ref: "#/$defs/ProtocolStep/properties/description" }

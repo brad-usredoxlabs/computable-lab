@@ -162,7 +162,14 @@ export class StepGraphCompiler {
    * @param bindings - Variable substitutions for {{variable}} placeholders
    * @returns An EventGraph with resolved variables
    */
-  compileStepToGraph(step: StepTemplate, bindings: Bindings): CompiledStepGraph {
+  compileStepToGraph(step: StepTemplate, bindings: Bindings,options:{strict?:boolean}={}): CompiledStepGraph {
+    if(options.strict){
+      const visit=(value:unknown):void=>{
+        if(typeof value==='string'){for(const match of value.matchAll(VARIABLE_PATTERN))if(resolveBinding(bindings,match[1]!)===undefined)throw new Error('Unresolved step binding: '+match[1]);}
+        else if(Array.isArray(value))value.forEach(visit);
+        else if(value&&typeof value==='object')Object.values(value).forEach(visit);
+      };visit(step);
+    }
     // Substitute variables throughout the step template
     const resolved = substituteVariables(step, bindings) as StepTemplate;
 

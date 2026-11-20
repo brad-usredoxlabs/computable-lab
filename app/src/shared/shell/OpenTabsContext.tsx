@@ -67,6 +67,7 @@ export type OpenTabsAction =
   | { type: 'activate'; tabId: string }
   | { type: 'rename'; tabId: string; title: string }
   | { type: 'set-right-pane-mode'; tabId: string; mode: WorkspaceRightPaneMode }
+  | {type:'set-protocol-inspection';tabId:string;value:import('../../types/protocolInspection').ProtocolInspectionCursor|null}
   | { type: 'set-conversation'; tabId: string; conversation: ConversationBinding }
   | { type: 'replace'; state: OpenTabsState }
   | { type: 'back' }
@@ -138,6 +139,9 @@ function newOpenTabState(tab: WorkspaceTab, seedBreadcrumb?: BreadcrumbItem[]): 
 
 export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): OpenTabsState {
   switch (action.type) {
+    case 'set-protocol-inspection': {
+      return {...state,tabs:state.tabs.map(entry=>{if(entry.tab.id!==action.tabId||entry.tab.kind!=='run')return entry;const {protocolInspection:_old,...tab}=entry.tab;return {...entry,tab:{...tab,...(action.value?{protocolInspection:action.value}:{})}}})}
+    }
     case 'set-conversation': {
       const entry = state.tabs.find(t => t.tab.id === action.tabId)
       const before = entry?.conversation, next = action.conversation
@@ -203,8 +207,16 @@ export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): O
         // The active slot already holds this entity. Preserve the slot's OWN
         // id (which may be a freshly-minted one) so we never collide with an
         // already-open tab carrying the base id. Keep content + crumb + trail.
-        const keptTab = { ...tab, id: activeTabId as string }
         const entry = state.tabs[idx]!
+        // A run host re-registers its identity/title on mount. Its durable
+        // inspection cursor belongs to the session, not that registration.
+        // Keep it for this same run; scope validation happens in the loader.
+        const keptTab = {
+          ...(entry.tab.kind === 'run' && tab.kind === 'run' && entry.tab.runId === tab.runId && entry.tab.protocolInspection
+            ? {protocolInspection: entry.tab.protocolInspection} : {}),
+          ...tab,
+          id: activeTabId as string,
+        }
         // NO-OP GUARD. Host pages re-register their tab on mount (and whenever
         // their context object changes identity), so this action is dispatched
         // repeatedly with the same payload. Returning a brand-new state object
@@ -511,6 +523,7 @@ export function saveToStorage(state: OpenTabsState, userId?: string): void {
 // ── Context ──────────────────────────────────────────────────────────
 
 export interface OpenTabsContextValue {
+  setProtocolInspection:(tabId:string,value:import('../../types/protocolInspection').ProtocolInspectionCursor|null)=>void
   setConversation: (tabId: string, conversation: ConversationBinding) => void
   state: OpenTabsState
   openTab: (tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[]) => void
@@ -620,6 +633,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
   const setRightPaneMode = useCallback((tabId: string, mode: WorkspaceRightPaneMode) => {
     dispatch({ type: 'set-right-pane-mode', tabId, mode })
   }, [])
+  const setProtocolInspection=useCallback((tabId:string,value:import('../../types/protocolInspection').ProtocolInspectionCursor|null)=>dispatch({type:'set-protocol-inspection',tabId,value}),[])
   const setConversation = useCallback((tabId: string, conversation: ConversationBinding) => {
     dispatch({type: 'set-conversation', tabId, conversation})
   }, [])
@@ -643,7 +657,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     activateTab,
     renameTab,
     setRightPaneMode,
-    setConversation,
+    setConversation,setProtocolInspection,
     canGoBack: backTargetId(state) !== null,
     canGoForward: forwardTargetId(state) !== null,
     back,
@@ -659,7 +673,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     withinBack,
     withinForward,
     replaceState,
-  }), [state, openTab, navigateTab, navigateActiveTab, closeTab, activateTab, renameTab, setRightPaneMode, setConversation, back, forward, withinBack, withinForward, replaceState])
+  }), [state, openTab, navigateTab, navigateActiveTab, closeTab, activateTab, renameTab, setRightPaneMode, setConversation,setProtocolInspection, back, forward, withinBack, withinForward, replaceState])
 
   return <OpenTabsContext.Provider value={value}>{children}</OpenTabsContext.Provider>
 }

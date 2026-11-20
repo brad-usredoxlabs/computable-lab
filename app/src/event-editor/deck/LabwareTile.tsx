@@ -6,6 +6,7 @@ import { LabwareGlyph } from './LabwareGlyph'
 import { getLabwareDefinitionById } from '../../types/labwareDefinition'
 
 interface LabwareTileProps {
+  protocolStepStatus?:ReadonlyMap<WellId,'past'|'current'>
   labware: Labware
   placement: EventEditorPlacement
   orientation: LabwareOrientation
@@ -48,7 +49,7 @@ export function LabwareTile({
   height,
   ghost = false,
   affected = false,
-  affectedWells,
+  affectedWells,protocolStepStatus,
   onRemove,
   onRotate,
   onFocus,
@@ -116,7 +117,7 @@ export function LabwareTile({
       style={{ width: sized.w, height: sized.h }}
       title={tileTitle}
     >
-      <LabwareGlyph labware={labware} orientation={orientation} affectedWells={affectedWells} />
+      <LabwareGlyph labware={labware} orientation={orientation} affectedWells={affectedWells} protocolStepStatus={protocolStepStatus} />
       <span className="tile__name">{labware.name}</span>
       {ghost ? <span className="tile__ghost-tag">Proposed</span> : null}
       {!ghost && affected ? <span className="tile__affected-tag">Preview</span> : null}

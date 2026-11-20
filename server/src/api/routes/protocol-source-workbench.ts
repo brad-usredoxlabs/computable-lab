@@ -1,3 +1,4 @@
+import {readRunProtocolInspection} from '../../protocol/ProtocolInspection.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AppContext } from '../../server.js';
 import type { VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js';
@@ -45,7 +46,7 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     if (!actor) return;
     const validation = ctx.validator.validate(request.query, `${WORKBENCH_SCHEMA}#/$defs/protocolViewRequest`);
     if (!validation.valid) return reply.code(400).send({ error: 'PROTOCOL_REQUIRED', message: validation.errors });
-    try { return await readRunProtocolView(ctx, actor, request.params.runId, request.query.protocolId); }
+    try { const view=await readRunProtocolView(ctx, actor, request.params.runId, request.query.protocolId);return {...view,inspection:await readRunProtocolInspection(ctx,actor,request.params.runId,request.query.protocolId,view)}; }
     catch (error) { return reply.code(409).send({ error: 'PROTOCOL_VIEW_UNAVAILABLE', message: error instanceof Error ? error.message : 'Protocol view unavailable' }); }
   });
   fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-authoring', async (request, reply) => {

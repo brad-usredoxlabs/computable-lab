@@ -1,0 +1,39 @@
+import type {PlateEvent} from '../../types/events'
+import type {Labware} from '../../types/labware'
+import type {ProtocolInspectionStep} from '../../types/protocolInspection'
+import {deepEqual} from '../../../../server/src/protocol/ProtocolEditCore'
+export interface ProtocolReplayProjection {
+ scopeKey:string;stepId:string;boundary:'before'|'after';beforeEvents:PlateEvent[];afterEvents:PlateEvent[];displayEvents:PlateEvent[];currentEvents:PlateEvent[];labwares:Record<string,Labware>;diagnostics:string[]
+}
+/** Pure read projection. Only explicit graph correspondence removes events
+ * from the baseline; ambiguous overlap is blocked instead of doubled. */
+export function projectProtocolReplay(input:{scopeKey:string;steps:ProtocolInspectionStep[];stepId:string;boundary:'before'|'after';baseline:PlateEvent[];labwares:Record<string,Labware>;baselineGraphId?:string}):ProtocolReplayProjection{
+ const result:ProtocolReplayProjection={scopeKey:input.scopeKey,stepId:input.stepId,boundary:input.boundary,beforeEvents:[],afterEvents:[],displayEvents:[],currentEvents:[],labwares:input.labwares,diagnostics:[]};
+ const index=input.steps.findIndex(step=>step.stepId===input.stepId);if(index<0){result.diagnostics.push('The selected step does not belong to this method.');return result}
+ const excluded=new Set<string>();
+ for(const step of input.steps){const graph=step.graph;if(!graph)continue;
+  graph.sourceEventIds.forEach((sourceId,i)=>{const existing=input.baseline.find(event=>event.eventId===sourceId);if(!existing)return;
+   const event=graph.events[i];if(graph.sourceId===input.baselineGraphId&&event&&deepEqual({...existing,eventId:sourceId},{...event,eventId:sourceId}))excluded.add(sourceId);
+   else result.diagnostics.push('Ambiguous event attribution: '+sourceId+' is already present in the run plan.');
+  })
+ }
+ // A legacy flattened plan may retain only step IDs. Those IDs do not prove
+ // attachment or revision correspondence, especially when two methods share
+ // names. Refuse to replay that plan twice or remove events by position.
+ for(const event of input.baseline){
+  if(event.stepId&&input.steps.some(step=>step.stepId===event.stepId)&&!excluded.has(event.eventId)){
+   result.diagnostics.push('The run plan contains step events without reviewed graph correspondence: '+event.stepId+'. Review their method attribution before inspection.')
+  }
+ }
+ if(result.diagnostics.length)return result;
+ const baseline=input.baseline.filter(event=>!excluded.has(event.eventId)),preceding:PlateEvent[]=[];
+ for(let i=0;i<=index;i++){
+  const step=input.steps[i]!;if(step.status==='documentation-only')continue;
+  if(step.status!=='reviewed'||!step.graph){result.diagnostics.push(step.stepId+': '+(step.diagnostics.join('; ')||'Needs a reviewed realization.'));return result}
+  if(step.graph.scopeKey!==input.scopeKey){result.diagnostics.push('The cached graph belongs to another attachment or revision.');return result}
+  if(step.graph.labwareIds.some(id=>!input.labwares[id])){result.diagnostics.push('Bind the realized labware to this run before inspection: '+step.graph.labwareIds.filter(id=>!input.labwares[id]).join(', '));return result}
+  const events=step.graph.events as unknown as PlateEvent[];
+  if(i===index)result.currentEvents=events;else preceding.push(...events);
+ }
+ result.beforeEvents=[...baseline,...preceding];result.afterEvents=[...result.beforeEvents,...result.currentEvents];result.displayEvents=input.boundary==='before'?result.beforeEvents:result.afterEvents;return result;
+}

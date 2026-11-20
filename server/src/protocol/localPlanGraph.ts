@@ -200,7 +200,7 @@ export function buildLocalPlanGraph(input: BuildLocalPlanGraphInput): LocalPlanG
       throw error;
     }
 
-    events.push({ eventId: `${index}-${stepId}`, stepId, event_type: eventType, details });
+    events.push({ eventId: `plan:${encodeURIComponent(input.protocolId)}:${encodeURIComponent(stepId)}`, stepId, event_type: eventType, details });
   }
 
   return { ok: true, protocolId: input.protocolId, events };

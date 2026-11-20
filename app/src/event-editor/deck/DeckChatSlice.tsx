@@ -41,7 +41,7 @@ const DECK_ENDPOINT = 'event-editor' as const
 const DECK_SURFACE = 'event-editor'
 
 export function DeckChatSlice() {
-  const { state, actions } = useEventEditor()
+  const { state, actions, ready } = useEventEditor()
   // The universal GHOST MOUNT seam (one event/ghost path shared by /deck and
   // the run workspace — the SAME implementation the old two bridges used).
   const { onProposalDrafted, onPreviewDiscarded } = useDeckGhostMount()
@@ -142,7 +142,7 @@ export function DeckChatSlice() {
     }
 
     return {
-      ...(state.loadState?{ready:state.loadState==='ready'}:{}),
+      ...(state.loadState?{ready:ready??state.loadState==='ready'}:{}),
       endpoint: DECK_ENDPOINT,
       surface: DECK_SURFACE,
       summary: `Deck ${state.eventGraphId ?? '(unsaved)'} — ${state.platformId} / ${state.variantId}`,
@@ -227,6 +227,7 @@ export function DeckChatSlice() {
     state.events,
     state.selection,
     state.loadState,
+    ready,
     state.labwares,
     state.equipments,
     state.preview,

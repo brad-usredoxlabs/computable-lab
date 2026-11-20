@@ -267,3 +267,30 @@ family and reviewed structural content, then links its immutable revision. It
 never rewrites or silently reclassifies historical records. This native adapter
 is not an additional automatically composable controller component. Publication
 of the step/graph closure, execution and analysis retain their later slices.
+
+
+## CC-08b inspection contract
+
+Inspection is an authorized read of the run's attached effective method and
+explicit immutable step-graph references. It creates no graph, revision or
+execution record. Unpinned, inaccessible, incompatible, unsupported or invalid
+realizations are blocked; missing realizations remain needs-realization.
+A scientist can explicitly classify a step as documentation-only through native
+protocol/local-method review. No scientific action is inferred from prose.
+
+The inspection namespace includes run, attachment, local/source revision,
+effective method and run bindings. Graph and event identities also include the
+stable step and source event IDs, never ordinals. Source graph revisions are
+read through RecordRevisionService; mutable heads cannot supply missing events.
+The existing step compiler supplies deterministic binding, and canonical Ajv
+validation remains authoritative before replay.
+
+One cursor identifies a step boundary. Earlier reviewed steps establish the
+before-state, and the current reviewed step supplies its delta and after-state.
+A preceding unresolved step blocks cumulative replay. The existing event replay
+engine calculates material, volume, count, concentration and condition state.
+Inspection has its own transient channel, separate from the pending AI preview.
+Only explicit graph/event correspondence can remove already-present method
+events from the baseline; ambiguous duplicate attribution blocks inspection.
+Cursor, boundary, method revision and scope persist as lab-session metadata.
+A changed scope is diagnosed instead of silently transferring the cursor.

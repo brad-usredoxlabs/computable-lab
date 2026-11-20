@@ -3078,7 +3078,7 @@ export const apiClient = {
   async getProtocolMethod(protocolId:string,revisionId:string):Promise<import('../../types/protocolWorkbench').ProtocolMethodView>{
     return request(`/protocols/${encodeURIComponent(protocolId)}/effective?revisionId=${encodeURIComponent(revisionId)}`)
   },
-  async getRunProtocolView(runId: string, protocolId: string): Promise<{ protocolId: string; protocol: RecordEnvelope; revisionRef?: { id: string }; sourceContext?:{recordId:string;revisionRef?:{id:string};text:string}; localMethod?:import('../../types/protocolWorkbench').ProtocolMethodView['localMethod']; readOnly: boolean; bindings: unknown }> {
+  async getRunProtocolView(runId: string, protocolId: string): Promise<{ protocolId: string; protocol: RecordEnvelope; revisionRef?: { id: string }; sourceContext?:{recordId:string;revisionRef?:{id:string};text:string}; localMethod?:import('../../types/protocolWorkbench').ProtocolMethodView['localMethod']; readOnly: boolean; inspection?:import('../../types/protocolInspection').ProtocolInspection; bindings: unknown }> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-view?protocolId=${encodeURIComponent(protocolId)}`)
   },
   async getProtocolAcceptance(runId: string): Promise<ProtocolAcceptanceView> {

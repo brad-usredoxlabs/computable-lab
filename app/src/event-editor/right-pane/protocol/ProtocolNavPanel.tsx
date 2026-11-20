@@ -288,7 +288,8 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
       <ol className="protocol-nav__list" data-testid="protocol-nav-list">
         {steps.map((step) => {
           const focused = focusedStep?.stepId === step.stepId
-          const hasRealization = Boolean(stepGraphs[step.stepId])
+          const realization=sel?.inspection?.steps.find(row=>row.stepId===step.stepId)
+          const hasRealization = realization?realization.status==='reviewed':Boolean(stepGraphs[step.stepId])
           const visible = visibleSteps.has(step.stepId)
           return (
             <li key={step.stepId} className={focused ? 'protocol-nav__item protocol-nav__item--active' : 'protocol-nav__item'}>
@@ -314,6 +315,7 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
               >
                 <span className="protocol-nav__ordinal">{step.ordinal}</span>
                 <span className="protocol-nav__label">{step.label}</span>
+                {realization&&<small className="protocol-nav__readiness">{realization.status.replace(/-/g,' ')}</small>}
                 {hasRealization ? <span className="protocol-nav__realized" title="Has a committed realization">✓</span> : null}
                 {!visible ? <span className="protocol-nav__hidden" title="Hidden from deck">⊘</span> : null}
               </button>
