@@ -1,0 +1,23 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+title: Native local creation entry
+oneOf:
+- $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+- type: object
+  additionalProperties: false
+  required:
+  - conversationId
+  - taskId
+  - expectedRevision
+  - creationIndex
+  properties:
+    conversationId:
+      type: string
+    taskId:
+      type: string
+    expectedRevision:
+      type: integer
+      minimum: 0
+    creationIndex:
+      type: integer
+      minimum: 0

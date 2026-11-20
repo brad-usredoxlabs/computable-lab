@@ -106,7 +106,14 @@ export interface WorkstateProposalFlow {
   handleAgentAction: (action: AiAgentActionEnvelope) => string | undefined
 }
 
-export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccepted?: (result: Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>) => void | Promise<void>}): WorkstateProposalFlow {
+export interface NativeDraftTransport {
+  compile: typeof apiClient.compileWorkstateDraft
+  accept: typeof apiClient.acceptWorkstateDraft
+  restore: () => Promise<{adapter:WorkstateAdapter;compiled:Awaited<ReturnType<typeof apiClient.compileWorkstateDraft>>}|null>
+  reject: () => Promise<void>
+}
+export function useWorkstateProposalFlow(options?: {storageKey?: string; transport?:NativeDraftTransport;onAccepted?: (result: Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>) => void | Promise<void>}): WorkstateProposalFlow {
+  const nativeTransport=useRef(options?.transport);nativeTransport.current=options?.transport
   const acceptedSink = useRef(options?.onAccepted)
   acceptedSink.current = options?.onAccepted
   // The executor is CONSUMED (PB-CH-3): its optional-provider diagnostics
@@ -139,6 +146,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
   // named diagnostic — never a double write).
   const PENDING_PROPOSAL_KEY = options?.storageKey ?? 'cl.workstate-pending-proposal'
   const persistPendingProposal = useCallback((entry: { adapter: WorkstateAdapter; identity: { draftId: string; revision: number; reviewHash: string }; cardView: WorkstateProposalCardState }) => {
+    if(nativeTransport.current)return
     try {
       sessionStorage.setItem(PENDING_PROPOSAL_KEY, JSON.stringify(entry))
     } catch {
@@ -159,7 +167,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
   // Runs at most once (empty deps) and BEFORE any compile could start — the
   // remount never fires the compile endpoint.
   useEffect(() => {
-    if (compileSeqRef.current !== 0 || cardRef.current !== null) return
+    if (nativeTransport.current||compileSeqRef.current !== 0 || cardRef.current !== null) return
     let raw: string | null = null
     try {
       raw = sessionStorage.getItem(PENDING_PROPOSAL_KEY)
@@ -213,27 +221,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
     })
   }, [clearPendingProposal, setCard])
 
-  const proposeWorkstate = useCallback(
-    async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string }) => {
-      if (cardRef.current?.phase === 'incomplete') return
-      const seq = compileSeqRef.current + 1
-      compileSeqRef.current = seq
-      setCard({ adapter, phase: 'compiling' })
-      const pending = pendingDraftRef.current
-      try {
-        // FAME-3 W6 (OQ-4 OPT-A step 7): the edit-record arm's named target
-        // record rides the compile REQUEST BODY (body.target.recordId), never
-        // the intent envelope (the envelope is additionalProperties:false).
-        // Conditional spread — absent target ⇒ absent key (the create arm and
-        // every non-edit adapter send no target), never an undefined slot.
-        const targetRecordId = target && typeof target.recordId === 'string' && target.recordId.length > 0 ? target.recordId : undefined
-        const res = await apiClient.compileWorkstateDraft({
-          adapter,
-          intent,
-          ...(pending ? { draftId: pending.draftId, revision: pending.revision } : {}),
-          ...(targetRecordId ? { target: { recordId: targetRecordId } } : {}),
-        })
-        if (seq !== compileSeqRef.current) return // superseded — discard
+  const receiveCompiled=useCallback((adapter:WorkstateAdapter,res:Awaited<ReturnType<typeof apiClient.compileWorkstateDraft>>)=>{
         pendingDraftRef.current = { draftId: res.draftId, revision: res.revision, reviewHash: res.reviewHash }
         const result = (res.result ?? {}) as {
           sessionDocument?: { tabs?: Array<{ kind?: unknown; title?: unknown }> }
@@ -291,6 +279,37 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
         } else {
           clearPendingProposal()
         }
+  },[setCard,persistPendingProposal,clearPendingProposal])
+  useEffect(()=>{
+    if(!nativeTransport.current)return
+    let active=true
+    const generation=compileSeqRef.current
+    void nativeTransport.current.restore().then(saved=>{if(active&&generation===compileSeqRef.current&&saved)receiveCompiled(saved.adapter,saved.compiled)}).catch(error=>{if(active)setCard({adapter:'formulation-preparation',phase:'blocked',diagnostics:[{message:String(error)}]})})
+    return()=>{active=false}
+  },[receiveCompiled,setCard])
+
+  const proposeWorkstate = useCallback(
+    async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string }) => {
+      if (cardRef.current?.phase === 'incomplete') return
+      const seq = compileSeqRef.current + 1
+      compileSeqRef.current = seq
+      setCard({ adapter, phase: 'compiling' })
+      const pending = pendingDraftRef.current
+      try {
+        // FAME-3 W6 (OQ-4 OPT-A step 7): the edit-record arm's named target
+        // record rides the compile REQUEST BODY (body.target.recordId), never
+        // the intent envelope (the envelope is additionalProperties:false).
+        // Conditional spread — absent target ⇒ absent key (the create arm and
+        // every non-edit adapter send no target), never an undefined slot.
+        const targetRecordId = target && typeof target.recordId === 'string' && target.recordId.length > 0 ? target.recordId : undefined
+        const res = await (nativeTransport.current?.compile??apiClient.compileWorkstateDraft)({
+          adapter,
+          intent,
+          ...(pending ? { draftId: pending.draftId, revision: pending.revision } : {}),
+          ...(targetRecordId ? { target: { recordId: targetRecordId } } : {}),
+        })
+        if (seq !== compileSeqRef.current) return // superseded — discard
+        receiveCompiled(adapter,res)
       } catch (error) {
         if (seq !== compileSeqRef.current) return // superseded — discard
         setCard({
@@ -301,7 +320,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
         clearPendingProposal() // a failed compile supersedes any older pending entry
       }
     },
-    [setCard, persistPendingProposal, clearPendingProposal],
+    [setCard, persistPendingProposal, clearPendingProposal,receiveCompiled],
   )
 
   // Accept = the actor-bound compiled draft through the single writer. The
@@ -314,7 +333,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
     const current = cardRef.current
     if (!identity || !current || current.phase !== 'review' && current.phase !== 'incomplete') return
     try {
-      const body = await apiClient.acceptWorkstateDraft({
+      const body = await (nativeTransport.current?.accept??apiClient.acceptWorkstateDraft)({
         draftId: identity.draftId,
         revision: identity.revision,
         reviewHash: identity.reviewHash,
@@ -352,6 +371,8 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; onAccep
   // calls, zero fetches, the pending identity cleared.
   const rejectWorkstate = useCallback(() => {
     if (cardRef.current?.phase === 'incomplete') return
+    const native=nativeTransport.current
+    if(native)void native.reject().catch(error=>setCard({adapter:'formulation-preparation',phase:'blocked',diagnostics:[{message:String(error)}]}))
     pendingDraftRef.current = null
     clearPendingProposal() // abandon is durable too — the bar is gone on reload
     compileSeqRef.current += 1 // any in-flight compile is now superseded

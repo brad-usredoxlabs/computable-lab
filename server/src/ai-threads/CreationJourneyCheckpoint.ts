@@ -23,13 +23,13 @@ export class CreationJourneyCheckpoint {
     return withRecordLock(this.records, `journey:${deriveContextCacheKey(surface, context)}`, async () => {
       const restored = await this.restore(actor, prompt, surface, context);
       let scopedAnswers = answers;
-      if (restored.materialReturn || restored.journeyReturn) {
+      if (restored.materialReturn || restored.journeyReturn||restored.recordReturn) {
         const binding = restored.materialReturn;
-        const returned = binding ?? restored.journeyReturn!;
+        const returned = binding ?? restored.journeyReturn??restored.recordReturn!;
         const checkpoint = await this.store(actor, returned.checkpoint!).load(returned.checkpoint!.checkpointId);
         const requestIds = checkpoint?.restoration_state.request_ids;
-        const acceptedId = binding?.preparation?.instanceId ?? returned.productId ?? binding?.materialId;
-        if (!Array.isArray(requestIds) || !answers?.some(answer => requestIds.includes(answer.requestId) && answer.ref?.kind === 'record' && answer.ref.id === acceptedId && answer.ref.type === (binding?.preparation ? 'material-instance' : returned.productId ? 'vendor-product' : 'material')))
+        const acceptedId = restored.recordReturn?.recordId??binding?.preparation?.instanceId ?? binding?.formulation?.specId ?? (binding ? binding.productId??binding.materialId : restored.journeyReturn?.productId);
+        if (!Array.isArray(requestIds) || !answers?.some(answer => requestIds.includes(answer.requestId) && answer.ref?.kind === 'record' && answer.ref.id === acceptedId && answer.ref.type === (restored.recordReturn?.recordKind??(binding?.preparation ? 'material-instance' : binding?.formulation ? 'material-spec' : (binding ? binding.productId : restored.journeyReturn?.productId) ? 'vendor-product' : 'material'))))
           throw new Error('The clarification answer does not match the record accepted for this request.');
         // A hydrated chat can carry answers from earlier, completed operations.
         // Only the parked intent's own questions may participate in its fold.
@@ -39,7 +39,7 @@ export class CreationJourneyCheckpoint {
       }
       const result = await compile(restored, scopedAnswers);
       await this.capture(actor, prompt, surface, restored, result);
-      if ((restored.journeyReturn || restored.materialReturn) && result.success && result.events?.length) {
+      if ((restored.journeyReturn || restored.materialReturn||restored.recordReturn) && result.success && result.events?.length) {
         await this.acknowledge(actor, restored);
         if(restored.materialReturn&&restored.journeyReturn){const {materialReturn: _material,...labwareContext}=restored;await this.acknowledge(actor,labwareContext);}
       }
@@ -106,7 +106,7 @@ export class CreationJourneyCheckpoint {
   }
 
   async restore(actor: string, prompt: string, surface: AiSurface, context: EditorContext): Promise<EditorContext> {
-    const returned = context.materialReturn ?? context.journeyReturn;
+    const returned = context.materialReturn ?? context.journeyReturn??context.recordReturn;
     if (!returned) return context;
     if (!returned.checkpoint) throw new Error('Reopen the creation request to recover its saved origin.');
     const thread = context.journeyThread;
@@ -130,6 +130,7 @@ export class CreationJourneyCheckpoint {
     }
     const origin = await restoreCheckpoint(checkpoint, this.records);
     if (!origin.restorable) throw new Error(origin.message);
+    if(context.recordReturn){const ref=context.recordReturn,record=await this.records.get(ref.recordId);if(!record||object(record.payload).kind!==ref.recordKind||token(record)!==ref.revision)throw new Error('The returned local record changed. Review its saved identity.');}
     if (context.materialReturn) {
       const binding = context.materialReturn;
       const material = await this.records.get(binding.materialId);
@@ -139,6 +140,10 @@ export class CreationJourneyCheckpoint {
           (binding.productId && (!product || object(product.payload).kind !== 'vendor-product' ||
             object(object(product.payload).material_ref).id !== material.recordId || token(product) !== binding.productRevision)))
         throw new Error('The returned material or product changed. Review the saved records again.');
+      if(binding.formulation){
+        const f=binding.formulation,[spec,recipe]=await Promise.all([this.records.get(f.specId),this.records.get(f.recipeId)]);
+        if(!spec||!recipe||object(spec.payload).kind!=='material-spec'||object(recipe.payload).kind!=='recipe'||token(spec)!==f.specRevision||token(recipe)!==f.recipeRevision||object(object(spec.payload).material_ref).id!==material.recordId||object(object(recipe.payload).output_material_spec_ref).id!==spec.recordId)throw new Error('The planned formulation or recipe changed. Review the saved records again.');
+      }
       if (binding.preparation) {
         const p=binding.preparation;
         const [spec,recipe,instance,derivation]=await Promise.all([p.specId,p.recipeId,p.instanceId,p.derivationId].map(id=>this.records.get(id)));
@@ -172,16 +177,20 @@ export class CreationJourneyCheckpoint {
     // Older normalizers may have omitted a now-declared quantity from `doc`;
     // the verbatim YAML remains the source, including prior folded answers.
     let recovered = { ...structuredClone(held), doc: original };
-    if (context.materialReturn?.preparation) {
-      const instance = await this.records.get(context.materialReturn.preparation.instanceId);
+    if (context.materialReturn?.preparation||context.materialReturn?.formulation) {
+      const binding=context.materialReturn,sourceId=binding.preparation?.instanceId??binding.formulation!.specId;
+      const instance = await this.records.get(sourceId);
+      const recipe=await this.records.get((binding.preparation??binding.formulation)!.recipeId);
+      const parameters=object((object(recipe?.payload).steps as unknown[]|undefined)?.[0]);
+      const planned=object(parameters.parameters);
       const policy = object(parse(readFileSync(new URL('../../../config/drafting/preparation-return.yaml', import.meta.url), 'utf8')));
       if (typeof object(instance?.payload).name !== 'string' || typeof policy.sourceArgument !== 'string' ||
           !Array.isArray(policy.replacesArguments) || !policy.replacesArguments.every(item => typeof item === 'string'))
         throw new Error('The prepared-stock return contract is unavailable.');
-      recovered.acceptedSource = { recordId: context.materialReturn.preparation.instanceId, label: String(object(instance?.payload).name),
+      recovered.acceptedSource = { recordId: sourceId, label: String(object(instance?.payload).name),
         argument: policy.sourceArgument, replacesArguments: policy.replacesArguments as string[] };
-      const density=object(object(instance?.payload).concentration);
-      const state=object(object(instance?.payload).biological_state);
+      const density=object(object(instance?.payload).concentration??object(object(instance?.payload).formulation).concentration);
+      const state=binding.preparation?object(object(instance?.payload).biological_state):planned;
       if(density.basis===object(policy.countedSource).densityBasis){
         if(typeof state.density_origin!=='string'||typeof state.growth_mode!=='string')throw new Error('Review the source density origin and growth mode before seeding.');
         recovered.acceptedSource.counted={density:density as unknown as import('../materials/concentration.js').Concentration,densityOrigin:state.density_origin,growthMode:state.growth_mode};
@@ -209,23 +218,25 @@ export class CreationJourneyCheckpoint {
       }
     }
     holdShorthandIntent(deriveContextCacheKey(surface, restored), recovered);
-    return {...restored,...(context.materialReturn?{materialReturn:context.materialReturn}:{}),...(context.journeyReturn?{journeyReturn:context.journeyReturn}:{})};
+    return {...restored,...(context.materialReturn?{materialReturn:context.materialReturn}:{}),...(context.journeyReturn?{journeyReturn:context.journeyReturn}:{}),...(context.recordReturn?{recordReturn:context.recordReturn}:{})};
   }
 
   async acknowledge(actor: string, context: EditorContext): Promise<void> {
-    const returned = context.materialReturn ?? context.journeyReturn;
+    const returned = context.materialReturn ?? context.journeyReturn??context.recordReturn;
     if (!returned?.checkpoint) return;
     const store = this.store(actor, returned.checkpoint);
     const checkpoint = await store.load(returned.checkpoint.checkpointId);
     if (!checkpoint) throw new Error('The creation checkpoint was removed before preview acknowledgement.');
     const binding = context.materialReturn;
     const labware = context.journeyReturn;
-    const recordId = binding ? binding.materialId : labware!.definitionId;
-    const revision = binding ? binding.materialRevision : labware!.definitionRevision;
+    const recordId = context.recordReturn?.recordId??(binding ? binding.materialId : labware!.definitionId);
+    const revision = context.recordReturn?.revision??(binding ? binding.materialRevision : labware!.definitionRevision);
+    const productId=binding?.productId??labware?.productId,productRevision=binding?.productRevision??labware?.productRevision;
     const delta: ContextDelta = {
-      delta_id: `${checkpoint.checkpoint_id}:${binding?.preparation?.instanceId ?? returned.productId ?? recordId}`,
-      entries: [{ kind: 'unresolved-slot', canonical_value: `record:${binding?.preparation?.instanceId ?? recordId}`, semantic_type: checkpoint.expected_return_type,
-        source_records: [{ record_id: recordId, revision }, ...(returned.productId && returned.productRevision ? [{ record_id: returned.productId, revision: returned.productRevision }] : []),
+      delta_id: `${checkpoint.checkpoint_id}:${binding?.preparation?.instanceId ?? binding?.formulation?.specId ?? productId ?? recordId}`,
+      entries: [{ kind: 'unresolved-slot', canonical_value: `record:${binding?.preparation?.instanceId ?? binding?.formulation?.specId ?? recordId}`, semantic_type: checkpoint.expected_return_type,
+        source_records: [{ record_id: recordId, revision }, ...(productId && productRevision ? [{ record_id: productId, revision: productRevision }] : []),
+          ...(binding?.formulation?[{record_id:binding.formulation.specId,revision:binding.formulation.specRevision},{record_id:binding.formulation.recipeId,revision:binding.formulation.recipeRevision}]:[]),
           ...(binding?.preparation ? [{record_id:binding.preparation.specId,revision:binding.preparation.specRevision},{record_id:binding.preparation.recipeId,revision:binding.preparation.recipeRevision},{record_id:binding.preparation.instanceId,revision:binding.preparation.instanceRevision},{record_id:binding.preparation.derivationId,revision:binding.preparation.derivationRevision}] : [])],
         source_journey_ref: checkpoint.journey_ref, source_step_id: checkpoint.unresolved_slots[0]!.name, evidence: [],
         epistemic_status: 'user-selected', accepted_by: { actor, at: new Date().toISOString() } }],

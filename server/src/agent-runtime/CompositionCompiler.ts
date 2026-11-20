@@ -1,3 +1,4 @@
+import {factRequestId} from '../ai/clarificationIdentity.js';
 import {compositionResumeOwners} from './CompositionResumeOwners.js';
 import type {AppContext} from '../server.js';
 import {CompilerKernel} from '../compiler/CompilerKernel.js';
@@ -29,16 +30,22 @@ export async function compositionCandidates(ctx:AppContext,root:string,actor:str
  const candidates:CompositionCandidate[]=[];
  for(const request of requests){
   const ref=request.pendingCheckpoint;if(!ref)continue;
-  const component=catalogue.components.find(c=>c.availability.installed&&c.contract?.composition?.requestKind===request.kind);
-  if(!component?.contract?.composition)continue;
+  const choices=catalogue.components.filter(c=>c.availability.installed&&c.contract?.composition?.requestKind===request.kind);
+  if(!choices.length)continue;
   if(ref.endpoint!==state.binding.endpoint||ref.threadId!==state.binding.threadId||(ref.scope??'')!==(state.binding.scope??''))throw new AgentRuntimeError('The composition request belongs to another conversation.');
   const parked=await new PendingIntentStore({rootDir:root,userId:actor,endpoint:ref.endpoint,threadId:ref.threadId,...(ref.scope?{scope:ref.scope}:{})}).load(ref.checkpointId);
   if(!parked||parked.request_anchor.verbatim_text!==(task.context.intentPrompt??task.prompt)||!(parked.restoration_state.request_ids as string[]).includes(request.id))throw new AgentRuntimeError('The composition request has no matching original checkpoint.');
   const restore=await restoreCheckpoint(parked,ctx.store);if(!restore.restorable)throw new AgentRuntimeError(restore.message);
   for(const source of parked.origin.record_revisions){const record=await ctx.store.get(source.record_id);if(!record||!await ctx.authorizationService.canAccess(actor,'read',record))throw new AgentRuntimeError('Composition source access denied.',403);}
+  for(const component of choices){
   const door=loadJourneyDeclaration(parked.journey_ref)?.doors.find(d=>d.id===component.contract!.composition!.doorId);
+  if(!door)continue;
   if(!door||door.capabilityRef!==component.capability?.id||door.surface!==component.surface?.id)throw new AgentRuntimeError('The component entry does not match the native journey declaration.',422);
-  candidates.push({component:component.id,requestId:request.id,query:request.query??request.absence?.mention??request.prompt,origin:{checkpoint:ref,requestId:request.id,doorId:door.id}});
+  const facts=(parked.restoration_state.held_intent as {clarifications:import('../ai/shorthandChat.js').HeldShorthandIntent['clarifications']}).clarifications;
+  const own=facts.find(fact=>factRequestId(fact)===request.id),args=component.contract!.composition!.coverageArguments;
+  const coversRequestIds=args?requests.filter(other=>facts.some(fact=>factRequestId(fact)===other.id&&fact.actionLocation?.actionIndex===own?.actionLocation?.actionIndex&&args.includes(String(fact.actionLocation?.argument)))).map(r=>r.id):undefined;
+  candidates.push({component:component.id,requestId:request.id,query:request.query??request.absence?.mention??request.prompt,origin:{checkpoint:ref,requestId:request.id,doorId:door.id},...(coversRequestIds?{coversRequestIds}:{})});
+  }
  }
  return candidates;
 }
@@ -64,6 +71,7 @@ export async function compileComposition(ctx:AppContext,root:string,actor:string
    if(!component?.availability.installed||!component.contract?.composition){fail('COMPONENT_UNAVAILABLE',`${step.component} is not an installed composition component.`);continue;}
    const candidate=candidates.find(c=>c.requestId===step.requestId&&c.component===step.component);
    if(!candidate){fail('COMPOSITION_INPUT_MISSING','The step does not bind a request in the original instruction.');continue;}
+   for(const covered of candidate.coversRequestIds??[]){if(covered!==step.requestId&&used.has(covered))fail('COMPOSITION_DUPLICATE','A whole-source review overlaps an already assigned request.');used.add(covered)}
    for(const dependency of step.after??[])if(!prior.has(dependency))fail('COMPOSITION_ORDER','Dependencies must name earlier steps; cycles and forward references are not executable.');
    for(const [port,binding] of Object.entries(step.inputs??{})){
     if(port==='origin'){
@@ -83,7 +91,7 @@ export async function compileComposition(ctx:AppContext,root:string,actor:string
    }
    for(const [port,input] of Object.entries(component.contract.inputs??{}))if(input.phase==='start'&&input.required&&port!=='origin'&&!Object.hasOwn(step.inputs??{},port))fail('COMPOSITION_INPUT_MISSING',`Missing required start input: ${port}.`);
    if(!ctx.validator.validate(candidate.origin,component.startInputSchema!).valid)fail('COMPOSITION_INPUT_TYPE','The origin does not satisfy the native start schema.');
-   const resolved:CompositionStep={id:step.id,component:step.component,requestId:step.requestId,title:component.contract.title,query:candidate.query,origin:candidate.origin,contractHash:componentContractHash(ctx,catalogue,component),status:'pending'};
+   const resolved:CompositionStep={id:step.id,component:step.component,requestId:step.requestId,title:component.contract.title,query:candidate.query,origin:candidate.origin,contractHash:componentContractHash(ctx,catalogue,component),status:'pending',...(candidate.coversRequestIds?{coversRequestIds:candidate.coversRequestIds}:{})};
    prior.set(step.id,resolved);steps.push(resolved);
   }
   for(const candidate of candidates)if(!used.has(candidate.requestId))fail('COMPOSITION_INCOMPLETE','The composition omitted an unresolved installed-component request.');

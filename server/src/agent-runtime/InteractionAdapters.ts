@@ -11,12 +11,13 @@ import type {ActionResult,BoundResult} from './types.js';
 import {interactionHandlers,nativeHandlerType} from './InteractionHandlers.js';
 
 export interface ComponentContract {
+ directCreationKinds?:string[];
  version:string;title:string;purpose:string;useWhen:string[];limitations:string[];
  inputs?:Record<string,{schema:string;meaning:string;required:boolean;phase:'start'|'review'}>;
  prerequisites?:Array<{id:string;description:string;checkedBy:string}>;
  operations?:Array<{id:string;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];acceptance:string;completion:string;produces:string[]}>;
  recovery?:Record<string,string>;
- composition?:{requestKind:string;doorId:string;completionOutputs:string[];completionStages:string[]};
+ composition?:{requestKind:string;doorId:string;completionOutputs:string[];completionStages:string[];coverageArguments?:string[]};
 }
 export interface InteractionRegistry {
  version:1;
@@ -36,7 +37,7 @@ export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path
  let raw:unknown;
  try{raw=parse(await readFile(path,'utf8'));}catch{throw new AgentRuntimeError('The interaction adapter declaration is unavailable.',503);}
  const valid=ctx.validator.validate(raw,'https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml');
- if(!valid.valid)throw new AgentRuntimeError('The interaction adapter declaration is invalid.',503);
+ if(!valid.valid)throw new AgentRuntimeError('The interaction adapter declaration is invalid: '+valid.errors.map(e=>e.path+' '+e.message).join('; '),503);
  return raw as InteractionRegistry;
 }
 /** Join the existing authorities once for both discovery and dispatch admission.

@@ -12,6 +12,8 @@ import {contentHash} from '../revisions/RecordRevisionService.js';
 export interface InteractionHandler {
  start(input:unknown):Promise<unknown>;
  startPorts?(input:Record<string,unknown>):Promise<unknown>;
+ compileReview?(conversationId:string,input:unknown):Promise<unknown>;
+ reject?(conversationId:string,input:unknown):Promise<unknown>;
  review(conversationId:string):Promise<unknown>;
  update(conversationId:string,input:unknown):Promise<unknown>;
  select(conversationId:string,input:unknown):Promise<unknown>;
@@ -74,6 +76,6 @@ export class InteractionController {
   const adapterId=action.adapterId??await adapterForAction(this.ctx,action.capabilityId,action.surfaceId);
   if(!adapterId)throw new AgentRuntimeError('This interaction has no installed adapter.',422);
   const handler=await this.handler(adapterId);
-  return handler[operation](id,input);
+  const method=handler[operation];if(!method)throw new AgentRuntimeError('This operation is not owned by the native interaction.',422);return method.call(handler,id,input);
  }
 }

@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 foundation, CC-05 labware adoption, CC-05a component discovery and CC-05b composition implemented; CC-06 through CC-16 remain planned. Deployment/browser receipts are recorded in the task runtime contract.
+Status: CC-04 foundation, CC-05 labware adoption, CC-05a component discovery and CC-05b composition and CC-06 native preparation/local creation implemented; CC-07 through CC-16 remain planned. Deployment/browser receipts are recorded in the task runtime contract.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -234,6 +234,18 @@ state. No automatic physical attestation. Typed stock output, when attested,
 returns all verified spec/recipe/instance/derivation refs and resumes the intended
 addition once. The selected range and concentration/composition read-back match.
 
+Implemented 2026-11-20. The installed preparation component retains native fields,
+compiled review and child ingredient bindings on the same root; plan-only Save
+creates specification/recipe without physical inventory. Attested stocks return
+all five verified identities. Cell sources retain density origin, attached
+protocol parameter and declared state. Local concept/product/sample and equipment
+creation use native schema forms, including a material-instance UI specification;
+physical sample/equipment existence requires explicit attestation. Equipment-only
+authoring completes from its actual saved native record; equipment placement is
+still a separate review, and arbitrary multi-record authoring is not installed.
+Deployment/browser receipts belong to the runtime contract; full Prompt 2a/3/7
+vignettes and the rest of the corpus retain their separate coverage statuses.
+
 ### CC-07 — protocol source acquisition and branch review
 
 Adapt `ProtocolWorkbenchPage` and the existing workbench source/drafting services.
@@ -425,4 +437,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The next executable delivery is **CC-06: formulation, prepared stock, cell source and local sample**, using the component contracts and composition controller.
+The next executable delivery is **CC-07: protocol source acquisition and branch review**. CC-06 verification and deployment receipts are recorded in `specifications/agent-task-runtime.md`; this does not certify the full prompt corpus.

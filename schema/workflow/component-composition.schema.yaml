@@ -155,6 +155,11 @@ $defs:
               type: object
               additionalProperties:
                 type: string
+            coversRequestIds:
+              type: array
+              uniqueItems: true
+              items:
+                type: string
       sources:
         type: array
         items:

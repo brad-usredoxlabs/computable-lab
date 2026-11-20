@@ -1,0 +1,28 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {join} from 'node:path';
+import {recordHarness,create} from '../contracts/recordHarness.js';
+import {ChatTaskService} from './ChatTaskService.js';
+import {LocalCreationTaskService} from './LocalCreationTaskService.js';
+import {CreationJourneyCheckpoint} from '../ai-threads/CreationJourneyCheckpoint.js';
+import {deriveContextCacheKey} from '../ai/systemPrompt.js';
+import {holdShorthandIntent,clearHeldShorthandIntent,parseShorthandForChat,factRequestId} from '../ai/shorthandChat.js';
+import type {EditorContext,AgentResult} from '../ai/types.js';
+const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[],keys:string[]=[];
+afterEach(async()=>{vi.restoreAllMocks();keys.splice(0).forEach(clearHeldShorthandIntent);await Promise.all(fixtures.splice(0).map(f=>f.close()));});
+it.each(['material','vendor-product','material-instance'])('creates a local %s through native Save and returns its actual semantic layer',async kind=>{
+ const f=await recordHarness();fixtures.push(f);const actor='USR-CONTRACT',root=join(f.root,'var/ai-threads'),context:EditorContext={runId:'RUN-LOCAL',eventGraphId:'EVG-LOCAL',labwares:[],eventSummary:'',availableVerbs:[],vocabPackId:'general',journeyThread:{endpoint:'event-editor',threadId:'local',scope:'RUN-LOCAL',messageId:'original',originRoute:'/runs/RUN-LOCAL'}};
+ await create(f.ctx,'event-graph',{kind:'event-graph',id:'EVG-LOCAL',name:'Original',events:[],labwares:[]});await create(f.ctx,'run',{kind:'run',recordId:'RUN-LOCAL',title:'Original',status:'planned',createdBy:actor,methodEventGraphId:'EVG-LOCAL'});
+ const prompt='Add 1 uL of pondwater A.',yaml='intentId: local-sample\nactions:\n  - {action: add_material, material: pondwater A, volumeUl: 1, targetWells: [A1]}\n',fact={label:'pondwater A',reason:'unknown-noun',actionLocation:{actionIndex:0,action:'add_material' as const,argument:'material'}},key=deriveContextCacheKey('run-workspace',context);keys.push(key);holdShorthandIntent(key,{yaml,doc:parseShorthandForChat(yaml),clarifications:[fact]});
+ const result:AgentResult={success:true,events:[],clarificationRequests:[{id:factRequestId(fact),kind:'material',prompt:'Create pondwater A',options:[],absence:{mention:fact.label,reason:'Missing'}}]};
+ await new ChatTaskService(f.ctx,root).run(actor,prompt,'run-workspace',context,async()=>{await new CreationJourneyCheckpoint(root,f.ctx.store).capture(actor,prompt,'run-workspace',context,result);return result},vi.fn());
+ const compiler=vi.fn(async(_prompt,_context,answers)=>{expect(answers![0]!.ref?.type).toBe(kind);return {success:true,events:[],notes:['The identity is ready for the remaining original questions.']}}),service=()=>new LocalCreationTaskService(f.ctx,root,actor,compiler);
+ let view=await service().start({checkpoint:result.clarificationRequests![0]!.pendingCheckpoint!,requestId:factRequestId(fact),doorId:'local-product-or-sample'}),task=view.state.tasks[0]!,action=task.actions[0]!;
+ const source='MAT-POND';if(kind!=='material')await create(f.ctx,'material',{kind:'material',id:source,name:'Pondwater',domain:'other'});
+ view=await service().update(view.state.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,workingValues:{kindChoice:kind}});
+ const payload={kind,id:(action.input.ids as Record<string,string>)[kind],name:'pondwater A',...(kind==='material'?{domain:'other'}:{material_ref:{kind:'record',id:source,type:'material'}}),...(kind==='vendor-product'?{vendor:'Local supplier',catalog_number:'DECLARED-POND'}:{})},input={taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,input:{phase:'create',payload,...(kind==='material-instance'?{attested:true}:{})}};
+ if(kind==='material-instance')await expect(service().save(view.state.conversationId,{...input,input:{phase:'create',payload}})).rejects.toThrow(/attest/i);
+ const latest=await service().get(view.state.conversationId);input.expectedRevision=latest.state.revision;
+ view=await service().save(view.state.conversationId,input);
+ expect((await f.ctx.store.get(String(payload.id)))!.payload.kind).toBe(kind);expect(view.state.activeTaskId).toBe(task.taskId);expect(view.projection.route).toContain('/runs/RUN-LOCAL');expect(compiler).toHaveBeenCalledTimes(1);
+ expect(await f.ctx.store.list({kind:'material-instance'})).toHaveLength(kind==='material-instance'?1:0);expect((await service().get(view.state.conversationId)).state).toEqual(view.state);
+});

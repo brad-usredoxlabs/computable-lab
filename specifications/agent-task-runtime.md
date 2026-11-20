@@ -629,3 +629,26 @@ their actors; task/thread metadata is archived only after actor 404 and no
 remaining scientific fixture files. Logs, failed and successful live attempts,
 screenshots, record proofs, baseline comparisons, cleanup and deployment receipts
 are retained privately in `~/.local/state/computable-cc05b-20261120/`.
+
+## CC-06 contract: local preparation and creation
+
+The installed preparation component owns the native formulation review under the
+original task. Its working fields, stable component-row identities, ontology
+links and compiled review live in the actor-scoped controller. Missing ingredients
+use declared child material interactions; their verified identities bind to the
+exact parent field while quantities, units and roles survive. Root completion
+still requires the original event editor's Apply.
+
+Planning saves the reviewed concept, material specification and recipe only.
+Physical preparation remains an explicit, dated attestation with a positive
+prepared quantity; only that path creates an instance and derivation. Cell source
+density retains its origin, growth mode and attached protocol parameter in the
+recipe, including assumed densities. A source return replaces the whole source
+of the selected original action, retaining its dose, targets and other actions.
+
+Local concept/product/sample and equipment creation use their existing schema
+forms and ordinary native reviewed writes. The controller derives result types,
+relationships and observed revisions from accepted records. Creating a reusable
+concept never claims a physical sample exists; sample/stock preparation or receipt
+requires the corresponding explicit native attestation. Navigation, hydration,
+rejection and discussion perform no scientific writes.

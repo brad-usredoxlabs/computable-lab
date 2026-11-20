@@ -1899,6 +1899,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             const ownedTurn=owned?.turns?.find(turn=>turn.messageId===userMsg.id)??owned?.chatTurn
             taskSourcesRef.current=ownedTurn?.sources?.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))
             if(ownedTurn?.mode)turnMode=ownedTurn.mode
+            if(Array.isArray(owned?.context.nativeCreationRequests)&&owned.context.nativeCreationRequests.length)turnMode='dialogue'
             const delivery=ownedTurn?.delivery
             if(delivery){
               deliveredTasks.current.add(delivery.deliveryId)

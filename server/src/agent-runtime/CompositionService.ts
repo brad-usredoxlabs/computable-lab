@@ -46,7 +46,7 @@ export class CompositionService {
  async autoPlan(id:string){
   const state=await this.runtime.get(id),task=this.task(state);if(task.composition||task.currentActionId||!this.proposer)return state;
   const catalogue=await discoverComponents(this.ctx),candidates=await compositionCandidates(this.ctx,this.root,this.actor,state,task,catalogue);
-  if(candidates.length<catalogue.composition.minAutoPlanRequests)return state;
+  if(new Set(candidates.map(c=>c.requestId)).size<catalogue.composition.minAutoPlanRequests)return state;
   return (await this.compile(id,{taskId:task.taskId,expectedRevision:state.revision,commandId:'automatic-'+task.requestId,instruction:String(task.context.intentPrompt??task.prompt)})).state;
  }
  async start(id:string,raw:unknown){

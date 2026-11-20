@@ -283,6 +283,7 @@ export interface MaterialJourneyReturn {
   materialRevision: string
   productId?: string
   productRevision?: string
+  formulation?: {specId:string;specRevision:string;recipeId:string;recipeRevision:string}
   preparation?: {specId: string; specRevision: string; recipeId: string; recipeRevision: string; instanceId: string; instanceRevision: string; derivationId: string; derivationRevision: string}
 }
 

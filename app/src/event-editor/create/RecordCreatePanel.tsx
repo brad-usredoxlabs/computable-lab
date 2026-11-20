@@ -1,3 +1,4 @@
+import {useCreationField} from '../../collections/useCreationField'
 /**
  * RecordCreatePanel — generic TapTab-first creation surface for the
  * study / experiment / run spine (specifications/creation-entry-points.md).
@@ -189,6 +190,10 @@ function mintReadonlyIdentity(): string {
 }
 
 export interface RecordCreatePanelProps {
+  creationAttempt?:string
+  nativeRecordId?:string
+  nativeEditablePaths?:string[]
+  onSave?:(payload:Record<string,unknown>)=>Promise<void>
   /**
    * The record kind to create. Spine kinds ('study'|'experiment'|'run') keep
    * their original behavior; any other kind is resolved against the served
@@ -222,6 +227,10 @@ export function RecordCreatePanel({
   prefillLabel,
   onCreated,
   onCancel,
+  creationAttempt,
+  nativeRecordId,
+  nativeEditablePaths,
+  onSave,
 }: RecordCreatePanelProps) {
   const isSpine = nodeType === 'study' || nodeType === 'experiment' || nodeType === 'run'
   // The identity field the schema declares: the spine uses `recordId` (the
@@ -235,7 +244,7 @@ export function RecordCreatePanel({
   )
   const [projectionError, setProjectionError] = useState<string | null>(null)
   const [loadingSpec, setLoadingSpec] = useState(true)
-  const [formData, setFormData] = useState<Record<string, unknown>>({})
+  const [formData, setFormData] = useCreationField<Record<string,unknown>>(creationAttempt,'record.fields',{})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // GC-16 FIX RUN 2 (adversarial defect 4; provisional D-A): honest note for
@@ -300,7 +309,7 @@ export function RecordCreatePanel({
   // readOnly on parent-path slots and is a different array. A missing
   // projection or a missing slot means NO mint (strict === true).
   const identitySlotReadOnly =
-    !isSpine &&
+    Boolean(nativeRecordId)||!isSpine &&
     projection?.slots.find((s) => s.path === `$.${idField}`)?.readOnly === true
 
   // GC-16 FIX RUN 2 (adversarial defect 4; provisional D-A): honest note for
@@ -369,7 +378,7 @@ export function RecordCreatePanel({
         ? 'title'
         : declared && 'display_name' in declared
           ? 'display_name'
-          : null
+          : declared&&'name' in declared?'name':null
     setPrefillLabelField(field)
   }, [schemaDoc, schemaDocFor, schemaId, isSpine])
   // u3defprefill: seed the prefilled noun into the RESOLVED label slot.
@@ -382,7 +391,7 @@ export function RecordCreatePanel({
   // to null → nothing is seeded and no key is invented.
   useEffect(() => {
     if (isSpine || !prefillLabel || !prefillLabelField) return
-    setFormData((prev) => ({ ...prev, [prefillLabelField!]: prefillLabel }))
+    setFormData((prev) => ({ ...prev, [prefillLabelField!]: prev[prefillLabelField!]||prefillLabel }))
   }, [isSpine, prefillLabel, prefillLabelField])
   useEffect(() => {
     if (!schemaId) {
@@ -492,7 +501,8 @@ export function RecordCreatePanel({
       initial.title = draftTitle
       if (schemaDeclaresShortSlug) initial.shortSlug = slugify(draftTitle, 30)
     }
-    setFormData(initial)
+    if(nativeRecordId)initial[idField]=nativeRecordId
+    setFormData(previous=>creationAttempt?{...initial,...previous,...(nativeRecordId?{[idField]:nativeRecordId}:{})}:initial)
 
     setLoadingSpec(true)
     apiClient
@@ -516,11 +526,11 @@ export function RecordCreatePanel({
   const slots = useMemo(() => {
     if (!projection) return []
     return projection.slots.map((slot) =>
-      parentPaths.includes(slot.path.replace(/^\$./, ''))
+      parentPaths.includes(slot.path.replace(/^\$./, ''))||Boolean(nativeRecordId&&slot.path===`$.${idField}`)
         ? { ...slot, readOnly: true }
-        : slot,
+        : nativeRecordId&&nativeEditablePaths?.includes(slot.path)?{...slot,readOnly:false}:slot,
     )
-  }, [projection, parentPaths])
+  }, [projection, parentPaths,nativeRecordId,nativeEditablePaths,idField])
 
   const handleFormChange = useCallback(
     (next: Record<string, unknown>) => {
@@ -685,6 +695,7 @@ export function RecordCreatePanel({
           payload[idField] = mintReadonlyIdentity()
         }
         payload.kind = nodeType
+        if(nativeRecordId)payload[idField]=nativeRecordId
         // System provenance is server-owned — never submit it from the client.
         stripSystemProvenance(payload)
         // GC-16 FIX RUN 2 (defect 1): shortSlug is a schema-driven field —
@@ -708,7 +719,8 @@ export function RecordCreatePanel({
             payload.experimentId = experimentId
         }
 
-        await apiClient.createRecord(schemaId, payload)
+        if(onSave)await onSave(payload)
+        else await apiClient.createRecord(schemaId, payload)
         // Let live tree views (Find tab) know the spine changed.
         window.dispatchEvent(new CustomEvent('cl:records-changed'))
         onCreated(String(payload[idField] ?? ''), payload.title as string)
@@ -733,6 +745,8 @@ export function RecordCreatePanel({
       schemaDocFor,
       schemaDocFailed,
       identitySlotReadOnly,
+      nativeRecordId,
+      onSave,
     ],
   )
 
@@ -890,7 +904,7 @@ export function RecordCreatePanel({
             disabled={isSubmitting}
             data-testid="record-create-submit"
           >
-            {isSubmitting ? 'Creating…' : `Create ${label}`}
+            {isSubmitting ? 'Saving…' : onSave?'Save and return':`Create ${label}`}
           </button>
         </footer>
       </form>

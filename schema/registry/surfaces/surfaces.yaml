@@ -24,6 +24,7 @@ surfaces:
     selectableKinds: [labware-definition, vendor-product]
     aiRole: "Review labware geometry and product identity, preserving the original conversation. Definition and product saves precede a separate explicit deck-placement Apply."
   - id: formulation-create
+    taskAdapter: formulation-preparation
     label: "Prepare a local formulation"
     path: "/lab/formulations/new"
     objectTypes: [material]
@@ -141,7 +142,15 @@ surfaces:
     aiRole: "sequence authoring and reproducible analysis"
     tabs: [ Editor, Assay, Analysis, Setup, Import, Knowledge ]
 
+  - id: equipment-create
+    label: "Create local equipment"
+    path: "/record/new/equipment"
+    taskAdapter: local-equipment-creation
+    objectTypes: [equipment]
+    selectableKinds: []
+    aiRole: "Review local equipment identity and explicit physical-existence attestation; placement and execution remain separate."
   - id: record-create
+    taskAdapter: local-record-creation
     label: "Record create"
     path: "/record/new/:nodeType"
     params:

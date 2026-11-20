@@ -54,6 +54,17 @@ it('stages a distinct ontology concept, formulation, recipe and attested stock w
   expect(await reopened.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})).toEqual(result);
   expect(await ctx.store.list({kind:'material-instance'})).toHaveLength(1);
 });
+it('saves a planning-only formulation and recipe without manufacturing a physical stock or derivation',async()=>{
+ const service=new FormDraftService(ctx,'USR-PREPARATION');
+ const beforeInstances=(await ctx.store.list({kind:'material-instance'})).length,beforeDerivations=(await ctx.store.list({kind:'material-derivation'})).length;
+ const draft=await service.compile({adapter:'formulation-preparation',intent:{...intent,purpose:'plan',preparation:{volume:{value:500,unit:'uL'}}}});
+ expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+ const result=await service.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+ expect(await ctx.store.get(String(result.materialSpecId))).toBeTruthy();expect(await ctx.store.get(String(result.recipeId))).toBeTruthy();
+ expect(result.instanceRecordId).toBeUndefined();expect(result.derivationId).toBeUndefined();
+ expect((await ctx.store.list({kind:'material-instance'}))).toHaveLength(beforeInstances);expect(await ctx.store.list({kind:'material-derivation'})).toHaveLength(beforeDerivations);
+ const invalid=await service.compile({adapter:'formulation-preparation',intent:{...intent,purpose:'plan'}});expect(invalid.canAccept).toBe(false);
+});
 it('blocks absent quantity, preparation attestation or preparation date before domain writes', async () => {
   for (const preparation of [{...intent.preparation,attested:false},{...intent.preparation,volume:{value:0,unit:'uL'}},{...intent.preparation,preparedOn:''}]) {
     const draft=await new FormDraftService(ctx,'USR-PREPARATION').compile({adapter:'formulation-preparation',intent:{...intent,preparation}});
@@ -184,6 +195,17 @@ it('prepares a protocol-linked cell suspension with explicit density origin and 
  expect(spec.formulation.composition.find((row:any)=>row.role==='cells')).toMatchObject({component_ref:{id:result.materialId},concentration:{value:483,unit:'cells/uL'}});
  const derivation=(await ctx.store.get(String(result.derivationId)))!.payload;
  expect(derivation.conditions).toMatchObject({protocol_ref:{id:protocolId},density_origin:'assumed',density_parameter:'source_density'});
+});
+it.each(['plan','prepared'])('preserves declared cell state and assumed density in a %s source',async purpose=>{
+ if(!await ctx.store.get('PRT-cell-source'))await ctx.store.create({envelope:{recordId:'PRT-cell-source',schemaId:'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml',payload:{kind:'protocol',recordId:'PRT-cell-source',title:'Cell source preparation',parameters:[{name:'source_density',type:'number',unit:'cells/uL'}],steps:[{stepId:'count',label:'Count source cells',ordinal:1,kind:'other',intent:{semanticVerb:{canonical:'count'}}}],createdBy:'USR-PREPARATION'}}});
+ if(!await ctx.store.get('RUN-cell-source'))await ctx.store.create({envelope:{recordId:'RUN-cell-source',schemaId:'https://computable-lab.com/schema/computable-lab/run.schema.yaml',payload:{kind:'run',recordId:'RUN-cell-source',title:'Cell run',status:'planned',localProtocolRefs:[{kind:'record',type:'protocol',id:'PRT-cell-source'}],createdBy:'USR-PREPARATION'}}});
+ const bio={...mixtureIntent,purpose,name:'Reviewed cell source',compound:{kind:'ontology',namespace:'TEST',id:'TEST:cell-line',label:'Cell line'},cellCulture:{density:{value:483,unit:'cells/uL',basis:'count_per_volume'},densityOrigin:'assumed',growthMode:'adherent',runId:'RUN-cell-source',protocolRef:{kind:'record',type:'protocol',id:'PRT-cell-source'},densityParameter:'source_density',biologicalState:{passage_number:12,qc_note:'Scientist supplied source state'}},preparation:purpose==='plan'?{volume:mixtureIntent.preparation.volume}:mixtureIntent.preparation} as Record<string,unknown>;
+ delete bio.mixtureConcept;
+ const service=new FormDraftService(ctx,'USR-PREPARATION'),draft=await service.compile({adapter:'formulation-preparation',intent:bio});expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+ const result=await service.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash}),recipe=(await ctx.store.get(String(result.recipeId)))!.payload;
+ expect(recipe.steps[0].parameters).toMatchObject({protocol_ref:{id:'PRT-cell-source'},density_origin:'assumed',density:{value:483,unit:'cells/uL'},growth_mode:'adherent',passage_number:12});
+ if(purpose==='plan'){expect(result.instanceRecordId).toBeUndefined();expect(result.derivationId).toBeUndefined()}
+ else expect((await ctx.store.get(String(result.instanceRecordId)))!.payload.biological_state).toMatchObject({passage_number:12,qc_note:'Scientist supplied source state',density_origin:'assumed'});
 });
 
 it('dilutes the saved composition of a carrier formulation once when preparing a new batch',async()=>{

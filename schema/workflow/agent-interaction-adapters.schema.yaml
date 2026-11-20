@@ -113,7 +113,7 @@ $defs:
         minLength: 1
       selectionKinds:
         type: array
-        minItems: 1
+        minItems: 0
         uniqueItems: true
         items:
           type: string
@@ -378,6 +378,16 @@ $defs:
               - saved
               - queued
               - succeeded
+          coverageArguments:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+      directCreationKinds:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
   textList:
     type: array
     minItems: 1

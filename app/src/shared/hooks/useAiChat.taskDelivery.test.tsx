@@ -95,3 +95,17 @@ it('reuses a placed deck vessel without treating its deck key as a saved library
  expect(apiClient.getRecord).not.toHaveBeenCalled();expect(drafted).toHaveBeenCalledTimes(1)
  expect(drafted.mock.calls[0][0].events[0].details.labwareId).toBe('plate1')
 })
+
+it('keeps a controller-owned equipment proposal out of the legacy deck Apply path',async()=>{
+ const drafted=vi.fn()
+ vi.mocked(streamAssist).mockImplementation(async function*(prompt,_surface,context){
+  const thread=context.journeyThread as any,result={success:true,events:[],recordCreations:[{kind:'equipment',name:'MVP',source:'user-description'}],notes:['Review your local equipment.']}
+  yield {type:'agent_task',view:{state:{conversationId:'CNV-equipment',revision:2,activeTaskId:'TASK-equipment',binding:{endpoint:thread.endpoint,scope:thread.scope,threadId:thread.threadId},tasks:[{taskId:'TASK-equipment',status:'active',context:{nativeCreationRequests:[{adapterId:'local-equipment-creation',creationIndex:0,name:'MVP'}]},actions:[],chatTurn:{messageId:thread.messageId,phase:'responded',delivery:{deliveryId:thread.messageId+'-reply',prompt,result}}}]},projection:{route:'/',originRoute:'/',taskId:'TASK-equipment'}}} as never
+  yield {type:'done',result} as never
+ })
+ const {result}=renderHook(()=>useAiChat({endpoint:'event-editor',scope:'RUN-equipment',aiContext:{surface:'event-editor',summary:'Run',surfaceContext:{}},onProposalDrafted:drafted}))
+ await waitFor(()=>expect(result.current.isThreadLoading).toBe(false))
+ await act(async()=>{await result.current.sendPrompt('Create a local spatula called MVP')})
+ expect(drafted).not.toHaveBeenCalled();expect(result.current.previewEvents).toEqual([])
+ expect(result.current.messages.some(message=>message.content.includes('Review your local equipment.'))).toBe(true)
+})

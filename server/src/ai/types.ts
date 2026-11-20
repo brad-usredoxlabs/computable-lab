@@ -389,6 +389,7 @@ export interface MaterialJourneyReturn {
   checkpoint: JourneyCheckpointRef;
   materialId: string; materialRevision: string;
   productId?: string; productRevision?: string;
+  formulation?: {specId:string;specRevision:string;recipeId:string;recipeRevision:string};
   preparation?: {specId: string; specRevision: string; recipeId: string; recipeRevision: string; instanceId: string; instanceRevision: string; derivationId: string; derivationRevision: string}
 }
 
@@ -396,6 +397,7 @@ export interface EditorContext {
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
   materialReturn?: MaterialJourneyReturn;
+  recordReturn?: {checkpoint:JourneyCheckpointRef;recordId:string;recordKind:string;revision:string};
   journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string; messageMetadata?: Record<string, unknown> };
   journeyReturn?: { checkpoint?: JourneyCheckpointRef; productId: string; productRevision: string; definitionId: string; definitionRevision: string; creationRequest?: string };
   /** Current labware definitions. */

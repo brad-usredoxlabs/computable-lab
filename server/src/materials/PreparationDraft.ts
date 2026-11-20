@@ -19,6 +19,7 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
   const validation=ctx.validator.validate(intent,BASE+'formulation-preparation-intent.schema.yaml');
   if(!validation.valid) throw new Error(validation.errors.map(e=>`${e.path}: ${e.message}`).join('; '));
   const policy=object(parse(readFileSync(new URL('../../../config/drafting/formulation-preparation.yaml',import.meta.url),'utf8')));
+  const purpose=object(object(policy.purposes)[String(intent.purpose??policy.defaultPurpose)]);
   const compound=object(intent.compound), solvent=object(intent.solvent), preparation=object(intent.preparation);
   const suffix=contentHash({actor,requestId:intent.requestId}).slice(0,32).toUpperCase();
   const materialSpecId=`MSP-${suffix}`, recipeId=`RCP-${suffix}`, instanceRecordId=`MINST-${suffix}`, derivationId=`MDER-${suffix}`;
@@ -81,10 +82,12 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
     {roleId:'solvent',roleType:policy.solventRole,required:true,...(solvent.kind==='record'?{materialRefId:solvent.id}:{})}]};
   if(culture) Object.assign(recipe,{inputRoles:[...recipe.inputRoles,{roleId:String(cellPolicy.cellRole),roleType:cellPolicy.cellRole,materialRefId:materialId,required:true,measureMode:cellPolicy.measureMode,sourceState:cellPolicy.sourceState,targetContribution:culture.density}]});
   const result=await owner({body:{outputSpec:{...outputSpec,id:materialSpecId,name:intent.name},
-    recipe:{...recipe,id:recipeId,name:intent.name,steps:[{order:1,instruction:String(preparation.notes??`Prepare ${String(intent.name)} according to the reviewed formulation.`)}]}}} as Parameters<typeof owner>[0],reply);
+    recipe:{...recipe,id:recipeId,name:intent.name,steps:[{order:1,instruction:String(preparation.notes??`Prepare ${String(intent.name)} according to the reviewed formulation.`),...(biological?{parameters:{...biological.conditions,...biological.state}}:{})}]}}} as unknown as Parameters<typeof owner>[0],reply);
   if('error' in result || status>=400)throw new Error('message' in result?String(result.message):'The formulation could not be compiled.');
   const spec=(await ctx.store.get(materialSpecId))!;
   const formulation=object(object(spec.payload).formulation);
+  if(purpose.physical===false)return {materialId,materialSpecId,recipeId,purpose:intent.purpose,
+    summary:`${String(purpose.label)}: ${String(intent.name)} · ${String(object(preparation.volume).value)} ${String(object(preparation.volume).unit)} · ${biological?.summary??mixture?.summary??`${String(compound.label)} in ${String(solvent.label)}`} · No physical stock or preparation attestation.`};
   await create(derivationId,BASE+'material-derivation.schema.yaml',{kind:'material-derivation',id:derivationId,name:String(intent.name)+' preparation',
     derivation_type:policy.derivationType,inputs:[],outputs:[ref(instanceRecordId,'material-instance')],
     conditions:{recipe_ref:ref(recipeId,'recipe'),prepared_by:actor,prepared_on:preparation.preparedOn,attested:true,...(biological?.conditions ?? {}),

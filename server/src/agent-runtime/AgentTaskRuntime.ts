@@ -13,6 +13,7 @@ import { withFileLock } from '../repo/withFileLock.js';
 import { loadDefaultSurfacesRegistry } from '../surfaces/surfaces.js';
 import type { AgentTaskState, ConversationBinding, ReviewReference, RuntimeAction, RuntimeCommand, RuntimeCommandRequest, RuntimeCommandResponse, RuntimeTask } from './types.js';
 import {adapterForAction,bindInteractionResult,interactionAdapter} from './InteractionAdapters.js';
+import {nativeHandlerType} from './InteractionHandlers.js';
 import type {BoundTurn,ChatTurn} from './types.js';
 
 const SCHEMA = 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml';
@@ -297,6 +298,8 @@ export class AgentTaskRuntime {
             if(!slot||slot.resultType!==action.boundResult.type)throw new AgentRuntimeError('The dependency returned the wrong semantic result.');
             for(const source of Object.values(action.boundResult.references))if(token(await this.readable(source.recordId))!==source.revision)throw new AgentRuntimeError('A dependency result changed before it could be bound. Review it again.');
             parent.boundInputs={...parent.boundInputs,[action.parent.bindingId]:structuredClone(action.boundResult)};
+            const owner=nativeHandlerType(spec.restoration);
+            if(owner?.bindDependency)parent.workingValues=await owner.bindDependency(this.ctx as import('../server.js').AppContext,this.actor,parent,action.parent.bindingId,action.boundResult);
             if(slot.invalidatesReview)delete parent.review;
           }
           parent.status='pending';parent.updatedAt=now;parent.revision=(parent.revision??0)+1;action.status='consumed';action.updatedAt=now;action.revision=(action.revision??0)+1;task.currentActionId=parent.actionId;task.status='waiting';task.updatedAt=now;return;
@@ -367,6 +370,9 @@ export class AgentTaskRuntime {
 
   /** These operations are server-only metadata transitions. Public commands
    * cannot submit compiled plans, native return contexts or completed steps. */
+  async finishNativeTask(id:string,taskId:string,actionId:string){
+    return this.locked(id,async()=>{const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);const task=stored.state.tasks.find(t=>t.taskId===taskId),action=task?.actions.find(a=>a.actionId===actionId);if(task?.status==='completed'&&action?.continuation)return stored.state;if(!task||stored.state.activeTaskId!==taskId||task.currentActionId!==actionId||action?.status!=='result-ready'||!action.boundResult||!action.continuation)throw new AgentRuntimeError('A completed native result is required.');for(const ref of Object.values(action.boundResult.references))if(token(await this.readable(ref.recordId))!==ref.revision)throw new AgentRuntimeError('A native result changed before completion.');const lifecycle=await this.lifecycle();await this.apply(stored.state,{type:'consume-result',taskId,actionId},lifecycle);await this.apply(stored.state,{type:'complete-task',taskId,summary:'The native record creation completed the original authoring objective.'},lifecycle);stored.state.revision++;stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;});
+  }
   async compositionReceipt(id:string,key:string,payload:unknown){
     const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
     const receipt=stored.receipts.find(r=>r.commandId==='composition-'+key);

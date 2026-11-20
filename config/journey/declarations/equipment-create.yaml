@@ -1,0 +1,54 @@
+journey_id: journey-equipment-create
+revision: 1
+authoring_actor:
+  actor_kind: agent
+  actor_id: journey-author
+request_anchor:
+  message_id: local-equipment-create
+  verbatim_text: Create a local equipment identity.
+objective: Review a local equipment identity and return to the original authoring conversation.
+completion_contract:
+- The native reviewed equipment record exists.
+- The original authoring objective is completed by its verified native result.
+parameters:
+- name: equipment-name
+  provenance: user-supplied
+  status: unresolved
+steps:
+- id: create-equipment
+  capability_ref: journey.equipment-create
+  input_ports: []
+  output_ports: []
+  interaction_mode: human_in_the_loop
+  human_task:
+    decision: Review local equipment identity and explicit physical existence
+    surface: equipment-create
+    controls:
+    - local-equipment
+    selectable_kinds: []
+    completion:
+      kind: governed_write
+      receipt_required: true
+    output_port:
+      version: v1
+      record_id: EQP-LOCAL
+      record_type: equipment
+      receipt_id: RCPT-EQUIPMENT
+    on_cancel: keep_journey_active
+    on_defer: keep_journey_active
+alternatives:
+  options:
+  - alternative_id: local-equipment
+    summary: Create the reviewed local equipment identity
+    capability_ref: journey.equipment-create
+    surface: equipment-create
+  selection_authority: user
+return_contract:
+  checkpoint_ref: cp-local-equipment
+  permitted_result_types:
+  - completed
+  - abandoned
+  require_explicit_resume: true
+assumptions:
+- The actor reviews the native equipment schema fields and explicitly attests physical existence before Save.
+unresolved_questions: []

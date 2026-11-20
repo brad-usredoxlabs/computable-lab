@@ -1,4 +1,5 @@
 import {CompositionService} from './CompositionService.js';
+import {discoverComponents} from './ComponentCatalogue.js';
 import type {CompositionProposer} from './compositionTypes.js';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -80,7 +81,9 @@ export class ChatTaskService {
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;
     if(parked&&parked.request_anchor.message_id!==thread.messageId)throw new AgentRuntimeError('The creation checkpoint belongs to a different instruction.');
-    const patch=checkpoint?{checkpoint,checkpoints:Object.fromEntries((result.clarificationRequests??[]).filter(request=>request.pendingCheckpoint).map(request=>[request.kind,request.pendingCheckpoint])),intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{};
+    const nativeCreationRequests:Array<{adapterId:string;creationIndex:number;name:string}>=[];
+    if(result.recordCreations?.length===1&&!result.alsoPlace&&!result.events?.length&&!result.labwareAdditions?.length){const creation=result.recordCreations[0]!,component=(await discoverComponents(this.ctx)).components.find(c=>c.availability.installed&&c.contract?.directCreationKinds?.includes(creation.kind));if(component)nativeCreationRequests.push({adapterId:component.id,creationIndex:0,name:creation.name})}
+    const patch={...(checkpoint?{checkpoint,checkpoints:Object.fromEntries((result.clarificationRequests??[]).filter(request=>request.pendingCheckpoint).map(request=>[request.kind,request.pendingCheckpoint])),intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{}),nativeCreationRequests};
     const delivery={deliveryId:thread.messageId+'-reply',prompt,result};
     const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined);
     state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);

@@ -7,6 +7,14 @@ derivationType: preparation
 instanceStatus: available
 activeRole: solute
 solventRole: solvent
+defaultPurpose: prepared
+purposes:
+  plan:
+    physical: false
+    label: Planned formulation
+  prepared:
+    physical: true
+    label: Attested prepared stock
 
 mixture:
   conceptLabel: Mixture concept

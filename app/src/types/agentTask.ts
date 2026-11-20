@@ -10,15 +10,16 @@ export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarifi
 export interface TaskAction {
   actionId:string;revision?:number;adapterId?:string;status:'pending'|'saving'|'result-ready'|'consumed'|'cancelled'|'suspended'
   input:Record<string,unknown>;workingValues:Record<string,unknown>;review?:TaskReview;continuation?:TaskDelivery
+  resolvedResult?:Record<string,unknown>
   boundInputs?:Record<string,{type:string;stage:'selected'|'saved';references:Record<string,{recordId:string;recordKind:string;revision:string}>}>
 }
 export interface AgentTaskView {
   state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];composition?:TaskComposition;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
-  projection:{route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
+  projection:{creationRequests?:Array<{adapterId:string;creationIndex:number;name:string}>;route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
 }
 
 export interface TaskComposition {
  id:string;revision:number;reviewHash:string;status:'proposed'|'blocked'|'running'|'completed'|'rejected'|'cancelled';currentStep?:string;
- steps:Array<{id:string;component?:string;requestId?:string;title:string;query:string;status:'pending'|'completed'}>;
+ steps:Array<{coversRequestIds?:string[];id:string;component?:string;requestId?:string;title:string;query:string;status:'pending'|'completed'}>;
  compilation:{diagnostics:Array<{severity?:string;message:string}>};
 }

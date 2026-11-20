@@ -31,7 +31,8 @@ it('loads the declared material contract and reports future adapters as unimplem
  expect(registry.adapters['material-acquisition']).toMatchObject({implemented:true,resultType:'MaterialReference',nativeReviewAdapter:'vendor-product-ingestion'});
  expect(await interactionAdapter(f.ctx,'material-acquisition')).toMatchObject({surface:'material-acquisition'});
  expect(await interactionAdapter(f.ctx,'labware-creation')).toMatchObject({implemented:true,resultType:'LabwareDefinitionReference'});
- await expect(interactionAdapter(f.ctx,'formulation-preparation')).rejects.toThrow(/not implemented.*CC-06/i);
+ expect(await interactionAdapter(f.ctx,'formulation-preparation')).toMatchObject({implemented:true,resultType:'FormulationPreparationReference'});
+ await expect(interactionAdapter(f.ctx,'dna-alignment')).rejects.toThrow(/not implemented/i);
  await expect(interactionAdapter(f.ctx,'invented')).rejects.toThrow(/not declared/i);
  expect(f.ctx.validator.validate({...registry,adapters:{broken:{implemented:true,owner:'test'}}},'https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml').valid).toBe(false);
 });
@@ -77,7 +78,7 @@ it('refuses undeclared child slots and wrong result layers without changing the 
 it('dispatches a child through the installed handler and restores dirty parent values without compiling the objective',async()=>{
  const f=await setup();await f.ask();await f.send({type:'update-action',taskId:f.taskId,actionId:'parent',workingValues:{grade:'98%'}});
  const controller=()=>new InteractionController(f.ctx,f.root,actor),state=await f.make().get(f.id);
- await expect(controller().start({adapterId:'formulation-preparation',input:{}})).rejects.toThrow(/CC-06/);
+ await expect(controller().start({adapterId:'dna-alignment',input:{}})).rejects.toThrow(/not implemented/);
  const dependency={taskId:f.taskId,actionId:'parent',slotId:'ingredient',bindingId:'row-one',query:'Carrier',expectedRevision:state.revision};
  const opened=await controller().dispatch(f.id,'dependency',dependency) as any;
  expect(await controller().dispatch(f.id,'dependency',dependency)).toEqual(opened);
@@ -123,6 +124,6 @@ it('admits generic HTTP dispatch through resolved actor identity and refuses fut
   expect((await app.inject({method:'POST',url,payload,headers:{'x-user-id':'USR-OTHER'}})).statusCode).toBe(404);
   const changed=await app.inject({method:'POST',url,payload,headers:{'x-cl-session':'owner-session','x-user-id':'USR-SPOOF'}});expect(changed.statusCode,changed.body).toBe(200);
   expect(changed.json().state.tasks[0].actions[0].workingValues.grade).toBe('98%');
-  expect((await app.inject({method:'POST',url:'/agent/interactions/start',headers:{'x-user-id':actor},payload:{adapterId:'formulation-preparation',input:{}}})).statusCode).toBe(422);
+  expect((await app.inject({method:'POST',url:'/agent/interactions/start',headers:{'x-user-id':actor},payload:{adapterId:'dna-alignment',input:{}}})).statusCode).toBe(422);
  }finally{await app.close()}
 });

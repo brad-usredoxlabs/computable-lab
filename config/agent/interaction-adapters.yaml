@@ -21,10 +21,12 @@ discovery:
       from the scientific objective and declared prerequisites; after dependencies must precede their consumers.
       Inputs must name declared start ports with schema-compatible values or prior outputs; native review fields
       are collected in their ordinary forms. The controller supplies the origin port from each request's verified
-      checkpoint. Never include origin in inputs; when no other start ports are needed, omit inputs entirely.
-      Do not invent checkpoints, references, success, engines, credentials
-      or journeys. Return only the propose_journey tool call. Native saves and the original Apply retain their own
-      review. A revision preserves completed steps and the current edited step, and may change only remaining work.
+      checkpoint. Never include origin in inputs; when no other start ports are needed, omit inputs entirely. Do
+      not invent checkpoints, references, success, engines, credentials or journeys. Return only the propose_journey
+      tool call. Native saves and the original Apply retain their own review. A revision preserves completed steps
+      and the current edited step, and may change only remaining work. Ingredient identities use material-acquisition.
+      Use formulation-preparation only when resolving the whole source formulation or cell suspension; its declared
+      coverage can resolve the other ingredient requests of that same source action.
     sourceLinks:
     - contextField: runId
       recordPath: methodEventGraphId
@@ -268,30 +270,233 @@ adapters:
         completionStages:
         - saved
   formulation-preparation:
-    implemented: false
+    implemented: true
     owner: CC-06
     discovery:
       version: 1.0.0
       title: Formulation and stock preparation
-      purpose: Review formulation, recipe and explicit preparation/inventory outputs while preserving ingredient
-        dependencies.
+      purpose: Review a planned formulation or explicitly attest a prepared stock, resolve ingredients as child
+        interactions, then return the correct source layer to the original instruction.
       useWhen:
-      - Review formulation, recipe and explicit preparation/inventory outputs while preserving ingredient dependencies.
+      - A parked instruction needs a local formulation, mixture, cell source or prepared stock.
       limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-06 owns adoption.
+      - Planning creates a specification and recipe only. It does not create inventory.
+      - Physical stock requires positive quantity, preparation date and explicit scientist attestation.
+      - Cell source density retains its origin, growth mode and attached protocol parameter.
+      inputs:
+        origin:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+          meaning: Server-owned original request and creation door.
+          required: true
+          phase: start
+        review:
+          schema: https://computable-lab.com/schema/computable-lab/formulation-preparation-intent.schema.yaml
+          meaning: Native formulation fields, component quantities, ontology references and optional preparation
+            attestation.
+          required: true
+          phase: review
+      operations:
+      - id: save-formulation-preparation
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialSave
+        payloadSchema: https://computable-lab.com/schema/computable-lab/formulation-preparation-intent.schema.yaml
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - material
+        - spec
+        - recipe
+        - instance
+        - derivation
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+      composition:
+        requestKind: material
+        doorId: local-formulation
+        completionOutputs:
+        - material
+        - spec
+        - recipe
+        completionStages:
+        - saved
+        coverageArguments:
+        - material
+        - composition
+      prerequisites:
+      - id: original-instruction
+        description: The request checkpoint and current sources belong to the active original instruction.
+        checkedBy: native-start
+      - id: reviewed-source
+        description: The specification, recipe and any physical attestation pass native review and current source
+          checks.
+        checkedBy: native-save
+    capability: journey.material-create
+    surface: formulation-create
+    nativeReviewAdapter: formulation-preparation
+    restoration: formulation-preparation
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+    resultType: FormulationPreparationReference
+    selectionKinds: []
+    dependencies:
+      ingredient:
+        adapter: material-acquisition
+        resultType: MaterialReference
+        invalidatesReview: true
+    outputs:
+      material:
+        recordKind: material
+        required: true
+        accepted: accepted.materialId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/material.schema.yaml
+        meaning: Reusable focal concept, never an alias for the complete stock.
+      spec:
+        recordKind: material-spec
+        required: true
+        accepted: accepted.materialSpecId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/material-spec.schema.yaml
+        meaning: Reviewed formulation; does not attest physical preparation.
+      recipe:
+        recordKind: recipe
+        required: true
+        accepted: accepted.recipeId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/recipe.schema.yaml
+        meaning: Reviewed recipe with quantities and biological source assumptions.
+      instance:
+        recordKind: material-instance
+        required: false
+        accepted: accepted.instanceRecordId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/material-instance.schema.yaml
+        meaning: Physical stock only after explicit preparation attestation.
+      derivation:
+        recordKind: material-derivation
+        required: false
+        accepted: accepted.derivationId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/material-derivation.schema.yaml
+        meaning: Scientist attestation supporting the prepared instance.
+    relations:
+    - from: spec
+      path: material_ref.id
+      to: material
+    - from: recipe
+      path: output_material_spec_ref.id
+      to: spec
+    - from: instance
+      path: material_spec_ref.id
+      to: spec
+    - from: instance
+      path: material_ref.id
+      to: material
+    - from: instance
+      path: derivation_ref.id
+      to: derivation
   local-record-creation:
-    implemented: false
+    implemented: true
     owner: CC-06
     discovery:
       version: 1.0.0
-      title: Local sample and equipment creation
-      purpose: Create the appropriate local scientific identity through its native reviewed authoring path.
+      title: Local material, product or sample creation
+      purpose: Complete the native schema form and return a saved local identity without losing the original task.
       useWhen:
-      - Create the appropriate local scientific identity through its native reviewed authoring path.
+      - A parked instruction needs a local formulation, mixture, cell source or prepared stock.
       limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-06 owns adoption.
+      - The declared schema and native Save govern the new record.
+      - A physical sample needs a saved concept reference and explicit existence attestation.
+      inputs:
+        origin:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+          meaning: Server-owned original request and creation door.
+          required: true
+          phase: start
+        record:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml
+          meaning: Native schema fields, server-owned identity and explicit sample attestation.
+          required: true
+          phase: review
+      operations:
+      - id: create-local-record
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml#/$defs/save
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - material
+        - product
+        - instance
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+      composition:
+        requestKind: material
+        doorId: local-product-or-sample
+        completionOutputs:
+        - material
+        completionStages:
+        - saved
+      prerequisites:
+      - id: original-instruction
+        description: The request checkpoint and current sources belong to the active original instruction.
+        checkedBy: native-start
+      - id: reviewed-source
+        description: The specification, recipe and any physical attestation pass native review and current source
+          checks.
+        checkedBy: native-save
+      directCreationKinds:
+      - material
+    capability: journey.material-create
+    surface: record-create
+    nativeReviewAdapter: local-record-creation
+    restoration: local-record-creation
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+    resultType: MaterialReference
+    selectionKinds: []
+    dependencies:
+      ingredient:
+        adapter: material-acquisition
+        resultType: MaterialReference
+        invalidatesReview: true
+    outputs:
+      material:
+        recordKind: material
+        required: true
+        accepted: accepted.materialId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/material.schema.yaml
+        meaning: Reusable focal concept, never an alias for the complete stock.
+      product:
+        recordKind: vendor-product
+        required: false
+        accepted: accepted.productId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+        meaning: Saved local product linked to its material concept.
+      instance:
+        recordKind: material-instance
+        required: false
+        accepted: accepted.instanceId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/material-instance.schema.yaml
+        meaning: Physical sample, only after explicit existence attestation.
+    relations:
+    - from: product
+      path: material_ref.id
+      to: material
+    - from: instance
+      path: material_ref.id
+      to: material
   protocol-workbench:
     implemented: false
     owner: CC-07
@@ -403,3 +608,77 @@ adapters:
       limitations:
       - Conversation Controller adoption is not installed. Existing standalone native features do not make this
         interaction available; CC-15 owns adoption.
+  local-equipment-creation:
+    implemented: true
+    owner: CC-06
+    discovery:
+      version: 1.0.0
+      title: Local equipment creation
+      purpose: Review a single explicit equipment-authoring objective in the native schema form, then return the
+        saved equipment identity to its conversation.
+      useWhen:
+      - A parked instruction needs a local formulation, mixture, cell source or prepared stock.
+      limitations:
+      - Requires a single explicit record-authoring objective.
+      - Equipment placement or execution retains its separate native review.
+      - A physical equipment record requires explicit existence attestation.
+      inputs:
+        origin:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+          meaning: Server-owned original request and creation door.
+          required: true
+          phase: start
+        record:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml
+          meaning: Native schema fields, server-owned identity and explicit sample attestation.
+          required: true
+          phase: review
+      operations:
+      - id: create-local-equipment
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml#/$defs/save
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - identity
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+      composition:
+        requestKind: equipment
+        doorId: local-equipment
+        completionOutputs:
+        - identity
+        completionStages:
+        - saved
+      prerequisites:
+      - id: original-instruction
+        description: The request checkpoint and current sources belong to the active original instruction.
+        checkedBy: native-start
+      - id: reviewed-source
+        description: The specification, recipe and any physical attestation pass native review and current source
+          checks.
+        checkedBy: native-save
+      directCreationKinds:
+      - equipment
+    capability: journey.equipment-create
+    surface: equipment-create
+    nativeReviewAdapter: local-record-creation
+    restoration: local-equipment-creation
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+    resultType: CommittedRecordReference
+    selectionKinds: []
+    dependencies: {}
+    outputs:
+      identity:
+        recordKind: equipment
+        schema: https://computable-lab.com/schema/computable-lab/equipment.schema.yaml
+        required: true
+        accepted: accepted.identityId
+        selection: {}
+        meaning: Physical equipment identity after explicit scientist attestation.
+    relations: []

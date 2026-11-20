@@ -30,7 +30,7 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  if(action&&['pending','saving'].includes(action.status)){
   const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(action.surfaceId);
   if(!surface)throw new AgentRuntimeError('The interaction surface is no longer registered.',422);
-  route=surface.path;
+  route=surface.path.replace(/:([A-Za-z0-9_]+)/g,(_token,key:string)=>{const value=action.input[key];if(typeof value!=='string'||!value)throw new AgentRuntimeError('The native interaction route has no saved parameter: '+key,503);return encodeURIComponent(value)});
  }
  if(!route.startsWith('/')||route.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
  const url=new URL(route,'http://task.invalid');
@@ -44,7 +44,7 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const proposalTurn=[...(task.chatTurn?[task.chatTurn]:[]),...(task.turns??[])].filter(turn=>turn.mode!=='dialogue'&&turn.delivery).at(-1);
  const proposal=native&&native.updatedAt>=(proposalTurn?.finishedAt??'')?native.continuation:proposalTurn?.delivery;
  const selectedDelivery=action&&latestTurn?.actionId===action.actionId&&latestTurn.mode==='dialogue'?latestTurn.delivery:!action?(turnIsLatest?latestTurn!.delivery:proposal):undefined;
- const mode=selectedDelivery===latestTurn?.delivery?latestTurn?.mode??'preview':'preview';
+ const mode=Array.isArray(task.context.nativeCreationRequests)&&task.context.nativeCreationRequests.length&&!action?'dialogue':selectedDelivery===latestTurn?.delivery?latestTurn?.mode??'preview':'preview';
  const decorate=(payload:Record<string,unknown>|undefined):Record<string,unknown>|undefined=>{
   const sources=[...(task.chatTurn?[task.chatTurn]:[]),...(task.turns??[])].find(turn=>turn.delivery?.deliveryId===payload?.deliveryId)?.sources;
   return payload?{...payload,...(sources?{originRecordRevisions:sources.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))}:{})}:undefined;
@@ -52,7 +52,7 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal);
  const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
  const turnPurpose=action||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
- return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal?{proposal:projectedProposal}:{})}};
+ return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
 }
 
 /** Shared restoration for chat and surface adapters. This reconciles metadata

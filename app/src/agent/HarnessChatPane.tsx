@@ -195,7 +195,9 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const activeTask = task?.view?.state.tasks.find(item => item.taskId === task.view?.state.activeTaskId)
   const pendingTurn = activeTask?.chatTurn
   const composition=activeTask?.composition
-  const plannedRequests=new Set(composition&&['proposed','running'].includes(composition.status)?composition.steps.map(step=>step.requestId):[])
+  const displayedTask=activeTask??task?.view?.state.tasks.at(-1)
+  const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
+  const plannedRequests=new Set(composition&&['proposed','running'].includes(composition.status)?composition.steps.flatMap(step=>step.coversRequestIds??[step.requestId]):[])
   const [localPrompt, setLocalPrompt] = useState('')
   const prompt = session?.prompt ?? localPrompt
   const setPrompt = session?.setPrompt ?? setLocalPrompt
@@ -260,6 +262,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       <ChatLog
         trailingContent={<>
           {composition&&task&&<CompositionCard key={composition.id} plan={composition} busy={chat.isStreaming||task.loading} onStart={()=>void task.compose('start').catch(()=>{})} onReject={()=>void task.compose('reject').catch(()=>{})} onRevise={instruction=>void task.compose('compile',instruction).catch(()=>{})}/>}
+          {task?.view?.projection.creationRequests?.map(request=><p key={request.creationIndex} className="chat-log-msg"><button type="button" disabled={task.loading||chat.isStreaming} onClick={()=>void task.launchCreation(request.adapterId,request.creationIndex).catch(()=>{})}>Review {request.name}</button></p>)}
           {!chat.isStreaming && pendingTurn?.phase === 'compiling' && <p role="status" className="chat-log-msg">The saved request is still pending. If it was interrupted, you can resend it.</p>}
           {/* L2-CHAT-1 §3: the universal honest-failure wall — a success that
               produced nothing mountable is a REPORTED failure in plain language
@@ -292,7 +295,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           ) : null}
           {/* Staged deck proposal: apply/discard + per-event drop, reachable even
               when the deck itself is off screen (mobile drawer). */}
-          <ChatPreviewCard chat={chat} {...(session && !session.canApplyPreview ? { applyUnavailableReason: 'Return to the event editor to apply this proposal.' } : {})} />
+          {!ownsCreation&&<ChatPreviewCard chat={chat} {...(session && !session.canApplyPreview ? { applyUnavailableReason: 'Return to the event editor to apply this proposal.' } : {})} />}
           {proposalFlow?.card ? (
             <div className="harness-chat-pane__proposal" data-testid="harness-chat-proposal">
               {/* L2-CHAT-UI-1 LEG D0 (ruling CHATUI1-legD-OQ2 §3): branch on the

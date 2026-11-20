@@ -76,6 +76,14 @@ beforeEach(() => {
   executorCalls.applyAcceptedWorkstate.mockReturnValue({ ok: true, kind: 'replaced', diagnostics: [] })
 })
 
+it('restores a controller-owned native review on another device without compilation or a browser checkpoint',async()=>{
+ const transport={compile:vi.fn(),accept:vi.fn(async()=>COMPILED_OK.result),restore:vi.fn(async()=>({adapter:'formulation-preparation' as const,compiled:COMPILED_OK})),reject:vi.fn(async()=>{})};
+ const sink=vi.fn(),hook=renderHook(()=>useWorkstateProposalFlow({transport,onAccepted:sink}));
+ await waitFor(()=>expect(hook.result.current.card?.phase).toBe('review'));
+ expect(transport.compile).not.toHaveBeenCalled();expect(apiClient.compileWorkstateDraft).not.toHaveBeenCalled();expect(sessionStorage.getItem(KEY)).toBeNull();
+ await act(async()=>{await hook.result.current.acceptWorkstate()});expect(transport.accept).toHaveBeenCalledWith({draftId:COMPILED_OK.draftId,revision:COMPILED_OK.revision,reviewHash:COMPILED_OK.reviewHash});expect(apiClient.acceptWorkstateDraft).not.toHaveBeenCalled();expect(sink).toHaveBeenCalledWith(COMPILED_OK.result);
+});
+
 function setup() {
   return renderHook(() => useWorkstateProposalFlow())
 }

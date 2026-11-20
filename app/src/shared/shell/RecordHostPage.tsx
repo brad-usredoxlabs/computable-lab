@@ -23,6 +23,9 @@ import { apiClient, type AccessPolicyResponse } from '../../shared/api/client'
 import { ShareRecordDialog } from '../sharing/ShareRecordDialog'
 import { SurfaceChatBridge } from './SurfaceChatBridge'
 import type { AiContext } from '../../types/aiContext'
+import {useAgentTask} from '../../agent/AgentTaskProvider'
+import {TaskSurfaceContext} from '../../agent/TaskSurfaceContext'
+import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
 
 /**
  * L2-CHAT-UI-1 LEG C2: the record host's universal chat. Renders nothing
@@ -60,7 +63,27 @@ function RecordSurfaceChat({ recordId, nodeType, studyId }: {
   )
 }
 
-export function RecordHostPage() {
+export function RecordHostPage(){
+  const params=new URLSearchParams(window.location.search)
+  return params.has('agentConversation')&&params.has('agentAction')?<TaskLocalRecordPage/>:<StandaloneRecordHostPage/>
+}
+function TaskLocalRecordPage(){
+  const controller=useAgentTask(),interaction=controller?.interaction,task=controller?.view?.state.tasks.find(t=>t.taskId===interaction?.taskId),action=task?.actions.find(a=>a.actionId===interaction?.actionId)
+  const storedAttestation=interaction?.workingValues.localAttested===true
+  const [attested,setAttested]=useState(storedAttestation)
+  useEffect(()=>setAttested(storedAttestation),[storedAttestation,interaction?.actionId])
+  if(!controller||!interaction||!action)return <AppShell brand="Local record creation"><p role="status">{controller?.error||'Restoring local record creation…'}</p></AppShell>
+  const kind=String(interaction.workingValues.kindChoice??action.input.nodeType),kinds=action.input.allowedKinds as string[],ids=action.input.ids as Record<string,string>,fields=(interaction.workingValues.fields??{}) as Record<string,unknown>,physical=(action.input.physicalKinds as string[]).includes(kind)
+  return <AppShell brand="Local record creation"><TaskSurfaceContext summary="Local record creation" fields={{kind,workingValues:interaction.workingValues}}/><div className="local-creation-page" style={{padding:'1rem'}}>
+    {kinds.length>1&&<label>Record type<select aria-label="Record type" value={kind} onChange={event=>{const next=event.target.value;controller.beginEdit();void controller.update({kindChoice:next,localAttested:false,fields:{...fields,[interaction.actionId+'.record.fields']:{kind:next,id:ids[next],name:action.input.query}}})}}>{kinds.map(kind=><option key={kind}>{kind}</option>)}</select></label>}
+    <p>The native schema defines this identity. A concept or product does not attest that physical inventory exists.</p>
+    {physical&&<label><input type="checkbox" checked={attested} onChange={event=>{setAttested(event.target.checked);controller.beginEdit();void controller.update({localAttested:event.target.checked})}}/>I attest that this physical sample or equipment exists.</label>}
+    {kind!==kinds[0]&&<div><label>Missing source concept<input value={String(interaction.workingValues.conceptQuery??'')} onChange={event=>{controller.beginEdit();void controller.update({conceptQuery:event.target.value})}}/></label><button type="button" disabled={!String(interaction.workingValues.conceptQuery??'').trim()} onClick={()=>void controller.dependency('concept',String(interaction.workingValues.conceptQuery)).catch(controller.reportError)}>Acquire source concept</button></div>}
+    <CreationFieldsProvider values={fields} change={(key,value)=>{controller.beginEdit();return controller.update(working=>({fields:{...((working.fields??{}) as Record<string,unknown>),[key]:value}}))}}><WorkspaceProvider studyId={SCRATCH_STUDY_ID}><RecordCreatePanel key={interaction.actionId+':'+kind} nodeType={kind} creationAttempt={interaction.actionId} nativeRecordId={ids[kind]} nativeEditablePaths={((action.input.editablePaths??{}) as Record<string,string[]>)[kind]??[]} prefillLabel={String(action.input.query??'')} onCreated={()=>{}} onSave={async payload=>{if(physical&&!attested)throw new Error('Explicitly attest that this physical sample or equipment exists.');await controller.saveInput({phase:'create',payload,...(physical?{attested}:{})})}}/></WorkspaceProvider></CreationFieldsProvider>
+    <style>{`.local-creation-page input,.local-creation-page select {color:var(--cl-text,#111827);background:var(--cl-bg-elev,#fff);opacity:1;min-width:0;max-width:100%;box-sizing:border-box}.local-creation-page button {min-height:42px}.local-creation-page .record-create-panel__actions {position:sticky;bottom:0;background:var(--cl-bg,#fff);z-index:2}`}</style>
+  </div></AppShell>
+}
+function StandaloneRecordHostPage() {
   const { recordId, nodeType, parentId } = useParams<{
     recordId?: string
     nodeType?: string

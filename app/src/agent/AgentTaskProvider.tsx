@@ -3,6 +3,7 @@ import {useLocation,useNavigate} from 'react-router-dom'
 import {agentTaskApi} from '../shared/api/agentTaskClient'
 import type {AgentTaskView,TaskAction,TaskInteraction,TaskReview,TaskTurn} from '../types/agentTask'
 import type {JourneyCheckpointRef} from '../types/ai'
+import type {NativeDraftTransport} from '../shared/ai/useWorkstateProposalFlow'
 
 interface TaskController {
   view:AgentTaskView|null;loading:boolean;error:string
@@ -20,6 +21,9 @@ interface TaskController {
   beginEdit:()=>void
   prepareTurn:(binding:AgentTaskView['state']['binding'],purpose?:TaskTurn['purpose'])=>Promise<TaskTurn|undefined>
   compose:(operation:'start'|'compile'|'reject',instruction?:string)=>Promise<void>
+  draftTransport:NativeDraftTransport
+  dependency:(bindingId:string,query:string,slotId?:string)=>Promise<void>
+  launchCreation:(adapterId:string,creationIndex:number)=>Promise<void>
   defer:()=>void
 }
 const Context=createContext<TaskController|null>(null)
@@ -155,8 +159,16 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     catch(cause){if(owner===observed.current)setError((cause as Error).message);throw cause}
     finally{if(owner===observed.current)setLoading(false)}
   },[adopt])
+  const draftTransport=useMemo<NativeDraftTransport>(()=>({
+    restore:async()=>{const state=current.current,task=state&&taskOf(state),action=task?.actions.find(a=>a.actionId===task.currentActionId);if(!state||!action?.review)return null;const compiled=await agentTaskApi.nativeReview(state.state.conversationId);return compiled?{adapter:'formulation-preparation',compiled}:null},
+    compile:async request=>{await writes.current;const state=current.current,task=state&&taskOf(state);if(!state||!task?.currentActionId)throw new Error('The native review is unavailable.');const result=await agentTaskApi.compileReview(state.state.conversationId,{taskId:task.taskId,actionId:task.currentActionId,expectedRevision:state.state.revision,intent:request.intent});adopt(result.view);return result.compiled},
+    accept:async review=>{const actionId=current.current&&taskOf(current.current)?.currentActionId;await perform('save',review);const accepted=current.current?.state.tasks.flatMap(t=>t.actions).find(a=>a.actionId===actionId)?.resolvedResult;return {sessionDocument:null,...(accepted??{})}},
+    reject:async()=>{await writes.current;const state=current.current,task=state&&taskOf(state),action=task?.actions.find(a=>a.actionId===task.currentActionId);if(!state||!task||!action)return;adopt(await agentTaskApi.rejectReview(state.state.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:state.state.revision,workingValues:action.workingValues}))},
+  }),[adopt,perform])
+  const dependency=useCallback(async(bindingId:string,query:string,slotId='ingredient')=>{await writes.current;const state=current.current,task=state&&taskOf(state);if(!state||!task?.currentActionId)throw new Error('The parent creation is unavailable.');adopt(await agentTaskApi.dependency(state.state.conversationId,{taskId:task.taskId,actionId:task.currentActionId,expectedRevision:state.state.revision,slotId,bindingId,query}),true)},[adopt])
+  const launchCreation=useCallback(async(adapterId:string,creationIndex:number)=>{await writes.current;const state=current.current,task=state&&taskOf(state);if(!state||!task)throw new Error('The original record-creation objective is unavailable.');const generation=++observed.current;setLoading(true);try{const next=await agentTaskApi.start({conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,creationIndex},adapterId);if(generation===observed.current)adopt(next,true)}catch(error){setError((error as Error).message);throw error}finally{if(generation===observed.current)setLoading(false)}},[adopt])
   const task=view&&taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
   const interaction=view&&task&&action?{conversationId:view.state.conversationId,taskId:task.taskId,actionId:action.actionId,workingValues:action.workingValues,status:action.status,...(action.review?{review:action.review}:{}),...(action.boundInputs?{boundInputs:action.boundInputs}:{})}:undefined
-  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,compose,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,compose,perform,navigate])
+  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation])
   return <Context.Provider value={value}>{children}{error&&<div role="alert" style={{position:'fixed',bottom:'5rem',right:'1rem',maxWidth:'min(28rem,90vw)',padding:12,zIndex:10000,background:'var(--bg-secondary, #fff)',color:'var(--text-primary, #111)',border:'1px solid currentColor',borderRadius:8}}>{error} <button onClick={()=>window.location.reload()}>Reload task</button></div>}</Context.Provider>
 }
