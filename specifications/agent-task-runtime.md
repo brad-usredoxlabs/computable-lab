@@ -452,3 +452,51 @@ errors match the prior baseline exactly. A broader existing
 `eventGraphPersistence.test.ts` hydration assertion expects no `equipments` key,
 although the unchanged hydrator returns `equipments: {}`; its other 17 assertions
 pass. That unrelated baseline expectation is retained.
+
+
+## CC-05a: discoverable component contracts
+
+`config/agent/interaction-adapters.yaml` is the single component declaration,
+validated by the existing Ajv registry. Its discovery metadata names purpose,
+use cases, input/output schema URIs and meanings, prerequisites, effects, native
+acceptance, completion stage and recovery. Output schemas are also validated
+when binding actual saved results. Concept, product, definition, prepared stock
+and physical placement retain their native semantic layers.
+
+The read-only projection joins admitted capabilities, declared surfaces, native
+review configuration/code, registered schemas and the dispatcher's actual handler
+factories. Discovery never instantiates a handler, scans records, starts a task,
+accepts a review, or executes an engine. A declaration alone cannot install code.
+An invalid registry reports unavailable; broken component references produce
+explicit diagnostics while healthy components remain discoverable. Declarations
+are re-read on each call, without a second persistent catalogue.
+
+`GET /api/agent/components` and `GET /api/agent/components/:componentId` expose
+this projection. The AI/MCP tool `component_catalogue` uses the same service.
+Optional query fields are `query`, `componentId` and `availability` (`all` or
+`installed`); unknown fields are rejected. Unknown detail IDs return 404.
+Responses contain configuration contracts, not user data, source credentials or
+sample record IDs. Schema details remain available through `schema_get`.
+
+Normal chat and document discussion receive deterministic component grounding;
+forced `agent_intent` turns see the contracts without adding execution tools.
+Warm and real prefixes use the same renderer. Discovery failure explicitly says
+availability is unknown while leaving chat usable.
+
+Availability is installation-scoped: prerequisites, external services, actor
+permissions and current source revisions have not been evaluated. Native material
+and labware handlers are installed; their referenced generic governed-write
+capabilities still report their existing disabled status separately. Standalone
+protocol/DNA/GC features do not imply installed controller adapters. Planned
+adapters expose their owners and limitations. Unregistered qPCR is absent.
+
+To describe a future analysis component, add discovery metadata to its existing
+adapter declaration and reference registered input/output schemas. Declare real
+prerequisites, native review/execution effects, queue versus successful completion
+and recovery evidence. Mark it unimplemented until its native handler, surface,
+capability and review registrations exist. Adding prose or a YAML entry neither
+creates an analysis engine nor grants authorization. The same generic discovery
+reader accepts the declaration without a qPCR-specific branch.
+
+Arbitrary composition and advancement remain CC-05b. This delivery changes no
+prompt completion statuses and adds no imperative journey planner.

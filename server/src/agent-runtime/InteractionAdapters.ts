@@ -8,28 +8,70 @@ import {AGENT_ALLOWED_TOOLS} from '../ai/ToolBridge.js';
 import {object,token} from '../revisions/RecordRevisionService.js';
 import {AgentRuntimeError} from './AgentTaskRuntime.js';
 import type {ActionResult,BoundResult} from './types.js';
+import {interactionHandlers} from './InteractionHandlers.js';
+
+export interface ComponentContract {
+ version:string;title:string;purpose:string;useWhen:string[];limitations:string[];
+ inputs?:Record<string,{schema:string;meaning:string;required:boolean}>;
+ prerequisites?:Array<{id:string;description:string;checkedBy:string}>;
+ operations?:Array<{id:string;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];acceptance:string;completion:string;produces:string[]}>;
+ recovery?:Record<string,string>;
+}
+export interface InteractionRegistry {
+ version:1;
+ discovery:{title:string;guidance:string;composition:{implemented:false;owner:'CC-05b'}};
+ adapters:Record<string,InteractionAdapter>;
+}
 
 type Context=Pick<AppContext,'validator'|'schemaDir'|'store'|'authorizationService'>;
 export interface InteractionAdapter {
  implemented:boolean;owner:string;capability:string;surface:string;nativeReviewAdapter:string;restoration:string;startInputSchema:string;resultType:string;selectionKinds:string[];
- outputs:Record<string,{recordKind:string;required:boolean;accepted:string;selection:Record<string,string>}>;
+ discovery?:ComponentContract;
+ outputs:Record<string,{recordKind:string;schema:string;meaning:string;required:boolean;accepted:string;selection:Record<string,string>}>;
  relations?:Array<{from:string;path:string;to:string}>;
  dependencies?:Record<string,{adapter:string;resultType:string;invalidatesReview:boolean}>;
 }
-export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>){
- const raw=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path:string|URL=new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url)){
+ let raw:unknown;
+ try{raw=parse(await readFile(path,'utf8'));}catch{throw new AgentRuntimeError('The interaction adapter declaration is unavailable.',503);}
  const valid=ctx.validator.validate(raw,'https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml');
  if(!valid.valid)throw new AgentRuntimeError('The interaction adapter declaration is invalid.',503);
- return raw as {version:1;adapters:Record<string,InteractionAdapter>};
+ return raw as InteractionRegistry;
+}
+/** Join the existing authorities once for both discovery and dispatch admission.
+ * This inspects installation only: it never reads records or grants authority. */
+export async function interactionInstallation(ctx:Pick<Context,'validator'|'schemaDir'>,registry:InteractionRegistry){
+ const surfaces=loadDefaultSurfacesRegistry(ctx.schemaDir);
+ const catalogue=await loadCapabilityCatalogueDir(new URL('../../../config/journey/capabilities',import.meta.url).pathname,new Set<string>(AGENT_ALLOWED_TOOLS));
+ const reviews=object(parse(await readFile(new URL('../../../config/drafting/adapters.yaml',import.meta.url),'utf8'))).adapters;
+ const components=Object.entries(registry.adapters).sort(([a],[b])=>a.localeCompare(b)).map(([id,spec])=>{
+  const reasons:string[]=[],capability=catalogue.capabilities.find(cap=>cap.capability_id===spec.capability),surface=surfaces.get(spec.surface),review=object(object(reviews)[spec.nativeReviewAdapter]);
+  if(!spec.implemented)reasons.push(`Not implemented; owner ${spec.owner}.`);
+  else{
+   if(!capability)reasons.push('Capability is not admitted.');
+   if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface))reasons.push('Surface does not match the admitted capability/interaction.');
+   if(!Object.hasOwn(draftAdapters,spec.nativeReviewAdapter)||!Array.isArray(review.operations)||!review.domain)reasons.push('Native review contract or implementation is not installed.');
+   if(!Object.hasOwn(interactionHandlers,spec.restoration))reasons.push('Native restoration handler is not installed.');
+   const refs=[spec.startInputSchema,...Object.values(spec.outputs).map(o=>o.schema),...Object.values(spec.discovery?.inputs??{}).map(i=>i.schema),...(spec.discovery?.operations??[]).flatMap(o=>[o.requestSchema,...(o.payloadSchema?[o.payloadSchema]:[])])];
+   for(const ref of new Set(refs))if(!ctx.validator.hasSchema(ref))reasons.push(`Schema is not registered: ${ref}`);
+   for(const [name,output] of Object.entries(spec.outputs)){
+    const schema=object(ctx.validator.getSchema(output.schema)?.schema),kind=object(object(schema.properties).kind).const;
+    if(typeof kind==='string'&&kind!==output.recordKind)reasons.push(`Output ${name} record kind does not match its schema.`);
+   }
+   for(const op of spec.discovery?.operations??[])for(const output of op.produces)if(!Object.hasOwn(spec.outputs,output))reasons.push(`Operation ${op.id} names an undeclared output: ${output}`);
+   for(const relation of spec.relations??[])if(!Object.hasOwn(spec.outputs,relation.from)||!Object.hasOwn(spec.outputs,relation.to))reasons.push('Output relation names an undeclared binding.');
+   for(const dependency of Object.values(spec.dependencies??{}))if(registry.adapters[dependency.adapter]?.resultType!==dependency.resultType)reasons.push('Dependency does not match a declared result type.');
+  }
+  return {id,spec,reasons,capability,surface,review};
+ });
+ return {components,diagnostics:catalogue.ok?[]:catalogue.diagnostics};
 }
 export async function interactionAdapter(ctx:Context,id:string){
- const spec=(await loadInteractionAdapters(ctx)).adapters[id];
+ const registry=await loadInteractionAdapters(ctx),spec=Object.hasOwn(registry.adapters,id)?registry.adapters[id]:undefined;
  if(!spec)throw new AgentRuntimeError('The interaction adapter is not declared.',422);
  if(!spec.implemented)throw new AgentRuntimeError(`This interaction is not implemented; its owner is ${spec.owner}.`,422);
- const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(spec.surface);
- const catalogue=await loadCapabilityCatalogueDir(new URL('../../../config/journey/capabilities',import.meta.url).pathname,new Set<string>(AGENT_ALLOWED_TOOLS));
- const capability=catalogue.capabilities.find(cap=>cap.capability_id===spec.capability);
- if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface)||!draftAdapters[spec.nativeReviewAdapter])throw new AgentRuntimeError('The interaction adapter does not match the admitted surface/capability/native review contracts.',422);
+ const installation=(await interactionInstallation(ctx,registry)).components.find(c=>c.id===id)!;
+ if(installation.reasons.length)throw new AgentRuntimeError('The interaction adapter is unavailable: '+installation.reasons.join(' '),422);
  return spec;
 }
 export async function adapterForAction(ctx:Context,capability:string,surface:string){
@@ -63,7 +105,7 @@ export async function bindInteractionResult(ctx:Context,actor:string,id:string,r
   const recordId=path?at({selected,accepted},path):undefined;
   if(typeof recordId!=='string'||!recordId){if(output.required)throw new AgentRuntimeError(`The interaction is missing its ${name} output.`,422);continue}
   const record=await read(recordId),revision=token(record);
-  if(object(record.payload).kind!==output.recordKind||!revision)throw new AgentRuntimeError(`The ${name} output has the wrong semantic kind or no observed revision.`,422);
+  if(object(record.payload).kind!==output.recordKind||!revision||!ctx.validator.validate(record.payload,output.schema).valid)throw new AgentRuntimeError(`The ${name} output has the wrong semantic kind, schema or no observed revision.`,422);
   references[name]={recordId:record.recordId,recordKind:output.recordKind,revision};records[name]=record;
  }
  for(const relation of spec.relations??[]){

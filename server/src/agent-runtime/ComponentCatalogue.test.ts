@@ -1,0 +1,89 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {readFile,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {parse,stringify} from 'yaml';
+import Fastify from 'fastify';
+import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
+import {recordHarness,BASE} from '../contracts/recordHarness.js';
+import {discoverComponents} from './ComponentCatalogue.js';
+import {bindInteractionResult} from './InteractionAdapters.js';
+import {interactionHandlers} from './InteractionHandlers.js';
+import {registerComponentDiscoveryRoutes} from '../api/routes/component-discovery.js';
+import {registerComponentCatalogueTool} from '../mcp/tools/componentCatalogueTool.js';
+import {ToolRegistry} from '../ai/ToolRegistry.js';
+import {createToolBridge} from '../ai/ToolBridge.js';
+
+const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
+afterEach(async()=>{vi.restoreAllMocks();await Promise.all(fixtures.splice(0).map(f=>f.close()));});
+async function setup(){const f=await recordHarness();fixtures.push(f);return f;}
+async function declaration(){return parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));}
+
+it('discovers native components without reading or writing scientific records; generic write availability stays distinct',async()=>{
+ const {ctx}=await setup();const effects=[...(['list','get','create','update','delete'] as const).map(method=>vi.spyOn(ctx.store,method)),...Object.keys(interactionHandlers).map(id=>vi.spyOn(interactionHandlers,id))];
+ const result=await discoverComponents(ctx,{});
+ expect(ctx.validator.validate(result,BASE+'workflow/component-discovery.schema.yaml#/$defs/response').valid).toBe(true);
+ expect(result.components.filter(c=>c.availability.installed).map(c=>c.id)).toEqual(['labware-creation','material-acquisition']);
+ const material=result.components.find(c=>c.id==='material-acquisition')!;
+ expect(material.capability).toMatchObject({id:'journey.material-create',status:{implemented:false,available_now:false}});
+ expect(material.contract).toMatchObject({inputs:{origin:{required:true}},recovery:{completionEvidence:'saved-records-at-observed-revisions'}});
+ expect(material.outputs?.material).toMatchObject({recordKind:'material',schema:BASE+'material.schema.yaml'});
+ expect(material.availability).toMatchObject({scope:'installation',context:'not-evaluated',executionAuthorized:false});
+ expect(result.components.find(c=>c.id==='dna-alignment')?.availability.installed).toBe(false);
+ expect(result.composition).toEqual({implemented:false,owner:'CC-05b'});
+ for(const effect of effects)expect(effect).not.toHaveBeenCalled();
+ expect(JSON.stringify(result)).not.toMatch(/DRAFT-1|REC-1|SS-1/);
+ expect(await discoverComponents(ctx,{})).toEqual(result);
+});
+it('filters declarations, rejects execution/identity arguments, and does not invent an unregistered qPCR component',async()=>{
+ const {ctx}=await setup();
+ expect((await discoverComponents(ctx,{availability:'installed'})).components).toHaveLength(2);
+ expect((await discoverComponents(ctx,{componentId:'material-acquisition'})).components).toHaveLength(1);
+ expect((await discoverComponents(ctx,{query:'qPCR'})).components).toEqual([]);
+ for(const query of [{execute:true},{actor:'USR-SPOOF'},{availability:'ready'},{query:'x'.repeat(201)}])await expect(discoverComponents(ctx,query)).rejects.toThrow(/invalid.*discovery/i);
+});
+it('re-reads declarations; a future component needs its own handler, and removing implementation immediately removes availability',async()=>{
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration();
+ doc.adapters['qpcr-analysis']={implemented:false,owner:'future',discovery:{version:'0.1',title:'qPCR analysis',purpose:'Analyze reviewed qPCR inputs.',useWhen:['qPCR requested'],limitations:['No native engine installed.']}};
+ await writeFile(path,stringify(doc));
+ expect((await discoverComponents(ctx,{query:'qPCR'},{registryPath:path})).components[0]?.availability.installed).toBe(false);
+ doc.adapters['material-acquisition'].implemented=false;await writeFile(path,stringify(doc));
+ expect((await discoverComponents(ctx,{availability:'installed'},{registryPath:path})).components.map(c=>c.id)).toEqual(['labware-creation']);
+ doc.adapters['qpcr-analysis']={...doc.adapters['labware-creation'],restoration:'qpcr-engine',surface:'labware-creation'};await writeFile(path,stringify(doc));
+ expect((await discoverComponents(ctx,{componentId:'qpcr-analysis'},{registryPath:path})).components[0]?.availability).toMatchObject({installed:false});
+});
+it.each(['capability','surface','nativeReviewAdapter','restoration','inheritedHandler','startInputSchema','output','outputKind','operation','inheritedOutput'] as const)('refuses a broken %s registration while retaining healthy components',async field=>{
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(),spec=doc.adapters['material-acquisition'];
+ if(field==='output')spec.outputs.material.schema=BASE+'unregistered.schema.yaml';
+ else if(field==='outputKind')spec.outputs.material.schema=BASE+'vendor-product.schema.yaml';
+ else if(field==='inheritedHandler')spec.restoration='constructor';
+ else if(field==='inheritedOutput')spec.discovery.operations[0].produces=['constructor'];
+ else if(field==='operation')spec.discovery.operations[0].produces=['invented-output'];
+ else spec[field]=field==='startInputSchema'?BASE+'unregistered.schema.yaml':'invented';
+ await writeFile(path,stringify(doc));
+ const result=await discoverComponents(ctx,{}, {registryPath:path});
+ expect(result.components.find(c=>c.id==='material-acquisition')?.availability.installed).toBe(false);
+ expect(result.components.find(c=>c.id==='labware-creation')?.availability.installed).toBe(true);
+ expect(result.diagnostics.length).toBeGreaterThan(0);
+});
+it('validates a purported saved output against its declared schema rather than trusting kind and revision alone',async()=>{
+ const {ctx}=await setup();
+ vi.spyOn(ctx.store,'get').mockResolvedValue({recordId:'MAT-BROKEN',schemaId:BASE+'material.schema.yaml',payload:{kind:'material',id:'MAT-BROKEN'},meta:{contentSha:'observed-revision'}});
+ vi.spyOn(ctx.authorizationService,'canAccess').mockResolvedValue(true);
+ await expect(bindInteractionResult(ctx,'USR-CONTRACT','material-acquisition',{kind:'selection',records:[{recordId:'MAT-BROKEN',revision:'observed-revision'}]})).rejects.toThrow(/schema/i);
+});
+it('reports an invalid registry as unavailable instead of silently reporting no components',async()=>{
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration();delete doc.adapters['material-acquisition'].discovery;
+ await writeFile(path,stringify(doc));await expect(discoverComponents(ctx,{}, {registryPath:path})).rejects.toThrow(/declaration.*invalid/i);
+});
+it('serves the same read-only catalogue over HTTP and the AI/MCP tool; unknown detail is 404',async()=>{
+ const {ctx}=await setup(),app=Fastify(),registry=new ToolRegistry(),mcp=new McpServer({name:'test',version:'1'});
+ registerComponentDiscoveryRoutes(app,ctx);registerComponentCatalogueTool(mcp,ctx,registry);
+ try{
+  const response=await app.inject('/agent/components?availability=installed');expect(response.statusCode,response.body).toBe(200);
+  const bridge=createToolBridge(registry);expect(bridge.getToolDefinitions().some(t=>t.function.name==='component_catalogue')).toBe(true);
+  const tool=await bridge.executeTool('component_catalogue',{availability:'installed'});expect(tool.success).toBe(true);expect(JSON.parse(tool.content)).toEqual(response.json());
+  expect((await app.inject('/agent/components/qpcr-analysis')).statusCode).toBe(404);
+  expect((await app.inject('/agent/components?execute=true')).statusCode).toBe(400);
+  expect((await bridge.executeTool('component_catalogue',{execute:true})).success).toBe(false);
+ }finally{await app.close();await mcp.close();}
+});

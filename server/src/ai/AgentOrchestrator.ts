@@ -1,3 +1,5 @@
+import {componentCatalogueGrounding} from './componentCatalogueGrounding.js';
+import type {ComponentCatalogue} from '../agent-runtime/ComponentCatalogue.js';
 import { recordDeclaresFormulation } from '../resolve/providers/records.js';
 import { sequenceIntentTool, decodeSequenceAction, sequenceAuthoringGuidance } from '../sequences/sequenceIntent.js';
 import { sequenceRequestDiagnostics } from '../sequences/sequenceRequestFidelity.js';
@@ -1165,6 +1167,7 @@ function countDraftedEvents(partialArgs: string): number {
  * Create an agent orchestrator.
  */
 export interface AgentOrchestratorDeps extends ResolveMentionDeps {
+  componentDiscovery?: () => Promise<ComponentCatalogue>;
   sequenceActionSchema?: Record<string, unknown>;
   sequenceOligoGuidance?: Record<string, unknown>;
   validateSequenceAction?: (request: unknown) => { valid: boolean; errors?: Array<{ path: string; message: string }> };
@@ -1483,6 +1486,7 @@ export function createAgentOrchestrator(
     // surface names here (repo rule #1). No store scan — pure policy text.
     const workstateRulesBlock = buildWorkstateRulesBlockForSurface(args.surface);
     const systemSections: string[] = [systemPrompt];
+    if(deps.componentDiscovery)systemSections.push(await componentCatalogueGrounding(deps.componentDiscovery));
     if(args.surface==='sequences' && deps.sequenceActionSchema){
       // HARNESS-SEQ-2: the navigation bullet names the DECLARED tab vocabulary
       // straight from the surfaces registry entry (data, not literals — repo
@@ -2386,6 +2390,7 @@ export function createAgentOrchestrator(
       let messages: ChatMessage[];
       if (isDocDiscussionTurn) {
         const systemSections: string[] = [effectiveSystemPrompt];
+        if(deps.componentDiscovery)systemSections.push(await componentCatalogueGrounding(deps.componentDiscovery));
         for (const m of attachmentMessages) {
           if (typeof m.content === 'string' && m.content.length > 0) systemSections.push(m.content);
         }

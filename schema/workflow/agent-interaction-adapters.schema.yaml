@@ -3,9 +3,23 @@ $id: https://computable-lab.com/schema/computable-lab/workflow/agent-interaction
 title: Conversation Controller interaction adapters
 type: object
 additionalProperties: false
-required: [version, adapters]
+required: [version, adapters, discovery]
 properties:
   version: {const: 1}
+  discovery:
+    type: object
+    additionalProperties: false
+    required: [title, guidance, composition]
+    properties:
+      title: {type: string, minLength: 1}
+      guidance: {type: string, minLength: 1}
+      composition:
+        type: object
+        additionalProperties: false
+        required: [implemented, owner]
+        properties:
+          implemented: {const: false}
+          owner: {const: CC-05b}
   adapters:
     type: object
     propertyNames: {pattern: '^[a-z][a-z0-9-]*$'}
@@ -19,6 +33,7 @@ $defs:
     additionalProperties: false
     required: [implemented, owner]
     properties:
+      discovery: {$ref: '#/$defs/component'}
       implemented: {type: boolean}
       owner: {type: string, minLength: 1}
       capability: {type: string, minLength: 1}
@@ -38,8 +53,10 @@ $defs:
         additionalProperties:
           type: object
           additionalProperties: false
-          required: [recordKind, required, accepted, selection]
+          required: [recordKind, required, accepted, selection, schema, meaning]
           properties:
+            schema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+            meaning: {type: string, minLength: 1}
             recordKind: {type: string, minLength: 1}
             required: {type: boolean}
             accepted: {$ref: '#/$defs/path'}
@@ -71,4 +88,75 @@ $defs:
           properties:
             implemented: {const: true}
         then:
-          required: [capability, surface, nativeReviewAdapter, restoration, startInputSchema, resultType, selectionKinds, outputs]
+          required: [capability, surface, nativeReviewAdapter, restoration, startInputSchema, resultType, selectionKinds, outputs, discovery]
+          properties:
+            discovery:
+              type: object
+              required: [inputs, prerequisites, operations, recovery]
+
+  component:
+    type: object
+    additionalProperties: false
+    required: [version, title, purpose, useWhen, limitations]
+    properties:
+      version: {type: string, minLength: 1}
+      title: {type: string, minLength: 1}
+      purpose: {type: string, minLength: 1}
+      useWhen: {$ref: '#/$defs/textList'}
+      limitations: {$ref: '#/$defs/textList'}
+      inputs:
+        type: object
+        minProperties: 1
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [schema, meaning, required]
+          properties:
+            schema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+            meaning: {type: string, minLength: 1}
+            required: {type: boolean}
+      prerequisites:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, description, checkedBy]
+          properties:
+            id: {type: string, minLength: 1}
+            description: {type: string, minLength: 1}
+            checkedBy: {enum: [native-start, native-save, native-owner, native-engine]}
+      operations:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, requestSchema, effects, acceptance, completion, produces]
+          properties:
+            id: {type: string, minLength: 1}
+            requestSchema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+            payloadSchema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+            phase: {type: string, minLength: 1}
+            effects:
+              type: array
+              uniqueItems: true
+              items: {enum: [read, external_disclosure, workflow_state_change, domain_mutation, compute_submission, deployment]}
+            acceptance: {enum: [scientist-selection, native-save, native-run]}
+            completion: {enum: [selected, saved, queued, succeeded]}
+            produces: {$ref: '#/$defs/textList'}
+      recovery:
+        type: object
+        additionalProperties: false
+        required: [workingValues, nativeReview, retry, staleInputs, completionEvidence]
+        properties:
+          workingValues: {const: conversation-action}
+          nativeReview: {const: form-draft}
+          retry: {const: reuse-native-review-and-receipt}
+          staleInputs: {const: require-review}
+          completionEvidence: {enum: [saved-records-at-observed-revisions, successful-run-and-artifacts]}
+  textList:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items: {type: string, minLength: 1}

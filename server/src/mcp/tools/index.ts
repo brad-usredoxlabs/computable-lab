@@ -1,3 +1,4 @@
+import {registerComponentCatalogueTool} from './componentCatalogueTool.js';
 /**
  * Aggregator that registers all MCP tools on the server.
  */
@@ -41,6 +42,7 @@ import { registerGraphTools } from './graphTools.js';
 import { registerWorkspaceActionTools } from './workspaceActionTools.js';
 
 export function registerAllTools(server: McpServer, ctx: AppContext, registry?: ToolRegistry): void {
+  registerComponentCatalogueTool(server, ctx, registry);
   registerRecordTools(server, ctx, registry);
   registerOwnershipPolicyTools(server, ctx, registry);
   registerSchemaTools(server, ctx, registry);

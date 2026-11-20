@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 foundation and CC-05 labware adoption implemented; CC-06 through CC-16 remain planned. Deployment/browser receipts are recorded in the task runtime contract.
+Status: CC-04 foundation, CC-05 labware adoption and CC-05a component discovery implemented; CC-05b composition and CC-06 through CC-16 remain planned. Deployment/browser receipts are recorded in the task runtime contract.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -168,6 +168,44 @@ Geometry edits, anchoring/unanchored reason, product identity and the original
 deck survive restart/device changes. An interrupted definition save leaves a
 recoverable product/placement step. Reservoir shape/capacity/channel-fit evidence
 is reviewed rather than invented. No save callback chooses the return route.
+
+### CC-05a — discoverable component contracts
+
+Implemented 2026-11-20. Extend the existing interaction registry with purpose,
+use cases, schema-bound inputs/outputs, prerequisites, effects, native acceptance,
+completion and recovery. Join actual capability, surface, review and handler
+registrations. Expose read-only discovery through HTTP, an AI/MCP tool and normal
+chat grounding. Installation is distinct from request readiness or authorization.
+Unimplemented controller adapters and unregistered components remain unavailable;
+existing standalone DNA/protocol/analysis features are not controller adoption.
+See `specifications/agent-task-runtime.md` for the contract and verification.
+
+Exit: material and labware describe their actual native boundaries; changing a
+declaration is visible on the next discovery; missing handlers/schema references
+cannot become installed just by setting a YAML flag. Discovery has no scientific
+side effects and supplies no invented saved references. No dynamic execution.
+
+### CC-05b — compiled composition and controller advancement
+
+Let the LLM propose bounded compositions of discovered components using declared
+schema-compatible bindings. Compile them before native projection using the
+existing compiler/diagnostic/policy machinery. Persist the plan and current
+interaction under the original objective, with revisions of contracts and inputs.
+The controller chooses the next step from verified native results, preserves
+working values across dependencies, and replans only under explicit revision.
+
+Review/save/queue/success remain distinct. Native owners retain authorization,
+source checks and execution; a plan or model claim cannot execute work. Refuse
+unregistered/uninstalled components, incompatible semantic layers, missing inputs,
+stale contracts and unsupported engines. Handle loss of acknowledgement and
+reconnection without duplicate saves/runs. Known journeys become recipes and
+regression fixtures rather than a required catalogue of every possible route.
+A future qPCR component must provide real schemas, native review/engine, typed
+results and recovery before it can participate; CC-05a installs no qPCR engine.
+
+Exit: a supported ad-hoc multi-component objective compiles and advances from
+actual results, with failure/revision/restart proof and ordinary native acceptance.
+Then adopt the remaining domain components in CC-06 onward without renumbering.
 
 ### CC-06 — formulation, prepared stock, cell source and local sample
 
@@ -357,7 +395,7 @@ Keep explicit compatibility/recovery for old bookmarks and standalone tools.
 
 ## Dependencies and release gates
 
-Order: CC-04 → CC-05 → CC-06 → CC-07 → CC-08 → CC-09, then CC-10 → CC-11,
+Order: CC-04 → CC-05 → CC-05a → CC-05b → CC-06 → CC-07 → CC-08 → CC-09, then CC-10 → CC-11,
 CC-12 → CC-13, CC-14, CC-15, finally CC-16. Source/acceptance discovery for
 CC-11's longer vignette and CC-14 can start while earlier adapters are built.
 This ordering does not require parallel agents.
@@ -385,4 +423,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The next executable delivery is **CC-06: formulation, prepared stock, cell source and local sample**, using the shared controller and native review boundary.
+The next executable delivery is **CC-05b: compiled composition and controller advancement**, followed by CC-06 formulation/preparation adoption.

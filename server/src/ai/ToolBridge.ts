@@ -16,6 +16,7 @@ export const AGENT_ALLOWED_TOOLS = [
   'record_list',
   'record_search',
   'search_records',
+  'component_catalogue',
   // Schema
   'schema_get',
   // Validation
@@ -58,6 +59,7 @@ export const AGENT_ALLOWED_TOOLS = [
  */
 export const DOMAIN_TOOL_SUBSETS = {
   'event-graph': [
+    'component_catalogue',
     'record_get',
     'record_list',
     'record_search',
@@ -74,6 +76,7 @@ export const DOMAIN_TOOL_SUBSETS = {
     'tree_records_for_run',
   ],
   'meaning': [
+    'component_catalogue',
     'record_get',
     'record_list',
     'record_search',
@@ -87,6 +90,7 @@ export const DOMAIN_TOOL_SUBSETS = {
     'uniprot_search',
   ],
   'evidence': [
+    'component_catalogue',
     'record_get',
     'record_list',
     'record_search',

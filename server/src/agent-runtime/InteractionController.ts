@@ -1,9 +1,9 @@
 import type {AppContext} from '../server.js';
 import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {interactionAdapter,adapterForAction} from './InteractionAdapters.js';
-import {MaterialTaskService,type MaterialTaskCompile} from './MaterialTaskService.js';
+import type {MaterialTaskCompile} from './MaterialTaskService.js';
 import {object} from '../revisions/RecordRevisionService.js';
-import {LabwareTaskService} from './LabwareTaskService.js';
+import {interactionHandlers} from './InteractionHandlers.js';
 
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
@@ -21,7 +21,7 @@ export class InteractionController {
  private readonly runtime:AgentTaskRuntime;
  constructor(private readonly ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile){
   this.runtime=new AgentTaskRuntime(ctx,root,actor);
-  this.handlers={'material-acquisition':new MaterialTaskService(ctx,root,actor,compile),'labware-creation':new LabwareTaskService(ctx,root,actor,compile)};
+  this.handlers=Object.fromEntries(Object.entries(interactionHandlers).map(([id,factory])=>[id,factory(ctx,root,actor,compile)]));
  }
  private async handler(id:string){
   const spec=await interactionAdapter(this.ctx,id),handler=this.handlers[spec.restoration];

@@ -1,3 +1,4 @@
+import {discoverComponents} from './agent-runtime/ComponentCatalogue.js';
 import { registerDraftRoutes } from './drafts/draftRoutes.js';
 import { registerVendorProductIntakeRoutes } from './vendor-products/routes.js';
 import { registerGcReviewRoutes } from './analysis/GcReview.js';
@@ -1348,6 +1349,7 @@ export async function createServer(
         agentConfig,
         {
           ...placeholderDeps,
+          componentDiscovery: () => discoverComponents(ctx),
           // PROTO-AI-12 §4 — the shadow-router block rides the same deps seam
           // as the rest of the AI config (ontology at :1055,
           // assuranceThreshold at :1065). MISSING block = fully OFF inside the
@@ -1880,6 +1882,8 @@ export async function createServer(
     {
       const { registerAgentRuntimeRoutes } = await import('./api/routes/agent-runtime.js');
       registerAgentRuntimeRoutes(instance, ctx, { rootDir: aiThreadsRoot });
+      const {registerComponentDiscoveryRoutes} = await import('./api/routes/component-discovery.js');
+      registerComponentDiscoveryRoutes(instance,ctx);
       const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
       registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile);
     }

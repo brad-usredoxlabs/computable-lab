@@ -1,4 +1,14 @@
 version: 1
+discovery:
+  title: Conversation Controller components
+  guidance: 'These are installation contracts from the admitted capability, surface, native review and handler registries.
+    Installed does not mean the current request is ready or authorized. Native handlers check prerequisites, source
+    access and revisions. Discovery only reads declarations: it does not open a surface, create a task, save records
+    or run an engine. Selected, saved, queued and succeeded are different facts. Unlisted components are not registered.
+    Arbitrary journey composition is not implemented; CC-05b owns it.'
+  composition:
+    implemented: false
+    owner: CC-05b
 adapters:
   material-acquisition:
     implemented: true
@@ -9,7 +19,9 @@ adapters:
     restoration: material-acquisition
     startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
     resultType: MaterialReference
-    selectionKinds: [material, vendor-product]
+    selectionKinds:
+    - material
+    - vendor-product
     outputs:
       material:
         recordKind: material
@@ -18,19 +30,93 @@ adapters:
         selection:
           material: selected.recordId
           vendor-product: selected.payload.material_ref.id
+        schema: https://computable-lab.com/schema/computable-lab/material.schema.yaml
+        meaning: Saved material concept identity; not prepared stock or an aliquot.
       product:
         recordKind: vendor-product
         required: false
         accepted: accepted.productId
         selection:
           vendor-product: selected.recordId
+        schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+        meaning: Saved vendor product identity; not a received lot or physical instance.
     relations:
-      - {from: product, path: material_ref.id, to: material}
+    - from: product
+      path: material_ref.id
+      to: material
     dependencies:
       ingredient:
         adapter: material-acquisition
         resultType: MaterialReference
         invalidatesReview: true
+    discovery:
+      version: 1.0.0
+      title: Material acquisition
+      purpose: Resolve an original instruction’s missing or ambiguous material by selecting an existing identity
+        or reviewing native ontology/vendor intake; return verified material and optional product references to
+        that instruction.
+      useWhen:
+      - A parked instruction needs a material identity.
+      - A scientist needs to review vendor evidence or explicitly confirm an ontology concept before resuming the
+        original instruction.
+      limitations:
+      - Requires the originating clarification checkpoint, request and declared door; a standalone query cannot
+        start this interaction.
+      - A material concept or vendor product is not a formulation, prepared stock or aliquot.
+      - Vendor intake may need external search/download services; installation does not prove those services are
+        configured or reachable.
+      - Selection reports an existing saved identity. Native ontology confirmation may first save a local concept;
+        vendor Save may create a concept and product. Search hits alone are not accepted identities.
+      - Returning the identity produces a native preview; it does not apply plate events or attest physical preparation.
+      inputs:
+        origin:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+          meaning: Original actor/thread checkpoint, unresolved request and declared creation door.
+          required: true
+        review:
+          schema: https://computable-lab.com/schema/computable-lab/vendor-product-intake.schema.yaml#/$defs/review
+          meaning: Native extraction identity, reviewed field mappings and ontology links; referenced source evidence
+            stays in its ordinary storage.
+          required: false
+      prerequisites:
+      - id: recoverable-instruction
+        description: A pending material checkpoint belongs to the active actor, thread and original instruction.
+        checkedBy: native-start
+      - id: readable-current-sources
+        description: The original run/graph and selected or saved records remain readable at their pinned revisions.
+        checkedBy: native-start
+      - id: reviewed-evidence
+        description: A native vendor save requires its linked review, valid mappings and supporting source evidence.
+        checkedBy: native-save
+      - id: ordinary-authority
+        description: Native acceptance retains ordinary schema, lint, ownership and lifecycle checks.
+        checkedBy: native-owner
+      operations:
+      - id: select-existing
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialSelection
+        effects:
+        - read
+        acceptance: scientist-selection
+        completion: selected
+        produces:
+        - material
+        - product
+      - id: save-vendor-intake
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialSave
+        payloadSchema: https://computable-lab.com/schema/computable-lab/vendor-product-intake.schema.yaml#/$defs/review
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - material
+        - product
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
   labware-creation:
     implemented: true
     owner: CC-05
@@ -40,7 +126,9 @@ adapters:
     restoration: labware-creation
     startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
     resultType: LabwareDefinitionReference
-    selectionKinds: [labware-definition, vendor-product]
+    selectionKinds:
+    - labware-definition
+    - vendor-product
     outputs:
       definition:
         recordKind: labware-definition
@@ -49,22 +137,226 @@ adapters:
         selection:
           labware-definition: selected.recordId
           vendor-product: selected.payload.labware_definition_ref.id
+        schema: https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml
+        meaning: Saved geometry-bearing labware definition; not a physical vessel.
       product:
         recordKind: vendor-product
         required: false
         accepted: accepted.productId
         selection:
           vendor-product: selected.recordId
+        schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+        meaning: Saved vendor product identity; not a received lot or physical instance.
     relations:
-      - {from: product, path: labware_definition_ref.id, to: definition}
-  formulation-preparation: {implemented: false, owner: CC-06}
-  local-record-creation: {implemented: false, owner: CC-06}
-  protocol-workbench: {implemented: false, owner: CC-07}
-  protocol-handoff: {implemented: false, owner: CC-08}
-  dna-alignment: {implemented: false, owner: CC-10}
-  oligo-comparison: {implemented: false, owner: CC-11}
-  genomics-design: {implemented: false, owner: CC-11}
-  gc-review: {implemented: false, owner: CC-12}
-  gc-comparison: {implemented: false, owner: CC-13}
-  image-analysis: {implemented: false, owner: CC-14}
-  readout-controls: {implemented: false, owner: CC-15}
+    - from: product
+      path: labware_definition_ref.id
+      to: definition
+    discovery:
+      version: 1.0.0
+      title: Labware definition and product creation
+      purpose: Review a missing labware definition and its vendor product as separate native saves, then return
+        pinned references to the original placement instruction.
+      useWhen:
+      - A parked placement instruction names a labware type/product that the library does not contain.
+      - The scientist needs to supply geometry, choose an LWO ontology anchor or record a visible unanchored reason.
+      limitations:
+      - Requires the originating labware clarification checkpoint, request and declared creation door.
+      - Existing generic labware uses its saved definition; this component must not create a replacement generic
+        shape.
+      - Definition, vendor product and physical labware instance are different identities.
+      - Never infer topology from absent facts, substitute a nearby product, invent a catalogue number or fill unknown
+        capacity.
+      - Definition and product saves do not place a vessel, verify pipette channel fit or execute a transfer. Placement
+        requires the original editor’s separate Apply.
+      inputs:
+        origin:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+          meaning: Original actor/thread checkpoint, unresolved labware request and declared creation door.
+          required: true
+        definition:
+          schema: https://computable-lab.com/schema/computable-lab/labware-placement-definition.schema.yaml
+          meaning: Scientist-reviewed topology and available geometry, with an ontology anchor or unanchored reason.
+            Controller assigns record identity.
+          required: true
+        product:
+          schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+          meaning: Vendor and catalogue identity referring to the saved definition at its observed revision.
+          required: true
+      prerequisites:
+      - id: recoverable-instruction
+        description: A pending labware checkpoint belongs to the active actor, thread and original instruction.
+        checkedBy: native-start
+      - id: reviewed-definition
+        description: Native definition validation requires complete addressing and an anchor or explicit unanchored
+          reason; unknown capacity remains absent.
+        checkedBy: native-save
+      - id: definition-before-product
+        description: The product refers to the exact accepted definition at the reviewed revision.
+        checkedBy: native-save
+      - id: ordinary-authority
+        description: Each native save retains ordinary schema, lint, ownership and lifecycle checks.
+        checkedBy: native-owner
+      operations:
+      - id: save-definition
+        phase: definition
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/labwareSave
+        payloadSchema: https://computable-lab.com/schema/computable-lab/labware-placement-definition.schema.yaml
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - definition
+      - id: save-product
+        phase: product
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/labwareSave
+        payloadSchema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - definition
+        - product
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+  formulation-preparation:
+    implemented: false
+    owner: CC-06
+    discovery:
+      version: 1.0.0
+      title: Formulation and stock preparation
+      purpose: Review formulation, recipe and explicit preparation/inventory outputs while preserving ingredient
+        dependencies.
+      useWhen:
+      - Review formulation, recipe and explicit preparation/inventory outputs while preserving ingredient dependencies.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-06 owns adoption.
+  local-record-creation:
+    implemented: false
+    owner: CC-06
+    discovery:
+      version: 1.0.0
+      title: Local sample and equipment creation
+      purpose: Create the appropriate local scientific identity through its native reviewed authoring path.
+      useWhen:
+      - Create the appropriate local scientific identity through its native reviewed authoring path.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-06 owns adoption.
+  protocol-workbench:
+    implemented: false
+    owner: CC-07
+    discovery:
+      version: 1.0.0
+      title: Protocol source acquisition and review
+      purpose: Acquire sources and review extraction, branches and procedure edits.
+      useWhen:
+      - Acquire sources and review extraction, branches and procedure edits.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-07 owns adoption.
+  protocol-handoff:
+    implemented: false
+    owner: CC-08
+    discovery:
+      version: 1.0.0
+      title: Protocol save and run handoff
+      purpose: Return verified family/procedure revisions and attach the reviewed procedure to its originating run.
+      useWhen:
+      - Return verified family/procedure revisions and attach the reviewed procedure to its originating run.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-08 owns adoption.
+  dna-alignment:
+    implemented: false
+    owner: CC-10
+    discovery:
+      version: 1.0.0
+      title: DNA ingestion, collection and alignment
+      purpose: Ingest actual sequences, review a pinned collection and use the existing explicit alignment execution
+        boundary.
+      useWhen:
+      - Ingest actual sequences, review a pinned collection and use the existing explicit alignment execution boundary.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-10 owns adoption.
+  oligo-comparison:
+    implemented: false
+    owner: CC-11
+    discovery:
+      version: 1.0.0
+      title: Oligo comparison
+      purpose: Review pinned oligo/backbone inputs and return verified comparison run and artifacts.
+      useWhen:
+      - Review pinned oligo/backbone inputs and return verified comparison run and artifacts.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-11 owns adoption.
+  genomics-design:
+    implemented: false
+    owner: CC-11
+    discovery:
+      version: 1.0.0
+      title: Genomics design
+      purpose: Preserve sequence coordinates, selected regions and specificity evidence in a composed design workflow.
+      useWhen:
+      - Preserve sequence coordinates, selected regions and specificity evidence in a composed design workflow.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-11 owns adoption.
+  gc-review:
+    implemented: false
+    owner: CC-12
+    discovery:
+      version: 1.0.0
+      title: GC standard and peak review
+      purpose: Review attached chromatograms, integration parameters and named standard peaks.
+      useWhen:
+      - Review attached chromatograms, integration parameters and named standard peaks.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-12 owns adoption.
+  gc-comparison:
+    implemented: false
+    owner: CC-13
+    discovery:
+      version: 1.0.0
+      title: GC comparison and quantification
+      purpose: Review sample/standard bindings, calibration and dilution inputs, then inspect actual analysis outputs.
+      useWhen:
+      - Review sample/standard bindings, calibration and dilution inputs, then inspect actual analysis outputs.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-13 owns adoption.
+  image-analysis:
+    implemented: false
+    owner: CC-14
+    discovery:
+      version: 1.0.0
+      title: Image analysis
+      purpose: Review image/channel mapping and a defined native image-analysis operation.
+      useWhen:
+      - Review image/channel mapping and a defined native image-analysis operation.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-14 owns adoption.
+  readout-controls:
+    implemented: false
+    owner: CC-15
+    discovery:
+      version: 1.0.0
+      title: Readout-scoped biological roles
+      purpose: Review well-group membership, measurement context and justified roles without conflating predictions
+        with evidence.
+      useWhen:
+      - Review well-group membership, measurement context and justified roles without conflating predictions with
+        evidence.
+      limitations:
+      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
+        interaction available; CC-15 owns adoption.
