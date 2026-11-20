@@ -34,8 +34,12 @@ export function AgentTaskBridge({session,options,ready}:{session:SurfaceChat;opt
   },[binding,session.chat.threadId,session.chat.isStreaming,session.chat.switchThread,options.endpoint,options.scope])
   useEffect(()=>{
     if(!task?.view||!state||task.loading||task.error||!ready||session.chat.isThreadLoading||session.chat.isStreaming||!session.chat.receiveTaskContinuation||!binding)return
-    const active=state.tasks.find(item=>item.taskId===state.activeTaskId)
-    const action=active?.actions.at(-1),projected=task.view.projection.delivery,delivery=projected?.payload??action?.continuation??(!active?.actions.length?active?.chatTurn?.delivery:undefined),mode=projected?.mode??'preview'
+    const projected=task.view.projection.delivery
+    // A finished native handoff still delivers its saved acknowledgement to a
+    // device that kept the original chat mounted. Finished event proposals stay
+    // excluded, so a cold read cannot resurrect an already-applied preview.
+    const active=state.tasks.find(item=>item.taskId===state.activeTaskId)??(!state.activeTaskId&&projected?.payload.nativeSelection?state.tasks.find(item=>item.taskId===task.view!.projection.taskId&&item.status==='completed'):undefined)
+    const action=active?.actions.at(-1),delivery=projected?.payload??action?.continuation??(!active?.actions.length?active?.chatTurn?.delivery:undefined),mode=projected?.mode??'preview'
     if(!active||!delivery||active.currentActionId&&mode!=='dialogue'||session.chat.threadId!==binding.threadId||options.endpoint!==binding.endpoint||options.scope!==binding.scope)return
     const origin=new URL(task.view.projection.originRoute,window.location.origin)
     if(mode!=='dialogue'&&location.pathname!==origin.pathname)return

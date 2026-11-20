@@ -84,10 +84,12 @@ formulation, prepared instance and aliquot retain their separate identities.
 Substitution must retain concentration/dose constraints; an unresolved composition
 or suitability question remains visible to the scientist.
 
-The workbench currently saves both its family and edited procedure as `protocol`
-records. These remain readable with their original provenance. CC-08a must
-classify source-only variants versus actual lab edits and migrate/relink only
-through a reviewed operation. No background rewrite of existing scientist data
+Before CC-08, the workbench saved both its family and edited procedure as
+`protocol` records. CC-08 restricts new source saves to unedited branch
+selections: edited working drafts remain retained and require the local-method
+review owned by CC-08a. Existing records remain readable with their original
+provenance. CC-08a must classify source-only variants versus actual lab edits
+and migrate/relink only through a reviewed operation. No background rewrite of existing scientist data
 is authorized by this contract.
 
 ## Local editing and correspondence

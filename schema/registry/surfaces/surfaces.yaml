@@ -159,3 +159,16 @@ surfaces:
     objectTypes: [record]
     selectableKinds: []
     aiRole: "author a new record in place"
+
+  - id: protocol-handoff
+    taskAdapter: protocol-handoff
+    label: Attach reviewed protocol
+    path: /runs/:runId/protocol/handoff
+    params:
+      runId: run
+    objectTypes:
+    - run
+    selectableKinds:
+    - document
+    aiRole: Review attachment and selection of the saved source procedure in the original
+      conversation.

@@ -215,6 +215,8 @@ $defs:
               - composition
             - required:
               - workspaceEntry
+            - required:
+              - continuationEntry
   component:
     type: object
     additionalProperties: false
@@ -407,6 +409,15 @@ $defs:
             type: string
             minLength: 1
           scopeField:
+            type: string
+            minLength: 1
+      continuationEntry:
+        type: object
+        additionalProperties: false
+        required:
+        - adapter
+        properties:
+          adapter:
             type: string
             minLength: 1
   textList:

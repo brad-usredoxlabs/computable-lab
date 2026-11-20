@@ -1,0 +1,66 @@
+"""Archive disposable protocol evidence after browser checks, never weaken API
+append-only rules. Requires a dedicated test actor, private records, no foreign
+references, an explicit data root and one of the supplied preview services.
+"""
+import hashlib
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import yaml
+
+args = json.loads(sys.argv[1])
+actor, service = args['actor'], args['service']
+assert re.fullmatch(r'USR-CC08-[A-Z0-9]+', actor)
+assert re.fullmatch(r'computable-(5174|5193)-api\.service', service)
+root = pathlib.Path(args['root']).resolve()
+records, archive = root / 'records', pathlib.Path(args['archive']).resolve() / actor
+assert records.is_dir() and not archive.is_relative_to(records)
+entries = {}
+for path in records.rglob('*.yaml'):
+    if '_index' in path.parts:
+        continue
+    payload = yaml.safe_load(path.read_text())
+    if isinstance(payload, dict) and payload.get('recordId'):
+        entries[payload['recordId']] = (path, payload)
+owned = {id for id, (_, p) in entries.items()
+         if p.get('createdBy') == actor or p.get('actor') == actor}
+owned.add(actor)
+for id, (_, p) in entries.items():
+    if p.get('kind') == 'access-policy' and p.get('ownerUserId') == actor:
+        assert p.get('visibility') == 'private' and not p.get('grants')
+        owned.update([id, p['resourceRef']['id']])
+assert entries.get(actor, (None, {}))[1].get('username', '').startswith('cc08-')
+def references(value):
+    if isinstance(value, dict):
+        if value.get('kind') == 'record' and isinstance(value.get('id'), str):
+            yield value['id']
+        for item in value.values():
+            yield from references(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from references(item)
+for id, (_, p) in entries.items():
+    assert id in owned or not owned.intersection(references(p)), ('Foreign reference', id)
+proof = []
+for id in sorted(owned, key=lambda id: id == actor):
+    if id not in entries:
+        continue
+    path, _ = entries[id]
+    destination = archive / 'records' / path.relative_to(records)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    assert not destination.exists()
+    proof.append({'id': id, 'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
+    shutil.move(path, destination)
+threads = root / 'var/ai-threads'
+for path in sorted(threads.rglob(actor)):
+    if path.is_dir():
+        destination = archive / 'metadata' / path.relative_to(threads)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(path, destination)
+archive.mkdir(parents=True, exist_ok=True)
+(archive / 'archive-proof.json').write_text(json.dumps(proof, indent=2))
+subprocess.run(['systemctl', '--user', 'restart', service], check=True)
+print(json.dumps({'actor': actor, 'archived': len(proof)}))

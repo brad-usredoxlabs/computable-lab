@@ -6,7 +6,7 @@ export interface TaskOwner {conversationId:string;taskId:string}
 export interface TaskInteraction extends TaskOwner {actionId:string}
 export interface TaskTurn extends TaskOwner {actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
 export interface TaskChatTurn {messageId:string;phase:'compiling'|'responded'|'failed';mode?:'dialogue'|'preview';actionId?:string;sources?:Array<{recordId:string;revision:string;placementSnapshot?:Record<string,unknown>}>;delivery?:TaskDelivery}
-export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarificationAnswer;result:AiAgentResult;labwareBinding?:import('./labware').LabwareProductBinding;originRecordRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>}
+export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarificationAnswer;result:AiAgentResult;nativeSelection?:{runId:string;protocolId:string;revisionRef:{id:string}};labwareBinding?:import('./labware').LabwareProductBinding;originRecordRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>}
 export interface TaskAction {
   actionId:string;revision?:number;adapterId?:string;status:'pending'|'saving'|'result-ready'|'consumed'|'cancelled'|'suspended'
   input:Record<string,unknown>;workingValues:Record<string,unknown>;review?:TaskReview;continuation?:TaskDelivery

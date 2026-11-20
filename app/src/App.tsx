@@ -62,6 +62,7 @@ const LabEntityWorkspace = lazy(async () => import('./lab/LabEntityWorkspace').t
 const IngestionPage = lazy(async () => import('./ingestion/IngestionPage').then((m) => ({ default: m.IngestionPage })))
 const ProtocolReviewHostPage = lazy(async () => import('./ingestion/ProtocolReviewHostPage').then((m) => ({ default: m.ProtocolReviewHostPage })))
 const ProtocolWorkbenchPage = lazy(async () => import('./ingestion/ProtocolWorkbenchPage').then((m) => ({ default: m.ProtocolWorkbenchPage })))
+const ProtocolHandoffPage = lazy(async () => import('./ingestion/ProtocolHandoffPage').then((m) => ({ default: m.ProtocolHandoffPage })))
 const IntakeTreeListPage = lazy(async () => import('./intake/IntakeTreeListPage').then((m) => ({ default: m.IntakeTreeListPage })))
 const IntakeTreeDetailPage = lazy(async () => import('./intake/IntakeTreeDetailPage').then((m) => ({ default: m.IntakeTreeDetailPage })))
 const SplashRoute = lazy(async () => import('./shared/shell/SplashRoute').then((m) => ({ default: m.SplashRoute })))
@@ -204,6 +205,7 @@ export function App() {
               <Route path="/project/:studyId/run/:runId" element={<RunWorkspaceRedirect />} />
               <Route path="/runs/:runId" element={<DeferredRoute><RunWorkspacePage /></DeferredRoute>} />
               <Route path="/runs/:runId/protocol" element={<DeferredRoute><ProtocolWorkbenchPage /></DeferredRoute>} />
+              <Route path="/runs/:runId/protocol/handoff" element={<DeferredRoute><ProtocolHandoffPage /></DeferredRoute>} />
               {/* GC-13 gate-fix (D5, gate G7): a reciprocal claim ->
                   analysis-run link lands on the GC evidence surface (the
                   run's evidence/claim back-links), never the Run·Design

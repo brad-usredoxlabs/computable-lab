@@ -6,7 +6,7 @@ import { ProtocolWorkbenchAcceptance } from '../ProtocolWorkbenchAcceptance.js';
 import { loadExtractionPrompt } from '../../extract/prompts/loader.js';
 import { candidate, family, pages } from './sourceFamily.js';
 
-export async function reviewedSource(ctx: AppContext, actor: string, runId: string) {
+export async function draftSource(ctx: AppContext, actor: string, runId: string) {
   const wb = new ProtocolSourceWorkbench(ctx.store);
   await wb.acquire(actor, runId, { method: 'url', url: 'https://example.test/protocol.pdf' }, async () => {
     const record = await create(ctx, 'vendor-pdf', { kind: 'vendor-pdf', recordId: 'VPDF-TEST', title: 'Source family', state: 'ingested', source: { engine: 'exa', url: 'https://example.test/protocol.pdf', ingestedAt: '2026-11-18T00:00:00Z' }, extractedText: pages });
@@ -29,7 +29,10 @@ export async function reviewedSource(ctx: AppContext, actor: string, runId: stri
       ...(operation === 'choose' ? { choices: { 'cell-type': 'adherent', 'cell-state': 'live' } } : {}),
     });
   }
-  const view = await engine.get(actor, runId), service = new ProtocolWorkbenchAcceptance(ctx, actor, runId);
+  return { engine, view: await engine.get(actor, runId) };
+}
+export async function reviewedSource(ctx: AppContext, actor: string, runId: string) {
+  const {engine, view} = await draftSource(ctx, actor, runId), service = new ProtocolWorkbenchAcceptance(ctx, actor, runId);
   const compiled = await service.compile(view.token, true);
   const saved = await service.accept({ draftId: compiled.draftId, revision: compiled.revision, reviewHash: compiled.reviewHash });
   return { engine, service, compiled, saved };

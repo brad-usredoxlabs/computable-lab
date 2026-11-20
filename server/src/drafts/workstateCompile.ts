@@ -85,6 +85,7 @@ export interface ResolvedWorkstateTerm {
 }
 
 export interface WorkstateCompileResult {
+  protocolSelection?: {runId:string;protocolId:string};
   sessionDocument: SessionDocument;
   summary: string;
   resolvedTerms: ResolvedWorkstateTerm[];
@@ -367,6 +368,7 @@ export async function compileWorkstateIntent(
   const rawTabs = (asRecord(intent)?.tabs ?? []) as unknown[];
   const diagnostics: WorkstateDiagnostic[] = [];
   const protocolSummaries: string[] = [];
+  const protocolSelections = new Map<string,{runId:string;protocolId:string}>();
   const tabs: SessionTab[] = [];
   const resolvedTerms: ResolvedWorkstateTerm[] = [];
   /** resolved record id -> derived tab id, for activeTab matching. */
@@ -421,6 +423,7 @@ export async function compileWorkstateIntent(
       try {
         if (!deps.protocolSelection) throw new Error('Protocol selection is unavailable');
         const selected = await deps.protocolSelection(bound.record, asRecord(protocol)!);
+        protocolSelections.set(`${map.idPrefix}:${bound.record.recordId}`,{runId:bound.record.recordId,protocolId:selected.activeProtocolId});
         tab.activeProtocolId = selected.activeProtocolId;
         protocolSummaries.push(selected.summary);
       } catch (error) {
@@ -497,5 +500,6 @@ export async function compileWorkstateIntent(
   }
 
   const summary = [`Workstate proposal: ${tabs.length} tab(s)${activeTabId ? `, active ${activeTabId}` : ''}.`, ...protocolSummaries].join(' ');
-  return { ok: true, result: { sessionDocument, summary, resolvedTerms, ...(protocolSummaries.length ? { preserveTabs: true } : {}) } };
+  const protocolSelection=protocolSelections.get(activeTabId??tabIds.at(-1)??'');
+  return { ok: true, result: { sessionDocument, summary, resolvedTerms, ...(protocolSelection?{protocolSelection}:{}), ...(protocolSummaries.length ? { preserveTabs: true } : {}) } };
 }

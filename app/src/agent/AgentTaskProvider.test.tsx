@@ -19,6 +19,12 @@ it('cold-loads server working values using only task identity',async()=>{
  render(<MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>)
  expect(await screen.findByText('Saved query')).toBeTruthy();expect(screen.getByText('original-thread')).toBeTruthy()
 })
+it('restores the controller-selected protocol on an already-open original run route',async()=>{
+ const route='/runs/RUN-test?agentConversation=CNV-test&agentTask=TASK-test',completed={...view,state:{...view.state,activeTaskId:null,tasks:[{...view.state.tasks[0]!,status:'completed',currentActionId:undefined,actions:[]}]},projection:{...view.projection,route:route+'&protocol=PRT-reviewed'}}
+ vi.mocked(agentTaskApi.get).mockResolvedValue(completed)
+ render(<MemoryRouter initialEntries={[route]}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>)
+ await waitFor(()=>expect(screen.getByTestId('route').textContent).toContain('protocol=PRT-reviewed'))
+})
 
 function ChatEntryProbe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="route">{location.pathname}{location.search}</output><output>{task?.view?.state.revision}</output><button onClick={()=>void task?.connect(view.state.binding)}>Attach thread</button><button onClick={()=>task?.observe(view)}>Observe turn</button><button onClick={()=>task?.observe({...view,state:{...view.state,revision:1}})}>Observe older frame</button></>}
 it('discovers an existing pending task from the conversation without needing a URL bookmark',async()=>{

@@ -53,7 +53,7 @@ test('protocol source review stays in its original conversation across desktop a
   await phone.getByRole('button',{name:'Draft protocol',exact:true}).click({timeout:30000});await expect(phone.getByTestId('protocol-branch-draft')).toBeVisible({timeout:150000})
   const authoring=async()=>{const r=await request.get('/api/runs/'+runId+'/protocol-authoring',{headers});expect(r.ok(),await r.text()).toBe(true);return r.json()}
   console.log('CC07: native draft ready');const drafted=await authoring();expect(Object.values(drafted.choices).join(' ')).toMatch(/adherent/i);expect(Object.values(drafted.choices).join(' ')).toMatch(/live|no|skip|omit/i)
-  await expect(phone.getByTestId('protocol-branch-draft')).toContainText('Working draft retained in this conversation.');await expect(phone.getByRole('button',{name:'Review save'})).toHaveCount(0)
+  await expect(phone.getByTestId('protocol-branch-draft')).toContainText('Working draft retained in this conversation.');await expect(phone.getByRole('button',{name:'Review save'})).toHaveCount(1)
   await send(phone,'Revise the first step of the current attached working protocol draft: set its description to exactly "CC07 reviewed buffer preparation". Propose a protocol_edit with step_update using its actual stepId; leave every other step and choice unchanged. Do not save or attach a canonical protocol.')
   const hideChat=phone.getByRole('button',{name:'Hide panel',exact:true})
   const revision=phone.getByTestId('protocol-task-edit-review');await expect(revision).toBeVisible({timeout:90000});await expect(revision.getByRole('button',{name:'Accept',exact:true})).toBeVisible({timeout:45000});await hideChat.click({timeout:30000})

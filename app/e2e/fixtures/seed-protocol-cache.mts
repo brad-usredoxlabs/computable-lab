@@ -7,11 +7,11 @@ import {token} from '../../../server/src/revisions/RecordRevisionService.ts'
 import {loadExtractionPrompt} from '../../../server/src/extract/prompts/loader.ts'
 import {validateSourceAnnotations} from '../../../server/src/ingestion/ProtocolWorkbenchProjection.ts'
 const {root,actor,runId,sourceId}=JSON.parse(process.argv[2]!) as {root:string;actor:string;runId:string;sourceId:string}
-assert(actor.startsWith('USR-CC07-')&&runId.startsWith('RUN-cc07-'))
+assert(/^USR-CC0[78]-/.test(actor)&&/^RUN-cc0[78]-/.test(runId))
 const h=await recordHarness(root)
 try{
  const run=await h.ctx.store.get(runId),user=await h.ctx.store.get(actor),source=await h.ctx.store.get(sourceId)
- assert(user&&run&&source);assert.equal((run.payload as any).createdBy,actor);assert.equal((source.payload as any).kind,'vendor-pdf');assert.match((source.payload as any).file.file_name,/^cc07-source-/)
+ assert(user&&run&&source);assert.equal((run.payload as any).createdBy,actor);assert.equal((source.payload as any).kind,'vendor-pdf');assert.match((source.payload as any).file.file_name,/^cc0[78]-source-/)
  const extractionVersion=loadExtractionPrompt('protocol-source-family').metadata.version
  const hash=(values:string[])=>createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0,24)
  const candidateId='CAN-source-'+hash([actor,sourceId,token(source)!,extractionVersion]),provenance={documentId:sourceId,pageStart:1}

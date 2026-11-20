@@ -44,8 +44,9 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const id=new URLSearchParams(location.search).get('agentConversation')
   const adopt=useCallback((next:AgentTaskView,project=false)=>{
     if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return
-    if(current.current?.state.conversationId!==next.state.conversationId||current.current.state.revision!==next.state.revision){current.current=next;setView(next)}
-    if(project){const target=new URL(next.projection.route,window.location.origin),params=new URLSearchParams(route.current.search);if(route.current.pathname!==target.pathname||params.get('agentConversation')!==next.state.conversationId||params.get('agentTask')!==next.projection.taskId||params.get('agentAction')!==target.searchParams.get('agentAction'))navigate(next.projection.route,{replace:route.current.pathname===target.pathname})}
+    const changed=current.current?.state.conversationId!==next.state.conversationId||current.current.state.revision!==next.state.revision
+    if(changed){current.current=next;setView(next)}
+    if(project){const target=new URL(next.projection.route,window.location.origin),params=new URLSearchParams(route.current.search);if(route.current.pathname!==target.pathname||params.get('agentConversation')!==next.state.conversationId||params.get('agentTask')!==next.projection.taskId||params.get('agentAction')!==target.searchParams.get('agentAction')||(changed&&target.searchParams.has('protocol')&&params.get('protocol')!==target.searchParams.get('protocol')))navigate(next.projection.route,{replace:route.current.pathname===target.pathname})}
   },[navigate])
   const observe=useCallback((next:AgentTaskView)=>{
     if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return

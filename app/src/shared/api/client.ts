@@ -2640,7 +2640,7 @@ export const apiClient = {
      * the SAME adapter-blind seam. MATRES-RECV adds 'receiving' — the fifth
      * registered adapter (config/drafting/adapters.yaml); the stale side was
      * this closed union, not the server registration. */
-    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation'
+    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation' | 'protocol-workbench'
     intent: Record<string, unknown>
     draftId?: string
     revision?: number

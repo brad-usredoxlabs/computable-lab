@@ -12,6 +12,7 @@ interface SavePolicy {
   adapter: string; operation: string; protocolSchema: string; draftSchema: string; promotionSchema: string;
   familyPrefix: string; procedurePrefix: string; snapshotPrefix: string; promotionPrefix: string; promotionTimeField: string;
   familySourceType: string; procedureSourceType: string; revisionPurpose: RevisionPayload['purpose'];
+  allowEditedSource: boolean; editedSourceMessage: string; handoffAdapter: string;
 }
 export const workbenchSavePolicy = () => parse(readFileSync(new URL('../../../config/drafting/protocol-workbench-acceptance.yaml', import.meta.url), 'utf8')) as SavePolicy;
 export const protocolAttachmentPolicy = () => parse(readFileSync(new URL('../../../config/drafting/protocol-attachment.yaml', import.meta.url), 'utf8')) as { runKinds: string[]; protocolKinds: string[] };
@@ -46,6 +47,7 @@ export async function stageProtocolWorkbench(ctx: AppContext, actor: string, int
   if (view.token !== intent.workbenchToken || view.stale) throw new Error('Workbench changed. Reload and review before saving.');
   if (view.authoring?.phase !== 'review' || !view.preview || !view.family || !view.candidate) throw new Error('Finish and validate the native draft before saving.');
   const policy = workbenchSavePolicy(), revisions = new RecordRevisionService(ctx.store, now);
+  if (view.authoring.edited && !policy.allowEditedSource) throw new Error(policy.editedSourceMessage);
   const familyId = `${policy.familyPrefix}${contentHash([actor, view.source.id, view.authoring.candidateToken, view.authoring.familyDraftToken]).slice(0, 24)}`;
   const procedureId = `${policy.procedurePrefix}${contentHash([actor, familyId, view.preview.draft]).slice(0, 24)}`;
   const snapshotId = `${policy.snapshotPrefix}${contentHash([familyId, procedureId]).slice(0, 24)}`;

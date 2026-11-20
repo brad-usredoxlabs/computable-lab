@@ -8,8 +8,9 @@ import {interactionAdapter} from './InteractionAdapters.js';
 import {projectAgentTask,readAgentTask} from './TaskProjection.js';
 import type {AgentTaskState,RuntimeTask,RuntimeCommand,ReviewReference} from './types.js';
 import {acceptedActiveTab} from './WorkspaceTaskEntry.js';
+import {ProtocolTaskSave} from './ProtocolTaskSave.js';
 export interface ProtocolTaskRequest {conversationId:string;taskId:string;actionId:string;expectedActionRevision:number;proposalDeliveryId?:string}
-/** Controller ownership around the existing source/draft services. No canonical save. */
+/** Controller ownership around the existing source/draft and reviewed save services. */
 export class ProtocolTaskService {
  static readonly compositionInputSchema='https://computable-lab.com/schema/computable-lab/workflow/protocol-task.schema.yaml';
  readonly runtime:AgentTaskRuntime;
@@ -75,9 +76,15 @@ export class ProtocolTaskService {
    return this.command(scope.conversationId,{type:'update-action',taskId:task.taskId,actionId:action.actionId,workingValues:{...action.workingValues,...(scope.proposalDeliveryId&&phase==='complete'&&!failed?{proposalDisposition:{deliveryId:scope.proposalDeliveryId,status:'applied'}}:{}),nativeOperation:{fingerprint,operation,phase:failed?'failed':phase, ...((error||checkpoint?.error)?{error:error??checkpoint?.error}:{})},nativeState:checkpoint?{recordId:checkpoint.recordId,revision:token(envelope!),sourceId:checkpoint.sourceId??null,status:checkpoint.status,authoring:checkpoint.authoring?{sourceToken:checkpoint.authoring.sourceToken,candidateId:checkpoint.authoring.candidateId??null,candidateToken:checkpoint.authoring.candidateToken??null,familyDraftId:checkpoint.authoring.familyDraftId??null,familyDraftToken:checkpoint.authoring.familyDraftToken??null,extractionVersion:checkpoint.authoring.extractionVersion??null,choices:checkpoint.authoring.choices,phase:checkpoint.authoring.phase}:null}:null}});
   });
  }
- async review(id:string){const state=await this.runtime.get(id),task=this.task(state,state.activeTaskId!),action=this.action(task,task.currentActionId!);return {workingValues:action.workingValues}}
- async advance(id:string){return this.get(id)}
- async select():Promise<never>{throw new AgentRuntimeError('Protocol save and attachment are not installed for this interaction yet.',422)}
- async save():Promise<never>{return this.select()}
+ private saves(){return new ProtocolTaskSave(this.ctx,this.root,this.actor)}
+ review(id:string){return this.saves().review(id)}
+ compileReview(id:string,input:unknown){return this.saves().compileReview(id,input)}
+ reject(id:string,input:unknown){return this.saves().reject(id,input)}
+ advance(id:string,input:unknown){return this.saves().advance(id,input)}
+ save(id:string,input:unknown){return this.saves().save(id,input)}
+ async select():Promise<never>{throw new AgentRuntimeError('Use the native save or attachment review.',422)}
  async dependency():Promise<never>{throw new AgentRuntimeError('This source review has no declared dependency slots.',422)}
+}
+export class ProtocolHandoffTaskService extends ProtocolTaskService {
+ override async start(_raw:unknown):Promise<never>{throw new AgentRuntimeError('Continue from the saved source procedure in its original conversation.',422)}
 }

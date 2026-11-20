@@ -499,28 +499,26 @@ adapters:
       to: material
   protocol-workbench:
     implemented: true
-    owner: CC-07
+    owner: CC-08
     capability: journey.protocol-source-review
     surface: protocol-workbench
-    nativeReviewAdapter: workstate
+    nativeReviewAdapter: protocol-workbench
     restoration: protocol-workbench
     startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/protocol-task.schema.yaml
-    resultType: ProtocolDraftReference
+    resultType: ProtocolSourceReference
     selectionKinds: []
     discovery:
       version: 1.0.0
       title: Protocol source and branch review
-      purpose: Acquire a document, retain source evidence and review extraction, branches
-        and native draft edits in the same conversation.
+      purpose: Acquire a document, retain source evidence and review extraction, branches and native draft edits in
+        the same conversation.
       useWhen:
       - Find a protocol source for the current run
       - Extract and review a source procedure and its branch choices
       limitations:
-      - Canonical protocol Save, attachment and local-method publication are separate
-        later components.
-      - This component retains a native working draft and never executes a protocol.
-      - Unavailable sources or extraction return explicit diagnostics.
-      - Enter through a native workspace review; automatic composition completion awaits protocol handoff.
+      - Source-only branch saves are supported; edited lab methods remain working drafts until CC-08a.
+      - Source review does not execute a protocol.
+      - Enter through the originating native workspace review.
       workspaceEntry:
         reviewAdapter: workstate
         tabKind: protocol-workbench
@@ -538,12 +536,10 @@ adapters:
           phase: start
       prerequisites:
       - id: original-task
-        description: Actor owns the active conversation and its reviewed originating
-          run.
+        description: Actor owns the active conversation and its reviewed originating run.
         checkedBy: native-start
       - id: saved-source
-        description: Extraction uses the actual stored document and observed source/workbench
-          versions.
+        description: Extraction uses the actual stored document and observed source/workbench versions.
         checkedBy: native-engine
       operations:
       - id: review-source
@@ -564,6 +560,17 @@ adapters:
         completion: saved
         produces:
         - source
+      - id: save-source
+        requestSchema: https://computable-lab.com/schema/computable-lab/protocol-source-workbench.schema.yaml#/$defs/saveIntent
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - family
+        - procedure
+        - familyRevision
+        - procedureRevision
       recovery:
         workingValues: conversation-action
         nativeReview: form-draft
@@ -578,18 +585,105 @@ adapters:
         selection: {}
         schema: https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml
         meaning: Actual stored source document used by the native workbench.
+      family:
+        recordKind: protocol
+        required: true
+        accepted: accepted.familyId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+        meaning: Saved source output at its observed revision.
+      procedure:
+        recordKind: protocol
+        required: true
+        accepted: accepted.procedureId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+        meaning: Saved source output at its observed revision.
+      familyRevision:
+        recordKind: record-revision
+        required: true
+        accepted: accepted.familyRevisionRef.id
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Saved source output at its observed revision.
+      procedureRevision:
+        recordKind: record-revision
+        required: true
+        accepted: accepted.procedureRevisionRef.id
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Saved source output at its observed revision.
+    relations:
+    - from: procedure
+      path: source.ref.id
+      to: family
+    - from: procedure
+      path: source.ref.revisionRef.id
+      to: familyRevision
   protocol-handoff:
-    implemented: false
+    implemented: true
     owner: CC-08
+    capability: journey.protocol-handoff
+    surface: protocol-handoff
+    nativeReviewAdapter: workstate
+    restoration: protocol-handoff
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/protocol-task.schema.yaml
+    resultType: AttachedProtocolReference
+    selectionKinds: []
     discovery:
       version: 1.0.0
-      title: Protocol save and run handoff
-      purpose: Return verified family/procedure revisions and attach the reviewed procedure to its originating run.
+      title: Attach the saved protocol
+      purpose: Review attachment of an accepted source-only procedure to the originating run and select its pinned
+        revision.
       useWhen:
-      - Return verified family/procedure revisions and attach the reviewed procedure to its originating run.
+      - Attach an accepted source-only procedure to its originating run
       limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-08 owns adoption.
+      - Entered by the controller from the accepted source result; standalone start and automatic composition are unavailable.
+      - Local method edits and event realization are separate reviews.
+      inputs:
+        taskOwner:
+          schema: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+          meaning: The actor-scoped original conversation and active task.
+          required: true
+          phase: start
+        review:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+          meaning: Actual accepted source-save review from this conversation.
+          required: true
+          phase: start
+      prerequisites:
+      - id: original-task
+        description: Actor owns the active conversation and its reviewed originating run.
+        checkedBy: native-start
+      - id: saved-source
+        description: The source-save receipt and immutable revisions belong to this task and remain readable.
+        checkedBy: native-save
+      operations:
+      - id: attach-source
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/workstate-intent.schema.yaml
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - procedure
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+      continuationEntry:
+        adapter: protocol-workbench
+    outputs:
+      procedure:
+        recordKind: protocol
+        required: true
+        accepted: accepted.protocolSelection.protocolId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+        meaning: Saved source output at its observed revision.
+    relations: []
   dna-alignment:
     implemented: false
     owner: CC-10

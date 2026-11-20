@@ -43,14 +43,15 @@ async function compile() {
 }
 const approval = (draft: { draftId: string; revision: number; reviewHash: string }) => ({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
 
-it('stages the full save plan without canonical writes and preserves native edits', async () => {
+it('blocks publication of edited lab methods while preserving their native drafts', async () => {
   const view = await engine.get(actor, runId), draft = structuredClone(view.preview!.draft);
   draft.title = 'Native edited procedure';
   await engine.run(actor, runId, { operation: 'edit', sourceId: view.source.id, sourceToken: view.sourceToken, expectedToken: view.token, draft });
   const before = (await h.ctx.store.get(runId))!.payload;
   const compiled = await compile();
-  expect(compiled.canAccept, JSON.stringify(compiled.diagnostics)).toBe(true);
-  expect(compiled.result.procedureTitle).toBe('Native edited procedure');
+  expect(compiled.canAccept, JSON.stringify(compiled.diagnostics)).toBe(false);
+  expect(JSON.stringify(compiled.diagnostics)).toMatch(/local protocols/);
+  expect((await engine.get(actor, runId)).preview!.draft.title).toBe('Native edited procedure');
   expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
   expect(await h.ctx.store.list({ kind: 'record-revision' })).toEqual([]);
   expect((await h.ctx.store.get(runId))!.payload).toEqual(before);
@@ -131,17 +132,15 @@ it('requires a current run version and a matching immutable revision before atta
   expect(contentHash(object(revision.payload).snapshot)).toBe(object(revision.payload).contentHash);
   expect(object((await h.ctx.store.get(runId))!.payload).localProtocolRefs).toHaveLength(1);
 });
-it('reuses an accepted family when a new edited procedure is saved', async () => {
+it('preserves the accepted source family and rejects publishing a later lab edit', async () => {
   const first = await compile(); await service.accept(approval(first));
   const view = await engine.get(actor, runId);
   await engine.run(actor, runId, { operation: 'edit', sourceId: view.source.id, sourceToken: view.sourceToken, expectedToken: view.token, draft: { ...view.preview!.draft, title: 'A revised procedure' } });
   const second = await compile();
-  expect(second.canAccept, JSON.stringify(second.diagnostics)).toBe(true);
-  expect(second.result.familyId).toBe(first.result.familyId);
-  expect(second.result.procedureId).not.toBe(first.result.procedureId);
-  await service.accept(approval(second));
-  expect(await h.ctx.store.list({ kind: 'protocol' })).toHaveLength(3);
-  expect(await h.ctx.store.list({ kind: 'record-revision' })).toHaveLength(3);
+  expect(second.canAccept, JSON.stringify(second.diagnostics)).toBe(false);
+  await expect(service.accept(approval(second))).rejects.toThrow();
+  expect(await h.ctx.store.list({ kind: 'protocol' })).toHaveLength(2);
+  expect(await h.ctx.store.list({ kind: 'record-revision' })).toHaveLength(2);
   expect(object((await h.ctx.store.get(String(first.result.familyId)))!.payload).steps).toHaveLength(4);
 });
 it('rechecks policy at acceptance and cannot promote a controlled state through saving', async () => {
@@ -153,7 +152,7 @@ it('rechecks policy at acceptance and cannot promote a controlled state through 
   await engine.run(actor, runId, { operation: 'edit', sourceId: view.source.id, sourceToken: view.sourceToken, expectedToken: view.token, draft: { ...view.preview!.draft, lifecycleId: 'document-control', state: 'effective' } });
   const escalation = await compile();
   expect(escalation.canAccept).toBe(false);
-  expect(JSON.stringify(escalation.diagnostics)).toContain('PROMOTION_CONTROLLED_ESCALATION');
+  expect(JSON.stringify(escalation.diagnostics)).toMatch(/local protocols|PROMOTION_CONTROLLED_ESCALATION/);
   expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
 });
 it('requires write permission for attachment and preserves private protocol ownership', async () => {

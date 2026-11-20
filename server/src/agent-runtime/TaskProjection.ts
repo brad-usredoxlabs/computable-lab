@@ -34,6 +34,11 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  }
  if(!route.startsWith('/')||route.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
  const url=new URL(route,'http://task.invalid');
+ // Selection comes from the verified native completion, never a page callback.
+ if(!action){
+  const selection=object(task.actions.filter(item=>item.status==='consumed'&&item.continuation).at(-1)?.continuation?.nativeSelection);
+  if(typeof selection.protocolId==='string'&&selection.runId===(object(task.context.editorContext).runId??state.binding.scope))url.searchParams.set('protocol',selection.protocolId);
+ }
  url.searchParams.delete('agentAction');
  url.searchParams.set('agentConversation',state.conversationId);url.searchParams.set('agentTask',task.taskId);
  if(action&&['pending','saving'].includes(action.status)){url.searchParams.set('agentAction',action.actionId);url.searchParams.set('prefillName',String(action.input.query??task.context.query??''))}

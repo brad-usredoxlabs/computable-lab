@@ -7,6 +7,7 @@ import { ProtocolAcceptancePanel } from './ProtocolAcceptancePanel'
 import type { ProtocolAcceptanceView } from '../types/protocolWorkbench'
 import {useAgentTask} from '../agent/AgentTaskProvider'
 import {ProtocolTaskEditReview} from './ProtocolTaskEditReview'
+import {ProtocolTaskAcceptance} from './ProtocolTaskAcceptance'
 
 const PROTOCOL_SCHEMA = 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml'
 interface Props {
@@ -31,7 +32,7 @@ export function ProtocolDraftingPanel({ runId, owned=false, onGotoPage, onContex
   const [saveBusy, setSaveBusy] = useState(false)
   const [saveStatus, setSaveStatus] = useState<ProtocolAcceptanceView['status']>('none')
   const [saveView, setSaveView] = useState<ProtocolAcceptanceView | null>(null)
-  const saveLocked = saveBusy || saveStatus === 'incomplete'
+  const saveLocked = saveBusy || saveStatus === 'incomplete' || !!(owned && (task?.loading || task?.interaction?.status === 'saving'))
   const mounted = useRef(true)
   const editSerial = useRef(0)
   const contextSink = useRef(onContext)
@@ -175,7 +176,7 @@ export function ProtocolDraftingPanel({ runId, owned=false, onGotoPage, onContex
       {dirty&&!autoSave&&<button type="button" disabled={busy} onClick={()=>{setError(null);void perform('edit',{draft:workingDraft})}}>Validate draft edits</button>}
       {dirty && <button type="button" disabled={busy} onClick={() => { setWorkingDraft(view.preview!.draft); setDirty(false); setError(null); setEditorVersion(version => version + 1);if(task)void task.update({pendingDraft:null}).catch(()=>{}) }}>Discard draft edits</button>}
       <details><summary>Source steps and page references</summary>{view.preview.sourceSteps.map(step => <div key={step.id}><p>{step.sourceText}</p><button type="button" onClick={() => onGotoPage(step.provenance.pageStart)}>Source page {step.provenance.pageStart}</button></div>)}</details>
-      {owned?<><p role="status">Working draft retained in this conversation.</p><ProtocolTaskEditReview runId={runId} view={view} blocked={busy||dirty||view.stale} onApplied={next=>{adoptView(next);setEditorVersion(version=>version+1)}} /></>:<ProtocolAcceptancePanel runId={runId} workbenchToken={view.token} blocked={busy || dirty || view.stale} onState={setSaveStatus} onView={setSaveView} onBusy={setSaveBusy} />}
+      {owned?<><p role="status">Working draft retained in this conversation.</p><ProtocolTaskEditReview runId={runId} view={view} blocked={busy||dirty||view.stale} onApplied={next=>{adoptView(next);setEditorVersion(version=>version+1)}} /><ProtocolTaskAcceptance workbenchToken={view.token} blocked={busy||dirty||view.stale} /></>:<ProtocolAcceptancePanel runId={runId} workbenchToken={view.token} blocked={busy || dirty || view.stale} onState={setSaveStatus} onView={setSaveView} onBusy={setSaveBusy} />}
     </section>}
   </section>
 }

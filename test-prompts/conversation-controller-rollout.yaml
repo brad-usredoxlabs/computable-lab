@@ -276,8 +276,7 @@ cases:
     deployment: verified
     browser: partial
     full_case: not_run
-    note: CC-07 installs native source/branch review and AI working-draft revision. Canonical save/attachment
-      and continuous-corpus verification remain later slices; see conversation-controller-cc07-20261120.md.
+    note: CC-07 installs native source/branch review and AI working-draft revision. CC-08 adds source-only canonical save and attachment; local adaptations and continuous-corpus verification retain later owners. See conversation-controller-cc08-20261120.md.
 - id: prompt-6
   source: corpus
   source_section: Prompt 6
@@ -298,11 +297,11 @@ cases:
   - run attachment
   - active selected protocol
   verification:
-    implementation: unimplemented
+    implementation: implemented
     deployment: not_verified
     browser: not_run
     full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-08 installs typed source-save/attachment/selection with native review and cold recovery. Fixture browser verification is separate from continuous-corpus proof; see conversation-controller-cc08-20261120.md.
 - id: prompt-7
   source: corpus
   source_section: Prompt 7 and 2026-11-18 implementation clarification
@@ -839,6 +838,8 @@ file_inventory:
 - path: test-prompts/conversation-controller-cc07-20261120.md
   classification: historic_receipt
   sha256: 09c65292b655eccad4525ac2b344b18f8ac11e63bf7c183ad7215a9a75c8b39d
+- path: test-prompts/conversation-controller-cc08-20261120.md
+  classification: historic_receipt
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas

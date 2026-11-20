@@ -1,5 +1,3 @@
-# Persistence policy for the reviewed source workbench. These are protocol
-# drafts with reusable roles; concrete run bindings and execution stay separate.
 adapter: protocol-workbench
 operation: save-protocol-workbench
 protocolSchema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
@@ -13,3 +11,8 @@ promotionTimeField: promoted_at
 familySourceType: vendor
 procedureSourceType: derived
 revisionPurpose: derivation
+allowEditedSource: false
+editedSourceMessage: Edited lab methods must be saved as local protocols (CC-08a).
+  The working draft is retained; a source-only save cannot publish lab edits as a
+  global recipe.
+handoffAdapter: protocol-handoff
