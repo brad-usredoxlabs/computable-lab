@@ -482,3 +482,13 @@ it('keeps a partial accept retryable with the same identity and blocks abandonme
   expect(result.current.card?.phase).toBe('applied')
   expect(apiClient.acceptWorkstateDraft).toHaveBeenNthCalledWith(2, { draftId: 'DRAFT-11', revision: 2, reviewHash: 'b'.repeat(64) })
 })
+
+it('binds a workspace compile to its current task and lets the accepted controller project its own route',async()=>{
+ const owner={conversationId:'CONV-original',taskId:'TASK-original'},accepted={sessionDocument:{},agentTaskView:{state:{activeTaskId:owner.taskId}}} as Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>
+ vi.mocked(apiClient.compileWorkstateDraft).mockResolvedValue(COMPILED_OK);vi.mocked(apiClient.acceptWorkstateDraft).mockResolvedValue(accepted)
+ const adopt=vi.fn(()=>true),{result}=renderHook(()=>useWorkstateProposalFlow({taskOwner:async()=>owner,onInvocationAccepted:adopt}))
+ await act(async()=>{await result.current.proposeWorkstate('workstate',INTENT)})
+ expect(apiClient.compileWorkstateDraft).toHaveBeenCalledWith(expect.objectContaining({taskOwner:owner}))
+ await act(async()=>{await result.current.acceptWorkstate()})
+ expect(adopt).toHaveBeenCalledWith(accepted);expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled();expect(result.current.card?.phase).toBe('applied')
+})

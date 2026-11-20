@@ -3,6 +3,7 @@
  * standalone fixtures can own a local runtime through useSurfaceChat. */
 import { useAiChat, type UseAiChatOptions, type UseAiChatReturn, type AiProposalDraft } from '../shared/hooks/useAiChat'
 import { useRegisterAiChat } from '../shared/context/AiPanelContext'
+import {useAgentTask} from './AgentTaskProvider'
 import {
   useWorkstateProposalFlow,
   type WorkstateProposalFlow,
@@ -16,7 +17,8 @@ export interface SurfaceChat {
 }
 
 export function useOwnedSurfaceChat(options: UseAiChatOptions): SurfaceChat {
-  const flow = useWorkstateProposalFlow()
+  const task=useAgentTask()
+  const flow = useWorkstateProposalFlow({...(task?{taskOwner:task.owner}:{}),onInvocationAccepted:result=>{if(result.agentTaskView&&task){task.observe(result.agentTaskView);return true}return false}})
 
   const chat = useAiChat({
     ...options,

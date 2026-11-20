@@ -13,10 +13,10 @@ beforeEach(async () => {
   });
 });
 afterEach(async () => h.close());
-function setup() {
+function setup(familyDraft = family) {
   const extract = vi.fn(async () => structuredClone(candidate));
   const semantic = vi.fn(async (_candidateId: string, id: string) => {
-    const result = await h.ctx.store.create({ envelope: { recordId: id, schemaId: 'https://computable-lab.com/schema/computable-lab/workflow/extraction-draft.schema.yaml', payload: { kind: 'extraction-draft', recordId: id, source_artifact: { kind: 'file', id: 'VPDF-TEST' }, status: 'pending_review', candidates: [{ target_kind: 'protocol', draft: family, confidence: 1 }] } } });
+    const result = await h.ctx.store.create({ envelope: { recordId: id, schemaId: 'https://computable-lab.com/schema/computable-lab/workflow/extraction-draft.schema.yaml', payload: { kind: 'extraction-draft', recordId: id, source_artifact: { kind: 'file', id: 'VPDF-TEST' }, status: 'pending_review', candidates: [{ target_kind: 'protocol', draft: familyDraft, confidence: 1 }] } } });
     if (!result.success) throw new Error(JSON.stringify(result));
     return id;
   });
@@ -118,4 +118,19 @@ it('refuses an extraction attributed to another source before writing a candidat
   extract.mockResolvedValue({ ...structuredClone(candidate), source: { ...candidate.source, documentId: 'VPDF-OTHER' } });
   await expect(request(engine, 'extract')).rejects.toThrow('another source');
   expect(await h.ctx.store.list({ kind: 'vendor-protocol-candidate' })).toEqual([]);
+});
+it('previews an AI working-draft edit through native schema gates without persisting, and rejects a stale preview',async()=>{
+ const {engine,extract,semantic}=setup();await request(engine,'extract');await request(engine,'choose',{choices:{'cell-type':'adherent','cell-state':'live'}});const view=await request(engine,'draft');
+ const draft=structuredClone(view.preview!.draft);draft.steps[0]!.description='Reviewed procedure revision';
+ const input={operation:'preview-edit' as const,sourceId:view.source.id,sourceToken:view.sourceToken,expectedToken:view.token,draft};const before=await h.ctx.store.get(view.checkpoint.recordId),preview=await engine.run('USR-CONTRACT','RUN-ONE',input);
+ expect(preview.preview!.draft.steps[0]!.description).toBe('Reviewed procedure revision');expect(await h.ctx.store.get(view.checkpoint.recordId)).toEqual(before);expect((await engine.get('USR-CONTRACT','RUN-ONE')).preview!.draft).toEqual(view.preview!.draft);
+ await request(engine,'edit',{draft});await expect(engine.run('USR-CONTRACT','RUN-ONE',input)).rejects.toThrow(/changed/i);expect(extract).toHaveBeenCalledTimes(1);expect(semantic).toHaveBeenCalledTimes(1);expect(await h.ctx.store.list({kind:'protocol'})).toEqual([]);
+});
+
+it('previews formatted description edits on source intent steps without admitting execution fields',async()=>{
+ const intentFamily=structuredClone(family);intentFamily.steps[0]!.kind='add_material';const {engine}=setup(intentFamily);
+ await request(engine,'extract');await request(engine,'choose',{choices:{'cell-type':'adherent','cell-state':'live'}});const view=await request(engine,'draft');
+ const draft=structuredClone(view.preview!.draft);Object.assign(draft.steps[0]!,{description:'Reviewed buffer preparation',descriptionRichText:{plainText:'Reviewed buffer preparation',document:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Reviewed buffer preparation'}]}]}}});
+ const input={operation:'preview-edit' as const,sourceId:view.source.id,sourceToken:view.sourceToken,expectedToken:view.token,draft};expect((await engine.run('USR-CONTRACT','RUN-ONE',input)).preview!.draft.steps[0]).toMatchObject({description:'Reviewed buffer preparation',intent:expect.any(Object)});
+ draft.steps[0]!.volume_uL=1;await expect(engine.run('USR-CONTRACT','RUN-ONE',input)).rejects.toThrow(/schema/i);
 });

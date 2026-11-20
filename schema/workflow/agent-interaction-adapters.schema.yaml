@@ -210,7 +210,11 @@ $defs:
             - prerequisites
             - operations
             - recovery
-            - composition
+            anyOf:
+            - required:
+              - composition
+            - required:
+              - workspaceEntry
   component:
     type: object
     additionalProperties: false
@@ -388,6 +392,23 @@ $defs:
         uniqueItems: true
         items:
           type: string
+      workspaceEntry:
+        type: object
+        additionalProperties: false
+        required:
+        - reviewAdapter
+        - tabKind
+        - scopeField
+        properties:
+          reviewAdapter:
+            type: string
+            minLength: 1
+          tabKind:
+            type: string
+            minLength: 1
+          scopeField:
+            type: string
+            minLength: 1
   textList:
     type: array
     minItems: 1

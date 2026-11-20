@@ -1,5 +1,13 @@
 # Protocol workbench — extraction and branch drafting (slice 2)
 
+CC-07 adds conversation ownership without changing source intent into execution.
+Both literal and source-intent steps permit the existing `descriptionRichText`
+presentation field when editing a description. Intent steps still exclude literal
+execution parameters and preserve their source provenance. AI revisions use the
+existing protocol edit applier and a read-only native schema preview; explicit
+native acceptance persists only the working branch. Pending field edits restored
+on hydration require validation before another native write.
+
 The run-scoped workbench continues from its saved source without opening the
 legacy ingestion hub. Explicit extraction creates a reviewable whole-document
 candidate. Source quotations, page anchors, sections, resources, optional steps

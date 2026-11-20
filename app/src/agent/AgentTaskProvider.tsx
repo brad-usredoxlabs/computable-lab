@@ -10,6 +10,8 @@ interface TaskController {
   interaction:(TaskInteraction&Pick<TaskAction,'workingValues'|'review'|'status'|'boundInputs'>)|undefined
   connect:(binding:AgentTaskView['state']['binding'])=>Promise<void>
   observe:(view:AgentTaskView)=>void
+  owner:()=>Promise<{conversationId:string;taskId:string}|undefined>
+  native:<T>(work:(scope:{conversationId:string;taskId:string;actionId:string;expectedActionRevision:number})=>Promise<T>)=>Promise<T>
   detach:()=>void
   launch:(href:string)=>Promise<void>
   refresh:()=>Promise<AgentTaskView|null>
@@ -88,7 +90,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     if(!conversation||pendingWrites.current||editBase.current)return current.current
     const next=await agentTaskApi.get(conversation)
     if(new URLSearchParams(route.current.search).get('agentConversation')!==conversation)return current.current
-    const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');adopt(next,!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId))
+    const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');setError('');adopt(next,!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId))
     return next
   },[adopt])
   useEffect(()=>{
@@ -133,6 +135,14 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     if(!state||!task||state.state.binding.endpoint!==binding.endpoint||state.state.binding.threadId!==binding.threadId||state.state.binding.scope!==binding.scope)return undefined
     return {conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,purpose:purpose??state.projection.turnPurpose??(task.currentActionId?'continue':'revise'),...(task.currentActionId?{actionId:task.currentActionId}:{})}
   },[])
+  const owner=useCallback(async()=>{await writes.current;const state=current.current,task=state&&taskOf(state);return state&&task?{conversationId:state.state.conversationId,taskId:task.taskId}:undefined},[])
+  const native=useCallback(async<T,>(work:(scope:{conversationId:string;taskId:string;actionId:string;expectedActionRevision:number})=>Promise<T>):Promise<T>=>{
+    await writes.current
+    const state=current.current,task=state&&taskOf(state),action=task?.actions.find(a=>a.actionId===task.currentActionId),generation=observed.current
+    if(!state||!task||!action)throw new Error('The original interaction is unavailable.')
+    const scope={conversationId:state.state.conversationId,taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision??0}
+    try{return await work(scope)}finally{const next=await agentTaskApi.get(scope.conversationId);if(generation===observed.current)adopt(next)}
+  },[adopt])
   const perform=useCallback(async(kind:'select'|'save'|'input',value:string|TaskReview|Record<string,unknown>)=>{
     const ownership=observed.current
     await writes.current
@@ -169,6 +179,6 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const launchCreation=useCallback(async(adapterId:string,creationIndex:number)=>{await writes.current;const state=current.current,task=state&&taskOf(state);if(!state||!task)throw new Error('The original record-creation objective is unavailable.');const generation=++observed.current;setLoading(true);try{const next=await agentTaskApi.start({conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,creationIndex},adapterId);if(generation===observed.current)adopt(next,true)}catch(error){setError((error as Error).message);throw error}finally{if(generation===observed.current)setLoading(false)}},[adopt])
   const task=view&&taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
   const interaction=view&&task&&action?{conversationId:view.state.conversationId,taskId:task.taskId,actionId:action.actionId,workingValues:action.workingValues,status:action.status,...(action.review?{review:action.review}:{}),...(action.boundInputs?{boundInputs:action.boundInputs}:{})}:undefined
-  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation])
+  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation])
   return <Context.Provider value={value}>{children}{error&&<div role="alert" style={{position:'fixed',bottom:'5rem',right:'1rem',maxWidth:'min(28rem,90vw)',padding:12,zIndex:10000,background:'var(--bg-secondary, #fff)',color:'var(--text-primary, #111)',border:'1px solid currentColor',borderRadius:8}}>{error} <button onClick={()=>window.location.reload()}>Reload task</button></div>}</Context.Provider>
 }

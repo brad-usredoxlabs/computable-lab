@@ -1,8 +1,8 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml
 title: Durable conversation task runtime
-description: Transient actor-owned agent execution state, outside the scientific record catalog. Pending declarations
-  do not authorize execution or UI projection.
+description: Transient actor-owned agent execution state, outside the scientific record
+  catalog. Pending declarations do not authorize execution or UI projection.
 type: object
 additionalProperties: false
 required:
@@ -567,6 +567,22 @@ $defs:
       dialogueInstruction:
         type: string
         minLength: 1
+      interactionOverrides:
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required:
+          - dialogueResultFields
+          - dialogueInstruction
+          properties:
+            dialogueResultFields:
+              type: array
+              items:
+                type: string
+            dialogueInstruction:
+              type: string
+              minLength: 1
   chatTurn:
     type: object
     additionalProperties: false

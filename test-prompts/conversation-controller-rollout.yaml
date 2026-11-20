@@ -272,11 +272,12 @@ cases:
   - adherent/live branch decisions
   - accepted procedure and revision
   verification:
-    implementation: unimplemented
+    implementation: partial
     deployment: not_verified
-    browser: not_run
+    browser: partial
     full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-07 installs native source/branch review and AI working-draft revision. Canonical save/attachment
+      and continuous-corpus verification remain later slices; see conversation-controller-cc07-20261120.md.
 - id: prompt-6
   source: corpus
   source_section: Prompt 6
@@ -835,6 +836,8 @@ file_inventory:
   classification: policy_proposal
   sha256: 300c0a1a912a547cf5c3eb126192a67e9a9a48987c07edf7d73b83283cf23ce2
   note: Older source retained externally; does not override canonical corpus or establish a new controller PASS.
+- path: test-prompts/conversation-controller-cc07-20261120.md
+  classification: historic_receipt
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas

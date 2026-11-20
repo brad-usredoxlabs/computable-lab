@@ -1363,6 +1363,7 @@ export interface VendorSearchResponse {
 
 
 export interface ProtocolSourceRequest {
+  task?: import('../../types/protocolWorkbench').ProtocolTaskRequest
   method: 'url' | 'upload'
   url?: string
   title?: string
@@ -1377,7 +1378,7 @@ export interface ProtocolSourceCheckpoint {
   runId: string
   status: 'acquiring' | 'ready' | 'needs-upload' | 'failed'
   sourceId?: string
-  selection: Omit<ProtocolSourceRequest, 'contentBase64'> & { sha256?: string }
+  selection: Omit<ProtocolSourceRequest, 'contentBase64' | 'task'> & { sha256?: string }
   error?: string
 }
 
@@ -2629,6 +2630,7 @@ export const apiClient = {
    * existing x-user-id header plumbing (request()); the drafts routes resolve it.
    */
   async compileWorkstateDraft(req: {
+    taskOwner?: {conversationId:string;taskId:string}|undefined
     /** Registered draft adapters (config/drafting/adapters.yaml). PB-CH-5
      * widens this to the registered set — 'analysis' is the second compiled
      * composition target on the SAME seam; the endpoint is adapter-blind.
@@ -2680,6 +2682,7 @@ export const apiClient = {
     revision: number
     reviewHash: string
   }): Promise<{
+    agentTaskView?: import('../../types/agentTask').AgentTaskView
     sessionDocument: unknown
     preserveTabs?: boolean
     summary?: string

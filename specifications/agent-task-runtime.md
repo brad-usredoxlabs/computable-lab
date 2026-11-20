@@ -734,3 +734,39 @@ baseline `0c72dce2e`; six existing server typecheck errors remain unchanged.
 This slice supplies no new scientific workflow/browser PASS and leaves protocol
 controller availability unchanged. The protocol contract contains the detailed
 receipt; private evidence is under `~/.local/state/computable-cc06a-20261120/`.
+
+## CC-07 contract: protocol source and branch review
+
+A native accepted workspace invocation may enter an installed interaction through
+its declared tab/scope binding. The form draft records its original actor-scoped
+conversation/task identity at compilation; Accept rechecks that identity and the
+compiled native result before starting the interaction. Hydration restores the
+same interaction and native workbench without starting acquisition or inference.
+Standalone native workbenches retain their existing explicit paths.
+
+The protocol source component retains search query/results, source selection and
+stored-document/extraction/family versions, branch choices and native working
+fields under one root. Native IO is fenced by interaction identity/revision and
+its existing source/workbench tokens. In-flight work persists an explicit retry
+state; a lost response is recovered by reading saved receipts. Source replacement,
+competing edits, actor changes and stale extraction/family revisions remain
+visible refusals. Source bytes and whole-family evidence stay in their existing
+stores, with observed identities in the controller.
+
+A task-bound chat revision may propose protocol-edit operations against the
+current source draft. Those operations use the existing edit vocabulary and
+native change review. A deterministic preview validates the resulting branch
+against the registered protocol schema and source-branch identities before
+native Accept; acceptance saves only the native working draft. Rejection, discussion and
+reload do not apply it. Pending proposal identity and its base versions survive
+cold/phone recovery. Canonical protocol saving, attachment, local-method
+publication, execution and analysis remain the later owning slices.
+
+Search and raw native fields live in the action's working values; document bytes
+and extraction/family records stay in their existing stores. Restored pending
+fields expose explicit validation rather than starting a write on hydration.
+The installed source component has a declared workspace entry and no automatic
+composition completion contract until typed handoff is implemented.
+
+Verification and release receipt:
+`test-prompts/conversation-controller-cc07-20261120.md`.

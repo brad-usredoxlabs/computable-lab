@@ -89,6 +89,7 @@ surfaces:
     selectableKinds: []
     aiRole: "project home"
   - id: protocol-workbench
+    taskAdapter: protocol-workbench
     label: "Protocol workbench"
     path: "/runs/:runId/protocol"
     params:

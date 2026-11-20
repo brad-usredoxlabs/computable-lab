@@ -5,22 +5,28 @@ import type { ProtocolAuthoringView, ProtocolAuthoringRequest, ProtocolBranchDra
 import { ProjectionTapTabEditor } from '../editor/taptab/TapTabEditor'
 import { ProtocolAcceptancePanel } from './ProtocolAcceptancePanel'
 import type { ProtocolAcceptanceView } from '../types/protocolWorkbench'
+import {useAgentTask} from '../agent/AgentTaskProvider'
+import {ProtocolTaskEditReview} from './ProtocolTaskEditReview'
 
 const PROTOCOL_SCHEMA = 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml'
 interface Props {
+  owned?:boolean
   runId: string
   onGotoPage: (page: number) => void
   onContext?: (view: ProtocolAuthoringView) => void
   onBusy?: (busy: boolean) => void
 }
 
-export function ProtocolDraftingPanel({ runId, onGotoPage, onContext, onBusy }: Props) {
+export function ProtocolDraftingPanel({ runId, owned=false, onGotoPage, onContext, onBusy }: Props) {
+  const controller=useAgentTask(),task=owned?controller:null
+  const savedEdits=task?.interaction?.workingValues.pendingDraft as {draft?:ProtocolBranchDraft;token?:string}|undefined
   const [view, setView] = useState<ProtocolAuthoringView | null>(null)
   const [projection, setProjection] = useState<EditorProjectionResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [workingDraft, setWorkingDraft] = useState<ProtocolBranchDraft | null>(null)
-  const [dirty, setDirty] = useState(false)
+  const [workingDraft, setWorkingDraft] = useState<ProtocolBranchDraft | null>(savedEdits?.draft??null)
+  const [dirty, setDirty] = useState(!!savedEdits?.draft)
+  const [autoSave,setAutoSave]=useState(false)
   const [editorVersion, setEditorVersion] = useState(0)
   const [saveBusy, setSaveBusy] = useState(false)
   const [saveStatus, setSaveStatus] = useState<ProtocolAcceptanceView['status']>('none')
@@ -30,18 +36,24 @@ export function ProtocolDraftingPanel({ runId, onGotoPage, onContext, onBusy }: 
   const editSerial = useRef(0)
   const contextSink = useRef(onContext)
   const busySink = useRef(onBusy)
+  const rawDraft=useRef(savedEdits);rawDraft.current=savedEdits
+  const controllerRef=useRef(task);controllerRef.current=task
   contextSink.current = onContext
   busySink.current = onBusy
   useEffect(() => { busySink.current?.(busy || saveLocked) }, [busy, saveLocked])
   const adoptView = useCallback((value: ProtocolAuthoringView, preserveEdits = false) => {
     setView(value)
-    if (!preserveEdits) { setWorkingDraft(value.preview?.draft ?? null); setDirty(false) }
+    if (!preserveEdits) { setWorkingDraft(value.preview?.draft ?? null); setDirty(false);setAutoSave(false) }
   }, [])
 
   useEffect(() => {
     mounted.current = true
     let cancelled = false
-    apiClient.getProtocolAuthoring(runId).then(value => { if (!cancelled) adoptView(value) })
+    apiClient.getProtocolAuthoring(runId).then(value => { if (!cancelled) {
+      const saved=rawDraft.current
+      adoptView(value,!!saved?.draft)
+      if(saved?.draft&&saved.token!==value.token)setError('The saved draft changed while edits were pending. Discard the pending edits or reload before continuing.')
+    } })
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load extraction') })
     apiClient.getEditorDraftProjection(PROTOCOL_SCHEMA).then(value => { if (!cancelled) setProjection(value) })
       .catch(() => { if (!cancelled) setError('The native protocol editor is unavailable. Reload to retry.') })
@@ -70,8 +82,10 @@ export function ProtocolDraftingPanel({ runId, onGotoPage, onContext, onBusy }: 
     const serial = editSerial.current
     setBusy(true); setError(null)
     try {
-      const next = await apiClient.updateProtocolAuthoring(runId, { operation, sourceId: view.source.id, sourceToken: view.sourceToken, expectedToken: view.token, ...extra })
+      const request={ operation, sourceId: view.source.id, sourceToken: view.sourceToken, expectedToken: view.token, ...extra }
+      const next = controllerRef.current?await controllerRef.current.native(scope=>apiClient.updateProtocolAuthoring(runId,{...request,task:scope})):await apiClient.updateProtocolAuthoring(runId,request)
       if (mounted.current) adoptView(next, operation === 'edit' && editSerial.current !== serial)
+      if(operation==='edit'&&editSerial.current===serial&&controllerRef.current)await controllerRef.current.update({pendingDraft:null})
     } catch (reason) {
       if (mounted.current) {
         setError(reason instanceof Error ? reason.message : 'Draft operation failed')
@@ -82,11 +96,25 @@ export function ProtocolDraftingPanel({ runId, onGotoPage, onContext, onBusy }: 
     } finally { if (mounted.current) setBusy(false) }
   }, [view, busy, runId, adoptView])
 
+  const observedToken=task?.interaction?.workingValues.nativeState as {revision?:string}|undefined
+  useEffect(()=>{
+    if(!task||!view||dirty||busy||!observedToken?.revision||observedToken.revision===view.token)return
+    let active=true
+    void apiClient.getProtocolAuthoring(runId).then(next=>{if(active)adoptView(next)}).catch(reason=>{if(active)setError((reason as Error).message)})
+    return()=>{active=false}
+  },[observedToken?.revision,view?.token,dirty,busy,runId,adoptView,!!task])
+
   useEffect(() => {
-    if (!dirty || !workingDraft || busy || view?.stale || error) return
+    if (!autoSave || !dirty || !workingDraft || busy || view?.stale || error) return
     const timer = window.setTimeout(() => { void perform('edit', { draft: workingDraft }) }, 500)
     return () => window.clearTimeout(timer)
-  }, [dirty, workingDraft, busy, view?.stale, error, perform])
+  }, [autoSave,dirty, workingDraft, busy, view?.stale, error, perform])
+  const remoteDraftKey=JSON.stringify(savedEdits)
+  useEffect(()=>{
+    if(!task||!view||busy||autoSave)return
+    if(savedEdits?.draft&&!dirty){setWorkingDraft(savedEdits.draft);setDirty(true);if(savedEdits.token!==view.token)setError('Another device changed the saved draft. Review or discard these pending edits before continuing.')}
+    else if(!savedEdits?.draft&&dirty){let active=true;void apiClient.getProtocolAuthoring(runId).then(next=>{if(active)adoptView(next)}).catch(reason=>{if(active)setError((reason as Error).message)});return()=>{active=false}}
+  },[remoteDraftKey,!!task,view?.token,busy,autoSave,dirty,runId,adoptView])
 
   // Wildcard paths describe per-step metadata, not editable fields on the
   // protocol root. The step collection retains that metadata; citations below
@@ -130,7 +158,7 @@ export function ProtocolDraftingPanel({ runId, onGotoPage, onContext, onBusy }: 
     </>}
     {view.preview && workingDraft && <section className="protocol-drafting__preview" data-testid="protocol-branch-draft">
       <h3>Draft for the selected procedure</h3>
-      <p className="protocol-drafting__notice">{saveStatus === 'accepted' && !dirty ? 'Saved procedure — immutable reviewed snapshot available below.' : 'Draft — review and save before attaching to the run.'}</p>
+      <p className="protocol-drafting__notice">{owned?'Working draft — edits are retained in this conversation.':saveStatus === 'accepted' && !dirty ? 'Saved procedure — immutable reviewed snapshot available below.' : 'Draft — review and save before attaching to the run.'}</p>
       <p>{workingDraft.steps.length} {view.authoring?.edited || dirty ? 'draft steps (edited)' : 'selected steps'}. The reusable family retains all {view.family?.steps.length ?? 0} extracted steps and its alternatives.</p>
       <details><summary>Source materials, equipment and labware</summary>{(['materials', 'equipment', 'labware'] as const).map(kind => <section key={kind} aria-label={kind}><h4>{kind === 'materials' ? 'Materials' : kind === 'equipment' ? 'Equipment' : 'Labware'}</h4>
         {view.preview![kind].length ? <ul>{view.preview![kind].map(item => <li key={item.id}>{item.label} <button type="button" onClick={() => onGotoPage(item.provenance.pageStart)}>Source page {item.provenance.pageStart}</button></li>)}</ul> : <p>None specified in the selected source steps.</p>}
@@ -138,13 +166,16 @@ export function ProtocolDraftingPanel({ runId, onGotoPage, onContext, onBusy }: 
       <div className={`protocol-drafting__native${saveStatus === 'accepted' && !dirty ? ' protocol-drafting__native--saved' : ''}`} data-testid="protocol-native-editor">
         {projection ? <ProjectionTapTabEditor key={JSON.stringify([view.authoring?.familyDraftId, view.choices, editorVersion])} disabled={busy || view.stale || saveLocked} blocks={nativeBlocks} slots={nativeSlots} data={workingDraft} onUpdate={(value, isDirty) => {
           if (isDirty === false) return
-          editSerial.current += 1; setWorkingDraft(previous => ({ ...previous!, ...value })); setDirty(true); setError(null)
+          const draft={...workingDraft,...value} as ProtocolBranchDraft
+          editSerial.current += 1; setWorkingDraft(draft); setDirty(true);setAutoSave(true);setError(null)
+          if(task){task.beginEdit();void task.update({pendingDraft:{draft,token:view.token}}).catch(()=>{})}
         }} /> : <p role="status">Loading native protocol editor…</p>}
       </div>
       {dirty && <p role="status">Draft edits pending validation…</p>}
-      {dirty && <button type="button" disabled={busy} onClick={() => { setWorkingDraft(view.preview!.draft); setDirty(false); setError(null); setEditorVersion(version => version + 1) }}>Discard draft edits</button>}
+      {dirty&&!autoSave&&<button type="button" disabled={busy} onClick={()=>{setError(null);void perform('edit',{draft:workingDraft})}}>Validate draft edits</button>}
+      {dirty && <button type="button" disabled={busy} onClick={() => { setWorkingDraft(view.preview!.draft); setDirty(false); setError(null); setEditorVersion(version => version + 1);if(task)void task.update({pendingDraft:null}).catch(()=>{}) }}>Discard draft edits</button>}
       <details><summary>Source steps and page references</summary>{view.preview.sourceSteps.map(step => <div key={step.id}><p>{step.sourceText}</p><button type="button" onClick={() => onGotoPage(step.provenance.pageStart)}>Source page {step.provenance.pageStart}</button></div>)}</details>
-      <ProtocolAcceptancePanel runId={runId} workbenchToken={view.token} blocked={busy || dirty || view.stale} onState={setSaveStatus} onView={setSaveView} onBusy={setSaveBusy} />
+      {owned?<><p role="status">Working draft retained in this conversation.</p><ProtocolTaskEditReview runId={runId} view={view} blocked={busy||dirty||view.stale} onApplied={next=>{adoptView(next);setEditorVersion(version=>version+1)}} /></>:<ProtocolAcceptancePanel runId={runId} workbenchToken={view.token} blocked={busy || dirty || view.stale} onState={setSaveStatus} onView={setSaveView} onBusy={setSaveBusy} />}
     </section>}
   </section>
 }

@@ -9,6 +9,10 @@ import type { AiContext } from '../types/aiContext'
 import { HarnessChatPane } from '../agent/HarnessChatPane'
 import { ProtocolDraftingPanel } from './ProtocolDraftingPanel'
 import type { ProtocolAuthoringView } from '../types/protocolWorkbench'
+import {useAgentTask} from '../agent/AgentTaskProvider'
+import {TaskSurfaceContext} from '../agent/TaskSurfaceContext'
+import {CreationFieldsProvider} from '../collections/CreationFieldsContext'
+import {useCreationField} from '../collections/useCreationField'
 import './ProtocolWorkbenchPage.css'
 
 interface SourceView {
@@ -28,29 +32,40 @@ function readFile(file: File): Promise<string> {
 }
 
 export function ProtocolWorkbenchPage() {
+  const task=useAgentTask(),[params]=useSearchParams(),id=params.get('agentConversation')
+  const current=task?.view?.state.tasks.find(t=>t.taskId===task.view?.state.activeTaskId),action=current?.actions.find(a=>a.actionId===current.currentActionId)
+  if(id&&(!task?.interaction||task.view?.state.conversationId!==id||action?.adapterId!=='protocol-workbench'))return <AppShell brand="Protocol workbench" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPaneHasChat rightPane={<HarnessChatPane />} leftPane={<p role="status">Restoring protocol task…</p>} />
+  if(id&&task?.interaction)return <CreationFieldsProvider values={(task.interaction.workingValues.fields??{}) as Record<string,unknown>} change={async(key,value)=>{task.beginEdit();await task.update(values=>({fields:{...(values.fields as Record<string,unknown>??{}),[key]:value}}))}}><ProtocolWorkbenchContent key={task.interaction.actionId} owned /></CreationFieldsProvider>
+  return <ProtocolWorkbenchContent />
+}
+function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
+  const task=useAgentTask(),attempt=owned?task?.interaction?.actionId:undefined
   const { runId = '' } = useParams<{ runId: string }>()
   const [params, setParams] = useSearchParams()
-  const [query, setQuery] = useState(params.get('q') ?? '')
+  const [query, setQuery] = useCreationField(attempt,'query',params.get('q') ?? '')
   const [title, setTitle] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [checkpoint, setCheckpoint] = useState<ProtocolSourceCheckpoint | null>(null)
   const [source, setSource] = useState<SourceView | null>(null)
-  const [results, setResults] = useState<GraphLemurPdfSearchResult[]>([])
-  const [searched, setSearched] = useState(false)
+  const [results, setResults] = useCreationField<GraphLemurPdfSearchResult[]>(attempt,'results',[])
+  const [searched, setSearched] = useCreationField(attempt,'searched',false)
   const [searching, setSearching] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [choosing, setChoosing] = useState(false)
+  const [choosing, setChoosing] = useCreationField(attempt,'choosing',false)
+  const [stage,setStage]=useCreationField(attempt,'stage',params.get('stage')??'')
   const [authoring, setAuthoring] = useState<ProtocolAuthoringView | null>(null)
   const [authoringBusy, setAuthoringBusy] = useState(false)
   const [evidencePage, setEvidencePage] = useState<number | null>(null)
   const evidence = useRef<HTMLDetailsElement>(null)
+  const nativeState=task?.interaction?.workingValues.nativeState as {revision?:string}|undefined
   const fileInput = useRef<HTMLInputElement>(null)
   const mounted = useRef(true)
   const activeRunId = useRef(runId)
   activeRunId.current = runId
   const openTab = useOptionalOpenTabs()?.openTab
-  const drafting = params.get('stage') === 'draft' || (params.get('stage') !== 'source' && !!checkpoint?.authoring)
+  const displayedStage=owned?stage:params.get('stage')
+  const drafting = displayedStage === 'draft' || (displayedStage !== 'source' && !!checkpoint?.authoring)
   const draftParams = new URLSearchParams(params)
   draftParams.set('stage', 'draft')
   const gotoPage = useCallback((page: number) => {
@@ -67,9 +82,7 @@ export function ProtocolWorkbenchPage() {
     setError(null)
     setBusy(false)
     setSearching(false)
-    setResults([])
-    setSearched(false)
-    setChoosing(false)
+    if(!owned){setResults([]);setSearched(false);setChoosing(false)}
     setCheckpoint(null)
     setSource(null)
     Promise.all([apiClient.getRecord(runId), apiClient.getProtocolSource(runId)])
@@ -82,6 +95,12 @@ export function ProtocolWorkbenchPage() {
       .catch(reason => { if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Could not open this run') })
     return () => { cancelled = true; mounted.current = false }
   }, [runId])
+  useEffect(()=>{
+    if(!owned||!nativeState?.revision||busy)return
+    let active=true
+    void apiClient.getProtocolSource(runId).then(saved=>{if(active)setCheckpoint(saved.workbench)}).catch(reason=>{if(active)setError((reason as Error).message)})
+    return()=>{active=false}
+  },[nativeState?.revision,owned,busy,runId])
 
   useEffect(() => {
     if (title) openTab?.({ id: `protocol-workbench:${runId}`, kind: 'protocol-workbench', runId, title: `Protocol · ${title}` }, true)
@@ -112,12 +131,14 @@ export function ProtocolWorkbenchPage() {
   const context = useMemo<AiContext>(() => ({
     surface: 'ingestion',
     summary: `Protocol source workbench for ${title ?? runId}. ${busy ? 'Source acquisition is in progress.' : checkpoint?.status === 'ready' ? 'Source saved; ready for extraction review.' : 'Choose a source by search or upload.'}`,
-    surfaceContext: { runId, mode: drafting ? 'protocol-drafting' : 'protocol-source-acquisition', sourceId: busy ? null : checkpoint?.sourceId ?? null, selection: busy ? null : checkpoint?.selection ?? null, status: busy ? 'acquiring' : checkpoint?.status ?? 'choose-source',
+    surfaceContext: { runId, ...(owned&&checkpoint?{recordId:checkpoint.recordId}:{}),
+      attachedProtocol: owned&&!busy&&!authoringBusy&&!authoring?.stale&&authoring?.preview ? {recordId:checkpoint?.recordId,sha:authoring.token,steps:authoring.preview.draft.steps.map((step,i)=>({stepId:step.stepId,ordinal:step.ordinal??i+1,label:step.label??step.stepId,...(step.kind?{kind:step.kind}:{})})),...((authoring.preview.draft.roles as Record<string,unknown>)??{})} : null,
+      mode: drafting ? 'protocol-drafting' : 'protocol-source-acquisition', sourceId: busy ? null : checkpoint?.sourceId ?? null, selection: busy ? null : checkpoint?.selection ?? null, status: busy ? 'acquiring' : checkpoint?.status ?? 'choose-source',
       workstateBindings: !authoring?.stale && authoring?.acceptance?.status === 'accepted' && authoring.acceptance.compiled ? { protocolHandoff: { runId, savedReviewId: authoring.acceptance.compiled.draftId, attach: true } } : null,
       authoring: drafting && authoring ? { phase: authoring.authoring?.phase, questions: authoring.questions, choices: authoring.choices, draft: authoring.preview?.draft, familyStepCount: authoring.family?.steps.length, stale: authoring.stale,
         acceptance: authoring.acceptance ? { status: authoring.acceptance.status, attached: authoring.acceptance.attached, savedReviewId: authoring.acceptance.compiled?.draftId, result: authoring.acceptance.compiled?.result } : null } : null,
       source: !busy && source ? { title: source.title, provenance: source.source, text: source.extractedText?.map(page => `[Page ${page.pageNumber}]\n${page.text}`).join('\n\n').slice(0, 12000) } : null },
-  }), [title, runId, checkpoint, source, busy, drafting, authoring])
+  }), [title, runId, checkpoint, source, busy, drafting, authoring,owned,authoringBusy])
 
   async function search() {
     const q = query.trim()
@@ -139,7 +160,7 @@ export function ProtocolWorkbenchPage() {
     setBusy(true)
     setError(null)
     try {
-      const saved = await apiClient.acquireProtocolSource(runId, request)
+      const saved = owned&&task ? await task.native(scope=>apiClient.acquireProtocolSource(runId,{...request,task:scope})) : await apiClient.acquireProtocolSource(runId, request)
       if (mounted.current && activeRunId.current === runId) { setCheckpoint(saved.workbench); setChoosing(false) }
     } catch (reason) { if (mounted.current && activeRunId.current === runId) setError(reason instanceof Error ? reason.message : 'Source acquisition failed') }
     finally { if (mounted.current && activeRunId.current === runId) setBusy(false) }
@@ -164,15 +185,15 @@ export function ProtocolWorkbenchPage() {
 
   const selectVisible = !checkpoint || checkpoint.status !== 'ready' || choosing
   return <>
-    <SurfaceChatBridge host="protocol-workbench" base={{ context, scope: runId }} />
+    {owned?<TaskSurfaceContext summary={context.summary} fields={context.surfaceContext} />:<SurfaceChatBridge host="protocol-workbench" base={{ context, scope: runId }} />}
     <AppShell brand="Protocol workbench" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPaneHasChat rightPane={<HarnessChatPane />} leftPane={
       <main className="protocol-workbench" data-testid="protocol-workbench">
         <header>
-          <Link to={`/runs/${encodeURIComponent(runId)}`} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+          {owned?<button type="button" onClick={()=>task?.defer()}>Return to conversation</button>:<Link to={`/runs/${encodeURIComponent(runId)}`} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
             if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
               openTab?.({ id: `run:${runId}`, kind: 'run', runId, title: title ?? runId }, true)
             }
-          }}>Return to run</Link>
+          }}>Return to run</Link>}
           <h1>Protocol workbench</h1>
           {title && <p className="protocol-workbench__run">For <strong>{title}</strong> <span>{runId}</span></p>}
           <p>Choose a source, select its procedure, and review a protocol draft for this run.</p>
@@ -197,7 +218,7 @@ export function ProtocolWorkbenchPage() {
             <h2>Find a protocol document</h2>
             <form className="protocol-workbench__search" onSubmit={event => { event.preventDefault(); void search() }}>
               <label htmlFor="protocol-source-query">Search by kit, vendor or protocol</label>
-              <div><input id="protocol-source-query" type="search" value={query} onChange={event => setQuery(event.target.value)} data-testid="vendor-pdf-search-input" />
+              <div><input id="protocol-source-query" type="search" disabled={busy||authoringBusy} value={query} onChange={event => setQuery(event.target.value)} data-testid="vendor-pdf-search-input" />
                 <button type="submit" disabled={searching || busy || !query.trim()} data-testid="vendor-pdf-search-submit">{searching ? 'Searching…' : 'Search'}</button></div>
             </form>
             <p>Or bring a document you already have.</p>
@@ -212,13 +233,13 @@ export function ProtocolWorkbenchPage() {
               <button type="button" disabled={busy} onClick={() => acquire({ method: 'url', url: result.url, ...(result.title ? { title: result.title } : {}), ...(result.vendor ? { vendor: result.vendor } : {}), query: query.trim() })}>Use this source</button>
             </article>)}</div>
           </section>}
-          {drafting && checkpoint?.sourceId && !busy && <ProtocolDraftingPanel key={`${runId}:${checkpoint.sourceId}`} runId={runId} onGotoPage={gotoPage} onContext={setAuthoring} onBusy={setAuthoringBusy} />}
+          {drafting && checkpoint?.sourceId && !busy && <ProtocolDraftingPanel key={`${runId}:${checkpoint.sourceId}`} runId={runId} owned={owned} onGotoPage={gotoPage} onContext={setAuthoring} onBusy={setAuthoringBusy} />}
           {checkpoint?.status === 'ready' && !source && !error && <p role="status">Loading saved source…</p>}
           {source && checkpoint?.sourceId && <section data-testid="protocol-source-preview">
             <div className="protocol-workbench__source-heading"><div><h2>{source.title ?? 'Selected document'}</h2><p>Saved source · {source.source?.vendor ?? source.source?.originalFileName ?? source.file?.file_name ?? checkpoint.sourceId}</p></div>
               <div className="protocol-workbench__source-actions">
-                {!busy && !drafting && <Link className="protocol-workbench__continue" to={`/runs/${encodeURIComponent(runId)}/protocol?${draftParams}`}>Continue to extraction</Link>}
-                <button type="button" disabled={busy || authoringBusy} onClick={() => { setChoosing(value => !value); const next = new URLSearchParams(params); next.set('stage', 'source'); setParams(next) }}>{choosing ? 'Keep this source' : 'Choose another source'}</button>
+                {!busy && !drafting && <Link className="protocol-workbench__continue" onClick={()=>{if(owned)setStage('draft')}} to={`/runs/${encodeURIComponent(runId)}/protocol?${draftParams}`}>Continue to extraction</Link>}
+                <button type="button" disabled={busy || authoringBusy} onClick={() => { setChoosing(value => !value); if(owned)setStage('source'); const next = new URLSearchParams(params); next.set('stage', 'source'); setParams(next) }}>{choosing ? 'Keep this source' : 'Choose another source'}</button>
               </div></div>
             {source.source?.url && <a href={source.source.url} target="_blank" rel="noreferrer">View original source</a>}
             <details ref={evidence} open={!drafting || evidencePage !== null} className="protocol-workbench__source-evidence"><summary>Source document and text</summary>

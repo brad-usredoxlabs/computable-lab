@@ -21,6 +21,7 @@ $defs:
         properties:
           recordId: {type: string, minLength: 1}
           contentHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      taskOwner: {$ref: '#/$defs/taskOwner'}
     dependentRequired:
       draftId: [revision]
       revision: [draftId]
@@ -32,3 +33,10 @@ $defs:
       draftId: {type: string, minLength: 1}
       revision: {type: integer, minimum: 1}
       reviewHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+  taskOwner:
+    type: object
+    additionalProperties: false
+    required: [conversationId, taskId]
+    properties:
+      conversationId: {type: string, minLength: 1}
+      taskId: {type: string, minLength: 1}

@@ -625,6 +625,7 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  protocolEdit?: {protocolId?:string;ops:unknown[]}
   sequenceProposal?: Record<string, unknown>;
   success: boolean
   events: PlateEvent[]

@@ -4,6 +4,7 @@ import {LabwareTaskService} from './LabwareTaskService.js';
 import {PreparationTaskService} from './PreparationTaskService.js';
 import {LocalCreationTaskService} from './LocalCreationTaskService.js';
 import {EquipmentCreationTaskService} from './EquipmentCreationTaskService.js';
+import {ProtocolTaskService} from './ProtocolTaskService.js';
 import type {RuntimeAction,BoundResult} from './types.js';
 import type {InteractionHandler} from './InteractionController.js';
 
@@ -16,6 +17,7 @@ export const interactionHandlerTypes:Readonly<Record<string,()=>NativeHandler>>=
  'formulation-preparation':()=>PreparationTaskService,
  'local-record-creation':()=>LocalCreationTaskService,
  'local-equipment-creation':()=>EquipmentCreationTaskService,
+ 'protocol-workbench':()=>ProtocolTaskService,
 };
 export const interactionHandlers:Readonly<Record<string,(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile)=>InteractionHandler>>=Object.fromEntries(Object.entries(interactionHandlerTypes).map(([id,getHandler])=>[id,(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile)=>new (getHandler())(ctx,root,actor,compile)]));
 

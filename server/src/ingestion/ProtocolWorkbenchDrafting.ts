@@ -10,7 +10,8 @@ import { projectProtocolBranch, validateSourceAnnotations, choicesComplete as co
 
 export const PROTOCOL_SCHEMA = 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml';
 export interface AuthoringRequest {
-  operation: 'extract' | 'choose' | 'draft' | 'edit';
+  operation: 'extract' | 'choose' | 'draft' | 'edit' | 'preview-edit';
+  task?: import('../agent-runtime/ProtocolTaskService.js').ProtocolTaskRequest;
   sourceId: string;
   sourceToken: string;
   expectedToken: string;
@@ -121,7 +122,7 @@ export class ProtocolWorkbenchDrafting {
       await persist();
       return this.get(actor, runId);
     }
-    if (input.operation === 'edit') {
+    if (input.operation === 'edit' || input.operation === 'preview-edit') {
       if (!view.preview || !input.draft) throw new Error('Generate the selected draft first');
       const draft: ProtocolPreview = { ...input.draft, steps: input.draft.steps.map((step, i) => ({ ...step, ordinal: i + 1 })) };
       const validation = this.deps.validate(draft, PROTOCOL_SCHEMA);
@@ -130,6 +131,7 @@ export class ProtocolWorkbenchDrafting {
       const familyIds = new Set(view.family!.steps.map(step => step.stepId));
       const editedIds = new Set(draft.steps.map(step => step.stepId));
       if (editedIds.size !== draft.steps.length || draft.steps.some(step => familyIds.has(step.stepId) && !expectedIds.has(step.stepId)) || draft.recordId !== view.preview.draft.recordId) throw new Error('Draft edits cannot introduce excluded source steps, duplicate identities or another protocol identity');
+      if(input.operation==='preview-edit')return {...view,preview:{...view.preview,draft}};
       state.branchDraft = draft;
       state.edited = true;
       await persist();

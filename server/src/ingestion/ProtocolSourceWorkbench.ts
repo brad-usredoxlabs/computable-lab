@@ -4,6 +4,7 @@ import { token } from '../revisions/RecordRevisionService.js';
 
 export const WORKBENCH_SCHEMA = 'https://computable-lab.com/schema/computable-lab/protocol-source-workbench.schema.yaml';
 export interface SourceRequest {
+  task?: import('../agent-runtime/ProtocolTaskService.js').ProtocolTaskRequest;
   method: 'url' | 'upload';
   url?: string;
   title?: string;
@@ -12,7 +13,7 @@ export interface SourceRequest {
   fileName?: string;
   contentBase64?: string;
 }
-export type SourceSelection = Omit<SourceRequest, 'contentBase64'> & { sha256?: string };
+export type SourceSelection = Omit<SourceRequest, 'contentBase64' | 'task'> & { sha256?: string };
 export interface SourceWorkbench {
   authoring?: ProtocolAuthoring;
   kind: 'protocol-source-workbench';

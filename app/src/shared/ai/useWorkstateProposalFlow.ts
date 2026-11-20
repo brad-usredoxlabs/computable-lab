@@ -112,7 +112,9 @@ export interface NativeDraftTransport {
   restore: () => Promise<{adapter:WorkstateAdapter;compiled:Awaited<ReturnType<typeof apiClient.compileWorkstateDraft>>}|null>
   reject: () => Promise<void>
 }
-export function useWorkstateProposalFlow(options?: {storageKey?: string; transport?:NativeDraftTransport;onAccepted?: (result: Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>) => void | Promise<void>}): WorkstateProposalFlow {
+export function useWorkstateProposalFlow(options?: {storageKey?: string; transport?:NativeDraftTransport;taskOwner?:()=>Promise<{conversationId:string;taskId:string}|undefined>;onAccepted?: (result: Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>) => void | Promise<void>;onInvocationAccepted?:(result:Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>)=>boolean|Promise<boolean>}): WorkstateProposalFlow {
+  const taskOwner=useRef(options?.taskOwner);taskOwner.current=options?.taskOwner
+  const invocationAccepted=useRef(options?.onInvocationAccepted);invocationAccepted.current=options?.onInvocationAccepted
   const nativeTransport=useRef(options?.transport);nativeTransport.current=options?.transport
   const acceptedSink = useRef(options?.onAccepted)
   acceptedSink.current = options?.onAccepted
@@ -305,6 +307,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
         const res = await (nativeTransport.current?.compile??apiClient.compileWorkstateDraft)({
           adapter,
           intent,
+          ...(taskOwner.current?{taskOwner:await taskOwner.current()}:{}),
           ...(pending ? { draftId: pending.draftId, revision: pending.revision } : {}),
           ...(targetRecordId ? { target: { recordId: targetRecordId } } : {}),
         })
@@ -340,7 +343,8 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
       })
       const sink = acceptedSink.current
       if (sink) await sink(body)
-      const outcome = sink ? {ok: true, diagnostics: []} : executor.applyAcceptedWorkstate(body, { accepted: true }, identity)
+      const handled=await invocationAccepted.current?.(body)
+      const outcome = sink || handled ? {ok: true, diagnostics: []} : executor.applyAcceptedWorkstate(body, { accepted: true }, identity)
       if (outcome.ok) {
         // Spent card: controls disappear (no dead buttons). The accepted apply
         // pushes exactly once through useSessionSync's existing debounced effect.

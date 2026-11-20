@@ -498,17 +498,86 @@ adapters:
       path: material_ref.id
       to: material
   protocol-workbench:
-    implemented: false
+    implemented: true
     owner: CC-07
+    capability: journey.protocol-source-review
+    surface: protocol-workbench
+    nativeReviewAdapter: workstate
+    restoration: protocol-workbench
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/protocol-task.schema.yaml
+    resultType: ProtocolDraftReference
+    selectionKinds: []
     discovery:
       version: 1.0.0
-      title: Protocol source acquisition and review
-      purpose: Acquire sources and review extraction, branches and procedure edits.
+      title: Protocol source and branch review
+      purpose: Acquire a document, retain source evidence and review extraction, branches
+        and native draft edits in the same conversation.
       useWhen:
-      - Acquire sources and review extraction, branches and procedure edits.
+      - Find a protocol source for the current run
+      - Extract and review a source procedure and its branch choices
       limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-07 owns adoption.
+      - Canonical protocol Save, attachment and local-method publication are separate
+        later components.
+      - This component retains a native working draft and never executes a protocol.
+      - Unavailable sources or extraction return explicit diagnostics.
+      - Enter through a native workspace review; automatic composition completion awaits protocol handoff.
+      workspaceEntry:
+        reviewAdapter: workstate
+        tabKind: protocol-workbench
+        scopeField: runId
+      inputs:
+        taskOwner:
+          schema: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+          meaning: The actor-scoped original conversation and active task.
+          required: true
+          phase: start
+        review:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+          meaning: Actual accepted native workspace review.
+          required: true
+          phase: start
+      prerequisites:
+      - id: original-task
+        description: Actor owns the active conversation and its reviewed originating
+          run.
+        checkedBy: native-start
+      - id: saved-source
+        description: Extraction uses the actual stored document and observed source/workbench
+          versions.
+        checkedBy: native-engine
+      operations:
+      - id: review-source
+        requestSchema: https://computable-lab.com/schema/computable-lab/protocol-source-workbench.schema.yaml#/$defs/request
+        phase: review
+        effects:
+        - domain_mutation
+        acceptance: native-run
+        completion: saved
+        produces:
+        - source
+      - id: draft-source
+        requestSchema: https://computable-lab.com/schema/computable-lab/protocol-source-workbench.schema.yaml#/$defs/authoringRequest
+        phase: review
+        effects:
+        - domain_mutation
+        acceptance: native-run
+        completion: saved
+        produces:
+        - source
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+    outputs:
+      source:
+        recordKind: vendor-pdf
+        required: false
+        accepted: accepted.sourceId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml
+        meaning: Actual stored source document used by the native workbench.
   protocol-handoff:
     implemented: false
     owner: CC-08

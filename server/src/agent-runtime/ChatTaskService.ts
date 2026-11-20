@@ -29,7 +29,7 @@ export class ChatTaskService {
   if(!thread||context.materialReturn||context.journeyReturn)return execute();
   const runtime=new AgentTaskRuntime(this.ctx,this.root,actor);
   let state=await runtime.attach({binding:{endpoint:thread.endpoint,threadId:thread.threadId,...(thread.scope?{scope:thread.scope}:{})}});
-  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string};
+  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string}>};
   const valid=this.ctx.validator.validate(policy,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/chatPolicy');
   if(!valid.valid)throw new AgentRuntimeError('The chat task policy is unavailable.',503);
   const reference=context.agentTaskTurn;
@@ -68,15 +68,16 @@ export class ChatTaskService {
    if(!currentTurn.delivery){
     let result:AgentResult;
     try{
+     const interaction=current.actions.find(action=>action.actionId===currentTurn.actionId),override=interaction?.adapterId?policy.interactionOverrides?.[interaction.adapterId]:undefined,effectivePolicy={...policy,...override};
      let streamedAnswer='';
-     result=await execute(event=>{if(event.type==='text_delta')streamedAnswer+=event.delta;if(currentTurn.mode!=='dialogue'||policy.dialogueEvents.includes(event.type))emit(event)},currentTurn.mode==='dialogue'?policy.dialogueInstruction:undefined);
+     result=await execute(event=>{if(event.type==='text_delta')streamedAnswer+=event.delta;if(currentTurn.mode!=='dialogue'||policy.dialogueEvents.includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined);
      // Some answer drivers return only success after streaming their prose.
      // Persist that actual answer before publication so cold recovery has the
      // same content as the live conversation, without another model request.
      if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
      if(followup&&currentTurn.mode==='preview'&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
-     if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>policy.dialogueResultFields.includes(key))) as unknown as AgentResult;
-     if(hasNativeTaskProposal(result))await this.checkSources(actor,current,currentTurn);
+     if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
+     if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;

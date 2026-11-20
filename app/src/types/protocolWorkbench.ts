@@ -25,6 +25,7 @@ export interface ProtocolAuthoringState {
   edited?: boolean
 }
 export interface ProtocolAuthoringView {
+  checkpoint?: {recordId:string}
   acceptance?: ProtocolAcceptanceView
   token: string
   sourceToken: string
@@ -46,13 +47,15 @@ export interface ProtocolAuthoringView {
   } | null
 }
 export interface ProtocolAuthoringRequest {
-  operation: 'extract' | 'choose' | 'draft' | 'edit'
+  task?: ProtocolTaskRequest
+  operation: 'extract' | 'choose' | 'draft' | 'edit' | 'preview-edit'
   sourceId: string
   sourceToken: string
   expectedToken: string
   choices?: Record<string, string>
   draft?: ProtocolBranchDraft
 }
+export interface ProtocolTaskRequest {conversationId:string;taskId:string;actionId:string;expectedActionRevision:number;proposalDeliveryId?:string}
 export interface ProtocolSaveReview {
   draftId: string
   revision: number

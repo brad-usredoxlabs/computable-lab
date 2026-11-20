@@ -26,7 +26,7 @@ it('cannot present open gaps and planned scenarios as a verified protocol lifecy
  expect(audit.lifecycle_verified).toBe(false);
  expect(audit.gaps.some(gap=>gap.status==='open')).toBe(true);
  expect(validator.validate({...audit,status:'lifecycle_verified',lifecycle_verified:true},schemaId).valid).toBe(false);
- const copy=structuredClone(audit);copy.scenarios[0]!.verification.status='verified';
+ const copy=structuredClone(audit);copy.scenarios.find(scenario=>scenario.verification.status==='planned')!.verification.status='verified';
  expect(validator.validate(copy,schemaId).valid).toBe(false);
  const falselyClosed=structuredClone(audit);falselyClosed.gaps[0]!.status='verified';
  expect(validator.validate(falselyClosed,schemaId).valid).toBe(false);

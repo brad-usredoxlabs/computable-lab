@@ -81,7 +81,8 @@ $defs:
     additionalProperties: false
     required: [operation, sourceId, sourceToken, expectedToken]
     properties:
-      operation: {enum: [extract, choose, draft, edit]}
+      task: {$ref: '#/$defs/taskRequest'}
+      operation: {enum: [extract, choose, draft, edit, preview-edit]}
       sourceId: {type: string, minLength: 1}
       sourceToken: {type: string, minLength: 1}
       expectedToken: {type: string, minLength: 1}
@@ -97,7 +98,7 @@ $defs:
     allOf:
       - if: {properties: {operation: {const: choose}}}
         then: {required: [choices]}
-      - if: {properties: {operation: {const: edit}}}
+      - if: {properties: {operation: {enum: [edit, preview-edit]}}}
         then: {required: [draft]}
   selection:
     type: object
@@ -127,6 +128,7 @@ $defs:
       vendor: {type: string, maxLength: 250}
       query: {type: string, maxLength: 2000}
       fileName: {type: string, minLength: 1, maxLength: 500}
+      task: {$ref: '#/$defs/taskRequest'}
       contentBase64: {type: string, minLength: 1, pattern: '^[A-Za-z0-9+/]+={0,2}$'}
     allOf:
       - if: {properties: {method: {const: url}}}
@@ -135,3 +137,13 @@ $defs:
           not: {required: [contentBase64]}
       - if: {properties: {method: {const: upload}}}
         then: {required: [fileName, contentBase64]}
+  taskRequest:
+    type: object
+    additionalProperties: false
+    required: [conversationId, taskId, actionId, expectedActionRevision]
+    properties:
+      conversationId: {type: string, minLength: 1}
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      expectedActionRevision: {type: integer, minimum: 0}
+      proposalDeliveryId: {type: string, minLength: 1}

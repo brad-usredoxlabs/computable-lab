@@ -89,8 +89,8 @@ components:
 - id: source-workbench
   disposition: keep
   state: present
-  finding: Run-scoped stored source, branch projection, native edits and reviewed saving already exist; controller
-    adoption remains CC-07/08.
+  finding: Run-scoped source, branch projection, native edits and standalone saving remain native. CC-07 adds
+    source/draft conversation ownership; canonical handoff adoption remains CC-08.
   sources:
   - path: server/src/ingestion/ProtocolWorkbenchSave.ts
     contains:
@@ -103,6 +103,8 @@ components:
   - server/src/ingestion/ProtocolSourceWorkbench.test.ts
   - server/src/ingestion/ProtocolWorkbenchDrafting.test.ts
   - server/src/ingestion/ProtocolWorkbenchAcceptance.test.ts
+  - server/src/agent-runtime/ProtocolTaskService.test.ts
+  - app/e2e/protocol-source-task.spec.ts
 - id: local-method
   disposition: consolidate
   state: partial
@@ -221,7 +223,8 @@ gaps:
   - CC-07
   - CC-08
   status: open
-  finding: Workbench checkpoints exist but the protocol controller adapters are still declared unavailable.
+  finding: CC-07 installs conversation-owned source/branch review. The separate canonical protocol handoff
+    adapter and typed save/attach outcomes remain unavailable until CC-08.
   resolution: Adopt source/branch/native review into the same conversation task with typed save/attach outcomes
     and cold recovery.
   sources:
@@ -418,10 +421,11 @@ scenarios:
   - The same root/thread retains source bytes/hash, candidate, citations and unresolved facts.
   - No duplicate extraction, canonical protocol save or execution occurs on hydration.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc07-20261120.md
 - id: PS-02
   requirements:
   - P1
@@ -442,9 +446,10 @@ scenarios:
     edits.
   verification:
     implementation: partial
-    browser: not_run
+    browser: partial
     status: planned
-    receipts: []
+    receipts:
+    - test-prompts/conversation-controller-cc07-20261120.md
 - id: PS-03
   requirements:
   - P2

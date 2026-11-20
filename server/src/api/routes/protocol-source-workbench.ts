@@ -9,6 +9,8 @@ import type { ProtocolCandidate } from '../../ingestion/vendor-protocol/types.js
 import { ProtocolWorkbenchAcceptance } from '../../ingestion/ProtocolWorkbenchAcceptance.js';
 import { DraftError } from '../../drafts/FormDraftService.js';
 import { readRunProtocolView } from '../../protocol/RunProtocolView.js';
+import {ProtocolTaskService} from '../../agent-runtime/ProtocolTaskService.js';
+import {taskRoot} from '../../agent-runtime/WorkspaceTaskEntry.js';
 
 export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, ctx: AppContext, documents: VendorSearchHandlers, drafting?: {
   extractionVersion: string;
@@ -78,7 +80,11 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     if (await new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId).hasIncompleteSave()) return reply.code(409).send({ error: 'SAVE_INCOMPLETE', message: 'Finish the incomplete save before changing this draft.' });
     const valid = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/authoringRequest`);
     if (!valid.valid) return reply.code(400).send({ error: 'INVALID_DRAFT_REQUEST', message: valid.errors });
-    try { return await engine.run(actor, request.params.runId, request.body); }
+    try {
+      const {task,...input}=request.body;
+      const work=()=>engine.run(actor,request.params.runId,input);
+      return task ? await new ProtocolTaskService(ctx,taskRoot(ctx),actor).native(request.params.runId,task,input.operation,input,work) : await work();
+    }
     catch (error) { return reply.code(409).send({ error: 'PROTOCOL_DRAFT_BLOCKED', message: error instanceof Error ? error.message : 'Draft operation failed' }); }
   });
   fastify.get<{ Params: { runId: string } }>('/runs/:runId/protocol-source', async (request, reply) => {
@@ -94,8 +100,9 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     const valid = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/request`);
     if (!valid.valid) return reply.code(400).send({ error: 'INVALID_SOURCE_REQUEST', message: valid.errors });
     try {
-      const saved = await workbench.acquire(actor, request.params.runId, request.body, async () => {
-        const { method, ...body } = request.body;
+      const {task,...input}=request.body;
+      const work=()=>workbench.acquire(actor, request.params.runId, input, async () => {
+        const { method, ...body } = input;
         const sourceRequest = Object.assign(Object.create(request), { body });
         const response = method === 'upload'
           ? await documents.ingestGraphLemurPdfUpload(sourceRequest, reply)
@@ -107,6 +114,7 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
         }
         return response;
       });
+      const saved=task?await new ProtocolTaskService(ctx,taskRoot(ctx),actor).native(request.params.runId,task,'acquire',input,work):await work();
       const checkpoint = await ctx.store.get(saved.recordId);
       if (checkpoint) await ctx.authorizationService.ensureOwnerPolicy(checkpoint, actor);
       return reply.code(200).send({ workbench: saved });

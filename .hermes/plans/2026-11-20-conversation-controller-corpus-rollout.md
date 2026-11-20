@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 foundation, CC-05 labware adoption, CC-05a component discovery and CC-05b composition and CC-06 native preparation/local creation implemented; CC-06a protocol contract/audit implemented; CC-07 through CC-16, including CC-08a–d, remain planned. Deployment/browser receipts are recorded in the task runtime contract.
+Status: CC-04 foundation, CC-05 labware adoption, CC-05a component discovery and CC-05b composition and CC-06 native preparation/local creation implemented; CC-06a protocol contract/audit and CC-07 source/branch controller adoption implemented; CC-08 through CC-16, including CC-08a–d, remain planned. Deployment/browser receipts are recorded in the task runtime contract.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -282,6 +282,10 @@ Reattachment reconstructs the same workbench without repeating extraction or
 switching the task into literature intake. Citations and whole-family source
 context remain inspectable. An unavailable external source is a reported
 dependency failure, not a fabricated protocol.
+
+Implementation receipt: `test-prompts/conversation-controller-cc07-20261120.md`.
+Source review is installed; automatic composition completion and canonical
+save/attachment remain with CC-08.
 
 ### CC-08 — protocol save, attachment, selection and localization
 

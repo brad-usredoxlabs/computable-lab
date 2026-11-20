@@ -24,7 +24,7 @@ export class DraftError extends Error {constructor(message:string,public status=
 const schemaId = 'https://computable-lab.com/schema/computable-lab/form-draft.schema.yaml';
 const pipelinePath = fileURLToPath(new URL('../../../schema/registry/compile-pipelines/form-draft-compile.yaml', import.meta.url));
 interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean; allowUpdates?: boolean }
-interface DraftInput { adapter: string; intent: Record<string,unknown>; userRequest?: string; target?: { recordId: string; contentHash?: string } }
+interface DraftInput { adapter: string; intent: Record<string,unknown>; taskOwner?:{conversationId:string;taskId:string}; userRequest?: string; target?: { recordId: string; contentHash?: string } }
 interface DraftRecord {
   kind: 'form-draft'; id: string; actor: string; revision: number; createdAt: string;
   status: 'review'|'incomplete'|'accepted'|'rejected'; input: DraftInput; compiled: CompiledDraft;
@@ -76,6 +76,7 @@ export class FormDraftService {
     const adapter = adapters()[String(body.adapter)];
     if (!adapter || !draftAdapters[String(body.adapter)]) throw new DraftError('Unknown form draft adapter.');
     const intent = object(body.intent);
+    if(body.taskOwner){const {validateTaskOwner}=await import('../agent-runtime/WorkspaceTaskEntry.js');await validateTaskOwner(this.ctx,this.actor,body.taskOwner);}
     if (!adapter.operations.includes(String(intent.operation))) throw new DraftError('This operation is not registered for form authoring.');
     const id = typeof body.draftId === 'string' ? body.draftId : `DRAFT-${randomUUID()}`;
     return withRecordLock(this.ctx.store,id,async()=>{
@@ -83,9 +84,11 @@ export class FormDraftService {
       if (prior && (prior.draft.revision !== body.revision || prior.draft.status !== 'review')) throw new DraftError('Draft changed or is already being saved. Review the current draft.',409);
       const target = object(body.target);
       const input: DraftInput = {adapter:String(body.adapter),intent:structuredClone(intent),
+        ...(body.taskOwner?{taskOwner:structuredClone(body.taskOwner) as NonNullable<DraftInput['taskOwner']>}:{}),
         ...(typeof body.userRequest==='string'?{userRequest:body.userRequest}:{}),
         ...(typeof target.recordId==='string'?{target:{recordId:target.recordId,...(typeof target.contentHash==='string'?{contentHash:target.contentHash}:{})}}:{})};
       if(prior && prior.draft.input.target?.recordId !== input.target?.recordId) throw new DraftError('Draft target changed. Start a new draft.',409);
+      if(prior && contentHash(prior.draft.input.taskOwner)!==contentHash(input.taskOwner))throw new DraftError('Draft task owner changed. Start a new draft.',409);
       if(prior?.draft.input.target && input.target)input.target=prior.draft.input.target;
       const draft = {kind:'form-draft' as const,id,actor:this.actor,revision:(prior?.draft.revision??0)+1,createdAt:prior?.draft.createdAt??new Date().toISOString(),status:'review' as const,input};
       const compiled = await this.evaluate(draft,adapter);
@@ -288,7 +291,9 @@ export class FormDraftService {
   }
   private async acceptedResult(draft: DraftRecord): Promise<Record<string, unknown>> {
     const journeyResume = await this.resumeNounCreateJourney(draft);
-    return journeyResume ? { ...draft.compiled.result, journeyResume } : draft.compiled.result;
+    const {acceptedWorkspaceTask}=await import('../agent-runtime/WorkspaceTaskEntry.js');
+    const agentTaskView=await acceptedWorkspaceTask(this.ctx,this.actor,draft);
+    return { ...draft.compiled.result,...(journeyResume?{journeyResume}:{}),...(agentTaskView?{agentTaskView}:{}) };
   }
 
   /** L2-NOUN-CREATION-JOURNEY-1 (u2resume-v2) — the return half of the declared noun-create

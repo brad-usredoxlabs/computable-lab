@@ -956,6 +956,7 @@ $defs:
       stepId: { $ref: "#/$defs/ProtocolStep/properties/stepId" }
       label: { $ref: "#/$defs/ProtocolStep/properties/label" }
       description: { $ref: "#/$defs/ProtocolStep/properties/description" }
+      descriptionRichText: { $ref: "#/$defs/ProtocolStep/properties/descriptionRichText" }
       ordinal: { $ref: "#/$defs/ProtocolStep/properties/ordinal" }
       notes: { $ref: "#/$defs/ProtocolStep/properties/notes" }
       kind: { $ref: "#/$defs/ProtocolStep/properties/kind" }

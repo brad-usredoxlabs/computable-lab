@@ -11,6 +11,7 @@ import type {ActionResult,BoundResult} from './types.js';
 import {interactionHandlers,nativeHandlerType} from './InteractionHandlers.js';
 
 export interface ComponentContract {
+ workspaceEntry?:{reviewAdapter:string;tabKind:string;scopeField:string};
  directCreationKinds?:string[];
  version:string;title:string;purpose:string;useWhen:string[];limitations:string[];
  inputs?:Record<string,{schema:string;meaning:string;required:boolean;phase:'start'|'review'}>;
