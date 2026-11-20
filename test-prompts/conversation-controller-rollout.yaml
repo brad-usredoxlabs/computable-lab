@@ -735,7 +735,7 @@ cases:
     browser: not_run
     full_case: not_run
     note: CC-06a accepts and audits the lifecycle contract only. Existing isolated native tests do not verify
-      PS-13; open gaps and planned scenarios remain explicit in specifications/protocol-lifecycle-audit.yaml.
+      PS-13; CC-08a verifies local ownership/effective steps (PS-03) on :5193. Graph realization, publication, execution and analysis gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
 corpus_complete: false
 file_inventory:
 - path: specifications/protocol-lifecycle-contract.md
@@ -843,7 +843,7 @@ file_inventory:
   sha256: 84e2fbc6be9c004ccfd0b3f8e41af04cd7bab1eada3a18b38508755a4d025374
 - path: test-prompts/conversation-controller-cc08a-20261120.md
   classification: historic_receipt
-  sha256: 487110dab531d73464cc3e6b806a284bc4aa19ea78b72c6d10348579f284c54c
+  sha256: 8ffac6f5dbcfad24ee87ea0cb53a9bb3f790267cf680c6824185f9e1aae62403
 
 
 gc_evidence:

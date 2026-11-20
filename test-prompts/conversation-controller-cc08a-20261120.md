@@ -49,9 +49,17 @@ Discovery/intent and cached extraction are explicit fixtures; the actual PDF,
 ordinary store, native review/acceptance, controller and read-back are real.
 This does not certify fresh stochastic extraction or the continuous corpus.
 
-Release verification and deployment are pending. Private reports, screenshots,
-type-check comparison, fixture archive proofs and scientist record hashes are
-under `~/.local/state/computable-cc08a-20261120/`.
+Release browser PASS on :5193 for implementation `efbaf2f1c`, including the
+restored substitution reason, quantity, unit, assumptions and phone form bounds.
+All four worktrees were fast-forwarded and :5174, :5192, :5193 and :5396 report
+healthy with the updated schema/component contracts. The private fixture actor
+and its scientific records are absent from the active :5174/:5193 stores;
+append-only evidence and test metadata are archived with hashes. All six
+protected scientist files match their pre-task hashes.
+
+Private reports, screenshots, exact baseline comparisons, fixture archive proofs
+and scientist record hashes are under
+`~/.local/state/computable-cc08a-20261120/`.
 
 Step realization/focus/replay remain CC-08b; reusable method/graph closure and
 publication remain CC-08c; actual execution remains CC-08d. PS-12 and the full

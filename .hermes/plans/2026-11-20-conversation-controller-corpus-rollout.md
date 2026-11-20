@@ -326,7 +326,7 @@ native save, cold/phone restore and pinned run selection without altering the
 source. Exact formulation/quantity and unresolved compatibility assumptions are
 inspectable; actual lots remain run bindings.
 
-Implemented; see `test-prompts/conversation-controller-cc08a-20261120.md`.
+Implemented and deployed; see `test-prompts/conversation-controller-cc08a-20261120.md`.
 
 ### CC-08b — step realization, focus and cumulative replay
 
