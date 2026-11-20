@@ -238,18 +238,20 @@ gaps:
   - P2
   owners:
   - CC-08a
-  status: open
-  finding: Legacy global/edited PRT and LPR ownership overlap; the prior structural-edit prohibition is superseded
-    by CC-06a, while the current run view still follows inherited steps without applying local edit operations.
+  status: verified
+  finding: CC-08a puts reviewed workbench edits and material substitutions on a source-pinned LPR. The shared effective view is used by native localization, handoff and run selection. Legacy adaptations require explicit reviewed relinking.
   resolution: Schema-declared reviewed local edits and substitutions belong to LPR; project effective local
     steps from a pinned source and preserve legacy derivative records until reviewed relinking.
   sources:
   - path: server/src/ingestion/ProtocolWorkbenchSave.ts
     contains:
-    - '...view.preview.draft'
+    - 'source:sourceBranch.draft'
+    - 'stageLocalMethod'
   - path: server/src/protocol/RunProtocolView.ts
     contains:
     - protocol = await snapshot(ctx, actor, parent.id
+  receipts:
+  - test-prompts/conversation-controller-cc08a-20261120.md
 - id: PG-03
   requirements:
   - P3
@@ -318,14 +320,13 @@ gaps:
   - CC-08a
   - CC-08c
   status: open
-  finding: Existing local builder derives a fixed v1 ID from the source; native planned-run creation pins protocols
-    but does not prove reusable step graph closure and complete run binding.
+  finding: CC-08a replaces fixed v1 identities with native recipe/review identities and immutable pins. Reusable step graph closure and complete run binding remain CC-08c.
   resolution: Use native review/revision identities for changed local methods and explicit graph instantiation
     with roles, provenance and source checks; keep attach/select separate from replacement.
   sources:
   - path: server/src/compiler/protocol/LocalProtocolBuilder.ts
     contains:
-    - '`LPR-${strippedId}-v1`'
+    - 'contentHash(args)'
   - path: server/src/protocol/PlannedRunFromLocalProtocolService.ts
     contains:
     - pinInheritance
@@ -470,10 +471,11 @@ scenarios:
   - The effective local view includes the correct formulation and inserted/reordered steps.
   - The actual bottle/lot is bound only at the run layer.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08a-20261120.md
 - id: PS-04
   requirements:
   - P3
@@ -678,7 +680,8 @@ scenarios:
     implementation: partial
     browser: not_run
     status: planned
-    receipts: []
+    receipts:
+    - test-prompts/conversation-controller-cc08a-20261120.md
 - id: PS-13
   requirements:
   - P1

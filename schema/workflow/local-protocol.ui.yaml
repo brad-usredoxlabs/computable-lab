@@ -18,6 +18,20 @@ taptab:
 form:
   layout: "sections"
   sections:
+  - title: "Reviewed local method"
+    fields:
+    - path: "$.method.rationale"
+      widget: "textarea"
+      label: "Reason for local changes"
+    - path: "$.method.edits"
+      widget: "collection"
+      label: "Reviewed step changes"
+    - path: "$.method.origin"
+      widget: "ref"
+      label: "Origin run or deviation"
+    - path: "$.method.legacyAdaptation"
+      widget: "ref"
+      label: "Reviewed legacy adaptation"
   - title: "Labwares"
     fields:
     - path: "$.labwares"

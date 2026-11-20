@@ -1,3 +1,4 @@
+import {stageLocalMethodIntent} from '../protocol/LocalMethodIntent.js';
 import { stagePreparation } from '../materials/PreparationDraft.js';
 import {stageLocalCreation} from '../agent-runtime/LocalCreationDraft.js';
 import {stageLabwareCreation} from '../agent-runtime/LabwareCreationDraft.js';
@@ -71,6 +72,10 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
   'sequence-collection': {
     stage(context,actor,intent,_target,now) { return stageAlignmentCollection(context,actor,intent,now); },
     project(projection) { return projection; },
+  },
+  'local-method': {
+    stage(context,actor,intent,_target,now){return stageLocalMethodIntent(context,actor,intent,now)},
+    project(projection){return projection},
   },
   'protocol-workbench': {
     stage(context, actor, intent, _target, now) { return stageProtocolWorkbench(context, actor, intent, now); },

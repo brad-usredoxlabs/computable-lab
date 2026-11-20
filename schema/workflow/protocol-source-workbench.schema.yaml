@@ -53,6 +53,8 @@ $defs:
     additionalProperties: false
     required: [operation, runId, workbenchToken, reviewedSourceContext]
     properties:
+      localMethod:
+        $ref: "https://computable-lab.com/schema/computable-lab/workflow/local-method-review.schema.yaml"
       operation: {const: save-protocol-workbench}
       runId: {type: string, minLength: 1}
       workbenchToken: {type: string, minLength: 1}
@@ -70,6 +72,8 @@ $defs:
       revision: {type: integer, minimum: 1}
       reviewHash: {type: string, pattern: '^[a-f0-9]{64}$'}
       expectedRunToken: {type: string, minLength: 1}
+      localMethod:
+        $ref: https://computable-lab.com/schema/computable-lab/workflow/local-method-review.schema.yaml
     allOf:
       - if: {properties: {operation: {const: compile}}}
         then: {required: [workbenchToken, reviewedSourceContext]}
@@ -147,3 +151,10 @@ $defs:
       actionId: {type: string, minLength: 1}
       expectedActionRevision: {type: integer, minimum: 0}
       proposalDeliveryId: {type: string, minLength: 1}
+
+  methodViewRequest:
+    type: object
+    additionalProperties: false
+    required: [revisionId]
+    properties:
+      revisionId: {type: string, minLength: 1}

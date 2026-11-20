@@ -1,0 +1,15 @@
+version: 1
+schema: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml
+reviewSchema: https://computable-lab.com/schema/computable-lab/workflow/local-method-review.schema.yaml
+prefix: LPR-
+identityLength: 24
+materialKinds: [material, vendor-product]
+originKinds: [run, planned-run, execution-deviation]
+metadataFields: [title, overview, purpose, description, notes, roles, parameters, phases]
+substitutionPaths: [material]
+reviewedCompatibilityStates: [scientist-reviewed]
+forbiddenStepFields: [executionMeta]
+legacySourceType: derived
+quantityNote: A recorded role quantity does not automatically rescale the source step quantities.
+legacyComparableFields: [steps, roles, parameters, phases]
+reviewRequiredMessage: Resolve local compatibility and step correspondence before realization.

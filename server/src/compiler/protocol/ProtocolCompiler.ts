@@ -1,3 +1,4 @@
+import {contentHash} from '../../revisions/RecordRevisionService.js';
 import { OperationalAdmissibilityService } from '../../authorization/OperationalAdmissibilityService.js';
 import { EquipmentCapabilityService } from '../../capabilities/EquipmentCapabilityService.js';
 import type { LifecycleEngine } from '../../lifecycle/LifecycleEngine.js';
@@ -395,6 +396,7 @@ export class ProtocolCompiler {
           activePolicy,
           localProtocol: buildLocalProtocol({
             globalProtocolRecordId: protocol.recordId as string,
+            sourceContentHash: contentHash(protocol),
             globalProtocolTitle: protocol.title as string,
             compiledSteps: [],
             status: 'draft',
@@ -704,6 +706,7 @@ export class ProtocolCompiler {
     });
     localProtocol = buildLocalProtocol({
       globalProtocolRecordId: protocol.recordId as string,
+      sourceContentHash: contentHash(protocol),
       globalProtocolTitle: protocol.title as string,
       compiledSteps: mappedSteps,
       status: 'draft',

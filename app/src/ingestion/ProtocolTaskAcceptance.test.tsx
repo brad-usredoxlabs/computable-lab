@@ -29,3 +29,9 @@ it('keeps native diagnostics visible and disables saving a blocked or invalid dr
  expect((screen.getByRole('button',{name:'Accept and save'}) as HTMLButtonElement).disabled).toBe(true)
  expect(task.saveReview).not.toHaveBeenCalled()
 })
+it('sends the reviewed local method through the same native acceptance boundary',async()=>{
+ const localMethod={rationale:'Use the lab formulation',substitutions:[]}
+ render(<ProtocolTaskAcceptance workbenchToken="wb-current" blocked={false} localMethod={localMethod} />)
+ fireEvent.click(await screen.findByRole('checkbox'));fireEvent.click(screen.getByRole('button',{name:'Review save'}))
+ await screen.findByRole('button',{name:'Accept and save'});expect(task.draftTransport.compile).toHaveBeenCalledWith(expect.objectContaining({intent:{workbenchToken:'wb-current',reviewedSourceContext:true,localMethod}}));expect(task.saveReview).not.toHaveBeenCalled()
+})

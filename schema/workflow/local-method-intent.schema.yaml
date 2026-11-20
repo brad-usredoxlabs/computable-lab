@@ -1,0 +1,34 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/local-method-intent.schema.yaml
+title: Native local method authoring
+type: object
+additionalProperties: false
+required:
+- operation
+- runId
+- sourceId
+- edits
+- review
+properties:
+  requestId: {type: string, minLength: 1}
+  operation:
+    const: save-local-method
+  runId:
+    type: string
+    minLength: 1
+  sourceId:
+    type: string
+    minLength: 1
+  sourceToken:
+    type: string
+    minLength: 1
+  sourceRevisionRef:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+  branchResolution:
+    $ref: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml#/properties/branch_resolution
+  edits:
+    type: array
+    items:
+      $ref: https://computable-lab.com/schema/computable-lab/protocol-edit-op.schema.yaml#/$defs/EditOp
+  review:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/local-method-review.schema.yaml

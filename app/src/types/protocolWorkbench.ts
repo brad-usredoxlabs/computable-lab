@@ -66,7 +66,20 @@ export interface ProtocolSaveReview {
     familyId?: string; familyTitle?: string; familyStepCount?: number; familyRevisionRef?: { id: string }
     procedureId?: string; procedureTitle?: string; procedureStepCount?: number; procedureRevisionRef?: { id: string }
     runId?: string; runTitle?: string
+    localProtocolId?:string;localProtocolRevisionRef?:{id:string};localProtocolTitle?:string;localProtocolStepCount?:number
   }
+}
+export interface LocalMethodReview {
+ rationale:string
+ substitutions:Array<{role:string;material_ref:{kind:'record';id:string;type:string;label?:string};rationale:string;sourceStepIds?:string[];quantity?:{value:number;unit:string;dimension:'volume'|'mass'|'molar'|'count'};compatibility:{status:'unresolved'|'scientist-reviewed';assumptions:string[]}}>
+ legacyAdaptationId?:string
+ supersedesId?:string
+ originId?:string
+}
+export interface ProtocolMethodView {
+ protocol:{recordId:string;payload:ProtocolBranchDraft}
+ localProtocol?:{recordId:string;payload:Record<string,unknown>}
+ localMethod?:{omittedStepIds:string[];requiresReview:boolean;diagnostics:string[];rationale?:string;stepOrigins:Array<{stepId:string;origin:string;sourceStepId?:string}>;materials:Array<LocalMethodReview['substitutions'][number]&{label:string;material:Record<string,unknown>}>}
 }
 export interface ProtocolAcceptanceView {
   status: 'none' | 'review' | 'incomplete' | 'accepted' | 'rejected'
@@ -75,5 +88,5 @@ export interface ProtocolAcceptanceView {
   compiled?: ProtocolSaveReview
 }
 export type ProtocolAcceptanceRequest =
-  | { operation: 'compile'; workbenchToken: string; reviewedSourceContext: true }
+  | { operation: 'compile'; workbenchToken: string; reviewedSourceContext: true; localMethod?:LocalMethodReview }
   | { operation: 'accept' | 'reject' | 'attach'; draftId: string; revision: number; reviewHash: string; expectedRunToken?: string }

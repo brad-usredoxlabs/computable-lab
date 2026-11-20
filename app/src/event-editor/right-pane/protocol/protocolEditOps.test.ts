@@ -8,6 +8,18 @@ import {
   applyProtocolEdit,
   type ProtocolEditOp,
 } from './protocolEditOps'
+
+it('reorders a step by identity without replacing its source content',()=>{
+ const payload={kind:'protocol',steps:[{stepId:'one',kind:'other',description:'Source one'},{stepId:'two',kind:'other',description:'Source two'}]}
+ const changed=applyOps(payload,[{op:'step_move',stepId:'two',beforeStepId:'one'}])
+ expect(changed.steps).toEqual([{stepId:'two',kind:'other',description:'Source two',ordinal:1},{stepId:'one',kind:'other',description:'Source one',ordinal:2}])
+ expect(payload.steps[0]!.stepId).toBe('one')
+})
+it('replaces a step under the same identity and refuses an identity switch',()=>{
+ const payload={kind:'protocol',steps:[{stepId:'one',kind:'other',description:'Source one'}]}
+ expect(applyOps(payload,[{op:'step_replace',stepId:'one',replacement:{stepId:'one',kind:'other',description:'Reviewed local method'}}]).steps).toEqual([{stepId:'one',kind:'other',description:'Reviewed local method',ordinal:1}])
+ expect(()=>applyOps(payload,[{op:'step_replace',stepId:'one',replacement:{stepId:'changed',kind:'other'}}])).toThrow(/identity/i)
+})
 // vitest#5285: the global jest-dom/vitest extend (setup.ts) breaks rejects toThrow with a
 // RegExp arg under the lockfile-pinned vitest 1.6.0 store ('errorLike is not a constructor').
 // Rejection sites are awaited in try/catch and matched on the message instead.

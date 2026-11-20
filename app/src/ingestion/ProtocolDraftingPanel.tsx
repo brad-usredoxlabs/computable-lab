@@ -8,6 +8,9 @@ import type { ProtocolAcceptanceView } from '../types/protocolWorkbench'
 import {useAgentTask} from '../agent/AgentTaskProvider'
 import {ProtocolTaskEditReview} from './ProtocolTaskEditReview'
 import {ProtocolTaskAcceptance} from './ProtocolTaskAcceptance'
+import {LocalMethodFields} from './LocalMethodFields'
+import {applyOps,mintStepId} from '../../../server/src/protocol/ProtocolEditCore'
+import type {LocalMethodReview} from '../types/protocolWorkbench'
 
 const PROTOCOL_SCHEMA = 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml'
 interface Props {
@@ -29,9 +32,23 @@ export function ProtocolDraftingPanel({ runId, owned=false, onGotoPage, onContex
   const [dirty, setDirty] = useState(!!savedEdits?.draft)
   const [autoSave,setAutoSave]=useState(false)
   const [editorVersion, setEditorVersion] = useState(0)
+  const [newStepLabel,setNewStepLabel]=useState(''),[newStepDescription,setNewStepDescription]=useState('')
   const [saveBusy, setSaveBusy] = useState(false)
   const [saveStatus, setSaveStatus] = useState<ProtocolAcceptanceView['status']>('none')
   const [saveView, setSaveView] = useState<ProtocolAcceptanceView | null>(null)
+  const [standaloneLocal,setStandaloneLocal]=useState(false),[standaloneReview,setStandaloneReview]=useState<LocalMethodReview>({rationale:'',substitutions:[]})
+  const localEnabled=!!view?.authoring?.edited||!!task?.interaction?.workingValues.localMethodEnabled||standaloneLocal
+  const remoteReview=(task?.interaction?.workingValues.localMethodReview??standaloneReview) as LocalMethodReview
+  const [localReview,setLocalReview]=useState(remoteReview),[localSaving,setLocalSaving]=useState(false)
+  const localPending=useRef(0)
+  const remoteReviewKey=JSON.stringify(remoteReview)
+  useEffect(()=>{if(!localPending.current)setLocalReview(remoteReview)},[remoteReviewKey])
+  const changeLocalReview=(value:LocalMethodReview)=>{
+    setLocalReview(value)
+    if(!task){setStandaloneReview(value);return}
+    task.beginEdit();localPending.current++;setLocalSaving(true)
+    void task.update({localMethodReview:value}).catch(reason=>setError((reason as Error).message)).finally(()=>{localPending.current--;if(!localPending.current)setLocalSaving(false)})
+  }
   const saveLocked = saveBusy || saveStatus === 'incomplete' || !!(owned && (task?.loading || task?.interaction?.status === 'saving'))
   const mounted = useRef(true)
   const editSerial = useRef(0)
@@ -125,6 +142,10 @@ export function ProtocolDraftingPanel({ runId, owned=false, onGotoPage, onContex
   const nativeBlocks = projection?.blocks.map(block => ({ ...block, ...(block.slotIds ? { slotIds: block.slotIds.filter(id => slotIds.has(id)) } : {}) })).filter(block => !block.slotIds || block.slotIds.length) ?? []
   if (!view) return <section aria-label="Protocol drafting">{error ? <p role="alert">{error}</p> : <p role="status">Loading source extraction…</p>}</section>
   const disabled = busy || running || view.stale || dirty || saveLocked
+  const nativeMaterialRoles=(view.preview?.draft.roles as {materialRoles?:Array<{roleId:string;description?:string}>}|undefined)?.materialRoles??[]
+  const sourceMaterials=view.preview?.materials??[]
+  const nativeRoleIds=new Set([...nativeMaterialRoles.map(role=>role.roleId),...(view.preview?.draft.steps??[]).flatMap(step=>{const payload=step as Record<string,unknown>,intent=payload.intent as {materialNeeds?:Array<{need:string}>}|undefined,material=payload.material as {materialRole?:string}|undefined;return [material?.materialRole,...(intent?.materialNeeds??[]).map(need=>need.need)].filter((id):id is string=>typeof id==='string')})])
+  const materialChoices=nativeRoleIds.size?[...nativeRoleIds].map(id=>({id,label:nativeMaterialRoles.find(role=>role.roleId===id)?.description??sourceMaterials.find(role=>role.id===id)?.label??id})):sourceMaterials.map(role=>({id:role.id,label:role.label}))
   return <section className="protocol-drafting" data-testid="protocol-drafting-panel" aria-label="Protocol drafting">
     <header><h2>Extract and draft</h2><p>Source: <strong>{view.source.title}</strong>. Your run stays unchanged while you review this draft.</p></header>
     {error && <p role="alert">{error}</p>}
@@ -176,7 +197,12 @@ export function ProtocolDraftingPanel({ runId, owned=false, onGotoPage, onContex
       {dirty&&!autoSave&&<button type="button" disabled={busy} onClick={()=>{setError(null);void perform('edit',{draft:workingDraft})}}>Validate draft edits</button>}
       {dirty && <button type="button" disabled={busy} onClick={() => { setWorkingDraft(view.preview!.draft); setDirty(false); setError(null); setEditorVersion(version => version + 1);if(task)void task.update({pendingDraft:null}).catch(()=>{}) }}>Discard draft edits</button>}
       <details><summary>Source steps and page references</summary>{view.preview.sourceSteps.map(step => <div key={step.id}><p>{step.sourceText}</p><button type="button" onClick={() => onGotoPage(step.provenance.pageStart)}>Source page {step.provenance.pageStart}</button></div>)}</details>
-      {owned?<><p role="status">Working draft retained in this conversation.</p><ProtocolTaskEditReview runId={runId} view={view} blocked={busy||dirty||view.stale} onApplied={next=>{adoptView(next);setEditorVersion(version=>version+1)}} /><ProtocolTaskAcceptance workbenchToken={view.token} blocked={busy||dirty||view.stale} /></>:<ProtocolAcceptancePanel runId={runId} workbenchToken={view.token} blocked={busy || dirty || view.stale} onState={setSaveStatus} onView={setSaveView} onBusy={setSaveBusy} />}
+      <details><summary>Reorder, add or omit local steps</summary><ol>{workingDraft.steps.map((step,index)=><li key={step.stepId}>{step.label??step.stepId}{index>0&&<button type="button" disabled={disabled} aria-label={`Move ${step.label??step.stepId} up`} onClick={()=>void perform('edit',{draft:applyOps(workingDraft,[{op:'step_move',stepId:step.stepId,beforeStepId:workingDraft.steps[index-1]!.stepId}]) as ProtocolBranchDraft})}>Move up</button>}<button type="button" disabled={disabled||workingDraft.steps.length<2} aria-label={`Omit ${step.label??step.stepId}`} onClick={()=>void perform('edit',{draft:applyOps(workingDraft,[{op:'step_delete',stepId:step.stepId}]) as ProtocolBranchDraft})}>Omit</button></li>)}</ol><label>New step label<input value={newStepLabel} onChange={event=>setNewStepLabel(event.target.value)} /></label><label>New step instructions<textarea value={newStepDescription} onChange={event=>setNewStepDescription(event.target.value)} /></label><button type="button" disabled={disabled||!newStepLabel.trim()||!newStepDescription.trim()} onClick={()=>void perform('edit',{draft:applyOps(workingDraft,[{op:'step_insert',afterStepId:workingDraft.steps.at(-1)!.stepId,kind:'other',label:newStepLabel,description:newStepDescription}],{mint:mintStepId}) as ProtocolBranchDraft})}>Add local step</button></details>
+      {owned&&<><p role="status">Working draft retained in this conversation.</p><ProtocolTaskEditReview runId={runId} view={view} blocked={busy||dirty||view.stale} onApplied={next=>{adoptView(next);setEditorVersion(version=>version+1)}} /></>}
+      <label><input type="checkbox" checked={localEnabled} disabled={!!view.authoring?.edited||disabled} onChange={event=>{task?.beginEdit();if(task)void task.update({localMethodEnabled:event.target.checked});else setStandaloneLocal(event.target.checked)}} /> Save a lab-local method</label>
+      {localEnabled&&<LocalMethodFields onLoadLegacy={async id=>{const record=await apiClient.getRecord(id);const payload=record.payload as Record<string,unknown>;if(payload.kind!=='protocol')throw new Error('Choose an existing edited protocol.');const schema=await apiClient.getSchema('https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml');if(!schema.schema)throw new Error('Local method schema is unavailable.');const metadata=((schema.schema.properties as Record<string,Record<string,unknown>>).method.properties as Record<string,Record<string,unknown>>).metadata.properties as Record<string,unknown>;const draft={...workingDraft,...Object.fromEntries(Object.keys(metadata).filter(key=>Object.prototype.hasOwnProperty.call(payload,key)).map(key=>[key,payload[key]])),steps:payload.steps} as ProtocolBranchDraft;await perform('edit',{draft})}} disabled={disabled} value={localReview} roles={materialChoices} onChange={changeLocalReview} />}
+      {localSaving&&<p role="status">Saving local method review…</p>}
+      {owned?<ProtocolTaskAcceptance workbenchToken={view.token} blocked={busy||dirty||view.stale||localSaving||!!error} {...(localEnabled?{localMethod:localReview}:{})} />:<ProtocolAcceptancePanel runId={runId} workbenchToken={view.token} {...(localEnabled?{localMethod:localReview}:{})} blocked={busy || dirty || view.stale||localSaving||!!error} onState={setSaveStatus} onView={setSaveView} onBusy={setSaveBusy} />}
     </section>}
   </section>
 }

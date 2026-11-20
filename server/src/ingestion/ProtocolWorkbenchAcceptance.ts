@@ -41,15 +41,15 @@ export class ProtocolWorkbenchAcceptance {
     const latest = drafts[0];
     if (!latest) return { status: 'none', runToken: token(run), attached: false };
     const { draft, compiled } = await this.review(latest.recordId);
-    const ref = protocolRefsOf(object(run.payload)).find(ref => ref.id === compiled.result.procedureId);
-    return { status: draft.status, compiled, runToken: token(run), attached: draft.status === 'accepted' && object(ref?.revisionRef).id === object(compiled.result.procedureRevisionRef).id };
+    const ref = protocolRefsOf(object(run.payload)).find(ref => ref.id === (compiled.result.localProtocolId ?? compiled.result.procedureId));
+    return { status: draft.status, compiled, runToken: token(run), attached: draft.status === 'accepted' && object(ref?.revisionRef).id === object(compiled.result.localProtocolRevisionRef ?? compiled.result.procedureRevisionRef).id };
   }
-  async compile(workbenchToken: string, reviewedSourceContext: boolean) {
+  async compile(workbenchToken: string, reviewedSourceContext: boolean, localMethod?: Record<string,unknown>) {
     await this.run();
     if (await this.hasIncompleteSave()) throw new DraftError('Finish the incomplete save before creating another review.', 409);
     const policy = workbenchSavePolicy();
     return new FormDraftService(this.ctx, this.actor).compile({ adapter: policy.adapter,
-      intent: { operation: policy.operation, runId: this.runId, workbenchToken, reviewedSourceContext },
+      intent: { operation: policy.operation, runId: this.runId, workbenchToken, reviewedSourceContext, ...(localMethod?{localMethod}:{}) },
     });
   }
   async accept(input: Review) {
@@ -70,7 +70,7 @@ export class ProtocolWorkbenchAcceptance {
       const run = await this.run('write');
       const current = await reviewedWorkbench(this.ctx, this.actor, this.runId);
       if (current.stale || object(object(draft.input).intent).workbenchToken !== current.token) throw new DraftError('Workbench changed. Reload the saved procedure before attaching.', 409);
-      const id = String(compiled.result.procedureId), pin = compiled.result.procedureRevisionRef as RevisionRef;
+      const id = String(compiled.result.localProtocolId ?? compiled.result.procedureId), pin = (compiled.result.localProtocolRevisionRef ?? compiled.result.procedureRevisionRef) as RevisionRef;
       const protocol = await this.ctx.store.get(id), revision = await new RecordRevisionService(this.ctx.store).read(pin, id);
       if (!protocol || !(await this.ctx.authorizationService.canAccess(this.actor, 'read', protocol)) || !(await this.ctx.authorizationService.canAccess(this.actor, 'read', revision))) throw new DraftError('Saved procedure or revision is unavailable.', 404);
       const policy = protocolAttachmentPolicy();
@@ -81,7 +81,7 @@ export class ProtocolWorkbenchAcceptance {
         return this.get();
       }
       if (token(run) !== expectedRunToken) throw new DraftError('Run changed. Reload and review before attaching.', 409);
-      const next = withAttachedProtocol(payload, { kind: 'record', type: String(object(protocol.payload).kind), id, label: String(compiled.result.procedureTitle), revisionRef: pin });
+      const next = withAttachedProtocol(payload, { kind: 'record', type: String(object(protocol.payload).kind), id, label: String(compiled.result.localProtocolTitle ?? compiled.result.procedureTitle), revisionRef: pin });
       const validation = await this.ctx.store.validate({ ...run, payload: next });
       const lint = await this.ctx.store.lint({ ...run, payload: next });
       if (!validation.valid || !lint.valid) throw new DraftError(`Run attachment refused: ${JSON.stringify(validation.errors ?? lint)}`);

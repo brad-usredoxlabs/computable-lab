@@ -36,6 +36,7 @@ interface ResolvedRunProtocol {
    *  (read-only display, PROTO-AI-10). Empty when the run binds nothing. */
   labwareBindings: LabwareBindingMap
   pinned?: boolean
+  local?: boolean
 }
 
 /** Read a `core/datatypes/ref.schema.yaml` node (or bare id string) into a
@@ -106,23 +107,7 @@ async function resolveRunProtocol(runId: string): Promise<ResolvedRunProtocol | 
     const isLocal = pp?.localProtocolRef === protoRef
       || protoRef.type === 'local-protocol'
       || protoRef.kind === 'local-protocol'
-    if (isLocal) {
-      try {
-        const lpResp = await apiClient.getRecordWithUI(attachedId)
-        const lp = (lpResp.record?.payload ?? null) as Record<string, unknown> | null
-        const inh = lp?.inherits_from as { id?: string } | undefined
-        const lpMeta = lpResp.record?.meta as { contentSha?: string; commitSha?: string } | undefined
-        const lpSha = lpMeta?.contentSha ?? lpMeta?.commitSha
-        if (typeof inh?.id === 'string') {
-          return { attachedId, stepsId: inh.id, label, labwareBindings, ...(lpSha ? { sha: lpSha } : {}) }
-        }
-        return { attachedId, stepsId: attachedId, label, labwareBindings, ...(lpSha ? { sha: lpSha } : {}) }
-      } catch {
-        // fall through — an LPR without a resolvable parent still shows steps
-        // by its own id, and the identity is still the local protocol.
-      }
-    }
-    return { attachedId, stepsId: attachedId, label, labwareBindings }
+    return {attachedId,stepsId:attachedId,label,labwareBindings,...(isLocal?{local:true}:{})}
   } catch {
     return null
   }
@@ -152,7 +137,7 @@ export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolS
       setSelectionError(null)
       const resolved = activeProtocolId ? null : await resolveRunProtocol(runId)
       if (cancelled) return
-      const selectedProtocolId = activeProtocolId ?? (resolved?.pinned ? resolved.attachedId : undefined)
+      const selectedProtocolId = activeProtocolId ?? (resolved?.pinned||resolved?.local ? resolved.attachedId : undefined)
       if (selectedProtocolId) {
         sel?.setProtocol(null)
         try {
@@ -160,7 +145,7 @@ export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolS
           if (cancelled) return
           const payload = view.protocol.payload
           const sha = view.readOnly ? undefined : view.protocol.meta?.contentSha ?? view.protocol.meta?.commitSha
-          sel?.setProtocol({ recordId: view.protocolId, title: String(payload.title ?? selectedProtocolId), ...(view.revisionRef ? { revisionRef: view.revisionRef } : {}), ...(view.sourceContext ? {sourceContext:view.sourceContext} : {}), ...(sha ? { sha } : {}) })
+          sel?.setProtocol({ recordId: view.protocolId, title: String(payload.title ?? selectedProtocolId), ...(view.revisionRef ? { revisionRef: view.revisionRef } : {}), ...(view.sourceContext ? {sourceContext:view.sourceContext} : {}), ...(view.localMethod?{localMethod:view.localMethod}:{}), ...(sha ? { sha } : {}) })
           sel?.setLabwareBindings(labwareBindingsFromPayload({ bindings: view.bindings }))
           sel?.setResources(protocolResourceSummaries(payload))
           const steps = (Array.isArray(payload.steps) ? payload.steps : []) as Array<Record<string, unknown>>

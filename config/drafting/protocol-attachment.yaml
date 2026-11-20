@@ -8,3 +8,6 @@ referenceText:
   field: humanStepsText
   parentRefPath: [source, ref]
   parentRefKinds: [record]
+reviewAdapters:
+  protocol-workbench: {requiresWorkbench: true}
+  local-method: {requiresWorkbench: false}

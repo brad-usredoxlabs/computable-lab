@@ -28,6 +28,7 @@ import { useProtocolSelection, type ProtocolStepGraph } from '../../protocol/Pro
 import { StepInvestigationPanel, type LocalProtocolSetupRows } from './StepInvestigationPanel'
 import { StepChipPrompt } from './StepChipPrompt'
 import { StepIndicator } from './StepIndicator'
+import {ProtocolNavPanel} from './ProtocolNavPanel'
 import { ProtocolIdentity } from './ProtocolIdentity'
 import { ProtocolLocalizationThread } from './ProtocolLocalizationThread'
 import { SetupSectionWidget } from '../../../editor/taptab/widgets/LocalProtocolSetupWidgets'
@@ -1032,9 +1033,7 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
   // LPR's inherits_from parent, or the record itself in preview mode) — used
   // to mark which draft rows are still ghosted "suggestions" from it.
   const [universalRoleIds, setUniversalRoleIds] = useState<{ labwares: string[]; equipment: string[]; materials: string[] } | null>(null)
-  // Guards the auto-specialize effect: one draft LPR per run+universal-protocol
-  // (idempotent even if the user toggles the tab before the re-fetch lands).
-  const specializedKeyRef = useRef<string | null>(null)
+
 
   // Step settings keyed by stepId (fetched on demand when a step is selected)
   const [stepSettings, setStepSettings] = useState<Record<string, Setting[]>>({})
@@ -1420,20 +1419,9 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
     }
   }, [localProtocolId, universalProtocolId, universalProtocolTitle, ensureLocalProtocolDraft])
 
-  // Protocol Planning means the user is working on a DRAFT, not on the
-  // universal protocol: when the attached method is a universal protocol,
-  // specialize it into a draft LPR (seeded from the declared roles = the
-  // ghosted "suggestions") and re-point the run at it, so the setup section
-  // below renders as the editable draft instead of a read-only preview.
-  useEffect(() => {
-    if (!setupIsPreview || !localSetup) return
-    const universalId = typeof universalProtocolId === 'string' ? universalProtocolId : null
-    if (!universalId) return
-    const key = `${runId}:${universalId}`
-    if (specializedKeyRef.current === key) return
-    specializedKeyRef.current = key
-    void ensureLocalProtocolDraft({ id: universalId, ...(universalProtocolTitle ? { title: universalProtocolTitle } : {}) })
-  }, [setupIsPreview, localSetup, universalProtocolId, universalProtocolTitle, runId, ensureLocalProtocolDraft])
+  // Reading a source is not acceptance of a local adaptation. Legacy manual
+  // setup edits may request a draft explicitly; mount/restoration never do.
+
 
   /** Fetch the compiled sub-graph for a single step. */
   const fetchStepGraph = useCallback(async (stepId: string): Promise<EventGraph | null> => {
@@ -1975,6 +1963,9 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
  * execution metadata with editable completion timestamps.
  */
 export function ProtocolTabPanel({ runId, studyId: _studyId }: ProtocolTabPanelProps) {
+  const selection=useProtocolSelection()
+  if(selection?.stepsPending)return <p role="status">Resolving the selected method…</p>
+  if(selection?.protocol?.revisionRef||selection?.protocol?.localMethod)return <ProtocolNavPanel runId={runId??undefined} studyId={_studyId} title={selection.protocol.title} />
   // studyId kept in the props interface for backward compatibility with RightPane
   void _studyId
   return (

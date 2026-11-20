@@ -516,7 +516,6 @@ adapters:
       - Find a protocol source for the current run
       - Extract and review a source procedure and its branch choices
       limitations:
-      - Source-only branch saves are supported; edited lab methods remain working drafts until CC-08a.
       - Source review does not execute a protocol.
       - Enter through the originating native workspace review.
       workspaceEntry:
@@ -571,6 +570,8 @@ adapters:
         - procedure
         - familyRevision
         - procedureRevision
+        - localProtocol
+        - localProtocolRevision
       recovery:
         workingValues: conversation-action
         nativeReview: form-draft
@@ -613,6 +614,20 @@ adapters:
         selection: {}
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
         meaning: Saved source output at its observed revision.
+      localProtocol:
+        recordKind: local-protocol
+        required: false
+        accepted: accepted.localProtocolId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml
+        meaning: Reviewed local method, separate from its immutable global source.
+      localProtocolRevision:
+        recordKind: record-revision
+        required: false
+        accepted: accepted.localProtocolRevisionRef.id
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Reviewed local method, separate from its immutable global source.
     relations:
     - from: procedure
       path: source.ref.id
@@ -620,6 +635,12 @@ adapters:
     - from: procedure
       path: source.ref.revisionRef.id
       to: familyRevision
+    - from: localProtocol
+      path: inherits_from.id
+      to: procedure
+    - from: localProtocol
+      path: inherits_from.revisionRef.id
+      to: procedureRevision
   protocol-handoff:
     implemented: true
     owner: CC-08
@@ -633,13 +654,13 @@ adapters:
     discovery:
       version: 1.0.0
       title: Attach the saved protocol
-      purpose: Review attachment of an accepted source-only procedure to the originating run and select its pinned
-        revision.
+      purpose: Review attachment of an accepted source procedure or reviewed local method to the originating run and select its pinned revision.
       useWhen:
-      - Attach an accepted source-only procedure to its originating run
+      - Attach an accepted source procedure or local method to its originating run
       limitations:
-      - Entered by the controller from the accepted source result; standalone start and automatic composition are unavailable.
-      - Local method edits and event realization are separate reviews.
+      - Entered by the controller from the accepted source result; standalone start and automatic composition are
+        unavailable.
+      - Event realization remains a separate review.
       inputs:
         taskOwner:
           schema: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
@@ -679,11 +700,21 @@ adapters:
       procedure:
         recordKind: protocol
         required: true
-        accepted: accepted.protocolSelection.protocolId
+        accepted: accepted.protocolSelection.sourceProcedureId
         selection: {}
         schema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
         meaning: Saved source output at its observed revision.
-    relations: []
+      localProtocol:
+        recordKind: local-protocol
+        required: false
+        accepted: accepted.protocolSelection.localMethodId
+        selection: {}
+        schema: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml
+        meaning: Reviewed local method, separate from its immutable global source.
+    relations:
+    - from: localProtocol
+      path: inherits_from.id
+      to: procedure
   dna-alignment:
     implemented: false
     owner: CC-10

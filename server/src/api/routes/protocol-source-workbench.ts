@@ -8,7 +8,7 @@ import type { SourceDocument } from '../../ingestion/SourceFamilyExtractor.js';
 import type { ProtocolCandidate } from '../../ingestion/vendor-protocol/types.js';
 import { ProtocolWorkbenchAcceptance } from '../../ingestion/ProtocolWorkbenchAcceptance.js';
 import { DraftError } from '../../drafts/FormDraftService.js';
-import { readRunProtocolView } from '../../protocol/RunProtocolView.js';
+import { readRunProtocolView,readProtocolMethod } from '../../protocol/RunProtocolView.js';
 import {ProtocolTaskService} from '../../agent-runtime/ProtocolTaskService.js';
 import {taskRoot} from '../../agent-runtime/WorkspaceTaskEntry.js';
 
@@ -35,6 +35,11 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     }
     return actor.userId;
   }
+  fastify.get<{Params:{protocolId:string};Querystring:{revisionId:string}}>('/protocols/:protocolId/effective',async(request,reply)=>{
+    const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});
+    const valid=ctx.validator.validate(request.query,`${WORKBENCH_SCHEMA}#/$defs/methodViewRequest`);if(!valid.valid)return reply.code(400).send({error:'INVALID_METHOD_VIEW',message:valid.errors});
+    try{return await readProtocolMethod(ctx,actor.userId,request.params.protocolId,{kind:'record',type:'record-revision',id:request.query.revisionId})}catch(error){return reply.code(409).send({error:'METHOD_UNAVAILABLE',message:error instanceof Error?error.message:'The reviewed method is unavailable.'})}
+  });
   fastify.get<{ Params: { runId: string }; Querystring: { protocolId: string } }>('/runs/:runId/protocol-view', async (request, reply) => {
     const actor = await authorize(request, reply);
     if (!actor) return;
@@ -56,14 +61,14 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
     try { return await new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId).get(); }
     catch (error) { return reply.code(error instanceof DraftError ? error.status : 409).send({ error: 'PROTOCOL_REVIEW_BLOCKED', message: error instanceof Error ? error.message : 'Save review unavailable' }); }
   });
-  fastify.post<{ Params: { runId: string }; Body: { operation: 'compile' | 'accept' | 'reject' | 'attach'; workbenchToken: string; reviewedSourceContext: boolean; draftId: string; revision: number; reviewHash: string; expectedRunToken: string } }>('/runs/:runId/protocol-acceptance', async (request, reply) => {
+  fastify.post<{ Params: { runId: string }; Body: { operation: 'compile' | 'accept' | 'reject' | 'attach'; workbenchToken: string; reviewedSourceContext: boolean; draftId: string; revision: number; reviewHash: string; expectedRunToken: string; localMethod?:Record<string,unknown> } }>('/runs/:runId/protocol-acceptance', async (request, reply) => {
     const actor = await authorize(request, reply);
     if (!actor) return;
     const validation = ctx.validator.validate(request.body, `${WORKBENCH_SCHEMA}#/$defs/acceptanceRequest`);
     if (!validation.valid) return reply.code(400).send({ error: 'INVALID_SAVE_REQUEST', message: validation.errors });
     const service = new ProtocolWorkbenchAcceptance(ctx, actor, request.params.runId), body = request.body;
     try {
-      if (body.operation === 'compile') await service.compile(body.workbenchToken, body.reviewedSourceContext);
+      if (body.operation === 'compile') await service.compile(body.workbenchToken, body.reviewedSourceContext, body.localMethod);
       else {
         const review = { draftId: body.draftId, revision: body.revision, reviewHash: body.reviewHash };
         if (body.operation === 'attach') return await service.attach(review, body.expectedRunToken);

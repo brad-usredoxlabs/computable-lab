@@ -6,6 +6,7 @@ vi.mock('../agent/AgentTaskProvider',()=>({useAgentTask:()=>controller.value}))
 vi.mock('../shared/api/client', () => ({ apiClient: api }))
 vi.mock('./ProtocolAcceptancePanel', () => ({ ProtocolAcceptancePanel: () => <section>Save review</section> }))
 vi.mock('../editor/taptab/TapTabEditor', () => ({ ProjectionTapTabEditor: ({ data, onUpdate }: { data: { title: string; steps: unknown[] }; onUpdate: (value: unknown) => void }) => <><input aria-label="Protocol title" value={data.title} onChange={event => onUpdate({ ...data, title: event.target.value })} /><p>Editable steps: {data.steps.length}</p></> }))
+vi.mock('./LocalMethodFields',()=>({LocalMethodFields:({value,onChange}:any)=><><input aria-label="Local rationale" value={value.rationale} onChange={e=>onChange({...value,rationale:e.target.value})}/><input aria-label="Local origin" value={value.originId??''} onChange={e=>onChange({...value,originId:e.target.value})}/></>}))
 import { ProtocolDraftingPanel } from './ProtocolDraftingPanel'
 const base = { token: 'checkpoint-1', sourceToken: 'source-1', source: { id: 'VPDF-ONE', title: 'Manual' }, authoring: { phase: 'choosing' }, candidate: { steps: [{}, {}, {}] }, family: null, questions: [{ axisId: 'cells', question: 'Which cells?', evidence: [{ quote: 'Adherent or suspension cells', page: 2 }], conditions: [{ id: 'adherent', label: 'Adherent' }, { id: 'suspension', label: 'Suspension' }] }], choices: {}, complete: false, stale: false, preview: null }
 beforeEach(() => { controller.value=null;vi.resetAllMocks(); api.getProtocolAuthoring.mockResolvedValue(base); api.getEditorDraftProjection.mockResolvedValue({ blocks: [], slots: [] }); api.updateProtocolAuthoring.mockImplementation(async (_id, input) => ({ ...base, token: 'checkpoint-2', choices: input.choices ?? {}, complete: !!input.choices?.cells })) })
@@ -82,4 +83,19 @@ it('restores pending unvalidated edits without automatically writing the native 
  api.getProtocolAuthoring.mockResolvedValue({...base,complete:true,family:{steps:[{}]},preview:{draft:{...draft,title:'Last validated draft'},materials:[],equipment:[],labware:[],sourceSteps:[]}});
  render(<ProtocolDraftingPanel runId="RUN-ONE" owned onGotoPage={vi.fn()} />);await screen.findByText('Editable steps: 1');expect((screen.getByLabelText('Protocol title') as HTMLInputElement).value).toBe('Unsaved user input');
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,700))});expect(native).not.toHaveBeenCalled();expect(api.updateProtocolAuthoring).not.toHaveBeenCalled();
+});
+
+it('retains later local review fields while earlier controller saves are delayed',async()=>{
+ const ready={...base,complete:true,family:{steps:[{}]},authoring:{phase:'review',edited:true},preview:{draft:{kind:'protocol',recordId:'PRT-preview',title:'Draft',steps:[{stepId:'stain',label:'Stain'}]},materials:[],equipment:[],labware:[],sourceSteps:[]}};
+ api.getProtocolAuthoring.mockResolvedValue(ready);
+ let release!:()=>void;const pending=new Promise<void>(resolve=>{release=resolve});
+ const update=vi.fn((_patch:unknown)=>pending);controller.value={interaction:{status:'pending',workingValues:{localMethodReview:{rationale:'',substitutions:[]}}},beginEdit:vi.fn(),update,draftTransport:{restore:vi.fn(async()=>null)}};
+ const panel=render(<ProtocolDraftingPanel runId="RUN-ONE" owned onGotoPage={vi.fn()} />);
+ fireEvent.change(await screen.findByLabelText('Local rationale'),{target:{value:'Use our reviewed formulation'}});
+ fireEvent.change(screen.getByLabelText('Local origin'),{target:{value:'RUN-ORIGIN'}});
+ expect(update.mock.calls[1]?.[0]).toMatchObject({localMethodReview:{rationale:'Use our reviewed formulation',originId:'RUN-ORIGIN'}});
+ controller.value.interaction.workingValues.localMethodReview={rationale:'Use our reviewed formulation',substitutions:[]};
+ panel.rerender(<ProtocolDraftingPanel runId="RUN-ONE" owned onGotoPage={vi.fn()} />);
+ expect(screen.getByLabelText('Local origin')).toHaveProperty('value','RUN-ORIGIN');
+ await act(async()=>{release();await pending});
 });

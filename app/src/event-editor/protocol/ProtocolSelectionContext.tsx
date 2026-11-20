@@ -96,6 +96,7 @@ export interface ProtocolIdentityRef {
   sha?: string
   revisionRef?: { id: string }
   sourceContext?: {recordId:string; revisionRef?:{id:string}; text:string}
+  localMethod?:import('../../types/protocolWorkbench').ProtocolMethodView['localMethod']
 }
 
 interface ProtocolSelectionState {

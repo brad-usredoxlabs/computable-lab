@@ -36,3 +36,24 @@
 .protocol-drafting li { margin: 8px 0; }
 .protocol-workbench__source-evidence { margin-top: 18px; }
 .protocol-workbench summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+
+.protocol-local-method {margin:1rem 0;padding:1rem;border:1px solid var(--cl-border, #cbd5e1);border-radius:8px;min-width:0;color:var(--cl-text, #111827)}
+.protocol-local-method label {display:block;margin:.75rem 0;font-weight:500}
+.protocol-local-method input,.protocol-local-method textarea,.protocol-local-method select {display:block;width:100%;box-sizing:border-box;padding:.5rem;margin-top:.3rem;color:var(--cl-text, #111827);background:var(--cl-bg, #fff);border:1px solid var(--cl-border, #94a3b8);border-radius:5px}
+.protocol-local-method textarea {min-height:4rem}
+.protocol-local-method ul {padding-left:1rem}
+.protocol-local-method section {border-top:1px solid var(--cl-border, #cbd5e1);padding:.7rem 0}
+[data-testid="local-method-summary"] pre {max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.protocol-drafting .protocol-local-method > label {display:block;margin:.75rem 0;max-width:100%}
+.protocol-local-method button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.protocol-workbench {box-sizing:border-box;width:100%;min-width:0;overflow-wrap:anywhere}
+.protocol-drafting__native {min-width:0;max-width:100%;overflow-x:auto}
+.protocol-drafting__save p {overflow-wrap:anywhere}
+@media(max-width:600px){
+ .protocol-workbench {padding:16px calc(12px + 8.8vw) 32px 12px}
+ .protocol-workbench__steps {gap:10px;flex-wrap:wrap}
+ .protocol-workbench__source-heading {display:block}
+ .protocol-workbench__source-actions {min-width:0;justify-content:flex-start}
+ .protocol-drafting fieldset {padding:12px}
+}

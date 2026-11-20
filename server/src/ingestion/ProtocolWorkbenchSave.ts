@@ -7,6 +7,8 @@ import { promoteCandidate } from '../extract/CandidatePromoter.js';
 import { loadExtractionPrompt } from '../extract/prompts/loader.js';
 import { ProtocolSourceWorkbench, WORKBENCH_SCHEMA } from './ProtocolSourceWorkbench.js';
 import { ProtocolWorkbenchDrafting } from './ProtocolWorkbenchDrafting.js';
+import {projectProtocolBranch} from './ProtocolWorkbenchProjection.js';
+import {stageLocalMethod} from '../protocol/LocalMethodSave.js';
 
 interface SavePolicy {
   adapter: string; operation: string; protocolSchema: string; draftSchema: string; promotionSchema: string;
@@ -47,9 +49,10 @@ export async function stageProtocolWorkbench(ctx: AppContext, actor: string, int
   if (view.token !== intent.workbenchToken || view.stale) throw new Error('Workbench changed. Reload and review before saving.');
   if (view.authoring?.phase !== 'review' || !view.preview || !view.family || !view.candidate) throw new Error('Finish and validate the native draft before saving.');
   const policy = workbenchSavePolicy(), revisions = new RecordRevisionService(ctx.store, now);
-  if (view.authoring.edited && !policy.allowEditedSource) throw new Error(policy.editedSourceMessage);
+  if (view.authoring.edited && !intent.localMethod && !policy.allowEditedSource) throw new Error(policy.editedSourceMessage);
+  const sourceBranch=projectProtocolBranch(view.candidate,view.family,view.choices);
   const familyId = `${policy.familyPrefix}${contentHash([actor, view.source.id, view.authoring.candidateToken, view.authoring.familyDraftToken]).slice(0, 24)}`;
-  const procedureId = `${policy.procedurePrefix}${contentHash([actor, familyId, view.preview.draft]).slice(0, 24)}`;
+  const procedureId = `${policy.procedurePrefix}${contentHash([actor, familyId, sourceBranch.draft]).slice(0, 24)}`;
   const snapshotId = `${policy.snapshotPrefix}${contentHash([familyId, procedureId]).slice(0, 24)}`;
   const schemaMap = new Map([['protocol', policy.protocolSchema]]);
   const validator = { validate(draft: unknown, schema: string) {
@@ -94,7 +97,7 @@ export async function stageProtocolWorkbench(ctx: AppContext, actor: string, int
   const savedFamily = await save({ recordId: familyId, schemaId: policy.protocolSchema, payload: family.record });
   const familyRevision = await revisions.capture(savedFamily, actor, policy.revisionPurpose);
   const familyRevisionRef = revisionRef(familyRevision.recordId);
-  const procedure = promote({ ...view.preview.draft, createdBy: actor,
+  const procedure = promote({ ...sourceBranch.draft, createdBy: actor,
     source: { type: policy.procedureSourceType, ref: { kind: 'record', type: 'protocol', id: familyId, revisionRef: familyRevisionRef }, ingestion: { candidateId: view.authoring.candidateId, branches } },
   }, procedureId, 1);
   const savedProcedure = await save({ recordId: procedureId, schemaId: policy.protocolSchema, payload: procedure.record });
@@ -104,8 +107,9 @@ export async function stageProtocolWorkbench(ctx: AppContext, actor: string, int
     candidates: [family, procedure].map(outcome => ({ target_kind: 'protocol', draft: outcome.record, confidence: 1, status: 'promoted' })),
   } }, ['createdAt']);
   for (const outcome of [family, procedure]) await save({ recordId: outcome.promotion.recordId, schemaId: policy.promotionSchema, payload: outcome.promotion }, ['promoted_at']);
+  const local=intent.localMethod?await stageLocalMethod(ctx,actor,{sourceId:procedureId,sourceRevision:revisionRef(procedureRevision.recordId),source:sourceBranch.draft,working:view.preview.draft,review:object(intent.localMethod),runId:run.recordId,roles:sourceBranch.materials.map(resource=>({role:resource.id,label:resource.label,stepIds:sourceBranch.sourceSteps.filter(step=>view.candidate!.steps.find(candidate=>candidate.id===step.id)?.materials.some(material=>material===resource.id||material===resource.label)).map(step=>step.id)}))},now):{};
   return { familyId, familyRevisionRef, familyTitle: family.record.title, familyStepCount: view.family.steps.length,
-    procedureId, procedureRevisionRef: revisionRef(procedureRevision.recordId), procedureTitle: procedure.record.title, procedureStepCount: view.preview.draft.steps.length,
+    procedureId, procedureRevisionRef: revisionRef(procedureRevision.recordId), procedureTitle: procedure.record.title, procedureStepCount: sourceBranch.draft.steps.length,...local,
     runId: run.recordId, runTitle: object(run.payload).title ?? run.recordId, sourceId: view.source.id, sourceContextCount: view.sourceContext.length, snapshotId,
   };
 }

@@ -85,7 +85,7 @@ export interface ResolvedWorkstateTerm {
 }
 
 export interface WorkstateCompileResult {
-  protocolSelection?: {runId:string;protocolId:string};
+  protocolSelection?: {runId:string;protocolId:string;sourceProcedureId?:string;localMethodId?:string};
   sessionDocument: SessionDocument;
   summary: string;
   resolvedTerms: ResolvedWorkstateTerm[];
@@ -98,7 +98,7 @@ export interface WorkstateDeps {
   /** Canonical read view used for existence checks (never mutated). */
   store: RecordStore;
   validate: (doc: unknown, id: string) => ValidationResult;
-  protocolSelection?: (run: RecordEnvelope, selection: Record<string, unknown>) => Promise<{ activeProtocolId: string; summary: string }>;
+  protocolSelection?: (run: RecordEnvelope, selection: Record<string, unknown>) => Promise<{ activeProtocolId: string; summary: string;sourceProcedureId?:string;localMethodId?:string }>;
 }
 
 // ============================================================================
@@ -368,7 +368,7 @@ export async function compileWorkstateIntent(
   const rawTabs = (asRecord(intent)?.tabs ?? []) as unknown[];
   const diagnostics: WorkstateDiagnostic[] = [];
   const protocolSummaries: string[] = [];
-  const protocolSelections = new Map<string,{runId:string;protocolId:string}>();
+  const protocolSelections = new Map<string,{runId:string;protocolId:string;sourceProcedureId?:string;localMethodId?:string}>();
   const tabs: SessionTab[] = [];
   const resolvedTerms: ResolvedWorkstateTerm[] = [];
   /** resolved record id -> derived tab id, for activeTab matching. */
@@ -423,7 +423,7 @@ export async function compileWorkstateIntent(
       try {
         if (!deps.protocolSelection) throw new Error('Protocol selection is unavailable');
         const selected = await deps.protocolSelection(bound.record, asRecord(protocol)!);
-        protocolSelections.set(`${map.idPrefix}:${bound.record.recordId}`,{runId:bound.record.recordId,protocolId:selected.activeProtocolId});
+        protocolSelections.set(`${map.idPrefix}:${bound.record.recordId}`,{runId:bound.record.recordId,protocolId:selected.activeProtocolId,...(selected.sourceProcedureId?{sourceProcedureId:selected.sourceProcedureId}:{}),...(selected.localMethodId?{localMethodId:selected.localMethodId}:{})});
         tab.activeProtocolId = selected.activeProtocolId;
         protocolSummaries.push(selected.summary);
       } catch (error) {

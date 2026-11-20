@@ -1,3 +1,5 @@
+import {contentHash} from '../../revisions/RecordRevisionService.js';
+import {localMethodPolicy} from '../../protocol/LocalMethod.js';
 /**
  * LocalProtocolBuilder - Pure function to build a local-protocol record from a ProtocolCompilerResult
  * 
@@ -67,6 +69,7 @@ export interface InheritedRoles {
 export interface BuildLocalProtocolArgs {
   globalProtocolRecordId: string;
   globalProtocolTitle: string;
+  sourceContentHash?: string;
   compiledSteps: ReadonlyArray<{
     stepId: string;
     equipmentRef?: { kind: 'record'; id: string; type: string };
@@ -86,12 +89,9 @@ export interface BuildLocalProtocolArgs {
  * @returns A LocalProtocolPayload object ready for persistence
  */
 export function buildLocalProtocol(args: BuildLocalProtocolArgs): LocalProtocolPayload {
-  // Derive recordId: strip PRT- or PRO- prefix if present, lowercase the suffix
-  const strippedId = args.globalProtocolRecordId
-    .replace(/^PRT-/i, '')
-    .replace(/^PRO-/i, '')
-    .toLowerCase();
-  const recordId = `LPR-${strippedId}-v1`;
+  // A reviewed recipe/version has its own identity; it does not overwrite a
+  // source-derived v1 record. The original source ID stays on inherits_from.
+  const recordId = `${localMethodPolicy().prefix}${contentHash(args).slice(0,localMethodPolicy().identityLength)}`;
 
   // Build title
   const title = `Local realization of ${args.globalProtocolTitle}`;

@@ -9,6 +9,7 @@ import {draftSource} from '../ingestion/__fixtures__/reviewedSource.js';
 import {object,token} from '../revisions/RecordRevisionService.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
 import {projectAgentTask} from './TaskProjection.js';
+import {readRunProtocolView} from '../protocol/RunProtocolView.js';
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{vi.restoreAllMocks();await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 const tuple=(c:{draftId:string;revision:number;reviewHash:string})=>({draftId:c.draftId,revision:c.revision,reviewHash:c.reviewHash});
@@ -93,4 +94,16 @@ it('rejects and recompiles only the exact linked native review',async()=>{
  expect(await f.service().review(f.taskOwner.conversationId)).toBeNull();
  const second=await f.compile(rejected);expect(second.compiled.draftId).not.toBe(first.compiled.draftId);expect(second.compiled.canAccept).toBe(true);
  await expect(f.save(second.view,tuple(first.compiled))).rejects.toThrow(/review/i);expect(await f.ctx.store.list({kind:'protocol'})).toEqual([]);
+},30000);
+it('hands a reviewed local method to the original run and keeps its edited steps under the same task',async()=>{
+ const f=await setup(),draft=structuredClone(f.source.view.preview!.draft);draft.steps[0]!.description='A reviewed local preparation';
+ await f.source.engine.run(f.actor,f.runId,{operation:'edit',sourceId:f.source.view.source.id,sourceToken:f.source.view.sourceToken,expectedToken:f.source.view.token,draft});
+ const current=await f.source.engine.get(f.actor,f.runId),root=f.opened.state.tasks[0]!;
+ const compiled=await f.service().compileReview(f.taskOwner.conversationId,{taskId:root.taskId,actionId:root.currentActionId!,expectedRevision:f.opened.state.revision,intent:{workbenchToken:current.token,reviewedSourceContext:true,localMethod:{rationale:'Local preparation adapted for our lab',substitutions:[]}}});
+ expect(compiled.compiled.canAccept,JSON.stringify(compiled.compiled.diagnostics)).toBe(true);
+ const saved=await f.save(compiled.view,tuple(compiled.compiled)),task=saved.state.tasks[0]!,source=task.actions[0]!;
+ expect(source.boundResult?.references.localProtocol).toMatchObject({recordKind:'local-protocol'});
+ const attach=await f.service().compileReview(f.taskOwner.conversationId,{taskId:task.taskId,actionId:task.currentActionId!,expectedRevision:saved.state.revision,intent:{}});expect(attach.compiled.canAccept,JSON.stringify(attach.compiled.diagnostics)).toBe(true);
+ const final=await f.save(attach.view,tuple(attach.compiled)),id=source.boundResult!.references.localProtocol!.recordId;expect(final.projection.route).toContain('protocol='+id);expect(final.state.tasks).toHaveLength(1);
+ const view=await readRunProtocolView(f.ctx,f.actor,f.runId,id);expect((object(view.protocol.payload).steps as Array<Record<string,unknown>>)[0]).toMatchObject({description:'A reviewed local preparation'});expect(view.revisionRef?.id).toBe(source.boundResult!.references.localProtocolRevision!.recordId);
 },30000);

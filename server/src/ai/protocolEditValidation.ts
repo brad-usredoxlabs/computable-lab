@@ -8,12 +8,9 @@
  * This module validates the model's payload with that file through the repo's
  * OWN registration pipeline (SchemaLoader → SchemaRegistry → AjvValidator, the
  * same order server.ts uses at boot) — never a hand-rolled TypeScript shape,
- * so the op vocabulary stays DATA. The envelope's declared $ref dependencies
- * are `./setting.schema.yaml` plus — since the PROTO-AI-9 step_insert payload
- * ruling — the two shared datatype files the insert payloads mirror from the
- * record schema (`working_concentration`, `ratio`). protocol.schema.yaml itself
- * is NOT loaded: the envelope copies the record payload shapes locally (see
- * the StepInsertOp header comment for provenance line numbers).
+ * so the op vocabulary stays DATA. step_replace references the canonical
+ * ProtocolStep definition, so registration loads the schema corpus and its
+ * declared dependencies through the same loader as server boot.
  *
  * The validator is built lazily once per process (the schema files are static)
  * and reused for every proposal. A load/compile failure is reported as a
@@ -21,10 +18,9 @@
  */
 
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadSchemasFromContent } from '../schema/SchemaLoader.js';
+import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createSchemaRegistry } from '../schema/SchemaRegistry.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import type { ValidationResult } from '../types/common.js';
@@ -33,15 +29,10 @@ import type { ValidationResult } from '../types/common.js';
 export const PROTOCOL_EDIT_OP_SCHEMA_ID =
   'https://computable-lab.com/schema/computable-lab/protocol-edit-op.schema.yaml';
 
-/** Schema files the envelope needs, relative to the schema root. The envelope
- *  is the contract; setting.schema.yaml and the two shared datatypes the
- *  step_insert payloads $ref (PROTO-AI-9) are its declared dependencies. */
-const ENVELOPE_FILES = [
-  'workflow/protocol-edit-op.schema.yaml',
-  'workflow/setting.schema.yaml',
-  'core/datatypes/concentration.schema.yaml',
-  'core/datatypes/reference-ratio.schema.yaml',
-] as const;
+/** Locate the schema corpus by its envelope entry point. Dependencies are
+ * registered by the ordinary loader, so canonical ProtocolStep references do
+ * not acquire another handwritten dependency list here. */
+const ENVELOPE_FILE = 'workflow/protocol-edit-op.schema.yaml';
 
 /** Candidate schema roots, in trust order: the deployed base path, the repo
  *  layout under a server/ cwd (dev + vitest), then this module's own position
@@ -62,7 +53,7 @@ let validatorPromise: Promise<{ validate: (data: unknown) => ValidationResult } 
 
 async function buildEnvelopeValidator() {
   const schemaRoot = candidateSchemaRoots().find((dir) =>
-    existsSync(join(dir, ENVELOPE_FILES[0]!)),
+    existsSync(join(dir, ENVELOPE_FILE)),
   );
   if (!schemaRoot) {
     return {
@@ -71,11 +62,7 @@ async function buildEnvelopeValidator() {
     } as const;
   }
   try {
-    const contents = new Map<string, string>();
-    for (const rel of ENVELOPE_FILES) {
-      contents.set(rel, await readFile(join(schemaRoot, rel), 'utf8'));
-    }
-    const loaded = loadSchemasFromContent(contents);
+    const loaded = await loadAllSchemas({basePath:schemaRoot,recursive:true});
     if (loaded.errors.length > 0) {
       return {
         loadError: `protocol-edit schema load failed: ${loaded.errors.map((e) => `${e.path}: ${e.error}`).join('; ')}`,

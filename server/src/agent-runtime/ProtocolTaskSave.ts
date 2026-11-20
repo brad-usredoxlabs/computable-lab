@@ -84,13 +84,14 @@ export class ProtocolTaskSave {
    return projectAgentTask(this.ctx,state);
   }
   const source=task.actions.find(a=>a.actionId===action.input.sourceActionId);if(!source?.boundResult)throw new AgentRuntimeError('The saved source receipt is unavailable.');await verifyInteractionReferences(this.ctx,this.actor,source.boundResult);
-  const runId=String(action.input.runId),procedure=source.boundResult.references.procedure!,revision=source.boundResult.references.procedureRevision!,view=await readRunProtocolView(this.ctx,this.actor,runId,procedure.recordId);
+  const runId=String(action.input.runId),procedure=(source.boundResult.references.localProtocol??source.boundResult.references.procedure)!,revision=(source.boundResult.references.localProtocolRevision??source.boundResult.references.procedureRevision)!,view=await readRunProtocolView(this.ctx,this.actor,runId,procedure.recordId);
   if(view.revisionRef?.id!==revision.recordId)throw new AgentRuntimeError('The run attachment differs from the accepted source revision.');
   const tabs=object(object(action.resolvedResult).sessionDocument).tabs;
   if(!Array.isArray(tabs)||tabs.length!==1||object(tabs[0]).runId!==runId||object(tabs[0]).activeProtocolId!==procedure.recordId)throw new AgentRuntimeError('The accepted workspace does not select the reviewed procedure.');
-  const delivery=action.continuation??{deliveryId:'delivery-'+action.actionId,prompt:task.prompt,result:{success:true,notes:['Saved the source procedure and attached its reviewed revision to the original run.']},nativeSelection:{runId,protocolId:procedure.recordId,revisionRef:{id:revision.recordId}}};
+  const completion=procedure.recordKind==='local-protocol'?'Saved the local method and attached its reviewed revision to the original run.':'Saved the source procedure and attached its reviewed revision to the original run.';
+  const delivery=action.continuation??{deliveryId:'delivery-'+action.actionId,prompt:task.prompt,result:{success:true,notes:[completion]},nativeSelection:{runId,protocolId:procedure.recordId,revisionRef:{id:revision.recordId}}};
   if(!action.continuation)await this.runtime.recordContinuation(id,taskId,action.actionId,delivery);
-  await new AiThreadStore({rootDir:this.root}).append(this.actor,state.binding.endpoint,{idempotencyKey:String(delivery.deliveryId),message:{role:'assistant',content:'Saved the source procedure and attached its reviewed revision to the original run.',metadata:{agentTaskDelivery:delivery.deliveryId,clarificationTurnId:delivery.deliveryId,nativeSelection:delivery.nativeSelection}}},state.binding.scope,state.binding.threadId);
-  return projectAgentTask(this.ctx,await this.runtime.finishNativeTask(id,taskId,action.actionId,'Saved the source procedure and attached its reviewed revision to the original run.'));
+  await new AiThreadStore({rootDir:this.root}).append(this.actor,state.binding.endpoint,{idempotencyKey:String(delivery.deliveryId),message:{role:'assistant',content:completion,metadata:{agentTaskDelivery:delivery.deliveryId,clarificationTurnId:delivery.deliveryId,nativeSelection:delivery.nativeSelection}}},state.binding.scope,state.binding.threadId);
+  return projectAgentTask(this.ctx,await this.runtime.finishNativeTask(id,taskId,action.actionId,completion));
  }
 }

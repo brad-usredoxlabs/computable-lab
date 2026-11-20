@@ -1,3 +1,4 @@
+import {LocalMethodSummary} from '../../../shared/protocol/LocalMethodSummary'
 /**
  * ProtocolNavPanel — the left navigation rail of the three-pane agent harness.
  *
@@ -264,6 +265,7 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
           />}
         </div>
       ) : null}
+      {sel?.protocol?.localMethod&&<LocalMethodSummary method={sel.protocol.localMethod} />}
       {stepError ? <p className="protocol-nav__error" role="alert">{stepError}</p> : null}
       {undo ? <div className="protocol-nav__notice" role="status">Step deleted.{' '}
         <button type="button" disabled={saving} onClick={() => void undoDelete()}>Undo</button>

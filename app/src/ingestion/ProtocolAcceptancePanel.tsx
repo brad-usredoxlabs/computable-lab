@@ -2,23 +2,25 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { apiClient } from '../shared/api/client'
-import type { ProtocolAcceptanceView, ProtocolAcceptanceRequest } from '../types/protocolWorkbench'
+import type { ProtocolAcceptanceView, ProtocolAcceptanceRequest, LocalMethodReview } from '../types/protocolWorkbench'
 
 interface Props {
   runId: string
   workbenchToken: string
   blocked: boolean
+  localMethod?:LocalMethodReview
   onState?: (state: ProtocolAcceptanceView['status']) => void
   onView?: (view: ProtocolAcceptanceView | null) => void
   onBusy?: (busy: boolean) => void
 }
-export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, onState, onView, onBusy }: Props) {
+export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, localMethod, onState, onView, onBusy }: Props) {
   const openTab = useOptionalOpenTabs()?.openTab
   const navigate = useNavigate()
   const openProcedure = (plan: NonNullable<ProtocolAcceptanceView['compiled']>['result']) => {
     if (!plan.procedureId) return
-    openTab?.({ id: `run:${runId}`, kind: 'run', runId, title: plan.runTitle ?? runId, activeProtocolId: plan.procedureId }, true)
-    navigate(`/runs/${encodeURIComponent(runId)}?protocol=${encodeURIComponent(plan.procedureId)}`)
+    const selectedId=plan.localProtocolId??plan.procedureId
+    openTab?.({ id: `run:${runId}`, kind: 'run', runId, title: plan.runTitle ?? runId, activeProtocolId: selectedId }, true)
+    navigate(`/runs/${encodeURIComponent(runId)}?protocol=${encodeURIComponent(selectedId)}`)
   }
   const [view, setView] = useState<ProtocolAcceptanceView | null>(null)
   const [reviewed, setReviewed] = useState(false)
@@ -70,10 +72,11 @@ export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, onStat
     {view && (view.status === 'none' || view.status === 'rejected') && <>
       <label><input type="checkbox" checked={reviewed} disabled={blocked || busy} onChange={event => setReviewed(event.target.checked)} /> I reviewed the source context and remaining conditions for this procedure.</label>
       <p>Review will prepare the reusable family, this procedure and immutable source revisions. The run stays unchanged until you attach the saved procedure.</p>
-      <button type="button" disabled={disabled || !reviewed} onClick={() => perform({ operation: 'compile', workbenchToken, reviewedSourceContext: true })}>Review save</button>
+      <button type="button" disabled={disabled || !reviewed} onClick={() => perform({ operation: 'compile', workbenchToken, reviewedSourceContext: true,...(localMethod?{localMethod}:{}) })}>Review save</button>
     </>}
     {compiled && view?.status !== 'rejected' && <>
       {compiled.diagnostics.map((diagnostic, i) => <p key={i} role={diagnostic.severity === 'error' ? 'alert' : 'status'}>{diagnostic.message}</p>)}
+      {plan?.localProtocolId&&<p>Local method: {plan.localProtocolTitle} ({plan.localProtocolStepCount} steps). Its reviewed edits and material pins are saved separately from the source.</p>}
       {plan?.familyId && <p>{plan.familyStepCount} family steps in <strong>{plan.familyTitle}</strong>; {plan.procedureStepCount} reviewed procedure steps in <strong>{plan.procedureTitle}</strong>. Both save as draft protocols with immutable snapshots.</p>}
       {(view?.status === 'review' || view?.status === 'incomplete') && review && <>
         {view.status === 'incomplete' && <p role="alert">Save incomplete. Retry to finish the same records before attaching or changing the draft.</p>}
@@ -81,10 +84,10 @@ export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, onStat
         {view.status === 'review' && <button type="button" disabled={blocked || busy} onClick={() => perform({ operation: 'reject', ...review })}>Reject save</button>}
       </>}
       {view?.status === 'accepted' && plan && review && <>
-        <p>Saved: <Link to={`/record/${encodeURIComponent(plan.procedureId!)}`}>{plan.procedureTitle}</Link>{' '}
-          (<Link to={`/record/${encodeURIComponent(plan.procedureRevisionRef!.id)}`}>reviewed revision</Link>).{' '}
+        <p>Saved: <Link to={`/record/${encodeURIComponent(plan.localProtocolId??plan.procedureId!)}`}>{plan.localProtocolTitle??plan.procedureTitle}</Link>{' '}
+          (<Link to={`/record/${encodeURIComponent((plan.localProtocolRevisionRef??plan.procedureRevisionRef)!.id)}`}>reviewed revision</Link>).{' '}
           Family: <Link to={`/record/${encodeURIComponent(plan.familyId!)}`}>{plan.familyTitle}</Link>.</p>
-        {view.attached ? <p role="status">Attached to {plan.runTitle}. <Link to={`/runs/${encodeURIComponent(runId)}?protocol=${encodeURIComponent(plan.procedureId!)}`} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        {view.attached ? <p role="status">Attached to {plan.runTitle}. <Link to={`/runs/${encodeURIComponent(runId)}?protocol=${encodeURIComponent(plan.localProtocolId??plan.procedureId!)}`} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
           if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openProcedure(plan) }
         }}>Return to run</Link></p> : <>
           <p>Append this saved revision to {plan.runTitle}. Existing methods and events stay in place.</p>

@@ -57,9 +57,9 @@ native projection; ordinary Accept/Reject/Revise boundaries remain explicit.
 - **Local method:** existing `local-protocol` (`protocolLayer: lab`) is the
   authoritative owner of reviewed lab choices, substitutions and local step
   edits, inheriting a specific global revision. A materialized effective-step
-  view belongs to that local revision. CC-08a must extend its declared schema and
-  compiler using the existing protocol edit vocabulary; these fields and that
-  effective-view service are not implemented by CC-06a.
+  view belongs to that local revision. CC-08a implements its schema-declared method edits with the shared human/AI
+  protocol operation applier. Workbench saves, native local-method authoring,
+  localization and pinned run selection use the same effective view.
 - **Step realizations:** existing `event-graph` records and immutable
   `record-revision` references represent reviewed step subgraphs. A local library
   version must pin the complete step-to-graph dependency set. CC-08c must add the
@@ -87,7 +87,7 @@ or suitability question remains visible to the scientist.
 Before CC-08, the workbench saved both its family and edited procedure as
 `protocol` records. CC-08 restricts new source saves to unedited branch
 selections: edited working drafts remain retained and require the local-method
-review owned by CC-08a. Existing records remain readable with their original
+review implemented by CC-08a. Existing records remain readable with their original
 provenance. CC-08a must classify source-only variants versus actual lab edits
 and migrate/relink only through a reviewed operation. No background rewrite of existing scientist data
 is authorized by this contract.
@@ -236,3 +236,34 @@ The implementation/audit commit `9e685ecb3` is synchronized across :5174, :5192,
 protocol controller handlers remain unavailable pending their implementation
 slices. Six protected scientist record revisions and payload fingerprints match
 the pre-slice snapshot. Native tests use isolated temporary repositories.
+
+
+## CC-08a local-method review
+
+A workbench source save always preserves the selected source-only procedure.
+If a local-method review is supplied, the same ordinary FormDraftService review
+also stages a separate `local-protocol`. Its `method` owns rationale, ordered
+native edit operations, stable inserted IDs, selected source IDs, source role
+correspondence, approved metadata changes and a pinned source run/deviation.
+Its `inherits_from.revisionRef` pins the unchanged source procedure. Material
+substitutions pin saved material/formulation concepts with rationale, optional
+controlled Quantity, affected source steps, and explicit compatibility status
+and assumptions. Actual bottles and lots remain run bindings.
+
+Branch selection occurs before edit replay. Source step identities survive
+reorder/replacement; local additions keep their minted identities. All consumers
+use `effectiveLocalMethod`; `/protocols/:id/effective?revisionId=...` is an
+authorized read of this view. The local title, material snapshots, original
+constraints and outstanding assumptions are inspectable. A role quantity does
+not automatically rescale source instructions. Unresolved compatibility and
+unclassified legacy macro actions block native realization while remaining
+readable for review.
+
+The native `local-method` authoring adapter accepts `save-local-method` with an
+existing source/current local ID, edit operations and review. Accept creates a
+new version with pinned `supersedes` and origin links; earlier methods and runs
+retain their old pins. Explicit `legacyAdaptationId` migration checks the source
+family and reviewed structural content, then links its immutable revision. It
+never rewrites or silently reclassifies historical records. This native adapter
+is not an additional automatically composable controller component. Publication
+of the step/graph closure, execution and analysis retain their later slices.

@@ -28,7 +28,7 @@ it('cannot present open gaps and planned scenarios as a verified protocol lifecy
  expect(validator.validate({...audit,status:'lifecycle_verified',lifecycle_verified:true},schemaId).valid).toBe(false);
  const copy=structuredClone(audit);copy.scenarios.find(scenario=>scenario.verification.status==='planned')!.verification.status='verified';
  expect(validator.validate(copy,schemaId).valid).toBe(false);
- const falselyClosed=structuredClone(audit);falselyClosed.gaps[0]!.status='verified';
+ const falselyClosed=structuredClone(audit);falselyClosed.gaps.find(gap=>gap.status==='open')!.status='verified';
  expect(validator.validate(falselyClosed,schemaId).valid).toBe(false);
 });
 it('covers all seven scientist requirements with unique, linked acceptance scenarios',()=>{

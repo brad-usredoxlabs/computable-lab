@@ -114,12 +114,11 @@ describe('RunProtocolStepsLoader', () => {
     fetchMock.mockRestore()
   })
 
-  it('follows local-protocol inherits_from to the universal steps', async () => {
+  it('loads an unpinned local method through the authorized effective view', async () => {
     mocks.getRecordWithUI
       .mockResolvedValueOnce(uiRecord('RUN-1', { plannedRunRef: { id: 'PLR-1' } }))
       .mockResolvedValueOnce(uiRecord('PLR-1', { protocolRef: { id: 'LPR-9', kind: 'local-protocol' } }))
-      .mockResolvedValueOnce(uiRecord('LPR-9', { kind: 'local-protocol', inherits_from: { id: 'PRT-universal' } }))
-      .mockResolvedValueOnce(uiRecord('PRT-universal', { kind: 'protocol', steps: [] }))
+    mocks.getRunProtocolView.mockResolvedValueOnce({protocolId:'LPR-9',protocol:seedRecord('PRT-universal',{kind:'protocol',steps:[{stepId:'local-wash',label:'Reviewed local wash',ordinal:1}]}),readOnly:true,bindings:{}})
     const origFetch = globalThis.fetch
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -138,7 +137,8 @@ describe('RunProtocolStepsLoader', () => {
     )
 
     await waitFor(() => {
-      expect(readSteps[0]?.label).toBe('Universal step')
+      expect(readSteps[0]?.label).toBe('Reviewed local wash')
+      expect(mocks.getRunProtocolView).toHaveBeenCalledWith('RUN-1','LPR-9')
     })
     fetchMock.mockRestore()
   })
@@ -303,7 +303,7 @@ describe('RunProtocolStepsLoader', () => {
 
   // ---- Served box: tree-store reads via /ui/record + PLR localProtocolRef (D2) ----
 
-  it('follows localProtocolRef with type=local-protocol (served shape has kind=record) to inherited steps', async () => {
+  it('loads a served local-protocol reference through the shared effective view', async () => {
     // The REAL served PLR payload carries kind:'record' (envelope tag) and
     // type:'local-protocol' (discriminator). Testing kind === 'local-protocol'
     // would be false, so discrimination MUST use type or the localProtocolRef key.
@@ -316,8 +316,7 @@ describe('RunProtocolStepsLoader', () => {
           labware: [{ roleId: 'deep-well-block', labwareInstanceRef: { kind: 'record', type: 'labware-instance', id: 'LABI-96A' } }],
         },
       }))
-      .mockResolvedValueOnce(uiRecord('LPR-9', { kind: 'local-protocol', inherits_from: { id: 'PRT-universal' } }))
-      .mockResolvedValueOnce(uiRecord('PRT-universal', stepsProtocolPayload))
+    mocks.getRunProtocolView.mockResolvedValueOnce({protocolId:'LPR-9',protocol:seedRecord('PRT-universal',stepsProtocolPayload),readOnly:true,bindings:{labware:[{roleId:'deep-well-block',labwareInstanceRef:{kind:'record',type:'labware-instance',id:'LABI-96A'}}]}})
     const fetchMock = mockStepsEndpoint('/api/protocols/PRT-universal/steps')
 
     const fetchUrls: string[] = []
@@ -341,13 +340,14 @@ describe('RunProtocolStepsLoader', () => {
       expect(readSteps.map((s) => s.stepId)).toEqual(['s1'])
     })
     expect(readSteps[0]?.label).toBe('Lyse')
-    expect(fetchUrls).toContain('/api/protocols/PRT-universal/steps')
+    expect(fetchUrls).not.toContain('/api/protocols/PRT-universal/steps')
+    expect(mocks.getRunProtocolView).toHaveBeenCalledWith('RUN-1','LPR-9')
     expect(fetchUrls).not.toContain('/api/protocols/LPR-9/steps')
-    expect(mocks.getRecordWithUI.mock.calls.map((c) => c[0])).toEqual(['RUN-1', 'PLR-1', 'LPR-9', 'PRT-universal'])
+    expect(mocks.getRecordWithUI.mock.calls.map((c) => c[0])).toEqual(['RUN-1', 'PLR-1'])
     fetchMock.mockRestore()
   })
 
-  it('reads run + PLR via /ui/record and follows a PLR localProtocolRef to the inherited steps', async () => {
+  it('keeps run bindings and resources while loading a legacy local reference through the shared view', async () => {
     // Served box (advc-c1 D2): the run envelope and its PLR are tree-store records —
     // /api/records/:id 404s for them, so the loader must read the /ui/record arm.
     mocks.getRecord.mockRejectedValue(Object.assign(new Error('Not Found'), { status: 404 }))
@@ -361,8 +361,7 @@ describe('RunProtocolStepsLoader', () => {
           labware: [{ roleId: 'deep-well-block', labwareInstanceRef: { kind: 'record', type: 'labware-instance', id: 'LABI-96A' } }],
         },
       }))
-      .mockResolvedValueOnce(uiRecord('LPR-9', { kind: 'local-protocol', inherits_from: { id: 'PRT-universal' } }))
-      .mockResolvedValueOnce(uiRecord('PRT-universal', stepsProtocolPayload))
+    mocks.getRunProtocolView.mockResolvedValueOnce({protocolId:'LPR-9',protocol:seedRecord('PRT-universal',stepsProtocolPayload),readOnly:true,bindings:{labware:[{roleId:'deep-well-block',labwareInstanceRef:{kind:'record',type:'labware-instance',id:'LABI-96A'}}]}})
     const fetchMock = mockStepsEndpoint('/api/protocols/PRT-universal/steps')
 
     let readSteps: StepSummary[] = []
@@ -388,7 +387,7 @@ describe('RunProtocolStepsLoader', () => {
     expect(res.equipment.map((r) => r.roleId)).toEqual(['bead-beater'])
     expect(readBindings['deep-well-block']?.instanceRef.id).toBe('LABI-96A')
     // Both tree-store arms went through /ui/record; /api/records was never trusted.
-    expect(mocks.getRecordWithUI.mock.calls.map((c) => c[0])).toEqual(['RUN-1', 'PLR-1', 'LPR-9', 'PRT-universal'])
+    expect(mocks.getRecordWithUI.mock.calls.map((c) => c[0])).toEqual(['RUN-1', 'PLR-1'])
     expect(mocks.getRecord).not.toHaveBeenCalled()
     fetchMock.mockRestore()
   })

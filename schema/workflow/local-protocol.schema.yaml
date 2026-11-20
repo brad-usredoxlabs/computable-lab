@@ -11,6 +11,17 @@ type: object
 unevaluatedProperties: false
 allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
+- if:
+    required: [method]
+  then:
+    properties:
+      inherits_from:
+        type: object
+        required: [kind, type, revisionRef]
+        properties:
+          kind: {const: record}
+          type: {const: protocol}
+
 
 required:
 - kind
@@ -128,6 +139,58 @@ properties:
       runId:
         type: string
 
+  method:
+    type: object
+    additionalProperties: false
+    required: [version, rationale, edits, sourceSteps, sourceRoles, metadata]
+    properties:
+      version: {const: 1}
+      rationale: {type: string, minLength: 1}
+      edits:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [operation, rationale]
+          properties:
+            operation:
+              $ref: "https://computable-lab.com/schema/computable-lab/protocol-edit-op.schema.yaml#/$defs/EditOp"
+            rationale: {type: string, minLength: 1}
+            insertedStepId: {type: string, pattern: "^[a-z][a-z0-9-]*$"}
+      sourceSteps:
+        type: array
+        uniqueItems: true
+        items: {type: string}
+      sourceRoles:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [role, label, stepIds]
+          properties:
+            role: {type: string, minLength: 1}
+            label: {type: string}
+            stepIds: {type: array, items: {type: string}, uniqueItems: true}
+      metadata:
+        type: object
+        additionalProperties: false
+        properties:
+          title: {type: string}
+          overview: {type: string}
+          purpose: {type: string}
+          description: {type: string}
+          notes: {type: string}
+          parameters:
+            $ref: "https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/properties/parameters"
+          phases:
+            $ref: "https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/properties/phases"
+          roles:
+            $ref: "https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/properties/roles"
+      legacyAdaptation:
+        $ref: "./datatypes/ref.schema.yaml"
+      origin:
+        $ref: "./datatypes/ref.schema.yaml"
+
   overrides:
     type: object
     additionalProperties: false
@@ -158,6 +221,14 @@ properties:
               $ref: "./datatypes/ref.schema.yaml"
             rationale:
               type: string
+            sourceStepIds:
+              type: array
+              uniqueItems: true
+              items: {type: string}
+            quantity:
+              $ref: "https://computable-lab.com/schema/computable-lab/datatypes/quantity.schema.yaml"
+            compatibility:
+              $ref: "https://computable-lab.com/schema/computable-lab/workflow/local-method-review.schema.yaml#/$defs/Substitution/properties/compatibility"
       timing_policies:
         type: array
         items:

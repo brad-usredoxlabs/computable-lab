@@ -3,10 +3,11 @@ import { parse } from 'yaml';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope } from '../store/types.js';
 import { object, RecordRevisionService, token, type RevisionRef } from '../revisions/RecordRevisionService.js';
+import {effectiveLocalMethod} from './LocalMethod.js';
 import { protocolRefsOf, withAttachedProtocol } from './runProtocolList.js';
-import { reviewedWorkbench, workbenchSavePolicy } from '../ingestion/ProtocolWorkbenchSave.js';
+import { reviewedWorkbench } from '../ingestion/ProtocolWorkbenchSave.js';
 
-const attachmentPolicy = () => parse(readFileSync(new URL('../../../config/drafting/protocol-attachment.yaml', import.meta.url), 'utf8')) as { runKinds: string[]; protocolKinds: string[]; stepSources?: Record<string, string>; referenceText?: {field:string; parentRefPath:string[]; parentRefKinds:string[]} };
+const attachmentPolicy = () => parse(readFileSync(new URL('../../../config/drafting/protocol-attachment.yaml', import.meta.url), 'utf8')) as { runKinds: string[]; protocolKinds: string[]; stepSources?: Record<string, string>;reviewAdapters:Record<string,{requiresWorkbench:boolean}>; referenceText?: {field:string; parentRefPath:string[]; parentRefKinds:string[]} };
 async function read(ctx: AppContext, actor: string, id: string) {
   const record = await ctx.store.get(id);
   if (!record || !await ctx.authorizationService.canAccess(actor, 'read', record)) throw new Error('Protocol context is unavailable');
@@ -35,7 +36,16 @@ export async function readRunProtocolView(ctx: AppContext, actor: string, runId:
   if (!ref) throw new Error('The selected protocol is not attached to this run');
   if (ref.revisionRef !== undefined && typeof object(ref.revisionRef).id !== 'string') throw new Error('The attached protocol revision is invalid');
   const pin = typeof object(ref.revisionRef).id === 'string' ? ref.revisionRef as RevisionRef : undefined;
+  const method=await readProtocolMethod(ctx,actor,protocolId,pin);
+  const parentRunId = object(object(run.payload).plannedRunRef).id;
+  const bindings = object(run.payload).bindings ?? (typeof parentRunId === 'string' ? object((await read(ctx, actor, parentRunId)).payload).bindings : undefined) ?? {};
+  return { runId, protocolId, ...method, ...(pin ? { revisionRef: pin } : {}), readOnly: !!pin||!!method.localProtocol, bindings };
+}
+
+/** Read an authorized immutable method before or after run attachment. */
+export async function readProtocolMethod(ctx:AppContext,actor:string,protocolId:string,pin?:RevisionRef){
   let protocol = await snapshot(ctx, actor, protocolId, pin);
+  const local=object(protocol.payload).kind==='local-protocol'?protocol:undefined;
   let protocolPin = pin;
   const policy = attachmentPolicy(), kind = String(object(protocol.payload).kind);
   if (!policy.protocolKinds.includes(kind)) throw new Error('The attached record is not a protocol');
@@ -61,9 +71,11 @@ export async function readRunProtocolView(ctx: AppContext, actor: string, runId:
     const text = object(source.payload)[config.field];
     if (typeof text === 'string' && text.trim()) sourceContext = {recordId:source.recordId,...(sourcePin?{revisionRef:sourcePin}:{}),text};
   }
-  const parentRunId = object(object(run.payload).plannedRunRef).id;
-  const bindings = object(run.payload).bindings ?? (typeof parentRunId === 'string' ? object((await read(ctx, actor, parentRunId)).payload).bindings : undefined) ?? {};
-  return { runId, protocolId, protocol, ...(pin ? { revisionRef: pin } : {}), ...(sourceContext?{sourceContext}:{}), readOnly: !!pin, bindings };
+  const effective=local?effectiveLocalMethod(object(protocol.payload),object(local.payload)):undefined;
+  const materials=[];
+  for(const substitution of effective?.substitutions??[]){const ref=substitution.material_ref;if(ref.kind!=='record'){materials.push({...substitution,label:ref.label??ref.id,material:{reference:ref}});continue}const record=await snapshot(ctx,actor,ref.id,ref.revisionRef as RevisionRef|undefined);const payload=object(record.payload);materials.push({...substitution,label:String(payload.name??payload.title??record.recordId),material:payload})}
+  if(effective)protocol={...protocol,payload:effective.protocol};
+  return {protocol,...(sourceContext?{sourceContext}:{}),...(local?{localProtocol:local,localMethod:{...effective,rationale:String(object(object(local.payload).method).rationale??''),materials}}:{})};
 }
 
 /** Resolve a typed run-tab request against existing attachment and save
@@ -74,14 +86,18 @@ export async function stageRunProtocolSelection(ctx: AppContext, actor: string, 
   await read(ctx, actor, run.recordId);
   let id = typeof selection.recordId === 'string' ? selection.recordId : undefined;
   let pin: RevisionRef | undefined;
+  let sourceProcedureId:string|undefined;
+  let localMethodId:string|undefined;
   if (typeof selection.savedReviewId === 'string') {
     const saved = object((await read(ctx, actor, selection.savedReviewId)).payload), input = object(saved.input);
-    if (saved.kind !== 'form-draft' || saved.actor !== actor || saved.status !== 'accepted' || input.adapter !== workbenchSavePolicy().adapter || object(input.intent).runId !== run.recordId) throw new Error('Save and accept this procedure before handing it to the run');
-    const current = await reviewedWorkbench(ctx, actor, run.recordId);
-    if (current.stale || current.token !== object(input.intent).workbenchToken) throw new Error('Source workbench changed. Reload and review the saved procedure');
+    if (saved.kind !== 'form-draft' || saved.actor !== actor || saved.status !== 'accepted' || !Object.hasOwn(policy.reviewAdapters,String(input.adapter)) || object(input.intent).runId !== run.recordId) throw new Error('Save and accept this procedure before handing it to the run');
+    const current = policy.reviewAdapters[String(input.adapter)]?.requiresWorkbench?await reviewedWorkbench(ctx, actor, run.recordId):null;
+    if (current&&(current.stale || current.token !== object(input.intent).workbenchToken)) throw new Error('Source workbench changed. Reload and review the saved procedure');
     const result = object(object(saved.compiled).result);
-    id = typeof result.procedureId === 'string' ? result.procedureId : undefined;
-    pin = result.procedureRevisionRef as RevisionRef | undefined;
+    sourceProcedureId=typeof result.procedureId==='string'?result.procedureId:undefined;
+    localMethodId=typeof result.localProtocolId==='string'?result.localProtocolId:undefined;
+    id=localMethodId??sourceProcedureId;
+    pin=(localMethodId?result.localProtocolRevisionRef:result.procedureRevisionRef) as RevisionRef|undefined;
     if (!id || !pin?.id) throw new Error('The accepted procedure has no immutable revision');
     await snapshot(ctx, actor, id, pin);
   }
@@ -99,5 +115,7 @@ export async function stageRunProtocolSelection(ctx: AppContext, actor: string, 
     attached = true;
   }
   const view = await readRunProtocolView(ctx, actor, run.recordId, id), payload = object(view.protocol.payload);
-  return { activeProtocolId: id, summary: `${attached ? 'Attach and select' : 'Select'} ${String(payload.title ?? id)} (${Array.isArray(payload.steps) ? payload.steps.length : 0} steps${view.revisionRef ? ', saved revision' : ''}) in ${String(object(run.payload).title ?? run.recordId)}.`, attached, revisionRef: view.revisionRef };
+  const selected=object((await snapshot(ctx,actor,id,pin)).payload);
+  if(selected.kind==='local-protocol'){localMethodId??=id;sourceProcedureId??=String(object(selected.inherits_from).id)}
+  return { activeProtocolId: id, sourceProcedureId:sourceProcedureId??id,...(localMethodId?{localMethodId}:{}), summary: `${attached ? 'Attach and select' : 'Select'} ${String(payload.title ?? id)} (${Array.isArray(payload.steps) ? payload.steps.length : 0} steps${view.revisionRef ? ', saved revision' : ''}) in ${String(object(run.payload).title ?? run.recordId)}.`, attached, revisionRef: view.revisionRef };
 }

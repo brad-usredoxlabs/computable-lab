@@ -46,6 +46,11 @@ adapters:
       members: members
       links: links
     humanReviewedCreate: true
+  local-method:
+    domain: protocols
+    operations: [save-local-method]
+    projection: {}
+    humanReviewedCreate: true
   protocol-workbench:
     domain: protocols
     operations: [save-protocol-workbench]
