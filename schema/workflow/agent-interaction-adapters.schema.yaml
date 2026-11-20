@@ -1,0 +1,74 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml
+title: Conversation Controller interaction adapters
+type: object
+additionalProperties: false
+required: [version, adapters]
+properties:
+  version: {const: 1}
+  adapters:
+    type: object
+    propertyNames: {pattern: '^[a-z][a-z0-9-]*$'}
+    additionalProperties: {$ref: '#/$defs/adapter'}
+$defs:
+  path:
+    type: string
+    pattern: '^(selected|accepted)(\.[A-Za-z_][A-Za-z0-9_]*)+$'
+  adapter:
+    type: object
+    additionalProperties: false
+    required: [implemented, owner]
+    properties:
+      implemented: {type: boolean}
+      owner: {type: string, minLength: 1}
+      capability: {type: string, minLength: 1}
+      surface: {type: string, minLength: 1}
+      nativeReviewAdapter: {type: string, minLength: 1}
+      restoration: {type: string, minLength: 1}
+      startInputSchema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+      resultType: {type: string, minLength: 1}
+      selectionKinds:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+      outputs:
+        type: object
+        minProperties: 1
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [recordKind, required, accepted, selection]
+          properties:
+            recordKind: {type: string, minLength: 1}
+            required: {type: boolean}
+            accepted: {$ref: '#/$defs/path'}
+            selection:
+              type: object
+              additionalProperties: {$ref: '#/$defs/path'}
+      relations:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [from, path, to]
+          properties:
+            from: {type: string, minLength: 1}
+            path: {type: string, pattern: '^[A-Za-z_][A-Za-z0-9_.]*$'}
+            to: {type: string, minLength: 1}
+      dependencies:
+        type: object
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [adapter, resultType, invalidatesReview]
+          properties:
+            adapter: {type: string, minLength: 1}
+            resultType: {type: string, minLength: 1}
+            invalidatesReview: {type: boolean}
+    allOf:
+      - if:
+          properties:
+            implemented: {const: true}
+        then:
+          required: [capability, surface, nativeReviewAdapter, restoration, startInputSchema, resultType, selectionKinds, outputs]

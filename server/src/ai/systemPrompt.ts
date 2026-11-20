@@ -533,6 +533,7 @@ export function buildSystemPrompt(
     : prompt.replace(/\n?<!--\s*protocol-edit:begin\s*-->[\s\S]*?<!--\s*protocol-edit:end\s*-->\n?/, '');
 
   const extraContexts = [
+    context.agentDiscussionInstruction,
     formatGraphLemurContext(context),
     formatDraftRevisionContext(context),
     formatProtocolStepContext(context),

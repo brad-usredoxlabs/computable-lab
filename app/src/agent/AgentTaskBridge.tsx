@@ -21,8 +21,8 @@ export function AgentTaskBridge({session,options,ready}:{session:SurfaceChat;opt
   useEffect(()=>{
     if(!state||!session.chat.previewEvents.length)return
     const finished=[...state.tasks].reverse().find(item=>{
-      const delivery=item.actions.at(-1)?.continuation??item.chatTurn?.delivery
-      return ['completed','cancelled'].includes(item.status)&&delivery&&session.chat.previewEvents.every(event=>delivery.result.events?.some(original=>original.eventId===event.eventId))
+      const deliveries=[item.chatTurn?.delivery,...(item.turns??[]).map(turn=>turn.delivery),...item.actions.map(action=>action.continuation)]
+      return ['completed','cancelled'].includes(item.status)&&deliveries.some(delivery=>delivery&&session.chat.previewEvents.every(event=>delivery.result.events?.some(original=>original.eventId===event.eventId)))
     })
     if(!finished)return
     if(finished?.status==='completed')session.chat.clearStagedPreviewForExternalCommit()
@@ -35,14 +35,19 @@ export function AgentTaskBridge({session,options,ready}:{session:SurfaceChat;opt
   useEffect(()=>{
     if(!task?.view||!state||task.loading||task.error||!ready||session.chat.isThreadLoading||session.chat.isStreaming||!session.chat.receiveTaskContinuation||!binding)return
     const active=state.tasks.find(item=>item.taskId===state.activeTaskId)
-    const action=active?.actions.at(-1),delivery=action?.continuation??(!active?.actions.length?active?.chatTurn?.delivery:undefined)
-    if(!active||!delivery||active.currentActionId||session.chat.threadId!==binding.threadId||options.endpoint!==binding.endpoint||options.scope!==binding.scope)return
+    const action=active?.actions.at(-1),projected=task.view.projection.delivery,delivery=projected?.payload??action?.continuation??(!active?.actions.length?active?.chatTurn?.delivery:undefined),mode=projected?.mode??'preview'
+    if(!active||!delivery||active.currentActionId&&mode!=='dialogue'||session.chat.threadId!==binding.threadId||options.endpoint!==binding.endpoint||options.scope!==binding.scope)return
     const origin=new URL(task.view.projection.originRoute,window.location.origin)
-    if(location.pathname!==origin.pathname)return
+    if(mode!=='dialogue'&&location.pathname!==origin.pathname)return
     const key=[state.conversationId,active.taskId,delivery.deliveryId,binding.threadId].join(':')
     if(delivering.current===key||delivered.current===key)return
     delivering.current=key
-    session.chat.receiveTaskContinuation(delivery,{conversationId:state.conversationId,taskId:active.taskId}).then(()=>{delivered.current=key}).catch(cause=>task.reportError((cause as Error).message)).finally(()=>{delivering.current=''})
+    const owner={conversationId:state.conversationId,taskId:active.taskId}
+    const restore=async()=>{
+      if(mode==='dialogue'&&task.view?.projection.proposal&&location.pathname===origin.pathname)await session.chat.receiveTaskContinuation!(task.view.projection.proposal,owner)
+      await session.chat.receiveTaskContinuation!(delivery,owner,mode)
+    }
+    restore().then(()=>{delivered.current=key}).catch(cause=>task.reportError((cause as Error).message)).finally(()=>{delivering.current=''})
   },[task,state,binding,ready,session.chat,options.endpoint,options.scope,location.pathname])
   return null
 }

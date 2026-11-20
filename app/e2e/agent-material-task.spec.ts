@@ -15,7 +15,7 @@ for(const reason of ['unknown-noun','ambiguous-noun'])test(`conversation-owned i
  const headers={'x-user-id':actor},ids:string[]=[],contexts:BrowserContext[]=[]
  const reagent='Reagent fixture '+suffix,solvent='Solvent fixture '+suffix,productUrl='https://vendor.example/material-task-'+suffix
  const conceptId=localMaterialIdForLabel(reagent),sourceId='VPDF-MATTASK-'+suffix,extractionId='XDR-MATTASK-'+suffix
- let extractions=0,saves=0,conversationId=''
+ let extractions=0,saves=0,conversationId='',discussion='',questionRequests=0
  async function create(schema:string,payload:Record<string,unknown>,as=headers){
   const response=await request.post('/api/records',{headers:as,data:{schemaId:`https://computable-lab.com/schema/computable-lab/${schema}.schema.yaml`,payload}})
   expect(response.ok(),await response.text()).toBe(true);ids.push(String(payload.recordId??payload.id))
@@ -60,7 +60,7 @@ for(const reason of ['unknown-noun','ambiguous-noun'])test(`conversation-owned i
     const updated=await request.post('/api/agent/material-tasks/'+conversationId+'/update',{headers,data:{taskId:task.taskId,actionId:task.actionId,expectedRevision:view.state.revision,review:{draftId:compiled.draftId,revision:compiled.revision,reviewHash:compiled.reviewHash},workingValues:{...view.state.tasks[0].actions[0].workingValues,nativeReview:{draftId:compiled.draftId,revision:compiled.revision,reviewHash:compiled.reviewHash},mappings:intent.mappings,ontologyLinks:[]}}});expect(updated.ok(),await updated.text()).toBe(true)
     return route.fulfill({json:{extractionId,policy:productIntakePolicy(),candidate:{facts,warnings:[]},sources:[{id:sourceId,title:'Fixture product sheet',documentKind:'product_sheet',mediaType:'text/plain',sha256:null,pages:[{pageNumber:1,text:facts.map(fact=>fact.evidence.quote).join('\n')}]}],warnings:[],compiled}})
    })
-   page.on('request',req=>{if(req.url().includes('/api/agent/material-tasks/')&&req.url().endsWith('/save'))saves++})
+   page.on('request',req=>{if(req.url().endsWith('/api/ai/assist/stream'))questionRequests++;if(/\/api\/agent\/(material-tasks|interactions)\//.test(req.url())&&req.url().endsWith('/save'))saves++})
   }
   const laptop=await device(1440,1000);await setupRoutes(laptop);await laptop.goto('/runs/'+runId)
   const door=laptop.getByTestId('chat-clarification-door-add-from-vendor-or-ontology');await expect(door).toBeVisible({timeout:30000});await door.click()
@@ -68,9 +68,29 @@ for(const reason of ['unknown-noun','ambiguous-noun'])test(`conversation-owned i
   await laptop.getByRole('button').filter({hasText:reagent+' vendor fixture'}).click()
   const higher=laptop.getByRole('radio',{name:/98%/});await expect(higher).toBeVisible();await higher.check()
   await expect.poll(async()=>{const view=await(await request.get('/api/agent/material-tasks/'+conversationId,{headers})).json();return view.state.tasks[0].actions[0].workingValues.mappings?.find((row:any)=>row.factId==='F5')?.field}).toBe('grade')
+  if(reason==='unknown-noun'){
+   const before=await(await request.get('/api/agent/chat-tasks/'+conversationId,{headers})).json(),taskId=before.state.activeTaskId,actionId=before.state.tasks[0].currentActionId
+   const composer=laptop.getByRole('textbox',{name:'Message',exact:true});await expect(composer).toBeEnabled()
+   await composer.fill('Why are both 97% and 98% offered in this product review? Explain the choice without changing my review.');await laptop.getByRole('button',{name:'Send',exact:true}).click()
+   await expect.poll(async()=>{const view=await(await request.get('/api/agent/chat-tasks/'+conversationId,{headers})).json();return view.state.tasks[0].turns?.at(-1)?.phase},{timeout:120000}).toBe('responded')
+   const answered=await(await request.get('/api/agent/chat-tasks/'+conversationId,{headers})).json();expect(answered.state.tasks).toHaveLength(1);expect(answered.state.activeTaskId).toBe(taskId);expect(answered.state.tasks[0].currentActionId).toBe(actionId)
+   const turn=answered.state.tasks[0].turns.at(-1);expect(turn.mode).toBe('dialogue');expect(turn.delivery.result.events).toBeUndefined();expect(turn.delivery.result.error).toBeFalsy();expect((turn.delivery.result.notes?.join(' ')||turn.delivery.result.clarificationNeeded||'').length).toBeGreaterThan(10)
+   discussion=turn.delivery.result.notes?.join('\n')||turn.delivery.result.clarificationNeeded
+   await expect(higher).toBeChecked();expect(new URL(laptop.url()).pathname).toBe('/ingestion/materials')
+   // A dependency uses the same root and then restores this exact dirty review.
+   const carrierId='MAT-DEPENDENCY-'+suffix,carrierName='Carrier fixture '+suffix;await create('material',{kind:'material',id:carrierId,name:carrierName,domain:'chemical'})
+   const opened=await request.post('/api/agent/interactions/'+conversationId+'/dependency',{headers,data:{taskId,actionId,slotId:'ingredient',bindingId:'component-row-one',query:carrierName,expectedRevision:answered.state.revision}});expect(opened.ok(),await opened.text()).toBe(true)
+   const child=await opened.json();await laptop.goto(child.projection.route);await expect(laptop.getByTestId('harness-chat-pane')).toBeAttached()
+   const selected=await request.post('/api/agent/interactions/'+conversationId+'/select',{headers,data:{taskId,actionId:child.state.tasks[0].currentActionId,recordId:carrierId,expectedRevision:child.state.revision}});expect(selected.ok(),await selected.text()).toBe(true)
+   const restored=await selected.json();expect(restored.state.tasks[0].currentActionId).toBe(actionId);expect(restored.state.tasks[0].actions[0].boundInputs['component-row-one'].references.material.recordId).toBe(carrierId)
+   await laptop.goto(restored.projection.route);await expect(laptop.getByRole('radio',{name:/98%/})).toBeChecked();expect(extractions).toBe(1)
+   await test.info().attach('followup-and-dependency',{body:JSON.stringify({answered,restored},null,2),contentType:'application/json'})
+  }
   await laptop.reload();await expect(laptop.getByRole('radio',{name:/98%/})).toBeChecked();expect(extractions).toBe(1)
+  if(discussion)await expect(laptop.getByTestId('harness-chat-pane').getByText(discussion,{exact:true})).toHaveCount(1)
   const phone=await device(390,844);await setupRoutes(phone);await phone.goto(laptop.url())
   await expect(phone.getByTestId('harness-chat-pane')).toBeAttached();await expect(phone.getByRole('radio',{name:/98%/})).toBeChecked();expect(extractions).toBe(1)
+  if(discussion){await expect(phone.getByTestId('harness-chat-pane').getByText(discussion,{exact:true})).toBeVisible();expect(questionRequests).toBe(1)}
   const hide=phone.getByRole('button',{name:'Hide panel',exact:true});if(await hide.isVisible())await hide.click()
   await phone.getByRole('button',{name:'Review mapped fields',exact:true}).click()
   const save=phone.getByRole('button',{name:'Save product and continue',exact:true});await expect(save).toBeEnabled();await expect(save).toBeInViewport({ratio:1});await save.click()

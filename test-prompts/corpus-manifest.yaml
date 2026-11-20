@@ -32,7 +32,7 @@ version: 1
 status: adopted
 adopted_by: "Brad, 2026-11-13, verbatim: \"The shape is correct.\""
 source_file: test-prompts/AI-Chat-Corpus2.md
-source_sha256: 3a92e094488e729a19a815ef13ce18472a48286908e3a7bb33e25c7756e31fad   # AI-Chat-Corpus2.md after the prompt-1 rewrite (Thermo A58941)
+source_sha256: f3655b8341e1018ec02e89b9a775b4a8ca6a67419e5d7f1abc4403f4ebd5bc15   # Includes the recorded 2026-11-18 final-volume clarification.
 
 scenarios:
   - id: prompt-1
@@ -619,15 +619,17 @@ scenarios:
         as substitutions — the Live Cell Imaging Solution in place of Assay Buffer — so a reader can
         see both what was changed and what came from the source. Silent substitution fails.
       - >-
-        The mixed stain is one composed material — 10 ml of Live Cell Imaging Solution plus the
-        per-protocol amounts of Nile Red and Hoechst — with the components and their percentages
-        readable.
+        The mixed stain has a FINAL volume of 10 mL: 9.98 mL Live Cell Imaging Solution plus
+        10 uL each of Nile Red (1000x) and Hoechst 33342 (1000x) stock, following the source's
+        2026-11-18 clarification. Components, stock identities and 99.8/0.1/0.1 percentages are readable.
       - >-
         The reservoir exists as a labware definition of one well with an interior at least 63 mm
         across, and an instance of it is on the deck holding the 10 ml.
       - >-
         The transfer is recorded as an 8-channel transfer of 100 uL to each named well, not as a
         stack of single-channel additions, and the per-well composition matches the expectation.
+      - >-
+        The 32 destinations receive 3.2 mL in total; 6.8 mL remains in the original reservoir.
       - >-
         The well tooltip does not contradict the reservoir's composition, and the numbers survive
         a cold reload.

@@ -1,0 +1,88 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/conversation-controller-coverage.schema.yaml
+title: Conversation Controller coverage inventory
+type: object
+required: [version, status, corpus_complete, cases, file_inventory, inventory_gaps, gc_evidence]
+properties:
+  version: {const: 1}
+  status: {enum: [planned, foundation_implemented, corpus_verified]}
+  corpus_complete: {type: boolean}
+  cases:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      required: [id, source, slices, owner, adapters, native_operations, required_outputs, verification]
+      properties:
+        id: {type: string, minLength: 1}
+        source: {type: string, minLength: 1}
+        slices: {$ref: '#/$defs/list'}
+        owner: {type: string, pattern: '^CC-[0-9]+$'}
+        adapters: {type: array, uniqueItems: true, items: {type: string}}
+        native_operations: {$ref: '#/$defs/list'}
+        required_outputs: {$ref: '#/$defs/list'}
+        verification:
+          type: object
+          required: [implementation, deployment, browser, full_case]
+          properties:
+            implementation: {enum: [unimplemented, partial, implemented]}
+            deployment: {enum: [not_verified, verified]}
+            browser: {enum: [not_run, partial, verified]}
+            full_case: {enum: [not_run, blocked_source, blocked_scope, verified]}
+  file_inventory:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      required: [path, classification]
+      properties:
+        path: {type: string, minLength: 1}
+        classification: {enum: [canonical, policy, policy_proposal, acceptance_manifest, coverage_ledger, shared_variations, historic_variation, historic_receipt]}
+        sha256: {$ref: '#/$defs/hash'}
+  inventory_gaps:
+    type: array
+    items:
+      type: object
+      required: [id, resolve_in, finding, status]
+      properties:
+        status: {enum: [resolved, blocked]}
+  gc_evidence:
+    type: object
+    required: [root, provider_binding, manual_status, files]
+    properties:
+      files:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          required: [path, bytes, sha256]
+          properties:
+            path: {type: string, minLength: 1, pattern: '^(?!/)(?!.*\.\.).+$'}
+            bytes: {type: integer, minimum: 0}
+            sha256: {$ref: '#/$defs/hash'}
+allOf:
+  - if:
+      properties: {corpus_complete: {const: true}}
+    then:
+      properties:
+        status: {const: corpus_verified}
+        inventory_gaps:
+          type: array
+          items:
+            type: object
+            properties: {status: {const: resolved}}
+        cases:
+          type: array
+          items:
+            type: object
+            properties:
+              verification:
+                type: object
+                properties:
+                  implementation: {const: implemented}
+                  deployment: {const: verified}
+                  browser: {const: verified}
+                  full_case: {const: verified}
+$defs:
+  hash: {type: string, pattern: '^[a-f0-9]{64}$'}
+  list: {type: array, minItems: 1, uniqueItems: true, items: {type: string, minLength: 1}}

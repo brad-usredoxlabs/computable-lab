@@ -11,6 +11,8 @@ import { contentHash, object, token } from '../revisions/RecordRevisionService.j
 import { withFileLock } from '../repo/withFileLock.js';
 import { loadDefaultSurfacesRegistry } from '../surfaces/surfaces.js';
 import type { AgentTaskState, ConversationBinding, ReviewReference, RuntimeAction, RuntimeCommand, RuntimeCommandRequest, RuntimeCommandResponse, RuntimeTask } from './types.js';
+import {adapterForAction,bindInteractionResult,interactionAdapter} from './InteractionAdapters.js';
+import type {BoundTurn,ChatTurn} from './types.js';
 
 const SCHEMA = 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml';
 const policyPath = fileURLToPath(new URL('../../../config/agent/task-runtime.yaml', import.meta.url));
@@ -28,6 +30,7 @@ interface Transition {
   releaseAction?: boolean;
 }
 interface Lifecycle {
+  maxInteractionDepth?: number;
   initialTaskStatus: RuntimeTask['status'];
   initialActionStatus: RuntimeAction['status'];
   transitions: Record<string, Transition>;
@@ -73,6 +76,14 @@ export class AgentTaskRuntime {
         state.tasks.some(task => new Set(task.actions.map(action => action.actionId)).size !== task.actions.length ||
           (task.currentActionId !== undefined && !task.actions.some(action => action.actionId === task.currentActionId))))
       throw new AgentRuntimeError('The saved agent task identity or references are inconsistent.', 503);
+    for(const task of state.tasks){
+      const actions=new Map(task.actions.map(action=>[action.actionId,action]));
+      for(const action of task.actions){
+        const seen=new Set([action.actionId]);let parent=action.parent;
+        while(parent){const next=actions.get(parent.actionId);if(!next||seen.has(next.actionId))throw new AgentRuntimeError('The saved interaction dependency chain is inconsistent.',503);seen.add(next.actionId);parent=next.parent}
+        if(action.status==='suspended'&&!task.actions.some(child=>child.parent?.actionId===action.actionId&&['pending','suspended','saving','result-ready'].includes(child.status)))throw new AgentRuntimeError('A suspended interaction has no pending dependency.',503);
+      }
+    }
     return stored;
   }
   private async write(id: string, stored: StoredState): Promise<void> {
@@ -109,7 +120,7 @@ export class AgentTaskRuntime {
 
   /** Server-owned chat entry. Public commands cannot manufacture a turn or its
    * compiled response. One atomic replacement supersedes the old metadata task. */
-  async beginChat(id: string, request: {requestId: string; prompt: string; context: Record<string, unknown>; turn: NonNullable<RuntimeTask['chatTurn']>}): Promise<AgentTaskState> {
+  async beginChat(id: string, request: {requestId: string; prompt: string; context: Record<string, unknown>; turn: NonNullable<RuntimeTask['chatTurn']>;reference?:BoundTurn}): Promise<AgentTaskState> {
     return this.locked(id, async () => {
       const stored = await this.load(id);
       if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
@@ -120,6 +131,7 @@ export class AgentTaskRuntime {
         return stored.state;
       }
       const lifecycle = await this.lifecycle();
+      if(request.reference&&(request.reference.conversationId!==id||request.reference.taskId!==stored.state.activeTaskId||request.reference.expectedRevision!==stored.state.revision||request.reference.actionId!==stored.state.tasks.find(task=>task.taskId===stored.state.activeTaskId)?.currentActionId))throw new AgentRuntimeError('The task changed before the new objective could replace it.');
       if (stored.state.activeTaskId) {
         const active = stored.state.tasks.find(task => task.taskId === stored.state.activeTaskId)!;
         if (active.actions.some(action => action.status === 'saving')) throw new AgentRuntimeError('Finish the in-progress native save before starting another request.');
@@ -143,12 +155,42 @@ export class AgentTaskRuntime {
       if (task.chatTurn.delivery) return stored.state;
       task.chatTurn.delivery = structuredClone(delivery);
       task.chatTurn.phase = delivery.result.success ? 'responded' : 'failed';
+      task.chatTurn.finishedAt=new Date().toISOString();
       task.context = {...task.context, ...structuredClone(context)};
       if (intent) task.intent = structuredClone(intent);
       task.updatedAt = stored.state.updatedAt = new Date().toISOString();
       stored.state.revision++;
       await this.write(id, stored);
       return stored.state;
+    });
+  }
+
+  async beginBoundTurn(id:string,reference:BoundTurn,turn:ChatTurn):Promise<AgentTaskState>{
+    this.validate(reference,'boundTurn');
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
+      const task=stored.state.tasks.find(task=>task.taskId===reference.taskId);
+      if(reference.conversationId!==id||!task||task.taskId!==stored.state.activeTaskId)throw new AgentRuntimeError('The follow-up does not belong to the active task.');
+      const previous=task.turns?.find(item=>item.messageId===turn.messageId);
+      if(previous){if(previous.requestHash!==turn.requestHash)throw new AgentRuntimeError('This follow-up identity belongs to different input.');return stored.state}
+      if(reference.expectedRevision!==stored.state.revision)throw new AgentRuntimeError('Another device changed this task. Reload its current review.');
+      if(reference.actionId!==task.currentActionId)throw new AgentRuntimeError('The follow-up belongs to another interaction.');
+      const action=task.actions.find(action=>action.actionId===task.currentActionId);
+      if(task.chatTurn?.phase==='compiling')throw new AgentRuntimeError('The original request is still running.');
+      if(action&&action.status!=='pending')throw new AgentRuntimeError('Finish the pending save/result before revising this interaction.');
+      if(task.turns?.at(-1)?.phase==='compiling')throw new AgentRuntimeError('The previous follow-up is still running.');
+      task.turns=[...(task.turns??[]),structuredClone(turn)];task.updatedAt=stored.state.updatedAt=new Date().toISOString();stored.state.revision++;await this.write(id,stored);return stored.state;
+    });
+  }
+  async finishBoundTurn(id:string,taskId:string,messageId:string,delivery:NonNullable<ChatTurn['delivery']>,patch:Record<string,unknown>={},intent?:Record<string,unknown>,mode?:ChatTurn['mode']):Promise<AgentTaskState>{
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
+      const task=stored.state.tasks.find(task=>task.taskId===taskId),turn=task?.turns?.find(turn=>turn.messageId===messageId);
+      if(!task||task.taskId!==stored.state.activeTaskId||!turn||task.turns?.at(-1)!==turn||turn.actionId!==task.currentActionId)throw new AgentRuntimeError('This follow-up was superseded or its interaction finished.');
+      if(turn.delivery)return stored.state;
+      turn.delivery=structuredClone(delivery);turn.phase=delivery.result.success?'responded':'failed';turn.finishedAt=new Date().toISOString();if(mode)turn.mode=mode;
+      if(turn.mode!=='dialogue'){task.context={...task.context,...structuredClone(patch)};if(intent)task.intent=structuredClone(intent)}
+      task.updatedAt=stored.state.updatedAt=new Date().toISOString();stored.state.revision++;await this.write(id,stored);return stored.state;
     });
   }
 
@@ -203,23 +245,46 @@ export class AgentTaskRuntime {
     switch (command.type) {
       case 'set-intent': task.intent = command.intent; break;
       case 'request-action': {
-        if (task.currentActionId || task.actions.some(action => action.actionId === command.actionId))
+        if ((!command.parent&&task.currentActionId) || task.actions.some(action => action.actionId === command.actionId))
           throw new AgentRuntimeError('This action is already pending or was previously recorded.');
         await this.checkDeclaration(command.capabilityId, command.surfaceId);
+        const adapterId=await adapterForAction(this.ctx,command.capabilityId,command.surfaceId);
+        if(command.parent){
+          if(!action||action.actionId!==command.parent.actionId||action.status!=='pending'||!action.adapterId||!adapterId)throw new AgentRuntimeError('The parent interaction cannot be suspended.');
+          const parent=await interactionAdapter(this.ctx,action.adapterId),child=await interactionAdapter(this.ctx,adapterId),slot=parent.dependencies?.[command.parent.slotId];
+          if(!slot||slot.adapter!==adapterId||slot.resultType!==child.resultType)throw new AgentRuntimeError('This dependency slot is not declared for the parent interaction.',422);
+          let depth=2,cursor=action;while(cursor.parent){depth++;cursor=task.actions.find(item=>item.actionId===cursor.parent!.actionId)!}
+          if(depth>(lifecycle.maxInteractionDepth??1))throw new AgentRuntimeError('The declared interaction dependency depth was reached.',422);
+          action.status='suspended';
+        }
         task.actions.push({ actionId: command.actionId, capabilityId: command.capabilityId, surfaceId: command.surfaceId,
-          input: command.input, workingValues: {}, status: lifecycle.initialActionStatus, createdAt: now, updatedAt: now });
+          input: command.input, workingValues: {}, revision:0, status: lifecycle.initialActionStatus, createdAt: now, updatedAt: now,...(adapterId?{adapterId}:{}),...(command.parent?{parent:command.parent}:{}) });
         task.currentActionId = command.actionId;
         break;
       }
       case 'update-action': {
-        if (command.review) await this.readReview(command.review);
+        if (command.review) await this.checkActionReview(action!,command.review);
         action!.workingValues = command.workingValues;
         if (command.review) action!.review = command.review;
         else delete action!.review; // Edited fields invalidate the prior compiled review.
         break;
       }
       case 'record-result': await this.recordResult(action!, command.result); break;
-      case 'consume-result': break;
+      case 'consume-result': {
+        if(action?.parent){
+          const parent=task.actions.find(item=>item.actionId===action.parent!.actionId);
+          if(!parent||parent.status!=='suspended'||!parent.adapterId)throw new AgentRuntimeError('The suspended parent interaction is unavailable.');
+          const spec=await interactionAdapter(this.ctx,parent.adapterId),slot=spec.dependencies?.[action.parent.slotId];
+          if(action.boundResult){
+            if(!slot||slot.resultType!==action.boundResult.type)throw new AgentRuntimeError('The dependency returned the wrong semantic result.');
+            for(const source of Object.values(action.boundResult.references))if(token(await this.readable(source.recordId))!==source.revision)throw new AgentRuntimeError('A dependency result changed before it could be bound. Review it again.');
+            parent.boundInputs={...parent.boundInputs,[action.parent.bindingId]:structuredClone(action.boundResult)};
+            if(slot.invalidatesReview)delete parent.review;
+          }
+          parent.status='pending';parent.updatedAt=now;parent.revision=(parent.revision??0)+1;action.status='consumed';action.updatedAt=now;action.revision=(action.revision??0)+1;task.currentActionId=parent.actionId;task.status='waiting';task.updatedAt=now;return;
+        }
+        break;
+      }
       case 'begin-save':
         if (!action!.review) throw new AgentRuntimeError('Link a native review before saving.');
         await this.readReview(action!.review);
@@ -229,12 +294,17 @@ export class AgentTaskRuntime {
         break;
       }
       case 'complete-task': if (command.summary) task.summary = command.summary; break;
-      case 'cancel-task': if (command.reason) task.reason = command.reason; break;
+      case 'cancel-task':
+        if(task.actions.some(item=>item.status==='saving'))throw new AgentRuntimeError('Finish the in-progress native save before cancelling its task.');
+        if (command.reason) task.reason = command.reason;
+        for(const item of task.actions)if(['pending','suspended','result-ready'].includes(item.status)){item.status='cancelled';item.revision=(item.revision??0)+1;item.updatedAt=now}
+        break;
     }
     task.status = transition.taskTo; task.updatedAt = now;
     if (action) {
       if (transition.actionTo) action.status = transition.actionTo;
       action.updatedAt = now;
+      action.revision=(action.revision??0)+1;
     }
     if (transition.releaseAction) delete task.currentActionId;
     if (transition.releaseTask) state.activeTaskId = null;
@@ -281,6 +351,11 @@ export class AgentTaskRuntime {
     if (draft.revision !== review.revision || compiled.reviewHash !== review.reviewHash) throw new AgentRuntimeError('The native review changed. Reload the current review.');
     return { draft, compiled };
   }
+  private async checkActionReview(action:RuntimeAction,review:ReviewReference){
+    const native=await this.readReview(review);
+    if(action.adapterId&&object(native.draft.input).adapter!==(await interactionAdapter(this.ctx,action.adapterId)).nativeReviewAdapter)throw new AgentRuntimeError('This native review is not admitted by the interaction adapter.',422);
+    return native;
+  }
   private async recordResult(action: RuntimeAction, result: NonNullable<RuntimeAction['result']>): Promise<void> {
     if (result.kind === 'selection') {
       for (const source of result.records) {
@@ -290,9 +365,11 @@ export class AgentTaskRuntime {
     } else if (result.kind === 'accepted-draft') {
       if (!action.review || contentHash(action.review) !== contentHash(result.review)) throw new AgentRuntimeError('This saved result does not match the action\'s native review.');
       const { draft, compiled } = await this.readReview(result.review);
+      if(action.adapterId&&object(draft.input).adapter!==(await interactionAdapter(this.ctx,action.adapterId)).nativeReviewAdapter)throw new AgentRuntimeError('The saved review is not admitted by this interaction adapter.',422);
       if (draft.status !== 'accepted') throw new AgentRuntimeError('The native review has not finished saving.');
       action.resolvedResult = structuredClone(object(compiled.result));
     }
+    if(action.adapterId){const bound=await bindInteractionResult(this.ctx,this.actor,action.adapterId,result,action.resolvedResult);if(bound)action.boundResult=bound}
     action.result = result;
   }
 }

@@ -21,6 +21,7 @@ import type { StoredProductExtraction } from '../vendor-products/types.js';
 import { AgentRuntimeError, AgentTaskRuntime } from './AgentTaskRuntime.js';
 import type { AgentTaskState, ReviewReference, RuntimeAction, RuntimeCommand, RuntimeTask } from './types.js';
 import { projectAgentTask,readAgentTask } from './TaskProjection.js';
+import {interactionAdapter,verifyInteractionReferences} from './InteractionAdapters.js';
 
 const SCHEMA = 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml';
 interface AdapterPolicy { journey: string; returnType: string; surface: string; reviewAdapter: string; layers: {concept: string; product: string; productConceptField: string; nameField: string; aliasesField: string} }
@@ -84,7 +85,7 @@ export class MaterialTaskService {
     const state = await this.runtime.attach({ binding: { endpoint: input.checkpoint.endpoint, threadId: input.checkpoint.threadId, ...(input.checkpoint.scope ? { scope: input.checkpoint.scope } : {}) } });
     return this.locked(state.conversationId, async () => {
       let current = await this.runtime.get(state.conversationId);
-      const chatTask=current.tasks.find(task=>task.chatTurn?.messageId===parked.request_anchor.message_id&&object(task.context.checkpoint).checkpointId===input.checkpoint.checkpointId);
+      const chatTask=current.tasks.find(task=>(task.chatTurn?.messageId===parked.request_anchor.message_id||task.turns?.some(turn=>turn.messageId===parked.request_anchor.message_id))&&object(task.context.checkpoint).checkpointId===input.checkpoint.checkpointId);
       const requestId = chatTask?.requestId ?? `request-${contentHash(input.checkpoint.checkpointId).slice(0,32)}`;
       let task = current.tasks.find(task => task.requestId === requestId);
       if (task && task.taskId !== current.activeTaskId) throw new AgentRuntimeError('This request is finished. Send a new request in the conversation.');
@@ -115,9 +116,10 @@ export class MaterialTaskService {
     return projectAgentTask(this.ctx,state);
   }
   async update(id: string, raw: unknown) {
-    const input = this.validate<{taskId: string; actionId: string; workingValues: Record<string,unknown>; review?: ReviewReference; expectedRevision?: number}>(raw, 'materialUpdate');
+    const input = this.validate<{taskId: string; actionId: string; workingValues: Record<string,unknown>; review?: ReviewReference; expectedRevision?: number;expectedActionRevision?:number}>(raw, 'materialUpdate');
     return this.locked(id, async () => {
-      const state = await this.runtime.get(id); this.checkRevision(state, input); const task = this.task(state,input.taskId); this.action(task,input.actionId);
+      const state = await this.runtime.get(id),task = this.task(state,input.taskId),action=this.action(task,input.actionId);
+      if(input.expectedActionRevision!==undefined){if(input.expectedActionRevision!==(action.revision??0))throw new AgentRuntimeError('Another device changed this interaction. Reload its current review.')}else this.checkRevision(state,input);
       const updated = await this.command(id, { type: 'update-action', taskId: input.taskId, actionId: input.actionId, workingValues: {...input.workingValues,...(input.review?{saveError:null}:{})}, ...(input.review ? {review:input.review} : {}) },randomUUID(),state.revision);
       return this.view(updated);
     });
@@ -146,7 +148,7 @@ export class MaterialTaskService {
     return this.locked(id,async()=>{
       const state=await this.runtime.get(id);const task=this.task(state,input.taskId);
       const prior=task.actions.find(action=>action.actionId===input.actionId);
-      if(prior?.result?.kind==='selection'&&prior.result.records[0]?.recordId===input.recordId)return this.advanceLocked(id,task.taskId);
+      if(prior?.result?.kind==='selection'&&prior.result.records[0]?.recordId===input.recordId)return prior.parent&&prior.status==='consumed'?this.view(state):this.advanceLocked(id,task.taskId);
       this.checkRevision(state,input);const action=this.action(task,input.actionId);
       const selected=await this.read(input.recordId),policy=await this.policy();
       if(![policy.layers.concept,policy.layers.product].includes(String(selected.payload.kind)))throw new AgentRuntimeError('Choose a material identity or catalog product.',422);
@@ -160,6 +162,7 @@ export class MaterialTaskService {
     return this.locked(id,async()=>{
       let state=await this.runtime.get(id); const task=this.task(state,input.taskId);
       const old=task.actions.find(action=>action.actionId===input.actionId);
+      if(old?.parent&&old.status==='consumed'&&old.result?.kind==='accepted-draft'&&contentHash(old.result.review)===contentHash(input.review))return this.view(state);
       if(old?.continuation)return this.view(state);
       this.checkRevision(state,input);const action=this.action(task,input.actionId);
       if(!action.review||contentHash(action.review)!==contentHash(input.review))throw new AgentRuntimeError('The reviewed product changed. Compile and review the current fields.');
@@ -170,6 +173,22 @@ export class MaterialTaskService {
   async advance(id: string, raw: unknown) {
     const input=this.validate<{taskId:string}>(raw,'materialAdvance');
     return this.locked(id,()=>this.advanceLocked(id,input.taskId));
+  }
+  /** Sequential child interaction; the binding destination is declared by its
+   * parent's adapter. It never starts a second scientific objective. */
+  async dependency(id:string,raw:unknown){
+    const input=this.validate<{taskId:string;actionId:string;slotId:string;bindingId:string;query:string;expectedRevision:number}>(raw,'dependency');
+    return this.locked(id,async()=>{
+      const state=await this.runtime.get(id),task=this.task(state,input.taskId);
+      const prior=task.actions.find(action=>action.parent?.actionId===input.actionId&&action.parent.slotId===input.slotId&&action.parent.bindingId===input.bindingId&&action.input.query===input.query&&action.input.requestRevision===input.expectedRevision);
+      if(prior)return this.view(state);
+      this.checkRevision(state,input);const parent=this.action(task,input.actionId);
+      if(!parent.adapterId)throw new AgentRuntimeError('This interaction has no declared dependency contract.',422);
+      const declaration=await interactionAdapter(this.ctx,parent.adapterId),slot=declaration.dependencies?.[input.slotId];
+      if(!slot)throw new AgentRuntimeError('The dependency slot is not declared.',422);
+      const child=await interactionAdapter(this.ctx,slot.adapter),actionId=`dependency-${contentHash({parent:parent.actionId,binding:input.bindingId,step:task.actions.length}).slice(0,32)}`;
+      return this.view(await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:child.capability,surfaceId:child.surface,input:{query:input.query,requestRevision:input.expectedRevision},parent:{actionId:parent.actionId,slotId:input.slotId,bindingId:input.bindingId}},randomUUID(),state.revision));
+    });
   }
   private async advanceLocked(id: string, taskId: string) {
     let state=await this.runtime.get(id),task=this.task(state,taskId);
@@ -195,6 +214,11 @@ export class MaterialTaskService {
       }
     }
     if(action.status!=='result-ready')return this.view(state);
+    if(action.boundResult)await verifyInteractionReferences(this.ctx,this.actor,action.boundResult);
+    if(action.parent){
+      state=await this.command(id,{type:'consume-result',taskId,actionId:action.actionId},`consume-${action.actionId}`);
+      return this.view(state);
+    }
     if(!action.continuation){
       if(!this.compile)throw new AgentRuntimeError('The agent continuation is temporarily unavailable. The saved intake is preserved.',503);
       const policy=await this.policy();
@@ -211,8 +235,9 @@ export class MaterialTaskService {
       if(!parked)throw new AgentRuntimeError('The parked original instruction is unavailable.');
       const original=parked.restoration_state.context as EditorContext;
       const answers=[...task.actions.flatMap(previous=>previous.continuation?.answer?[previous.continuation.answer as unknown as AgentClarificationAnswer]:[]),answer];
-      const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,task.prompt,task.context.surface as AiSurface,{...original,materialReturn:binding},(context,scoped)=>this.compile!(task.prompt,context,scoped??answers,task.context.surface as AiSurface,this.actor),answers);
-      state=await this.runtime.recordContinuation(id,taskId,action.actionId,{deliveryId:`delivery-${action.actionId}`,result,answer,prompt:task.prompt});
+      const prompt=String(task.context.intentPrompt??task.prompt);
+      const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,task.context.surface as AiSurface,{...original,materialReturn:binding},(context,scoped)=>this.compile!(prompt,context,scoped??answers,task.context.surface as AiSurface,this.actor),answers);
+      state=await this.runtime.recordContinuation(id,taskId,action.actionId,{deliveryId:`delivery-${action.actionId}`,result,answer,prompt});
       task=this.task(state,taskId);action=this.action(task,action.actionId);
     }
     const delivery=action.continuation!,result=delivery.result as unknown as AgentResult;

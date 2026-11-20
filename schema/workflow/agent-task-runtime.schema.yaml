@@ -136,6 +136,9 @@ $defs:
     properties:
       actionId:
         $ref: '#/$defs/identifier'
+      revision:
+        type: integer
+        minimum: 0
       capabilityId:
         $ref: '#/$defs/text'
       surfaceId:
@@ -160,6 +163,16 @@ $defs:
         format: date-time
       continuation:
         type: object
+      adapterId:
+        $ref: '#/$defs/identifier'
+      boundResult:
+        $ref: '#/$defs/boundResult'
+      parent:
+        $ref: '#/$defs/parentBinding'
+      boundInputs:
+        type: object
+        additionalProperties:
+          $ref: '#/$defs/boundResult'
     allOf:
     - if:
         properties:
@@ -195,6 +208,10 @@ $defs:
         type: object
       chatTurn:
         $ref: '#/$defs/chatTurn'
+      turns:
+        type: array
+        items:
+          $ref: '#/$defs/chatTurn'
       status:
         $ref: '#/$defs/taskStatus'
       actions:
@@ -295,6 +312,8 @@ $defs:
               $ref: '#/$defs/text'
             input:
               type: object
+            parent:
+              $ref: '#/$defs/parentBinding'
         - type: object
           additionalProperties: false
           required:
@@ -433,6 +452,10 @@ $defs:
         $ref: '#/$defs/taskStatus'
       initialActionStatus:
         $ref: '#/$defs/actionStatus'
+      maxInteractionDepth:
+        type: integer
+        minimum: 1
+        maximum: 32
       transitions:
         type: object
         required:
@@ -480,6 +503,7 @@ $defs:
     - consumed
     - cancelled
     - saving
+    - suspended
   review:
     $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/accept
   transition:
@@ -519,6 +543,15 @@ $defs:
         uniqueItems: true
         items:
           $ref: '#/$defs/text'
+      dialogueEvents:
+        type: array
+        items: {type: string}
+      dialogueResultFields:
+        type: array
+        items: {type: string}
+      dialogueInstruction:
+        type: string
+        minLength: 1
   chatTurn:
     type: object
     additionalProperties: false
@@ -528,8 +561,21 @@ $defs:
         $ref: '#/$defs/identifier'
       requestHash:
         $ref: '#/$defs/text'
+      requestId:
+        $ref: '#/$defs/identifier'
+      prompt:
+        $ref: '#/$defs/text'
+      purpose:
+        enum: [continue, revise]
+      mode:
+        enum: [dialogue, preview]
+      actionId:
+        $ref: '#/$defs/identifier'
       phase:
         enum: [compiling, responded, failed]
+      finishedAt:
+        type: string
+        format: date-time
       sources:
         type: array
         items:
@@ -552,6 +598,60 @@ $defs:
             $ref: '#/$defs/text'
           result:
             type: object
+  boundTurn:
+    type: object
+    additionalProperties: false
+    required: [conversationId, taskId, expectedRevision, purpose]
+    properties:
+      conversationId: {$ref: '#/$defs/identifier'}
+      taskId: {$ref: '#/$defs/identifier'}
+      actionId: {$ref: '#/$defs/identifier'}
+      expectedRevision: {type: integer, minimum: 0}
+      purpose: {enum: [continue, revise, new-task]}
+  parentBinding:
+    type: object
+    additionalProperties: false
+    required: [actionId, slotId, bindingId]
+    properties:
+      actionId: {$ref: '#/$defs/identifier'}
+      slotId: {$ref: '#/$defs/identifier'}
+      bindingId: {$ref: '#/$defs/identifier'}
+  boundResult:
+    type: object
+    additionalProperties: false
+    required: [type, stage, references]
+    properties:
+      type: {$ref: '#/$defs/text'}
+      stage: {enum: [selected, saved]}
+      references:
+        type: object
+        minProperties: 1
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [recordId, recordKind, revision]
+          properties:
+            recordId: {$ref: '#/$defs/text'}
+            recordKind: {$ref: '#/$defs/text'}
+            revision: {$ref: '#/$defs/text'}
+  interactionStart:
+    type: object
+    additionalProperties: false
+    required: [adapterId, input]
+    properties:
+      adapterId: {$ref: '#/$defs/identifier'}
+      input: {type: object}
+  dependency:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, slotId, bindingId, query, expectedRevision]
+    properties:
+      taskId: {$ref: '#/$defs/identifier'}
+      actionId: {$ref: '#/$defs/identifier'}
+      slotId: {$ref: '#/$defs/identifier'}
+      bindingId: {$ref: '#/$defs/identifier'}
+      query: {$ref: '#/$defs/text'}
+      expectedRevision: {type: integer, minimum: 0}
   materialStart:
     type: object
     additionalProperties: false
@@ -624,6 +724,9 @@ $defs:
       review:
         $ref: '#/$defs/review'
       expectedRevision:
+        type: integer
+        minimum: 0
+      expectedActionRevision:
         type: integer
         minimum: 0
   materialSelection:

@@ -1,0 +1,45 @@
+version: 1
+adapters:
+  material-acquisition:
+    implemented: true
+    owner: CC-04
+    capability: journey.material-create
+    surface: material-acquisition
+    nativeReviewAdapter: vendor-product-ingestion
+    restoration: material-acquisition
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+    resultType: MaterialReference
+    selectionKinds: [material, vendor-product]
+    outputs:
+      material:
+        recordKind: material
+        required: true
+        accepted: accepted.materialId
+        selection:
+          material: selected.recordId
+          vendor-product: selected.payload.material_ref.id
+      product:
+        recordKind: vendor-product
+        required: false
+        accepted: accepted.productId
+        selection:
+          vendor-product: selected.recordId
+    relations:
+      - {from: product, path: material_ref.id, to: material}
+    dependencies:
+      ingredient:
+        adapter: material-acquisition
+        resultType: MaterialReference
+        invalidatesReview: true
+  labware-creation: {implemented: false, owner: CC-05}
+  formulation-preparation: {implemented: false, owner: CC-06}
+  local-record-creation: {implemented: false, owner: CC-06}
+  protocol-workbench: {implemented: false, owner: CC-07}
+  protocol-handoff: {implemented: false, owner: CC-08}
+  dna-alignment: {implemented: false, owner: CC-10}
+  oligo-comparison: {implemented: false, owner: CC-11}
+  genomics-design: {implemented: false, owner: CC-11}
+  gc-review: {implemented: false, owner: CC-12}
+  gc-comparison: {implemented: false, owner: CC-13}
+  image-analysis: {implemented: false, owner: CC-14}
+  readout-controls: {implemented: false, owner: CC-15}

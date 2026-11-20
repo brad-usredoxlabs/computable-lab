@@ -14,14 +14,33 @@ export type ActionResult =
   | { kind: 'accepted-draft'; review: ReviewReference }
   | { kind: 'failed'; message: string }
   | { kind: 'cancelled'; reason?: string };
+export interface BoundResult {
+  type: string;
+  stage: 'selected' | 'saved';
+  references: Record<string, {recordId:string; recordKind:string; revision:string}>;
+}
+export interface ParentBinding {actionId:string;slotId:string;bindingId:string}
+export interface BoundTurn {conversationId:string;taskId:string;actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
+export interface ChatTurn {
+  messageId:string;requestHash:string;phase:'compiling'|'responded'|'failed';
+  sources:Array<{recordId:string;revision:string}>;
+  finishedAt?:string;
+  requestId?:string;prompt?:string;purpose?:'continue'|'revise';mode?:'dialogue'|'preview';actionId?:string;
+  delivery?:{deliveryId:string;prompt:string;result:AgentResult};
+}
 export interface RuntimeAction {
   actionId: string;
+  revision?: number;
   capabilityId: string;
   surfaceId: string;
   input: Record<string, unknown>;
   workingValues: Record<string, unknown>;
   review?: ReviewReference;
-  status: 'pending' | 'saving' | 'result-ready' | 'consumed' | 'cancelled';
+  status: 'pending' | 'saving' | 'result-ready' | 'consumed' | 'cancelled' | 'suspended';
+  adapterId?: string;
+  boundResult?: BoundResult;
+  parent?: ParentBinding;
+  boundInputs?: Record<string,BoundResult>;
   result?: ActionResult;
   resolvedResult?: Record<string, unknown>;
   continuation?: Record<string, unknown>;
@@ -34,13 +53,8 @@ export interface RuntimeTask {
   prompt: string;
   context: Record<string, unknown>;
   intent?: Record<string, unknown>;
-  chatTurn?: {
-    messageId: string;
-    requestHash: string;
-    phase: 'compiling' | 'responded' | 'failed';
-    sources: Array<{recordId: string; revision: string}>;
-    delivery?: {deliveryId: string; prompt: string; result: AgentResult};
-  };
+  chatTurn?: ChatTurn;
+  turns?: ChatTurn[];
   status: 'active' | 'waiting' | 'ready' | 'completed' | 'cancelled';
   actions: RuntimeAction[];
   currentActionId?: string;
@@ -63,7 +77,7 @@ export interface AgentTaskState {
 export type RuntimeCommand =
   | { type: 'start-task'; requestId: string; prompt: string; context: Record<string, unknown>; intent?: Record<string, unknown> }
   | { type: 'set-intent'; taskId: string; intent: Record<string, unknown> }
-  | { type: 'request-action'; taskId: string; actionId: string; capabilityId: string; surfaceId: string; input: Record<string, unknown> }
+  | { type: 'request-action'; taskId: string; actionId: string; capabilityId: string; surfaceId: string; input: Record<string, unknown>; parent?:ParentBinding }
   | { type: 'update-action'; taskId: string; actionId: string; workingValues: Record<string, unknown>; review?: ReviewReference }
   | { type: 'record-result'; taskId: string; actionId: string; result: ActionResult }
   | { type: 'begin-save'; taskId: string; actionId: string }

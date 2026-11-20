@@ -31,6 +31,14 @@ it('restores the initial chat response without inventing a material selection or
  expect(drafted).toHaveBeenCalledTimes(1);expect(result.current.messages.filter(message=>message.role==='assistant'&&message.id===delivery.deliveryId)).toHaveLength(1)
  expect(result.current.messages.some(message=>message.materialSelectionLabel)).toBe(false);expect(result.current.previewEvents).toHaveLength(1)
 })
+it('appends a restored question response without clearing or restaging its existing native preview',async()=>{
+ const drafted=vi.fn(),{result}=renderHook(()=>useAiChat({aiContext:{surface:'event-editor',summary:'Run',surfaceContext:{}},onProposalDrafted:drafted}))
+ const owner={conversationId:'CNV-question',taskId:'TASK-question'},proposal={deliveryId:'preview-question',prompt:'Incubate',result:{success:true,events:[{eventId:'kept-event',event_type:'incubate',details:{labwareId:'plate1',duration:'PT7M'}}],notes:['Ready'],toolCalls:[]}}
+ await act(async()=>{await result.current.receiveTaskContinuation!(proposal as never,owner)})
+ await act(async()=>{await result.current.receiveTaskContinuation!({deliveryId:'question-reply',prompt:'Why seven minutes?',result:{success:true,notes:['This is the reviewed duration.']} as never},owner,'dialogue')})
+ expect(drafted).toHaveBeenCalledTimes(1);expect(result.current.previewEvents.map(event=>event.eventId)).toEqual(['kept-event'])
+ expect(result.current.messages.find(message=>message.id==='question-reply')?.content).toBe('This is the reviewed duration.')
+})
 it('stages a live server-owned reply once and settles only when the scientist applies it',async()=>{
  vi.mocked(agentTaskApi.settle).mockClear()
  const event={eventId:'live-owned-event',event_type:'incubate',details:{labwareId:'plate1',duration:'PT7M'}},drafted=vi.fn(),accept=vi.fn().mockResolvedValue({adopted:true,eventCount:1})

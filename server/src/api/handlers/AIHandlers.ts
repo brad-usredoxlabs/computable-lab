@@ -388,25 +388,26 @@ export function createAIHandlers(
       try {
         const actor = resolveLedgerActor ? await resolveLedgerActor(request).catch(() => null) : null;
         if(chatTasks&&context.journeyThread&&!actor)throw new Error('Select or sign in as a lab user before starting a conversation task.');
+        let forwardEvent=sendEvent,discussionInstruction:string|undefined;
         const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
-          context: restoredContext,
+          context: {...restoredContext,...(discussionInstruction?{agentDiscussionInstruction:discussionInstruction}:{})},
           ...(history ? { history } : {}),
           ...(attachments ? { attachments } : {}),
           ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(deterministicOnly !== undefined ? { deterministicOnly } : {}),
-          ...(!deterministicOnly ? { forceDraftTool: true } : {}),
+          ...(!deterministicOnly&&!discussionInstruction ? { forceDraftTool: true } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           // L2-INTENTID-REDRAFT-1 (leg B): the event-editor surface, conditional
           // spread — absent (not undefined) when the body carried none, so a
           // legacy body's run() args are byte-identical to before.
           ...(surface ? { surface } : {}),
           ...(actor ? { ledgerActor: actor } : {}),
-          onEvent: sendEvent,
+          onEvent: event=>forwardEvent(event),
         });
-        const execute = async () => actor && journeyCheckpoints
+        const execute = async (forward=sendEvent,discussion?:string) => {forwardEvent=forward;discussionInstruction=discussion;return actor && journeyCheckpoints&&!discussion
           ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', context, compile, clarificationAnswers)
-          : await compile(context);
+          : await compile(context)};
         const result = actor && chatTasks ? await chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent) : await execute();
 
         sendEvent({ type: 'done', result });
@@ -579,21 +580,23 @@ export function createAIHandlers(
 
         if ((editorContext.journeyReturn || editorContext.materialReturn) && (!ledgerActor || !journeyCheckpoints))
           throw new Error('The creation return requires a resolved user and checkpoint storage.');
+        let forwardEvent=sendEvent,discussionInstruction:string|undefined;
         const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
-          context: restoredContext,
+          context: {...restoredContext,...(discussionInstruction?{agentDiscussionInstruction:discussionInstruction}:{})},
           surface: surface as AiSurface,
           ...(history ? { history } : {}),
           ...(fileAttachments.length > 0 ? { attachments: fileAttachments } : {}),
           ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
           ...(ledgerActor !== null ? { ledgerActor } : {}),
-          onEvent: sendEvent,
+          onEvent: event=>forwardEvent(event),
         });
 
-        const execute = async () => {
-          await extractProtocolFromPdfs();
-          return ledgerActor && journeyCheckpoints
+        const execute = async (forward=sendEvent,discussion?:string) => {
+          forwardEvent=forward;discussionInstruction=discussion;
+          if(!discussion)await extractProtocolFromPdfs();
+          return ledgerActor && journeyCheckpoints&&!discussion
             ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, editorContext, compile, clarificationAnswers)
             : await compile(editorContext);
         };

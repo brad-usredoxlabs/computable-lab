@@ -4,8 +4,16 @@ import { AgentRuntimeError } from '../../agent-runtime/AgentTaskRuntime.js';
 import { MaterialTaskService, type MaterialTaskCompile } from '../../agent-runtime/MaterialTaskService.js';
 import { ChatTaskService } from '../../agent-runtime/ChatTaskService.js';
 import type { ConversationBinding } from '../../agent-runtime/types.js';
+import {InteractionController} from '../../agent-runtime/InteractionController.js';
 
 export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined) {
+  const interaction=async(request:FastifyRequest,reply:FastifyReply,work:(controller:InteractionController)=>Promise<unknown>)=>{
+    try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await work(new InteractionController(ctx,root,actor.userId,getCompile()))}
+    catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'AGENT_INTERACTION',message:(error as Error).message})}
+  };
+  app.post('/agent/interactions/start',async(request,reply)=>interaction(request,reply,controller=>controller.start(request.body)));
+  app.get<{Params:{id:string}}>('/agent/interactions/:id/review',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'review')));
+  for(const operation of ['update','select','save','advance','dependency'] as const)app.post<{Params:{id:string}}>(`/agent/interactions/:id/${operation}`,async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,operation,request.body)));
   const run = async (request: FastifyRequest, reply: FastifyReply, action: (service: MaterialTaskService) => Promise<unknown>) => {
     try {
       const actor = await ctx.localIdentityService.resolveRequestUser(request);

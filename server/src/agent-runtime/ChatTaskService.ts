@@ -10,7 +10,7 @@ import {withFileLock} from '../repo/withFileLock.js';
 import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {projectAgentTask,readAgentTask} from './TaskProjection.js';
 import {publishChatTurn,hasNativeTaskProposal} from './ChatTaskDelivery.js';
-import type {ConversationBinding,RuntimeTask} from './types.js';
+import type {ChatTurn,ConversationBinding,RuntimeTask} from './types.js';
 
 export class ChatTaskService {
  constructor(private readonly ctx:AppContext,private readonly root:string){}
@@ -18,16 +18,22 @@ export class ChatTaskService {
   const state=await new AgentTaskRuntime(this.ctx,this.root,actor).attach({binding});
   return state.activeTaskId?readAgentTask(this.ctx,this.root,actor,state.conversationId):null;
  }
- async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:()=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
+ async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string)=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
   const thread=context.journeyThread;
   // Older callers retain their existing contract; the native return controller
   // already owns legacy receipt delivery and must not be replaced by a new turn.
   if(!thread||context.materialReturn||context.journeyReturn)return execute();
   const runtime=new AgentTaskRuntime(this.ctx,this.root,actor);
   let state=await runtime.attach({binding:{endpoint:thread.endpoint,threadId:thread.threadId,...(thread.scope?{scope:thread.scope}:{})}});
-  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {sourceContextFields:string[]};
+  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string};
   const valid=this.ctx.validator.validate(policy,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/chatPolicy');
   if(!valid.valid)throw new AgentRuntimeError('The chat task policy is unavailable.',503);
+  const reference=context.agentTaskTurn;
+  if(reference){
+   const checked=this.ctx.validator.validate(reference,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/boundTurn');
+   if(!checked.valid||reference.conversationId!==state.conversationId)throw new AgentRuntimeError('The turn is not bound to this conversation.',400);
+  }
+  const followup=Boolean(reference&&reference.purpose!=='new-task');
   const sources:NonNullable<RuntimeTask['chatTurn']>['sources']=[];
   for(const field of policy.sourceContextFields){
    const id=object(context)[field];if(typeof id!=='string'||!id)continue;
@@ -39,41 +45,54 @@ export class ChatTaskService {
   const origin=new URL(thread.originRoute,'http://task.invalid');
   if(!thread.originRoute.startsWith('/')||thread.originRoute.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
   origin.searchParams.delete('agentConversation');origin.searchParams.delete('agentTask');
+  origin.searchParams.delete('agentAction');
   const requestId=`chat-${contentHash(thread.messageId)}`;
-  const begin=()=>runtime.beginChat(state.conversationId,{requestId,prompt,context:{originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn:{messageId:thread.messageId,requestHash:contentHash({prompt,surface,context}),phase:'compiling',sources}});
+  const turn:ChatTurn={messageId:thread.messageId,requestHash:contentHash({prompt,surface,context}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
+  const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn,...(reference?{reference}:{})});
   state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),begin);
   emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
-  const task=state.tasks.find(task=>task.requestId===requestId)!;
+  const task=state.tasks.find(task=>followup?task.taskId===reference!.taskId:task.requestId===requestId)!;
   // Separate from the flow lock: reads and newer turns remain responsive while
   // inference runs, but duplicate HTTP calls cannot execute the same turn twice.
-  return withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.${task.taskId}.run.lock`),async()=>{
+  return withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.${task.taskId}.${contentHash(thread.messageId).slice(0,16)}.run.lock`),async()=>{
    state=await runtime.get(state.conversationId);
    if(state.activeTaskId!==task.taskId)throw new AgentRuntimeError('This chat request was superseded.');
    let current=state.tasks.find(item=>item.taskId===task.taskId)!;
-   await publishChatTurn(this.root,actor,state,task.taskId);
+   await publishChatTurn(this.root,actor,state,task.taskId,thread.messageId);
+   let currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
    let failure:unknown;
-   if(!current.chatTurn?.delivery){
+   if(!currentTurn.delivery){
     let result:AgentResult;
     try{
-     result=await execute();
-     if(hasNativeTaskProposal(result))await this.checkSources(actor,current);
+     let streamedAnswer='';
+     result=await execute(event=>{if(event.type==='text_delta')streamedAnswer+=event.delta;if(currentTurn.mode!=='dialogue'||policy.dialogueEvents.includes(event.type))emit(event)},currentTurn.mode==='dialogue'?policy.dialogueInstruction:undefined);
+     // Some answer drivers return only success after streaming their prose.
+     // Persist that actual answer before publication so cold recovery has the
+     // same content as the live conversation, without another model request.
+     if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
+     if(followup&&currentTurn.mode==='preview'&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
+     if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>policy.dialogueResultFields.includes(key))) as unknown as AgentResult;
+     if(hasNativeTaskProposal(result))await this.checkSources(actor,current,currentTurn);
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.kind==='material'&&request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;
     if(parked&&parked.request_anchor.message_id!==thread.messageId)throw new AgentRuntimeError('The material checkpoint belongs to a different instruction.');
-    const patch=checkpoint?{checkpoint,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{};
-    state=await runtime.finishChat(state.conversationId,task.taskId,{deliveryId:thread.messageId+'-reply',prompt,result},patch,parked?object(parked.restoration_state.held_intent):undefined);
+    const patch=checkpoint?{checkpoint,intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{};
+    const delivery={deliveryId:thread.messageId+'-reply',prompt,result};
+    const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined);
+    state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);
     current=state.tasks.find(item=>item.taskId===task.taskId)!;
    }
-   if(current.chatTurn?.delivery&&hasNativeTaskProposal(current.chatTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current);
-   await publishChatTurn(this.root,actor,state,current.taskId);
+   currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
+   if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
+   await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);
    emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
    if(failure)throw failure;
-   return current.chatTurn!.delivery!.result;
+   return currentTurn.delivery!.result;
   });
  }
- private async checkSources(actor:string,task:RuntimeTask){
-  for(const source of task.chatTurn?.sources??[]){
+ private async checkSources(actor:string,task:RuntimeTask,turn=task.chatTurn){
+  for(const source of turn?.sources??[]){
    const record=await this.ctx.store.get(source.recordId);
    if(!record||token(record)!==source.revision)throw new AgentRuntimeError('The original working records changed while the request was running. Resend it against their current state.');
    if(!await this.ctx.authorizationService.canAccess(actor,'read',record))throw new AgentRuntimeError('Original working record access denied.',403);

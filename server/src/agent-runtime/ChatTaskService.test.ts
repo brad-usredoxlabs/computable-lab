@@ -88,3 +88,15 @@ it('blocks a proposal when its original graph changes during execution',async()=
  const task=(await f.make().attach(f.actor,f.binding))!.state.tasks[0]!;
  expect(task.chatTurn!.phase).toBe('failed');expect(task.chatTurn!.delivery!.result.events).toEqual([]);
 });
+it('revises the same root and restores the newest preview after a later question, including a lost Apply acknowledgement',async()=>{
+ const f=await setup(),event={eventId:'revised-preview',event_type:'incubate',details:{labwareId:'plate1',duration:'PT8M'}};
+ await f.make().run(f.actor,'Original instruction','run-workspace',f.context,async()=>f.result,vi.fn());
+ let view=(await f.make().attach(f.actor,f.binding))!,taskId=view.state.activeTaskId!;
+ const context=(messageId:string,purpose:'continue'|'revise')=>({...f.context,journeyThread:{...f.context.journeyThread!,messageId},agentTaskTurn:{conversationId:view.state.conversationId,taskId,purpose,expectedRevision:view.state.revision}});
+ await f.make().run(f.actor,'Use eight minutes','run-workspace',context('revise-one','revise'),async()=>({...f.result,events:[event]}),vi.fn());
+ view=(await f.make().attach(f.actor,f.binding))!;expect(view.state.tasks).toHaveLength(1);expect(view.projection.delivery?.payload.result.events).toEqual([event]);
+ await f.make().run(f.actor,'Why eight?','run-workspace',context('question-one','continue'),async()=>({...f.result,notes:['Explained eight minutes']}),vi.fn());
+ view=(await f.make().attach(f.actor,f.binding))!;expect(view.projection.delivery?.mode).toBe('dialogue');expect(view.projection.proposal?.result.events).toEqual([event]);
+ const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!;await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,events:[event]}}});
+ expect((await f.make().attach(f.actor,f.binding))!.state.activeTaskId).toBeNull();
+});

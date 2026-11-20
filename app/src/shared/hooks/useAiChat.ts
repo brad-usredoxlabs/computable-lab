@@ -12,7 +12,7 @@ import { streamAssist, getAiHealth } from '../api/aiClient'
 import { recordRevision } from '../../types/kernel'
 import { apiClient } from '../api/client'
 import {agentTaskApi} from '../api/agentTaskClient'
-import type {TaskDelivery,TaskOwner} from '../../types/agentTask'
+import type {TaskDelivery,TaskOwner,TaskTurn} from '../../types/agentTask'
 import {useAgentTask} from '../../agent/AgentTaskProvider'
 import {
   appendThreadMessage,
@@ -270,7 +270,7 @@ function clearMaterialReturnAfterCommit() {
 export type PreviewEventState = 'pending' | 'accepted' | 'rejected'
 
 export interface UseAiChatReturn {
-  receiveTaskContinuation?: (delivery:TaskDelivery, interaction:TaskOwner)=>Promise<void>
+  receiveTaskContinuation?: (delivery:TaskDelivery, interaction:TaskOwner,mode?:'dialogue'|'preview')=>Promise<void>
   /** Prevent a turn from outrunning restoration of its durable conversation. */
   isThreadLoading?: boolean
   messages: ChatMessage[]
@@ -340,7 +340,7 @@ export interface UseAiChatReturn {
   sendPrompt: (
     prompt: string,
     attachments?: FileAttachment[],
-    options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn },
+    options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
   ) => void
   cancelStream: () => void
   acceptPreview: () => void
@@ -825,6 +825,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // handler); joined into the trail when the NEXT send revises it.
   const stagedSourceRef = useRef<{ prompt: string; createdAt: string } | null>(null)
   const taskController=useAgentTask(),taskObserver=useRef(taskController?.observe);taskObserver.current=taskController?.observe
+  const prepareTaskTurn=useRef(taskController?.prepareTurn);prepareTaskTurn.current=taskController?.prepareTurn
   const taskDeliveryRef=useRef<TaskOwner|null>(null)
   const deliveredTasks=useRef(new Set<string>())
   const settleTask=useCallback((outcome:'accepted'|'rejected')=>{
@@ -1534,20 +1535,22 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const isThreadLoading = Boolean(endpoint && (scopeStatus === 'provisional' || !activeThread ||
     activeThread.scope !== (scope ?? '') || !hydratedRef.current))
   useEffect(()=>{deliveredTasks.current.clear();taskDeliveryRef.current=null},[endpoint,scope,activeThread?.id])
-  const receiveTaskContinuation=useCallback(async(delivery:TaskDelivery,interaction:TaskOwner)=>{
+  const receiveTaskContinuation=useCallback(async(delivery:TaskDelivery,interaction:TaskOwner,mode:'dialogue'|'preview'='preview')=>{
     if(isThreadLoading||isStreaming)throw new Error('The original conversation is still loading.')
     if(deliveredTasks.current.has(delivery.deliveryId))return
     const result=delivery.result
     const events=result.assurance?.decision==='CONFIRM'?[]:normalizePreviewEvents(result.events??[],[],result.labwareAdditions??[])
-    const hasProposal=result.assurance?.decision!=='CONFIRM'&&Boolean(events.length||result.labwareAdditions?.length||result.recordCreations?.length)
+    const hasProposal=mode!=='dialogue'&&result.assurance?.decision!=='CONFIRM'&&Boolean(events.length||result.labwareAdditions?.length||result.recordCreations?.length)
     if(hasProposal&&!onProposalDraftedRef.current)throw new Error('The original editor is still loading.')
     if(hasProposal){
       onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),prompt:delivery.prompt})
       stagedSourceRef.current={prompt:delivery.prompt,createdAt:new Date().toISOString()};revisionTrailRef.current=[]
     }
-    setPreviewEvents(events);setPreviewLabwareAdditions(result.labwareAdditions??[])
-    setPreviewEventStatesMap(new Map(events.map(event=>[event.eventId,'pending'] as const)))
-    setUnresolvedRefs(result.unresolvedRefs??[]);setAdoptionError(null);setHonestWall(null)
+    if(mode!=='dialogue'){
+      setPreviewEvents(events);setPreviewLabwareAdditions(result.labwareAdditions??[])
+      setPreviewEventStatesMap(new Map(events.map(event=>[event.eventId,'pending'] as const)))
+      setUnresolvedRefs(result.unresolvedRefs??[]);setAdoptionError(null);setHonestWall(null)
+    }
     const answerId=delivery.deliveryId+'-answer',answer=delivery.answer
     if(answer)persistedIdsRef.current.add(answerId)
     persistedIdsRef.current.add(delivery.deliveryId)
@@ -1559,13 +1562,13 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       if(!messages.some(message=>message.id===delivery.deliveryId))messages.push(proposal)
       return messages
     })
-    taskDeliveryRef.current=interaction;deliveredTasks.current.add(delivery.deliveryId)
+    if(mode!=='dialogue')taskDeliveryRef.current=interaction;deliveredTasks.current.add(delivery.deliveryId)
   },[isThreadLoading,isStreaming])
   const sendPrompt = useCallback(
     async (
       prompt: string,
       attachments?: FileAttachment[],
-      options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn },
+      options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
     ) => {
       if (isStreaming) return
       if (isThreadLoading) {
@@ -1609,11 +1612,18 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // to the server as `draftRevision.revisionHistory` (AiTabPanel's
       // round-trip). The CURRENT prompt is the new request, not history.
       const revising = previewEvents.length > 0 || previewLabwareAdditions.length > 0
+      let boundTurn:TaskTurn|undefined
+      const boundThread=activeThreadRef.current
+      if(endpoint&&boundThread&&!options?.materialReturn&&!options?.labwareReturn){
+        try{boundTurn=await prepareTaskTurn.current?.({endpoint,threadId:boundThread.id,...(boundThread.scope?{scope:boundThread.scope}:{})},options?.taskPurpose??'revise')}
+        catch(cause){setHonestWall((cause as Error).message);return}
+      }
+      let turnMode:'dialogue'|'preview'=boundTurn&&(boundTurn.actionId||boundTurn.purpose==='continue')?'dialogue':'preview'
       // L2-CHAT-1 FIX1 D3: the staged draft's source prompt rides back as
       // `currentPreviewDraft.sourcePrompt` (the legacy pane's shape) — captured
       // here, before the staged source is consumed below.
       const revisingSource = revising ? stagedSourceRef.current : null
-      if (revising) {
+      if (revising&&!boundTurn) {
         // L2-CHAT-1 FIX1 D3: the revision trail sent on THIS request is the
         // staged draft's OWN trail (already held in revisionTrailRef since the
         // prior done, legacy AiTabPanel.tsx:642-647 semantics) — the first
@@ -1705,6 +1715,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
       const ctx = aiContextRef.current
       const contextPayload: Record<string, unknown> = { ...ctx.surfaceContext }
+      if(boundTurn)contextPayload.agentTaskTurn=boundTurn
       const thread = activeThreadRef.current
       if (endpoint && thread) {
         contextPayload.journeyThread = {
@@ -1854,10 +1865,12 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             persistedIdsRef.current.add(assistantId)
             taskObserver.current?.(event.view)
             const owned=event.view.state.tasks.find(task=>task.taskId===event.view.state.activeTaskId)
-            const delivery=owned?.chatTurn?.delivery
+            const ownedTurn=owned?.turns?.find(turn=>turn.messageId===userMsg.id)??owned?.chatTurn
+            if(ownedTurn?.mode)turnMode=ownedTurn.mode
+            const delivery=ownedTurn?.delivery
             if(delivery){
               deliveredTasks.current.add(delivery.deliveryId)
-              taskDeliveryRef.current={conversationId:event.view.state.conversationId,taskId:owned!.taskId}
+              if(turnMode!=='dialogue')taskDeliveryRef.current={conversationId:event.view.state.conversationId,taskId:owned!.taskId}
               persistedIdsRef.current.add(delivery.deliveryId)
             }
             continue
@@ -2099,6 +2112,10 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
           if (event.type === 'done') {
             const result = event.result
+            if(turnMode==='dialogue'){
+              setMessages(previous=>previous.map(message=>message.id===assistantId?{...message,content:result.error||result.clarificationNeeded||result.notes?.join('\n')||content,streamEvents:[...accumulated],isStreaming:false}:message))
+              break
+            }
             if (result.sequenceProposal && submittedProposalScope === proposalScopeRef.current) sequenceProposalRef.current?.(result.sequenceProposal, prompt)
             const isConfirm = result.assurance?.decision === 'CONFIRM'
             const normalizedPreviewEvents = isConfirm

@@ -220,9 +220,9 @@ function WorkspaceMain({
   const materialReturn = new URLSearchParams(location.search).get('materialReturn')
   const task = useAgentTask()?.view
   const currentTask = task?.state.tasks.find(item => item.taskId === task.projection.taskId)
-  const delivery = currentTask?.actions.at(-1)?.continuation ?? currentTask?.chatTurn?.delivery
+  const delivery = task?.projection.delivery?.payload ?? currentTask?.actions.at(-1)?.continuation ?? currentTask?.chatTurn?.delivery
   const onOrigin = task && location.pathname === new URL(task.projection.originRoute, window.location.origin).pathname
-  const reply = materialReturn ?? (onOrigin ? delivery?.deliveryId : undefined)
+  const reply = materialReturn ?? (onOrigin||task?.projection.delivery?.mode==='dialogue' ? delivery?.deliveryId : undefined)
   const [drawerOpen, setDrawerOpen] = useState(() => isMobile && Boolean(reply))
   useEffect(() => { if (isMobile && reply) setDrawerOpen(true) }, [isMobile, reply])
 

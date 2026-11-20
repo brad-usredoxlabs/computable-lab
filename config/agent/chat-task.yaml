@@ -1,2 +1,10 @@
 version: 1
 sourceContextFields: [runId, eventGraphId, protocolId, recordId]
+dialogueEvents: [status, thinking, text_delta, error, pipeline_diagnostics]
+dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
+dialogueInstruction: >-
+  This turn discusses the same pending task and its current native review.
+  Answer the scientist's question using the supplied working fields and evidence.
+  This turn cannot modify fields, navigate, save, or execute. Explain suggested
+  revisions and direct the scientist to the existing native controls; never
+  claim that a suggestion has been applied. The objective and unsaved form remain active.

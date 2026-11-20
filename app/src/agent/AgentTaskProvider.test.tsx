@@ -1,4 +1,4 @@
-import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react'
+import {act,cleanup,fireEvent,render,renderHook,screen,waitFor} from '@testing-library/react'
 import {MemoryRouter,useLocation} from 'react-router-dom'
 import {afterEach,expect,it,vi} from 'vitest'
 import {AgentTaskProvider,useAgentTask} from './AgentTaskProvider'
@@ -37,4 +37,19 @@ it('does not reclaim the page when an old launch finishes after leaving its thre
  render(<MemoryRouter initialEntries={['/runs/RUN-test']}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>)
  fireEvent.click(screen.getByRole('button',{name:'Open interaction'}));fireEvent.click(screen.getByRole('button',{name:'Leave task'}));await act(async()=>finish(view))
  await waitFor(()=>expect(screen.getByTestId('route').textContent).toBe('/runs/RUN-test'));expect(screen.queryByText('original-thread')).toBeNull()
+})
+it('waits for native form edits before binding chat, and chat metadata cannot discard that edit',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view)
+ const {result}=renderHook(()=>useAgentTask(),{wrapper:({children})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>})
+ await waitFor(()=>expect(result.current?.interaction).toBeTruthy())
+ let finish:(value:typeof view)=>void=()=>{}
+ vi.mocked(agentTaskApi.update).mockReturnValue(new Promise(resolve=>{finish=resolve}))
+ let write:Promise<void>,prepared:Promise<unknown>,settled=false
+ act(()=>{result.current!.beginEdit();write=result.current!.update({query:'Edited grade 98%'});prepared=result.current!.prepareTurn(view.state.binding,'revise').then(value=>{settled=true;return value})})
+ await waitFor(()=>expect(agentTaskApi.update).toHaveBeenCalled());expect(settled).toBe(false)
+ act(()=>result.current!.observe({...view,state:{...view.state,revision:3}}))
+ const saved={...view,state:{...view.state,revision:4,tasks:[{...view.state.tasks[0],actions:[{...view.state.tasks[0].actions[0],revision:1,workingValues:{query:'Edited grade 98%'}}]}]}}
+ await act(async()=>{finish(saved);await write!})
+ expect(await prepared!).toEqual({conversationId:'CNV-test',taskId:'TASK-test',actionId:'action-test',purpose:'revise',expectedRevision:4})
+ expect(result.current!.interaction?.workingValues.query).toBe('Edited grade 98%')
 })

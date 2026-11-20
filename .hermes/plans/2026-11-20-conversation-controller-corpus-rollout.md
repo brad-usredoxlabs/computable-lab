@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: proposed implementation sequence; no new surface adoption claimed.
+Status: CC-04 shared foundation implemented; CC-05 through CC-16 remain planned.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -123,6 +123,13 @@ Slice IDs continue after the three delivered controller slices. Existing protoco
 and DNA documents have their own slice numbers; use the CC prefix to avoid ambiguity.
 
 ### CC-04 — shared adapter contract and complete coverage inventory
+
+Implemented 2026-11-20. See `specifications/agent-task-runtime.md` for the declared
+adapter/dispatcher, bound turns, typed material outputs, sequential dependencies
+and verification. The ledger inventories 24 cases and fingerprints the located
+GC sources. The original DNA wording remains an explicit source gap, and Prompt
+8's analysis scope remains undefined; neither is counted as completed. Only the
+material adapter is installed. No new domain adoption is claimed by this slice.
 
 Deliver the declared adapter interface, typed result binding and restoration
 contract using the existing material adapter as the reference. Handle task-bound
@@ -376,6 +383,6 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The next executable delivery is **CC-04**, followed immediately by **CC-05's
+The next executable delivery is **CC-05's
 A58941 definition → product → original deck placement** as the first new domain
 proof of the shared adapter contract.

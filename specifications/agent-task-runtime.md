@@ -160,6 +160,75 @@ state refusal, racing updates from separate instances/processes, duplicate and
 conflicting retries, unknown declarations, stale/unaccepted/wrong-review results,
 and zero catalog or event-graph changes during task transitions.
 
+## CC-04: shared interaction contract
+
+The user-facing name is **Conversation Controller**. The adapter contract is
+declared in `config/agent/interaction-adapters.yaml` and validated by the ordinary
+Ajv registry. It composes the admitted capability, surface and FormDraftService
+adapter; it is not another tool catalogue or scientific writer. Only
+`material-acquisition` is installed. Future adapters explicitly report their
+owning CC slice as unimplemented.
+
+The common `/api/agent/interactions` dispatcher provides start, review, update,
+select, save, advance and dependency operations. Legacy material routes remain
+compatible. The installed handler owns its existing compiler, authorization,
+native acceptance and continuation. Typed output bindings read actual native
+receipts or selected records, verify semantic layers and declared relationships,
+and observe revisions on the server. The material result has `selected` or
+`saved` stage. Neither stage claims engine execution; analysis adapters and their
+execution/run/artifact verification remain unimplemented.
+
+Thread-bound sends now carry a typed turn purpose and task/action/revision.
+Questions on an open review retain the original objective, selections, values
+and native baseline. Discussion responses cannot dispatch navigation or stage
+scientific effects. Native form controls still own field edits and deterministic
+recompilation; this slice does not add an AI field-editing tool to that review.
+Root preview revisions use the existing compiler and remain within the same
+task. Explicit `new-task` replaces the objective; cancellation preserves saved
+records and cancels the pending stack. New thread still releases the browser's
+attachment without destroying the previous thread's work.
+
+Each follow-up stores its reply before publication, including prose delivered
+only through text-delta frames. Reload publishes/reuses that reply without
+inference. A discussion preserves the latest native proposal separately, so
+answering a question cannot clear or replace the scientist's pending preview.
+An interrupted final Apply acknowledgement is reconciled from that proposal's
+saved event IDs even after a later question.
+
+Interaction revisions distinguish actual form changes from chat metadata.
+The client flushes pending edits before binding a turn. Chat-only revisions
+cannot make an unchanged form stale; competing field edits still receive 409.
+Unchanged observation/focus checks retain mounted controls and dirty values.
+
+Dependencies form a bounded sequential stack (depth declared in lifecycle YAML).
+A declared slot and stable binding destination suspend the parent. A verified
+child result is bound to `parent.boundInputs[bindingId]`; the exact parent values
+and baseline restore, with review invalidation where declared. Retry/restart
+reuses the child and its native receipt. A child does not compile/complete the
+root objective. Parent-specific mapping of that result into preparation rows
+belongs to CC-06; CC-04 exposes the typed binding without guessing a field edit.
+Mixed material/labware compiler questions retain separate compatible bookmarks.
+URLs include interaction identity so two consecutive uses of the same surface
+restore their respective state.
+
+The coverage ledger now inventories every local prompt document, shared variation,
+policy and historic receipt, plus the older NAS corpus/policy proposals. Its 24
+cases name owners, operations, required outputs and verification status. An Ajv
+schema and coverage test prevent missing documents, source-hash drift, unknown
+adapters or certification while cases remain unverified. Prompt 7's criteria use
+the source's recorded final-10mL clarification; utterances are unchanged.
+
+The configured `gc-fid-nas` provider exposes the two reference manuals, Restek
+compound list and real `RES35077-5.D` / `20201023-COUNTRYSIDE-BUTTER.D` packages.
+Provider-relative paths, sizes and SHA-256 fingerprints are recorded; raw data
+remains outside Git. The newer workflow document is a design proposal with
+synthetic mockups, not a current app acceptance receipt. The separately mentioned
+original DNA prompt/`journey-architect.md` remains an explicit source gap after
+bounded local/Git/NAS inspection. The architecture map and sequence specifications
+cover the known vignette; they do not recover its missing original wording.
+Prompt 8 still requires actual image-analysis scope. Full corpus certification
+remains incomplete, and new domain adoption starts with CC-05.
+
 ## Verification — slice 1
 
 The selected runtime, HTTP, thread/checkpoint, workspace-session, journey lifecycle,

@@ -4,12 +4,15 @@ import type { ApplianceEndpoint } from '../shared/api/aiThreadClient'
 export type TaskReview = Pick<ProductCompiled,'draftId'|'revision'|'reviewHash'>
 export interface TaskOwner {conversationId:string;taskId:string}
 export interface TaskInteraction extends TaskOwner {actionId:string}
+export interface TaskTurn extends TaskOwner {actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
+export interface TaskChatTurn {messageId:string;phase:'compiling'|'responded'|'failed';mode?:'dialogue'|'preview';actionId?:string;delivery?:TaskDelivery}
 export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarificationAnswer;result:AiAgentResult}
 export interface TaskAction {
-  actionId:string;status:'pending'|'saving'|'result-ready'|'consumed'|'cancelled'
+  actionId:string;revision?:number;adapterId?:string;status:'pending'|'saving'|'result-ready'|'consumed'|'cancelled'|'suspended'
   input:Record<string,unknown>;workingValues:Record<string,unknown>;review?:TaskReview;continuation?:TaskDelivery
+  boundInputs?:Record<string,{type:string;stage:'selected'|'saved';references:Record<string,{recordId:string;recordKind:string;revision:string}>}>
 }
 export interface AgentTaskView {
-  state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];chatTurn?:{messageId:string;phase:'compiling'|'responded'|'failed';delivery?:TaskDelivery}}>}
-  projection:{route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string}
+  state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
+  projection:{route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
 }

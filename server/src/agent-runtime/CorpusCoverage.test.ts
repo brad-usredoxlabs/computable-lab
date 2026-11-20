@@ -1,0 +1,31 @@
+import {afterEach,expect,it} from 'vitest';
+import {readFile,readdir} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {join,relative} from 'node:path';
+import {createHash} from 'node:crypto';
+import {parse} from 'yaml';
+import {recordHarness} from '../contracts/recordHarness.js';
+const base=fileURLToPath(new URL('../../../',import.meta.url)),roots:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
+afterEach(async()=>{await Promise.all(roots.splice(0).map(root=>root.close()))});
+it('accounts for every prompt document and canonical scenario without turning historic receipts into controller proof',async()=>{
+ const h=await recordHarness();roots.push(h);
+ const ledger=parse(await readFile(join(base,'test-prompts/conversation-controller-rollout.yaml'),'utf8'));
+ const schema='https://computable-lab.com/schema/computable-lab/workflow/conversation-controller-coverage.schema.yaml';
+ const valid=h.ctx.validator.validate(ledger,schema);expect(valid.errors).toEqual([]);expect(valid.valid).toBe(true);
+ expect(h.ctx.validator.validate({...ledger,corpus_complete:true},schema).valid).toBe(false);
+ const manifest=parse(await readFile(join(base,'test-prompts/corpus-manifest.yaml'),'utf8'));
+ const corpus=await readFile(join(base,ledger.sources.corpus));expect(createHash('sha256').update(corpus).digest('hex')).toBe(manifest.source_sha256);
+ const ids=ledger.cases.map((item:any)=>item.id);expect(new Set(ids).size).toBe(ids.length);
+ for(const scenario of manifest.scenarios)expect(ids).toContain(scenario.id);
+ async function files(path:string):Promise<string[]>{const entries=await readdir(path,{withFileTypes:true});return (await Promise.all(entries.map(entry=>entry.isDirectory()?files(join(path,entry.name)):Promise.resolve(/\.(md|yaml)$/.test(entry.name)?[relative(base,join(path,entry.name))]:[])))).flat()}
+ for(const path of await files(join(base,'test-prompts'))){
+  const entry=ledger.file_inventory.find((item:any)=>item.path===path);expect(entry,`Missing inventory: ${path}`).toBeTruthy();
+  if(entry.sha256)expect(createHash('sha256').update(await readFile(join(base,path))).digest('hex'),path).toBe(entry.sha256);
+ }
+ for(const item of ledger.cases){expect(ledger.sources[item.source]).toBeTruthy();if(item.continues_from)expect(ids).toContain(item.continues_from)}
+ const adapters=parse(await readFile(join(base,'config/agent/interaction-adapters.yaml'),'utf8')).adapters;
+ for(const item of ledger.cases)for(const adapter of item.adapters)expect(adapters[adapter],`${item.id}: undeclared adapter`).toBeTruthy();
+ expect(ledger.inventory_gaps.find((gap:any)=>gap.id==='original-dna-prompt').status).toBe('blocked');
+ expect(ledger.gc_evidence.files.some((item:any)=>item.path==='machine1/RES35077-5.D/FID1A.CH')).toBe(true);
+ expect(ledger.gc_evidence.files.some((item:any)=>item.path==='machine1/20201023-COUNTRYSIDE-BUTTER.D/FID1A.CH')).toBe(true);
+});

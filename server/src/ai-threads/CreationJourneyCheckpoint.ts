@@ -58,7 +58,9 @@ export class CreationJourneyCheckpoint {
     if (!thread || !absent?.length) return;
     const held = peekHeldShorthandIntent(deriveContextCacheKey(surface, context));
     if (!held) return;
-    const material = absent[0]!.kind === 'material';
+    for(const kind of new Set(absent.map(request=>request.kind))){
+    const requests=absent.filter(request=>request.kind===kind);
+    const material = kind === 'material';
     const expectedReturnType = material ? NOUN_CREATION_RETURN_TYPE : 'LabwareDefinitionReference';
     const declaration = object(loadJourneyDocument(material ? NOUN_CREATION_JOURNEY_ID : 'journey-labware-definition'));
     const checkpointRef = object(declaration.return_contract).checkpoint_ref;
@@ -87,7 +89,7 @@ export class CreationJourneyCheckpoint {
         pending_intent: { intent_id: held.doc.intentId, intent_revision: '1' },
         unresolved_slots: [{ name: material ? 'material' : 'labware', semantic_type: expectedReturnType }],
         origin: { surface, route: thread.originRoute, active_tab: surface, record_revisions: revisions },
-        restoration_state: { context: savedContext, held_intent: structuredClone(held), request_ids: absent.filter(item => item.kind === absent[0]!.kind).map(item => item.id) },
+        restoration_state: { context: savedContext, held_intent: structuredClone(held), request_ids: requests.map(item => item.id) },
         expected_return_type: expectedReturnType, status: 'pending', concurrency_version: 1,
       };
       const saved = await store.save(checkpoint);
@@ -96,7 +98,8 @@ export class CreationJourneyCheckpoint {
     const saved = await store.load(ref.checkpointId);
     if (!saved) throw new Error('The creation checkpoint could not be read back.');
     ref.originRecordRevisions = saved.origin.record_revisions;
-    for (const request of absent.filter(item => item.kind === absent[0]!.kind)) request.pendingCheckpoint = ref;
+    for (const request of requests) request.pendingCheckpoint = ref;
+    }
   }
 
   async restore(actor: string, prompt: string, surface: AiSurface, context: EditorContext): Promise<EditorContext> {

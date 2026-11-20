@@ -128,6 +128,7 @@ describe('conversation-owned material acquisition', () => {
     const finished=await f.make().save(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,review});
     expect(finished.projection.route).toContain('/runs/RUN-TASK');
     const continuation=finished.state.tasks[0]!.actions[0]!.continuation!;
+    expect(finished.state.tasks[0]!.actions[0]!.boundResult).toMatchObject({type:'MaterialReference',stage:'saved',references:{material:{recordKind:'material'},product:{recordKind:'vendor-product'}}});
     const result=continuation.result as AgentResult;
     expect(result.events.filter(event=>event.event_type==='add_material').map(event=>object(event.details).well)).toEqual(['E4','F5']);
     expect(result.events.some(event=>event.event_type==='incubate')).toBe(true);
@@ -151,6 +152,13 @@ describe('conversation-owned material acquisition', () => {
     expect(restored.state.tasks[0]!.actions[0]).toMatchObject({status:'consumed',workingValues:{packageSize:'5 g'},resolvedResult:accepted});
     expect(await f.ctx.store.list({kind:'vendor-product'})).toEqual(products);
     expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+  });
+  it('blocks continuation when a selected result changed before the server could compile it',async()=>{
+    const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!;
+    const selected=await create(f.ctx,'material',{kind:'material',id:'MAT-CHANGED-RESULT',name:'Reagent',domain:'chemical'}),runtime=new AgentTaskRuntime(f.ctx,f.root,actor);
+    await runtime.command(opened.state.conversationId,{commandId:'selected-before-disconnect',expectedRevision:opened.state.revision,command:{type:'record-result',taskId:task.taskId,actionId:action.actionId,result:{kind:'selection',records:[{recordId:selected.recordId,revision:selected.meta!.contentSha!}]}}});
+    await f.ctx.store.update({envelope:{...selected,payload:{...object(selected.payload),name:'Replaced after selection'}}});
+    await expect(f.make().advance(opened.state.conversationId,{taskId:task.taskId})).rejects.toThrow(/changed/);expect(f.compile).not.toHaveBeenCalled();expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
   });
   it('recovers compilation persisted before result consumption without recompiling or duplicating the dialogue',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!;

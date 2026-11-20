@@ -393,6 +393,8 @@ export interface MaterialJourneyReturn {
 }
 
 export interface EditorContext {
+  agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
+  agentDiscussionInstruction?:string;
   materialReturn?: MaterialJourneyReturn;
   journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string; messageMetadata?: Record<string, unknown> };
   journeyReturn?: { checkpoint?: JourneyCheckpointRef; productId: string; productRevision: string; definitionId: string; definitionRevision: string; creationRequest?: string };

@@ -2,12 +2,13 @@
 version: 1
 initialTaskStatus: active
 initialActionStatus: pending
+maxInteractionDepth: 8
 transitions:
   set-intent:
     taskFrom: [active]
     taskTo: active
   request-action:
-    taskFrom: [active]
+    taskFrom: [active, waiting]
     taskTo: waiting
   update-action:
     taskFrom: [waiting]

@@ -23,6 +23,17 @@ afterEach(async () => {
   clearHeldShorthandIntent(deriveContextCacheKey('run-workspace', context));
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
 });
+it('parks mixed material and labware questions in separate bookmarks without dropping either kind',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'mixed-checkpoint-'));roots.push(root);
+ const recordStore={get:async()=>({recordId:'RUN-material',payload:{},meta:{contentSha:'run-r1'}})} as unknown as RecordStore;
+ holdShorthandIntent(deriveContextCacheKey('run-workspace',context),{yaml,doc:parseShorthandForChat(yaml),clarifications:[fact]});
+ const result:AgentResult={success:true,events:[],notes:[],toolCalls:[],clarificationRequests:[{id:'material',kind:'material',prompt:'Material?',options:[],absence:{mention:'DMEM',reason:'Missing'}},{id:'labware',kind:'labware',prompt:'Reservoir?',options:[],absence:{mention:'Reservoir',reason:'Missing'}}]};
+ await new CreationJourneyCheckpoint(root,recordStore).capture('USR-test',prompt,'run-workspace',context,result);
+ const refs=result.clarificationRequests!.map(request=>request.pendingCheckpoint!);expect(refs.every(Boolean)).toBe(true);expect(refs[0]!.checkpointId).not.toBe(refs[1]!.checkpointId);
+ const store=new PendingIntentStore({rootDir:root,userId:'USR-test',endpoint:refs[0]!.endpoint,scope:refs[0]!.scope!,threadId:refs[0]!.threadId});
+ expect((await store.load(refs[0]!.checkpointId))?.restoration_state.request_ids).toEqual(['material']);
+ expect((await store.load(refs[1]!.checkpointId))?.restoration_state.request_ids).toEqual(['labware']);
+});
 it.each([true, false])('restores all 32 wells after restart with product=%s and acknowledges one identity-bound return', async (withProduct) => {
   const root = await mkdtemp(join(tmpdir(), 'material-checkpoint-')); roots.push(root);
   const records = new Map<string, RecordEnvelope>([
