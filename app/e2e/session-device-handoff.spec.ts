@@ -39,15 +39,18 @@ test('laptop and phone resume the same run and selected conversation',async({bro
   await expect(phone).toHaveURL(new RegExp('/runs/'+second+'(?:\\?|$)'),{timeout:20000})
   await phone.reload()
   await expect(phone).toHaveURL(new RegExp('/runs/'+second+'(?:\\?|$)'),{timeout:20000})
+  // Let mount-time registration and its documented 500ms save settle before
+  // checking an idle focus read. Pending local edits correctly defer a pull.
+  await phone.waitForTimeout(700)
   const chat=await phone.getByTestId('harness-chat-pane').elementHandle()
-  const checked=phone.waitForResponse(r=>r.url().endsWith('/api/session')&&r.request().method()==='GET')
+  const checked=phone.waitForResponse(r=>r.url().endsWith('/api/session')&&r.request().method()==='GET',{timeout:10000})
   await phone.evaluate(()=>window.dispatchEvent(new Event('focus')));await checked
   expect(await phone.getByTestId('harness-chat-pane').evaluate((node,original)=>node===original,chat)).toBe(true)
   await phone.screenshot({path:test.info().outputPath('phone-handoff.png')})
   await test.info().attach('session',{body:JSON.stringify(await session(),null,2),contentType:'application/json'})
  }finally{
   for(const context of contexts)await context.close()
-  for(const id of [second,first])await request.delete('/api/records/'+id,{headers:userHeaders})
-  await request.delete('/api/records/'+userId)
+  for(const id of [second,first])await request.delete('/api/records/'+id,{headers:userHeaders}).catch(()=>{})
+  await request.delete('/api/records/'+userId).catch(()=>{})
  }
 })

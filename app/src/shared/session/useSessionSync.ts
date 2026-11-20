@@ -90,7 +90,7 @@ export function useSessionSync(options: SessionSyncOptions = {}): boolean {
   tabsRef.current = state
   const lastPushedPayload = useRef<string | null>(null)
   const baselinePayload = useRef<string | null>(null)
-  if (baselinePayload.current === null) baselinePayload.current = contentKey(sessionToYaml(state))
+  if (baselinePayload.current === null) baselinePayload.current = contentKey({...sessionFromYaml(sessionToYaml(state)),...(options.route ? {route:options.route} : {})})
   const onAdopt = options.onAdopt
   const onAdoptRef = useRef(onAdopt)
   const canAdoptRef = useRef(options.canAdopt)
@@ -127,7 +127,8 @@ export function useSessionSync(options: SessionSyncOptions = {}): boolean {
       baselinePayload.current = key
       if (pushTimer.current) { clearTimeout(pushTimer.current); pushTimer.current = null }
       try {
-        window.localStorage.setItem(LAST_PUSH_KEY, updatedAt)
+        const prior=window.localStorage.getItem(LAST_PUSH_KEY)
+        if(!prior||Date.parse(updatedAt)>Date.parse(prior))window.localStorage.setItem(LAST_PUSH_KEY, updatedAt)
       } catch {
         // storage unavailable — the in-memory comparison below still applies
       }
@@ -164,7 +165,9 @@ export function useSessionSync(options: SessionSyncOptions = {}): boolean {
         }
         const serverAhead = !lastPush || Date.parse(session.updatedAt) > Date.parse(lastPush)
         const localEmpty = tabsRef.current.tabs.length === 0
-        if (boot ? serverAhead || localEmpty : serverAhead) {
+        const remoteDoc=sessionDocumentFromValue({version:1,tabs:session.tabs,activeTabId:session.activeTabId,...(session.route ? {route:session.route} : {})})
+        const identical=contentKey(remoteDoc)===contentKey(documentRef.current(tabsRef.current))
+        if (identical || (boot ? serverAhead || localEmpty : serverAhead)) {
           adopt(session.tabs, session.activeTabId, session.updatedAt, session.route)
         }
       } catch {

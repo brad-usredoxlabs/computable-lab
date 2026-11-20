@@ -29,6 +29,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 describe('quiet workspace checks on browser focus', () => {
+  it('acknowledges an identical saved workspace at boot without echoing a PUT or lowering its clock',async()=>{
+    seed();window.localStorage.setItem('cl-open-tabs:lastPushedAt','2026-11-19T13:00:00Z')
+    getSession.mockResolvedValue(row([{kind:'run',runId:'RUN-1',title:'Current run',activeRightPaneMode:'ai'}]))
+    const hook=mount();await flush();await advance()
+    expect(putSession).not.toHaveBeenCalled()
+    expect(hook.onAdopt).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem('cl-open-tabs:lastPushedAt')).toBe('2026-11-19T13:00:00Z')
+  })
   it('flushes a pending workspace change when the device leaves the page',async()=>{
     seed();const hook=mount(true);await advance()
     act(()=>hook.result.current.openTab({id:'run:RUN-local',kind:'run',runId:'RUN-local',title:'Latest'}))
