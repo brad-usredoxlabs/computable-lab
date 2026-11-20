@@ -23,10 +23,9 @@
  * fresh id only for the absent/malformed case so GET/POST/promote stay
  * well-formed (the client always sends one; this is the robustness edge).
  *
- * `userId` is taken from the `x-user-id` header; absent header falls back to
- * `default` so single-user appliance mode works without auth. A future
- * authenticated build will replace that fallback at the auth boundary, not
- * here.
+ * `userId` uses the shared identity resolver (session token, selected user,
+ * appliance user), so the same person sees the same thread from each device.
+ * The legacy header/default path remains for callers without a resolved identity.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -40,6 +39,7 @@ import type {
 } from '../../ai-threads/index.js';
 import { isApplianceEndpoint, isValidThreadSegment } from '../../ai-threads/index.js';
 import type { RecordStore } from '../../store/index.js';
+import type {LocalIdentityService} from '../../security/LocalIdentityService.js';
 
 const CONVERSATION_SCHEMA_ID =
   'https://computable-lab.com/schema/computable-lab/conversation.schema.yaml';
@@ -79,7 +79,13 @@ export class AiThreadHandlers {
   constructor(
     private readonly store: AiThreadStore,
     private readonly records?: RecordStore,
+    private readonly identity?: Pick<LocalIdentityService,'resolveRequestUser'>,
   ) {}
+
+  private async userId(request:FastifyRequest):Promise<string> {
+    const resolved=this.identity ? await this.identity.resolveRequestUser(request) : null;
+    return resolved?.userId ?? resolveUserId(request);
+  }
 
   async getThread(
     request: FastifyRequest<{ Params: { endpoint: string } }>,
@@ -89,7 +95,7 @@ export class AiThreadHandlers {
     if (!isApplianceEndpoint(endpoint)) {
       return reply.status(400).send({ error: `Unknown endpoint: ${endpoint}` });
     }
-    const userId = resolveUserId(request);
+    const userId = await this.userId(request);
     const { scope, threadId } = resolveThreadContext(request);
     try {
       const thread = await this.store.getThread(userId, endpoint, scope, threadId);
@@ -115,7 +121,7 @@ export class AiThreadHandlers {
     if (!body || typeof body !== 'object' || !body.message) {
       return reply.status(400).send({ error: 'Body must include a `message`' });
     }
-    const userId = resolveUserId(request);
+    const userId = await this.userId(request);
     const { scope, threadId } = resolveThreadContext(request);
     try {
       const thread = await this.store.append(userId, endpoint, body, scope, threadId);
@@ -140,7 +146,7 @@ export class AiThreadHandlers {
     if (!isApplianceEndpoint(endpoint)) {
       return reply.status(400).send({ error: `Unknown endpoint: ${endpoint}` });
     }
-    const userId = resolveUserId(request);
+    const userId = await this.userId(request);
     const { scope } = resolveThreadContext(request);
     try {
       const threads: ThreadSummary[] = await this.store.listThreads(userId, endpoint, scope);
@@ -180,7 +186,7 @@ export class AiThreadHandlers {
       return reply.status(400).send({ error: 'Body must include `title` and `recordId`' });
     }
 
-    const userId = resolveUserId(request);
+    const userId = await this.userId(request);
     const { scope, threadId } = resolveThreadContext(request);
     let thread;
     try {
@@ -240,8 +246,9 @@ export class AiThreadHandlers {
 export function createAiThreadHandlers(
   store: AiThreadStore,
   records?: RecordStore,
+  identity?: Pick<LocalIdentityService,'resolveRequestUser'>,
 ): AiThreadHandlers {
-  return new AiThreadHandlers(store, records);
+  return new AiThreadHandlers(store, records, identity);
 }
 
 export type { ThreadMention };

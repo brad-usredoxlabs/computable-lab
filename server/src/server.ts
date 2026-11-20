@@ -1018,7 +1018,7 @@ export async function createServer(
   const aiThreadsRoot =
     process.env.AI_THREADS_ROOT || resolve(ctx.workspaceRoot, 'var', 'ai-threads');
   const aiThreadStore = new AiThreadStore({ rootDir: aiThreadsRoot });
-  const aiThreadHandlers = createAiThreadHandlers(aiThreadStore, ctx.store);
+  const aiThreadHandlers = createAiThreadHandlers(aiThreadStore, ctx.store, ctx.localIdentityService);
   // L2-JOURNEY-CHECKPOINT-1: the pending-intent checkpoint store root is the SAME
   // ai-threads root (the store derives its per-(user, endpoint, scope, thread) file
   // path from it); the HTTP handlers re-implement nothing — every write delegates

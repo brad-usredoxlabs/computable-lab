@@ -237,6 +237,7 @@ export function toAcquisitionPackageClientError(err: unknown): AcquisitionPackag
 
 /** The persisted workspace session (GET/PUT /api/session). */
 export interface WorkspaceSessionPayload {
+  route?: string
   version: 1
   userId: string
   /** WorkspaceTab payloads minus their slot ids (see shared/session/tabId.ts). */
@@ -2610,10 +2611,12 @@ export const apiClient = {
   async putSession(session: {
     tabs: unknown[]
     activeTabId: string | null
-  }): Promise<{ session: WorkspaceSessionPayload }> {
+    route?: string
+  }, options: {keepalive?: boolean} = {}): Promise<{ session: WorkspaceSessionPayload }> {
     return request(`/session`, {
       method: 'PUT',
       body: JSON.stringify(session),
+      ...options,
     })
   },
 

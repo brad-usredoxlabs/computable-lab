@@ -24,7 +24,7 @@
  */
 
 import { Suspense, lazy } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { ErrorBoundary } from './shell/ErrorBoundary'
 import { SelectionProvider } from './shared/context/SelectionContext'
 import { AppShell, ThemeProvider } from './shared/shell'
@@ -32,7 +32,7 @@ import { OpenTabsProvider } from './shared/shell/OpenTabsContext'
 import { useMentionNavigation } from './shared/taptab/slashMenu'
 import { Slot } from './extensions'
 import { useRecordHistory } from './shared/shell/useRecordHistory'
-import { useSessionSync } from './shared/session/useSessionSync'
+import { SessionSyncProvider } from './shared/session/SessionSyncProvider'
 import { TabUrlSync } from './shared/shell/TabUrlSync'
 import { SurfaceChatSessionProvider } from './agent/SurfaceChatSession'
 import './shared/styles/tokens.css'
@@ -106,28 +106,6 @@ function RecordHistoryListener(): null {
   return null
 }
 
-/** Attaches the tab store to the persisted, cross-device workspace session. */
-function SessionSync(): null {
-  const navigate = useNavigate()
-  const location = useLocation()
-  // UCX-2 (OQ3): an explicit ?ws= deep link outranks the server-session BOOT
-  // adopt — the URL wins at boot. ATTACH-on-focus adopt is unchanged.
-  const hasExplicitWorkspaceLink = new URLSearchParams(window.location.search).has('ws')
-  useSessionSync({
-    ...(hasExplicitWorkspaceLink ? { skipBootPull: true } : {}),
-    onAdopt: (path) => {
-      // Attached to a session from another device (or from storage) — go where
-      // that session is, UNLESS the user is already on an explicit deep link:
-      // opening /runs/X from a bookmark or a shared URL must not be yanked away
-      // to whatever another device left open.
-      if (!path) return
-      const isLanding = location.pathname === '/' || location.pathname === '/splash'
-      if (isLanding && path !== location.pathname) navigate(path)
-    },
-  })
-  return null
-}
-
 function NotFoundRoute() {
   return (
     <AppShell brand="Page not found"><main style={{ padding: '2rem' }} data-testid="not-found-route">
@@ -151,10 +129,10 @@ export function App() {
         <SelectionProvider>
           <OpenTabsProvider>
             <BrowserRouter>
+              <SessionSyncProvider>
               <SurfaceChatSessionProvider>
               <MentionNavigator />
               <RecordHistoryListener />
-              <SessionSync />
               <TabUrlSync />
               <Routes>
               {/* Phase 1: `/` redirects to `/projects` (WelcomePage subsumed
@@ -268,6 +246,7 @@ export function App() {
               <Route path="*" element={<NotFoundRoute />} />
               </Routes>
               </SurfaceChatSessionProvider>
+              </SessionSyncProvider>
             </BrowserRouter>
           </OpenTabsProvider>
         </SelectionProvider>

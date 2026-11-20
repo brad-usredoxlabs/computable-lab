@@ -24,8 +24,10 @@ import type { BreadcrumbItem, WorkspaceRightPaneMode, WorkspaceTab } from '../..
 import { defaultRightPaneMode } from '../shell/OpenTabsContext'
 import type { OpenTabState, OpenTabsState } from '../shell/OpenTabsContext'
 import { stableTabId } from './tabId'
+import type {ConversationBinding} from './conversationBinding'
 
 export interface SessionTabDoc {
+  conversation?: ConversationBinding
   kind: string
   title?: string
   activeRightPaneMode?: WorkspaceRightPaneMode
@@ -35,6 +37,7 @@ export interface SessionTabDoc {
 }
 
 export interface SessionDocument {
+  route?: string
   version: 1
   activeTabId?: string | null
   tabs: SessionTabDoc[]
@@ -44,9 +47,12 @@ export function mergeSessionDocument(current: OpenTabsState, incoming: SessionDo
   const tabs = new Map<string, SessionTabDoc>()
   for (const entry of current.tabs) {
     const { id: _id, ...tab } = entry.tab
-    tabs.set(stableTabId(entry.tab), { ...tab, activeRightPaneMode: entry.activeRightPaneMode, ...(entry.breadcrumb.length ? { breadcrumb: entry.breadcrumb } : {}) })
+    tabs.set(stableTabId(entry.tab), { ...tab, activeRightPaneMode: entry.activeRightPaneMode, ...(entry.breadcrumb.length ? { breadcrumb: entry.breadcrumb } : {}), ...(entry.conversation ? {conversation:entry.conversation} : {}) })
   }
-  for (const tab of incoming.tabs) tabs.set(stableTabId(tab as unknown as WorkspaceTab), tab)
+  for (const tab of incoming.tabs) {
+    const id=stableTabId(tab as unknown as WorkspaceTab),prior=tabs.get(id)
+    tabs.set(id,{...(prior?.conversation ? {conversation:prior.conversation} : {}),...tab})
+  }
   return { ...incoming, tabs: [...tabs.values()] }
 }
 
@@ -62,6 +68,7 @@ export function sessionToYaml(state: OpenTabsState): string {
       const tab: SessionTabDoc = { ...rest, kind: entry.tab.kind }
       if (entry.activeRightPaneMode) tab.activeRightPaneMode = entry.activeRightPaneMode
       if (entry.breadcrumb.length > 0) tab.breadcrumb = entry.breadcrumb
+      if (entry.conversation) tab.conversation = entry.conversation
       return tab
     }),
   }
@@ -91,7 +98,15 @@ export function sessionDocumentFromValue(value: unknown): SessionDocument {
       throw new Error(`session tab ${i} must have a kind`)
     }
   }
-  return { version: 1, activeTabId: doc.activeTabId ?? null, tabs: [...doc.tabs] }
+  const activeTabId = canonicalActiveId(doc.tabs, doc.activeTabId ?? null)
+  return { version: 1, activeTabId, tabs: [...doc.tabs], ...(typeof doc.route === 'string' ? {route:doc.route} : {}) }
+}
+
+/** Navigation slots add suffixes; the document carries entity identities. */
+function canonicalActiveId(tabs: SessionTabDoc[], requested: string | null): string | null {
+  if (!requested) return requested
+  const ids = tabs.filter(t => t.kind !== 'splash' && t.kind !== 'project-details').map(t => stableTabId(t as unknown as WorkspaceTab)).sort((a,b) => b.length-a.length)
+  return ids.find(id => requested === id || requested.startsWith(id+':')) ?? requested
 }
 
 /** Parse + validate a session document from YAML (throws on malformed input). */
@@ -119,7 +134,7 @@ export function sessionDocumentToState(
   // position), and the state can never hold two entries with one tab.id.
   const byId = new Map<string, OpenTabState>()
   for (const rawTab of doc.tabs) {
-    const { activeRightPaneMode, breadcrumb, ...kindFields } = rawTab
+    const { activeRightPaneMode, breadcrumb, conversation, ...kindFields } = rawTab
     const tab = { ...kindFields, id: tabIdFor(kindFields as unknown as WorkspaceTab) } as WorkspaceTab
     byId.set(tab.id, {
       tab,
@@ -127,12 +142,14 @@ export function sessionDocumentToState(
       breadcrumb: breadcrumb ?? [],
       contentHistory: [tab],
       contentCursor: 0,
+      ...(conversation ? {conversation} : {}),
     })
   }
   const tabs: OpenTabState[] = [...byId.values()]
+  const requested = canonicalActiveId(doc.tabs, doc.activeTabId ?? null)
   const activeTabId =
-    doc.activeTabId && tabs.some((t) => t.tab.id === doc.activeTabId)
-      ? doc.activeTabId
+    requested && tabs.some((t) => t.tab.id === requested)
+      ? requested
       : (tabs[tabs.length - 1]?.tab.id ?? null)
   const history = activeTabId ? [activeTabId] : []
   return { tabs, activeTabId, history, historyCursor: history.length - 1 }

@@ -22,6 +22,7 @@ export interface StoredWorkspaceSession {
   tabs: unknown[];
   activeTabId: string | null;
   updatedAt: string;
+  route?: string;
 }
 
 const empty = (userId: string): StoredWorkspaceSession => ({
@@ -63,6 +64,7 @@ export class WorkspaceSessionStore {
         tabs: Array.isArray(parsed.tabs) ? parsed.tabs : [],
         activeTabId: typeof parsed.activeTabId === 'string' ? parsed.activeTabId : null,
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date(0).toISOString(),
+        ...(typeof parsed.route === 'string' ? {route: parsed.route} : {}),
       };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return empty(userId);
@@ -71,13 +73,14 @@ export class WorkspaceSessionStore {
   }
 
   /** Whole-session upsert (last writer wins). */
-  async put(userId: string, tabs: unknown[], activeTabId: string | null): Promise<StoredWorkspaceSession> {
+  async put(userId: string, tabs: unknown[], activeTabId: string | null, options: {route?: string} = {}): Promise<StoredWorkspaceSession> {
     const next: StoredWorkspaceSession = {
       version: 1,
       userId,
       tabs,
       activeTabId,
       updatedAt: new Date().toISOString(),
+      ...options,
     };
     const path = this.filePath(userId);
     await mkdir(dirname(path), { recursive: true });

@@ -12,9 +12,9 @@ const tab = { id: 'run:RUN-1', kind: 'run', runId: 'RUN-1', title: 'Current run'
 const row = (tabs: unknown[], activeTabId = 'run:RUN-1', updatedAt = '2026-11-19T12:00:00Z') => ({ session: { version: 1, userId: 'default', tabs, activeTabId, updatedAt } })
 const flush = () => act(async () => { await Promise.resolve() })
 const advance = (ms = 600) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
-function mount(skipBootPull = false) {
+function mount(skipBootPull = false, canAdopt = true) {
   const onAdopt = vi.fn()
-  const hook = renderHook(() => { useSessionSync({ skipBootPull, onAdopt }); return useOpenTabs() }, { wrapper })
+  const hook = renderHook(() => { useSessionSync({ skipBootPull, onAdopt, canAdopt }); return useOpenTabs() }, { wrapper })
   return { ...hook, onAdopt }
 }
 function seed(id = tab.id) {
@@ -29,6 +29,28 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 describe('quiet workspace checks on browser focus', () => {
+  it('flushes a pending workspace change when the device leaves the page',async()=>{
+    seed();const hook=mount(true);await advance()
+    act(()=>hook.result.current.openTab({id:'run:RUN-local',kind:'run',runId:'RUN-local',title:'Latest'}))
+    act(()=>window.dispatchEvent(new Event('pagehide')))
+    expect(putSession.mock.lastCall).toEqual([expect.objectContaining({activeTabId:'run:RUN-local'}),{keepalive:true}])
+  })
+  it('does not switch workspaces during a local assistant response',async()=>{
+    seed();const hook=mount(true,false);await advance()
+    act(()=>window.dispatchEvent(new Event('focus')))
+    expect(getSession).not.toHaveBeenCalled()
+    expect(hook.result.current.state.activeTabId).toBe(tab.id)
+  })
+  it('waits for a delayed startup read before pushing a stale local cache', async () => {
+    seed()
+    let finish!: (value: ReturnType<typeof row>) => void
+    getSession.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const hook = mount()
+    await advance(1200)
+    expect(putSession).not.toHaveBeenCalled()
+    await act(async () => { finish(row([{ kind: 'run', runId: 'RUN-2', title: 'Latest workspace' }], 'run:RUN-2')); await Promise.resolve() })
+    expect(hook.result.current.state.activeTabId).toBe('run:RUN-2')
+  })
   it('does not echo an adopted server workspace back as another session write', async () => {
     getSession.mockResolvedValue(row([{ kind: 'run', runId: 'RUN-1', title: 'Current run' }]))
     const hook = mount(); await flush(); await advance()

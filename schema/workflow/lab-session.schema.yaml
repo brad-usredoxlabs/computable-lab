@@ -25,6 +25,10 @@ properties:
     - 'null'
   updatedAt:
     type: string
+  route:
+    type: string
+    pattern: '^/(?!/)'
+    description: Active same-origin application route, including its view parameters.
   tabs:
     type: array
     description: >-
@@ -70,3 +74,13 @@ properties:
           - find
           - details
           - protocol
+        conversation:
+          type: object
+          additionalProperties: false
+          required: [endpoint, threadId]
+          properties:
+            endpoint:
+              type: string
+              enum: [browser, event-editor, protocols, literature, sequences]
+            scope: {type: string}
+            threadId: {type: string, minLength: 1}

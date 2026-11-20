@@ -24,8 +24,11 @@ import {
 import type { BreadcrumbItem, WorkspaceRightPaneMode, WorkspaceTab } from '../../event-editor/workspace/types'
 import { getCurrentUserId } from '../api/base'
 import { decodeWorkspaceParams } from '../session/urlSession'
+import type {ConversationBinding} from '../session/conversationBinding'
+import {SESSION_URL_STATE} from '../session/sessionNavigation'
 
 export interface OpenTabState {
+  conversation?: ConversationBinding
   tab: WorkspaceTab
   activeRightPaneMode: WorkspaceRightPaneMode
   /** Each tab's origin trail ("how I got here"), oldest → most recent. */
@@ -64,6 +67,7 @@ export type OpenTabsAction =
   | { type: 'activate'; tabId: string }
   | { type: 'rename'; tabId: string; title: string }
   | { type: 'set-right-pane-mode'; tabId: string; mode: WorkspaceRightPaneMode }
+  | { type: 'set-conversation'; tabId: string; conversation: ConversationBinding }
   | { type: 'replace'; state: OpenTabsState }
   | { type: 'back' }
   | { type: 'forward' }
@@ -134,6 +138,12 @@ function newOpenTabState(tab: WorkspaceTab, seedBreadcrumb?: BreadcrumbItem[]): 
 
 export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): OpenTabsState {
   switch (action.type) {
+    case 'set-conversation': {
+      const entry = state.tabs.find(t => t.tab.id === action.tabId)
+      const before = entry?.conversation, next = action.conversation
+      if (!entry || before?.endpoint === next.endpoint && before.scope === next.scope && before.threadId === next.threadId) return state
+      return {...state, tabs: state.tabs.map(t => t === entry ? {...t, conversation: next} : t)}
+    }
     case 'open': {
       const existingIndex = state.tabs.findIndex((t) => t.tab.id === action.tab.id)
       const shouldActivate = action.activate ?? true
@@ -387,6 +397,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
 const STORAGE_KEY = 'cl-open-tabs'
 
 interface StoredTabEntry {
+  conversation?: ConversationBinding
   tab: WorkspaceTab
   activeRightPaneMode: WorkspaceRightPaneMode
   breadcrumb?: BreadcrumbItem[]
@@ -450,6 +461,7 @@ export function loadFromStorage(userId?: string): OpenTabsState {
     for (const t of parsed.tabs) {
       const entry = {
         tab: t.tab,
+        ...(t.conversation ? {conversation: t.conversation} : {}),
         activeRightPaneMode: t.activeRightPaneMode ?? 'ai',
         breadcrumb: t.breadcrumb ?? [],
       }
@@ -479,6 +491,7 @@ export function saveToStorage(state: OpenTabsState, userId?: string): void {
     const toStore: StoredState = {
       tabs: state.tabs.map((t) => ({
         tab: t.tab,
+        ...(t.conversation ? {conversation: t.conversation} : {}),
         activeRightPaneMode: t.activeRightPaneMode,
         breadcrumb: t.breadcrumb,
         contentHistory: t.contentHistory,
@@ -498,6 +511,7 @@ export function saveToStorage(state: OpenTabsState, userId?: string): void {
 // ── Context ──────────────────────────────────────────────────────────
 
 export interface OpenTabsContextValue {
+  setConversation: (tabId: string, conversation: ConversationBinding) => void
   state: OpenTabsState
   openTab: (tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[]) => void
   /** Browser-model in-place navigation: replace the ACTIVE tab's content. */
@@ -546,6 +560,7 @@ export interface OpenTabsProviderProps {
 export function initialTabsState(userId?: string): OpenTabsState {
   const stored = loadFromStorage(userId)
   if (typeof window === 'undefined') return stored
+  if (window.history.state?.usr?.[SESSION_URL_STATE] && stored.tabs.length) return stored
   const decoded = decodeWorkspaceParams(window.location.search)
   return decoded.state ?? stored
 }
@@ -605,6 +620,9 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
   const setRightPaneMode = useCallback((tabId: string, mode: WorkspaceRightPaneMode) => {
     dispatch({ type: 'set-right-pane-mode', tabId, mode })
   }, [])
+  const setConversation = useCallback((tabId: string, conversation: ConversationBinding) => {
+    dispatch({type: 'set-conversation', tabId, conversation})
+  }, [])
   const back = useCallback(() => dispatch({ type: 'back' }), [])
   const forward = useCallback(() => dispatch({ type: 'forward' }), [])
   const withinBack = useCallback(() => dispatch({ type: 'within-back' }), [])
@@ -625,6 +643,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     activateTab,
     renameTab,
     setRightPaneMode,
+    setConversation,
     canGoBack: backTargetId(state) !== null,
     canGoForward: forwardTargetId(state) !== null,
     back,
@@ -640,7 +659,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     withinBack,
     withinForward,
     replaceState,
-  }), [state, openTab, navigateTab, navigateActiveTab, closeTab, activateTab, renameTab, setRightPaneMode, back, forward, withinBack, withinForward, replaceState])
+  }), [state, openTab, navigateTab, navigateActiveTab, closeTab, activateTab, renameTab, setRightPaneMode, setConversation, back, forward, withinBack, withinForward, replaceState])
 
   return <OpenTabsContext.Provider value={value}>{children}</OpenTabsContext.Provider>
 }
