@@ -19,6 +19,7 @@ interface TaskController {
   reportError:(message:string)=>void
   beginEdit:()=>void
   prepareTurn:(binding:AgentTaskView['state']['binding'],purpose?:TaskTurn['purpose'])=>Promise<TaskTurn|undefined>
+  compose:(operation:'start'|'compile'|'reject',instruction?:string)=>Promise<void>
   defer:()=>void
 }
 const Context=createContext<TaskController|null>(null)
@@ -144,8 +145,18 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
       if(ownership===observed.current)adopt(next,true)
     }catch(cause){if(ownership===observed.current){await refresh().catch(()=>{});setError((cause as Error).message)}throw cause}
   },[adopt,refresh])
+  const compose=useCallback(async(operation:'start'|'compile'|'reject',instruction?:string)=>{
+    await writes.current
+    const state=current.current,task=state&&taskOf(state),plan=task?.composition
+    if(!state||!task||!plan)throw new Error('The compiled journey is unavailable.')
+    const owner=observed.current
+    setLoading(true);setError('')
+    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:crypto.randomUUID(),...(operation==='start'?{reviewHash:plan.reviewHash}:{}),...(instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start')}
+    catch(cause){if(owner===observed.current)setError((cause as Error).message);throw cause}
+    finally{if(owner===observed.current)setLoading(false)}
+  },[adopt])
   const task=view&&taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
   const interaction=view&&task&&action?{conversationId:view.state.conversationId,taskId:task.taskId,actionId:action.actionId,workingValues:action.workingValues,status:action.status,...(action.review?{review:action.review}:{}),...(action.boundInputs?{boundInputs:action.boundInputs}:{})}:undefined
-  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,perform,navigate])
+  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,compose,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,detach,launch,refresh,update,prepareTurn,compose,perform,navigate])
   return <Context.Provider value={value}>{children}{error&&<div role="alert" style={{position:'fixed',bottom:'5rem',right:'1rem',maxWidth:'min(28rem,90vw)',padding:12,zIndex:10000,background:'var(--bg-secondary, #fff)',color:'var(--text-primary, #111)',border:'1px solid currentColor',borderRadius:8}}>{error} <button onClick={()=>window.location.reload()}>Reload task</button></div>}</Context.Provider>
 }

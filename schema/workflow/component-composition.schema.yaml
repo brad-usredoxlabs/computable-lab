@@ -1,0 +1,212 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/component-composition.schema.yaml
+title: Proposed Conversation Controller composition
+type: object
+additionalProperties: false
+required:
+- steps
+properties:
+  steps:
+    type: array
+    minItems: 1
+    maxItems: 16
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - component
+      - requestId
+      properties:
+        id:
+          $ref: '#/$defs/id'
+        component:
+          $ref: '#/$defs/id'
+        requestId:
+          type: string
+          minLength: 1
+        after:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/$defs/id'
+        inputs:
+          type: object
+          additionalProperties:
+            oneOf:
+            - type: object
+              additionalProperties: false
+              required:
+              - value
+              properties:
+                value: true
+            - type: object
+              additionalProperties: false
+              required:
+              - step
+              - output
+              properties:
+                step:
+                  $ref: '#/$defs/id'
+                output:
+                  $ref: '#/$defs/id'
+$defs:
+  id:
+    type: string
+    pattern: ^[a-z][a-z0-9-]*$
+    maxLength: 80
+  request:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - expectedRevision
+    - commandId
+    properties:
+      taskId:
+        type: string
+        minLength: 1
+      expectedRevision:
+        type: integer
+        minimum: 0
+      commandId:
+        type: string
+        minLength: 1
+      proposal:
+        $ref: '#'
+      instruction:
+        type: string
+        minLength: 1
+        maxLength: 4000
+      reviewHash:
+        type: string
+        minLength: 1
+  state:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - revision
+    - proposal
+    - reviewHash
+    - status
+    - steps
+    - compilation
+    properties:
+      id:
+        type: string
+      revision:
+        type: integer
+        minimum: 1
+      proposal:
+        type: object
+      reviewHash:
+        type: string
+      status:
+        enum:
+        - proposed
+        - blocked
+        - running
+        - completed
+        - rejected
+        - cancelled
+      currentStep:
+        $ref: '#/$defs/id'
+      instruction:
+        type: string
+      compilation:
+        type: object
+      steps:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - component
+          - requestId
+          - title
+          - query
+          - origin
+          - contractHash
+          - status
+          properties:
+            id:
+              $ref: '#/$defs/id'
+            component:
+              $ref: '#/$defs/id'
+            requestId:
+              type: string
+            title:
+              type: string
+            query:
+              type: string
+            origin:
+              type: object
+            contractHash:
+              type: string
+            status:
+              enum:
+              - pending
+              - completed
+            result:
+              $ref: '#/$defs/boundResult'
+            inputRevisions:
+              type: object
+              additionalProperties:
+                type: string
+      sources:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - recordId
+          - revision
+          properties:
+            recordId:
+              type: string
+            revision:
+              type: string
+      resumeOwner:
+        type: string
+        minLength: 1
+  boundResult:
+    type: object
+    additionalProperties: false
+    required:
+    - type
+    - stage
+    - references
+    properties:
+      type:
+        $ref: '#/$defs/text'
+      stage:
+        enum:
+        - selected
+        - saved
+      references:
+        type: object
+        minProperties: 1
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required:
+          - recordId
+          - recordKind
+          - revision
+          properties:
+            recordId:
+              $ref: '#/$defs/text'
+            recordKind:
+              $ref: '#/$defs/text'
+            revision:
+              $ref: '#/$defs/text'
+  text:
+    type: string
+    minLength: 1
+  identifier:
+    type: string
+    minLength: 1
+    maxLength: 160
+    pattern: ^(?!\.+$)[A-Za-z0-9._-]+$

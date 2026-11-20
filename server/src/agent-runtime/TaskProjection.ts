@@ -71,6 +71,7 @@ export async function readAgentTask(ctx:AppContext,root:string,actor:string,id:s
    return record;
   };
   if(task?.status==='active'&&delivery){
+   if(task.composition?.status==='completed'){const {verifyComposition}=await import('./CompositionCompiler.js');await verifyComposition(ctx,state,task,{completed:true,checkSources:false});}
    const result=delivery.result as AgentResult,events=result.events??[],ref=task.context.checkpoint as unknown as JourneyCheckpointRef|undefined;
    const sourceAction=task.actions.find(action=>action.continuation?.deliveryId===delivery.deliveryId);
    if(sourceAction?.boundResult)await verifyInteractionReferences(ctx,actor,sourceAction.boundResult);

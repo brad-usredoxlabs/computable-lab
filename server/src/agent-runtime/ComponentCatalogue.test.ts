@@ -29,7 +29,7 @@ it('discovers native components without reading or writing scientific records; g
  expect(material.outputs?.material).toMatchObject({recordKind:'material',schema:BASE+'material.schema.yaml'});
  expect(material.availability).toMatchObject({scope:'installation',context:'not-evaluated',executionAuthorized:false});
  expect(result.components.find(c=>c.id==='dna-alignment')?.availability.installed).toBe(false);
- expect(result.composition).toEqual({implemented:false,owner:'CC-05b'});
+ expect(result.composition).toMatchObject({implemented:true,owner:'CC-05b',maxSteps:8});
  for(const effect of effects)expect(effect).not.toHaveBeenCalled();
  expect(JSON.stringify(result)).not.toMatch(/DRAFT-1|REC-1|SS-1/);
  expect(await discoverComponents(ctx,{})).toEqual(result);

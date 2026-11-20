@@ -25,6 +25,7 @@ interface Save {taskId:string;actionId:string;expectedRevision:number;input:{pha
 /** The installed labware adapter: ordinary native saves, one root objective,
  * and an explicit placement preview after both required records exist. */
 export class LabwareTaskService {
+ static readonly compositionInputSchema='https://computable-lab.com/schema/computable-lab/workflow/native-component-start.schema.yaml';
  readonly runtime:AgentTaskRuntime;
  constructor(private readonly ctx:AppContext,private readonly root:string,private readonly actor:string,private readonly compile?:MaterialTaskCompile){this.runtime=new AgentTaskRuntime(ctx,root,actor)}
  private validate<T>(raw:unknown,definition:string):T{const checked=this.ctx.validator.validate(raw,schema+'#/$defs/'+definition);if(!checked.valid)throw new AgentRuntimeError(checked.errors.map(error=>`${error.path}: ${error.message}`).join('; '),400);return raw as T}
@@ -41,6 +42,7 @@ export class LabwareTaskService {
   state=await this.command(state.conversationId,{type:'request-action',taskId:task.taskId,actionId,capabilityId:door.capabilityRef,surfaceId:door.surface,input});
   return this.command(state.conversationId,{type:'update-action',taskId:task.taskId,actionId,workingValues});
  }
+ async startPorts(ports:Record<string,unknown>){if(!this.ctx.validator.validate(ports,LabwareTaskService.compositionInputSchema).valid)throw new AgentRuntimeError('The native adapter does not own these start inputs.',422);return this.start(ports.origin);}
  async start(raw:unknown){
   const input=this.validate<Start>(raw,'materialStart'),policy=labwarePolicy(this.ctx),parked=await this.checkpoint(input.checkpoint).load(input.checkpoint.checkpointId);
   if(!parked||parked.journey_ref!==policy.journey||parked.expected_return_type!==policy.returnType||!(parked.restoration_state.request_ids as string[]).includes(input.requestId))throw new AgentRuntimeError('Reopen this labware question in its original conversation to recover the request.');
@@ -116,8 +118,8 @@ export class LabwareTaskService {
    state=await this.runtime.continueWithAction(id,taskId,action.actionId,{type:'request-action',taskId,actionId:nextActionId,capabilityId:door.capabilityRef,surfaceId:door.surface,input},action.workingValues);
    return projectAgentTask(this.ctx,state);
   }
+  if(action.compositionStep&&action.compositionReturn)return projectAgentTask(this.ctx,state);
   if(!action.continuation){
-   if(!this.compile)throw new AgentRuntimeError('The placement compiler is temporarily unavailable; saved records are preserved.',503);
    const definition=action.boundResult.references.definition!,product=action.boundResult.references.product;
    if(!product)throw new AgentRuntimeError('A named-product placement needs its saved vendor product.');
    const checkpoint=action.input.checkpoint as unknown as JourneyCheckpointRef,parked=await this.checkpoint(checkpoint).load(checkpoint.checkpointId);
@@ -126,6 +128,8 @@ export class LabwareTaskService {
    const savedProduct=await this.read(product.recordId),answer:AgentClarificationAnswer={requestId:String(action.input.requestId),label:String(object(savedProduct.payload).name),ref:{kind:'record',id:product.recordId,type:product.recordKind}};
    const answers=[...task.actions.flatMap(previous=>previous.continuation?.answer?[previous.continuation.answer as unknown as AgentClarificationAnswer]:[]),answer];
    const prompt=parked.request_anchor.verbatim_text,surface=parked.origin.surface as AiSurface;
+   if(action.compositionStep)return projectAgentTask(this.ctx,await this.runtime.recordCompositionReturn(id,taskId,action.actionId,{answer,context:{...parked.restoration_state.context as EditorContext,journeyReturn:binding},delivery:{labwareBinding:binding}}));
+   if(!this.compile)throw new AgentRuntimeError('The placement compiler is temporarily unavailable; saved records are preserved.',503);
    const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,surface,{...parked.restoration_state.context as EditorContext,journeyReturn:binding},(restored,scoped)=>this.compile!(prompt,restored,scoped??answers,surface,this.actor),answers);
    const originRecordRevisions=await Promise.all(parked.origin.record_revisions.map(async source=>{const record=await this.read(source.record_id);if(record.meta?.contentSha!==source.revision&&record.meta?.commitSha!==source.revision)throw new AgentRuntimeError('The original working records changed before placement review.');return {...source,...(object(record.payload).kind==='run'?{placementSnapshot:object(record.payload)}:{})}}));
    state=await this.runtime.recordContinuation(id,taskId,action.actionId,{originRecordRevisions,deliveryId:'delivery-'+action.actionId,result,answer,prompt,labwareBinding:binding});task=this.task(state,taskId);action=this.action(task,action.actionId);

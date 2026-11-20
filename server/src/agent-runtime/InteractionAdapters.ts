@@ -8,18 +8,19 @@ import {AGENT_ALLOWED_TOOLS} from '../ai/ToolBridge.js';
 import {object,token} from '../revisions/RecordRevisionService.js';
 import {AgentRuntimeError} from './AgentTaskRuntime.js';
 import type {ActionResult,BoundResult} from './types.js';
-import {interactionHandlers} from './InteractionHandlers.js';
+import {interactionHandlers,nativeHandlerType} from './InteractionHandlers.js';
 
 export interface ComponentContract {
  version:string;title:string;purpose:string;useWhen:string[];limitations:string[];
- inputs?:Record<string,{schema:string;meaning:string;required:boolean}>;
+ inputs?:Record<string,{schema:string;meaning:string;required:boolean;phase:'start'|'review'}>;
  prerequisites?:Array<{id:string;description:string;checkedBy:string}>;
  operations?:Array<{id:string;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];acceptance:string;completion:string;produces:string[]}>;
  recovery?:Record<string,string>;
+ composition?:{requestKind:string;doorId:string;completionOutputs:string[];completionStages:string[]};
 }
 export interface InteractionRegistry {
  version:1;
- discovery:{title:string;guidance:string;composition:{implemented:false;owner:'CC-05b'}};
+ discovery:{title:string;guidance:string;composition:{implemented:boolean;owner:'CC-05b';maxSteps:number;minAutoPlanRequests:number;plannerGuidance:string;origins?:Record<string,string>;sourceLinks?:Array<{contextField:string;recordPath:string}>}};
  adapters:Record<string,InteractionAdapter>;
 }
 
@@ -52,12 +53,17 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface))reasons.push('Surface does not match the admitted capability/interaction.');
    if(!Object.hasOwn(draftAdapters,spec.nativeReviewAdapter)||!Array.isArray(review.operations)||!review.domain)reasons.push('Native review contract or implementation is not installed.');
    if(!Object.hasOwn(interactionHandlers,spec.restoration))reasons.push('Native restoration handler is not installed.');
+   if(spec.discovery?.composition&&typeof nativeHandlerType(spec.restoration)?.prototype.startPorts!=='function')reasons.push('Native composition input owner is not installed.');
+   const nativeInputSchema=nativeHandlerType(spec.restoration)?.compositionInputSchema;
+   const portSchema=object(ctx.validator.getSchema(nativeInputSchema??'')?.schema);
+   for(const [name,port] of Object.entries(spec.discovery?.inputs??{}))if(port.phase==='start'&&object(object(portSchema.properties)[name]).$ref!==port.schema)reasons.push('Declared start port does not match its native input owner: '+name);
    const refs=[spec.startInputSchema,...Object.values(spec.outputs).map(o=>o.schema),...Object.values(spec.discovery?.inputs??{}).map(i=>i.schema),...(spec.discovery?.operations??[]).flatMap(o=>[o.requestSchema,...(o.payloadSchema?[o.payloadSchema]:[])])];
    for(const ref of new Set(refs))if(!ctx.validator.hasSchema(ref))reasons.push(`Schema is not registered: ${ref}`);
    for(const [name,output] of Object.entries(spec.outputs)){
     const schema=object(ctx.validator.getSchema(output.schema)?.schema),kind=object(object(schema.properties).kind).const;
     if(typeof kind==='string'&&kind!==output.recordKind)reasons.push(`Output ${name} record kind does not match its schema.`);
    }
+   for(const port of spec.discovery?.composition?.completionOutputs??[])if(!Object.hasOwn(spec.outputs,port))reasons.push('Composition completion names an undeclared output: '+port);
    for(const op of spec.discovery?.operations??[])for(const output of op.produces)if(!Object.hasOwn(spec.outputs,output))reasons.push(`Operation ${op.id} names an undeclared output: ${output}`);
    for(const relation of spec.relations??[])if(!Object.hasOwn(spec.outputs,relation.from)||!Object.hasOwn(spec.outputs,relation.to))reasons.push('Output relation names an undeclared binding.');
    for(const dependency of Object.values(spec.dependencies??{}))if(registry.adapters[dependency.adapter]?.resultType!==dependency.resultType)reasons.push('Dependency does not match a declared result type.');

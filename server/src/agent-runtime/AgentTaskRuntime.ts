@@ -1,3 +1,4 @@
+import type {CompositionState,CompositionReturn} from './compositionTypes.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -78,6 +79,14 @@ export class AgentTaskRuntime {
       throw new AgentRuntimeError('The saved agent task identity or references are inconsistent.', 503);
     for(const task of state.tasks){
       const actions=new Map(task.actions.map(action=>[action.actionId,action]));
+      const plan=task.composition;
+      if(plan){
+        if(new Set(plan.steps.map(step=>step.id)).size!==plan.steps.length||new Set(plan.steps.map(step=>step.requestId)).size!==plan.steps.length||
+          (plan.status==='running'&&!plan.steps.some(step=>step.id===plan.currentStep))||
+          plan.steps.some(step=>step.status==='completed'&&!step.result)||
+          task.actions.some(action=>action.compositionStep&&![...(task.compositionHistory??[]),plan].some(owner=>(!action.compositionId||owner.id===action.compositionId)&&owner.steps.some(step=>step.id===action.compositionStep))))throw new AgentRuntimeError('The saved composition identities or result references are inconsistent.',503);
+        let pending=false;for(const step of plan.steps){if(step.status==='pending')pending=true;else if(pending)throw new AgentRuntimeError('The saved composition result order is inconsistent.',503);}
+      }
       for(const action of task.actions){
         const seen=new Set([action.actionId]);let parent=action.parent;
         while(parent){const next=actions.get(parent.actionId);if(!next||seen.has(next.actionId))throw new AgentRuntimeError('The saved interaction dependency chain is inconsistent.',503);seen.add(next.actionId);parent=next.parent}
@@ -189,7 +198,7 @@ export class AgentTaskRuntime {
       if(!task||task.taskId!==stored.state.activeTaskId||!turn||task.turns?.at(-1)!==turn||turn.actionId!==task.currentActionId)throw new AgentRuntimeError('This follow-up was superseded or its interaction finished.');
       if(turn.delivery)return stored.state;
       turn.delivery=structuredClone(delivery);turn.phase=delivery.result.success?'responded':'failed';turn.finishedAt=new Date().toISOString();if(mode)turn.mode=mode;
-      if(turn.mode!=='dialogue'){task.context={...task.context,...structuredClone(patch)};if(intent)task.intent=structuredClone(intent)}
+      if(turn.mode!=='dialogue'){task.context={...task.context,...structuredClone(patch)};if(intent)task.intent=structuredClone(intent);if(task.composition){task.compositionHistory=[...(task.compositionHistory??[]),structuredClone(task.composition)];delete task.composition;}}
       task.updatedAt=stored.state.updatedAt=new Date().toISOString();stored.state.revision++;await this.write(id,stored);return stored.state;
     });
   }
@@ -199,6 +208,8 @@ export class AgentTaskRuntime {
     return this.locked(id, async () => {
       const stored = await this.load(id);
       if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
+      const active=stored.state.tasks.find(t=>t.taskId===stored.state.activeTaskId);
+      if(active?.composition?.status==='running'&&['consume-result','complete-task'].includes(request.command.type))throw new AgentRuntimeError('Use the composition controller to advance its verified results.');
       const hash = contentHash(request.command);
       const previous = stored.receipts.find(receipt => receipt.commandId === request.commandId);
       if (previous) {
@@ -247,6 +258,13 @@ export class AgentTaskRuntime {
       case 'request-action': {
         if ((!command.parent&&task.currentActionId) || task.actions.some(action => action.actionId === command.actionId))
           throw new AgentRuntimeError('This action is already pending or was previously recorded.');
+        const composition=task.composition;
+        if(!command.parent&&composition&&['proposed','blocked','running'].includes(composition.status)){
+          const step=composition.steps.find(step=>step.id===composition.currentStep);
+          if(composition.status!=='running'||!step||step.status!=='pending')throw new AgentRuntimeError('Review and start the compiled composition before invoking a component.');
+          const spec=await interactionAdapter(this.ctx,step.component);
+          if(spec.capability!==command.capabilityId||spec.surface!==command.surfaceId||['checkpoint','requestId','doorId'].some(key=>contentHash(command.input[key])!==contentHash(object(step.origin)[key])))throw new AgentRuntimeError('The native interaction does not match the current composition step.');
+        }
         await this.checkDeclaration(command.capabilityId, command.surfaceId);
         const adapterId=await adapterForAction(this.ctx,command.capabilityId,command.surfaceId);
         if(command.parent){
@@ -258,7 +276,7 @@ export class AgentTaskRuntime {
           action.status='suspended';
         }
         task.actions.push({ actionId: command.actionId, capabilityId: command.capabilityId, surfaceId: command.surfaceId,
-          input: command.input, workingValues: {}, revision:0, status: lifecycle.initialActionStatus, createdAt: now, updatedAt: now,...(adapterId?{adapterId}:{}),...(command.parent?{parent:command.parent}:{}) });
+          input: command.input, workingValues: {}, revision:0, status: lifecycle.initialActionStatus, createdAt: now, updatedAt: now,...(adapterId?{adapterId}:{}),...(command.parent?{parent:command.parent}:{}),...(!command.parent&&task.composition?.status==='running'?{compositionStep:task.composition.currentStep!,compositionId:task.composition.id}:{}) });
         task.currentActionId = command.actionId;
         break;
       }
@@ -295,6 +313,7 @@ export class AgentTaskRuntime {
       }
       case 'complete-task': if (command.summary) task.summary = command.summary; break;
       case 'cancel-task':
+        if(task.composition)task.composition.status='cancelled';
         if(task.actions.some(item=>item.status==='saving'))throw new AgentRuntimeError('Finish the in-progress native save before cancelling its task.');
         if (command.reason) task.reason = command.reason;
         for(const item of task.actions)if(['pending','suspended','result-ready'].includes(item.status)){item.status='cancelled';item.revision=(item.revision??0)+1;item.updatedAt=now}
@@ -344,6 +363,76 @@ export class AgentTaskRuntime {
       await this.apply(stored.state,{type:'update-action',taskId,actionId:next.actionId,workingValues},lifecycle);
       stored.state.revision++;stored.state.updatedAt=new Date().toISOString();stored.receipts.push({commandId:'continue-'+actionId,commandHash:hash,revision:stored.state.revision});await this.write(id,stored);return stored.state;
     });
+  }
+
+  /** These operations are server-only metadata transitions. Public commands
+   * cannot submit compiled plans, native return contexts or completed steps. */
+  async compositionReceipt(id:string,key:string,payload:unknown){
+    const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
+    const receipt=stored.receipts.find(r=>r.commandId==='composition-'+key);
+    if(!receipt)return undefined;
+    if(receipt.commandHash!==contentHash(payload))throw new AgentRuntimeError('This composition request identity belongs to different input.');
+    return stored.state;
+  }
+  private async changeComposition(id:string,taskId:string,expectedRevision:number|undefined,work:(task:RuntimeTask,state:AgentTaskState)=>Promise<void>,receipt?:{key:string;payload:unknown}){
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
+      if(receipt){const previous=stored.receipts.find(r=>r.commandId==='composition-'+receipt.key);if(previous){if(previous.commandHash!==contentHash(receipt.payload))throw new AgentRuntimeError('This composition request identity belongs to different input.');return stored.state;}}
+      if(expectedRevision!==undefined&&stored.state.revision!==expectedRevision)throw new AgentRuntimeError('Another device changed this journey. Reload its current review.');
+      const task=stored.state.tasks.find(t=>t.taskId===taskId);if(!task||stored.state.activeTaskId!==taskId)throw new AgentRuntimeError('This composition does not belong to the active task.');
+      await work(task,stored.state);
+      stored.state.revision++;task.updatedAt=stored.state.updatedAt=new Date().toISOString();
+      if(receipt)stored.receipts.push({commandId:'composition-'+receipt.key,commandHash:contentHash(receipt.payload),revision:stored.state.revision});
+      await this.write(id,stored);return stored.state;
+    });
+  }
+  async storeComposition(id:string,taskId:string,expectedRevision:number,plan:CompositionState,receipt:{key:string;payload:unknown}){
+    return this.changeComposition(id,taskId,expectedRevision,async task=>{
+      const old=task.composition;
+      if(task.currentActionId&&!old)throw new AgentRuntimeError('A native interaction is already pending; planning cannot replace it.');
+      if(task.actions.some(action=>action.status==='saving'))throw new AgentRuntimeError('Finish the in-progress native save before revising the journey.');
+      if(old?.status==='completed')throw new AgentRuntimeError('The detours are complete. Review the original proposal or start a new objective.');
+      if(old?.status==='running'){
+        const frozen=old.steps.filter(step=>step.status==='completed'||step.id===old.currentStep);
+        for(const [index,step] of frozen.entries()){
+          const next=plan.steps[index];
+          const before=object((old.proposal as {steps:unknown[]}).steps[index]),after=object((plan.proposal as {steps:unknown[]}).steps?.[index]);
+          if(!next||next.id!==step.id||next.component!==step.component||next.requestId!==step.requestId||contentHash(before.inputs??{})!==contentHash(after.inputs??{}))throw new AgentRuntimeError('A revision must preserve completed steps and the current pending interaction.');
+          next.status=step.status;if(step.result)next.result=structuredClone(step.result);if(step.inputRevisions)next.inputRevisions=structuredClone(step.inputRevisions);
+        }
+        if(plan.status==='blocked')throw new AgentRuntimeError('The revised journey is invalid; the current pending form and plan are preserved.');
+        plan.status='running';plan.currentStep=old.currentStep!;
+        const pending=task.actions.find(a=>a.actionId===task.currentActionId);
+        if(pending&&old.steps.find(s=>s.id===pending.compositionStep)?.contractHash!==plan.steps.find(s=>s.id===pending.compositionStep)?.contractHash)delete pending.review;
+      }
+      if(old)task.compositionHistory=[...(task.compositionHistory??[]),structuredClone(old)];
+      task.composition=structuredClone(plan);
+    },receipt);
+  }
+  async beginComposition(id:string,taskId:string,expectedRevision:number,hash:string,receipt:{key:string;payload:unknown}){
+    return this.changeComposition(id,taskId,expectedRevision,async task=>{
+      const plan=task.composition;if(!plan||plan.status!=='proposed'||plan.reviewHash!==hash||!plan.steps.length||task.currentActionId)throw new AgentRuntimeError('The journey proposal changed or is not ready. Review it again.');
+      plan.status='running';plan.currentStep=plan.steps[0]!.id;
+    },receipt);
+  }
+  async rejectComposition(id:string,taskId:string,expectedRevision:number,receipt:{key:string;payload:unknown}){
+    return this.changeComposition(id,taskId,expectedRevision,async task=>{if(!task.composition||!['proposed','blocked'].includes(task.composition.status)||task.currentActionId)throw new AgentRuntimeError('This journey is already in native review.');task.composition.status='rejected';},receipt);
+  }
+  async recordCompositionReturn(id:string,taskId:string,actionId:string,payload:CompositionReturn){
+    const state=await this.get(id),task=state.tasks.find(t=>t.taskId===taskId),prior=task?.actions.find(a=>a.actionId===actionId);
+    if(prior?.compositionReturn)return state;
+    return this.changeComposition(id,taskId,undefined,async task=>{const action=task.actions.find(a=>a.actionId===actionId);if(!action?.compositionStep||action.status!=='result-ready'||!action.boundResult)throw new AgentRuntimeError('A verified native result is required for composition return.');action.compositionReturn=structuredClone(payload);});
+  }
+  async completeCompositionStep(id:string,taskId:string,actionId:string,inputRevisions:Record<string,string>){
+    return this.changeComposition(id,taskId,undefined,async(task,state)=>{
+      const plan=task.composition!,action=task.actions.find(a=>a.actionId===actionId),index=plan.steps.findIndex(s=>s.id===action?.compositionStep),step=plan.steps[index];
+      if(plan.status!=='running'||!step||!action?.boundResult||!action.compositionReturn||action.status!=='result-ready')throw new AgentRuntimeError('The composition step has no verified native completion.');
+      step.status='completed';step.result=structuredClone(action.boundResult);step.inputRevisions=inputRevisions;
+      const next=plan.steps[index+1];if(next){await this.apply(state,{type:'consume-result',taskId,actionId},await this.lifecycle());plan.currentStep=next.id;}
+    });
+  }
+  async finishComposition(id:string,taskId:string,actionId:string){
+    return this.changeComposition(id,taskId,undefined,async(task,state)=>{const plan=task.composition!,action=task.actions.find(a=>a.actionId===actionId);if(!plan.steps.every(step=>step.status==='completed')||!action?.continuation)throw new AgentRuntimeError('The original native continuation is not ready.');await this.apply(state,{type:'consume-result',taskId,actionId},await this.lifecycle());plan.status='completed';delete plan.currentStep;});
   }
 
   private async checkDeclaration(capabilityId: string, surfaceId: string): Promise<void> {

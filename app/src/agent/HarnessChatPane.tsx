@@ -1,3 +1,5 @@
+import {CompositionCard} from './CompositionCard'
+import {compositionMessages} from './compositionMessages'
 /**
  * HarnessChatPane — the shared right-pane chat for harness surfaces
  * (HARNESS-SEQ-1).
@@ -190,7 +192,10 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const proposalFlow = panel?.proposalFlow ?? null
   const session = useSurfaceChatSession()
   const task = useAgentTask()
-  const pendingTurn = task?.view?.state.tasks.find(item => item.taskId === task.view?.state.activeTaskId)?.chatTurn
+  const activeTask = task?.view?.state.tasks.find(item => item.taskId === task.view?.state.activeTaskId)
+  const pendingTurn = activeTask?.chatTurn
+  const composition=activeTask?.composition
+  const plannedRequests=new Set(composition&&['proposed','running'].includes(composition.status)?composition.steps.map(step=>step.requestId):[])
   const [localPrompt, setLocalPrompt] = useState('')
   const prompt = session?.prompt ?? localPrompt
   const setPrompt = session?.setPrompt ?? setLocalPrompt
@@ -254,6 +259,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
       <SurfaceFocusHeader />
       <ChatLog
         trailingContent={<>
+          {composition&&task&&<CompositionCard key={composition.id} plan={composition} busy={chat.isStreaming||task.loading} onStart={()=>void task.compose('start').catch(()=>{})} onReject={()=>void task.compose('reject').catch(()=>{})} onRevise={instruction=>void task.compose('compile',instruction).catch(()=>{})}/>}
           {!chat.isStreaming && pendingTurn?.phase === 'compiling' && <p role="status" className="chat-log-msg">The saved request is still pending. If it was interrupted, you can resend it.</p>}
           {/* L2-CHAT-1 §3: the universal honest-failure wall — a success that
               produced nothing mountable is a REPORTED failure in plain language
@@ -326,7 +332,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
             aria-label="Resume instruction" title="Resume the last instruction" onClick={() => setPrompt(lastUserMessage)}>Resume</button> : null}
         </>}
-        messages={chat.messages}
+        messages={compositionMessages(chat.messages,plannedRequests)}
         isStreaming={chat.isStreaming}
         composerDisabled={chat.isThreadLoading ?? false}
         // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the drafting

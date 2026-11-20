@@ -1,3 +1,4 @@
+import type {CompositionState,CompositionReturn} from './compositionTypes.js';
 import type { ApplianceEndpoint } from '../ai-threads/types.js';
 import type { CompiledDraft } from '../drafts/FormDraftService.js';
 import type { AgentResult } from '../ai/types.js';
@@ -38,6 +39,9 @@ export interface RuntimeAction {
   review?: ReviewReference;
   status: 'pending' | 'saving' | 'result-ready' | 'consumed' | 'cancelled' | 'suspended';
   adapterId?: string;
+  compositionStep?:string;
+  compositionId?:string;
+  compositionReturn?:CompositionReturn;
   boundResult?: BoundResult;
   parent?: ParentBinding;
   boundInputs?: Record<string,BoundResult>;
@@ -48,6 +52,8 @@ export interface RuntimeAction {
   updatedAt: string;
 }
 export interface RuntimeTask {
+  composition?:CompositionState;
+  compositionHistory?:CompositionState[];
   taskId: string;
   requestId: string;
   prompt: string;

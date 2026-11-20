@@ -1,3 +1,5 @@
+import {createCompositionProposer} from './agent-runtime/CompositionProposer.js';
+import type {CompositionProposer} from './agent-runtime/compositionTypes.js';
 import {discoverComponents} from './agent-runtime/ComponentCatalogue.js';
 import { registerDraftRoutes } from './drafts/draftRoutes.js';
 import { registerVendorProductIntakeRoutes } from './vendor-products/routes.js';
@@ -1186,6 +1188,7 @@ export async function createServer(
   // Initialize AI runtime state and hot-reload on config changes.
   let aiHandlersImpl: ReturnType<typeof createAIHandlers> | undefined;
   let materialTaskCompile: MaterialTaskCompile | undefined;
+  let compositionProposer:CompositionProposer|undefined;
   let knowledgeAIHandlersImpl: ReturnType<typeof createKnowledgeAIHandlers> | undefined;
   let ingestionAIHandlersImpl = createIngestionAIHandlers(undefined, ctx.store);
   let materialAIHandlersImpl = createMaterialAIHandlers(undefined, ctx.store);
@@ -1205,6 +1208,7 @@ export async function createServer(
   const initializeAiRuntime = async (appConfig: AppConfig | undefined) => {
     aiHandlersImpl = undefined;
     materialTaskCompile = undefined;
+    compositionProposer = undefined;
     knowledgeAIHandlersImpl = undefined;
     ingestionAIHandlersImpl = createIngestionAIHandlers(undefined, ctx.store);
     materialAIHandlersImpl = createMaterialAIHandlers(undefined, ctx.store);
@@ -1377,6 +1381,7 @@ export async function createServer(
         );
         void currentWarmup.restoreLibraryAtBoot();
       }
+      compositionProposer=createCompositionProposer(ctx,inferenceClient,inferenceConfig.model);
       materialTaskCompile = (prompt, context, clarificationAnswers, surface, actor) => orchestrator.run({ prompt, context, clarificationAnswers, surface, ledgerActor: actor });
       aiHandlersImpl = createAIHandlers(
         orchestrator,
@@ -1387,7 +1392,7 @@ export async function createServer(
         // precedent). Unresolved ⇒ null ⇒ the ledger REFUSES the read.
         async (request) => (await ctx.localIdentityService.resolveRequestUser(request)).userId,
         new CreationJourneyCheckpoint(aiThreadsRoot, ctx.store),
-        new ChatTaskService(ctx, aiThreadsRoot),
+        new ChatTaskService(ctx, aiThreadsRoot,compositionProposer,materialTaskCompile),
       );
       ingestionAIHandlersImpl = createIngestionAIHandlers(orchestrator, ctx.store);
       materialAIHandlersImpl = createMaterialAIHandlers(orchestrator, ctx.store);
@@ -1885,7 +1890,7 @@ export async function createServer(
       const {registerComponentDiscoveryRoutes} = await import('./api/routes/component-discovery.js');
       registerComponentDiscoveryRoutes(instance,ctx);
       const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
-      registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile);
+      registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer);
     }
 
     // Protocol Evolution Routes (need ctx access)

@@ -9,7 +9,7 @@ test('component discovery grounds a live chat answer without starting a native i
  try{
   const declared=await request.get('/api/agent/components');expect(declared.ok(),await declared.text()).toBe(true);
   const catalogue=await declared.json();expect(catalogue.components.filter((c:any)=>c.availability.installed).map((c:any)=>c.id)).toEqual(['labware-creation','material-acquisition']);
-  expect(catalogue.composition).toEqual({implemented:false,owner:'CC-05b'});
+  expect(catalogue.composition).toMatchObject({implemented:true,owner:'CC-05b',maxSteps:8});
   expect((await request.get('/api/agent/components/qpcr-analysis')).status()).toBe(404);
   const create=async(schema:string,payload:Record<string,unknown>,as=headers)=>{const r=await request.post('/api/records',{headers:as,data:{schemaId:`https://computable-lab.com/schema/computable-lab/${schema}.schema.yaml`,payload}});expect(r.ok(),await r.text()).toBe(true);};
   await create('user',{kind:'user',recordId:actor,username:'cc05a-'+suffix.toLowerCase(),displayName:'BROWSER TEST CC05a',email:'cc05a-'+suffix.toLowerCase()+'@example.test',status:'active'},{'x-user-id':'USR-BRAD'});created=true;

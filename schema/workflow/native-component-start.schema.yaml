@@ -1,0 +1,9 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/native-component-start.schema.yaml
+title: Start ports owned by the installed creation handlers
+type: object
+additionalProperties: false
+required: [origin]
+properties:
+  origin:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart

@@ -35,7 +35,11 @@ export function MaterialAcquisition() {
     if(!interaction||restored.current===interaction.actionId)return
     restored.current=interaction.actionId
     const values=interaction.workingValues
-    if(values.selection){const item=values.selection as SlashSuggestion;if(!item.key.startsWith('mint:'))setSelected(item)}
+    const item=values.selection as SlashSuggestion|undefined
+    setSelected(item&&!item.key.startsWith('mint:')?item:null)
+    if(!item)setSavedSelection(null)
+    queryEdited.current=false
+    setError('')
     setVendorReview(values.vendorCandidate as VendorExaHit|null??null)
     setQuery(String(values.query??params.get('prefillName')??''))
   },[interaction,params])

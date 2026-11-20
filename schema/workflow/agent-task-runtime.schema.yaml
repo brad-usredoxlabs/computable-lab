@@ -1,8 +1,8 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml
 title: Durable conversation task runtime
-description: Transient actor-owned agent execution state, outside the scientific record
-  catalog. Pending declarations do not authorize execution or UI projection.
+description: Transient actor-owned agent execution state, outside the scientific record catalog. Pending declarations
+  do not authorize execution or UI projection.
 type: object
 additionalProperties: false
 required:
@@ -173,6 +173,12 @@ $defs:
         type: object
         additionalProperties:
           $ref: '#/$defs/boundResult'
+      compositionStep:
+        type: string
+      compositionReturn:
+        type: object
+      compositionId:
+        type: string
     allOf:
     - if:
         properties:
@@ -230,6 +236,12 @@ $defs:
         $ref: '#/$defs/text'
       reason:
         $ref: '#/$defs/text'
+      composition:
+        $ref: component-composition.schema.yaml#/$defs/state
+      compositionHistory:
+        type: array
+        items:
+          $ref: component-composition.schema.yaml#/$defs/state
     allOf:
     - if:
         properties:
@@ -482,13 +494,9 @@ $defs:
         additionalProperties:
           $ref: '#/$defs/transition'
   identifier:
-    type: string
-    minLength: 1
-    maxLength: 160
-    pattern: ^(?!\.+$)[A-Za-z0-9._-]+$
+    $ref: component-composition.schema.yaml#/$defs/identifier
   text:
-    type: string
-    minLength: 1
+    $ref: component-composition.schema.yaml#/$defs/text
   taskStatus:
     enum:
     - active
@@ -534,7 +542,12 @@ $defs:
   chatPolicy:
     type: object
     additionalProperties: false
-    required: [version, sourceContextFields, dialogueEvents, dialogueResultFields, dialogueInstruction]
+    required:
+    - version
+    - sourceContextFields
+    - dialogueEvents
+    - dialogueResultFields
+    - dialogueInstruction
     properties:
       version:
         const: 1
@@ -545,17 +558,23 @@ $defs:
           $ref: '#/$defs/text'
       dialogueEvents:
         type: array
-        items: {type: string}
+        items:
+          type: string
       dialogueResultFields:
         type: array
-        items: {type: string}
+        items:
+          type: string
       dialogueInstruction:
         type: string
         minLength: 1
   chatTurn:
     type: object
     additionalProperties: false
-    required: [messageId, requestHash, phase, sources]
+    required:
+    - messageId
+    - requestHash
+    - phase
+    - sources
     properties:
       messageId:
         $ref: '#/$defs/identifier'
@@ -566,13 +585,20 @@ $defs:
       prompt:
         $ref: '#/$defs/text'
       purpose:
-        enum: [continue, revise]
+        enum:
+        - continue
+        - revise
       mode:
-        enum: [dialogue, preview]
+        enum:
+        - dialogue
+        - preview
       actionId:
         $ref: '#/$defs/identifier'
       phase:
-        enum: [compiling, responded, failed]
+        enum:
+        - compiling
+        - responded
+        - failed
       finishedAt:
         type: string
         format: date-time
@@ -581,9 +607,12 @@ $defs:
         items:
           type: object
           additionalProperties: false
-          required: [recordId, revision]
+          required:
+          - recordId
+          - revision
           properties:
-            placementSnapshot: {type: object}
+            placementSnapshot:
+              type: object
             recordId:
               $ref: '#/$defs/text'
             revision:
@@ -591,7 +620,10 @@ $defs:
       delivery:
         type: object
         additionalProperties: false
-        required: [deliveryId, prompt, result]
+        required:
+        - deliveryId
+        - prompt
+        - result
         properties:
           deliveryId:
             $ref: '#/$defs/identifier'
@@ -602,57 +634,77 @@ $defs:
   boundTurn:
     type: object
     additionalProperties: false
-    required: [conversationId, taskId, expectedRevision, purpose]
+    required:
+    - conversationId
+    - taskId
+    - expectedRevision
+    - purpose
     properties:
-      conversationId: {$ref: '#/$defs/identifier'}
-      taskId: {$ref: '#/$defs/identifier'}
-      actionId: {$ref: '#/$defs/identifier'}
-      expectedRevision: {type: integer, minimum: 0}
-      purpose: {enum: [continue, revise, new-task]}
+      conversationId:
+        $ref: '#/$defs/identifier'
+      taskId:
+        $ref: '#/$defs/identifier'
+      actionId:
+        $ref: '#/$defs/identifier'
+      expectedRevision:
+        type: integer
+        minimum: 0
+      purpose:
+        enum:
+        - continue
+        - revise
+        - new-task
   parentBinding:
     type: object
     additionalProperties: false
-    required: [actionId, slotId, bindingId]
+    required:
+    - actionId
+    - slotId
+    - bindingId
     properties:
-      actionId: {$ref: '#/$defs/identifier'}
-      slotId: {$ref: '#/$defs/identifier'}
-      bindingId: {$ref: '#/$defs/identifier'}
+      actionId:
+        $ref: '#/$defs/identifier'
+      slotId:
+        $ref: '#/$defs/identifier'
+      bindingId:
+        $ref: '#/$defs/identifier'
   boundResult:
-    type: object
-    additionalProperties: false
-    required: [type, stage, references]
-    properties:
-      type: {$ref: '#/$defs/text'}
-      stage: {enum: [selected, saved]}
-      references:
-        type: object
-        minProperties: 1
-        additionalProperties:
-          type: object
-          additionalProperties: false
-          required: [recordId, recordKind, revision]
-          properties:
-            recordId: {$ref: '#/$defs/text'}
-            recordKind: {$ref: '#/$defs/text'}
-            revision: {$ref: '#/$defs/text'}
+    $ref: component-composition.schema.yaml#/$defs/boundResult
   interactionStart:
     type: object
     additionalProperties: false
-    required: [adapterId, input]
+    required:
+    - adapterId
+    - input
     properties:
-      adapterId: {$ref: '#/$defs/identifier'}
-      input: {type: object}
+      adapterId:
+        $ref: '#/$defs/identifier'
+      input:
+        type: object
   dependency:
     type: object
     additionalProperties: false
-    required: [taskId, actionId, slotId, bindingId, query, expectedRevision]
+    required:
+    - taskId
+    - actionId
+    - slotId
+    - bindingId
+    - query
+    - expectedRevision
     properties:
-      taskId: {$ref: '#/$defs/identifier'}
-      actionId: {$ref: '#/$defs/identifier'}
-      slotId: {$ref: '#/$defs/identifier'}
-      bindingId: {$ref: '#/$defs/identifier'}
-      query: {$ref: '#/$defs/text'}
-      expectedRevision: {type: integer, minimum: 0}
+      taskId:
+        $ref: '#/$defs/identifier'
+      actionId:
+        $ref: '#/$defs/identifier'
+      slotId:
+        $ref: '#/$defs/identifier'
+      bindingId:
+        $ref: '#/$defs/identifier'
+      query:
+        $ref: '#/$defs/text'
+      expectedRevision:
+        type: integer
+        minimum: 0
   materialStart:
     type: object
     additionalProperties: false
@@ -697,18 +749,32 @@ $defs:
   labwareSave:
     type: object
     additionalProperties: false
-    required: [taskId, actionId, expectedRevision, input]
+    required:
+    - taskId
+    - actionId
+    - expectedRevision
+    - input
     properties:
-      taskId: {$ref: '#/$defs/identifier'}
-      actionId: {$ref: '#/$defs/identifier'}
-      expectedRevision: {type: integer, minimum: 0}
+      taskId:
+        $ref: '#/$defs/identifier'
+      actionId:
+        $ref: '#/$defs/identifier'
+      expectedRevision:
+        type: integer
+        minimum: 0
       input:
         type: object
         additionalProperties: false
-        required: [phase, payload]
+        required:
+        - phase
+        - payload
         properties:
-          phase: {enum: [definition, product]}
-          payload: {type: object}
+          phase:
+            enum:
+            - definition
+            - product
+          payload:
+            type: object
   interaction:
     type: object
     additionalProperties: false

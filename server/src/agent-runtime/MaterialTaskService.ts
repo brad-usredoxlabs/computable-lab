@@ -28,6 +28,7 @@ interface AdapterPolicy { journey: string; returnType: string; surface: string; 
 export type MaterialTaskCompile = (prompt: string, context: EditorContext, answers: AgentClarificationAnswer[], surface: AiSurface, actor: string) => Promise<AgentResult>;
 export const agentTaskRoot = (ctx: Pick<AppContext, 'workspaceRoot'>) => process.env.AI_THREADS_ROOT || resolve(ctx.workspaceRoot, 'var', 'ai-threads');
 export class MaterialTaskService {
+ static readonly compositionInputSchema='https://computable-lab.com/schema/computable-lab/workflow/native-component-start.schema.yaml';
   readonly runtime: AgentTaskRuntime;
   constructor(private readonly ctx: AppContext, private readonly root: string, private readonly actor: string, private readonly compile?: MaterialTaskCompile) {
     this.runtime = new AgentTaskRuntime(ctx, root, actor);
@@ -70,6 +71,7 @@ export class MaterialTaskService {
     if (raw.expectedRevision !== undefined && state.revision !== raw.expectedRevision) throw new AgentRuntimeError('Another device changed this task. Reload its current review.');
   }
 
+  async startPorts(ports:Record<string,unknown>){if(!this.ctx.validator.validate(ports,MaterialTaskService.compositionInputSchema).valid)throw new AgentRuntimeError('The native adapter does not own these start inputs.',422);return this.start(ports.origin);}
   async start(raw: unknown) {
     const input = this.validate<{checkpoint: JourneyCheckpointRef; requestId: string; doorId: string}>(raw, 'materialStart');
     if (!isApplianceEndpoint(input.checkpoint.endpoint)) throw new AgentRuntimeError('The original conversation endpoint is unavailable.', 400);
@@ -222,8 +224,8 @@ export class MaterialTaskService {
       state=await this.command(id,{type:'consume-result',taskId,actionId:action.actionId},`consume-${action.actionId}`);
       return this.view(state);
     }
+    if(action.compositionStep&&action.compositionReturn)return this.view(state);
     if(!action.continuation){
-      if(!this.compile)throw new AgentRuntimeError('The agent continuation is temporarily unavailable. The saved intake is preserved.',503);
       const policy=await this.policy();
       const selectedId=action.result?.kind==='selection'?action.result.records[0]!.recordId:String(action.resolvedResult?.productId??action.resolvedResult?.materialId??'');
       const selected=await this.read(selectedId);
@@ -239,6 +241,8 @@ export class MaterialTaskService {
       const original=parked.restoration_state.context as EditorContext;
       const answers=[...task.actions.flatMap(previous=>previous.continuation?.answer?[previous.continuation.answer as unknown as AgentClarificationAnswer]:[]),answer];
       const prompt=String(task.context.intentPrompt??task.prompt);
+      if(action.compositionStep)return this.view(await this.runtime.recordCompositionReturn(id,taskId,action.actionId,{answer,context:{...original,materialReturn:binding}}));
+      if(!this.compile)throw new AgentRuntimeError('The agent continuation is temporarily unavailable. The saved intake is preserved.',503);
       const result=await new CreationJourneyCheckpoint(this.root,this.ctx.store).run(this.actor,prompt,task.context.surface as AiSurface,{...original,materialReturn:binding},(context,scoped)=>this.compile!(prompt,context,scoped??answers,task.context.surface as AiSurface,this.actor),answers);
       state=await this.runtime.recordContinuation(id,taskId,action.actionId,{deliveryId:`delivery-${action.actionId}`,result,answer,prompt});
       task=this.task(state,taskId);action=this.action(task,action.actionId);

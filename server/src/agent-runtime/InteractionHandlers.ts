@@ -5,7 +5,10 @@ import type {InteractionHandler} from './InteractionController.js';
 
 /** The actual dispatcher factories, also inspected by read-only discovery.
  * Merely declaring a component in YAML never installs a native handler. */
-export const interactionHandlers:Readonly<Record<string,(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile)=>InteractionHandler>>={
- 'material-acquisition':(ctx,root,actor,compile)=>new MaterialTaskService(ctx,root,actor,compile),
- 'labware-creation':(ctx,root,actor,compile)=>new LabwareTaskService(ctx,root,actor,compile),
+export const interactionHandlerTypes:Readonly<Record<string,()=>typeof MaterialTaskService|typeof LabwareTaskService>>={
+ 'material-acquisition':()=>MaterialTaskService,
+ 'labware-creation':()=>LabwareTaskService,
 };
+export const interactionHandlers:Readonly<Record<string,(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile)=>InteractionHandler>>=Object.fromEntries(Object.entries(interactionHandlerTypes).map(([id,getHandler])=>[id,(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile)=>new (getHandler())(ctx,root,actor,compile)]));
+
+export const nativeHandlerType=(id:string)=>Object.hasOwn(interactionHandlerTypes,id)?interactionHandlerTypes[id]!():undefined;

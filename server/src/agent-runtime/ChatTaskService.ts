@@ -1,3 +1,5 @@
+import {CompositionService} from './CompositionService.js';
+import type {CompositionProposer} from './compositionTypes.js';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {parse} from 'yaml';
@@ -13,9 +15,10 @@ import {publishChatTurn,hasNativeTaskProposal} from './ChatTaskDelivery.js';
 import type {ChatTurn,ConversationBinding,RuntimeTask} from './types.js';
 
 export class ChatTaskService {
- constructor(private readonly ctx:AppContext,private readonly root:string){}
+ constructor(private readonly ctx:AppContext,private readonly root:string,private readonly proposer?:CompositionProposer,private readonly compiler?:import('./MaterialTaskService.js').MaterialTaskCompile){}
  async attach(actor:string,binding:ConversationBinding){
   const state=await new AgentTaskRuntime(this.ctx,this.root,actor).attach({binding});
+  if(state.tasks.find(t=>t.taskId===state.activeTaskId)?.composition?.status==='running')return new CompositionService(this.ctx,this.root,actor,this.compiler).get(state.conversationId);
   return state.activeTaskId?readAgentTask(this.ctx,this.root,actor,state.conversationId):null;
  }
  async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string)=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
@@ -83,6 +86,7 @@ export class ChatTaskService {
     state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);
     current=state.tasks.find(item=>item.taskId===task.taskId)!;
    }
+   if(this.proposer&&(!followup||(currentTurn.purpose==='revise'&&currentTurn.mode==='preview'))&&!current.composition&&!current.currentActionId)state=await new CompositionService(this.ctx,this.root,actor,undefined,this.proposer).autoPlan(state.conversationId);
    currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
    if(currentTurn.delivery&&hasNativeTaskProposal(currentTurn.delivery.result)&&!current.actions.length)await this.checkSources(actor,current,currentTurn);
    await publishChatTurn(this.root,actor,state,current.taskId,thread.messageId);

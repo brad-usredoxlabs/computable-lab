@@ -1,0 +1,15 @@
+import {expect,it,vi} from 'vitest'
+import {render,screen,fireEvent} from '@testing-library/react'
+import {CompositionCard} from './CompositionCard'
+
+it('reviews the compiled order before invocation and submits explicit revisions without accepting scientific work',()=>{
+ const start=vi.fn(),reject=vi.fn(),revise=vi.fn()
+ render(<CompositionCard plan={{id:'plan',revision:1,reviewHash:'hash',status:'proposed',steps:[{id:'one',title:'Material acquisition',query:'first',status:'pending'},{id:'two',title:'Labware creation',query:'plate',status:'pending'}],compilation:{diagnostics:[]}}} busy={false} onStart={start} onReject={reject} onRevise={revise}/>);
+ expect(screen.getByText(/first/)).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Continue journey'}));expect(start).toHaveBeenCalledTimes(1)
+ fireEvent.change(screen.getByRole('textbox',{name:'Revise journey'}),{target:{value:'Keep the current material review and resolve the plate next.'}});fireEvent.click(screen.getByRole('button',{name:'Revise journey'}));expect(revise).toHaveBeenCalledWith('Keep the current material review and resolve the plate next.')
+ fireEvent.click(screen.getByRole('button',{name:'Discard journey'}));expect(reject).toHaveBeenCalledTimes(1)
+})
+it('shows compiler diagnostics and refuses invocation of a blocked plan',()=>{
+ render(<CompositionCard plan={{id:'plan',revision:1,reviewHash:'hash',status:'blocked',steps:[],compilation:{diagnostics:[{severity:'error',message:'qPCR is not installed.'}]}}} busy={false} onStart={vi.fn()} onReject={vi.fn()} onRevise={vi.fn()}/>);
+ expect(screen.getByText('qPCR is not installed.')).toBeTruthy();expect(screen.queryByRole('button',{name:'Continue journey'})).toBeNull()
+})

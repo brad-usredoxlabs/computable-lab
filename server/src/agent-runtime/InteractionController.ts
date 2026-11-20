@@ -4,11 +4,14 @@ import {interactionAdapter,adapterForAction} from './InteractionAdapters.js';
 import type {MaterialTaskCompile} from './MaterialTaskService.js';
 import {object} from '../revisions/RecordRevisionService.js';
 import {interactionHandlers} from './InteractionHandlers.js';
+import {readAgentTask} from './TaskProjection.js';
+import {contentHash} from '../revisions/RecordRevisionService.js';
 
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
 export interface InteractionHandler {
  start(input:unknown):Promise<unknown>;
+ startPorts?(input:Record<string,unknown>):Promise<unknown>;
  review(conversationId:string):Promise<unknown>;
  update(conversationId:string,input:unknown):Promise<unknown>;
  select(conversationId:string,input:unknown):Promise<unknown>;
@@ -19,7 +22,7 @@ export interface InteractionHandler {
 export class InteractionController {
  private readonly handlers:Record<string,InteractionHandler>;
  private readonly runtime:AgentTaskRuntime;
- constructor(private readonly ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile){
+ constructor(private readonly ctx:AppContext,private readonly root:string,private readonly actor:string,private readonly compile?:MaterialTaskCompile){
   this.runtime=new AgentTaskRuntime(ctx,root,actor);
   this.handlers=Object.fromEntries(Object.entries(interactionHandlers).map(([id,factory])=>[id,factory(ctx,root,actor,compile)]));
  }
@@ -28,7 +31,28 @@ export class InteractionController {
   if(!handler)throw new AgentRuntimeError('The declared interaction has no installed native handler.',503);
   return handler;
  }
+ async get(id:string){
+  const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);
+  if(task?.composition?.status==='running'){const {CompositionService}=await import('./CompositionService.js');return new CompositionService(this.ctx,this.root,this.actor,this.compile).get(id);}
+  return readAgentTask(this.ctx,this.root,this.actor,id);
+ }
  async start(raw:unknown){
+  const checked=this.ctx.validator.validate(raw,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/interactionStart');if(!checked.valid)throw new AgentRuntimeError('Invalid interaction request.',400);
+  const {adapterId,input}=raw as {adapterId:string;input:Record<string,unknown>},checkpoint=object(input.checkpoint);
+  if(checkpoint.endpoint&&checkpoint.threadId){
+   const state=await this.runtime.attach({binding:{endpoint:checkpoint.endpoint,threadId:checkpoint.threadId,...(checkpoint.scope?{scope:checkpoint.scope}:{})}}),task=state.tasks.find(t=>t.taskId===state.activeTaskId),plan=task?.composition;
+   if(plan&&['proposed','running','blocked'].includes(plan.status)){
+    const step=plan.steps.find(s=>s.id===(plan.currentStep??plan.steps[0]?.id));
+    if(!step||step.component!==adapterId||contentHash(step.origin)!==contentHash(input))throw new AgentRuntimeError('Use the compiled journey to continue the next planned interaction.');
+    const {CompositionService}=await import('./CompositionService.js'),service=new CompositionService(this.ctx,this.root,this.actor,this.compile);
+    if(plan.status==='running')return service.get(state.conversationId);
+    return service.start(state.conversationId,{taskId:task!.taskId,expectedRevision:state.revision,commandId:'door-'+plan.reviewHash,reviewHash:plan.reviewHash});
+   }
+  }
+  return this.nativeStart(raw);
+ }
+ async startPorts(adapterId:string,ports:Record<string,unknown>){const handler=await this.handler(adapterId);if(!handler.startPorts)throw new AgentRuntimeError('This adapter has no native composition input owner.',422);return handler.startPorts(ports);}
+ async nativeStart(raw:unknown){
   const valid=this.ctx.validator.validate(raw,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/interactionStart');
   if(!valid.valid)throw new AgentRuntimeError('Invalid interaction request.',400);
   const {adapterId,input}=raw as {adapterId:string;input:unknown};
@@ -36,7 +60,12 @@ export class InteractionController {
   if(!this.ctx.validator.validate(input,spec.startInputSchema).valid)throw new AgentRuntimeError('Invalid input for this interaction adapter.',400);
   return (await this.handler(adapterId)).start(input);
  }
- async dispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'>,input?:unknown){
+ async dispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'>,input?:unknown){
+  const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);
+  if(task?.composition?.status==='running'){const {CompositionService}=await import('./CompositionService.js');return new CompositionService(this.ctx,this.root,this.actor,this.compile).dispatch(id,operation,input);}
+  return this.nativeDispatch(id,operation,input);
+ }
+ async nativeDispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'>,input?:unknown){
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId);
   if(!task)throw new AgentRuntimeError('This conversation has no active interaction.');
   const requested=object(input).actionId;

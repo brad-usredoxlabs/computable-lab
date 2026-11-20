@@ -1,3 +1,5 @@
+import {CompositionService} from '../../agent-runtime/CompositionService.js';
+import type {CompositionProposer} from '../../agent-runtime/compositionTypes.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AppContext } from '../../server.js';
 import { AgentRuntimeError } from '../../agent-runtime/AgentTaskRuntime.js';
@@ -6,11 +8,15 @@ import { ChatTaskService } from '../../agent-runtime/ChatTaskService.js';
 import type { ConversationBinding } from '../../agent-runtime/types.js';
 import {InteractionController} from '../../agent-runtime/InteractionController.js';
 
-export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined) {
+export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined, getProposer:()=>CompositionProposer|undefined=()=>undefined) {
   const interaction=async(request:FastifyRequest,reply:FastifyReply,work:(controller:InteractionController)=>Promise<unknown>)=>{
     try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await work(new InteractionController(ctx,root,actor.userId,getCompile()))}
     catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'AGENT_INTERACTION',message:(error as Error).message})}
   };
+  for(const operation of ['compile','start','reject'] as const)app.post<{Params:{id:string}}>(`/agent/compositions/:id/${operation}`,async(request,reply)=>{
+    try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await new CompositionService(ctx,root,actor.userId,getCompile(),getProposer())[operation](request.params.id,request.body);}
+    catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'AGENT_COMPOSITION',message:(error as Error).message});}
+  });
   app.post('/agent/interactions/start',async(request,reply)=>interaction(request,reply,controller=>controller.start(request.body)));
   app.get<{Params:{id:string}}>('/agent/interactions/:id/review',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'review')));
   for(const operation of ['update','select','save','advance','dependency'] as const)app.post<{Params:{id:string}}>(`/agent/interactions/:id/${operation}`,async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,operation,request.body)));
@@ -32,10 +38,11 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
       return {view:await new ChatTaskService(ctx,root).attach(actor.userId,request.body?.binding)};
     }catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'CHAT_TASK',message:(error as Error).message})}
   });
-  app.get<{Params:{id:string}}>('/agent/material-tasks/:id', async (request, reply) => run(request, reply, service => service.get(request.params.id)));
-  app.get<{Params:{id:string}}>('/agent/chat-tasks/:id', async (request, reply) => run(request, reply, service => service.get(request.params.id)));
+  app.get<{Params:{id:string}}>('/agent/material-tasks/:id', async (request, reply) => interaction(request, reply, controller => controller.get(request.params.id)));
+  app.get<{Params:{id:string}}>('/agent/chat-tasks/:id', async (request, reply) => interaction(request, reply, controller => controller.get(request.params.id)));
   app.get<{Params:{id:string}}>('/agent/material-tasks/:id/review', async (request, reply) => run(request, reply, service => service.review(request.params.id)));
-  for (const action of ['update','select','save','advance','settle'] as const) {
-    app.post<{Params:{id:string}}>(`/agent/material-tasks/:id/${action}`, async (request, reply) => run(request, reply, service => service[action](request.params.id,request.body)));
+  for (const action of ['update','select','save','advance'] as const) {
+    app.post<{Params:{id:string}}>(`/agent/material-tasks/:id/${action}`, async (request, reply) => interaction(request, reply, controller => controller.dispatch(request.params.id,action,request.body)));
   }
+  app.post<{Params:{id:string}}>('/agent/material-tasks/:id/settle',async(request,reply)=>run(request,reply,service=>service.settle(request.params.id,request.body)));
 }

@@ -1,3 +1,4 @@
+import {nativeHandlerType} from './InteractionHandlers.js';
 import type {AppContext} from '../server.js';
 import {AgentRuntimeError} from './AgentTaskRuntime.js';
 import {interactionInstallation,loadInteractionAdapters} from './InteractionAdapters.js';
@@ -18,6 +19,7 @@ export async function discoverComponents(ctx:Pick<AppContext,'validator'|'schema
    capability:{id:spec.capability,status:capability?.status??null},
    surface:{id:spec.surface,taskAdapter:surface?.taskAdapter??null},
    nativeReview:{id:spec.nativeReviewAdapter,domain:review.domain,operations:review.operations,humanReviewedCreate:review.humanReviewedCreate===true,allowUpdates:review.allowUpdates===true},
+   nativeInputSchema:nativeHandlerType(spec.restoration)?.compositionInputSchema??null,
    restoration:spec.restoration,startInputSchema:spec.startInputSchema,resultType:spec.resultType,
    outputs:spec.outputs,relations:spec.relations??[],dependencies:spec.dependencies??{},
   }:{}),

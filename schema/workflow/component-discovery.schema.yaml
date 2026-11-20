@@ -4,77 +4,146 @@ title: Read-only discovery of Conversation Controller components
 type: object
 additionalProperties: false
 properties:
-  query: {type: string, maxLength: 200}
-  componentId: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
-  availability: {enum: [all, installed]}
+  query:
+    type: string
+    maxLength: 200
+  componentId:
+    type: string
+    pattern: ^[a-z][a-z0-9-]*$
+  availability:
+    enum:
+    - all
+    - installed
 $defs:
   response:
     type: object
     additionalProperties: false
-    required: [version, title, guidance, composition, components, diagnostics]
+    required:
+    - version
+    - title
+    - guidance
+    - composition
+    - components
+    - diagnostics
     properties:
-      version: {const: 1}
-      title: {type: string}
-      guidance: {type: string}
+      version:
+        const: 1
+      title:
+        type: string
+      guidance:
+        type: string
       composition:
-        type: object
-        required: [implemented, owner]
-        properties:
-          implemented: {const: false}
-          owner: {const: CC-05b}
+        $ref: agent-interaction-adapters.schema.yaml#/properties/discovery/properties/composition
       components:
         type: array
         items:
           type: object
           additionalProperties: false
-          required: [id, owner, availability, contract]
+          required:
+          - id
+          - owner
+          - availability
+          - contract
           properties:
-            id: {type: string}
-            owner: {type: string}
+            id:
+              type: string
+            owner:
+              type: string
             contract:
               anyOf:
-                - {$ref: 'agent-interaction-adapters.schema.yaml#/$defs/component'}
-                - {type: 'null'}
+              - $ref: agent-interaction-adapters.schema.yaml#/$defs/component
+              - type: 'null'
             capability:
               type: object
               additionalProperties: false
-              required: [id, status]
+              required:
+              - id
+              - status
               properties:
-                id: {type: string}
-                status: {type: [object, 'null']}
+                id:
+                  type: string
+                status:
+                  type:
+                  - object
+                  - 'null'
             surface:
               type: object
               additionalProperties: false
-              required: [id, taskAdapter]
+              required:
+              - id
+              - taskAdapter
               properties:
-                id: {type: string}
-                taskAdapter: {type: [string, 'null']}
+                id:
+                  type: string
+                taskAdapter:
+                  type:
+                  - string
+                  - 'null'
             nativeReview:
               type: object
               additionalProperties: false
-              required: [id, humanReviewedCreate, allowUpdates]
+              required:
+              - id
+              - humanReviewedCreate
+              - allowUpdates
               properties:
-                id: {type: string}
-                domain: {type: string}
-                operations: {type: array, items: {type: string}}
-                humanReviewedCreate: {type: boolean}
-                allowUpdates: {type: boolean}
-            restoration: {type: string}
-            startInputSchema: {type: string}
-            resultType: {type: string}
-            outputs: {$ref: 'agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/outputs'}
-            relations: {$ref: 'agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/relations'}
-            dependencies: {$ref: 'agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/dependencies'}
+                id:
+                  type: string
+                domain:
+                  type: string
+                operations:
+                  type: array
+                  items:
+                    type: string
+                humanReviewedCreate:
+                  type: boolean
+                allowUpdates:
+                  type: boolean
+            restoration:
+              type: string
+            startInputSchema:
+              type: string
+            resultType:
+              type: string
+            outputs:
+              $ref: agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/outputs
+            relations:
+              $ref: agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/relations
+            dependencies:
+              $ref: agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/dependencies
             availability:
               type: object
               additionalProperties: false
-              required: [scope, declared, implemented, installed, context, executionAuthorized, reasons]
+              required:
+              - scope
+              - declared
+              - implemented
+              - installed
+              - context
+              - executionAuthorized
+              - reasons
               properties:
-                scope: {const: installation}
-                declared: {type: boolean}
-                implemented: {type: boolean}
-                installed: {type: boolean}
-                context: {const: not-evaluated}
-                executionAuthorized: {const: false}
-                reasons: {type: array, items: {type: string}}
-      diagnostics: {type: array, items: {type: string}}
+                scope:
+                  const: installation
+                declared:
+                  type: boolean
+                implemented:
+                  type: boolean
+                installed:
+                  type: boolean
+                context:
+                  const: not-evaluated
+                executionAuthorized:
+                  const: false
+                reasons:
+                  type: array
+                  items:
+                    type: string
+            nativeInputSchema:
+              type:
+              - string
+              - 'null'
+      diagnostics:
+        type: array
+        items:
+          type: string

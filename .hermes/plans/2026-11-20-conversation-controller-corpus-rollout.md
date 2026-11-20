@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 foundation, CC-05 labware adoption and CC-05a component discovery implemented; CC-05b composition and CC-06 through CC-16 remain planned. Deployment/browser receipts are recorded in the task runtime contract.
+Status: CC-04 foundation, CC-05 labware adoption, CC-05a component discovery and CC-05b composition implemented; CC-06 through CC-16 remain planned. Deployment/browser receipts are recorded in the task runtime contract.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -186,6 +186,8 @@ cannot become installed just by setting a YAML flag. Discovery has no scientific
 side effects and supplies no invented saved references. No dynamic execution.
 
 ### CC-05b — compiled composition and controller advancement
+
+Implemented 2026-11-20 for the installed material/labware components. The LLM proposes bounded routes from real parked requests; native reviews and original Apply remain separate. See the task runtime contract for validation, durable source/contract pins, revision history and recovery proof. Other domain adapters remain owned by their subsequent slices.
 
 Let the LLM propose bounded compositions of discovered components using declared
 schema-compatible bindings. Compile them before native projection using the
@@ -423,4 +425,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The next executable delivery is **CC-05b: compiled composition and controller advancement**, followed by CC-06 formulation/preparation adoption.
+The next executable delivery is **CC-06: formulation, prepared stock, cell source and local sample**, using the component contracts and composition controller.

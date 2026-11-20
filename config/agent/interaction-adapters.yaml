@@ -5,14 +5,32 @@ discovery:
     Installed does not mean the current request is ready or authorized. Native handlers check prerequisites, source
     access and revisions. Discovery only reads declarations: it does not open a surface, create a task, save records
     or run an engine. Selected, saved, queued and succeeded are different facts. Unlisted components are not registered.
-    This catalogue describes Conversation Controller adoption, not the complete native feature/tool inventory.
-    Existing standalone sequence, protocol, analysis and workspace tools retain their own contracts; an uninstalled
-    controller adapter does not mean those native features are absent. Arbitrary controller journey composition
-    is not implemented; CC-05b owns it. Existing native workspace/analysis proposals remain supported by their
-    own compiler and review boundaries.'
+    This catalogue describes Conversation Controller adoption, not the complete native feature/tool inventory. Existing
+    standalone sequence, protocol, analysis and workspace tools retain their own contracts; an uninstalled controller
+    adapter does not mean those native features are absent. Bounded sequential controller compositions of installed
+    components are supported for parked instructions. The compiler validates the plan before native projection;
+    native reviews and execution remain authoritative. Existing native workspace/analysis proposals remain supported
+    by their own compiler and review boundaries.'
   composition:
-    implemented: false
+    implemented: true
     owner: CC-05b
+    maxSteps: 8
+    minAutoPlanRequests: 2
+    plannerGuidance: Propose a bounded sequential composition of installed components for this original instruction.
+      Use only supplied requestIds and component IDs. Cover every supplied request exactly once. Choose the order
+      from the scientific objective and declared prerequisites; after dependencies must precede their consumers.
+      Inputs must name declared start ports with schema-compatible values or prior outputs; native review fields
+      are collected in their ordinary forms. The controller supplies the origin port from each request's verified
+      checkpoint. Never include origin in inputs; when no other start ports are needed, omit inputs entirely.
+      Do not invent checkpoints, references, success, engines, credentials
+      or journeys. Return only the propose_journey tool call. Native saves and the original Apply retain their own
+      review. A revision preserves completed steps and the current edited step, and may change only remaining work.
+    sourceLinks:
+    - contextField: runId
+      recordPath: methodEventGraphId
+    origins:
+      run-workspace: creation-checkpoint
+      event-editor: creation-checkpoint
 adapters:
   material-acquisition:
     implemented: true
@@ -56,9 +74,9 @@ adapters:
     discovery:
       version: 1.0.0
       title: Material acquisition
-      purpose: Resolve an original instruction’s missing or ambiguous material by selecting an existing identity
-        or reviewing native ontology/vendor intake; return verified material and optional product references to
-        that instruction.
+      purpose: "Resolve an original instruction\u2019s missing or ambiguous material by selecting an existing identity\
+        \ or reviewing native ontology/vendor intake; return verified material and optional product references to\
+        \ that instruction."
       useWhen:
       - A parked instruction needs a material identity.
       - A scientist needs to review vendor evidence or explicitly confirm an ontology concept before resuming the
@@ -77,11 +95,13 @@ adapters:
           schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
           meaning: Original actor/thread checkpoint, unresolved request and declared creation door.
           required: true
+          phase: start
         review:
           schema: https://computable-lab.com/schema/computable-lab/vendor-product-intake.schema.yaml#/$defs/review
           meaning: Native extraction identity, reviewed field mappings and ontology links; referenced source evidence
             stays in its ordinary storage.
           required: false
+          phase: review
       prerequisites:
       - id: recoverable-instruction
         description: A pending material checkpoint belongs to the active actor, thread and original instruction.
@@ -121,6 +141,14 @@ adapters:
         retry: reuse-native-review-and-receipt
         staleInputs: require-review
         completionEvidence: saved-records-at-observed-revisions
+      composition:
+        requestKind: material
+        doorId: add-from-vendor-or-ontology
+        completionOutputs:
+        - material
+        completionStages:
+        - selected
+        - saved
   labware-creation:
     implemented: true
     owner: CC-05
@@ -170,22 +198,25 @@ adapters:
       - Definition, vendor product and physical labware instance are different identities.
       - Never infer topology from absent facts, substitute a nearby product, invent a catalogue number or fill unknown
         capacity.
-      - Definition and product saves do not place a vessel, verify pipette channel fit or execute a transfer. Placement
-        requires the original editor’s separate Apply.
+      - "Definition and product saves do not place a vessel, verify pipette channel fit or execute a transfer. Placement\
+        \ requires the original editor\u2019s separate Apply."
       inputs:
         origin:
           schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
           meaning: Original actor/thread checkpoint, unresolved labware request and declared creation door.
           required: true
+          phase: start
         definition:
           schema: https://computable-lab.com/schema/computable-lab/labware-placement-definition.schema.yaml
           meaning: Scientist-reviewed topology and available geometry, with an ontology anchor or unanchored reason.
             Controller assigns record identity.
           required: true
+          phase: review
         product:
           schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
           meaning: Vendor and catalogue identity referring to the saved definition at its observed revision.
           required: true
+          phase: review
       prerequisites:
       - id: recoverable-instruction
         description: A pending labware checkpoint belongs to the active actor, thread and original instruction.
@@ -228,6 +259,14 @@ adapters:
         retry: reuse-native-review-and-receipt
         staleInputs: require-review
         completionEvidence: saved-records-at-observed-revisions
+      composition:
+        requestKind: labware
+        doorId: author-new-definition
+        completionOutputs:
+        - definition
+        - product
+        completionStages:
+        - saved
   formulation-preparation:
     implemented: false
     owner: CC-06

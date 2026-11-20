@@ -1,0 +1,9 @@
+pipelineId: component-composition
+entrypoint: component-composition
+description: Admit component contracts and typed inputs before projecting a native journey.
+passes:
+  - id: bind_components
+    family: normalize
+  - id: evaluate_composition
+    family: validate
+    depends_on: [bind_components]

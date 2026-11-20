@@ -535,3 +535,66 @@ conversation/task metadata is archived only after verifying actor 404.
 Logs, catalogue snapshots, browser JSON/record proofs, screenshots, typecheck
 comparisons, fingerprints and deployment receipts are retained privately in
 `~/.local/state/computable-cc05a-20261120/`.
+
+
+## CC-05b: compiled component composition
+
+The LLM proposes bounded sequential combinations of installed components for a
+server-owned parked instruction. This is a compiled proposal, not a library of
+prewritten routes. The existing compiler kernel/pipeline validates registration,
+native start schemas, input/output schema compatibility, prerequisite order,
+coverage of the available requests and the configured step limit. Native review
+inputs are collected on their ordinary surfaces rather than required up front.
+The planner receives request identities and contracts; the controller retains
+the original checkpoints and supplies native origin inputs. For compatibility,
+an exact origin echo is normalized away. Invented origins, forwards/cycles,
+unsupported components and semantic layer mismatches remain refusals.
+
+Composition and revision history, contract/schema hashes, original source
+revisions, current step, actual results and command receipts persist in the original conversation
+task. Continue journey accepts the compiled invocation; individual native Save,
+selection and Apply remain the scientific boundaries. Revisions are explicit and
+preserve completed steps, the current interaction and its working values. An
+explicit revision of the original instruction retires its older route atomically,
+preserving that history and its accepted records before compiling a new route
+under the same root. Rejected
+proposals restore the individual clarification controls. Navigation and recovery
+never start an unreviewed save or engine run.
+
+The Conversation Controller consumes a component only after its native owner
+reports a verified typed result at its declared completion boundary. Labware's
+definition/product phases remain internal to that component. The next step opens
+under the same root without compiling or delivering an intermediate experiment
+preview. Completed replies and the final continuation are repairable after lost
+acknowledgements. Every saved result is checked again before native Apply; a later
+source or contract change requires review rather than a silent rebase.
+
+Origin resumption is owned by registered native resume handlers, selected from
+the original surface through YAML, never by the LLM. The installed
+`creation-checkpoint` owner resumes the existing event compiler with all verified
+material/labware answers and return contexts. Other domains add their native
+origin owner and component handlers in their adoption slices; the generic
+composition controller does not contain an engine or scientific-domain router.
+Installed creation handlers currently own only the origin start port. Generic
+schema-compatible output bindings are interpreted for a handler's declared start
+ports; native review fields cannot be forged as start inputs. Existing standalone
+features retain their own contracts. This slice installs no DNA/protocol/analysis
+adapter or qPCR engine and does not certify the remaining prompt corpus.
+
+## Verification — CC-05b
+
+Selected suites pass **204 server tests and 48 UI tests**. Composition checks
+cover installed native boundaries, request ownership, incompatible inputs,
+unsupported components, cycles, explicit revisions, concurrent devices, stale
+contracts/results, linked run/graph sources and authenticated HTTP admission.
+Lost acknowledgements after step completion and continuation persistence recover
+without repeating compilation or native effects. Explicit original-instruction
+revisions retain one root, accepted records and the earlier plan history. The
+native mixed-component check preserves a single source pin and the placement
+receipt baseline for the original run. The inference capture verifies that
+checkpoint inputs stay with the controller rather than the model.
+
+Typechecking reproduces the exact baseline: six server Fastify multipart errors
+and ten app RJSF/Ajv/test typing errors. The existing RunWorkspacePage ghost-mount
+test also fails identically on the clean `700516226` baseline (expected one preview
+callback, observed zero); its assertion is unchanged.

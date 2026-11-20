@@ -39,7 +39,10 @@ export class CreationJourneyCheckpoint {
       }
       const result = await compile(restored, scopedAnswers);
       await this.capture(actor, prompt, surface, restored, result);
-      if ((restored.journeyReturn || restored.materialReturn) && result.success && result.events?.length) await this.acknowledge(actor, restored);
+      if ((restored.journeyReturn || restored.materialReturn) && result.success && result.events?.length) {
+        await this.acknowledge(actor, restored);
+        if(restored.materialReturn&&restored.journeyReturn){const {materialReturn: _material,...labwareContext}=restored;await this.acknowledge(actor,labwareContext);}
+      }
       return result;
     });
   }
@@ -115,6 +118,16 @@ export class CreationJourneyCheckpoint {
       throw new Error('The saved creation request is unavailable or was cancelled.');
     if (checkpoint.request_anchor.verbatim_text !== prompt || checkpoint.origin.surface !== surface)
       throw new Error('This return belongs to a different original instruction or work surface.');
+    // A composed return may carry more than one native identity layer. Each
+    // bookmark must belong to this same original instruction and thread.
+    for(const binding of [context.materialReturn,context.journeyReturn]){
+      if(!binding)continue;
+      const ref=binding.checkpoint;
+      if(!ref||ref.endpoint!==thread.endpoint||ref.threadId!==thread.threadId||(ref.scope??'')!==(thread.scope??''))throw new Error('A composed return belongs to another conversation.');
+      const source=await this.store(actor,ref).load(ref.checkpointId);
+      if(!source||source.request_anchor.verbatim_text!==prompt||source.origin.surface!==surface||source.pending_intent.intent_id!==checkpoint.pending_intent.intent_id)throw new Error('A composed return belongs to another original instruction.');
+      const check=await restoreCheckpoint(source,this.records);if(!check.restorable)throw new Error(check.message);
+    }
     const origin = await restoreCheckpoint(checkpoint, this.records);
     if (!origin.restorable) throw new Error(origin.message);
     if (context.materialReturn) {
@@ -138,8 +151,9 @@ export class CreationJourneyCheckpoint {
           !Array.isArray(object(derivation.payload).outputs)||!(object(derivation.payload).outputs as unknown[]).some(output=>object(output).id===instance.recordId))
           throw new Error('The prepared stock, recipe or formulation changed. Review the saved records again.');
       }
-    } else {
-      const labware = context.journeyReturn!;
+    }
+    if(context.journeyReturn) {
+      const labware = context.journeyReturn;
       const [product, definition] = await Promise.all([
         this.records.get(labware.productId), this.records.get(labware.definitionId),
       ]);
@@ -195,7 +209,7 @@ export class CreationJourneyCheckpoint {
       }
     }
     holdShorthandIntent(deriveContextCacheKey(surface, restored), recovered);
-    return context.materialReturn ? { ...restored, materialReturn: context.materialReturn } : { ...restored, journeyReturn: context.journeyReturn! };
+    return {...restored,...(context.materialReturn?{materialReturn:context.materialReturn}:{}),...(context.journeyReturn?{journeyReturn:context.journeyReturn}:{})};
   }
 
   async acknowledge(actor: string, context: EditorContext): Promise<void> {

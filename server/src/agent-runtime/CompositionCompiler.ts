@@ -1,0 +1,138 @@
+import {compositionResumeOwners} from './CompositionResumeOwners.js';
+import type {AppContext} from '../server.js';
+import {CompilerKernel} from '../compiler/CompilerKernel.js';
+import type {CompilationResult,CompilerDiagnostic} from '../compiler/types.js';
+import {PassRegistry} from '../compiler/pipeline/PassRegistry.js';
+import {runPipeline} from '../compiler/pipeline/PipelineRunner.js';
+import {loadPipeline} from '../compiler/pipeline/PipelineLoader.js';
+import {fileURLToPath} from 'node:url';
+import {DEFAULT_CONFIG} from '../config/types.js';
+import {PendingIntentStore} from '../ai-threads/PendingIntentStore.js';
+import {restoreCheckpoint} from '../compiler/journey/checkpointRestoreCheck.js';
+import {loadJourneyDeclaration} from '../compiler/journey/journeyDeclarationDoors.js';
+import {contentHash,object,token} from '../revisions/RecordRevisionService.js';
+import {discoverComponents,type ComponentCatalogue} from './ComponentCatalogue.js';
+import {COMPOSITION_SCHEMA,type CompositionCandidate,type CompositionProposal,type CompositionState,type CompositionStep} from './compositionTypes.js';
+import type {AgentTaskState,RuntimeTask} from './types.js';
+import {AgentRuntimeError} from './AgentTaskRuntime.js';
+import type {AgentResult} from '../ai/types.js';
+
+export function componentContractHash(ctx:Pick<AppContext,'validator'>,catalogue:ComponentCatalogue,component:ComponentCatalogue['components'][number]){
+ const refs=[component.startInputSchema,component.nativeInputSchema,...Object.values(component.contract?.inputs??{}).map(p=>p.schema),...Object.values(component.outputs??{}).map(p=>p.schema),...(component.contract?.operations??[]).flatMap(p=>[p.requestSchema,p.payloadSchema])].filter((id):id is string=>typeof id==='string');
+ return contentHash({component,composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
+}
+/** Only server-owned clarifications/checkpoints enter the model's candidate set.
+ * No client-provided task context, checkpoint, route or result is trusted. */
+export async function compositionCandidates(ctx:AppContext,root:string,actor:string,state:AgentTaskState,task:RuntimeTask,catalogue:ComponentCatalogue):Promise<CompositionCandidate[]>{
+ const delivery=[...(task.chatTurn?[task.chatTurn]:[]),...(task.turns??[])].filter(turn=>turn.mode!=='dialogue'&&turn.delivery).at(-1)?.delivery;
+ const requests=(delivery?.result as AgentResult|undefined)?.clarificationRequests??[];
+ const candidates:CompositionCandidate[]=[];
+ for(const request of requests){
+  const ref=request.pendingCheckpoint;if(!ref)continue;
+  const component=catalogue.components.find(c=>c.availability.installed&&c.contract?.composition?.requestKind===request.kind);
+  if(!component?.contract?.composition)continue;
+  if(ref.endpoint!==state.binding.endpoint||ref.threadId!==state.binding.threadId||(ref.scope??'')!==(state.binding.scope??''))throw new AgentRuntimeError('The composition request belongs to another conversation.');
+  const parked=await new PendingIntentStore({rootDir:root,userId:actor,endpoint:ref.endpoint,threadId:ref.threadId,...(ref.scope?{scope:ref.scope}:{})}).load(ref.checkpointId);
+  if(!parked||parked.request_anchor.verbatim_text!==(task.context.intentPrompt??task.prompt)||!(parked.restoration_state.request_ids as string[]).includes(request.id))throw new AgentRuntimeError('The composition request has no matching original checkpoint.');
+  const restore=await restoreCheckpoint(parked,ctx.store);if(!restore.restorable)throw new AgentRuntimeError(restore.message);
+  for(const source of parked.origin.record_revisions){const record=await ctx.store.get(source.record_id);if(!record||!await ctx.authorizationService.canAccess(actor,'read',record))throw new AgentRuntimeError('Composition source access denied.',403);}
+  const door=loadJourneyDeclaration(parked.journey_ref)?.doors.find(d=>d.id===component.contract!.composition!.doorId);
+  if(!door||door.capabilityRef!==component.capability?.id||door.surface!==component.surface?.id)throw new AgentRuntimeError('The component entry does not match the native journey declaration.',422);
+  candidates.push({component:component.id,requestId:request.id,query:request.query??request.absence?.mention??request.prompt,origin:{checkpoint:ref,requestId:request.id,doorId:door.id}});
+ }
+ return candidates;
+}
+
+export async function compileComposition(ctx:AppContext,root:string,actor:string,state:AgentTaskState,task:RuntimeTask,raw:unknown):Promise<CompositionState>{
+ const catalogue=await discoverComponents(ctx),candidates=await compositionCandidates(ctx,root,actor,state,task,catalogue);
+ const diagnostics:CompilerDiagnostic[]=[],steps:CompositionStep[]=[],sources:Array<{recordId:string;revision:string}>=[];
+ const origins=catalogue.composition.origins??{},surface=String(task.context.surface??''),resumeOwner=Object.hasOwn(origins,surface)?origins[surface]:undefined;
+ const normalized=structuredClone(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as CompositionProposal;
+ const fail=(code:string,message:string)=>diagnostics.push({code,stage:'bind',severity:'error',outcome:'needs-missing-fact',message});
+ const registry=new PassRegistry();
+ registry.register({id:'bind_components',family:'normalize',run:async()=>{
+  const valid=ctx.validator.validate(raw,COMPOSITION_SCHEMA);
+  if(!valid.valid){fail('COMPOSITION_INVALID','Invalid composition proposal: '+valid.errors.map(e=>`${e.path}: ${e.message}`).join('; '));return {ok:true,output:{}};}
+  if(!resumeOwner||!Object.hasOwn(compositionResumeOwners,resumeOwner))fail('COMPOSITION_ORIGIN_UNAVAILABLE','The original surface has no installed native composition resume owner.');
+  const proposal=raw as CompositionProposal;
+  if(proposal.steps.length>catalogue.composition.maxSteps)fail('COMPOSITION_LIMIT','The declared composition step limit was exceeded.');
+  const prior=new Map<string,CompositionStep>();const used=new Set<string>();
+  for(const step of proposal.steps){
+   if(prior.has(step.id))fail('COMPOSITION_DUPLICATE','Step identities must be unique.');
+   if(used.has(step.requestId))fail('COMPOSITION_DUPLICATE','A clarification request may appear only once.');used.add(step.requestId);
+   const component=catalogue.components.find(c=>c.id===step.component);
+   if(!component?.availability.installed||!component.contract?.composition){fail('COMPONENT_UNAVAILABLE',`${step.component} is not an installed composition component.`);continue;}
+   const candidate=candidates.find(c=>c.requestId===step.requestId&&c.component===step.component);
+   if(!candidate){fail('COMPOSITION_INPUT_MISSING','The step does not bind a request in the original instruction.');continue;}
+   for(const dependency of step.after??[])if(!prior.has(dependency))fail('COMPOSITION_ORDER','Dependencies must name earlier steps; cycles and forward references are not executable.');
+   for(const [port,binding] of Object.entries(step.inputs??{})){
+    if(port==='origin'){
+     if('value' in binding&&contentHash(binding.value)===contentHash(candidate.origin)){
+      const target=normalized.steps.find(s=>s.id===step.id);if(target?.inputs){delete target.inputs.origin;if(!Object.keys(target.inputs).length)delete target.inputs;}
+     }else fail('COMPOSITION_ORIGIN_INVALID','The proposed origin does not exactly match the server-owned checkpoint.');
+     continue;
+    }
+    const input=component.contract.inputs?.[port];
+    if(!input||input.phase!=='start'){fail('COMPOSITION_INPUT_INVALID',`Input ${port} is not an independently bindable start port.`);continue;}
+    if('value' in binding){if(!ctx.validator.validate(binding.value,input.schema).valid)fail('COMPOSITION_INPUT_TYPE',`Input ${port} does not satisfy its registered schema.`);}
+    else{
+     const source=prior.get(binding.step),definition=catalogue.components.find(c=>c.id===source?.component)?.outputs?.[binding.output];
+     if(!source||!definition||definition.schema!==input.schema)fail('COMPOSITION_INPUT_TYPE',`Input ${port} cannot bind that output semantic layer/schema.`);
+     if(!(step.after??[]).includes(binding.step))fail('COMPOSITION_ORDER','A bound output must declare its earlier producer as a dependency.');
+    }
+   }
+   for(const [port,input] of Object.entries(component.contract.inputs??{}))if(input.phase==='start'&&input.required&&port!=='origin'&&!Object.hasOwn(step.inputs??{},port))fail('COMPOSITION_INPUT_MISSING',`Missing required start input: ${port}.`);
+   if(!ctx.validator.validate(candidate.origin,component.startInputSchema!).valid)fail('COMPOSITION_INPUT_TYPE','The origin does not satisfy the native start schema.');
+   const resolved:CompositionStep={id:step.id,component:step.component,requestId:step.requestId,title:component.contract.title,query:candidate.query,origin:candidate.origin,contractHash:componentContractHash(ctx,catalogue,component),status:'pending'};
+   prior.set(step.id,resolved);steps.push(resolved);
+  }
+  for(const candidate of candidates)if(!used.has(candidate.requestId))fail('COMPOSITION_INCOMPLETE','The composition omitted an unresolved installed-component request.');
+  const expected=new Map([...(task.chatTurn?.sources??[]).map(s=>[s.recordId,s.revision] as const),...steps.flatMap(s=>(s.origin.checkpoint.originRecordRevisions??[]).map(r=>[r.record_id,r.revision] as const))]);
+  const original=object(task.context.editorContext);
+  for(const link of catalogue.composition.sourceLinks??[]){
+   const id=original[link.contextField];if(typeof id!=='string')continue;
+   const record=await ctx.store.get(id);
+   if(!record||!await ctx.authorizationService.canAccess(actor,'read',record)){fail('COMPOSITION_SOURCE_DENIED','An original composition source is unavailable.');continue;}
+   let value:unknown=record.payload;for(const key of link.recordPath.split('.'))value=Object.hasOwn(object(value),key)?object(value)[key]:undefined;
+   if(typeof value==='string'&&!expected.has(value)){
+    const target=await ctx.store.get(value),revision=target&&token(target);
+    if(!target||!revision||!await ctx.authorizationService.canAccess(actor,'read',target))fail('COMPOSITION_SOURCE_DENIED','A declared linked source is unavailable.');
+    else expected.set(value,revision);
+   }
+  }
+  for(const [recordId,revision] of [...expected].sort(([a],[b])=>a.localeCompare(b))){
+   const record=await ctx.store.get(recordId);
+   if(!record||token(record)!==revision||!await ctx.authorizationService.canAccess(actor,'read',record))fail('COMPOSITION_SOURCE_CHANGED','An original composition source changed or is no longer readable.');
+   sources.push({recordId,revision});
+  }
+  return {ok:true,output:{steps}};
+ }});
+ let compilation:CompilationResult|undefined;
+ registry.register({id:'evaluate_composition',family:'validate',run:()=>{
+  const bundleId=ctx.appConfig?.lab?.policyBundleId??DEFAULT_CONFIG.lab?.policyBundleId??'POL-SANDBOX',bundle=ctx.policyBundleService?.getBundle(bundleId);
+  if(!bundle)diagnostics.push({code:'COMPOSITION_POLICY_MISSING',stage:'policy',severity:'error',outcome:'policy-blocked',message:'The native policy bundle is unavailable.'});
+  compilation=new CompilerKernel().evaluateRequest({normalizedIntent:{domain:'conversation-composition',intentId:task.taskId,version:'1',summary:'Resolve the original instruction through native component reviews',payload:raw,requiredFacts:[]},candidateBindings:[],plan:{planId:'composition-'+task.taskId,steps,requiresOperator:true},policyProfiles:bundle?[{id:bundle.id,scope:'organization',scopeId:bundleId,settings:bundle.settings}]:[],activeScope:{organizationId:bundleId},requestedActions:[],diagnostics,provenance:{actor,sources:steps.map(step=>({kind:'system',id:step.component,detail:step.contractHash}))}});
+  return {ok:true,output:compilation};
+ }});
+ const pipeline=await runPipeline(loadPipeline(fileURLToPath(new URL('../../../schema/registry/compile-pipelines/component-composition.yaml',import.meta.url))),registry,{});
+ if(!pipeline.ok||!compilation)throw new AgentRuntimeError('The composition compiler pipeline is unavailable.',503);
+ const proposed=normalized;
+ return {id:task.composition?.id??'CMP-'+contentHash({taskId:task.taskId,anchor:task.turns?.filter(t=>t.mode!=='dialogue').at(-1)?.messageId??task.chatTurn?.messageId??task.requestId}),revision:(task.composition?.revision??0)+1,proposal:proposed,reviewHash:contentHash({proposal:proposed,steps,sources,policy:compilation.policy,diagnostics:compilation.diagnostics}),status:diagnostics.length?'blocked':'proposed',steps,sources,compilation,...(resumeOwner?{resumeOwner}:{})};
+}
+
+export async function verifyComposition(ctx:AppContext,state:AgentTaskState,task:RuntimeTask,options:{completed?:boolean;checkSources?:boolean}={}){
+ const plan=task.composition;if(!plan||!['proposed','running',...(options.completed?['completed']:[])].includes(plan.status))throw new AgentRuntimeError('This composition is not ready for native invocation.');
+ const catalogue=await discoverComponents(ctx);
+ if(!plan.resumeOwner||!Object.hasOwn(compositionResumeOwners,plan.resumeOwner))throw new AgentRuntimeError('The original native resume owner is unavailable.',503);
+ for(const step of plan.steps){
+  const component=catalogue.components.find(c=>c.id===step.component);
+  if(!component?.availability.installed||componentContractHash(ctx,catalogue,component)!==step.contractHash)throw new AgentRuntimeError('A component contract changed. Explicitly revise and review this journey.');
+  for(const [port,ref] of Object.entries(step.result?.references??{})){
+   const record=await ctx.store.get(ref.recordId),output=component.outputs?.[port],schema=output?.schema;
+   if(!record||token(record)!==ref.revision||!schema||output?.recordKind!==ref.recordKind||!ctx.validator.validate(record.payload,schema).valid)throw new AgentRuntimeError('A completed composition result changed. Review its saved sources again.');
+   if(!await ctx.authorizationService.canAccess(state.actor,'read',record))throw new AgentRuntimeError('Composition result access denied.',403);
+  }
+ }
+ for(const source of options.checkSources===false?[]:plan.sources??task.chatTurn?.sources??[]){const record=await ctx.store.get(source.recordId);if(!record||token(record)!==source.revision)throw new AgentRuntimeError('The original composition sources changed.');if(!await ctx.authorizationService.canAccess(state.actor,'read',record))throw new AgentRuntimeError('Composition source access denied.',403);}
+ return catalogue;
+}
