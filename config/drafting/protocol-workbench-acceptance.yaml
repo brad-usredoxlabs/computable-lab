@@ -12,7 +12,7 @@ familySourceType: vendor
 procedureSourceType: derived
 revisionPurpose: derivation
 allowEditedSource: false
-editedSourceMessage: Edited lab methods must be saved as local protocols (CC-08a).
+editedSourceMessage: Edited lab methods must be saved as local protocols.
   The working draft is retained; a source-only save cannot publish lab edits as a
   global recipe.
 handoffAdapter: protocol-handoff

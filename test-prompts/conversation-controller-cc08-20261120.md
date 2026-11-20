@@ -49,4 +49,18 @@ application retention/authorization rules are unchanged.
 Integration browser PASS on :5174: full source-only save/attach/return, native
 immutable pin and PDF read-back, desktop/phone restore, server restart and
 dropped attachment acknowledgement. All six scientist record file hashes match
-the pre-task snapshot. Final deployment verification follows below.
+the pre-task snapshot. Release browser PASS on :5193 verifies the same flow plus inline inspection
+of the actual pinned source steps at phone width. Implementation: `972a135b5`.
+All four worktrees were fast-forwarded and the services on :5174, :5192, :5193
+and :5396 report healthy and expose the installed handoff handler. Disposable
+fixtures are absent from both scientific record stores; private append-only
+snapshots and test metadata are archived with hashes. All six scientist record
+files still match the pre-task hashes. Product copy uses the reviewed run title
+rather than workspace/compiler details.
+
+Evidence: `app/e2e/protocol-handoff-task.spec.ts`,
+`server/src/agent-runtime/ProtocolHandoffTask.test.ts`, and the native protocol
+acceptance/handoff suites. Private reports, screenshots, type-check comparison,
+fixture archive proofs and scientist-file snapshots are retained under
+`~/.local/state/computable-cc08-20261120/`. This is CC-08 proof, not a claim that
+local editing, playback or the complete prompt corpus is finished.

@@ -13,7 +13,8 @@ export function ProtocolTaskAcceptance({workbenchToken,blocked,handoff=false}:{w
   else if(operation==='save'&&compiled){await task.saveReview(compiled);window.dispatchEvent(new Event('cl:records-changed'))}
   else if(operation==='reject'){await task.draftTransport.reject();setCompiled(null);setReviewed(false)}
  }catch(reason){setError((reason as Error).message)}finally{setBusy(false)}}
- const plan=compiled?.result as (ProtocolSaveReview['result']&{summary?:string})|undefined,disabled=blocked||busy||task?.loading||task?.interaction?.status==='saving'
+ const plan=compiled?.result as ProtocolSaveReview['result']|undefined,disabled=blocked||busy||task?.loading||task?.interaction?.status==='saving'
+ const destination=(compiled?.result?.sessionDocument as {tabs?:Array<{title?:string}>}|undefined)?.tabs?.[0]?.title
  return <section className="protocol-drafting__save" data-testid="protocol-task-save" aria-label={handoff?'Attach reviewed protocol':'Save reviewed source protocol'}>
   <h3>{handoff?'Attach the reviewed revision':'Save the source procedure'}</h3>
   {error&&<p role="alert">{error}</p>}
@@ -26,7 +27,7 @@ export function ProtocolTaskAcceptance({workbenchToken,blocked,handoff=false}:{w
   </>}
   {compiled&&<>
    {compiled.diagnostics.map((diagnostic,i)=><p key={i} role={diagnostic.severity==='error'?'alert':'status'}>{diagnostic.message}</p>)}
-   {handoff?<p>{String(plan?.summary??'Attach the saved procedure and select it in the original editor.')}</p>:plan?.familyId&&<p>{String(plan.familyStepCount)} family steps in <strong>{String(plan.familyTitle)}</strong>; {String(plan.procedureStepCount)} selected source steps in <strong>{String(plan.procedureTitle)}</strong>. Both retain immutable source revisions.</p>}
+   {handoff?<p>Attach the saved procedure to {destination??'the original run'}. Existing methods and events stay in place.</p>:plan?.familyId&&<p>{String(plan.familyStepCount)} family steps in <strong>{String(plan.familyTitle)}</strong>; {String(plan.procedureStepCount)} selected source steps in <strong>{String(plan.procedureTitle)}</strong>. Both retain immutable source revisions.</p>}
    <button type="button" disabled={disabled||!compiled.canAccept} onClick={()=>perform('save')}>{task?.interaction?.status==='saving'?'Finishing the same review…':handoff?'Attach and return':'Accept and save'}</button>{' '}
    <button type="button" disabled={disabled} onClick={()=>perform('reject')}>Reject review</button>
   </>}

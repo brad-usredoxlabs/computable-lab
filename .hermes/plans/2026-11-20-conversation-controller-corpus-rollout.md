@@ -303,6 +303,9 @@ follow CC-08a and cannot be silently saved as a new global recipe. Restart
 between save and attachment, and between
 attachment and selection, resumes the remaining step without duplicate refs.
 
+Implemented and deployed; see `test-prompts/conversation-controller-cc08-20261120.md`.
+Source-only save and handoff are installed. Local method ownership remains CC-08a.
+
 ### CC-08a — local method ownership and effective step view
 
 Implement PG-02/06 and PS-02/03/12 from the CC-06a audit. Extend the existing

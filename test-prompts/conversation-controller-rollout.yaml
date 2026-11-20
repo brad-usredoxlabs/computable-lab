@@ -298,8 +298,8 @@ cases:
   - active selected protocol
   verification:
     implementation: implemented
-    deployment: not_verified
-    browser: not_run
+    deployment: verified
+    browser: verified
     full_case: not_run
     note: CC-08 installs typed source-save/attachment/selection with native review and cold recovery. Fixture browser verification is separate from continuous-corpus proof; see conversation-controller-cc08-20261120.md.
 - id: prompt-7
@@ -840,6 +840,7 @@ file_inventory:
   sha256: 09c65292b655eccad4525ac2b344b18f8ac11e63bf7c183ad7215a9a75c8b39d
 - path: test-prompts/conversation-controller-cc08-20261120.md
   classification: historic_receipt
+  sha256: 84e2fbc6be9c004ccfd0b3f8e41af04cd7bab1eada3a18b38508755a4d025374
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas

@@ -222,11 +222,12 @@ gaps:
   owners:
   - CC-07
   - CC-08
-  status: open
-  finding: CC-07 installs conversation-owned source/branch review. The separate canonical protocol handoff
-    adapter and typed save/attach outcomes remain unavailable until CC-08.
+  status: verified
+  finding: CC-07/08 install conversation-owned source review, typed source-only save and pinned run attachment/selection. Native reviews and original chat survive desktop/phone restoration, restart and dropped acknowledgements. Local editing remains PG-02/CC-08a.
+  receipts:
+  - test-prompts/conversation-controller-cc08-20261120.md
   resolution: Adopt source/branch/native review into the same conversation task with typed save/attach outcomes
-    and cold recovery.
+    and cold recovery. Verified in test-prompts/conversation-controller-cc08-20261120.md.
   sources:
   - path: config/agent/interaction-adapters.yaml
     contains:
@@ -238,7 +239,7 @@ gaps:
   owners:
   - CC-08a
   status: open
-  finding: Global/edited PRT and LPR ownership overlap; the prior structural-edit prohibition is superseded
+  finding: Legacy global/edited PRT and LPR ownership overlap; the prior structural-edit prohibition is superseded
     by CC-06a, while the current run view still follows inherited steps without applying local edit operations.
   resolution: Schema-declared reviewed local edits and substitutions belong to LPR; project effective local
     steps from a pinned source and preserve legacy derivative records until reviewed relinking.

@@ -72,6 +72,8 @@ test('protocol save and attachment return the original conversation to its pinne
   const inspected=phone.locator('details').filter({has:phone.getByText('Inspect the reviewed source steps',{exact:true})});await inspected.locator('summary').click();await expect(inspected.getByRole('listitem')).toHaveCount(sourcePlan.procedureStepCount,{timeout:30000})
   await phone.getByRole('button',{name:'Review attachment',exact:true}).click()
   await expect(phone.getByRole('button',{name:'Attach and return',exact:true})).toBeEnabled({timeout:45000})
+  await expect(phone.getByTestId('protocol-task-save')).toContainText('Attach the saved procedure to BROWSER TEST CC08 source review. Existing methods and events stay in place.')
+  await expect(phone.getByTestId('protocol-task-save')).not.toContainText('Workstate proposal')
   await phone.screenshot({path:test.info().outputPath('protocol-attachment-review-phone.png')})
   expect((await record(runId)).payload).toEqual(original.payload)
   const beforeAttach=await view();expect(beforeAttach.state.tasks).toHaveLength(1);expect(beforeAttach.state.activeTaskId).toBe(taskId)
@@ -89,6 +91,8 @@ test('protocol save and attachment return the original conversation to its pinne
   const final=await view(),payload=(await record(runId)).payload;expect(final.state.tasks).toHaveLength(1);expect(final.state.tasks[0].status).toBe('completed');expect(final.state.binding).toEqual(entry.state.binding)
   expect(payload.localProtocolRefs).toHaveLength(1);expect(payload.localProtocolRefs[0]).toMatchObject({id:sourcePlan.procedureId,revisionRef:sourcePlan.procedureRevisionRef});expect({...payload,localProtocolRefs:undefined}).toEqual({...original.payload,localProtocolRefs:undefined})
   const nativeView=await request.get('/api/runs/'+runId+'/protocol-view?protocolId='+sourcePlan.procedureId,{headers});expect(nativeView.ok(),await nativeView.text()).toBe(true);const selected=await nativeView.json();expect(selected.revisionRef).toEqual(sourcePlan.procedureRevisionRef);expect(selected.protocol.payload.steps).toEqual((await record(sourcePlan.procedureRevisionRef.id)).payload.snapshot.steps)
+  await expect(desktop.getByTestId('protocol-nav-list').locator(':scope > li')).toHaveCount(sourcePlan.procedureStepCount,{timeout:45000})
+  await expect(desktop.getByTestId('protocol-nav')).toContainText(sourcePlan.procedureTitle)
   const blob=await request.get('/api/vendor-pdfs/'+drafted.source.id+'/pdf',{headers});expect(await blob.body()).toEqual(sourceBytes)
   await phone.screenshot({path:test.info().outputPath('protocol-handoff-phone.png')});await test.info().attach('final-task',{body:JSON.stringify(final,null,2),contentType:'application/json'})
  }catch(error){await test.info().attach('primary-failure',{body:String(error),contentType:'text/plain'});for(const context of contexts)for(const page of context.pages()){await test.info().attach('failure-page',{body:await page.locator('body').innerText({timeout:2000}).catch(()=>''),contentType:'text/plain'});await page.screenshot({timeout:5000,path:test.info().outputPath('failure-'+contexts.indexOf(context)+'.png')}).catch(()=>{})}throw error}finally{

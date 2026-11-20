@@ -27,7 +27,8 @@ it('accounts for every prompt document and canonical scenario without turning hi
  const adapters=parse(await readFile(join(base,'config/agent/interaction-adapters.yaml'),'utf8')).adapters;
  for(const item of ledger.cases)for(const adapter of item.adapters)expect(adapters[adapter],`${item.id}: undeclared adapter`).toBeTruthy();
  const protocolAudit=parse(await readFile(join(base,ledger.protocol_lifecycle.audit),'utf8'));
- expect(h.ctx.validator.validate(protocolAudit,BASE_PROTOCOL_AUDIT).valid).toBe(true);
+ const auditValidation=h.ctx.validator.validate(protocolAudit,BASE_PROTOCOL_AUDIT);
+ expect(auditValidation.valid,JSON.stringify(auditValidation.errors)).toBe(true);
  expect(protocolAudit.contract).toBe(ledger.protocol_lifecycle.contract);
  if(ledger.corpus_complete)expect(protocolAudit.lifecycle_verified).toBe(true);
  expect(ledger.inventory_gaps.find((gap:any)=>gap.id==='original-dna-prompt').status).toBe('blocked');

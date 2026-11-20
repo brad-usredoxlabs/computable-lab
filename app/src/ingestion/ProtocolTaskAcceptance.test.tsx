@@ -15,9 +15,12 @@ it('compiles the actual source review and delegates acceptance and navigation to
  expect(task.draftTransport.compile).toHaveBeenCalledWith(expect.objectContaining({intent:{workbenchToken:'wb-current',reviewedSourceContext:true}}))
 })
 it('restores the exact linked attachment review without compiling or accepting on mount',async()=>{
- task.draftTransport.restore.mockResolvedValue({adapter:'workstate',compiled})
+ const restored={...compiled,result:{...compiled.result,summary:'Workstate proposal: 1 tab(s), active run:RUN-one.',sessionDocument:{tabs:[{title:'Origin run'}]}}}
+ task.draftTransport.restore.mockResolvedValue({adapter:'workstate',compiled:restored})
  render(<ProtocolTaskAcceptance handoff blocked={false} />)
- fireEvent.click(await screen.findByRole('button',{name:'Attach and return'}));await waitFor(()=>expect(task.saveReview).toHaveBeenCalledWith(compiled));expect(task.draftTransport.compile).not.toHaveBeenCalled()
+ await screen.findByText('Attach the saved procedure to Origin run. Existing methods and events stay in place.')
+ expect(screen.queryByText(/Workstate proposal/)).toBeNull()
+ fireEvent.click(await screen.findByRole('button',{name:'Attach and return'}));await waitFor(()=>expect(task.saveReview).toHaveBeenCalledWith(restored));expect(task.draftTransport.compile).not.toHaveBeenCalled()
 })
 it('keeps native diagnostics visible and disables saving a blocked or invalid draft',async()=>{
  task.draftTransport.restore.mockResolvedValue({adapter:'protocol-workbench',compiled:{...compiled,canAccept:false,diagnostics:[{severity:'error',message:'Edited lab methods require a local protocol.'}]}})
