@@ -1,0 +1,474 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml
+title: Durable conversation task runtime
+description: Transient actor-owned agent execution state, outside the scientific record
+  catalog. Pending declarations do not authorize execution or UI projection.
+type: object
+additionalProperties: false
+required:
+- version
+- conversationId
+- actor
+- binding
+- revision
+- activeTaskId
+- tasks
+- createdAt
+- updatedAt
+properties:
+  version:
+    const: 1
+  conversationId:
+    $ref: '#/$defs/identifier'
+  actor:
+    $ref: '#/$defs/identifier'
+  binding:
+    $ref: '#/$defs/binding'
+  revision:
+    type: integer
+    minimum: 0
+  activeTaskId:
+    type:
+    - string
+    - 'null'
+  tasks:
+    type: array
+    items:
+      $ref: '#/$defs/task'
+  createdAt:
+    type: string
+    format: date-time
+  updatedAt:
+    type: string
+    format: date-time
+$defs:
+  binding:
+    type: object
+    additionalProperties: false
+    required:
+    - endpoint
+    - threadId
+    properties:
+      endpoint:
+        enum:
+        - browser
+        - event-editor
+        - protocols
+        - literature
+        - sequences
+      scope:
+        $ref: '#/$defs/identifier'
+      threadId:
+        $ref: '#/$defs/identifier'
+  attach:
+    type: object
+    additionalProperties: false
+    required:
+    - binding
+    properties:
+      binding:
+        $ref: '#/$defs/binding'
+  result:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - records
+      properties:
+        kind:
+          const: selection
+        records:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - recordId
+            - revision
+            properties:
+              recordId:
+                $ref: '#/$defs/text'
+              revision:
+                $ref: '#/$defs/text'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - review
+      properties:
+        kind:
+          const: accepted-draft
+        review:
+          $ref: '#/$defs/review'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - message
+      properties:
+        kind:
+          const: failed
+        message:
+          $ref: '#/$defs/text'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      properties:
+        kind:
+          const: cancelled
+        reason:
+          $ref: '#/$defs/text'
+  action:
+    type: object
+    additionalProperties: false
+    required:
+    - actionId
+    - capabilityId
+    - surfaceId
+    - input
+    - workingValues
+    - status
+    - createdAt
+    - updatedAt
+    properties:
+      actionId:
+        $ref: '#/$defs/identifier'
+      capabilityId:
+        $ref: '#/$defs/text'
+      surfaceId:
+        $ref: '#/$defs/text'
+      input:
+        type: object
+      workingValues:
+        type: object
+      review:
+        $ref: '#/$defs/review'
+      status:
+        $ref: '#/$defs/actionStatus'
+      result:
+        $ref: '#/$defs/result'
+      resolvedResult:
+        type: object
+      createdAt:
+        type: string
+        format: date-time
+      updatedAt:
+        type: string
+        format: date-time
+    allOf:
+    - if:
+        properties:
+          status:
+            enum:
+            - result-ready
+            - consumed
+      then:
+        required:
+        - result
+  task:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - requestId
+    - prompt
+    - context
+    - status
+    - actions
+    - createdAt
+    - updatedAt
+    properties:
+      taskId:
+        $ref: '#/$defs/identifier'
+      requestId:
+        $ref: '#/$defs/identifier'
+      prompt:
+        $ref: '#/$defs/text'
+      context:
+        type: object
+      intent:
+        type: object
+      status:
+        $ref: '#/$defs/taskStatus'
+      actions:
+        type: array
+        items:
+          $ref: '#/$defs/action'
+      currentActionId:
+        $ref: '#/$defs/identifier'
+      createdAt:
+        type: string
+        format: date-time
+      updatedAt:
+        type: string
+        format: date-time
+      summary:
+        $ref: '#/$defs/text'
+      reason:
+        $ref: '#/$defs/text'
+    allOf:
+    - if:
+        properties:
+          status:
+            enum:
+            - waiting
+            - ready
+      then:
+        required:
+        - currentActionId
+      else:
+        not:
+          required:
+          - currentActionId
+  command:
+    type: object
+    additionalProperties: false
+    required:
+    - commandId
+    - expectedRevision
+    - command
+    properties:
+      commandId:
+        $ref: '#/$defs/identifier'
+      expectedRevision:
+        type: integer
+        minimum: 0
+      command:
+        oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - requestId
+          - prompt
+          - context
+          properties:
+            type:
+              const: start-task
+            requestId:
+              $ref: '#/$defs/identifier'
+            prompt:
+              $ref: '#/$defs/text'
+            context:
+              type: object
+            intent:
+              type: object
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          - intent
+          properties:
+            type:
+              const: set-intent
+            taskId:
+              $ref: '#/$defs/identifier'
+            intent:
+              type: object
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          - actionId
+          - capabilityId
+          - surfaceId
+          - input
+          properties:
+            type:
+              const: request-action
+            taskId:
+              $ref: '#/$defs/identifier'
+            actionId:
+              $ref: '#/$defs/identifier'
+            capabilityId:
+              $ref: '#/$defs/text'
+            surfaceId:
+              $ref: '#/$defs/text'
+            input:
+              type: object
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          - actionId
+          - workingValues
+          properties:
+            type:
+              const: update-action
+            taskId:
+              $ref: '#/$defs/identifier'
+            actionId:
+              $ref: '#/$defs/identifier'
+            workingValues:
+              type: object
+            review:
+              $ref: '#/$defs/review'
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          - actionId
+          - result
+          properties:
+            type:
+              const: record-result
+            taskId:
+              $ref: '#/$defs/identifier'
+            actionId:
+              $ref: '#/$defs/identifier'
+            result:
+              $ref: '#/$defs/result'
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          - actionId
+          properties:
+            type:
+              const: consume-result
+            taskId:
+              $ref: '#/$defs/identifier'
+            actionId:
+              $ref: '#/$defs/identifier'
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          properties:
+            type:
+              const: complete-task
+            taskId:
+              $ref: '#/$defs/identifier'
+            summary:
+              $ref: '#/$defs/text'
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          properties:
+            type:
+              const: cancel-task
+            taskId:
+              $ref: '#/$defs/identifier'
+            reason:
+              $ref: '#/$defs/text'
+  stored:
+    type: object
+    additionalProperties: false
+    required:
+    - state
+    - receipts
+    properties:
+      state:
+        $ref: '#'
+      receipts:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - commandId
+          - commandHash
+          - revision
+          properties:
+            commandId:
+              $ref: '#/$defs/identifier'
+            commandHash:
+              $ref: '#/$defs/text'
+            revision:
+              type: integer
+              minimum: 1
+  lifecycle:
+    type: object
+    additionalProperties: false
+    required:
+    - version
+    - initialTaskStatus
+    - initialActionStatus
+    - transitions
+    properties:
+      version:
+        const: 1
+      initialTaskStatus:
+        $ref: '#/$defs/taskStatus'
+      initialActionStatus:
+        $ref: '#/$defs/actionStatus'
+      transitions:
+        type: object
+        required:
+        - set-intent
+        - request-action
+        - update-action
+        - record-result
+        - consume-result
+        - complete-task
+        - cancel-task
+        propertyNames:
+          enum:
+          - set-intent
+          - request-action
+          - update-action
+          - record-result
+          - consume-result
+          - complete-task
+          - cancel-task
+        additionalProperties:
+          $ref: '#/$defs/transition'
+  identifier:
+    type: string
+    minLength: 1
+    maxLength: 160
+    pattern: ^(?!\.+$)[A-Za-z0-9._-]+$
+  text:
+    type: string
+    minLength: 1
+  taskStatus:
+    enum:
+    - active
+    - waiting
+    - ready
+    - completed
+    - cancelled
+  actionStatus:
+    enum:
+    - pending
+    - result-ready
+    - consumed
+    - cancelled
+  review:
+    $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/accept
+  transition:
+    type: object
+    additionalProperties: false
+    required:
+    - taskFrom
+    - taskTo
+    properties:
+      taskFrom:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/taskStatus'
+      taskTo:
+        $ref: '#/$defs/taskStatus'
+      actionFrom:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/actionStatus'
+      actionTo:
+        $ref: '#/$defs/actionStatus'
+      releaseTask:
+        type: boolean
+      releaseAction:
+        type: boolean

@@ -1,0 +1,225 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+import type { AppContext } from '../server.js';
+import { DEFAULT_THREAD_SCOPE, isValidThreadSegment } from '../ai-threads/AiThreadStore.js';
+import { AGENT_ALLOWED_TOOLS } from '../ai/ToolBridge.js';
+import { loadCapabilityCatalogueDir } from '../compiler/journey/capabilityCatalogue.js';
+import { contentHash, object, token } from '../revisions/RecordRevisionService.js';
+import { withFileLock } from '../repo/withFileLock.js';
+import { loadDefaultSurfacesRegistry } from '../surfaces/surfaces.js';
+import type { AgentTaskState, ConversationBinding, ReviewReference, RuntimeAction, RuntimeCommand, RuntimeCommandRequest, RuntimeCommandResponse, RuntimeTask } from './types.js';
+
+const SCHEMA = 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml';
+const policyPath = fileURLToPath(new URL('../../../config/agent/task-runtime.yaml', import.meta.url));
+const capabilitiesPath = fileURLToPath(new URL('../../../config/journey/capabilities', import.meta.url));
+interface StoredState {
+  state: AgentTaskState;
+  receipts: Array<{ commandId: string; commandHash: string; revision: number }>;
+}
+interface Transition {
+  taskFrom: RuntimeTask['status'][];
+  taskTo: RuntimeTask['status'];
+  actionFrom?: RuntimeAction['status'][];
+  actionTo?: RuntimeAction['status'];
+  releaseTask?: boolean;
+  releaseAction?: boolean;
+}
+interface Lifecycle {
+  initialTaskStatus: RuntimeTask['status'];
+  initialActionStatus: RuntimeAction['status'];
+  transitions: Record<string, Transition>;
+}
+export class AgentRuntimeError extends Error {
+  constructor(message: string, public status = 409) { super(message); }
+}
+
+/** Durable lifecycle only. Domain writes, dispatch, projection and inference
+ * remain with their existing owners; storing a request never executes it. */
+export class AgentTaskRuntime {
+  constructor(private readonly ctx: Pick<AppContext, 'validator' | 'store' | 'authorizationService' | 'schemaDir'>,
+    private readonly rootDir: string, private readonly actor: string) {
+    this.segment(actor);
+  }
+
+  private segment(value: string): string {
+    if (!isValidThreadSegment(value)) throw new AgentRuntimeError('Invalid runtime identity.', 400);
+    return value;
+  }
+  private path(id: string): string { return join(this.rootDir, '_tasks', this.actor, `${this.segment(id)}.json`); }
+  private validate<T>(raw: unknown, definition?: string, status = 400): T {
+    const checked = this.ctx.validator.validate(raw, SCHEMA + (definition ? `#/$defs/${definition}` : ''));
+    if (!checked.valid) throw new AgentRuntimeError(`Invalid agent task ${definition ?? 'state'}: ${checked.errors.map(error => `${error.path}: ${error.message}`).join('; ')}`, status);
+    return raw as T;
+  }
+  private id(binding: ConversationBinding): string {
+    return `CNV-${contentHash({ actor: this.actor, endpoint: binding.endpoint, scope: binding.scope ?? DEFAULT_THREAD_SCOPE, threadId: binding.threadId })}`;
+  }
+  private async load(id: string): Promise<StoredState | null> {
+    const path = this.path(id);
+    let text: string;
+    try { text = await readFile(path, 'utf8'); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
+    let stored: StoredState;
+    try { stored = this.validate<StoredState>(JSON.parse(text), 'stored', 503); }
+    catch (error) { if (error instanceof AgentRuntimeError) throw error; throw new AgentRuntimeError('The saved agent task state is unreadable.', 503); }
+    const state = stored.state;
+    if (state.actor !== this.actor || state.conversationId !== id || this.id(state.binding) !== id ||
+        new Set(state.tasks.map(task => task.taskId)).size !== state.tasks.length ||
+        new Set(state.tasks.map(task => task.requestId)).size !== state.tasks.length ||
+        (state.activeTaskId !== null && !state.tasks.some(task => task.taskId === state.activeTaskId)) ||
+        state.tasks.some(task => new Set(task.actions.map(action => action.actionId)).size !== task.actions.length ||
+          (task.currentActionId !== undefined && !task.actions.some(action => action.actionId === task.currentActionId))))
+      throw new AgentRuntimeError('The saved agent task identity or references are inconsistent.', 503);
+    return stored;
+  }
+  private async write(id: string, stored: StoredState): Promise<void> {
+    this.validate(stored, 'stored', 503);
+    const path = this.path(id), temporary = `${path}.${randomUUID()}.tmp`;
+    try { await writeFile(temporary, JSON.stringify(stored, null, 2), { encoding: 'utf8', mode: 0o600 }); await rename(temporary, path); }
+    finally { await rm(temporary, { force: true }); }
+  }
+  private async locked<T>(id: string, operation: () => Promise<T>): Promise<T> {
+    const path = this.path(id); await mkdir(dirname(path), { recursive: true });
+    return withFileLock(`${path}.lock`, operation);
+  }
+
+  async attach(raw: unknown): Promise<AgentTaskState> {
+    const { binding: supplied } = this.validate<{ binding: ConversationBinding }>(raw, 'attach');
+    const binding = structuredClone(supplied);
+    if (binding.scope === DEFAULT_THREAD_SCOPE) delete binding.scope;
+    const id = this.id(binding);
+    return this.locked(id, async () => {
+      const previous = await this.load(id);
+      if (previous) return previous.state;
+      const now = new Date().toISOString();
+      const state: AgentTaskState = { version: 1, conversationId: id, actor: this.actor, binding, revision: 0,
+        activeTaskId: null, tasks: [], createdAt: now, updatedAt: now };
+      await this.write(id, { state, receipts: [] });
+      return state;
+    });
+  }
+  async get(id: string): Promise<AgentTaskState> {
+    const stored = await this.load(id);
+    if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
+    return stored.state;
+  }
+
+  async command(id: string, raw: unknown): Promise<RuntimeCommandResponse> {
+    const request = structuredClone(this.validate<RuntimeCommandRequest>(raw, 'command'));
+    return this.locked(id, async () => {
+      const stored = await this.load(id);
+      if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
+      const hash = contentHash(request.command);
+      const previous = stored.receipts.find(receipt => receipt.commandId === request.commandId);
+      if (previous) {
+        if (previous.commandHash !== hash) throw new AgentRuntimeError('This command identity already belongs to different input.');
+        return { state: stored.state, replayed: true };
+      }
+      if (stored.state.revision !== request.expectedRevision) throw new AgentRuntimeError('A newer task state is available. Reload it before changing the task.');
+      const lifecycle = await this.lifecycle();
+      await this.apply(stored.state, request.command, lifecycle);
+      stored.state.revision++;
+      stored.state.updatedAt = new Date().toISOString();
+      stored.receipts.push({ commandId: request.commandId, commandHash: hash, revision: stored.state.revision });
+      await this.write(id, stored);
+      return { state: stored.state, replayed: false };
+    });
+  }
+  private async lifecycle(): Promise<Lifecycle> {
+    try { return this.validate<Lifecycle>(parse(await readFile(policyPath, 'utf8')), 'lifecycle', 503); }
+    catch (error) { if (error instanceof AgentRuntimeError) throw error; throw new AgentRuntimeError('The agent task lifecycle declaration is unavailable.', 503); }
+  }
+
+  private async apply(state: AgentTaskState, command: RuntimeCommand, lifecycle: Lifecycle): Promise<void> {
+    const now = new Date().toISOString();
+    if (command.type === 'start-task') {
+      if (state.activeTaskId !== null) throw new AgentRuntimeError('Finish or cancel the active task before starting another.');
+      if (state.tasks.some(task => task.requestId === command.requestId)) throw new AgentRuntimeError('This request already has a saved task.');
+      const task: RuntimeTask = { taskId: `TASK-${randomUUID()}`, requestId: command.requestId, prompt: command.prompt,
+        context: command.context, ...(command.intent ? { intent: command.intent } : {}),
+        status: lifecycle.initialTaskStatus, actions: [], createdAt: now, updatedAt: now };
+      state.tasks.push(task); state.activeTaskId = task.taskId;
+      return;
+    }
+    const task = state.tasks.find(task => task.taskId === command.taskId);
+    if (!task || task.taskId !== state.activeTaskId) throw new AgentRuntimeError('This command does not belong to the active task.');
+    const transition = lifecycle.transitions[command.type];
+    if (!transition) throw new AgentRuntimeError('This task transition is undeclared.', 503);
+    if (!transition.taskFrom.includes(task.status)) throw new AgentRuntimeError(`The task cannot ${command.type} while ${task.status}.`);
+    const action = task.actions.find(action => action.actionId === task.currentActionId);
+    if ('actionId' in command && command.type !== 'request-action' && (!action || command.actionId !== action.actionId))
+      throw new AgentRuntimeError('This result or edit does not belong to the pending action.');
+    if (transition.actionFrom && (!action || !transition.actionFrom.includes(action.status)))
+      throw new AgentRuntimeError('The pending action has already changed.');
+
+    switch (command.type) {
+      case 'set-intent': task.intent = command.intent; break;
+      case 'request-action': {
+        if (task.currentActionId || task.actions.some(action => action.actionId === command.actionId))
+          throw new AgentRuntimeError('This action is already pending or was previously recorded.');
+        await this.checkDeclaration(command.capabilityId, command.surfaceId);
+        task.actions.push({ actionId: command.actionId, capabilityId: command.capabilityId, surfaceId: command.surfaceId,
+          input: command.input, workingValues: {}, status: lifecycle.initialActionStatus, createdAt: now, updatedAt: now });
+        task.currentActionId = command.actionId;
+        break;
+      }
+      case 'update-action': {
+        if (command.review) await this.readReview(command.review);
+        action!.workingValues = command.workingValues;
+        if (command.review) action!.review = command.review;
+        else delete action!.review; // Edited fields invalidate the prior compiled review.
+        break;
+      }
+      case 'record-result': await this.recordResult(action!, command.result); break;
+      case 'consume-result': break;
+      case 'complete-task': if (command.summary) task.summary = command.summary; break;
+      case 'cancel-task': if (command.reason) task.reason = command.reason; break;
+    }
+    task.status = transition.taskTo; task.updatedAt = now;
+    if (action) {
+      if (transition.actionTo) action.status = transition.actionTo;
+      action.updatedAt = now;
+    }
+    if (transition.releaseAction) delete task.currentActionId;
+    if (transition.releaseTask) state.activeTaskId = null;
+  }
+
+  private async checkDeclaration(capabilityId: string, surfaceId: string): Promise<void> {
+    const catalogue = await loadCapabilityCatalogueDir(capabilitiesPath, new Set<string>(AGENT_ALLOWED_TOOLS));
+    const capability = catalogue.capabilities.find(capability => capability.capability_id === capabilityId);
+    if (!capability) throw new AgentRuntimeError('The requested capability is not declared in the admitted catalogue.', 422);
+    if (!loadDefaultSurfacesRegistry(this.ctx.schemaDir).get(surfaceId)) throw new AgentRuntimeError('The requested surface is not registered.', 422);
+    if (!Array.isArray(capability.surfaces) || !capability.surfaces.includes(surfaceId))
+      throw new AgentRuntimeError('The capability does not declare this interaction surface.', 422);
+  }
+  private async readable(id: string) {
+    const record = await this.ctx.store.get(id);
+    if (!record) throw new AgentRuntimeError('A result source is missing or changed.');
+    if (this.ctx.authorizationService && !await this.ctx.authorizationService.canAccess(this.actor, 'read', record))
+      throw new AgentRuntimeError('Result source access denied.', 403);
+    return record;
+  }
+  private async readReview(review: ReviewReference) {
+    const record = await this.readable(review.draftId), draft = object(record.payload), compiled = object(draft.compiled);
+    if (draft.kind !== 'form-draft' || draft.actor !== this.actor) throw new AgentRuntimeError('This native review does not belong to this actor.', 403);
+    if (draft.revision !== review.revision || compiled.reviewHash !== review.reviewHash) throw new AgentRuntimeError('The native review changed. Reload the current review.');
+    return { draft, compiled };
+  }
+  private async recordResult(action: RuntimeAction, result: NonNullable<RuntimeAction['result']>): Promise<void> {
+    if (result.kind === 'selection') {
+      for (const source of result.records) {
+        const record = await this.readable(source.recordId);
+        if (token(record) !== source.revision) throw new AgentRuntimeError('A selected record changed. Review it again.');
+      }
+    } else if (result.kind === 'accepted-draft') {
+      if (!action.review || contentHash(action.review) !== contentHash(result.review)) throw new AgentRuntimeError('This saved result does not match the action\'s native review.');
+      const { draft, compiled } = await this.readReview(result.review);
+      if (draft.status !== 'accepted') throw new AgentRuntimeError('The native review has not finished saving.');
+      action.resolvedResult = structuredClone(object(compiled.result));
+    }
+    action.result = result;
+  }
+}

@@ -1869,6 +1869,13 @@ export async function createServer(
       registerWorkspaceSessionRoutes(instance, ctx);
     }
 
+    // Durable conversation tasks share the existing AI storage root. Their
+    // revisioned lifecycle remains independent of workspace tab snapshots.
+    {
+      const { registerAgentRuntimeRoutes } = await import('./api/routes/agent-runtime.js');
+      registerAgentRuntimeRoutes(instance, ctx, { rootDir: aiThreadsRoot });
+    }
+
     // Protocol Evolution Routes (need ctx access)
     instance.get('/protocols/:id/evolution-suggestions', async (request, reply) => {
       try {

@@ -105,6 +105,7 @@ normalization and persisted values identical to manual authoring.
 | Event graph drafting | Existing draft preview and accept/discard are the reference pattern |
 | Protocol edits (lane 2 PROTO-AI) | Existing ChangesPanel remains the review surface; no new per-op rail approvals |
 | Cross-page invocation and composition | Universal contract specified; runtime adoption must be tracked by surface and is not supplied by the first form adapter |
+| Durable conversation task lifecycle | Server state/API implemented per [task runtime contract](agent-task-runtime.md); chat-driven surface projection and continuation are the next integration slice |
 | Generic AiDraftBar / record drafting | Legacy; migrate through a registered adapter in a later change |
 | Sequence assays, analysis, endpoints, imports, knowledge | Existing explicit structured review/manual controls; native projection is later work |
 

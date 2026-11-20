@@ -1,0 +1,36 @@
+# Infrastructure lifecycle only. Biological policy stays in domain declarations.
+version: 1
+initialTaskStatus: active
+initialActionStatus: pending
+transitions:
+  set-intent:
+    taskFrom: [active]
+    taskTo: active
+  request-action:
+    taskFrom: [active]
+    taskTo: waiting
+  update-action:
+    taskFrom: [waiting]
+    taskTo: waiting
+    actionFrom: [pending]
+  record-result:
+    taskFrom: [waiting]
+    taskTo: ready
+    actionFrom: [pending]
+    actionTo: result-ready
+  consume-result:
+    taskFrom: [ready]
+    taskTo: active
+    actionFrom: [result-ready]
+    actionTo: consumed
+    releaseAction: true
+  complete-task:
+    taskFrom: [active]
+    taskTo: completed
+    releaseTask: true
+  cancel-task:
+    taskFrom: [active, waiting, ready]
+    taskTo: cancelled
+    actionTo: cancelled
+    releaseTask: true
+    releaseAction: true
