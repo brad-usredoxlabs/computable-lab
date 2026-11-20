@@ -222,7 +222,8 @@ and a shorthand-cancel route fixture missing listDanglingReferences.
 Selected server suites pass 127 tests, including request ownership before
 execution, duplicates, conflicting retries, actor isolation, superseded output,
 source changes, publication recovery and stable identity through material intake.
-Selected UI regression suites pass 80 tests. One older applied-note fixture fails
+Selected UI regression suites have 98 passing checks, including the final
+controller and legacy-stream relay checks. One older applied-note fixture fails
 because it sends before thread hydration; the identical failure is reproduced on
 the previous commit. Type checking retains the existing six server and ten app
 errors, with no new errors from this slice.
@@ -238,3 +239,12 @@ vendor search is disabled in this case; material selection uses the live catalog
 
 Private verification logs and screenshots remain under
 ~/.local/state/computable-agent-material-20261119/ with the chat-entry prefix.
+
+Deployment verification on 2026-11-20: all four instances (:5174, :5192, :5193,
+:5396) run the same implementation and pass health checks. Eight browser cases
+pass on :5193: the new live chat/stream-loss/device-handoff case, both material
+review recovery cases and five vendor compatibility cases. The material review
+cases fixture external vendor extraction; the compatibility cases mock backend
+responses. The new chat-entry case uses the running orchestrator/compiler and
+catalog. All six tracked scientist records retain their revisions; no scientist
+plate proposals were accepted and disposable scientific fixtures were removed.
