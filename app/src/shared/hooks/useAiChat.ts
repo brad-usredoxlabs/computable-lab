@@ -216,9 +216,10 @@ async function resolveLabwareAdditionPayload(addition: AiLabwareAddition,require
   return { ...payload, productBinding: { productId: addition.recordId, productRevision, definitionId: ref.id, definitionRevision } }
 }
 
-async function taskLabwareRecords(result:TaskDelivery['result'],owner:TaskOwner|undefined,deliveryId:string,binding?:LabwareProductBinding,origins?:TaskDelivery['originRecordRevisions']){
+async function taskLabwareRecords(result:TaskDelivery['result'],owner:TaskOwner|undefined,deliveryId:string,binding?:LabwareProductBinding,origins?:TaskDelivery['originRecordRevisions'],placed:unknown=[]){
   const records:Record<string,LabwareRecordPayload>={}
-  const offers=[...(result.labwareAdditions??[]),...(result.resolvedLabwares??[])]
+  const deckKeys=new Set((Array.isArray(placed)?placed:[]).map(vessel=>vessel?.labwareId))
+  const offers=[...(result.labwareAdditions??[]),...(result.resolvedLabwares??[]).filter(offer=>!deckKeys.has(offer.recordId))]
   await Promise.all([...new Set(offers.map(offer=>offer.recordId))].map(async recordId=>{
     const payload=await resolveLabwareAdditionPayload({recordId},Boolean(owner))
     if(owner)payload.placementRequestId=uuidv5(JSON.stringify([owner.conversationId,owner.taskId,deliveryId,recordId]),uuidv5.URL)
@@ -1567,7 +1568,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     const hasProposal=mode!=='dialogue'&&result.assurance?.decision!=='CONFIRM'&&Boolean(events.length||result.labwareAdditions?.length||result.recordCreations?.length)
     if(hasProposal&&!onProposalDraftedRef.current)throw new Error('The original editor is still loading.')
     if(hasProposal){
-      const labwareRecords=await taskLabwareRecords(result,interaction,delivery.deliveryId,delivery.labwareBinding,delivery.originRecordRevisions??delivery.labwareBinding?.checkpoint?.originRecordRevisions)
+      const labwareRecords=await taskLabwareRecords(result,interaction,delivery.deliveryId,delivery.labwareBinding,delivery.originRecordRevisions??delivery.labwareBinding?.checkpoint?.originRecordRevisions,aiContextRef.current.surfaceContext.labwares)
       if(submittedScope!==proposalScopeRef.current)throw new Error('The original working context changed while restoring its preview.')
       onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(Object.keys(labwareRecords).length?{labwareRecords}:{}),...(result.resolvedLabwares?{resolvedLabwares:result.resolvedLabwares}:{}),...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),prompt:delivery.prompt})
       stagedSourceRef.current={prompt:delivery.prompt,createdAt:new Date().toISOString()};revisionTrailRef.current=[]
@@ -2176,7 +2177,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               // AiTabPanel's buildPreviewFromDraft seam, AiTabPanel.tsx:608-669).
               let labwareRecords: Record<string, LabwareRecordPayload> = {}
               if (onProposalDraftedRef.current) {
-                labwareRecords=await taskLabwareRecords(result,deliveredTasks.current.has(assistantId)?taskDeliveryRef.current??undefined:undefined,assistantId,options?.labwareReturn,taskSourcesRef.current)
+                labwareRecords=await taskLabwareRecords(result,deliveredTasks.current.has(assistantId)?taskDeliveryRef.current??undefined:undefined,assistantId,options?.labwareReturn,taskSourcesRef.current,aiContextRef.current.surfaceContext.labwares)
               }
               const expected = options?.labwareReturn
               if (expected) {

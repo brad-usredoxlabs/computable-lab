@@ -88,3 +88,10 @@ it('keeps an explicit library alias as the lookup key and the actual saved defin
  await act(async()=>{await result.current.receiveTaskContinuation!({deliveryId:'explicit-library',prompt:'Place the explicit library vessel',result:{success:true,events:[{eventId:'place-explicit',event_type:'create_container',details:{labwareId:alias}}],resolvedLabwares:[{recordId:alias}]}} as never,{conversationId:'CNV-explicit',taskId:'TASK-explicit'})})
  expect(drafted.mock.calls[0][0].labwareRecords[alias]).toMatchObject({recordId:'LW-canonical',definitionBinding:{definitionId:'LW-canonical',definitionRevision:'canonical-rev'},topology:{addressing:'linear',linear_count:12}})
 })
+it('reuses a placed deck vessel without treating its deck key as a saved library definition',async()=>{
+ vi.mocked(apiClient.getRecord).mockClear();vi.mocked(apiClient.getRecord).mockRejectedValue(new Error('Deck keys are not records'))
+ const drafted=vi.fn(),{result}=renderHook(()=>useAiChat({aiContext:{surface:'event-editor',summary:'Original plate',surfaceContext:{labwares:[{labwareId:'plate1',name:'Original plate'}]}},onProposalDrafted:drafted}))
+ await act(async()=>{await result.current.receiveTaskContinuation!({deliveryId:'existing-vessel',prompt:'Add reagent',result:{success:true,events:[{eventId:'add-existing',event_type:'add_material',details:{labwareId:'plate1',well:'E4',volume:{value:1,unit:'uL'}}}],resolvedLabwares:[{recordId:'plate1',title:'Original plate'}]}} as never,{conversationId:'CNV-existing',taskId:'TASK-existing'})})
+ expect(apiClient.getRecord).not.toHaveBeenCalled();expect(drafted).toHaveBeenCalledTimes(1)
+ expect(drafted.mock.calls[0][0].events[0].details.labwareId).toBe('plate1')
+})
