@@ -415,21 +415,40 @@ and orientation remain required evidence for channel fit. It does not certify
 Prompt 7's preparation/transfer or the complete easy1 aliquot-transfer vignette;
 those cross-domain campaigns remain explicit CC-09 gates.
 
-CC-05 verification before deployment: 180 server and 162 UI tests pass,
-including the previous CC-04 material lifecycle/acceptance suites, native
-labware recovery, actor/revision checks, persisted form values, explicit alias
-identity, concurrent preview restoration and cold-surface readiness. Four
-Chromium labware cases pass on :5174, including live generic/A58941 requests,
-real LWO lookup, a 320px/390px phone handoff, an actual API restart, dropped
-native save responses and a graph-write interruption after instance creation.
-Named-product absence and reservoir geometry also have deterministic fixtures;
-the native compiler, FormDraftService, record saves and placement Apply are real.
-The graph read-back confirms one new instance, exact definition/product links,
-full topology and preservation of the original plate/placement. New records
-are absent before the respective explicit native saves and Apply.
+## Verification — CC-05
 
-A broader existing `eventGraphPersistence.test.ts` hydration assertion expects no
-`equipments` key although the unchanged hydrator returns `equipments: {}`; its
-other 17 assertions pass. That baseline expectation is retained. Existing six
-server and ten app type errors remain tracked against the previous baseline.
-Detailed logs and screenshots: `~/.local/state/computable-cc05-20261120/`.
+Tested implementation: `069f51bd9` plus `4a246b2e2`. Selected suites pass
+**180 server and 186 UI tests**. They cover the previous material contracts,
+native labware recovery, actor/revision checks, acknowledged form values,
+explicit alias identity, concurrent preview restoration, existing deck-key reuse
+and cold-surface readiness. Unreadable new library definitions remain refusals;
+an already placed vessel needs no definition lookup to receive material events.
+
+Twelve distinct Chromium cases are verified on :5193: four labware cases and
+the eight previous material/chat/vendor compatibility cases. The material cases
+were rerun after fixing restoration of existing deck keys. Live generic and
+canonical A58941 requests use the running AI; A58941 selects LWO:0000132 from
+the real local ontology lookup. Phone checks cover 320px/390px, saved product
+identity and geometry, dropped native save responses, an actual API restart and
+a graph-write interruption after instance creation. Named-product absence and
+reservoir geometry also use deterministic fixtures; the compiler, native saves
+and Apply are real. External material vendor extraction remains a fixture.
+
+Saved-record proofs retain all four deployed labware graphs, instances,
+definitions/products, task states, native repository commits and checksums in
+`~/.local/state/computable-cc05-20261120/scientific-readback/`. These confirm one
+new backed instance, exact definition/product links, native topology, unknown
+A58941 capacity and preservation of the original plate/placement. Saved records
+were recovered read-only from repository history after fixture cleanup; the
+browser performs the original assertions before cleanup. Labware screenshots,
+material phone screenshots, test logs and deployment receipts share that evidence
+root. Scientific fixtures were deleted before their actors; completed test
+thread/task metadata is archived outside the live app.
+
+All four instances (:5174, :5192, :5193, :5396) serve the same implementation
+and pass health checks. All six protected scientist material/product/run/graph
+fingerprints on :5193 are unchanged. The existing six server and ten app type
+errors match the prior baseline exactly. A broader existing
+`eventGraphPersistence.test.ts` hydration assertion expects no `equipments` key,
+although the unchanged hydrator returns `equipments: {}`; its other 17 assertions
+pass. That unrelated baseline expectation is retained.

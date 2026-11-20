@@ -87,9 +87,9 @@ cases:
   - saved event-graph placement
   verification:
     implementation: implemented
-    deployment: not_verified
+    deployment: verified
     browser: verified
-    full_case: not_run
+    full_case: verified
     note: CC-05 live prompt selects the existing generic definition and applies one backed placement; retry/reload proof in agent-labware-task.spec.ts. Final served verification is recorded in specifications/agent-task-runtime.md.
 - id: prompt-1b
   source: corpus
@@ -112,9 +112,9 @@ cases:
   - saved placement
   verification:
     implementation: implemented
-    deployment: not_verified
+    deployment: verified
     browser: verified
-    full_case: not_run
+    full_case: verified
     note: CC-05 live canonical prompt and LWO:0000132 selection return definition/product to one backed placement. Geometry is scientist-declared, capacity unknown; no automatic vendor-document extraction is claimed. Restart/lost-ack fixtures exercise the same native owner.
 - id: prompt-2
   source: corpus
@@ -323,7 +323,7 @@ cases:
   - 6.8mL remainder
   verification:
     implementation: partial
-    deployment: not_verified
+    deployment: verified
     browser: partial
     full_case: not_run
     note: CC-05 browser verifies reservoir definition/product, declared capacity and interior dimensions, original deck preservation and interrupted placement recovery at phone width. Preparation, channel-fit verification and complete transfers remain CC-06/CC-08/CC-09 gates.
@@ -465,7 +465,7 @@ cases:
   - saved transfer quantities
   verification:
     implementation: partial
-    deployment: not_verified
+    deployment: verified
     browser: not_run
     full_case: not_run
     note: CC-05 restores actual saved geometry and canonical identity behind explicit library aliases. The complete easy1 aliquot transfer remains a CC-09 campaign case.
