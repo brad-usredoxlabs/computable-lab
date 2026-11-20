@@ -5,7 +5,11 @@ discovery:
     Installed does not mean the current request is ready or authorized. Native handlers check prerequisites, source
     access and revisions. Discovery only reads declarations: it does not open a surface, create a task, save records
     or run an engine. Selected, saved, queued and succeeded are different facts. Unlisted components are not registered.
-    Arbitrary journey composition is not implemented; CC-05b owns it.'
+    This catalogue describes Conversation Controller adoption, not the complete native feature/tool inventory.
+    Existing standalone sequence, protocol, analysis and workspace tools retain their own contracts; an uninstalled
+    controller adapter does not mean those native features are absent. Arbitrary controller journey composition
+    is not implemented; CC-05b owns it. Existing native workspace/analysis proposals remain supported by their
+    own compiler and review boundaries.'
   composition:
     implemented: false
     owner: CC-05b

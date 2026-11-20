@@ -500,3 +500,38 @@ reader accepts the declaration without a qPCR-specific branch.
 
 Arbitrary composition and advancement remain CC-05b. This delivery changes no
 prompt completion statuses and adds no imperative journey planner.
+
+## Verification — CC-05a
+
+Implementation: `8b3130f33`, with a subsequent catalogue wording clarification
+that controller adoption is distinct from the existing native feature inventory.
+Selected suites pass **208 server tests and 23 UI tests**. Discovery tests cover
+fresh declarations, installed versus planned components, unknown qPCR, broken
+capability/surface/review/handler/schema/output registrations, inherited-property
+lookups, query validation, HTTP/tool parity and absence of record access or native
+handler construction. Bound outputs must satisfy their declared Ajv schemas.
+Outbound inference capture proves identical warm/real grounding and retained
+forced `agent_intent` boundaries. Existing controller, source revision, actor,
+native vendor, labware and capability-catalogue regression suites pass.
+
+Type checks reproduce the exact baseline: six server Fastify multipart errors
+and ten app RJSF/Ajv/test typing errors; no new errors were introduced.
+
+Four Chromium cases pass on :5193: live catalogue discussion on a 390px phone,
+live generic plate placement, named A58941 definition/product creation with
+dropped save/Apply responses, and material intake with task-bound discussion,
+dependency return, reload and phone handoff. Discovery discussion also passes
+on :5174. The model identifies material/labware installation, absent qPCR and
+unimplemented arbitrary controller composition without scientific writes or
+opening a native interaction. Generic placement and discussion use live AI;
+named-product absence and external vendor extraction use fixtures. Native
+review, saves, compiler continuations and placement Apply are real. This does
+not certify live external vendor downloads, other corpus families or CC-05b.
+
+All four instances (:5174, :5192, :5193, :5396) serve matching component catalogues
+and healthy APIs. Six existing scientist-record payloads and revisions remain
+unchanged. Tests remove scientific fixtures before deleting their actors;
+conversation/task metadata is archived only after verifying actor 404.
+Logs, catalogue snapshots, browser JSON/record proofs, screenshots, typecheck
+comparisons, fingerprints and deployment receipts are retained privately in
+`~/.local/state/computable-cc05a-20261120/`.
