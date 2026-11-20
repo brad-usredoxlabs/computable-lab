@@ -52,7 +52,7 @@ interface SchemaProvenanceCheck {
 }
 
 interface RecordHandlerSecurityOptions {
-  identityService?: LocalIdentityService;
+  identityService?: Pick<LocalIdentityService,'resolveRequestUser'>;
   authorizationService?: AuthorizationService;
   ownershipPolicyService?: OwnershipPolicyService;
   roleResolver?: RoleResolver;
@@ -333,6 +333,7 @@ export function createRecordHandlers(
    */
   onEventGraphMutated?: (runId: string) => void,
   security?: RecordHandlerSecurityOptions,
+  createClock: () => string = () => new Date().toISOString(),
 ) {
   const resolveRequestUser = async (request: FastifyRequest, reply: FastifyReply): Promise<ResolvedRequestUser | null> => {
     if (!security?.identityService) return { userId: null, isSystem: true };
@@ -785,7 +786,7 @@ export function createRecordHandlers(
         // Inject payload provenance fields only where the target schema accepts them.
         // Actor provenance always exists in envelope meta; some FAIRCommon payloads
         // also carry createdBy for durable file-level provenance.
-        const now = new Date().toISOString();
+        const now = createClock();
         const creator = user.userId ?? identity?.username ?? 'system';
         // Schema-driven: inject createdAt/updatedAt/createdBy only when the target
         // schema accepts them. When the caller provides getSchemaProperties, we

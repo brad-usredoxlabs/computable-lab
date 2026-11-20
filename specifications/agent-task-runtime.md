@@ -166,7 +166,7 @@ The user-facing name is **Conversation Controller**. The adapter contract is
 declared in `config/agent/interaction-adapters.yaml` and validated by the ordinary
 Ajv registry. It composes the admitted capability, surface and FormDraftService
 adapter; it is not another tool catalogue or scientific writer. Only
-`material-acquisition` is installed. Future adapters explicitly report their
+`material-acquisition` was installed by CC-04. CC-05 adds `labware-creation` below. Future adapters explicitly report their
 owning CC slice as unimplemented.
 
 The common `/api/agent/interactions` dispatcher provides start, review, update,
@@ -351,3 +351,85 @@ run/event-graph fingerprints on :5193 are unchanged. Disposable scientific
 fixtures were removed before their actors; their completed task/thread state
 was archived outside the live application. Logs, screenshots, checksums and
 deployment receipts are under `~/.local/state/computable-cc04-20261120/`.
+
+
+## CC-05: conversation-owned labware creation and placement
+
+`labware-creation` is installed through the shared interaction registry. Its
+native save adapter stages the ordinary record authoring handler through
+FormDraftService; it retains the same schemas, lint, lifecycle, actor permissions
+and acceptance path. `config/agent/labware-creation.yaml` declares the definition
+and product phases, their record schemas, outputs and reference binding. The
+placement overlay requires complete addressing and an ontology anchor or visible
+unanchored reason. Unknown capacity stays unknown. Missing array facts never
+imply a single well. The existing ontology spine includes the local LWO source
+in `../lab-ontologies`; the definition and product remain different identities.
+The generic governed-write capability executor remains unimplemented; this
+installed native adapter does not claim to implement that executor.
+
+The controller creates stable definition/product identities and retains both
+native reviews under one root objective. Definition acceptance and opening its
+product review are one atomic metadata transition. A process interruption cannot
+strand an accepted definition behind another create form. Each native Save is
+explicit, idempotent and recoverable after its response is lost. The product must
+point to the exact readable definition at its reviewed revision. Changed inputs,
+foreign reviews, wrong semantic outputs and competing edits remain refusals.
+
+`LabLabwareNewPage` and its inline product form use server-owned creation fields
+when bound to a task. Geometry, name, source URL/extracted proposals, ontology
+selection or unanchored reason, vendor and catalogue values survive acknowledged
+edits, device changes and restart. Queued field patches merge against the latest
+working values; an older acknowledgement cannot erase subsequent typing. Save
+flushes those edits. Chat questions retain the same task and form. Standalone
+library creation and old bookmarked return links remain compatible. The native
+surface reports its save; only the controller projects the next surface.
+
+Once both records exist, the controller restores the original checkpoint, folds
+its verified product answer into the original instruction and stores the compiled
+continuation. The original run receives its native placement preview with full
+saved topology and pinned definition/product revisions. Existing generic
+placement reads the actual saved definition and creates no replacement definition.
+Restoration of owned previews fails closed if their saved geometry cannot be
+read. Concurrent delivery attempts mount the same preview once.
+
+Applying the native preview remains a separate scientific action. A stable
+placement identity reuses an instance after an interrupted graph save. The graph
+retains placement → instance → definition, plus vendor product where appropriate.
+Original source versions are checked before writes and at the graph owner. The
+first Apply can lock its run's deck before saving the graph. Its stable receipt
+and original payload snapshot distinguish that exact bookkeeping transition from
+unrelated run edits; a retry never generally ignores changed source versions.
+Native failure text retains the staged preview and acknowledges saved
+intermediate records instead of falsely asserting that nothing was written.
+
+Completion requires saved events, layout placements, real instances and their
+matching definitions/products. A browser acceptance flag or instance alone is
+insufficient. Reattachment can reconcile a lost Apply acknowledgement, including
+the first event graph of a run and compiler proposals whose container event
+carries its definition only in the resolved-labware output. A cold run/deck holds
+sending until its actual surface/context is published and the deck is ready.
+
+This slice covers the labware boundary of Prompt 1/1b and reservoir creation.
+Reservoir review displays declared capacity and interior dimensions; tool spacing
+and orientation remain required evidence for channel fit. It does not certify
+Prompt 7's preparation/transfer or the complete easy1 aliquot-transfer vignette;
+those cross-domain campaigns remain explicit CC-09 gates.
+
+CC-05 verification before deployment: 180 server and 162 UI tests pass,
+including the previous CC-04 material lifecycle/acceptance suites, native
+labware recovery, actor/revision checks, persisted form values, explicit alias
+identity, concurrent preview restoration and cold-surface readiness. Four
+Chromium labware cases pass on :5174, including live generic/A58941 requests,
+real LWO lookup, a 320px/390px phone handoff, an actual API restart, dropped
+native save responses and a graph-write interruption after instance creation.
+Named-product absence and reservoir geometry also have deterministic fixtures;
+the native compiler, FormDraftService, record saves and placement Apply are real.
+The graph read-back confirms one new instance, exact definition/product links,
+full topology and preservation of the original plate/placement. New records
+are absent before the respective explicit native saves and Apply.
+
+A broader existing `eventGraphPersistence.test.ts` hydration assertion expects no
+`equipments` key although the unchanged hydrator returns `equipments: {}`; its
+other 17 assertions pass. That baseline expectation is retained. Existing six
+server and ten app type errors remain tracked against the previous baseline.
+Detailed logs and screenshots: `~/.local/state/computable-cc05-20261120/`.

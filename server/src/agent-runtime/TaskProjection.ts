@@ -1,3 +1,13 @@
+import {createHash} from 'node:crypto';
+// RFC 9562 UUID v5, URL namespace; matches the browser's uuid.v5 placement key.
+function placementUuid(value:string){
+ const digest=createHash('sha1').update(Buffer.from('6ba7b8119dad11d180b400c04fd430c8','hex')).update(value).digest().subarray(0,16);
+ digest[6]=(digest[6]!&15)|80;digest[8]=(digest[8]!&63)|128;
+ const hex=digest.toString('hex');return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
+import {samePlacementOrigin,type PlacementRecoveryPolicy} from '../run-workspace/placementRecovery.js';
 import type {AppContext} from '../server.js';
 import {join} from 'node:path';
 import type {AgentResult,JourneyCheckpointRef} from '../ai/types.js';
@@ -33,11 +43,16 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const turnIsLatest=latestTurn?.delivery&&(!native||(latestTurn.finishedAt??'')>native.updatedAt);
  const proposalTurn=[...(task.chatTurn?[task.chatTurn]:[]),...(task.turns??[])].filter(turn=>turn.mode!=='dialogue'&&turn.delivery).at(-1);
  const proposal=native&&native.updatedAt>=(proposalTurn?.finishedAt??'')?native.continuation:proposalTurn?.delivery;
- const delivery=action&&latestTurn?.actionId===action.actionId&&latestTurn.mode==='dialogue'?latestTurn.delivery:!action?(turnIsLatest?latestTurn!.delivery:proposal):undefined;
- const mode=delivery===latestTurn?.delivery?latestTurn?.mode??'preview':'preview';
+ const selectedDelivery=action&&latestTurn?.actionId===action.actionId&&latestTurn.mode==='dialogue'?latestTurn.delivery:!action?(turnIsLatest?latestTurn!.delivery:proposal):undefined;
+ const mode=selectedDelivery===latestTurn?.delivery?latestTurn?.mode??'preview':'preview';
+ const decorate=(payload:Record<string,unknown>|undefined):Record<string,unknown>|undefined=>{
+  const sources=[...(task.chatTurn?[task.chatTurn]:[]),...(task.turns??[])].find(turn=>turn.delivery?.deliveryId===payload?.deliveryId)?.sources;
+  return payload?{...payload,...(sources?{originRecordRevisions:sources.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))}:{})}:undefined;
+ };
+ const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal);
  const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
  const turnPurpose=action||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
- return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&proposal?{proposal}:{})}};
+ return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal?{proposal:projectedProposal}:{})}};
 }
 
 /** Shared restoration for chat and surface adapters. This reconciles metadata
@@ -60,14 +75,44 @@ export async function readAgentTask(ctx:AppContext,root:string,actor:string,id:s
    const sourceAction=task.actions.find(action=>action.continuation?.deliveryId===delivery.deliveryId);
    if(sourceAction?.boundResult)await verifyInteractionReferences(ctx,actor,sourceAction.boundResult);
    const parked=ref?await new PendingIntentStore({rootDir:root,userId:actor,endpoint:ref.endpoint,threadId:ref.threadId,...(ref.scope?{scope:ref.scope}:{}),originCheck:checkpoint=>restoreCheckpoint(checkpoint,ctx.store)}).load(ref.checkpointId):null;
-   const graphId=object(parked?.restoration_state.context??task.context.editorContext).eventGraphId;
+   const turn=task.turns?.find(turn=>turn.delivery?.deliveryId===delivery.deliveryId)??task.chatTurn;
+   const editor={...object(parked?.restoration_state.context??task.context.editorContext)};
+   // Older cold sends could precede surface publication. Verified proposal
+   // sources recover the graph; never derive it from the current page URL.
+   if(!editor.eventGraphId)for(const source of turn?.sources??[]){const record=await read(source.recordId);if(object(record.payload).kind==='event-graph')editor.eventGraphId=record.recordId;else if(object(record.payload).kind==='run')editor.runId=record.recordId}
+   let graphId=editor.eventGraphId;
+   if(typeof graphId!=='string'&&typeof editor.runId==='string')graphId=object((await read(editor.runId)).payload).methodEventGraphId;
    if(events.length&&typeof graphId==='string'){
-    const graph=await read(graphId),saved=object(graph.payload).events;
-    if(Array.isArray(saved)&&events.every(event=>saved.some(candidate=>object(candidate).eventId===event.eventId)))state=(await runtime.command(id,{commandId:`reconciled-${task.taskId}`,expectedRevision:state.revision,command:{type:'complete-task',taskId:task.taskId,summary:'The continued proposal is present in the saved event graph.'}})).state;
+    const graph=await read(graphId),payload=object(graph.payload),saved=Array.isArray(payload.events)?payload.events.map(object):[];
+    let applied=events.every(event=>saved.some(candidate=>candidate.eventId===event.eventId));
+    // A placement event alone is not a completed native placement. Inspect the
+    // saved layout and its actual instance/definition relationship as well.
+    for(const event of events.filter(event=>event.event_type==='create_container')){
+     const persisted=saved.find(candidate=>candidate.eventId===event.eventId),vessels=Array.isArray(payload.labwares)?payload.labwares.map(object):[];
+     const vessel=vessels.find(vessel=>vessel.labwareId===object(persisted?.details).labwareId);
+     const placements=object(payload.editorLayout).placements;
+     if(!vessel||!Array.isArray(placements)||!placements.some(placement=>object(placement).labwareId===vessel.labwareId)||typeof vessel.instanceRecordId!=='string'||typeof vessel.sourceRecordId!=='string'){applied=false;continue}
+     const instance=object((await read(vessel.instanceRecordId)).payload),definition=await read(vessel.sourceRecordId);
+     const binding=object(delivery.labwareBinding),reference=String(object(event.details).labwareId??'').replace(/^local:/,'');
+     const offered=[...new Set([...(result.resolvedLabwares??[]),...(result.labwareAdditions??[])].map(offer=>offer.recordId))];
+     const expected=typeof binding.definitionId==='string'?binding.definitionId:reference||(offered.length===1?offered[0]:undefined);
+     const expectedRecord=typeof expected==='string'?await read(expected):undefined,expectedPayload=object(expectedRecord?.payload);
+     const expectedDefinition=expectedPayload.kind==='vendor-product'?object(expectedPayload.labware_definition_ref).id:expectedRecord?.recordId;
+     if(instance.kind!=='labware-instance'||instance.labwareId!==definition.recordId||object(definition.payload).kind!=='labware-definition'||expectedDefinition!==definition.recordId){applied=false;continue}
+     if(expectedPayload.kind==='vendor-product'&&object(instance.vendorProductRef).id!==expectedRecord?.recordId)applied=false;
+     if(binding.productId&&object(instance.vendorProductRef).id!==binding.productId)applied=false;
+    }
+    if(applied)state=(await runtime.command(id,{commandId:`reconciled-${task.taskId}`,expectedRevision:state.revision,command:{type:'complete-task',taskId:task.taskId,summary:'The continued proposal and its backed placements are present in the saved event graph.'}})).state;
    }
    if(state.activeTaskId&&hasNativeTaskProposal(result)&&task.chatTurn&&!task.currentActionId){
     const turn=task.turns?.find(turn=>turn.delivery?.deliveryId===delivery.deliveryId)??(!task.actions.length?task.chatTurn:undefined);
-    for(const source of turn?.sources??[])if(token(await read(source.recordId))!==source.revision)throw new AgentRuntimeError('The original working records changed. Resend the request against their current state.');
+    for(const source of turn?.sources??[]){
+     const record=await read(source.recordId);
+     if(token(record)===source.revision)continue;
+     const policy=parse(readFileSync(new URL('../../../config/agent/placement-recovery.yaml',import.meta.url),'utf8')) as PlacementRecoveryPolicy;
+     const attempts=[...(result.labwareAdditions??[]),...(result.resolvedLabwares??[])].map((offer,index)=>placementUuid(JSON.stringify([id,task.taskId,delivery.deliveryId,offer.recordId]))+'-'+index);
+     if(!attempts.some(attempt=>samePlacementOrigin(record.payload,source.placementSnapshot,attempt,policy)))throw new AgentRuntimeError('The original working records changed. Resend the request against their current state.');
+    }
    }
   }
   if(task){if(task.chatTurn)await publishChatTurn(root,actor,state,task.taskId,task.chatTurn.messageId);for(const turn of task.turns??[])await publishChatTurn(root,actor,state,task.taskId,turn.messageId)}

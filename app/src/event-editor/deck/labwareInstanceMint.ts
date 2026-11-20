@@ -183,7 +183,7 @@ export async function mintPlacedLabwareInstances(opts: {
     }
 
     const productId = (labware.productBinding?.productId ?? opts.productRecordId)?.trim()
-    const attempt = labware.productBinding?.creationRequest
+    const attempt = labware.placementRequestId??labware.productBinding?.creationRequest
     const recordId = attempt ? `LAB-INST-${attempt.replace(/-/g, '').toUpperCase()}` : mintRecordId()
     const payload = {
       kind: 'labware-instance',

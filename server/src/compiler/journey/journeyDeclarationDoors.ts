@@ -283,15 +283,25 @@ export function nounCreateJourneyForCandidate(candidateLabel: string, reason?: s
   candidateLabel: string;
   doors: Array<JourneyDeclarationDoor & { candidateLabel: string }>;
 }) | undefined {
-  if (reason !== undefined) {
-    const path = join(JOURNEY_DECLARATIONS_DIR, '..', 'material-clarification.yaml');
+  return creationJourneyForContract({domain:MATERIAL_ARG_DOMAIN_TAG},candidateLabel,reason);
+}
+
+/** The domain-to-journey connection and eligible absence reasons are data. */
+export function creationJourneyForContract(contract:{domain?:string|readonly string[]},candidateLabel:string,reason?:string){
+  const entries=(parse(readFileSync(join(JOURNEY_DECLARATIONS_DIR,'../creation-clarifications.yaml'),'utf8')) as {domains:Record<string,{journey:string;reasonsFile?:string;reasons?:string[]}>}).domains;
+  const selected=Object.entries(entries).find(([domain])=>declaredDomains(contract.domain).includes(domain))?.[1];
+  if(!selected)return undefined;
+  let reasons=selected.reasons;
+  if (selected.reasonsFile) {
+    const path = join(JOURNEY_DECLARATIONS_DIR, '..', selected.reasonsFile);
     const policy = parse(readFileSync(path, 'utf8')) as { reasons?: unknown };
     if (!Array.isArray(policy?.reasons) || !policy.reasons.every(value => typeof value === 'string')) {
       throw new Error(`material clarification policy (${path}): reasons must be a string list`);
     }
-    if (!policy.reasons.includes(reason)) return undefined;
+    reasons=policy.reasons;
   }
-  const declared = loadJourneyDeclaration(NOUN_CREATION_JOURNEY_ID);
+  if(reason!==undefined&&!reasons?.includes(reason))return undefined;
+  const declared = loadJourneyDeclaration(selected.journey);
   if (!declared) return undefined;
   return {
     ...declared,

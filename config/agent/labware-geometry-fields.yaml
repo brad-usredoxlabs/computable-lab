@@ -1,0 +1,15 @@
+# Native labware-definition schema fields. Empty inputs contribute no value.
+- {testid: 'addressing', label: 'Addressing', targetField: 'topology.addressing', kind: 'select', options: [grid, linear, single]}
+- {testid: 'rows', label: 'Rows', targetField: 'topology.rows', kind: 'text'}
+- {testid: 'columns', label: 'Columns', targetField: 'topology.columns', kind: 'text'}
+- {testid: 'linear-count', label: 'Linear count', targetField: 'topology.linear_count', kind: 'text'}
+- {testid: 'well-pitch', label: 'Well pitch (mm)', targetField: 'topology.well_pitch_mm', kind: 'text'}
+- {testid: 'row-pitch', label: 'Row pitch (mm)', targetField: 'topology.row_pitch_mm', kind: 'text'}
+- {testid: 'col-pitch', label: 'Column pitch (mm)', targetField: 'topology.col_pitch_mm', kind: 'text'}
+- {testid: 'max-volume', label: 'Max well volume (µL)', targetField: 'capacity.max_well_volume_uL', kind: 'text'}
+- {testid: 'min-volume', label: 'Min working volume (µL)', targetField: 'capacity.min_working_volume_uL', kind: 'text'}
+- {testid: 'length', label: 'Overall length (mm)', targetField: 'physical_geometry.overall_dimensions_mm.length', kind: 'text'}
+- {testid: 'width', label: 'Overall width (mm)', targetField: 'physical_geometry.overall_dimensions_mm.width', kind: 'text'}
+- {testid: 'well-length', label: 'Interior well length (mm)', targetField: 'physical_geometry.well_length_mm', kind: 'text'}
+- {testid: 'well-width', label: 'Interior well width (mm)', targetField: 'physical_geometry.well_width_mm', kind: 'text'}
+- {testid: 'well-depth', label: 'Interior well depth (mm)', targetField: 'physical_geometry.well_depth_mm', kind: 'text'}

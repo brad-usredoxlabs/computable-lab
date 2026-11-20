@@ -350,20 +350,21 @@ export function buildPreviewFromDraft({
     // (definition catalog, else fallback geometry); the title rides as the
     // name so the ghost shows the record's REAL title (conditional spread —
     // exactOptionalPropertyTypes, never name: undefined).
-    ...resolvedLabwares.map((resolved) => {
+    ...resolvedLabwares.map((resolved,index) => {
       const payload: LabwareRecordPayload = {
         ...(labwareRecords[resolved.recordId] ?? labwarePayloadForAddition(resolved)),
         ...(resolved.title ? { name: resolved.title } : {}),
       }
       const vessel = labwareRecordToEditorLabware(payload)
       const creationRequest = vessel.productBinding?.creationRequest
+      const placementRequest = creationRequest??(vessel.placementRequestId?`${vessel.placementRequestId}-${index}`:undefined)
       return {
         label: resolved.recordId,
         deckSlot: resolved.deckSlot,
         // A definition offer places a NEW vessel (own placement identity);
         // a vessel offer reuses its record-id placement (D5 dedupe).
         labware: isDefinitionRecordPayload(payload)
-          ? { ...vessel, labwareId: creationRequest ? `lbw-placed-${creationRequest}` : nextPlacementIdentity() }
+          ? { ...vessel,...(placementRequest?{placementRequestId:placementRequest}:{}), labwareId: placementRequest ? `lbw-placed-${placementRequest}` : nextPlacementIdentity() }
           : vessel,
       }
     }),
@@ -433,7 +434,7 @@ export function buildPreviewFromDraft({
     const orientation = resolveOrientation(validation, undefined, labware)
     previewLabwares[labware.labwareId] = labware
     previewPlacements.push({
-      placementId: labware.productBinding?.creationRequest ? `pl-${labware.productBinding.creationRequest}` : nextPreviewPlacementId(),
+      placementId: labware.placementRequestId||labware.productBinding?.creationRequest ? `pl-${labware.placementRequestId??labware.productBinding?.creationRequest}` : nextPreviewPlacementId(),
       labwareId: labware.labwareId,
       location,
       orientation,

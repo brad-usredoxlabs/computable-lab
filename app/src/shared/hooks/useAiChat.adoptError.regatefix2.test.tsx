@@ -144,7 +144,7 @@ describe('useAiChat — regatefix2 D1: an adoption REFUSAL is surfaced, never sw
       .map((m) => m.content)
       .join('\n')
     expect(systemLines).toContain('manual_collapsed')
-    expect(systemLines).toContain('Nothing was written')
+    expect(systemLines).toContain('The proposed preview stays staged')
   })
 
   it('a successful adoption CLEARS a prior refusal (no stale wall) — same hook, retry after replacement', async () => {

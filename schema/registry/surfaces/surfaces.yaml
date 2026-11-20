@@ -16,6 +16,13 @@ description: >
   # share ONE route: plan/design/execute/results are MODES of one run tab.
 
 surfaces:
+  - id: labware-create
+    label: "Create labware"
+    path: "/lab/labware/new"
+    taskAdapter: labware-creation
+    objectTypes: [labware-definition, vendor-product]
+    selectableKinds: [labware-definition, vendor-product]
+    aiRole: "Review labware geometry and product identity, preserving the original conversation. Definition and product saves precede a separate explicit deck-placement Apply."
   - id: formulation-create
     label: "Prepare a local formulation"
     path: "/lab/formulations/new"

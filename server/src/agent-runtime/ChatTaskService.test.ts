@@ -108,3 +108,24 @@ it('distinguishes a finished prose turn from pending native work and explicitly 
  expect((await f.make().run(f.actor,'New objective','run-workspace',context,async()=>({...f.result,events:[event]}),vi.fn())).events).toEqual([event]);
  const current=(await f.make().attach(f.actor,f.binding))!;expect(current.state.tasks).toHaveLength(2);expect(current.state.tasks[0]!.status).toBe('cancelled');expect(current.state.tasks[1]!.prompt).toBe('New objective');expect(current.projection.turnPurpose).toBe('revise');
 });
+it('requires the saved placement, instance and definition before reconciling a first-graph placement',async()=>{
+ const f=await setup();
+ await create(f.ctx,'labware-definition',{kind:'labware-definition',id:'LW-PLACEMENT',display_name:'Reviewed single well',topology:{addressing:'single'},unanchored_reason:'Fixture declaration'});
+ const run=(await f.ctx.store.get('RUN-CHAT-TASK'))!;
+ const payload={...run.payload};delete payload.methodEventGraphId;
+ await f.ctx.store.update({envelope:{...run,payload}});
+ const context={...f.context,eventGraphId:undefined};
+ const event={eventId:'place-first-graph',event_type:'create_container',details:{labwareId:'local:LW-PLACEMENT'}};
+ await f.make().run(f.actor,'Place reviewed labware','run-workspace',context,async()=>({...f.result,events:[event]}),vi.fn());
+ const pending=(await f.make().attach(f.actor,f.binding))!;
+ await expect(new MaterialTaskService(f.ctx,f.root,f.actor).settle(pending.state.conversationId,{taskId:pending.state.activeTaskId,outcome:'accepted'})).rejects.toThrow(/backed placement/);
+ const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!;
+ await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,events:[{...event,details:{labwareId:'deck-placement'}}]}}});
+ const currentRun=(await f.ctx.store.get(run.recordId))!;
+ await f.ctx.store.update({envelope:{...currentRun,payload:{...currentRun.payload,methodEventGraphId:graph.recordId}}});
+ await expect(f.make().attach(f.actor,f.binding)).rejects.toThrow(/changed/);
+ await create(f.ctx,'labware-instance',{kind:'labware-instance',recordId:'LAB-INST-PROOF',labwareId:'LW-PLACEMENT'});
+ const saved=(await f.ctx.store.get(graph.recordId))!;
+ await f.ctx.store.update({envelope:{...saved,payload:{...saved.payload,labwares:[{labwareId:'deck-placement',labwareType:'reservoir',name:'Reviewed single well',addressing:{type:'single'},geometry:{},sourceRecordId:'LW-PLACEMENT',instanceRecordId:'LAB-INST-PROOF'}],editorLayout:{surface:'event-editor/v1',placements:[{placementId:'proof-placement',labwareId:'deck-placement',location:{kind:'lawn',xMm:0,yMm:0},orientation:'landscape'}]}}}});
+ expect((await f.make().attach(f.actor,f.binding))!.state.activeTaskId).toBeNull();
+});

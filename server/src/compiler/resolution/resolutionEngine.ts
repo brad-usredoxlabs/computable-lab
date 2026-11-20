@@ -18,7 +18,7 @@
 import type { RankedCandidate } from '../../resolve/types.js';
 import { materialLayerOf, isWellReadyLayer } from '../../ai/materialRefFields.js';
 import { nearMissSuggestions } from './adapters.js';
-import { isMaterialNounContract, nounCreateJourneyForCandidate } from '../journey/journeyDeclarationDoors.js';
+import { creationJourneyForContract } from '../journey/journeyDeclarationDoors.js';
 import { loadNounShape, isMintableLabel } from './nounShape.js';
 import { buildEligibilityEnvelope } from './eligibility/facts.js';
 import { evaluateCandidateEligibility, type CandidateEligibility } from './eligibility/evaluate.js';
@@ -165,7 +165,7 @@ function clarificationFor(
 ): Clarification {
   const ordered = sortCandidates(candidates);
   const actionLocation = req.actionLocation;
-  const journey = isMaterialNounContract(req.declared) ? nounCreateJourneyForCandidate(req.label, reason) : undefined;
+  const journey = creationJourneyForContract(req.declared,req.label,reason);
   return {
     label: req.label,
     reason,

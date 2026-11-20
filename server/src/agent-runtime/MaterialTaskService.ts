@@ -85,7 +85,7 @@ export class MaterialTaskService {
     const state = await this.runtime.attach({ binding: { endpoint: input.checkpoint.endpoint, threadId: input.checkpoint.threadId, ...(input.checkpoint.scope ? { scope: input.checkpoint.scope } : {}) } });
     return this.locked(state.conversationId, async () => {
       let current = await this.runtime.get(state.conversationId);
-      const chatTask=current.tasks.find(task=>(task.chatTurn?.messageId===parked.request_anchor.message_id||task.turns?.some(turn=>turn.messageId===parked.request_anchor.message_id))&&object(task.context.checkpoint).checkpointId===input.checkpoint.checkpointId);
+      const chatTask=current.tasks.find(task=>(task.chatTurn?.messageId===parked.request_anchor.message_id||task.turns?.some(turn=>turn.messageId===parked.request_anchor.message_id)));
       const requestId = chatTask?.requestId ?? `request-${contentHash(input.checkpoint.checkpointId).slice(0,32)}`;
       let task = current.tasks.find(task => task.requestId === requestId);
       if (task && task.taskId !== current.activeTaskId) throw new AgentRuntimeError('This request is finished. Send a new request in the conversation.');
@@ -105,7 +105,7 @@ export class MaterialTaskService {
       const currentFact=(parked.restoration_state.held_intent as HeldShorthandIntent).clarifications.find(fact=>factRequestId(fact)===input.requestId);
       const actionId = `material-${contentHash({requestId: input.requestId, door: input.doorId, step: task.actions.length}).slice(0,32)}`;
       current = await this.command(current.conversationId, { type: 'request-action', taskId: task.taskId, actionId, capabilityId: door.capabilityRef!, surfaceId: door.surface,
-        input: { requestId: input.requestId, doorId: input.doorId, query: currentFact?.label??task.context.query }, });
+        input: { checkpoint:input.checkpoint, requestId: input.requestId, doorId: input.doorId, query: currentFact?.label??task.context.query }, });
       return this.view(current);
     });
   }
@@ -229,7 +229,7 @@ export class MaterialTaskService {
       const selected=await this.read(selectedId);
       const material=selected.payload.kind===policy.layers.product?await this.read(String(object(selected.payload[policy.layers.productConceptField]).id)):selected;
       if(material.payload.kind!==policy.layers.concept)throw new AgentRuntimeError('The selected product has no matching material identity.',422);
-      const checkpoint=task.context.checkpoint as unknown as JourneyCheckpointRef;
+      const checkpoint=(action.input.checkpoint??object(task.context.checkpoints).material??task.context.checkpoint) as unknown as JourneyCheckpointRef;
       const binding={checkpoint,materialId:material.recordId,materialRevision:token(material)!,...(selected.recordId!==material.recordId?{productId:selected.recordId,productRevision:token(selected)!}:{})};
       const terms=Array.isArray(material.payload.class)?material.payload.class.filter((ref:unknown)=>object(ref).kind==='ontology').map((ref:unknown)=>String(object(ref).id)):[];
       const label=String(selected.payload[policy.layers.nameField]??selected.recordId)+(terms.length?` (${[...new Set(terms)].join(', ')})`:'');
@@ -272,6 +272,16 @@ export class MaterialTaskService {
   }
   async settle(id:string,raw:unknown){
     const input=this.validate<{taskId:string;outcome:'accepted'|'rejected'}>(raw,'materialSettle');
+    if(input.outcome==='accepted'){
+      const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===input.taskId);
+      if(state.activeTaskId&&state.activeTaskId!==input.taskId)throw new AgentRuntimeError('This result belongs to another task.');
+      const delivery=task?.actions.filter(action=>action.continuation).at(-1)?.continuation??task?.turns?.filter(turn=>turn.mode!=='dialogue'&&turn.delivery).at(-1)?.delivery??task?.chatTurn?.delivery;
+      if((delivery?.result as AgentResult|undefined)?.events?.some(event=>event.event_type==='create_container')){
+        const verified=await readAgentTask(this.ctx,this.root,this.actor,id);
+        if(verified.state.activeTaskId===input.taskId)throw new AgentRuntimeError('The backed placement is not present in the saved event graph. Apply the native preview before completing this task.');
+        return verified;
+      }
+    }
     return this.locked(id,async()=>{
       const state=await this.runtime.get(id);if(!state.activeTaskId)return this.view(state);
       const command:RuntimeCommand=input.outcome==='accepted'?{type:'complete-task',taskId:input.taskId,summary:'The scientist accepted the continued proposal.'}:{type:'cancel-task',taskId:input.taskId,reason:'The scientist revised or discarded the continued proposal.'};

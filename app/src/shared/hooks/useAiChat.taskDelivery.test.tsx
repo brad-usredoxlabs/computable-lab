@@ -4,10 +4,11 @@ import {AgentTaskProvider} from '../../agent/AgentTaskProvider'
 import {expect,it,vi} from 'vitest'
 import {useAiChat} from './useAiChat'
 import {streamAssist} from '../api/aiClient'
+import {apiClient} from '../api/client'
 import {agentTaskApi} from '../api/agentTaskClient'
 vi.mock('../api/aiClient',()=>({streamAssist:vi.fn(),getAiHealth:vi.fn().mockResolvedValue({available:true})}))
 vi.mock('../api/aiThreadClient',()=>({getThread:vi.fn().mockResolvedValue({messages:[]}),appendThreadMessage:vi.fn().mockResolvedValue({}),listThreads:vi.fn().mockResolvedValue({threads:[]})}))
-vi.mock('../api/client',()=>({apiClient:{getPromptTemplate:vi.fn().mockResolvedValue({error:'not found'})}}))
+vi.mock('../api/client',()=>({apiClient:{getRecord:vi.fn(),getPromptTemplate:vi.fn().mockResolvedValue({error:'not found'})}}))
 vi.mock('../api/agentTaskClient',()=>({agentTaskApi:{settle:vi.fn().mockResolvedValue({}),get:vi.fn(),attach:vi.fn().mockResolvedValue({view:null})}}))
 it('projects a stored continuation once into the native preview and only settles after explicit acceptance',async()=>{
  const onProposalDrafted=vi.fn(),onPreviewAccept=vi.fn().mockResolvedValue({adopted:true,eventCount:1})
@@ -60,4 +61,30 @@ it('stages a live server-owned reply once and settles only when the scientist ap
  await act(async()=>{await result.current.receiveTaskContinuation!(view.state.tasks[0].chatTurn.delivery,{conversationId:'CNV-live',taskId:'TASK-live'})})
  expect(drafted).toHaveBeenCalledTimes(1)
  await act(async()=>{await result.current.acceptPreview()});expect(agentTaskApi.settle).toHaveBeenCalledWith('CNV-live','TASK-live','accepted')
+})
+
+it('restores the native definition geometry and stable placement identity without creating records',async()=>{
+ vi.mocked(apiClient.getRecord).mockResolvedValue({recordId:'LW-native',schemaId:'https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml',meta:{contentSha:'native-rev'},payload:{kind:'labware-definition',id:'LW-native',display_name:'Reviewed plate',topology:{addressing:'grid',rows:16,columns:24},unanchored_reason:'Reviewed fixture'}} as never)
+ const drafted=vi.fn(),{result}=renderHook(()=>useAiChat({aiContext:{surface:'event-editor',summary:'Run',surfaceContext:{}},onProposalDrafted:drafted}))
+ const delivery={deliveryId:'native-placement',prompt:'Place plate',result:{success:true,events:[{eventId:'place-native',event_type:'create_container',details:{labwareId:'LW-native'}}],labwareAdditions:[{recordId:'LW-native'}],resolvedLabwares:[{recordId:'LW-native'}],notes:['Ready'],toolCalls:[]}}
+ await act(async()=>{await Promise.all([result.current.receiveTaskContinuation!(delivery as never,{conversationId:'CNV-native',taskId:'TASK-native'}),result.current.receiveTaskContinuation!(delivery as never,{conversationId:'CNV-native',taskId:'TASK-native'})])})
+ expect(drafted).toHaveBeenCalledTimes(1)
+ const payload=drafted.mock.calls[0][0].labwareRecords['LW-native']
+ expect(payload.topology).toEqual({addressing:'grid',rows:16,columns:24})
+ expect(payload.capacity).toBeUndefined();expect(payload.definitionBinding).toEqual({definitionId:'LW-native',definitionRevision:'native-rev'})
+ expect(payload.placementRequestId).toBeTruthy()
+});
+
+it('retains an owned proposal when its saved definition cannot be read, without falling back to guessed geometry',async()=>{
+ vi.mocked(apiClient.getRecord).mockRejectedValue(new Error('Definition unavailable'))
+ const drafted=vi.fn(),{result}=renderHook(()=>useAiChat({aiContext:{surface:'event-editor',summary:'Run',surfaceContext:{}},onProposalDrafted:drafted}))
+ await act(async()=>{await expect(result.current.receiveTaskContinuation!({deliveryId:'missing-definition',prompt:'Place',result:{success:true,events:[{eventId:'place-missing',event_type:'create_container',details:{labwareId:'LW-gone'}}],resolvedLabwares:[{recordId:'LW-gone'}]}} as never,{conversationId:'CNV-missing',taskId:'TASK-missing'})).rejects.toThrow(/unavailable/i)})
+ expect(drafted).not.toHaveBeenCalled()
+})
+it('keeps an explicit library alias as the lookup key and the actual saved definition as scientific identity',async()=>{
+ vi.mocked(apiClient.getRecord).mockResolvedValue({recordId:'LW-canonical',meta:{contentSha:'canonical-rev'},payload:{kind:'labware-definition',id:'LW-canonical',display_name:'Explicit library vessel',topology:{addressing:'linear',linear_count:12}}} as never)
+ const drafted=vi.fn(),{result}=renderHook(()=>useAiChat({aiContext:{surface:'event-editor',summary:'Run',surfaceContext:{}},onProposalDrafted:drafted}))
+ const alias='def:fixture/reservoir@v1'
+ await act(async()=>{await result.current.receiveTaskContinuation!({deliveryId:'explicit-library',prompt:'Place the explicit library vessel',result:{success:true,events:[{eventId:'place-explicit',event_type:'create_container',details:{labwareId:alias}}],resolvedLabwares:[{recordId:alias}]}} as never,{conversationId:'CNV-explicit',taskId:'TASK-explicit'})})
+ expect(drafted.mock.calls[0][0].labwareRecords[alias]).toMatchObject({recordId:'LW-canonical',definitionBinding:{definitionId:'LW-canonical',definitionRevision:'canonical-rev'},topology:{addressing:'linear',linear_count:12}})
 })

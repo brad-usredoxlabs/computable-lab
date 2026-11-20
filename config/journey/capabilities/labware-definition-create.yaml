@@ -2,7 +2,8 @@
 # A new plate or tip-box definition that does not exist yet is minted through
 # the registered governed write (governed-writes.yaml -> records.create ->
 # POST /records), so the definition record carries a receipt. This unit adds
-# the declaration only: status.implemented is false — no write leg yet.
+# the generic governed-write declaration. CC-05 installs the separate native
+# Conversation Controller adapter; it does not enable this generic executor.
 capability_id: journey.labware-definition-create
 version: "1.0.0"
 display_name: Create a new labware definition with a declared geometry
@@ -23,7 +24,7 @@ implementation:
 effects: [domain_mutation]
 permissions: [journey.write]
 availability: {}
-surfaces: [run-design]
+surfaces: [run-design, labware-create]
 idempotency: non_idempotent
 retry: none
 reconciliation: receipt_required

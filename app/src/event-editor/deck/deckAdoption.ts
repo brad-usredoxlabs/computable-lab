@@ -1,3 +1,7 @@
+import {parse} from 'yaml'
+import recoveryYaml from '../../../../config/agent/placement-recovery.yaml?raw'
+import {samePlacementOrigin,type PlacementRecoveryPolicy} from '../../../../server/src/run-workspace/placementRecovery'
+const recoveryPolicy=parse(recoveryYaml) as PlacementRecoveryPolicy
 /**
  * deckAdoption — the SHARED deck adoption core (L2-CHAT-1 FIX3 D1).
  *
@@ -181,6 +185,12 @@ export async function adoptStagedPreview(
   let creationId: string | undefined
   // Verify the exact product and geometry reviewed in this preview before the first write.
   for (const vessel of Object.values(preview.previewLabwares)) {
+    for(const origin of vessel.placementOriginRevisions??[]){const current=await apiClient.getRecord(origin.record_id);if(recordRevision(current)!==origin.revision&&!samePlacementOrigin(current.payload,origin.placementSnapshot,vessel.placementRequestId,recoveryPolicy))throw new Error(`The original run or graph ${origin.record_id} changed. Reload it before reviewing this placement.`)}
+    if(vessel.definitionBinding){
+      const source=await apiClient.getRecord(vessel.definitionBinding.definitionId)
+      if(source.payload.kind!=='labware-definition'||source.recordId!==vessel.sourceRecordId||recordRevision(source)!==vessel.definitionBinding.definitionRevision)throw new Error('The reviewed labware definition changed. Review a fresh placement preview.')
+    }
+    if(vessel.placementRequestId)creationId=`EVG-${vessel.placementRequestId}`
     const binding = vessel.productBinding
     if (!binding) continue
     const [product, definition] = await Promise.all([apiClient.getRecord(binding.productId), apiClient.getRecord(binding.definitionId)])
@@ -192,7 +202,8 @@ export async function adoptStagedPreview(
     const origins = binding.checkpoint?.originRecordRevisions ?? []
     for (const origin of origins) {
       const current = await apiClient.getRecord(origin.record_id)
-      if (recordRevision(current) !== origin.revision)
+      const snapshot=vessel.placementOriginRevisions?.find(source=>source.record_id===origin.record_id)?.placementSnapshot
+      if (recordRevision(current) !== origin.revision&&!samePlacementOrigin(current.payload,snapshot,vessel.placementRequestId,recoveryPolicy))
         throw new Error(`The original run or graph ${origin.record_id} changed. Reload it before reviewing this placement.`)
     }
     if (binding.creationRequest) creationId = `EVG-${binding.creationRequest}`
@@ -254,6 +265,7 @@ export async function adoptStagedPreview(
   // 5. Durable persist of the whole graph (events + labwares + placements).
   const persisted = await persistAcceptedEventGraph({
     eventGraphId: state.eventGraphId,
+    ...(Object.values(preview.previewLabwares)[0]?.placementRequestId?{placementRequestId:Object.values(preview.previewLabwares)[0]!.placementRequestId}:{}),
     ...(!state.eventGraphId && creationId ? { creationId } : {}),
     ...(expectedGraphRevision ? { expectedSha: expectedGraphRevision } : {}),
     runId: state.runId,

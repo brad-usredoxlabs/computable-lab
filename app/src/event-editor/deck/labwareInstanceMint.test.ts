@@ -60,6 +60,16 @@ describe('mintPlacedLabwareInstances — one instance per placed labware, defini
     expect(createdRecords.size).toBe(1)
   })
 
+  it('reuses a generic controller placement identity without adding a vendor product',async()=>{
+    const records=new Map<string,Record<string,unknown>>()
+    const createRecord=vi.fn(async(_schema:string,payload:Record<string,unknown>)=>{records.set(String(payload.recordId),payload);throw new Error('Lost response')})
+    const getRecord=vi.fn(async(id:string)=>({recordId:id,schemaId:INSTANCE_SCHEMA,payload:records.get(id)!}))
+    const options={previewLabwares:{P1:mkLabware('P1',{recordId:'LW-GENERIC',placementRequestId:'6760b8ac-b3cd-5de9-9697-84fb75135988'})},materialized:[],createRecord,getRecord}
+    expect((await mintPlacedLabwareInstances(options)).instanceIds).toEqual((await mintPlacedLabwareInstances(options)).instanceIds)
+    expect(records.size).toBe(1)
+    expect([...records.values()][0]).not.toHaveProperty('vendorProductRef')
+  })
+
   it('a) newly created definition -> createRecord ONCE, kind labware-instance, labwareId === the definition recordId', async () => {
     const createRecord = vi.fn(async (_schemaId: string, _payload: Record<string, unknown>) => undefined)
     const res = await mintPlacedLabwareInstances({

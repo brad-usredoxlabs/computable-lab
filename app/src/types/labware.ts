@@ -415,6 +415,9 @@ export interface Labware {
   /** Durable labware-instance created on Apply; distinct from its definition. */
   instanceRecordId?: string
   productBinding?: LabwareProductBinding
+  placementRequestId?: string
+  definitionBinding?: {definitionId:string;definitionRevision:string}
+  placementOriginRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>
   /** Type of labware */
   labwareType: LabwareType
   /** User-friendly name (e.g., "Source Plate", "Cell Plate 1") */
@@ -1749,8 +1752,11 @@ export interface LabwareProductBinding {
   definitionRevision: string
 }
 
-export interface LabwareRecordPayload {
+export interface LabwareRecordPayload extends Partial<LabwareDefinitionRecordPayload> {
   productBinding?: LabwareProductBinding
+  placementRequestId?: string
+  definitionBinding?: {definitionId:string;definitionRevision:string}
+  placementOriginRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>
   kind: 'labware'
   recordId: string
   name: string
@@ -1778,6 +1784,7 @@ export function labwareDefinitionRecordToPayload(recordId: string): LabwareRecor
   const definition = getLabwareDefinitionById(normalizeDefinitionRecordId(recordId))
   if (!definition) return null
   return {
+    ...definition,
     kind: 'labware',
     recordId,
     name: definition.display_name,
@@ -1809,6 +1816,9 @@ export function labwareRecordToEditorLabware(
     ...definitionLabware,
     labwareId: record.recordId,
     ...(record.productBinding ? { productBinding: record.productBinding } : {}),
+    ...(record.placementRequestId?{placementRequestId:record.placementRequestId}:{}),
+    ...(record.definitionBinding?{definitionBinding:record.definitionBinding}:{}),
+    ...(record.placementOriginRevisions?{placementOriginRevisions:record.placementOriginRevisions}:{}),
   }
   const editorType = pickEditorLabwareType(record)
   // Delegate geometry/wells/etc. to the existing factory, then overwrite

@@ -14,6 +14,7 @@ import { apiClient } from '../api/client'
 import {agentTaskApi} from '../api/agentTaskClient'
 import type {TaskDelivery,TaskOwner,TaskTurn} from '../../types/agentTask'
 import {useAgentTask} from '../../agent/AgentTaskProvider'
+import {v5 as uuidv5} from 'uuid'
 import {
   appendThreadMessage,
   getThread,
@@ -182,19 +183,19 @@ function labwareRecordFallbackPayload(recordId: string): LabwareRecordPayload {
   }
 }
 
-async function resolveLabwareAdditionPayload(addition: AiLabwareAddition): Promise<LabwareRecordPayload> {
-  const definitionPayload = labwareDefinitionRecordToPayload(addition.recordId)
-  if (definitionPayload) return definitionPayload
+async function resolveLabwareAdditionPayload(addition: AiLabwareAddition,requireSavedRecord=false): Promise<LabwareRecordPayload> {
   let record
   try {
     record = await apiClient.getRecord(addition.recordId)
-  } catch {
+  } catch(error) {
+    if(requireSavedRecord)throw error
     // Some legacy seed aliases exist only in the editor.
-    return labwareRecordFallbackPayload(addition.recordId)
+    return labwareDefinitionRecordToPayload(addition.recordId)??labwareRecordFallbackPayload(addition.recordId)
   }
-  if (!record?.payload) return labwareRecordFallbackPayload(addition.recordId)
+  if (!record?.payload) {if(requireSavedRecord)throw new Error('The saved labware definition is unavailable.');return labwareRecordFallbackPayload(addition.recordId)}
   if (record.payload.kind !== 'vendor-product') {
-    return { ...record.payload, recordId: addition.recordId } as unknown as LabwareRecordPayload
+    const revision=recordRevision(record)
+    return { ...record.payload, recordId: record.recordId,...(record.payload.kind==='labware-definition'&&revision?{definitionBinding:{definitionId:record.recordId,definitionRevision:revision}}:{}) } as unknown as LabwareRecordPayload
   }
 
   const ref = record.payload.labware_definition_ref as { kind?: string; id?: string } | undefined
@@ -213,6 +214,23 @@ async function resolveLabwareAdditionPayload(addition: AiLabwareAddition): Promi
   const definitionRevision = recordRevision(definition)
   if (!productRevision || !definitionRevision) throw new Error('The saved product or labware definition has no observed revision.')
   return { ...payload, productBinding: { productId: addition.recordId, productRevision, definitionId: ref.id, definitionRevision } }
+}
+
+async function taskLabwareRecords(result:TaskDelivery['result'],owner:TaskOwner|undefined,deliveryId:string,binding?:LabwareProductBinding,origins?:TaskDelivery['originRecordRevisions']){
+  const records:Record<string,LabwareRecordPayload>={}
+  const offers=[...(result.labwareAdditions??[]),...(result.resolvedLabwares??[])]
+  await Promise.all([...new Set(offers.map(offer=>offer.recordId))].map(async recordId=>{
+    const payload=await resolveLabwareAdditionPayload({recordId},Boolean(owner))
+    if(owner)payload.placementRequestId=uuidv5(JSON.stringify([owner.conversationId,owner.taskId,deliveryId,recordId]),uuidv5.URL)
+    if(origins?.length)payload.placementOriginRevisions=origins
+    records[recordId]=payload
+  }))
+  if(binding){
+    const payload=records[binding.productId],observed=payload?.productBinding
+    if(!observed||observed.productRevision!==binding.productRevision||observed.definitionId!==binding.definitionId||observed.definitionRevision!==binding.definitionRevision||Object.keys(records).length!==1||result.recordCreations?.length)throw new Error('The saved labware product or definition changed. Review the original creation request.')
+    payload.productBinding=binding
+  }
+  return records
 }
 
 const MAX_HISTORY_MESSAGES = 20
@@ -827,6 +845,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const taskController=useAgentTask(),taskObserver=useRef(taskController?.observe);taskObserver.current=taskController?.observe
   const prepareTaskTurn=useRef(taskController?.prepareTurn);prepareTaskTurn.current=taskController?.prepareTurn
   const taskDeliveryRef=useRef<TaskOwner|null>(null)
+  const taskSourcesRef=useRef<TaskDelivery['originRecordRevisions']>(undefined)
+  const restoringTasks=useRef(new Map<string,Promise<void>>())
   const deliveredTasks=useRef(new Set<string>())
   const settleTask=useCallback((outcome:'accepted'|'rejected')=>{
     const task=taskDeliveryRef.current
@@ -1535,15 +1555,21 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const isThreadLoading = Boolean(endpoint && (scopeStatus === 'provisional' || !activeThread ||
     activeThread.scope !== (scope ?? '') || !hydratedRef.current))
   useEffect(()=>{deliveredTasks.current.clear();taskDeliveryRef.current=null},[endpoint,scope,activeThread?.id])
-  const receiveTaskContinuation=useCallback(async(delivery:TaskDelivery,interaction:TaskOwner,mode:'dialogue'|'preview'='preview')=>{
+  const receiveTaskContinuation=useCallback((delivery:TaskDelivery,interaction:TaskOwner,mode:'dialogue'|'preview'='preview')=>{
+    const key=[interaction.conversationId,interaction.taskId,delivery.deliveryId].join(':')
+    const pending=restoringTasks.current.get(key);if(pending)return pending
+    const operation=(async()=>{
     if(isThreadLoading||isStreaming)throw new Error('The original conversation is still loading.')
     if(deliveredTasks.current.has(delivery.deliveryId))return
+    const submittedScope=proposalScopeRef.current
     const result=delivery.result
     const events=result.assurance?.decision==='CONFIRM'?[]:normalizePreviewEvents(result.events??[],[],result.labwareAdditions??[])
     const hasProposal=mode!=='dialogue'&&result.assurance?.decision!=='CONFIRM'&&Boolean(events.length||result.labwareAdditions?.length||result.recordCreations?.length)
     if(hasProposal&&!onProposalDraftedRef.current)throw new Error('The original editor is still loading.')
     if(hasProposal){
-      onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),prompt:delivery.prompt})
+      const labwareRecords=await taskLabwareRecords(result,interaction,delivery.deliveryId,delivery.labwareBinding,delivery.originRecordRevisions??delivery.labwareBinding?.checkpoint?.originRecordRevisions)
+      if(submittedScope!==proposalScopeRef.current)throw new Error('The original working context changed while restoring its preview.')
+      onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(Object.keys(labwareRecords).length?{labwareRecords}:{}),...(result.resolvedLabwares?{resolvedLabwares:result.resolvedLabwares}:{}),...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),prompt:delivery.prompt})
       stagedSourceRef.current={prompt:delivery.prompt,createdAt:new Date().toISOString()};revisionTrailRef.current=[]
     }
     if(mode!=='dialogue'){
@@ -1563,6 +1589,10 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       return messages
     })
     if(mode!=='dialogue')taskDeliveryRef.current=interaction;deliveredTasks.current.add(delivery.deliveryId)
+    })()
+    restoringTasks.current.set(key,operation)
+    void operation.finally(()=>restoringTasks.current.delete(key)).catch(()=>{})
+    return operation
   },[isThreadLoading,isStreaming])
   const sendPrompt = useCallback(
     async (
@@ -1866,6 +1896,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             taskObserver.current?.(event.view)
             const owned=event.view.state.tasks.find(task=>task.taskId===event.view.state.activeTaskId)
             const ownedTurn=owned?.turns?.find(turn=>turn.messageId===userMsg.id)??owned?.chatTurn
+            taskSourcesRef.current=ownedTurn?.sources?.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))
             if(ownedTurn?.mode)turnMode=ownedTurn.mode
             const delivery=ownedTurn?.delivery
             if(delivery){
@@ -2143,12 +2174,9 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               // deck (event editor) receives the event-bearing proposal here
               // and mounts it as ghosts on the editor state (the port of
               // AiTabPanel's buildPreviewFromDraft seam, AiTabPanel.tsx:608-669).
-              const labwareRecords: Record<string, LabwareRecordPayload> = {}
+              let labwareRecords: Record<string, LabwareRecordPayload> = {}
               if (onProposalDraftedRef.current) {
-                const offers = [...(result.labwareAdditions ?? []), ...(result.resolvedLabwares ?? [])]
-                await Promise.all([...new Set(offers.map((offer) => offer.recordId))].map(async (recordId) => {
-                  labwareRecords[recordId] = await resolveLabwareAdditionPayload({ recordId })
-                }))
+                labwareRecords=await taskLabwareRecords(result,deliveredTasks.current.has(assistantId)?taskDeliveryRef.current??undefined:undefined,assistantId,options?.labwareReturn,taskSourcesRef.current)
               }
               const expected = options?.labwareReturn
               if (expected) {
@@ -2980,7 +3008,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         {
           id: generateMessageId(),
           role: 'system',
-          content: `Apply failed — ${message} Nothing was written; the proposed preview stays staged.`,
+          content: `Apply failed — ${message} The proposed preview stays staged. Saved intermediate records will be reused on retry.`,
           timestamp: Date.now(),
         },
       ])

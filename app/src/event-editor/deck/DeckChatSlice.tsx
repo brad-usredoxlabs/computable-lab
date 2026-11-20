@@ -142,6 +142,7 @@ export function DeckChatSlice() {
     }
 
     return {
+      ...(state.loadState?{ready:state.loadState==='ready'}:{}),
       endpoint: DECK_ENDPOINT,
       surface: DECK_SURFACE,
       summary: `Deck ${state.eventGraphId ?? '(unsaved)'} — ${state.platformId} / ${state.variantId}`,
@@ -225,6 +226,7 @@ export function DeckChatSlice() {
     state.focusPlacementId,
     state.events,
     state.selection,
+    state.loadState,
     state.labwares,
     state.equipments,
     state.preview,

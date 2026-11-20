@@ -11,6 +11,7 @@ export interface EventEditorLayoutSnapshot {
 }
 
 export interface RunDeckLock {
+  placementRequestId?: string
   locked: true
   platformId: string
   variantId: string
@@ -57,6 +58,7 @@ export class RunDeckLockConflictError extends Error {
 }
 
 export interface PersistAcceptedEventGraphInput {
+  placementRequestId?: string
   eventGraphId: string | null
   creationId?: string
   expectedSha?: string
@@ -100,7 +102,7 @@ type SaveEventGraphFn = (
 ) => Promise<SaveEventGraphResult>
 
 type EnsureRunDeckLockFn = (
-  input: Pick<PersistAcceptedEventGraphInput, 'runId' | 'platformId' | 'variantId'>,
+  input: Pick<PersistAcceptedEventGraphInput, 'runId' | 'platformId' | 'variantId' | 'placementRequestId'>,
 ) => Promise<RunDeckLock | null>
 
 type LoadEventGraphFn = (eventGraphId: string) => Promise<LoadEventGraphResult>
@@ -223,7 +225,7 @@ export function isRunDeckLock(value: unknown): value is RunDeckLock {
 }
 
 export async function ensureRunDeckLock(
-  input: Pick<PersistAcceptedEventGraphInput, 'runId' | 'platformId' | 'variantId'>,
+  input: Pick<PersistAcceptedEventGraphInput, 'runId' | 'platformId' | 'variantId' | 'placementRequestId'>,
   getRecord: GetRecordFn = apiClient.getRecord,
   updateRecord: UpdateRecordFn = apiClient.updateRecord,
   now: () => string = () => new Date().toISOString(),
@@ -246,6 +248,7 @@ export async function ensureRunDeckLock(
     platformId: input.platformId,
     variantId: input.variantId,
     source: 'first-edit',
+    ...(input.placementRequestId?{placementRequestId:input.placementRequestId}:{}),
     lockedAt: now(),
   }
   await updateRecord(input.runId, {

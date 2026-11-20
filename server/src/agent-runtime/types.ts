@@ -23,7 +23,7 @@ export interface ParentBinding {actionId:string;slotId:string;bindingId:string}
 export interface BoundTurn {conversationId:string;taskId:string;actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
 export interface ChatTurn {
   messageId:string;requestHash:string;phase:'compiling'|'responded'|'failed';
-  sources:Array<{recordId:string;revision:string}>;
+  sources:Array<{recordId:string;revision:string;placementSnapshot?:Record<string,unknown>}>;
   finishedAt?:string;
   requestId?:string;prompt?:string;purpose?:'continue'|'revise';mode?:'dialogue'|'preview';actionId?:string;
   delivery?:{deliveryId:string;prompt:string;result:AgentResult};

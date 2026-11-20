@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 shared foundation implemented; CC-05 through CC-16 remain planned.
+Status: CC-04 foundation and CC-05 labware adoption implemented; CC-06 through CC-16 remain planned. Deployment/browser receipts are recorded in the task runtime contract.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -151,6 +151,8 @@ its open review keeps its task and values; every corpus case has a named owner,
 native operation, required output and verification status.
 
 ### CC-05 — labware definition, product and placement
+
+Implemented 2026-11-20. See `specifications/agent-task-runtime.md` for the two native save phases, durable fields, typed product/definition return, placement proof and interrupted Apply recovery. Full Prompt 7 and easy1 remain cross-domain CC-09 gates.
 
 Adapt `LabLabwareNewPage`, its ordinary save owner, creation field state,
 `LabwareJourneyCheckpoint` and native instance/placement helpers. Preserve
@@ -383,6 +385,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The next executable delivery is **CC-05's
-A58941 definition → product → original deck placement** as the first new domain
-proof of the shared adapter contract.
+The next executable delivery is **CC-06: formulation, prepared stock, cell source and local sample**, using the shared controller and native review boundary.

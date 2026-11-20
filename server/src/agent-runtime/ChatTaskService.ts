@@ -40,7 +40,7 @@ export class ChatTaskService {
    const record=await this.ctx.store.get(id),revision=record&&token(record);
    if(!record||!revision)throw new AgentRuntimeError(`The original working record ${id} is unavailable.`);
    if(!await this.ctx.authorizationService.canAccess(actor,'read',record))throw new AgentRuntimeError(`Original working record access denied: ${id}.`,403);
-   sources.push({recordId:id,revision});
+   sources.push({recordId:id,revision,...(object(record.payload).kind==='run'?{placementSnapshot:object(record.payload)}:{})});
   }
   const origin=new URL(thread.originRoute,'http://task.invalid');
   if(!thread.originRoute.startsWith('/')||thread.originRoute.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
@@ -74,10 +74,10 @@ export class ChatTaskService {
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>policy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      if(hasNativeTaskProposal(result))await this.checkSources(actor,current,currentTurn);
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
-    const checkpoint=result.clarificationRequests?.find(request=>request.kind==='material'&&request.pendingCheckpoint)?.pendingCheckpoint;
+    const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;
-    if(parked&&parked.request_anchor.message_id!==thread.messageId)throw new AgentRuntimeError('The material checkpoint belongs to a different instruction.');
-    const patch=checkpoint?{checkpoint,intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{};
+    if(parked&&parked.request_anchor.message_id!==thread.messageId)throw new AgentRuntimeError('The creation checkpoint belongs to a different instruction.');
+    const patch=checkpoint?{checkpoint,checkpoints:Object.fromEntries((result.clarificationRequests??[]).filter(request=>request.pendingCheckpoint).map(request=>[request.kind,request.pendingCheckpoint])),intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{};
     const delivery={deliveryId:thread.messageId+'-reply',prompt,result};
     const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined);
     state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);

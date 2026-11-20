@@ -475,6 +475,16 @@ $defs:
       instanceRecordId:
         type: string
         description: "Record ID of the backing labware-instance; that record references the labware definition."
+      placementRequestId:
+        type: string
+        description: Stable controller placement identity; retry reuses the same vessel and instance.
+      definitionBinding:
+        type: object
+        additionalProperties: false
+        required: [definitionId, definitionRevision]
+        properties:
+          definitionId: {type: string, minLength: 1}
+          definitionRevision: {type: string, minLength: 1}
       labwareType:
         type: string
         description: "Type of labware (e.g., 'plate_96', 'reservoir_12', 'tube')."

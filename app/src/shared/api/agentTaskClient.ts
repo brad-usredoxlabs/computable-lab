@@ -11,7 +11,7 @@ export const agentTaskApi={
   review:(id:string)=>request<(ProductExtraction&{dirty?:boolean})|null>(path(id)+'/review'),
   update:(id:string,body:{taskId:string;actionId:string;workingValues:Record<string,unknown>;review?:TaskReview;expectedRevision:number;expectedActionRevision?:number})=>request<AgentTaskView>(path(id)+'/update',{method:'POST',keepalive:true,body:JSON.stringify({...body,...(body.review?{review:reviewRef(body.review)}:{})})}),
   select:(id:string,body:{taskId:string;actionId:string;recordId:string;expectedRevision:number})=>request<AgentTaskView>(path(id)+'/select',{method:'POST',body:JSON.stringify(body)}),
-  save:(id:string,body:{taskId:string;actionId:string;review:TaskReview;expectedRevision:number})=>request<AgentTaskView>(path(id)+'/save',{method:'POST',body:JSON.stringify({...body,review:reviewRef(body.review)})}),
+  save:(id:string,body:{taskId:string;actionId:string;expectedRevision:number}&({review:TaskReview}|{input:Record<string,unknown>}))=>request<AgentTaskView>(path(id)+'/save',{method:'POST',body:JSON.stringify({...body,...('review' in body?{review:reviewRef(body.review)}:{})})}),
   advance:(id:string,taskId:string)=>request<AgentTaskView>(path(id)+'/advance',{method:'POST',body:JSON.stringify({taskId})}),
   settle:(id:string,taskId:string,outcome:'accepted'|'rejected')=>request<AgentTaskView>('/agent/material-tasks/'+encodeURIComponent(id)+'/settle',{method:'POST',body:JSON.stringify({taskId,outcome})}),
 }

@@ -176,6 +176,9 @@ properties:
       source:
         type: string
         enum: [ first-edit, method-attach, template, manual-replace ]
+      placementRequestId:
+        type: string
+        description: Stable native Apply identity for interrupted placement recovery.
       lockedAt:
         type: string
         format: date-time

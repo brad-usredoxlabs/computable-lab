@@ -720,18 +720,13 @@ describe('LabLabwareNewPage', () => {
     expect(payload.topology.addressing).toBe('linear')
   })
 
-  // g6 D1 — no array facts at all describes a single-well/trough vessel.
-  it('derives topology.addressing = single when the sheet states no array facts (g6 D1)', async () => {
-    const proposals = [
+  it('refuses absent topology instead of inferring a single well from missing facts', async () => {
+    await extractAndOpenSave([
       { targetField: 'capacity.max_well_volume_uL', value: '200', sourceUrl: 'https://example.com/sheet', passage: '200 uL wells', specId: 's1' },
-    ]
-    mockCreateRecord.mockResolvedValueOnce({ success: true })
-    await extractAndOpenSave(proposals, labwareSchemaShape)
-    await waitFor(() => {
-      expect(mockCreateRecord).toHaveBeenCalledTimes(1)
-    })
-    const payload = (mockCreateRecord.mock.calls[0] as any)[1]
-    expect(payload.topology.addressing).toBe('single')
+    ], labwareSchemaShape)
+    await waitFor(() => expect(screen.getByTestId('lab-labware-error')).toBeInTheDocument())
+    expect(screen.getByTestId('lab-labware-error').textContent).toContain('topology')
+    expect(mockCreateRecord).not.toHaveBeenCalled()
   })
 
   // g6topofix1 D1 — a partial array (rows only, columns absent) is a reachable extraction

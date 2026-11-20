@@ -330,6 +330,22 @@ export class AgentTaskRuntime {
     });
   }
 
+  /** One metadata transition between native steps. The accepted receipt and
+   * next interaction cannot be separated by a process interruption. */
+  async continueWithAction(id:string,taskId:string,actionId:string,next:Extract<RuntimeCommand,{type:'request-action'}>,workingValues:Record<string,unknown>){
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
+      this.validate({expectedRevision:stored.state.revision,commandId:'continue-'+actionId,command:next},'command');
+      const hash=contentHash({next,workingValues}),prior=stored.receipts.find(receipt=>receipt.commandId==='continue-'+actionId);
+      if(prior){if(prior.commandHash!==hash)throw new AgentRuntimeError('A different continuation owns this result.');return stored.state}
+      const lifecycle=await this.lifecycle();
+      await this.apply(stored.state,{type:'consume-result',taskId,actionId},lifecycle);
+      await this.apply(stored.state,next,lifecycle);
+      await this.apply(stored.state,{type:'update-action',taskId,actionId:next.actionId,workingValues},lifecycle);
+      stored.state.revision++;stored.state.updatedAt=new Date().toISOString();stored.receipts.push({commandId:'continue-'+actionId,commandHash:hash,revision:stored.state.revision});await this.write(id,stored);return stored.state;
+    });
+  }
+
   private async checkDeclaration(capabilityId: string, surfaceId: string): Promise<void> {
     const catalogue = await loadCapabilityCatalogueDir(capabilitiesPath, new Set<string>(AGENT_ALLOWED_TOOLS));
     const capability = catalogue.capabilities.find(capability => capability.capability_id === capabilityId);

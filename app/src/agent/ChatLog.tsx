@@ -477,7 +477,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
               ignored `request.journey` entirely and offered the labware
               create link for a material noun. A labware miss (no journey)
               keeps the single create anchor byte-identically. */}
-          {journey && originalPrompt && onClarificationPick ? <MaterialResumeButton request={request} autoResume disabled={composerDisabled || isStreaming}
+          {request.kind==='material' && journey && originalPrompt && onClarificationPick ? <MaterialResumeButton request={request} autoResume disabled={composerDisabled || isStreaming}
             onPick={(answer, binding) => onClarificationPick(originalPrompt, answer, request, binding)} /> : null}
           {journey !== undefined && journey.doors.length > 0 ? (
             <ul className="chat-clarification-card__journey-doors" data-testid="chat-clarification-journey-doors">

@@ -1,4 +1,5 @@
 import { stagePreparation } from '../materials/PreparationDraft.js';
+import {stageLabwareCreation} from '../agent-runtime/LabwareCreationDraft.js';
 import { stageVendorProduct } from '../vendor-products/ProductDraft.js';
 import { stageGcReview } from '../analysis/GcReview.js';
 import { stageProtocolWorkbench, stampProtocolPromotions } from '../ingestion/ProtocolWorkbenchSave.js';
@@ -45,6 +46,10 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'labware-creation': {
+    stage(context,actor,intent,_target,now){return stageLabwareCreation(context,actor,intent,now)},
+    project(projection){return projection},
+  },
   'gc-review': {
     stage(context,actor,intent,_target,now) { return stageGcReview(context,actor,intent,now); },
     project(projection) { return projection; },

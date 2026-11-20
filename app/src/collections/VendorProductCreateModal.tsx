@@ -34,6 +34,8 @@ function mintRecordId(): string {
 }
 
 interface Props {
+  inline?:boolean
+  onSave?:(payload:Record<string,unknown>)=>Promise<void>
   recordId?: string
   initialDefinitionId?: string
   definitions: RecordEnvelope[]
@@ -44,6 +46,7 @@ interface Props {
 }
 
 export function VendorProductCreateModal({
+  inline=false,onSave,
   recordId, initialDefinitionId, definitions,
   isOpen,
   onClose,
@@ -99,7 +102,8 @@ export function VendorProductCreateModal({
           type: 'labware',
         },
       }
-      await apiClient.createRecord(VENDOR_PRODUCT_SCHEMA, payload)
+      if(onSave)await onSave(payload)
+      else await apiClient.createRecord(VENDOR_PRODUCT_SCHEMA, payload)
       onSuccess()
       onClose()
     } catch (err) {
@@ -112,23 +116,23 @@ export function VendorProductCreateModal({
 
   return (
     <div
-      className="lab-modal__backdrop"
+      className={inline?'labware-product-inline':'lab-modal__backdrop'}
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (!inline&&e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="lab-modal" role="dialog" aria-modal="true" data-testid="vendor-product-create-modal">
+      <div className="lab-modal" role={inline?'region':'dialog'} aria-modal={inline?undefined:true} aria-label="Vendor product review" style={inline?{width:'100%',maxHeight:'none',position:'static'}:undefined} data-testid="vendor-product-create-modal">
         <header className="lab-modal__header">
           <h2>New Product</h2>
-          <button
+          {!inline&&<button
             type="button"
             className="lab-modal__close"
             onClick={onClose}
             aria-label="Close"
           >
             ✕
-          </button>
+          </button>}
         </header>
 
         <div className="lab-modal__body">
@@ -185,13 +189,13 @@ export function VendorProductCreateModal({
         </div>
 
         <footer className="lab-modal__footer">
-          <button
+          {!inline&&<button
             type="button"
             className="lab-modal__cancel"
             onClick={onClose}
           >
             Cancel
-          </button>
+          </button>}
           <button
             type="button"
             className="lab-modal__save"
@@ -199,7 +203,7 @@ export function VendorProductCreateModal({
             disabled={saving}
             data-testid="vendor-product-create-submit"
           >
-            {saving ? 'Saving…' : 'Create product'}
+            {saving ? 'Saving…' : onSave?'Save product and continue':'Create product'}
           </button>
         </footer>
       </div>

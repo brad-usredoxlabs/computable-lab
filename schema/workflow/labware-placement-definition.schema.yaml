@@ -1,0 +1,24 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/labware-placement-definition.schema.yaml
+title: Reviewed labware definition for placement
+allOf:
+  - $ref: ./labware-definition.schema.yaml
+type: object
+required: [topology]
+anyOf:
+  - required: [ontology_ref]
+  - required: [unanchored_reason]
+properties:
+  topology:
+    type: object
+    allOf:
+      - if:
+          properties: {addressing: {const: grid}}
+          required: [addressing]
+        then:
+          required: [rows, columns]
+      - if:
+          properties: {addressing: {const: linear}}
+          required: [addressing]
+        then:
+          required: [linear_count]

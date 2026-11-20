@@ -31,7 +31,32 @@ adapters:
         adapter: material-acquisition
         resultType: MaterialReference
         invalidatesReview: true
-  labware-creation: {implemented: false, owner: CC-05}
+  labware-creation:
+    implemented: true
+    owner: CC-05
+    capability: journey.labware-definition-create
+    surface: labware-create
+    nativeReviewAdapter: labware-creation
+    restoration: labware-creation
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/materialStart
+    resultType: LabwareDefinitionReference
+    selectionKinds: [labware-definition, vendor-product]
+    outputs:
+      definition:
+        recordKind: labware-definition
+        required: true
+        accepted: accepted.definitionId
+        selection:
+          labware-definition: selected.recordId
+          vendor-product: selected.payload.labware_definition_ref.id
+      product:
+        recordKind: vendor-product
+        required: false
+        accepted: accepted.productId
+        selection:
+          vendor-product: selected.recordId
+    relations:
+      - {from: product, path: labware_definition_ref.id, to: definition}
   formulation-preparation: {implemented: false, owner: CC-06}
   local-record-creation: {implemented: false, owner: CC-06}
   protocol-workbench: {implemented: false, owner: CC-07}

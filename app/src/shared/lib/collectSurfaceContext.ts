@@ -53,6 +53,7 @@ export interface DoorEntry {
  * wires ONLY when the host's `ghost_mount` is true.
  */
 export interface CollectorDeckSlice {
+  ready?: boolean
   /** The appliance endpoint the deck thread store keys on (declared by the slice). */
   endpoint: ApplianceEndpoint
   /** The surface the deck slice implies (posted when the base is the generic `analysis`). */

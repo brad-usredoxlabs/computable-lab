@@ -11,6 +11,8 @@
  */
 
 import { useEffect, useState } from 'react'
+import {parse} from 'yaml'
+import geometryFieldsYaml from '../../../config/agent/labware-geometry-fields.yaml?raw'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { labwareCreationIds, labwareOriginRoute, labwareReturnHref, readLabwareCreation } from '../agent/labwareCreation'
 import { VendorProductCreateModal } from './VendorProductCreateModal'
@@ -21,6 +23,10 @@ import { apiClient } from '../shared/api/client'
 import type { SpecSheetProposal } from '../shared/api/client'
 import { useMaterialSearch } from '../event-editor/material/useMaterialSearch'
 import { ontologyRefFromCandidate, type OntologyRef } from '../shared/ref'
+import {useAgentTask} from '../agent/AgentTaskProvider'
+import {TaskSurfaceContext} from '../agent/TaskSurfaceContext'
+import {CreationFieldsProvider} from './CreationFieldsContext'
+import {recordRevision} from '../types/kernel'
 
 const LABWARE_DEFINITION_SCHEMA =
   'https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml'
@@ -33,25 +39,9 @@ const LABWARE_DEFINITION_SCHEMA =
  * "Never invent a value" (CLAUDE.md Hard Boundary) — there are no defaults
  * anywhere in this list.
  */
-const MANUAL_GEOMETRY_FIELDS: Array<{
-  testid: string
-  label: string
-  targetField: string
-  kind: 'select' | 'text'
-  options?: string[]
-}> = [
-  { testid: 'addressing', label: 'Addressing', targetField: 'topology.addressing', kind: 'select', options: ['grid', 'linear', 'single'] },
-  { testid: 'rows', label: 'Rows', targetField: 'topology.rows', kind: 'text' },
-  { testid: 'columns', label: 'Columns', targetField: 'topology.columns', kind: 'text' },
-  { testid: 'linear-count', label: 'Linear count', targetField: 'topology.linear_count', kind: 'text' },
-  { testid: 'well-pitch', label: 'Well pitch (mm)', targetField: 'topology.well_pitch_mm', kind: 'text' },
-  { testid: 'row-pitch', label: 'Row pitch (mm)', targetField: 'topology.row_pitch_mm', kind: 'text' },
-  { testid: 'col-pitch', label: 'Column pitch (mm)', targetField: 'topology.col_pitch_mm', kind: 'text' },
-  { testid: 'max-volume', label: 'Max well volume (µL)', targetField: 'capacity.max_well_volume_uL', kind: 'text' },
-  { testid: 'min-volume', label: 'Min working volume (µL)', targetField: 'capacity.min_working_volume_uL', kind: 'text' },
-  { testid: 'length', label: 'Overall length (mm)', targetField: 'physical_geometry.overall_dimensions_mm.length', kind: 'text' },
-  { testid: 'width', label: 'Overall width (mm)', targetField: 'physical_geometry.overall_dimensions_mm.width', kind: 'text' },
-]
+const MANUAL_GEOMETRY_FIELDS = parse(geometryFieldsYaml) as Array<{
+  testid:string;label:string;targetField:string;kind:'select'|'text';options?:string[]
+}>
 
 /** Mint a LW-<8 hex uppercase> recordId */
 function mintRecordId(): string {
@@ -193,19 +183,15 @@ function buildPayloadFromProposals(
   // g6 D1: the schema REQUIRES topology.addressing, but real spec sheets state array
   // facts (rows/columns/linear_count) without ever naming an addressing type. Derive it
   // deterministically from what the document DID yield; an extractor-supplied value wins.
-  // g6topofix1: 'single' is derivable ONLY when the sheet yielded no array facts at all.
-  // A partial array (exactly one of rows/columns, no linear_count) is a reachable outcome,
-  // and 'single' would contradict it (Opentrons maps 'single' -> one well). Add nothing so
-  // the pre-flight refuses by name instead of inventing a value.
+  // Absence of array facts does not establish a single well. Explicit addressing
+  // or complete array facts are required; otherwise native validation refuses.
   const hasField = (field: string) => proposals.some((p) => p.targetField === field)
   const addressingValue: 'grid' | 'linear' | 'single' | undefined =
     hasField('topology.rows') && hasField('topology.columns')
       ? 'grid'
       : hasField('topology.linear_count')
         ? 'linear'
-        : !hasField('topology.rows') && !hasField('topology.columns')
-          ? 'single'
-          : undefined
+        : undefined
   const loopProposals: SpecSheetProposal[] =
     hasField('topology.addressing') || addressingValue === undefined
       ? proposals
@@ -345,12 +331,52 @@ function collectInvalidRequiredPaths(
 
 export function LabLabwareNewPage() {
   const [params] = useSearchParams()
+  if(params.has('agentConversation')||params.get('taskAdapter')==='labware-creation')return <TaskLabwareCreation />
   const attempt = params.get('creationRequest')
   if (attempt === null) return <LabwareDefinitionForm />
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attempt)) {
     return <AppShell brand="Add a labware definition"><p role="alert">Invalid creation request. Reopen the request from chat.</p></AppShell>
   }
   return <LabwareCreationProgress key={attempt} attempt={attempt} origin={labwareOriginRoute(params.get('returnTo'))} />
+}
+
+function TaskLabwareCreation(){
+  const controller=useAgentTask(),interaction=controller?.interaction,view=controller?.view
+  const task=view?.state.tasks.find(item=>item.taskId===view.state.activeTaskId),action=task?.actions.find(item=>item.actionId===task.currentActionId)
+  const phase=String(action?.input.phase??''),ids=(action?.input.ids??{}) as Record<string,string>,definitionId=String(action?.input.definitionId??'')
+  const [definition,setDefinition]=useState<RecordEnvelope|null>(null),[error,setError]=useState('')
+  useEffect(()=>{
+    if(!definitionId){setDefinition(null);return}
+    let active=true
+    apiClient.getRecord(definitionId).then(record=>{if(!active)return;if(recordRevision(record)!==action?.input.definitionRevision)throw new Error('The saved definition changed. Review its current geometry before continuing.');setDefinition(record);setError('')}).catch(cause=>{if(active)setError((cause as Error).message)})
+    return()=>{active=false}
+  },[definitionId,action?.input.definitionRevision])
+  if(!controller||!interaction||!action)return <AppShell brand="Labware creation"><p role="status">{controller?.error||'Restoring the labware review…'}</p></AppShell>
+  const values=(interaction.workingValues.fields??{}) as Record<string,unknown>
+  const fields=<CreationFieldsProvider values={values} change={(key,value)=>{controller.beginEdit();return controller.update(working=>({fields:{...((working.fields??{}) as Record<string,unknown>),[key]:value}}))}}>
+    {phase==='definition'?<LabwareDefinitionForm key={interaction.actionId} recordId={ids.definition} onSave={payload=>controller.saveInput({phase,payload})}/>:<AppShell brand="Labware product review">
+      <div className="labware-task-product" style={{padding:'1rem'}}>
+        <h2>Definition saved. Add its vendor product.</h2>
+        {error?<p role="alert">{error}</p>:definition?<>
+          <p>{String(definition.payload.display_name)} · {definition.recordId}</p>
+          {definition.payload.ontology_ref?<p>{String((definition.payload.ontology_ref as OntologyRef).id)} — {String((definition.payload.ontology_ref as OntologyRef).label)}</p>:<p>Unanchored — {String(definition.payload.unanchored_reason)}</p>}
+          <dl aria-label="Saved geometry review">{MANUAL_GEOMETRY_FIELDS.map(field=>{
+            let value:unknown=definition.payload
+            for(const key of field.targetField.split('.'))value=value&&typeof value==='object'?(value as Record<string,unknown>)[key]:undefined
+            return <div key={field.targetField}><dt>{field.label}</dt><dd>{value===undefined?'Not supplied':String(value)}</dd></div>
+          })}</dl>
+          <p>Channel fit needs the tool spacing, orientation and interior dimensions. Saving these records does not verify fit or execute a transfer.</p>
+          <p>Deck placement remains a separate Apply after this product is saved.</p>
+          <VendorProductCreateModal key={interaction.actionId} inline isOpen recordId={ids.product} definitions={[definition]} initialDefinitionId={definitionId} onClose={()=>{}} onSuccess={()=>{}} onSave={payload=>controller.saveInput({phase,payload})}/>
+        </>:<p role="status">Loading the saved definition…</p>}
+      </div>
+    </AppShell>}
+  </CreationFieldsProvider>
+  return <>
+    <TaskSurfaceContext summary="Labware creation review" fields={{phase,workingValues:interaction.workingValues,...(definition?{definition:definition.payload}:{})}}/>
+    {fields}
+    <style>{`.labware-task-product input,.labware-task-product select,[data-testid=lab-labware-new-page] input,[data-testid=lab-labware-new-page] select {color:var(--text-primary,#111827);background:var(--bg-secondary,#fff);opacity:1;min-width:0;max-width:100%;box-sizing:border-box}.labware-product-inline .lab-modal__footer {position:sticky;bottom:0;background:var(--bg-secondary,#fff);z-index:2}`}</style>
+  </>
 }
 
 /** The same chat door always names the same writes. Read the actual records
@@ -393,7 +419,7 @@ function LabwareCreationProgress({ attempt, origin }: { attempt: string; origin:
   </AppShell>
 }
 
-function LabwareDefinitionForm({ recordId, onCheckSaved }: { recordId?: string; onCheckSaved?: () => void }) {
+function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: string; onCheckSaved?: () => void;onSave?:(payload:Record<string,unknown>)=>Promise<void> }) {
   const navigate = useNavigate()
 
   const [name, setName] = useCreationField(recordId, 'name', () => initialPrefillName())
@@ -522,9 +548,12 @@ function LabwareDefinitionForm({ recordId, onCheckSaved }: { recordId?: string; 
           return
         }
       }
-      await apiClient.createRecord(LABWARE_DEFINITION_SCHEMA, payload)
-      if (onCheckSaved) onCheckSaved()
-      else navigate('/lab/labware')
+      if(onSave)await onSave(payload)
+      else{
+        await apiClient.createRecord(LABWARE_DEFINITION_SCHEMA, payload)
+        if (onCheckSaved) onCheckSaved()
+        else navigate('/lab/labware')
+      }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err))
       onCheckSaved?.()
@@ -616,7 +645,7 @@ function LabwareDefinitionForm({ recordId, onCheckSaved }: { recordId?: string; 
             No spec sheet, or the sheet did not state a field? Fill in only what you know.
             Blank fields are left out of the record.
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: '0.5rem' }}>
             {MANUAL_GEOMETRY_FIELDS.map((field) => (
               <label
                 key={field.testid}

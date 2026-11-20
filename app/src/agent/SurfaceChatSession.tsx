@@ -1,5 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import {parse} from 'yaml'
+import hostsYaml from '../../../config/chat/chat-hosts.yaml?raw'
+const nativeHosts=(parse(hostsYaml).hosts as Array<{route:string;ghost_mount?:boolean}>).filter(host=>host.ghost_mount).map(host=>host.route.split(/\s+/)[0])
+import {matchPath, useLocation } from 'react-router-dom'
 import type { UseAiChatOptions } from '../shared/hooks/useAiChat'
 import type { ApplianceEndpoint } from '../shared/api/aiThreadClient'
 import { setThreadTabId } from '../shared/api/aiThreadClient'
@@ -128,9 +131,11 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     },
     publish, release, prompt, setPrompt, canApplyPreview, hasSurface, binding,
   }), [publish, release, prompt, canApplyPreview, hasSurface, binding])
+  const awaitingPublisher=nativeHosts.some(path=>matchPath(path,location.pathname))&&(!active.current||active.current.route!==location.pathname)
+  const runtimeOptions:UseAiChatOptions=awaitingPublisher?{...options,scopeStatus:'provisional'}:options
   return <ChatProtocolFocusContext.Provider value={active.current?.focus ? focus : undefined}>
     <SurfaceChatSessionContext.Provider value={value}>
-      <SessionRuntime key={`${options.endpoint ?? ''}:${options.scope ?? ''}`} options={options} runtime={runtime} synchronize={hasSurface&&active.current?.route===location.pathname} retained={!hasSurface} />
+      <SessionRuntime key={`${options.endpoint ?? ''}:${options.scope ?? ''}`} options={runtimeOptions} runtime={runtime} synchronize={hasSurface&&active.current?.route===location.pathname} retained={!hasSurface} />
       {children}
     </SurfaceChatSessionContext.Provider>
   </ChatProtocolFocusContext.Provider>

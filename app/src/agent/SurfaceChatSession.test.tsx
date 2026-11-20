@@ -71,3 +71,11 @@ it('switches scoped runtimes without remounting the routed surface under StrictM
   oldCallback?.({})
   expect(probe.accept).not.toHaveBeenCalled()
 })
+it('holds a cold native editor provisional until its real surface publishes context',async()=>{
+ function LoadingRun(){const [ready,setReady]=useState(false);return ready?<Editor/>:<button onClick={()=>setReady(true)}>Mount the run editor</button>}
+ render(<AiPanelProvider><MemoryRouter initialEntries={['/runs/RUN-loading']}><SurfaceChatSessionProvider><Conversation/><LoadingRun/></SurfaceChatSessionProvider></MemoryRouter></AiPanelProvider>)
+ expect(probe.options.scopeStatus).toBe('provisional')
+ fireEvent.click(screen.getByText('Mount the run editor'))
+ await waitFor(()=>expect(probe.options.scope).toBe('EVG-test'))
+ expect(probe.options.scopeStatus).not.toBe('provisional')
+})

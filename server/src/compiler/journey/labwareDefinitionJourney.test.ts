@@ -46,11 +46,11 @@ describe('labware-definition journey declaration (data, linted against real regi
     expect(doc.revision).toBe(1);
   });
 
-  it('pins a human_in_the_loop step whose human_task.surface is record-create', () => {
+  it('pins a human_in_the_loop step whose human_task.surface is labware-create', () => {
     const doc = loadDeclaration();
     const step = doc.steps.find((s: any) => s.interaction_mode === 'human_in_the_loop');
     expect(step, 'a human_in_the_loop step must be declared').toBeDefined();
-    expect(step.human_task?.surface).toBe('record-create');
+    expect(step.human_task?.surface).toBe('labware-create');
   });
 
   it('pins an unresolved_questions entry naming placement', () => {

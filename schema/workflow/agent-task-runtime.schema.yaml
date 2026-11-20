@@ -583,6 +583,7 @@ $defs:
           additionalProperties: false
           required: [recordId, revision]
           properties:
+            placementSnapshot: {type: object}
             recordId:
               $ref: '#/$defs/text'
             revision:
@@ -693,6 +694,21 @@ $defs:
         $ref: '#/$defs/text'
       doorId:
         $ref: '#/$defs/text'
+  labwareSave:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, expectedRevision, input]
+    properties:
+      taskId: {$ref: '#/$defs/identifier'}
+      actionId: {$ref: '#/$defs/identifier'}
+      expectedRevision: {type: integer, minimum: 0}
+      input:
+        type: object
+        additionalProperties: false
+        required: [phase, payload]
+        properties:
+          phase: {enum: [definition, product]}
+          payload: {type: object}
   interaction:
     type: object
     additionalProperties: false

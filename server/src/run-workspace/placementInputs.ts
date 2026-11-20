@@ -1,3 +1,6 @@
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
+import {samePlacementOrigin,type PlacementRecoveryPolicy} from './placementRecovery.js';
 import { contentHash, object, token, withRecordLock, RevisionError } from '../revisions/RecordRevisionService.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 
@@ -11,19 +14,20 @@ export async function withPlacementInputs<T>(
   canRead: (record: RecordEnvelope) => Promise<boolean>,
   write: () => Promise<T>,
 ): Promise<T> {
+  const recoveryPolicy=parse(readFileSync(new URL('../../../config/agent/placement-recovery.yaml',import.meta.url),'utf8')) as PlacementRecoveryPolicy;
   const graph = object(payload);
   if (graph.kind !== 'event-graph' || !Array.isArray(graph.labwares)) return write();
   const oldLabwares = object(previous).labwares;
   const oldById = new Map((Array.isArray(oldLabwares) ? oldLabwares : []).map(item => [object(item).labwareId, object(item)]));
   const inputs = graph.labwares.map(object).filter(vessel => {
-    if (!vessel.productBinding) return false;
+    if (!vessel.productBinding&&!vessel.definitionBinding) return false;
     const old = oldById.get(vessel.labwareId);
-    return !old || contentHash([old.productBinding, old.instanceRecordId]) !== contentHash([vessel.productBinding, vessel.instanceRecordId]);
+    return !old || contentHash([old.productBinding,old.definitionBinding, old.instanceRecordId]) !== contentHash([vessel.productBinding,vessel.definitionBinding, vessel.instanceRecordId]);
   });
   const ids = new Set<string>();
   for (const vessel of inputs) {
-    const binding = object(vessel.productBinding);
-    for (const id of [binding.productId, binding.definitionId, vessel.instanceRecordId]) {
+    const binding = object(vessel.productBinding??vessel.definitionBinding);
+    for (const id of [...(vessel.productBinding?[binding.productId]:[]), binding.definitionId, vessel.instanceRecordId]) {
       if (typeof id !== 'string' || !id) throw new RevisionError('PLACEMENT_INPUT_MISSING', 'The placement needs its saved product, definition and instance.');
       ids.add(id);
     }
@@ -33,20 +37,23 @@ export async function withPlacementInputs<T>(
     const id = lockIds[index];
     if (id) return withRecordLock(store, `write:${id}`, () => locked(index + 1));
     for (const vessel of inputs) {
-      const binding = object(vessel.productBinding);
+      for(const source of Array.isArray(vessel.placementOriginRevisions)?vessel.placementOriginRevisions:[]){
+        const ref=object(source),record=typeof ref.record_id==='string'?await store.get(ref.record_id):null;
+        if(!record||!await canRead(record)||token(record)!==ref.revision&&!samePlacementOrigin(record.payload,ref.placementSnapshot,vessel.placementRequestId,recoveryPolicy))throw new RevisionError('STALE_PLACEMENT_ORIGIN','The original working records changed. Review a fresh placement preview.');
+      }
+      const binding = object(vessel.productBinding??vessel.definitionBinding);
       const [product, definition, instance] = await Promise.all([
-        store.get(String(binding.productId)), store.get(String(binding.definitionId)), store.get(String(vessel.instanceRecordId)),
+        vessel.productBinding?store.get(String(binding.productId)):Promise.resolve(null), store.get(String(binding.definitionId)), store.get(String(vessel.instanceRecordId)),
       ]);
-      if (!product || !definition || !instance) throw new RevisionError('PLACEMENT_INPUT_MISSING', 'A placement input was removed. Review a fresh preview.');
-      for (const record of [product, definition, instance]) {
+      if (vessel.productBinding&&!product || !definition || !instance) throw new RevisionError('PLACEMENT_INPUT_MISSING', 'A placement input was removed. Review a fresh preview.');
+      for (const record of [definition, instance,...(product?[product]:[])]) {
         if (!await canRead(record)) throw new RevisionError('ACCESS_DENIED', `The placement input ${record.recordId} is unavailable.`, 403);
       }
-      const productRef = object(object(product.payload).labware_definition_ref);
+      const productRef = object(object(product?.payload).labware_definition_ref);
       const instancePayload = object(instance.payload);
-      if (object(product.payload).kind !== 'vendor-product' || object(definition.payload).kind !== 'labware-definition' ||
-          instancePayload.kind !== 'labware-instance' || productRef.id !== definition.recordId ||
-          instancePayload.labwareId !== definition.recordId || object(instancePayload.vendorProductRef).id !== product.recordId ||
-          vessel.sourceRecordId !== definition.recordId || token(product) !== binding.productRevision || token(definition) !== binding.definitionRevision)
+      if (object(definition.payload).kind !== 'labware-definition' || instancePayload.kind !== 'labware-instance' ||
+          instancePayload.labwareId !== definition.recordId || vessel.sourceRecordId !== definition.recordId || token(definition) !== binding.definitionRevision ||
+          product&&(object(product.payload).kind!=='vendor-product'||productRef.id!==definition.recordId||object(instancePayload.vendorProductRef).id!==product.recordId||token(product)!==binding.productRevision)||!product&&instancePayload.vendorProductRef)
         throw new RevisionError('STALE_PLACEMENT_INPUT', 'The reviewed product, definition or instance changed. Review a fresh placement preview.');
     }
     return write();

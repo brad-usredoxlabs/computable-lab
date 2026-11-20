@@ -1,0 +1,3 @@
+# Only this native Apply's deck-lock receipt may explain an origin revision change.
+receiptPath: methodDeckLock.placementRequestId
+managedFields: [methodDeckLock, methodPlatform, updatedAt]

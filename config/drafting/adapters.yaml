@@ -1,5 +1,10 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  labware-creation:
+    domain: labware
+    operations: [create-labware-record]
+    projection: {}
+    humanReviewedCreate: true
   gc-review:
     domain: analysis
     operations: [integrate-gc, assign-gc-peak]

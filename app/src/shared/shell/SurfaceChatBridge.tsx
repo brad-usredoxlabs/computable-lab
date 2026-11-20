@@ -289,7 +289,7 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   const hostReportsPending = declaresDeck && scopePending === true
   const settleWindowElapsed = useScopeSettleDeadline(scopeUndecided && !hostReportsPending)
   const scopeStatus: 'settled' | 'provisional' =
-    scopeUndecided && (hostReportsPending || !settleWindowElapsed) ? 'provisional' : 'settled'
+    entry.required_providers.includes('deck')&&deckSlice?.ready===false||scopeUndecided && (hostReportsPending || !settleWindowElapsed) ? 'provisional' : 'settled'
   // §2.5 step 3: the ghost handlers wire ONLY when the host declares ghost_mount
   // (the collector only returns handlers in that case — belt and braces).
   const handlers = entry.ghost_mount ? collected.handlers : undefined
