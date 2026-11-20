@@ -64,6 +64,7 @@ properties:
         aiRole:
           type: string
           minLength: 1
+        taskAdapter: {type: string, minLength: 1}
         navigationReview:
           type: object
           additionalProperties: false

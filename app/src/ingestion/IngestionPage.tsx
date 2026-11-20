@@ -16,6 +16,7 @@ import { AppShell } from '../shared/shell'
 import { WorkspaceTabStrip } from '../shared/shell/WorkspaceTabStrip'
 import { labwareOriginRoute } from '../agent/labwareCreation'
 import { MaterialAcquisition } from '../editor/material/MaterialAcquisition'
+import {useAgentTask} from '../agent/AgentTaskProvider'
 import { VendorPdfWorkflowTab } from './VendorPdfWorkflowTab'
 import { SequenceImport } from '../sequences/SequenceImport'
 import '../sequences/SequencesPage.css'
@@ -42,6 +43,7 @@ const TABS: { id: IngestionTab; label: string }[] = [
 export function IngestionPage() {
   const { tab: tabParam } = useParams<{ tab?: string }>()
   const navigate = useNavigate()
+  const task=useAgentTask()
   const [searchParams] = useSearchParams()
   const materialDoor = searchParams.get('createdType') === 'material' || searchParams.get('surface') === 'material-acquisition'
   const active = materialDoor && (!tabParam || tabParam === 'vendor-pdf') ? 'materials' : (TABS.find((t) => t.id === tabParam) ?? TABS[0]).id
@@ -56,7 +58,7 @@ export function IngestionPage() {
   if (active === 'materials') {
     const returnTo = labwareOriginRoute(searchParams.get('returnTo') ?? '')
     return <AppShell brand="Choose a material" focusMode layout="workspace"
-      topbarRight={<button type="button" onClick={() => navigate(returnTo ?? '/ingestion')}>{returnTo ? 'Back to conversation' : 'Back to ingestion'}</button>}
+      topbarRight={<button type="button" onClick={() => task?.view?task.defer():navigate(returnTo ?? '/ingestion')}>{task?.view||returnTo ? 'Back to conversation' : 'Back to ingestion'}</button>}
       leftPane={<MaterialAcquisition key={searchParams.get('pendingCheckpoint') ?? candidate} />} />
   }
 

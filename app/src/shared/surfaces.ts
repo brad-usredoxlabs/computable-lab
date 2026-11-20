@@ -17,6 +17,7 @@ export interface SurfaceSpec {
   objectTypes: string[]
   selectableKinds: string[]
   aiRole?: string
+  taskAdapter?: string
   navigationReview?: { returnSurface?: string; scopeField?: string }
   scopedSurface?: { scopeField: string; surface: string }
 }

@@ -13,6 +13,7 @@ import { discoverVendorDocuments } from './ProductDocumentDiscovery.js';
 import { storedSourceUrl, type DocumentCandidate } from './VendorDocumentRegistry.js';
 
 export interface ProductIntakeRequest {
+  task?: {conversationId: string; taskId: string; actionId: string};
   url: string; title: string; documentUrl?: string; documentKind?: string; priorExtractionId?: string;
   upload?: { fileName: string; contentBase64: string };
 }

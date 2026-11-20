@@ -5,11 +5,13 @@ import { AppShell } from './AppShell'
 import { ThemeProvider } from './useTheme'
 import { OpenTabsProvider } from './OpenTabsContext'
 const viewport = vi.hoisted(() => ({ mobile: false }))
+const task = vi.hoisted(() => ({ view: null as any }))
 vi.mock('./useViewport', () => ({ useViewport: () => ({ isMobile: viewport.mobile, isTouch: viewport.mobile }) }))
+vi.mock('../../agent/AgentTaskProvider', () => ({ useAgentTask: () => task }))
 vi.mock('../../agent/SurfaceChatSessionContext', () => ({ useSurfaceChatSession: () => ({}) }))
 vi.mock('../../agent/HarnessChatPane', () => ({ HarnessChatPane: () => <aside data-testid="conversation">Conversation</aside> }))
 vi.mock('../api/client', () => ({ apiClient: { getSurfaces: async () => ({ surfaces: [] }) } }))
-afterEach(() => { cleanup(); viewport.mobile = false })
+afterEach(() => { cleanup(); viewport.mobile = false; task.view = null })
 function mount(props: Parameters<typeof AppShell>[0]) { return render(<MemoryRouter><ThemeProvider><OpenTabsProvider><AppShell {...props} /></OpenTabsProvider></ThemeProvider></MemoryRouter>) }
 it.each(['stacked', 'workspace'] as const)('keeps chat on a %s page with no page-local chat', layout => {
   mount({ brand: 'Settings', layout, children: <h1>Settings</h1> })
@@ -38,6 +40,15 @@ it('reveals the conversation after a material return on a phone without reopenin
   mount({ brand: 'Run', layout: 'workspace', leftPane: <Link to="/runs/R?materialReturn=receipt">Return material</Link> })
   expect(screen.getByRole('button', { name: 'Show panel' })).toBeDefined()
   fireEvent.click(screen.getByRole('link', { name: 'Return material' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Hide panel' })).toHaveAttribute('aria-expanded', 'true'))
+  fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }))
+  expect(screen.getByRole('button', { name: 'Show panel' })).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('reveals a delivered task reply on a phone and after reload, without undoing a manual close', async () => {
+  viewport.mobile = true
+  task.view = { projection: { taskId: 'task-1', originRoute: '/' }, state: { tasks: [{ taskId: 'task-1', actions: [{ continuation: { deliveryId: 'reply-1' } }] }] } }
+  mount({ brand: 'Run', layout: 'workspace', leftPane: <p>Plate</p> })
   await waitFor(() => expect(screen.getByRole('button', { name: 'Hide panel' })).toHaveAttribute('aria-expanded', 'true'))
   fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }))
   expect(screen.getByRole('button', { name: 'Show panel' })).toHaveAttribute('aria-expanded', 'false')

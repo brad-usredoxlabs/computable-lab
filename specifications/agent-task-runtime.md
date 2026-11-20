@@ -49,21 +49,64 @@ Execution remains governed by the existing compiler and dispatch boundary.
 - GET /api/agent/conversations/:conversationId: restore the actor's state.
 - POST /api/agent/conversations/:conversationId/commands: submit a versioned
   start-task, set-intent, request-action, update-action, record-result,
-  consume-result, complete-task, or cancel-task command.
+  consume-result, begin-save, abort-save, complete-task, or cancel-task command.
 
 All structural validation uses the registered agent-task-runtime YAML schema
 through the existing Ajv validator. Command responses include state and replayed.
 The workspace's last-writer-wins tab snapshot is not an authority for task state.
 
-## Delivery boundary and next slice
+## Slice 2: conversation-owned material acquisition
 
-This slice ships the durable runtime and server API with real storage, identity,
-registry and native-review checks. Slice 2 connects the chat orchestrator and
-material surfaces: persist the pending action before projection, submit native
-acceptance receipts, and continue the original task. Until then material pages
-still use their existing return path. Cross-device browser attachment, automatic
-agent continuation, and migration of existing in-flight tasks belong to that
-integration; the storage/API recovery contract is established here.
+Material clarification now attaches the parked original instruction to the
+conversation runtime before projecting the declared material surface. Missing
+and ambiguous nouns use the same path. The browser carries stable conversation
+and task IDs; the server retains the original prompt, intent, wells, context,
+thread binding and origin. A missing bookmark reports recovery instead of
+silently opening independent library intake. Old unbound questions require a
+new request; already accepted catalog materials remain available for selection.
+
+Search, selection, mapped fields and ontology links persist as working values.
+Extraction links its native review on the server before responding. Reloads and
+other devices restore the selected product, evidence and edited mappings from
+that review without repeating extraction. Stale writes are rejected. Actual
+local edits retain their original revision until persisted, so a focus refresh
+cannot silently overwrite them. Unchanged polling responses keep the form and
+conversation mounted.
+
+Saving first persists a saving state, then invokes the existing native adapter.
+Its verified accepted result returns to the task. A restart recovers an
+authorized in-progress save, including canonical acceptance before its task
+receipt. A refusal before native writes restores an editable review; an
+incomplete native write remains recoverable through that adapter. Intake is
+never repeated merely because delivery was interrupted.
+
+The material adapter continues through the existing checkpoint restorer,
+orchestrator and deterministic compiler. It supplies authoritative material and
+product references and retains answers from earlier ingredient interactions.
+The compiled continuation is stored internally, published to the original
+thread with durable delivery receipts, then consumed. Public task commands
+cannot supply this continuation. Failed delivery can resume without another
+compile or duplicate transcript messages.
+
+The shared conversation controller chooses the next surface. Acquisition pages
+report selections or native review receipts and do not choose a save-time
+destination. The original editor mounts the stored continuation in its native
+preview, retaining the scientist's request and selected wells. Mobile returns
+reveal that reply. Plate events still require explicit acceptance; catalog
+acceptance alone does not change the event graph. Acceptance or discard settles
+the metadata task separately from the saved catalog intake. A lost final
+acknowledgement can be reconciled from the matching saved event IDs.
+
+The material path is the first surface adapter. Protocol, DNA, data analysis and
+other journeys retain their existing paths until adopted. This does not migrate
+an old in-flight question whose original context was never parked.
+
+Material HTTP routes live under /api/agent/material-tasks: start attaches the
+parked request; get/review restore state; update persists edits; select/save
+report an interaction; advance recovers unfinished delivery; settle records the
+native preview outcome. All resolve the actor and use registered YAML request
+definitions. The per-conversation flow lock serializes continuation and native
+acceptance; a separate extraction lock deduplicates overlapping initial intake.
 
 Required checks: restart before/after result consumption, no transcript copying,
 exact original context and edited values, actor isolation, traversal and corrupt
@@ -95,3 +138,25 @@ material/product and both scientist runs/event graphs were unchanged. No inferen
 or scientific acceptance was invoked. The isolated test state was archived in
 the private verification directory and removed from live task storage. This is
 API verification; browser integration remains slice 2.
+
+## Verification — slice 2
+
+The selected server suites pass 110 tests; UI suites pass 54 tests. They cover
+missing and ambiguous entry, two ingredients,
+native review refusal and recompilation, extraction reuse, and restart recovery
+after acceptance, compilation and final editor acknowledgement. Thread delivery
+receipts survive rotation and restart. UI suites cover task projection, cold
+attachment, native preview delivery and legacy intake compatibility.
+
+Browser tests use disposable actors, runs and records, a fixture starting
+clarifier and fixture external vendor discovery/extraction. Task persistence,
+native review compilation/acceptance, continuation and conversation delivery
+use the running backend. Both missing and ambiguous material cases preserve a
+98% grade choice across laptop reload and independent phone attachment. Saving
+returns to the original thread with additions in E4 and F5 plus the original
+incubation. Reload recovers that preview, with one intake and one save. The
+scientific event graph remains unchanged because Apply is never clicked.
+
+Private logs and browser receipts are under
+~/.local/state/computable-agent-material-20261119/. Existing unrelated typecheck
+and regression failures are recorded separately from these passing checks.

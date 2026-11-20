@@ -82,6 +82,8 @@ export function journeyDoorHref(
     checkpoint: journey.checkpointRef,
   })
   if (journey.createdType) params.set('createdType', journey.createdType)
+  const adapter = registry.find(surface => surface.id === door.surface)?.taskAdapter
+  if (adapter) params.set('taskAdapter', adapter)
   if (sourceRequestId) params.set('clarificationRequest', sourceRequestId)
   if (checkpoint) {
     params.set('pendingCheckpoint', JSON.stringify(checkpoint))

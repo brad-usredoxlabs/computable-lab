@@ -26,6 +26,7 @@ export interface SurfaceSpec {
   objectTypes: string[];
   selectableKinds: string[];
   aiRole?: string;
+  taskAdapter?: string;
   navigationReview?: { returnSurface?: string; scopeField?: string };
   scopedSurface?: { scopeField: string; surface: string };
   /**
@@ -102,6 +103,7 @@ function normalizeSurface(raw: unknown, index: number): SurfaceSpec {
   if (typeof aiRole === 'string' && aiRole.trim().length > 0) {
     spec.aiRole = aiRole.trim();
   }
+  if (typeof obj.taskAdapter === 'string') spec.taskAdapter = obj.taskAdapter;
   if (obj.tabs !== undefined) {
     spec.tabs = stringArray(obj.tabs, `surfaces[${index}].tabs`);
   }

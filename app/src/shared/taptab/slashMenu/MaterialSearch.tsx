@@ -20,7 +20,7 @@ export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds,
   materialLayer?: SlashResolverContext['materialLayer']
   allowedKinds?: readonly string[]
   disabled?: boolean
-  onQueryChange?: () => void
+  onQueryChange?: (query:string) => void
   onSelect: (item: SlashSuggestion) => void
 }) {
   const [query, setQuery] = useState(initialQuery)
@@ -57,7 +57,7 @@ export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds,
   }, [query, selection, materialLayer])
   return <div className="material-search-page">
     <label>Search materials<input ref={input} autoFocus disabled={disabled} value={query} placeholder="Material name or catalog number"
-      onChange={event => { setQuery(event.target.value); onQueryChange?.() }} onKeyDown={event => { if (list.current?.onKeyDown(event.nativeEvent)) event.preventDefault() }} /></label>
+      onChange={event => { setQuery(event.target.value); onQueryChange?.(event.target.value) }} onKeyDown={event => { if (list.current?.onKeyDown(event.nativeEvent)) event.preventDefault() }} /></label>
     {error && <p role="alert">{error}</p>}
     {vendorStatusText[vendorStatus] && <p role="status">{vendorStatusText[vendorStatus]}</p>}
     <SlashSuggestionList ref={list} items={(allowedKinds ? items.filter(item => item.mention.type === 'material' && allowedKinds.includes(item.mention.entityKind)) : items).map(item => disabled ? { ...item, disabled: true } : item)} loading={loading} command={item => { input.current?.blur(); onSelect(item) }} emptyLabel="No matches. Try a material name, synonym or catalog number." />

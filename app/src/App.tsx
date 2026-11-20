@@ -35,6 +35,7 @@ import { useRecordHistory } from './shared/shell/useRecordHistory'
 import { SessionSyncProvider } from './shared/session/SessionSyncProvider'
 import { TabUrlSync } from './shared/shell/TabUrlSync'
 import { SurfaceChatSessionProvider } from './agent/SurfaceChatSession'
+import { AgentTaskProvider } from './agent/AgentTaskProvider'
 import './shared/styles/tokens.css'
 
 const FormulationJourneyPage = lazy(async () => import('./editor/material/FormulationJourneyPage').then(m => ({default:m.FormulationJourneyPage})))
@@ -130,6 +131,7 @@ export function App() {
           <OpenTabsProvider>
             <BrowserRouter>
               <SessionSyncProvider>
+              <AgentTaskProvider>
               <SurfaceChatSessionProvider>
               <MentionNavigator />
               <RecordHistoryListener />
@@ -246,6 +248,7 @@ export function App() {
               <Route path="*" element={<NotFoundRoute />} />
               </Routes>
               </SurfaceChatSessionProvider>
+              </AgentTaskProvider>
               </SessionSyncProvider>
             </BrowserRouter>
           </OpenTabsProvider>

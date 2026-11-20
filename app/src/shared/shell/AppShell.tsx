@@ -9,6 +9,7 @@ import { WorkspaceTabStrip } from './WorkspaceTabStrip'
 import { SurfaceIndicator } from './SurfaceIndicator'
 import { HarnessChatPane } from '../../agent/HarnessChatPane'
 import { useSurfaceChatSession } from '../../agent/SurfaceChatSessionContext'
+import { useAgentTask } from '../../agent/AgentTaskProvider'
 import './AppShell.css'
 
 /**
@@ -217,8 +218,12 @@ function WorkspaceMain({
   const { isMobile } = useViewport()
   const location = useLocation()
   const materialReturn = new URLSearchParams(location.search).get('materialReturn')
-  const [drawerOpen, setDrawerOpen] = useState(() => isMobile && Boolean(materialReturn))
-  useEffect(() => { if (isMobile && materialReturn) setDrawerOpen(true) }, [isMobile, materialReturn])
+  const task = useAgentTask()?.view
+  const delivery = task?.state.tasks.find(item => item.taskId === task.projection.taskId)?.actions.at(-1)?.continuation
+  const onOrigin = task && location.pathname === new URL(task.projection.originRoute, window.location.origin).pathname
+  const reply = materialReturn ?? (onOrigin ? delivery?.deliveryId : undefined)
+  const [drawerOpen, setDrawerOpen] = useState(() => isMobile && Boolean(reply))
+  useEffect(() => { if (isMobile && reply) setDrawerOpen(true) }, [isMobile, reply])
 
   const topBar = viewerToolbar ? (
     <div className="cl-workspace__toolbar">{viewerToolbar}</div>

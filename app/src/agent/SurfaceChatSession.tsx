@@ -8,6 +8,8 @@ import { useOwnedSurfaceChat, type SurfaceChat } from './useOwnedSurfaceChat'
 import { ChatProtocolFocusContext, SurfaceChatSessionContext, type FocusProtocolStep } from './SurfaceChatSessionContext'
 import {SessionConversationSync} from './SessionConversationSync'
 import {useOptionalOpenTabs} from '../shared/shell/OpenTabsContext'
+import {useAgentTask} from './AgentTaskProvider'
+import {AgentTaskBridge} from './AgentTaskBridge'
 
 const callbacks = ['onAcceptEvent', 'onAddLabwareFromRecord', 'onSequenceProposal', 'onProposalDrafted', 'onPreviewDiscarded', 'onPreviewAccept', 'onStagedExtras', 'onDeckLayout', 'onAgentAction', 'onWorkstateProposal', 'onAnalysisProposal', 'onRecordDraftProposal', 'onChainProposal'] as const
 const ACTIVE_BINDING_KEY = 'cl.ai-active-conversation'
@@ -20,6 +22,8 @@ function signature(options: UseAiChatOptions): string {
  * while retaining the thread binding, transcript and unfinished composer. */
 export function SurfaceChatSessionProvider({ children }: { children: ReactNode }) {
   const location = useLocation()
+  const task=useAgentTask()
+  const taskBinding=task?.view?.state.binding
   const tabs=useOptionalOpenTabs()
   const workspaceConversation=tabs?.state.tabs.find(t=>t.tab.id===tabs.state.activeTabId)?.conversation
   const routeRef=useRef(location.pathname)
@@ -60,12 +64,18 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   }, [prompt])
   const updateOptions = useCallback((next: UseAiChatOptions) => { optionsRef.current = next; setOptions(next) }, [])
   useLayoutEffect(()=>{
-    if(active.current||!workspaceConversation||!endpoints.includes(workspaceConversation.endpoint))return
+    if(!taskBinding)return
+    setThreadTabId(taskBinding.scope,taskBinding.threadId)
+    const previous=optionsRef.current
+    if(previous.endpoint!==taskBinding.endpoint||previous.scope!==taskBinding.scope)updateOptions({aiContext:fallbackRef.current,endpoint:taskBinding.endpoint,...(taskBinding.scope!==undefined?{scope:taskBinding.scope}:{})})
+  },[taskBinding?.endpoint,taskBinding?.scope,taskBinding?.threadId,updateOptions])
+  useLayoutEffect(()=>{
+    if(taskBinding||active.current||!workspaceConversation||!endpoints.includes(workspaceConversation.endpoint))return
     const previous=optionsRef.current
     if(previous.endpoint===workspaceConversation.endpoint&&previous.scope===workspaceConversation.scope)return
     setThreadTabId(workspaceConversation.scope,workspaceConversation.threadId)
     updateOptions({aiContext:fallbackRef.current,endpoint:workspaceConversation.endpoint,...(workspaceConversation.scope!==undefined?{scope:workspaceConversation.scope}:{})})
-  },[workspaceConversation,updateOptions])
+  },[workspaceConversation,updateOptions,taskBinding])
   const boundFocus = useRef(false)
   const boundOwner = useRef<symbol | null>(null)
   const publish = useCallback((owner: symbol, next: UseAiChatOptions, focus?: FocusProtocolStep, priority = 1) => {
@@ -77,7 +87,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     const previous = optionsRef.current
     // A returning editor resolves its scope asynchronously. Retain the existing
     // conversation binding while that scope decision is provisional.
-    const resolved = next.scopeStatus === 'provisional' ? { ...next, endpoint: previous.endpoint, scope: previous.scope } : next
+    const resolved = taskBinding ? {...next,endpoint:taskBinding.endpoint,scope:taskBinding.scope} : next.scopeStatus === 'provisional' ? { ...next, endpoint: previous.endpoint, scope: previous.scope } : next
     if (!routeChanged && boundOwner.current === owner && boundFocus.current === Boolean(focus) && signature(previous) === signature(resolved)) return
     boundFocus.current = Boolean(focus)
     boundOwner.current = owner
@@ -90,7 +100,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
         const handler = active.current.options[key] as ((...args: unknown[]) => unknown) | undefined
         return handler?.(...args)
       }])) })
-  }, [updateOptions])
+  }, [updateOptions,taskBinding])
   const release = useCallback((owner: symbol) => {
     publishers.current.delete(owner)
     if (active.current?.owner !== owner) return
@@ -134,5 +144,5 @@ function SessionRuntime({ options, runtime, synchronize, retained }: { options: 
   const latest = useRef(session)
   latest.current = session
   useLayoutEffect(() => () => latest.current.chat.cancelStream(), [])
-  return <SessionConversationSync chat={session.chat} options={options} enabled={synchronize} retained={retained}/>
+  return <><SessionConversationSync chat={session.chat} options={options} enabled={synchronize} retained={retained}/><AgentTaskBridge session={session} options={options} ready={synchronize}/></>
 }

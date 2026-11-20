@@ -94,6 +94,7 @@ surfaces:
   - id: material-acquisition
     label: "Add materials"
     path: "/ingestion/materials"
+    taskAdapter: material-acquisition
     objectTypes: [material]
     selectableKinds: [material, vendor-product]
     aiRole: "Find materials using the shared material search; explicit acceptance saves a concept or product and returns to the interrupted instruction."

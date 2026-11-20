@@ -8,15 +8,24 @@ import { acquireProductSources, sourceView, type ProductIntakeRequest } from './
 import { extractProductCandidate } from './ProductExtraction.js';
 import { INTAKE_SCHEMA, type ProductSource, type StoredProductExtraction } from './types.js';
 import { FormDraftService } from '../drafts/FormDraftService.js';
+import { MaterialTaskService, agentTaskRoot } from '../agent-runtime/MaterialTaskService.js';
 
 export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/vendor-product-intake/policy', async () => productIntakePolicy());
   app.post<{ Body: ProductIntakeRequest }>('/vendor-product-intake', { bodyLimit: productIntakePolicy().source.maxBytes * 2 }, async (request, reply) => {
     const actor = await ctx.localIdentityService.resolveRequestUser(request);
     if (!actor.userId) return reply.code(401).send({ error: 'UNAUTHENTICATED', message: 'Select or sign in as a user.' });
+    const actorId=actor.userId;
     const valid = ctx.validator.validate(request.body, INTAKE_SCHEMA + '#/$defs/request');
     if (!valid.valid) return reply.code(400).send({ error: 'INVALID_PRODUCT_SOURCE', message: JSON.stringify(valid.errors) });
     try {
+      const taskService=request.body.task?new MaterialTaskService(ctx,agentTaskRoot(ctx),actor.userId):null;
+      if(request.body.task){
+        const state=await taskService!.runtime.get(request.body.task.conversationId);
+        const task=state.tasks.find(task=>task.taskId===request.body.task!.taskId);
+        if(task?.taskId!==state.activeTaskId||task?.currentActionId!==request.body.task.actionId)throw new Error('The material intake no longer belongs to the active task');
+      }
+      const perform=async()=>{
       const inference = ctx.appConfig?.ai ? resolveAiProfile(ctx.appConfig.ai)?.inference : undefined;
       if (!inference?.baseUrl) throw new Error('Configure AI inference before extracting a vendor product.');
       const previous: ProductSource[] = [];
@@ -30,10 +39,13 @@ export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: App
           previous.push(sourceView(ref.id, object(source.payload), ref.documentKind ?? 'product_sheet'));
         }
       }
-      const acquired = await acquireProductSources(ctx, actor.userId, request.body, previous);
-      const extracted = await extractProductCandidate(ctx, actor.userId, request.body, acquired.sources, { client: createInferenceClient(inference), inference });
-      const compiled = await new FormDraftService(ctx, actor.userId).compile({adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks}});
+      const acquired = await acquireProductSources(ctx, actorId, request.body, previous);
+      const extracted = await extractProductCandidate(ctx, actorId, request.body, acquired.sources, { client: createInferenceClient(inference), inference });
+      const compiled = await new FormDraftService(ctx, actorId).compile({adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks}});
+      if(request.body.task)await taskService!.linkReview(request.body.task.conversationId,request.body.task.taskId,request.body.task.actionId,compiled,{extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks,vendorCandidate:{url:request.body.url,title:request.body.title,id:request.body.url,category:'catalog',source:'exa'}});
       return { ...extracted, compiled, warnings: acquired.warnings };
+      };
+      return request.body.task?await taskService!.acquire(request.body.task.conversationId,request.body.task.taskId,request.body.task.actionId,!request.body.priorExtractionId&&!request.body.documentUrl&&!request.body.upload,perform):await perform();
     } catch (error) { return reply.code(422).send({ error: 'PRODUCT_INTAKE_FAILED', message: error instanceof Error ? error.message : 'Product intake failed' }); }
   });
   app.get<{ Params: { sourceId: string } }>('/vendor-product-intake/sources/:sourceId/content', async (request, reply) => {

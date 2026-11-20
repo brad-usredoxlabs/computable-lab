@@ -175,6 +175,14 @@ export class AgentTaskRuntime {
       }
       case 'record-result': await this.recordResult(action!, command.result); break;
       case 'consume-result': break;
+      case 'begin-save':
+        if (!action!.review) throw new AgentRuntimeError('Link a native review before saving.');
+        await this.readReview(action!.review);
+        break;
+      case 'abort-save': {
+        if(!action!.review||(await this.readReview(action!.review)).draft.status!=='review')throw new AgentRuntimeError('A save that has started writing must finish its original review.');
+        break;
+      }
       case 'complete-task': if (command.summary) task.summary = command.summary; break;
       case 'cancel-task': if (command.reason) task.reason = command.reason; break;
     }
@@ -185,6 +193,26 @@ export class AgentTaskRuntime {
     }
     if (transition.releaseAction) delete task.currentActionId;
     if (transition.releaseTask) state.activeTaskId = null;
+  }
+
+  /** Only server controllers may persist compiled output. This operation is
+   * deliberately absent from the public command schema and HTTP dispatcher. */
+  async recordContinuation(id: string, taskId: string, actionId: string, payload: Record<string, unknown>): Promise<AgentTaskState> {
+    return this.locked(id, async () => {
+      const stored = await this.load(id);
+      if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
+      const task = stored.state.tasks.find(task => task.taskId === taskId);
+      const action = task?.actions.find(action => action.actionId === actionId);
+      if (!task || stored.state.activeTaskId !== taskId || !action) throw new AgentRuntimeError('The pending continuation belongs to a different task.');
+      if (action.continuation) return stored.state;
+      if (task.status !== 'ready' || action.status !== 'result-ready') throw new AgentRuntimeError('An action result is required before continuation.');
+      action.continuation = structuredClone(payload);
+      action.updatedAt = task.updatedAt = stored.state.updatedAt = new Date().toISOString();
+      stored.state.revision++;
+      stored.receipts.push({ commandId: `continuation-${actionId}`, commandHash: contentHash(payload), revision: stored.state.revision });
+      await this.write(id, stored);
+      return stored.state;
+    });
   }
 
   private async checkDeclaration(capabilityId: string, surfaceId: string): Promise<void> {

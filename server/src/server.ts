@@ -107,6 +107,7 @@ import { createStorageHandlers } from './api/handlers/StorageHandlers.js';
 import { createAnalysisHandlers } from './api/handlers/AnalysisHandlers.js';
 import { AiThreadStore } from './ai-threads/index.js';
 import { CreationJourneyCheckpoint } from './ai-threads/CreationJourneyCheckpoint.js';
+import type { MaterialTaskCompile } from './agent-runtime/MaterialTaskService.js';
 import { JsonLdIndex } from './jsonld-index/index.js';
 import { JsonLdProjector } from './jsonld/JsonLdProjector.js';
 import { createJsonLdSearchHandlers } from './api/handlers/JsonLdSearchHandlers.js';
@@ -1182,6 +1183,7 @@ export async function createServer(
 
   // Initialize AI runtime state and hot-reload on config changes.
   let aiHandlersImpl: ReturnType<typeof createAIHandlers> | undefined;
+  let materialTaskCompile: MaterialTaskCompile | undefined;
   let knowledgeAIHandlersImpl: ReturnType<typeof createKnowledgeAIHandlers> | undefined;
   let ingestionAIHandlersImpl = createIngestionAIHandlers(undefined, ctx.store);
   let materialAIHandlersImpl = createMaterialAIHandlers(undefined, ctx.store);
@@ -1200,6 +1202,7 @@ export async function createServer(
 
   const initializeAiRuntime = async (appConfig: AppConfig | undefined) => {
     aiHandlersImpl = undefined;
+    materialTaskCompile = undefined;
     knowledgeAIHandlersImpl = undefined;
     ingestionAIHandlersImpl = createIngestionAIHandlers(undefined, ctx.store);
     materialAIHandlersImpl = createMaterialAIHandlers(undefined, ctx.store);
@@ -1371,6 +1374,7 @@ export async function createServer(
         );
         void currentWarmup.restoreLibraryAtBoot();
       }
+      materialTaskCompile = (prompt, context, clarificationAnswers, surface, actor) => orchestrator.run({ prompt, context, clarificationAnswers, surface, ledgerActor: actor });
       aiHandlersImpl = createAIHandlers(
         orchestrator,
         () => currentWarmup,
@@ -1874,6 +1878,8 @@ export async function createServer(
     {
       const { registerAgentRuntimeRoutes } = await import('./api/routes/agent-runtime.js');
       registerAgentRuntimeRoutes(instance, ctx, { rootDir: aiThreadsRoot });
+      const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
+      registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile);
     }
 
     // Protocol Evolution Routes (need ctx access)

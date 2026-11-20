@@ -6,13 +6,19 @@ import { ProductOntologyLinks } from './ProductOntologyLinks'
 import { ProductFieldChoices } from './ProductFieldChoices'
 import { StoredDocumentLink } from './StoredProductDocuments'
 import './VendorProductReview.css'
+import {useAgentTask} from '../../agent/AgentTaskProvider'
+import {agentTaskApi} from '../../shared/api/agentTaskClient'
+import {TaskSurfaceContext} from '../../agent/TaskSurfaceContext'
 
-export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=false}: {candidate:VendorExaHit;onBack:()=>void;onAccepted:(result:ProductAccepted)=>void|Promise<void>;autoComplete?:boolean}) {
+export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=false,returnToConversation=true}: {candidate:VendorExaHit;onBack:()=>void;onAccepted:(result:ProductAccepted)=>void|Promise<void>;autoComplete?:boolean;returnToConversation?:boolean}) {
+  const task=useAgentTask(),interaction=task?.interaction
+  const taskLink=interaction?{conversationId:interaction.conversationId,taskId:interaction.taskId,actionId:interaction.actionId}:undefined
   const [policy,setPolicy]=useState<ProductIntakePolicy|null>(null), [data,setData]=useState<ProductExtraction|null>(null)
   const [mappings,setMappings]=useState<ProductReview['mappings']>([]), [ontologyLinks,setOntologyLinks]=useState<ProductReview['ontologyLinks']>([])
   const [documentUrl,setDocumentUrl]=useState(''), [documentKind,setDocumentKind]=useState('product_sheet'), [upload,setUpload]=useState<File|null>(null)
   const [compiled,setCompiled]=useState<ProductCompiled|null>(null), [dirty,setDirty]=useState(true), [busy,setBusy]=useState('Finding product documents and extracting facts…'), [error,setError]=useState('')
-  const [paused,setPaused]=useState(false), [completed,setCompleted]=useState(false)
+  const [paused,setPaused]=useState(Boolean(interaction?.workingValues.paused)), [completed,setCompleted]=useState(false)
+  const editGeneration=useRef(0),persistedGeneration=useRef(0)
   const controller=useRef<AbortController|null>(null), mounted=useRef(true)
   const initialRequest=useRef<Promise<ProductExtraction>|null>(null)
   const acceptRequest=useRef<{hash:string;promise:Promise<ProductAccepted>}|null>(null)
@@ -27,10 +33,11 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
     const restored=result.ontologyLinks??[]
     const links=[...new Map([...restored.filter(link=>!removed.has(key(link))),...ontologyLinks.filter(link=>!previous.has(key(link)))].map(link=>[key(link),link])).values()]
     setData(result);setPolicy(result.policy);setMappings([...extracted,...missing]);setOntologyLinks(links);setDocumentUrl('');setUpload(null)
-    setCompiled(result.compiled??null);setDirty(!result.compiled||JSON.stringify(links)!==JSON.stringify(restored))
+    setCompiled(result.compiled??null);setDirty(Boolean(result.dirty)||!result.compiled||JSON.stringify(links)!==JSON.stringify(restored))
   }
   async function save(draft:ProductCompiled){
     setBusy('Saving product and returning…');setError('')
+    if(taskLink){await task!.saveReview(draft);if(mounted.current)setCompleted(true);return}
     if(acceptRequest.current?.hash!==draft.reviewHash)acceptRequest.current={hash:draft.reviewHash,promise:vendorProductApi.accept(draft)}
     let result:ProductAccepted
     try{result=await acceptRequest.current.promise}catch(error){acceptRequest.current=null;throw error}
@@ -43,12 +50,14 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
     void vendorProductApi.policy().then(value=>{if(current)setPolicy(value)}).catch(()=>{/* Intake also returns the policy. */})
     if(!initialRequest.current){
       controller.current=new AbortController()
-      initialRequest.current=vendorProductApi.extract({url:candidate.url,title:candidate.title},controller.current.signal)
+      initialRequest.current=taskLink?agentTaskApi.review(taskLink.conversationId).then(restored=>restored??vendorProductApi.extract({url:candidate.url,title:candidate.title,task:taskLink},controller.current!.signal)):vendorProductApi.extract({url:candidate.url,title:candidate.title},controller.current.signal)
     }
     void initialRequest.current.then(async result=>{
       if(!current||!mounted.current)return
+      if(taskLink)await task!.refresh()
+      if(!current||!mounted.current)return
       displayExtraction(result)
-      if(mayAutoComplete.current&&result.policy.journey?.selectionAuthorizesIntake&&result.compiled?.canAccept)await save(result.compiled)
+      if(!result.dirty&&mayAutoComplete.current&&result.policy.journey?.selectionAuthorizesIntake&&result.compiled?.canAccept)await save(result.compiled)
     }).catch(error=>{if(current&&mounted.current)setError(error instanceof Error?error.message:String(error))})
       .finally(()=>{if(current&&mounted.current)setBusy('')})
     return()=>{
@@ -59,15 +68,34 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
     // The parent keys this component by the selected product URL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[])
-  function edit(next:ProductReview['mappings']){setMappings(next);setDirty(true);setError('')}
+  const observedRevision=useRef(-1)
+  useEffect(()=>{
+    const revision=task?.view?.state.revision
+    if(!taskLink||!data||busy||revision===undefined||revision===observedRevision.current||editGeneration.current!==persistedGeneration.current)return
+    observedRevision.current=revision
+    const generation=editGeneration.current
+    let active=true
+    agentTaskApi.review(taskLink.conversationId).then(restored=>{if(active&&restored&&mounted.current&&generation===editGeneration.current)displayExtraction(restored)}).catch(()=>{})
+    return()=>{active=false}
+    // Reconcile actual remote edits; unchanged focus reads keep this form mounted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[task?.view?.state.revision,data?.extractionId,busy])
+  function markEdited(){task?.beginEdit();editGeneration.current++}
+  function persistFields(nextMappings:ProductReview['mappings'],nextLinks:ProductReview['ontologyLinks']){
+    if(!taskLink||!data)return
+    const generation=editGeneration.current
+    void task!.update({extractionId:data.extractionId,mappings:nextMappings,ontologyLinks:nextLinks,paused}).then(()=>{persistedGeneration.current=generation}).catch(()=>{})
+  }
+  function edit(next:ProductReview['mappings']){markEdited();setMappings(next);setDirty(true);setError('');persistFields(next,ontologyLinks)}
   async function extract(){
     setBusy('Downloading documents and extracting facts…');setError('');setCompiled(null);setDirty(true)
     controller.current?.abort();const current=new AbortController();controller.current=current
     try{
       let uploadBody:{fileName:string;contentBase64:string}|undefined
       if(upload){if(policy&&upload.size>policy.source.maxBytes)throw new Error('The file exceeds the document size limit.');const content=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]??'');reader.onerror=reject;reader.readAsDataURL(upload)});uploadBody={fileName:upload.name,contentBase64:content}}
-      const result=await vendorProductApi.extract({url:candidate.url,title:candidate.title,...(documentUrl.trim()?{documentUrl:documentUrl.trim(),documentKind}:{}),...(uploadBody?{upload:uploadBody,documentKind}:{}),...(data?{priorExtractionId:data.extractionId}:{})},current.signal)
+      const result=await vendorProductApi.extract({url:candidate.url,title:candidate.title,...(taskLink?{task:taskLink}:{}),...(documentUrl.trim()?{documentUrl:documentUrl.trim(),documentKind}:{}),...(uploadBody?{upload:uploadBody,documentKind}:{}),...(data?{priorExtractionId:data.extractionId}:{})},current.signal)
       if(!mounted.current||current.signal.aborted)return
+      if(taskLink)await task!.refresh()
       displayExtraction(result)
       if(!data&&mayAutoComplete.current&&result.policy.journey?.selectionAuthorizesIntake&&result.compiled?.canAccept)await save(result.compiled)
     }catch(error){if(mounted.current&&!current.signal.aborted)setError(error instanceof Error?error.message:String(error))}
@@ -75,17 +103,18 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
   }
   async function review(){
     if(!data)return;setBusy('Compiling reviewed mappings…');setError('')
-    try{const result=await vendorProductApi.compile({operation:'ingest-vendor-product',extractionId:data.extractionId,mappings,ontologyLinks},compiled??undefined);if(mounted.current){setCompiled(result);setDirty(false)}}catch(error){if(mounted.current)setError(error instanceof Error?error.message:String(error))}finally{if(mounted.current)setBusy('')}
+    try{const result=await vendorProductApi.compile({operation:'ingest-vendor-product',extractionId:data.extractionId,mappings,ontologyLinks},compiled??undefined);if(taskLink)await task!.update({extractionId:data.extractionId,mappings,ontologyLinks},result);persistedGeneration.current=editGeneration.current;if(mounted.current){setCompiled(result);setDirty(false)}}catch(error){if(mounted.current)setError(error instanceof Error?error.message:String(error))}finally{if(mounted.current)setBusy('')}
   }
   async function accept(){
     if(!compiled||dirty||!compiled.canAccept)return;setBusy('Saving reviewed product…');setError('')
     try{await save(compiled)}catch(error){if(mounted.current)setError(error instanceof Error?error.message:String(error))}finally{if(mounted.current)setBusy('')}
   }
   return <section className="material-acquisition vendor-product-review" aria-label="Ingest vendor product">
+    <TaskSurfaceContext summary={`Review ${candidate.title}`} fields={{productUrl:candidate.url,extractionId:data?.extractionId,mappings,ontologyLinks,diagnostics:compiled?.diagnostics}}/>
     <div className="material-acquisition__content">
       <button type="button" disabled={busy.startsWith('Saving')} onClick={onBack}>Back to search</button>
       <h2>Ingest vendor product</h2><p>{candidate.title}</p><p><a href={candidate.url} target="_blank" rel="noreferrer">Vendor product page</a></p>
-      {autoComplete&&!paused&&!data&&<button type="button" disabled={busy.startsWith('Saving')} onClick={()=>{mayAutoComplete.current=false;setPaused(true)}}>Review before returning</button>}
+      {autoComplete&&!paused&&!data&&<button type="button" disabled={busy.startsWith('Saving')} onClick={()=>{mayAutoComplete.current=false;setPaused(true);if(taskLink)void task!.update({paused:true}).catch(()=>{})}}>Review before returning</button>}
       <details open={Boolean(error&&!data)}><summary>Add a source manually</summary>
         <label>Document role<select disabled={!!busy} value={documentKind} onChange={event=>setDocumentKind(event.target.value)}>{[...new Set([...(policy?.source.documentRoles.filter(role=>role.target!=='material-instance').map(role=>role.kind)??[]),'product_sheet','other'])].map(kind=><option key={kind} value={kind}>{kind.replace(/_/g,' ')}</option>)}</select></label>
         <label>Document URL (PDF or HTML)<input disabled={!!busy} type="url" value={documentUrl} onChange={event=>setDocumentUrl(event.target.value)}/></label>
@@ -112,14 +141,14 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
             {fact?<details><summary>Evidence · page {fact.evidence.page}</summary><blockquote>{fact.evidence.quote}</blockquote><p>{data.sources.find(source=>source.id===fact.evidence.sourceId)?.title}</p><p>Source value: {fact.value} {fact.unit}</p>{mapping.value!==fact.value&&<p>Mapped value: {mapping.value} {field?.unit}</p>}</details>:<p>No value extracted. Enter a value only if you can supply it.</p>}
           </div>})}
         </section>
-        {policy&&<ProductOntologyLinks roles={policy.ontologyRoles} links={ontologyLinks} disabled={!!busy} onChange={links=>{setOntologyLinks(links);setDirty(true)}}/>}
+        {policy&&<ProductOntologyLinks roles={policy.ontologyRoles} links={ontologyLinks} disabled={!!busy} onChange={links=>{markEdited();setOntologyLinks(links);setDirty(true);persistFields(mappings,links)}}/>}
         {compiled&&!dirty&&<section aria-label="Compiled product review"><h3>{compiled.canAccept?'Ready to save':'Review needs attention'}</h3>{compiled.diagnostics.map((diagnostic,index)=><p key={index}>{diagnostic.message}</p>)}{compiled.result?.reusedMaterial&&<p>Links the saved material concept; its existing scientific fields are preserved.</p>}{compiled.result?.updatedProduct&&<p>Updates the saved catalog product.</p>}</section>}
       </>}
       {completed&&<p role="status">Product ingested.</p>}
       {error&&<p role="alert">{error}</p>}
     </div>
     <footer className="material-acquisition__actions" aria-label="Product confirmation"><p>{data?'Review the mappings and ontology links before saving.':'Download source documents and propose fields for review.'}</p>
-      <button className="material-acquisition__confirm" type="button" disabled={!!busy||completed||(!data&&!error)} onClick={()=>void(!data?extract():dirty||!compiled?.canAccept?review():accept())}>{busy||(completed?'Product ingested':!data?'Try again':dirty?'Review mapped fields':!compiled?.canAccept?'Recheck review':'Save product and return')}</button>
+      <button className="material-acquisition__confirm" type="button" disabled={!!busy||completed||(!data&&!error)} onClick={()=>void(!data?extract():dirty||!compiled?.canAccept?review():accept())}>{busy||(completed?'Product ingested':!data?'Try again':dirty?'Review mapped fields':!compiled?.canAccept?'Recheck review':taskLink?'Save product and continue':returnToConversation?'Save product and return':'Save product')}</button>
     </footer>
   </section>
 }

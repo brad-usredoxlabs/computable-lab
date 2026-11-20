@@ -385,12 +385,13 @@ export function createAIHandlers(
       sendEvent({ type: 'status', message: 'Received — preparing agent…' });
 
       try {
-        const result = await orchestrator.run({
+        const actor = resolveLedgerActor ? await resolveLedgerActor(request).catch(() => null) : null;
+        const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
-          context,
+          context: restoredContext,
           ...(history ? { history } : {}),
           ...(attachments ? { attachments } : {}),
-          ...(clarificationAnswers ? { clarificationAnswers } : {}),
+          ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
           ...(deterministicOnly !== undefined ? { deterministicOnly } : {}),
           ...(!deterministicOnly ? { forceDraftTool: true } : {}),
           ...(enableThinking !== undefined ? { enableThinking } : {}),
@@ -398,8 +399,12 @@ export function createAIHandlers(
           // spread — absent (not undefined) when the body carried none, so a
           // legacy body's run() args are byte-identical to before.
           ...(surface ? { surface } : {}),
+          ...(actor ? { ledgerActor: actor } : {}),
           onEvent: sendEvent,
         });
+        const result = actor && journeyCheckpoints
+          ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', context, compile, clarificationAnswers)
+          : await compile(context);
 
         sendEvent({ type: 'done', result });
       } catch (err) {

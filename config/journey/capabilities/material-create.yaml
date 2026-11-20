@@ -42,7 +42,7 @@ effects: [domain_mutation]
 permissions: [journey.read, records.write]
 availability:
   requires_records: [material, vendor-product]
-surfaces: [journey.workspace]
+surfaces: [journey.workspace, material-acquisition]
 idempotency: non_idempotent
 retry: none
 reconciliation: receipt_required

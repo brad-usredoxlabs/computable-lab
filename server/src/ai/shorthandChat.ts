@@ -28,7 +28,8 @@ import {parse as parseEndpointPolicy} from 'yaml';
  *  - malformed-payload repair prompt: quotes the contract (the 502 class's
  *    chat analogue — origin-based, never message-substring sniffing).
  */
-import { createHash } from 'node:crypto';
+import {factRequestId} from './clarificationIdentity.js';
+export {factRequestId} from './clarificationIdentity.js';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
   parseScientistIntent,
@@ -818,17 +819,8 @@ export function clearHeldShorthandIntent(key: string): boolean {
  * prose, never canonicalized — ruling §3(i)). Everything else about the
  * `unresolved-c-<sha1-10hex>` shape is preserved.
  */
-export function factRequestId(fact: ScientistIntentUnresolvedFact): string {
-  const key = JSON.stringify([
-    fact.actionLocation?.actionIndex ?? null,
-    fact.actionLocation?.action ?? null,
-    fact.actionLocation?.argument ?? null,
-    fact.reason,
-    canonicalLabelKey(fact.label),
-  ]);
-  const digest = createHash('sha1').update(key).digest('hex').slice(0, 10);
-  return `unresolved-c-${digest}`;
-}
+// The wire identity is exported from clarificationIdentity so task clients and
+// fixtures can use it without booting the scientist-intent compiler.
 
 /**
  * READING-CARD-ANSWER-1 (Ruling 2 + Amendment 1): the STRUCTURAL reading test.

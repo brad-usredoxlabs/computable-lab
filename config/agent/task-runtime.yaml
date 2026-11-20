@@ -16,8 +16,18 @@ transitions:
   record-result:
     taskFrom: [waiting]
     taskTo: ready
-    actionFrom: [pending]
+    actionFrom: [pending, saving]
     actionTo: result-ready
+  begin-save:
+    taskFrom: [waiting]
+    taskTo: waiting
+    actionFrom: [pending]
+    actionTo: saving
+  abort-save:
+    taskFrom: [waiting]
+    taskTo: waiting
+    actionFrom: [saving]
+    actionTo: pending
   consume-result:
     taskFrom: [ready]
     taskTo: active

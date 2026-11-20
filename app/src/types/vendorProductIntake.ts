@@ -14,6 +14,7 @@ export interface ProductSource {
   dataRefId?: string; pages: Array<{ pageNumber: number; text: string }>
 }
 export interface ProductExtraction {
+  dirty?: boolean
   extractionId: string; candidate: { facts: ProductFact[]; warnings: string[] }
   sources: ProductSource[]; warnings: string[]; policy: ProductIntakePolicy
   suggestedMappings?: ProductReview['mappings']

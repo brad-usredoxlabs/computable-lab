@@ -20,9 +20,10 @@ export interface RuntimeAction {
   input: Record<string, unknown>;
   workingValues: Record<string, unknown>;
   review?: ReviewReference;
-  status: 'pending' | 'result-ready' | 'consumed' | 'cancelled';
+  status: 'pending' | 'saving' | 'result-ready' | 'consumed' | 'cancelled';
   result?: ActionResult;
   resolvedResult?: Record<string, unknown>;
+  continuation?: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
 }
@@ -57,6 +58,8 @@ export type RuntimeCommand =
   | { type: 'request-action'; taskId: string; actionId: string; capabilityId: string; surfaceId: string; input: Record<string, unknown> }
   | { type: 'update-action'; taskId: string; actionId: string; workingValues: Record<string, unknown>; review?: ReviewReference }
   | { type: 'record-result'; taskId: string; actionId: string; result: ActionResult }
+  | { type: 'begin-save'; taskId: string; actionId: string }
+  | { type: 'abort-save'; taskId: string; actionId: string }
   | { type: 'consume-result'; taskId: string; actionId: string }
   | { type: 'complete-task'; taskId: string; summary?: string }
   | { type: 'cancel-task'; taskId: string; reason?: string };

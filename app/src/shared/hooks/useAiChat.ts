@@ -11,6 +11,8 @@ import { flushSync } from 'react-dom'
 import { streamAssist, getAiHealth } from '../api/aiClient'
 import { recordRevision } from '../../types/kernel'
 import { apiClient } from '../api/client'
+import {agentTaskApi} from '../api/agentTaskClient'
+import type {TaskDelivery,TaskInteraction} from '../../types/agentTask'
 import {
   appendThreadMessage,
   getThread,
@@ -267,6 +269,7 @@ function clearMaterialReturnAfterCommit() {
 export type PreviewEventState = 'pending' | 'accepted' | 'rejected'
 
 export interface UseAiChatReturn {
+  receiveTaskContinuation?: (delivery:TaskDelivery, interaction:TaskInteraction)=>Promise<void>
   /** Prevent a turn from outrunning restoration of its durable conversation. */
   isThreadLoading?: boolean
   messages: ChatMessage[]
@@ -820,6 +823,14 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // The staged draft's own source prompt + staging time (set by the done
   // handler); joined into the trail when the NEXT send revises it.
   const stagedSourceRef = useRef<{ prompt: string; createdAt: string } | null>(null)
+  const taskDeliveryRef=useRef<TaskInteraction|null>(null)
+  const deliveredTasks=useRef(new Set<string>())
+  const settleTask=useCallback((outcome:'accepted'|'rejected')=>{
+    const task=taskDeliveryRef.current
+    if(!task)return
+    taskDeliveryRef.current=null
+    void agentTaskApi.settle(task.conversationId,task.taskId,outcome).catch(error=>console.warn('Task outcome will be reconciled from saved state',error))
+  },[])
   const [unresolvedRefs, setUnresolvedRefs] = useState<OntologyRefProposal[]>([])
   const [executingApplianceJobIds, setExecutingApplianceJobIds] = useState<Set<string>>(() => new Set())
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null)
@@ -1519,6 +1530,32 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // ------------------------------------------------------------------
   const isThreadLoading = Boolean(endpoint && (scopeStatus === 'provisional' || !activeThread ||
     activeThread.scope !== (scope ?? '') || !hydratedRef.current))
+  useEffect(()=>{deliveredTasks.current.clear();taskDeliveryRef.current=null},[endpoint,scope,activeThread?.id])
+  const receiveTaskContinuation=useCallback(async(delivery:TaskDelivery,interaction:TaskInteraction)=>{
+    if(isThreadLoading||isStreaming)throw new Error('The original conversation is still loading.')
+    if(deliveredTasks.current.has(delivery.deliveryId))return
+    const result=delivery.result
+    const events=result.assurance?.decision==='CONFIRM'?[]:normalizePreviewEvents(result.events??[],[],result.labwareAdditions??[])
+    if(events.length&&!onProposalDraftedRef.current)throw new Error('The original editor is still loading.')
+    if(events.length){
+      onProposalDraftedRef.current?.({events,labwareAdditions:result.labwareAdditions??[],...(result.recordCreations?.length?{recordCreations:result.recordCreations}:{}),prompt:delivery.prompt})
+      stagedSourceRef.current={prompt:delivery.prompt,createdAt:new Date().toISOString()};revisionTrailRef.current=[]
+    }
+    setPreviewEvents(events);setPreviewLabwareAdditions(result.labwareAdditions??[])
+    setPreviewEventStatesMap(new Map(events.map(event=>[event.eventId,'pending'] as const)))
+    setUnresolvedRefs(result.unresolvedRefs??[]);setAdoptionError(null);setHonestWall(null)
+    const answerId=delivery.deliveryId+'-answer'
+    persistedIdsRef.current.add(answerId);persistedIdsRef.current.add(delivery.deliveryId)
+    const observation:ChatMessage={id:answerId,role:'user',content:`Use ${delivery.answer.label}.`,materialSelectionLabel:delivery.answer.label,clarificationAnswers:[delivery.answer],timestamp:Date.now()}
+    const proposal:ChatMessage={id:delivery.deliveryId,role:'assistant',content:result.error??result.notes?.join('\n')??'The original request is ready for review.',events,clarificationRequests:result.clarificationRequests??[],...(result.shorthand?{shorthand:result.shorthand}:{}),timestamp:Date.now()}
+    setMessages(previous=>{
+      const messages=previous.map(message=>message.id===answerId?observation:message.id===delivery.deliveryId?proposal:message)
+      if(!messages.some(message=>message.id===answerId))messages.push(observation)
+      if(!messages.some(message=>message.id===delivery.deliveryId))messages.push(proposal)
+      return messages
+    })
+    taskDeliveryRef.current=interaction;deliveredTasks.current.add(delivery.deliveryId)
+  },[isThreadLoading,isStreaming])
   const sendPrompt = useCallback(
     async (
       prompt: string,
@@ -2051,6 +2088,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             // draft's prompt rides as currentPreviewDraft.sourcePrompt and is
             // never in the trail (the trail starts at the 2nd draft).
             if ((normalizedPreviewEvents.length > 0 || (result.recordCreations?.length ?? 0) > 0) && !isConfirm) {
+              settleTask('rejected')
               // L2-P1-CREATE-RECORD-LANDS-1 u1recordsdraft: a records-only turn
               // (zero events) ALSO reaches the deck's proposal review — SAME
               // seam, SAME data path. No onProposalDrafted => non-deck arm below.
@@ -2693,6 +2731,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           })
         : null
       if (adoption?.adopted) {
+        settleTask('accepted')
         clearMaterialReturnAfterCommit()
         // A successful adoption IS the commit — the editor's commit_preview
         // already merged previewLabwares/previewPlacements and nulled the
@@ -2930,6 +2969,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         const combined = resolvedCache.current
         const handler = onAcceptEventRef.current
         if (handler) {
+          settleTask('accepted')
           for (const event of eventsToAccept) {
             handler(rewriteEventRefs(event, combined))
           }
@@ -2978,6 +3018,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // Reject preview events
   // ------------------------------------------------------------------
   const rejectPreview = useCallback(() => {
+    settleTask('rejected')
     const count = previewEvents.length
     setPreviewEvents([])
     setPreviewLabwareAdditions([])
@@ -3075,6 +3116,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // staged state — one adopter, one clear (the one-adopter invariant
       // holds either way).
       if (previewEvents.length === 0 && previewLabwareAdditions.length === 0) return
+      settleTask('accepted')
       clearMaterialReturnAfterCommit()
       flushSync(() => {
         setPreviewEvents([])
@@ -3150,6 +3192,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     previewStagedLabwareCount,
     inputText,
     sendPrompt,
+    receiveTaskContinuation,
     cancelStream,
     acceptPreview,
     acceptPreviewWithResolutions,

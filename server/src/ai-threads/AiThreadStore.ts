@@ -133,6 +133,7 @@ export class AiThreadStore {
       const parsed = JSON.parse(raw) as Partial<AiThread>;
       return {
         conversationId,
+        ...(Array.isArray(parsed.deliveryKeys) ? { deliveryKeys: parsed.deliveryKeys } : {}),
         endpoint: (parsed.endpoint ?? 'event-editor') as ApplianceEndpoint,
         userId: parsed.userId ?? '',
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
@@ -165,6 +166,7 @@ export class AiThreadStore {
       return {
         endpoint,
         userId,
+        ...(Array.isArray(parsed.deliveryKeys) ? { deliveryKeys: parsed.deliveryKeys } : {}),
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
         mentions: Array.isArray(parsed.mentions) ? parsed.mentions : [],
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date(0).toISOString(),
@@ -218,6 +220,8 @@ export class AiThreadStore {
           updatedAt: new Date(0).toISOString(),
         }
       : await this.getThread(userId, endpoint, scope, threadId);
+    if (input.idempotencyKey && thread.deliveryKeys?.includes(input.idempotencyKey)) return thread;
+    if (input.idempotencyKey) thread.deliveryKeys = [...(thread.deliveryKeys ?? []), input.idempotencyKey];
     const message: ThreadMessage = {
       ...input.message,
       createdAt: input.message.createdAt ?? new Date().toISOString(),

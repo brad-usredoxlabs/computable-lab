@@ -158,6 +158,8 @@ $defs:
       updatedAt:
         type: string
         format: date-time
+      continuation:
+        type: object
     allOf:
     - if:
         properties:
@@ -362,6 +364,32 @@ $defs:
               $ref: '#/$defs/identifier'
             reason:
               $ref: '#/$defs/text'
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          - actionId
+          properties:
+            type:
+              const: begin-save
+            taskId:
+              $ref: '#/$defs/identifier'
+            actionId:
+              $ref: '#/$defs/identifier'
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          - actionId
+          properties:
+            type:
+              const: abort-save
+            taskId:
+              $ref: '#/$defs/identifier'
+            actionId:
+              $ref: '#/$defs/identifier'
   stored:
     type: object
     additionalProperties: false
@@ -413,6 +441,8 @@ $defs:
         - consume-result
         - complete-task
         - cancel-task
+        - begin-save
+        - abort-save
         propertyNames:
           enum:
           - set-intent
@@ -422,6 +452,8 @@ $defs:
           - consume-result
           - complete-task
           - cancel-task
+          - begin-save
+          - abort-save
         additionalProperties:
           $ref: '#/$defs/transition'
   identifier:
@@ -445,6 +477,7 @@ $defs:
     - result-ready
     - consumed
     - cancelled
+    - saving
   review:
     $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/accept
   transition:
@@ -472,3 +505,132 @@ $defs:
         type: boolean
       releaseAction:
         type: boolean
+  materialStart:
+    type: object
+    additionalProperties: false
+    required:
+    - checkpoint
+    - requestId
+    - doorId
+    properties:
+      checkpoint:
+        type: object
+        additionalProperties: false
+        required:
+        - checkpointId
+        - endpoint
+        - threadId
+        properties:
+          checkpointId:
+            $ref: '#/$defs/text'
+          endpoint:
+            $ref: '#/$defs/text'
+          threadId:
+            $ref: '#/$defs/identifier'
+          scope:
+            $ref: '#/$defs/identifier'
+          originRecordRevisions:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required:
+              - record_id
+              - revision
+              properties:
+                record_id:
+                  $ref: '#/$defs/text'
+                revision:
+                  $ref: '#/$defs/text'
+      requestId:
+        $ref: '#/$defs/text'
+      doorId:
+        $ref: '#/$defs/text'
+  interaction:
+    type: object
+    additionalProperties: false
+    required:
+    - conversationId
+    - taskId
+    - actionId
+    properties:
+      conversationId:
+        $ref: '#/$defs/identifier'
+      taskId:
+        $ref: '#/$defs/identifier'
+      actionId:
+        $ref: '#/$defs/identifier'
+  materialUpdate:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - actionId
+    - workingValues
+    properties:
+      taskId:
+        $ref: '#/$defs/identifier'
+      actionId:
+        $ref: '#/$defs/identifier'
+      workingValues:
+        type: object
+      review:
+        $ref: '#/$defs/review'
+      expectedRevision:
+        type: integer
+        minimum: 0
+  materialSelection:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - actionId
+    - recordId
+    properties:
+      taskId:
+        $ref: '#/$defs/identifier'
+      actionId:
+        $ref: '#/$defs/identifier'
+      recordId:
+        $ref: '#/$defs/text'
+      expectedRevision:
+        type: integer
+        minimum: 0
+  materialSave:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - actionId
+    - review
+    properties:
+      taskId:
+        $ref: '#/$defs/identifier'
+      actionId:
+        $ref: '#/$defs/identifier'
+      review:
+        $ref: '#/$defs/review'
+      expectedRevision:
+        type: integer
+        minimum: 0
+  materialAdvance:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    properties:
+      taskId:
+        $ref: '#/$defs/identifier'
+  materialSettle:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - outcome
+    properties:
+      taskId:
+        $ref: '#/$defs/identifier'
+      outcome:
+        enum:
+        - accepted
+        - rejected

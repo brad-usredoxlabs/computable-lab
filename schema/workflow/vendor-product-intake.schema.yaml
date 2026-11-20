@@ -38,6 +38,7 @@ $defs:
       title: {type: string, minLength: 1}
       documentUrl: {type: string, format: uri, pattern: '^https?://'}
       documentKind: {type: string, enum: [product_sheet, specification_sheet, certificate_of_analysis, safety_data_sheet, other]}
+      task: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/interaction'}
       priorExtractionId: {type: string, pattern: '^XDR-'}
       upload:
         type: object

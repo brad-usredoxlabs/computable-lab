@@ -54,7 +54,7 @@ export class CreationJourneyCheckpoint {
 
   async capture(actor: string, prompt: string, surface: AiSurface, context: EditorContext, result: AgentResult): Promise<void> {
     const thread = context.journeyThread;
-    const absent = result.clarificationRequests?.filter(request => (request.kind === 'labware' || request.kind === 'material') && request.absence);
+    const absent = result.clarificationRequests?.filter(request => (request.kind === 'labware' || request.kind === 'material') && (request.absence || request.journey));
     if (!thread || !absent?.length) return;
     const held = peekHeldShorthandIntent(deriveContextCacheKey(surface, context));
     if (!held) return;
