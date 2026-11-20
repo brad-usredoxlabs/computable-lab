@@ -86,3 +86,12 @@ under ~/.local/state/computable-agent-runtime-20261119/.
 
 Server type checking retains the six existing Fastify multipart typing errors;
 there are no new type errors in this slice.
+
+Deployed the API on :5174, :5192, :5193 and :5396; all four health checks pass.
+An isolated live HTTP exercise on :5193 verified resolved identity, restoration
+of edited working values, result recording/consumption, duplicate-result replay,
+stale-device refusal, and completion. Fingerprints of the existing Bezafibrate
+material/product and both scientist runs/event graphs were unchanged. No inference
+or scientific acceptance was invoked. The isolated test state was archived in
+the private verification directory and removed from live task storage. This is
+API verification; browser integration remains slice 2.
