@@ -56,8 +56,22 @@ that the earlier interrupted combined browser script passed. Model routing
 occasionally returned malformed navigation envelopes, and a later source call
 stalled; those observations do not certify complete Prompt 5 or provider reliability.
 
-Passing automated case: `browser-cache-5174.log` (57 seconds). Manual source
-receipt: `live-source-recovery.json`. These files are in the private evidence
-directory below. Deployment verification follows in the release receipt.
+Implementation: `e42f27ad2`, fast-forwarded to the integration, lane-1,
+lane-2 and journey worktrees. All four instances (`:5174`, `:5192`, `:5193`,
+`:5396`) are healthy and report six installed components, including protocol
+source review. Protocol handoff remains unavailable with owner CC-08.
+
+Passing automated recovery cases: `browser-cache-5174.log` (57 seconds) and
+`browser-cache-5193.log` (90 seconds), including restart of their respective API.
+Manual live-source receipt: `live-source-recovery.json`. Native cache fixtures
+are declared explicitly above; these are not full original-corpus PASS claims.
+The six protected scientist records compare byte-for-byte equal to the
+pre-change snapshots. Thirteen temporary actors from integration exercises and
+one from the :5193 release check have no remaining scientific records; their
+accounts are deleted and task/thread metadata archived separately.
+
+Private receipts also include `server-final.log`, `app-final.log`,
+`audit-final.log`, `type-baseline.json`, `deployment.json`, `cleanup-proof.json`,
+`cleanup-proof-5193.json`, and the protected-record before/after hashes.
 
 Private evidence: `~/.local/state/computable-cc07-20261120/`.

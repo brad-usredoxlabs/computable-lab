@@ -770,3 +770,12 @@ composition completion contract until typed handoff is implemented.
 
 Verification and release receipt:
 `test-prompts/conversation-controller-cc07-20261120.md`.
+
+CC-07 release: implementation `e42f27ad2` is installed on :5174, :5192, :5193
+and :5396. The source component is the sixth installed component; canonical
+handoff remains unavailable. Selected regressions pass 151 server and 62 UI
+checks. Recovery browser cases pass on :5174 and :5193 with declared cache
+fixtures and live AI revision, including restart and a dropped edit response.
+A separate live-source/native-acceptance recovery is recorded in the receipt.
+Six protected scientist records remain unchanged; temporary scientific records
+and users were removed before their thread/task metadata was archived.

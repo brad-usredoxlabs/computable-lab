@@ -273,7 +273,7 @@ cases:
   - accepted procedure and revision
   verification:
     implementation: partial
-    deployment: not_verified
+    deployment: verified
     browser: partial
     full_case: not_run
     note: CC-07 installs native source/branch review and AI working-draft revision. Canonical save/attachment
@@ -838,6 +838,7 @@ file_inventory:
   note: Older source retained externally; does not override canonical corpus or establish a new controller PASS.
 - path: test-prompts/conversation-controller-cc07-20261120.md
   classification: historic_receipt
+  sha256: 09c65292b655eccad4525ac2b344b18f8ac11e63bf7c183ad7215a9a75c8b39d
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas
