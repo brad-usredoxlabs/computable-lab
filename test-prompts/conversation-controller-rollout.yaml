@@ -1,0 +1,204 @@
+# Planning inventory only. This file declares no runtime capabilities and records no PASS claims.
+version: 1
+status: planned
+required_cases: all
+controller: Conversation Controller
+plan: .hermes/plans/2026-11-20-conversation-controller-corpus-rollout.md
+baseline_commit: a808e01c336dec157976f99dddd671e418896b5d
+completion_rule: Every required case needs controller browser evidence and scientific read-back; missing or blocked cases prevent full completion.
+
+sources:
+  corpus: test-prompts/AI-Chat-Corpus2.md
+  manifest: test-prompts/corpus-manifest.yaml
+  creation: test-prompts/creation-journey.md
+  explicit_refs: test-prompts/easy1.md
+  dna_ingestion: specifications/project-sequence-alignment.md
+  dna_oligos: specifications/oligo-placement.md
+  architecture_map: /mnt/vast/home/brad/git/computable-lab/.hermes/plans/2026-11-16-journey-architecture-map-and-integration-next-steps.md
+  architecture_roles: docs/knowledge-layer-canonical-example.md
+  gc_review: server/src/analysis/GcReview.ts
+
+inventory_gaps:
+  - id: manifest-drift
+    resolve_in: CC-04
+    finding: The corpus-manifest source hash is stale; Prompt 7 final-volume criteria need the existing newer clarification.
+  - id: original-dna-prompt
+    resolve_in: CC-04
+    finding: Separate original DNA prompt or journey-architect.md not located in this checkout; resolve its identity and coverage.
+  - id: gc-manual-and-fixtures
+    resolve_in: CC-04
+    finding: Locate and fingerprint the already used manual, 35077 standard and sample files through the configured provider.
+  - id: image-analysis-outcome
+    resolve_in: CC-14
+    finding: Prompt 8 is included in this plan; its old deferred status and actual image-analysis acceptance need explicit resolution.
+
+shared_requirements:
+  - stable_root_task_and_thread
+  - task_bound_followup_and_revision
+  - typed_server_verified_results
+  - durable_native_review_and_working_values
+  - parent_child_dependency_resume
+  - correct_origin_and_original_context
+  - no_writes_or_execution_on_navigation_or_reload
+  - native_acceptance_and_execution_boundaries
+  - desktop_phone_recovery
+  - actor_and_source_revision_checks
+
+faults:
+  - reload_before_acceptance
+  - server_restart_after_native_save_before_receipt
+  - disconnect_after_compilation_before_reply
+  - interrupt_after_engine_completion_before_delivery
+  - duplicate_accept_or_run_request
+  - competing_device_edit
+  - changed_or_inaccessible_source
+  - reject_revise_cancel_and_defer
+  - missing_dependency_while_parent_form_is_dirty
+  - followup_chat_while_interaction_is_open
+  - unchanged_browser_focus_keeps_form_mounted
+
+cases:
+  - id: prompt-1
+    source: corpus
+    source_section: Prompt 1
+    slices: [CC-05, CC-09, CC-16]
+    continues_from: null
+    proof: Generic definition reused; one backed instance and placement; no new definition.
+  - id: prompt-1b
+    source: corpus
+    source_section: Prompt 1b
+    slices: [CC-05, CC-16]
+    continues_from: null
+    proof: A58941 definition and real product identity return to one instance and original placement preview.
+  - id: prompt-2
+    source: corpus
+    source_section: Prompt 2
+    slices: [CC-04, CC-09, CC-16]
+    continues_from: prompt-1
+    proof: DMEM acquisition resumes all 32 selected wells; accepted identity resolves on subsequent requests.
+  - id: prompt-2a
+    source: corpus
+    source_section: Prompt 2a
+    slices: [CC-06, CC-09, CC-16]
+    continues_from: prompt-2
+    proof: Separate clofibrate/DMSO identities; correct formulation, targeted wells and final concentrations.
+  - id: prompt-3
+    source: corpus
+    source_section: Prompt 3
+    slices: [CC-06, CC-08, CC-09, CC-16]
+    continues_from: prompt-2a
+    proof: Cell source, density origin, protocol parameter, carrier composition and requested cell count survive all detours.
+  - id: prompt-3a
+    source: corpus
+    source_section: Prompt 3a
+    slices: [CC-09, CC-16]
+    continues_from: prompt-3
+    proof: Incubation conditions and timeline persist once, with original context and growth provenance.
+  - id: prompt-4
+    source: corpus
+    source_section: Prompt 4
+    slices: [CC-09, CC-16]
+    continues_from: prompt-3a
+    proof: Aspirate and two washes preserve adherent cells and declared growth assumptions; targeted wells only.
+  - id: prompt-5
+    source: corpus
+    source_section: Prompt 5
+    slices: [CC-07, CC-09, CC-16]
+    continues_from: prompt-4
+    proof: Source, evidence, adherent/live branch and editable procedure restore under the same task.
+  - id: prompt-6
+    source: corpus
+    source_section: Prompt 6
+    slices: [CC-08, CC-09, CC-16]
+    continues_from: prompt-5
+    proof: Saved pinned procedure attaches once and is selected in the originating run without altering its graph or lead method.
+  - id: prompt-7
+    source: corpus
+    source_section: Prompt 7 and 2026-11-18 implementation clarification
+    slices: [CC-05, CC-06, CC-08, CC-09, CC-16]
+    continues_from: prompt-6
+    proof: Final 10 mL composition, recorded substitution, one reservoir, 32 eight-channel destinations and 6.8 mL remainder.
+  - id: prompt-8
+    source: corpus
+    source_section: Prompt 8
+    slices: [CC-14, CC-16]
+    continues_from: prompt-7
+    acceptance_state: scope_definition_needed
+    proof: This run's actual image files, usable agreed image-analysis operation and saved result resume without rerunning.
+
+  - id: creation-vendor
+    source: creation
+    source_section: Button 1 / vendor result
+    slices: [CC-04, CC-16]
+    proof: Native vendor evidence, mappings, ontology roles and accepted product return to the original material question.
+  - id: creation-ontology
+    source: creation
+    source_section: Button 1 / ontology result
+    slices: [CC-04, CC-16]
+    proof: Verified ontology-linked concept returns without inventing supplier provenance.
+  - id: creation-local-formulation
+    source: creation
+    source_section: Button 2
+    slices: [CC-06, CC-16]
+    proof: Recipe/specification and explicitly attested inventory remain distinct and return their proper identities.
+  - id: creation-local-product-sample
+    source: creation
+    source_section: Button 3
+    slices: [CC-06, CC-16]
+    variants: [local_product, sample, equipment]
+    proof: Correct native record type and provenance; save reports its result to the conversation rather than choosing a library destination.
+  - id: explicit-library-transfer
+    source: explicit_refs
+    slices: [CC-05, CC-09, CC-16]
+    continues_from: null
+    proof: Exact source/target labware and aliquot identity, volumes and transfer survive reload.
+
+  - id: dna-ingest-align
+    source: dna_ingestion
+    slices: [CC-10, CC-16]
+    continues_from: null
+    proof: Ingest reviewed sequences first, pin collection members, execute real MAFFT once and restore the saved alignment.
+  - id: dna-oligo-comparison
+    source: dna_oligos
+    slices: [CC-11, CC-16]
+    continues_from: dna-ingest-align
+    proof: Fixed backbone, oligo revisions, contextual roles, both orientations, scores and coordinates remain inspectable.
+  - id: dna-regions-primers-specificity
+    source: architecture_map
+    source_section: Section 6 / Sequences to specificity
+    slices: [CC-11, CC-16]
+    continues_from: dna-ingest-align
+    acceptance_state: capability_audit_needed
+    proof: Actual requested region/design/specificity operations with explicit comparator scope and immutable coordinate/source carry.
+
+  - id: gc-standard-review
+    source: gc_review
+    request_source: Scientist's attaching data / naming peaks on 35077 request in this conversation
+    slices: [CC-12, CC-16]
+    continues_from: null
+    proof: Run-linked acquisition, real integrated trace and reviewed named peaks preserve method/run/artifact identities.
+  - id: gc-sample-quantification
+    source: gc_review
+    request_source: Scientist's comparing a sample against 35077 to quantify its peaks request in this conversation
+    slices: [CC-13, CC-16]
+    continues_from: gc-standard-review
+    proof: Pinned standard/sample comparison with justified quantities, units, calibration inputs and saved artifact read-back.
+  - id: readout-scoped-controls
+    source: architecture_map
+    source_section: Section 6 / Plate decoration and readout-scoped controls
+    supporting_source: architecture_roles
+    slices: [CC-15, CC-16]
+    continues_from: null
+    proof: Stable group membership, distinct readout-scoped roles and justification; expectations remain separate from observations.
+
+  - id: repeat-material-alias
+    source: creation
+    request_source: Repeated DMEM and bezafibrate/clofibrate requests in this conversation
+    slices: [CC-04, CC-06, CC-16]
+    proof: Previously accepted lab meaning resolves at the proper concept/product level; no repeat definition without a real ambiguity.
+  - id: compound-material-and-vendor-review
+    source: creation
+    request_source: Solute/solvent decomposition, grade selection and document evidence issues in this conversation
+    slices: [CC-04, CC-06, CC-16]
+    variants: [clofibrate_in_dmso, bezafibrate_in_dmso, conflicting_vendor_grade]
+    proof: Distinct ingredient bindings, durable grade choice, primary plus related ontology links and saved source evidence.

@@ -1,5 +1,11 @@
 # Journey integration execution plan
 
+2026-11-20: the proposed rollout of the Conversation Controller across the
+complete corpus is tracked in
+[the controller rollout plan](2026-11-20-conversation-controller-corpus-rollout.md)
+and `test-prompts/conversation-controller-rollout.yaml`. The delivery notes and
+original integration sequence below retain their historical scope.
+
 2026-11-19 DNA slice 2: primer/probe selection and inline DNA ingestion now feed a
 native FormDraftService review of pinned sources and contextual roles. Existing
 MAFFT fragment mode compares both orientations while preserving the saved backbone;

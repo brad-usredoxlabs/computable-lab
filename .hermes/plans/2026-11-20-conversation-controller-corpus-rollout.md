@@ -1,0 +1,381 @@
+# Conversation Controller rollout across the prompt corpus
+
+Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
+Status: proposed implementation sequence; no new surface adoption claimed.
+
+The Conversation Controller owns the scientist's objective, original context,
+interactions and results. Screens expose the existing native tools and report
+typed observations to that controller. This plan extends the working material
+path across labware, preparation, protocols, sequences and analysis, then verifies
+the complete corpus through one continuous experiment and independent branches.
+
+Each new objective can start a new root task in the same conversation. Its
+dependent detours and revisions retain that root; the experiment and accepted
+records persist across objectives.
+
+The companion coverage ledger is
+`test-prompts/conversation-controller-rollout.yaml`. Its entries are planned
+coverage, not passing test receipts. Canonical utterances remain in their sources.
+
+## Baseline and acceptance sources
+
+Already implemented: durable actor/thread identity, request ownership before
+compilation, server-owned replies, material search/vendor intake and return,
+native event preview delivery, interrupted-save recovery and device reattachment.
+See `specifications/agent-task-runtime.md`. Eight browser cases verified that
+bounded implementation; they do not certify the other prompt families.
+
+Use these sources together:
+
+| Source | Coverage obligation |
+| --- | --- |
+| `test-prompts/AI-Chat-Corpus2.md` | All eleven named scenarios: 1, 1b, 2, 2a, 3, 3a, 4, 5, 6, 7, 8. Preserve the scientist's utterances and continuity. |
+| `test-prompts/corpus-manifest.yaml` | Entry states, choices, visible outcomes, record read-backs and interruption legs. Reconcile against the current source first. |
+| `test-prompts/creation-journey.md` | All four paths: vendor, ontology, local formulation/inventory, local product/sample; include the equipment variant where supported. |
+| `test-prompts/easy1.md` | Explicit library/aliquot references, source and target labware, and transfer. |
+| Existing `test-prompts/*end-to-end*`, shared contract and protocol receipts | Regression evidence and branch variations; retain their original dates and limitations. |
+| `specifications/project-sequence-alignment.md`, `oligo-placement.md` | DNA ingestion first, pinned collection, real MAFFT, saved results and primer/probe comparison. |
+| November 16 architecture map, section 6 | Longer sequence/discriminatory-region/primer/specificity vignette and readout-scoped well roles. |
+| Scientist's GC-FID request | Attach data to a run, name peaks on the 35077 standard, compare a sample and quantify its peaks. |
+| `test-prompts/north-star.md`, `reset.md` | Start from `/runs`; browser evidence is required; the main experiment retains context between prompts. These files state acceptance policy rather than extra biological prompts. |
+
+The architecture map is available at
+`/mnt/vast/home/brad/git/computable-lab/.hermes/plans/2026-11-16-journey-architecture-map-and-integration-next-steps.md`.
+It is an older inventory, not evidence that a capability is currently implemented.
+The separately mentioned original DNA prompt/`journey-architect.md` has not been
+located in this checkout. CC-04 must resolve its identity or record an explicit
+source gap; full-corpus completion cannot silently omit it.
+
+Two concrete source issues need resolution before running the campaign:
+
+- The existing corpus manifest's `source_sha256` does not match its source file.
+  Prompt 7's older manifest also describes carrier volume plus dyes, while the
+  later explicit source clarification makes **10 mL the final volume**. Preserve
+  the wording and apply the already recorded clarification: 9.98 mL carrier plus
+  10 µL of each stock; 3.2 mL transferred and 6.8 mL remaining.
+- Prompt 8 remains marked deferred in the old manifest. This request includes it
+  in the rollout plan. Define its actual image-analysis outcome before enabling
+  that acceptance case; do not count file linking alone as a completed Napari
+  workflow. No implemented Napari workflow was found in the inspected app/server
+  paths; the execution registry mentions a planned integration point.
+
+## Shared contract for every adapter
+
+Extend `AgentTaskRuntime`, `ChatTaskService`, `TaskProjection`,
+`AgentTaskProvider` and the existing compiler. Keep the same identity and storage
+authorities. Native scientific writes remain with FormDraftService, ordinary
+record APIs, SequenceService and AnalysisRunner.
+
+1. **Stable objective across conversation turns.** A clarification, question about
+   an open form, or revision continues the active task. Define typed turn purposes
+   and validate their task/action/revision on the server. The current new-request
+   path supersedes the old task; it must not treat every conversational follow-up
+   as a new objective. Explicit cancellation/new work stays distinct.
+2. **Declared interaction adapters.** Register the existing capability, surface,
+   native review adapter, input bindings, output types and restoration handler as
+   YAML, validated through Ajv. Compose the current registries instead of adding
+   a second capability or authorization system. Keep domain policy in its existing
+   schema/lint/config files. Register availability honestly.
+3. **Durable working state and native review.** Store selections, component rows,
+   mappings, branches, units, ontology roles and review references before leaving
+   the surface. Keep large sequence/data/document content in the existing artifact
+   or storage service and retain references/checksums in task state. Each native
+   adapter reconstructs its full review, including extras, not just the event list.
+4. **Typed results from actual owners.** Return verified definition/product/stock/
+   procedure/sequence/collection/run/artifact references and observed revisions.
+   The server derives them from accepted native receipts or readable saved outputs.
+   A browser success flag, copied label or URL cannot complete an interaction.
+5. **Dependencies within one objective.** A missing ingredient or labware opens a
+   child interaction while preserving the parent form, review baseline and exact
+   binding destination. Start with a bounded sequential action stack; introduce
+   suspension where a real workflow needs it. Completing one ingredient restores
+   its parent and continues to the next unresolved fact. It does not complete the
+   root task or replace it with a new task. Mixed material/labware questions must
+   not be reduced to the first noun kind in a checkpoint.
+6. **Review, acceptance and execution are separate facts.** Preserve the existing
+   native acceptance controls without extra confirmation dialogs. An accepted
+   analysis draft may identify a queued run; completion requires the existing
+   runner's verified status and artifacts. Preserve any native combined
+   accept-and-run action that already explicitly reviews execution. Navigation,
+   hydration, focus and reload never authorize a new write or engine run.
+7. **Recovery and concurrency.** Reconcile accepted saves or finished runs after
+   a lost acknowledgement. Reuse their identities. Incomplete native saves retain
+   their exact review and block replacement. Changed inputs require review;
+   uncertain execution requires inspection of its existing run, never a guessed
+   success or blind retry. Cancellation preserves completed records and prevents
+   future task dispatch; engine cancellation is claimed only where implemented.
+8. **One anchored conversation.** Every tool surface keeps the same thread,
+   unfinished composer and task. Clarification surfaces show the current decision,
+   relevant evidence and accessible confirmation controls. On 320px/390px phones,
+   details scroll above the action and the returning reply is revealed. Unchanged
+   focus checks preserve mounted forms and dirty edits. Standalone library pages
+   remain usable independently of a task.
+
+The critical shared tests are the same for all adapters: ask a follow-up while
+editing; suspend/resume for a missing dependency; reject/revise; reload before
+acceptance; restart after a write/run before delivery; duplicate submission; stale
+or unauthorized sources; competing device edits; return to the correct thread
+and original context; and no extra scientific action on reattachment.
+
+## Implementation sequence
+
+Slice IDs continue after the three delivered controller slices. Existing protocol
+and DNA documents have their own slice numbers; use the CC prefix to avoid ambiguity.
+
+### CC-04 — shared adapter contract and complete coverage inventory
+
+Deliver the declared adapter interface, typed result binding and restoration
+contract using the existing material adapter as the reference. Handle task-bound
+follow-up/revision without cancelling the objective. Define parent/child state
+and mixed unresolved slots; implement the smallest suspension path needed by the
+next domain adapters. Keep execution outcomes distinct from accepted drafts.
+
+Reconcile the manifest source hash and Prompt 7 criteria without paraphrasing
+utterances. Inventory every prompt file and classify canonical scenarios,
+variations, policy documents and historic receipts. Recover/link the original DNA
+source and the GC manual/sample evidence. Add machine-readable coverage and
+shared adapter conformance cases with explicit unimplemented/blocked statuses.
+
+Touch points: `config/agent`, runtime YAML schema, `server/src/agent-runtime`,
+the shared provider/bridge and `test-prompts`. Retain existing material behavior.
+
+Exit: the material adapter passes the shared contract; a question/revision on
+its open review keeps its task and values; every corpus case has a named owner,
+native operation, required output and verification status.
+
+### CC-05 — labware definition, product and placement
+
+Adapt `LabLabwareNewPage`, its ordinary save owner, creation field state,
+`LabwareJourneyCheckpoint` and native instance/placement helpers. Preserve
+definition creation, vendor product and deck placement as separate effects.
+Reuse existing geometry validation, ontology lookup and `../lab-ontologies`.
+Do not substitute a generic shape for a requested vendor product.
+
+Prompts: 1, 1b, the labware portion of 7, and `easy1`.
+
+Exit: generic Prompt 1 creates no definition; A58941 returns the accepted
+definition/product and produces one backed instance on explicit placement Apply.
+Geometry edits, anchoring/unanchored reason, product identity and the original
+deck survive restart/device changes. An interrupted definition save leaves a
+recoverable product/placement step. Reservoir shape/capacity/channel-fit evidence
+is reviewed rather than invented. No save callback chooses the return route.
+
+### CC-06 — formulation, prepared stock, cell source and local sample
+
+Adapt `FormulationJourneyPage`, `useWorkstateProposalFlow`, the existing
+`formulation-preparation` adapter, PreparationDraft/MixturePreparationDraft/
+CellPreparationDraft and preparation-return contract. Complete all remaining
+creation-journey doors, including the local product/sample/equipment variation.
+
+Preserve concept, formulation/specification, recipe, prepared instance and
+derivation as distinct outputs. Planning a mixture creates no claim that physical
+stock was prepared or received. Use current plan-side operations for planned
+mixtures; only explicit preparation/inventory attestation may create actual stock.
+If a native adapter cannot express the needed planning state, make that a
+declared capability/schema slice before passing the case.
+
+Prompts: 2a and 3; all creation alternatives; clofibrate/bezafibrate regression
+requests; multi-ingredient formulation; preparation dependencies needed by 7.
+
+Exit: missing solute and solvent resolve separately under one root task; accepting
+an identity remembers its spelling at the correct material level. Component rows,
+quantities, units and ontology roles restore after a child intake. Cells retain
+the declared density origin (including assumed), protocol link and biological
+state. No automatic physical attestation. Typed stock output, when attested,
+returns all verified spec/recipe/instance/derivation refs and resumes the intended
+addition once. The selected range and concentration/composition read-back match.
+
+### CC-07 — protocol source acquisition and branch review
+
+Adapt `ProtocolWorkbenchPage` and the existing workbench source/drafting services.
+Persist source query, selected documents, stored evidence, extraction identity,
+branch answers, native edits and source versions as one interaction.
+
+Prompt: 5; protocol source and drafting regression receipts.
+
+Exit: the scientist can select adherent/live branches, ask the AI to revise the
+procedure, and switch devices without losing source choices or edited steps.
+Reattachment reconstructs the same workbench without repeating extraction or
+switching the task into literature intake. Citations and whole-family source
+context remain inspectable. An unavailable external source is a reported
+dependency failure, not a fabricated protocol.
+
+### CC-08 — protocol save, attachment, selection and localization
+
+Adapt the `protocol-workbench` and `workstate` native review adapters,
+ProtocolWorkbenchSave/Acceptance, `ProtocolAcceptancePanel`, and run protocol
+handoff. Replace page-owned return navigation with typed save/attach outcomes.
+
+Prompts: 6 and the protocol-localization part of 7.
+
+Exit: a successful save returns family/procedure IDs and immutable revisions;
+attachment binds the reviewed procedure to the originating run once and selects
+it in the original editor. Preserve protocol order, lead method, deck lock and
+event graph. A local protocol records substitutions and source amounts without
+rewriting the global source. Restart between save and attachment, and between
+attachment and selection, resumes the remaining step without duplicate refs.
+
+### CC-09 — continuous experiment through Prompt 7
+
+Run the original dependent sequence 1 → 2 → 2a → 3 → 3a → 4 → 5 → 6 → 7 in
+one disposable run. Run 1b as its separately defined branch. Use controller-bound
+follow-ups and native review throughout; do not reset context between prompts.
+
+This is the first cross-domain completion gate. Prompt 7 must resolve missing
+reservoir/materials while retaining the pinned protocol, substitutions, mixture
+and exact well set. Read back 32 wells, final 10 mL batch, source-stock identities,
+8-channel transfers, 3.2 mL delivered and 6.8 mL remainder. Preserve cells and
+their growth/assumption provenance through incubation and washes; untargeted
+wells and earlier events remain unchanged. Numeric expectations come from the
+source fixtures and existing scientific rules, never prompt-specific TS logic.
+
+Exit: browser, persisted-record and replay evidence for every main-experiment
+scenario, including mixed detours and the post-composition/pre-transfer restart.
+Earlier receipt workarounds or a manually repaired fixture do not pass this gate.
+
+### CC-10 — DNA ingestion, collection and alignment
+
+Adapt `DNAAlignmentPage`, existing ingestion/collection FormDraftService adapters,
+SequenceService, sequenceRuntime and the current MAFFT/result surfaces.
+The first action is DNA ingestion: paste/upload/fetch, review actual bases and
+explicitly import selected sequences into the project. Then select pinned
+members, save the collection, run MAFFT through its existing explicit boundary,
+and deliver the saved alignment artifact back to the same task.
+
+Exit: names, accessions, sequences, project membership, selection and parameters
+survive reattachment. A saved collection is distinct from a successful alignment;
+the controller verifies the run and artifact. A lost execution acknowledgement
+reopens the existing run. Changing a source never silently changes pinned inputs.
+Run real MAFFT as well as deterministic failure fixtures.
+
+### CC-11 — oligo comparison and the longer genomics vignette
+
+First migrate the shipped `oligo-placement` review and comparison viewer:
+selected oligo revisions, contextual roles, backbone, orientation, scores,
+coordinate maps and output artifacts return as typed results under the same task.
+Missing oligos can use a child sequence-ingestion interaction.
+
+Then audit the longer map example separately: conservation/discriminatory regions,
+region-to-primer/assay carry and specificity with explicit comparator sets.
+MAFFT, BLASTn and virtual PCR operations exist; an oligo creation form alone is
+not a primer-design algorithm. Reconcile existing conservation work before
+reimplementation. Missing persistence/design capabilities get explicit sub-slices
+with their own source contracts and scientific acceptance criteria.
+
+Exit: the shipped comparison passes real-engine, immutable-backbone and restart
+checks. The longer vignette passes only after its actual requested operations
+and coordinate/source carry exist. Computational matches remain distinct from
+claims of experimental binding or performance.
+
+### CC-12 — run data attachment and GC-FID standard review
+
+Adapt existing storage providers, acquisition-package/entry linking, the
+`gc-review` FormDraftService adapter and chromatogram review. Preserve provider
+file identities/checksums, source run, method revision, integration parameters,
+reviewed run and named-peak assignments in task state.
+
+Exit: attach the real 35077 standard package to a disposable run; inspect and
+integrate its trace; name peaks through reviewed ontology-linked assignments;
+return verified method/run/artifact references to the conversation. Resume
+mid-assignment and after execution without duplicate runs or assignments.
+Keep the existing manual and source-file identities in the receipt. Raw files
+stay in the configured NAS/S3 provider, outside git and record payloads.
+
+### CC-13 — GC-FID sample comparison and quantification
+
+Adapt `AnalysisPage`, existing comparison/calibration operations and AnalysisRunner.
+Bind the sample, reviewed standard, method, response/calibration data and relevant
+preparation/dilution inputs by pinned identity. Persist the current comparison,
+peak matching decisions and parameters before leaving the page.
+
+Exit: the chosen sample is compared against the named 35077 standard; reported
+peak quantities retain units, calibration assumptions and source artifacts.
+Distinguish area fraction, calibrated quantity and mass/concentration outputs.
+Missing calibration or ambiguous peak identity remains unresolved rather than
+being labelled quantitative success. Reload/device changes reopen the same
+results with no engine invocation. Validate numeric output independently of
+the screenshot using the recorded method/manual expectations.
+
+### CC-14 — flesh out and implement Prompt 8's image-analysis outcome
+
+Before coding its completion path, establish a representative image fixture and
+the requested operation, channel/dimension mapping, well/run association and
+usable Napari integration boundary. Record agreed acceptance beside Prompt 8
+and update its manifest status explicitly. File linking and a working image
+analysis are separate deliverables in this slice.
+
+Reuse configured NAS/S3 storage and data-reference/analysis ownership. Build any
+missing viewer/worker capability as a declared native operation, then attach its
+reviews and results to the controller. A desktop-only Napari process needs an
+honest device handoff and reachable saved results; a phone must retain its task
+and conversation. Do not present a placeholder or generic external link as a
+working image-analysis surface.
+
+Exit: real files linked to this run and pinned protocol; the agreed actual image
+operation produces an inspectable saved artifact; task/selection/results survive
+reconnection. No filename-derived biological/channel claims or automatic reruns.
+
+### CC-15 — readout-scoped plate/control example
+
+Cover the second architecture-map vignette so it is not lost from the inventory.
+Reuse well-group, measurement-context, context-role, assertion and evidence
+records and ordinary semantics handlers. Read the canonical knowledge example.
+
+Exit: the same well group retains membership while two selected readouts expose
+their respective roles and justifications. Expectations and derived predictions
+remain distinct from observed evidence. Reload restores the intended scope;
+roles/biological specificity are not inferred from a channel's colour or ID.
+
+### CC-16 — full corpus campaign and retirement of migrated return paths
+
+Run every ledger case through the Conversation Controller on the served revision.
+Exercise normal paths and each named fault; retain continuous-run state where
+the source requires it. Include all creation doors and the independent easy1,
+DNA, GC and contextual-role branches, plus Prompt 8 when its acceptance is defined.
+Repeat on desktop and phone and across an actual server restart.
+
+For each case capture: verbatim prompt, entry state, served commit, original
+conversation/task IDs, interaction sequence, scientist decisions, native review
+identity, saved record/run/artifact IDs and revisions, screenshot, read-back and
+recovery outcome. Label fixture extraction/AI responses separately from live
+provider/engine verification. A replayed model response alone is not live proof.
+
+Exit: no required case is missing, deferred or blocked while the corpus is called
+complete. Every substantive detour persists the same root task, retains the
+conversation and resumes the correct remaining work. Only then remove migrated
+page-owned returnTo/materialReturn/journeyReturn behavior from task paths.
+Keep explicit compatibility/recovery for old bookmarks and standalone tools.
+
+## Dependencies and release gates
+
+Order: CC-04 → CC-05 → CC-06 → CC-07 → CC-08 → CC-09, then CC-10 → CC-11,
+CC-12 → CC-13, CC-14, CC-15, finally CC-16. Source/acceptance discovery for
+CC-11's longer vignette and CC-14 can start while earlier adapters are built.
+This ordering does not require parallel agents.
+
+Each slice is a reviewable delivery with schema/config changes first, meaningful
+failing lifecycle/adapter tests, existing native-service checks and browser proof.
+Parameterize the common failure checks across adapters; browser-drive every case's
+normal path and the relevant recovery transitions for its family. Record a reason
+for an inapplicable fault (for example, engine interruption on a selection-only
+action). Preserve explicit live provider/engine checks alongside deterministic
+fixtures rather than multiplying all expensive browser cases indiscriminately.
+Maintain separate statuses for implemented, deployed and browser-verified.
+An unavailable source/engine blocks that case; it does not turn into a pass.
+
+Start with the local integration checkout. Use disposable actor/project/run
+records for accepts and analysis execution; verify existing scientist records
+remain unchanged and remove test scientific fixtures before their actor.
+Deploy verified changes consistently to :5174, :5192, :5193 and :5396, checking
+served revisions and health. Record existing unrelated test/typecheck failures
+against baseline rather than weakening their assertions.
+
+Adopt adapters individually through declared availability. Preserve standalone
+native paths until their replacement is verified. Introduce compatible readers
+for any new durable state before enabling writers, and keep accepted records
+and receipts intact through rollback. Neither rollback nor cleanup discards
+the scientist's task or rewrites their scientific records.
+
+The next executable delivery is **CC-04**, followed immediately by **CC-05's
+A58941 definition → product → original deck placement** as the first new domain
+proof of the shared adapter contract.

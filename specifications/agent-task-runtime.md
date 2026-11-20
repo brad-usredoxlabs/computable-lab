@@ -144,6 +144,11 @@ automatically retries inference, and the scientist can resend it. Protocol, DNA
 and other unsaved native forms still await their own durable surface adapters.
 This slice establishes request ownership, not complete adoption of those forms.
 
+The proposed remaining adoption sequence and full corpus coverage are recorded in
+[the Conversation Controller rollout plan](../.hermes/plans/2026-11-20-conversation-controller-corpus-rollout.md)
+and `test-prompts/conversation-controller-rollout.yaml`. Their planned cases do not
+extend the implementation or verification claims above.
+
 AI streaming now forwards the selected user and login session, matching record
 and thread APIs. Actor resolution remains server-owned, with the session taking
 precedence over the selected-user header. JSON and multipart transports preserve
