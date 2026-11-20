@@ -847,6 +847,7 @@ file_inventory:
 
 - path: test-prompts/conversation-controller-cc08b-20261120.md
   classification: historic_receipt
+  sha256: 45d79f2f1aeeea3b4883d200b5334ada3281fe39110b6f30b3d21739ab1808d4
 
 
 gc_evidence:

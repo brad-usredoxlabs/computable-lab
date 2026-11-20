@@ -64,5 +64,8 @@ for path in sorted(threads.rglob(actor)):
         shutil.move(path, destination)
 archive.mkdir(parents=True, exist_ok=True)
 (archive / 'archive-proof.json').write_text(json.dumps(proof, indent=2))
-subprocess.run(['systemctl', '--user', 'restart', service], check=True)
+# A guarded bulk cleanup can archive several actors before one final restart,
+# avoiding systemd's repeated-start limit. The caller owns that final restart.
+if args.get('restart', True):
+    subprocess.run(['systemctl', '--user', 'restart', service], check=True)
 print(json.dumps({'actor': actor, 'archived': len(proof)}))

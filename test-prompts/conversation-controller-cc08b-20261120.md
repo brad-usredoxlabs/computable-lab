@@ -34,8 +34,26 @@ Run host registration preserves this metadata. Controller proposal delivery also
 waits for the exact saved graph, preventing a late graph load from erasing a
 proposal restored while only the platform manifests were ready.
 
-Verification and deployment are being finalized; private reports and screenshots
-are under `~/.local/state/computable-cc08b-20261120/`.
+Verification: 57 selected server checks and 91 selected UI checks pass. The
+existing two glyph expectations and one deck-chat context-shape expectation
+also fail on unchanged baseline checkouts. Type checking retains exactly the
+existing six server multipart and ten app dependency/form errors.
+
+Browser PASS on :5174 and release :5193 for implementation `3b3d80777`:
+two native saved local methods share step/event names without sharing scope;
+replay shows 150 uL before aspiration and 125 uL afterward; transfer highlights
+both plates; whole-plate mix highlights 96 wells and exposes its 400 rpm setting.
+Keyboard and phone touch inspect wells. The exact step/boundary and pending
+controller-owned AI proposal restore after an API restart and fresh phone
+session. Missing realization and stale-method notices are visible. No record,
+execution or hardware write occurs, and scientific read-back remains identical.
+
+All four worktrees were fast-forwarded. :5174, :5192, :5193 and :5396 serve the
+new controls and report healthy. Disposable scientific fixtures and their actors
+are absent from both test stores; immutable evidence and test metadata are
+archived with hashes. All six protected scientist files match their pre-task
+hashes. Private reports, screenshots, baseline comparisons, cleanup proofs and
+scientist hashes are under `~/.local/state/computable-cc08b-20261120/`.
 
 This receipt covers deterministic saved graph/model-output fixtures with actual
 native local-method review, Accept, attachment, controller delivery, session and
