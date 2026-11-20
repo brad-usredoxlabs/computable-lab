@@ -228,3 +228,9 @@ changing run statuses, executing a protocol or rewriting scientist records. The
 workflow/browser verification belongs to their owning implementation slices.
 Private logs and baseline/protected-record/deployment receipts are retained in
 `~/.local/state/computable-cc06a-20261120/`.
+
+The implementation/audit commit `9e685ecb3` is synchronized across :5174, :5192,
+:5193 and :5396. All four APIs are healthy with identical component catalogues;
+protocol controller handlers remain unavailable pending their implementation
+slices. Six protected scientist record revisions and payload fingerprints match
+the pre-slice snapshot. Native tests use isolated temporary repositories.
