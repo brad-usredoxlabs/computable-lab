@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 foundation, CC-05 labware adoption, CC-05a component discovery and CC-05b composition and CC-06 native preparation/local creation implemented; CC-07 through CC-16 remain planned. Deployment/browser receipts are recorded in the task runtime contract.
+Status: CC-04 foundation, CC-05 labware adoption, CC-05a component discovery and CC-05b composition and CC-06 native preparation/local creation implemented; CC-06a protocol contract/audit implemented; CC-07 through CC-16, including CC-08a–d, remain planned. Deployment/browser receipts are recorded in the task runtime contract.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -246,9 +246,31 @@ still a separate review, and arbitrary multi-record authoring is not installed.
 Deployment/browser receipts belong to the runtime contract; full Prompt 2a/3/7
 vignettes and the rest of the corpus retain their separate coverage statuses.
 
+### CC-06a — protocol lifecycle contract and gap audit
+
+Implemented 2026-11-20 as contract/audit and verification metadata. The accepted
+`specifications/protocol-lifecycle-contract.md` records all seven scientist-facing
+requirements. The schema-validated `specifications/protocol-lifecycle-audit.yaml`
+maps existing record owners, code anchors, reuse/consolidation decisions, ten open
+gaps and thirteen acceptance scenarios. Audit completion does not imply lifecycle
+implementation or browser verification.
+
+The contract replaces the old prohibition on reviewed local structural edits and
+positional step/event identity. Existing schemas/runtime remain unchanged until
+the owning implementation slice supplies schema, compiler, native review and
+recovery support. Legacy source/workbench/promotion records retain provenance and
+read compatibility. The current global/selected-procedure/LPR overlap, empty step
+fallback, focused preview ownership and unfinished Execute view are explicit gaps.
+
+Exit: one authoritative record chain and step/deck/reuse/execution contract;
+real code/test anchors and existing-invariant verification; every open gap has an
+owning slice and acceptance scenario. `lifecycle_verified` remains false until
+scenario and scientific read-back evidence supports it.
+
 ### CC-07 — protocol source acquisition and branch review
 
-Adapt `ProtocolWorkbenchPage` and the existing workbench source/drafting services.
+Apply the CC-06a lifecycle contract and PS-01/02. Adapt `ProtocolWorkbenchPage`
+and the existing workbench source/drafting services.
 Persist source query, selected documents, stored evidence, extraction identity,
 branch answers, native edits and source versions as one interaction.
 
@@ -272,9 +294,86 @@ Prompts: 6 and the protocol-localization part of 7.
 Exit: a successful save returns family/procedure IDs and immutable revisions;
 attachment binds the reviewed procedure to the originating run once and selects
 it in the original editor. Preserve protocol order, lead method, deck lock and
-event graph. A local protocol records substitutions and source amounts without
-rewriting the global source. Restart between save and attachment, and between
+event graph. Source-family and source-only branch records retain their provenance. Lab edits
+follow CC-08a and cannot be silently saved as a new global recipe. Restart
+between save and attachment, and between
 attachment and selection, resumes the remaining step without duplicate refs.
+
+### CC-08a — local method ownership and effective step view
+
+Implement PG-02/06 and PS-02/03/12 from the CC-06a audit. Extend the existing
+local-protocol schema/authoring compiler with reviewed local edits using the
+existing protocol edit vocabulary. Branch choices select source steps first;
+substitutions and local insert/omit/reorder/replace operations preserve pinned
+source IDs, stable local IDs, rationale and scientific constraints.
+
+Consolidate workbench-derived procedures, native localization and run protocol
+selection around one effective local-method view. Keep source-only procedures
+separate from lab changes; classify/relink legacy records only through reviewed
+migration. The run view must apply the local revision, not just return inherited
+global steps. Changed methods receive native version/review identities, rather
+than colliding on a source-derived fixed v1 ID.
+
+Exit: the in-house binding-buffer scenario and inserted/reordered wash survive
+native save, cold/phone restore and pinned run selection without altering the
+source. Exact formulation/quantity and unresolved compatibility assumptions are
+inspectable; actual lots remain run bindings.
+
+### CC-08b — step realization, focus and cumulative replay
+
+Implement PG-03/04 and PS-04/05/06. Consolidate existing graph compilers, committed
+subgraphs and binding engines behind the authorized effective local method.
+Declare readiness/blocked/documentation-only outcomes; executable steps without a
+realization cannot appear as successful empty graphs. Scope step/event identity
+by attachment/local revision and stable IDs, independent of ordinals.
+
+Wire one step cursor to the saved method and scientific replay: before-state,
+current-step effects and after-state. Highlight the correct wells/operations and
+support mouse, keyboard and touch inspection of materials, amounts, counts and
+conditions. Reuse existing replay calculations for transfers, aspiration, washes
+and whole-labware operations. Separate inspection overlays from pending AI draft
+ownership and restore cursor/focus/revision through the shared controller/session.
+
+Exit: two protocols with identical step names stay isolated; cumulative replay and
+before/after inspection are correct; stepping/reload changes no canonical plan,
+actual execution, hardware or unaccepted AI proposal.
+
+### CC-08c — reusable method/graph publication and instantiation
+
+Implement PG-05/06/10 and PS-07/08/12. Extend the existing local method with a
+declared immutable dependency set for effective steps and their graph revisions.
+Publish the entire reviewed source/local/graph closure through ordinary native
+acceptance. Preserve roles, parameters, constraints and substitutions; keep run
+plate instances, actual stock lots, timestamps and files outside the library.
+
+Use existing record-revision integrity and run-planning services. Attachment and
+selection remain separate from explicit, reviewed graph instantiation and resource
+binding. A changed member blocks publication; partial saves retain one retryable
+review/receipt and are not listed as ready versions. An accepted improvement from
+a run creates a new local version with source-run provenance.
+
+Exit: a fresh run pins and instantiates the published version; older runs retain
+their old source/local/graph pins after head changes. Existing lead methods,
+protocol order, deck locks and graphs remain intact on attach/select/reject.
+
+### CC-08d — durable execution and milestone foundations
+
+Implement PG-07/08/10 and PS-09/11/12. Wire the main run Execute view to the real
+pinned plan and existing durable execution/evidence services. Replace its empty
+local event list and TODO persistence. Manual completion and configured execution
+backends preserve actual event identity, operator/timestamps, skips, deviations,
+plan correspondence and interruption/retry history.
+
+Declare scientist-facing planned/executed/analyzed projections over independent
+execution and analysis facts. Preserve existing run status compatibility; new
+schema/API/label support must precede writers. Executed requires durable actual
+completion evidence. Analysis completion remains unavailable until the CC-12/13
+input/result contracts prove it; file upload alone does not supply that evidence.
+
+Exit: execute a plan with a volume deviation and skip, restart and switch devices;
+actuals restore once and the pinned plan/library remain unchanged. Replay is
+read-only. Backend/manual attempt status, actual completion and analysis state are
+separately inspectable; improvements require explicit publication under CC-08c.
 
 ### CC-09 — continuous experiment through Prompt 7
 
@@ -282,7 +381,12 @@ Run the original dependent sequence 1 → 2 → 2a → 3 → 3a → 4 → 5 → 
 one disposable run. Run 1b as its separately defined branch. Use controller-bound
 follow-ups and native review throughout; do not reset context between prompts.
 
-This is the first cross-domain completion gate. Prompt 7 must resolve missing
+This is the first cross-domain completion gate for the planned experiment.
+CC-08d separately proves execution persistence; PS-13 in CC-16 proves the whole
+PDF-to-analysis lifecycle after the data/knowledge slices. Apply the CC-06a
+identity and provenance contracts throughout.
+
+Prompt 7 must resolve missing
 reservoir/materials while retaining the pinned protocol, substitutions, mixture
 and exact well set. Read back 32 wells, final 10 mL batch, source-stock identities,
 8-channel transfers, 3.2 mL delivered and 6.8 mL remainder. Preserve cells and
@@ -330,6 +434,10 @@ claims of experimental binding or performance.
 
 ### CC-12 — run data attachment and GC-FID standard review
 
+Apply PG-08/09 and PS-10: link stored original bytes to the actual execution,
+measurement context and pinned analysis inputs; keep execution and analysis
+status independent.
+
 Adapt existing storage providers, acquisition-package/entry linking, the
 `gc-review` FormDraftService adapter and chromatogram review. Preserve provider
 file identities/checksums, source run, method revision, integration parameters,
@@ -343,6 +451,10 @@ Keep the existing manual and source-file identities in the receipt. Raw files
 stay in the configured NAS/S3 provider, outside git and record payloads.
 
 ### CC-13 — GC-FID sample comparison and quantification
+
+Apply PS-10/11: accepted analysis results and their exact inputs/method/parameters
+establish the analyzed milestone; reanalysis preserves actual execution and prior
+results. Evidence/claims retain the CC-06a knowledge-layer distinctions.
 
 Adapt `AnalysisPage`, existing comparison/calibration operations and AnalysisRunner.
 Bind the sample, reviewed standard, method, response/calibration data and relevant
@@ -378,6 +490,9 @@ reconnection. No filename-derived biological/channel claims or automatic reruns.
 
 ### CC-15 — readout-scoped plate/control example
 
+Apply PG-09/PS-10: contextual assertions and evidence cite actual biological and
+measurement conditions including deviations, plus raw file and analysis lineage.
+
 Cover the second architecture-map vignette so it is not lost from the inventory.
 Reuse well-group, measurement-context, context-role, assertion and evidence
 records and ordinary semantics handlers. Read the canonical knowledge example.
@@ -388,6 +503,10 @@ remain distinct from observed evidence. Reload restores the intended scope;
 roles/biological specificity are not inferred from a channel's colour or ID.
 
 ### CC-16 — full corpus campaign and retirement of migrated return paths
+
+Include PS-13 from the CC-06a audit: the complete source PDF → local method →
+step graphs → published version → planned/actual run → analysis/evidence chain.
+Contract/audit completion and isolated native tests cannot certify this gate.
 
 Run every ledger case through the Conversation Controller on the served revision.
 Exercise normal paths and each named fault; retain continuous-run state where
@@ -409,7 +528,8 @@ Keep explicit compatibility/recovery for old bookmarks and standalone tools.
 
 ## Dependencies and release gates
 
-Order: CC-04 → CC-05 → CC-05a → CC-05b → CC-06 → CC-07 → CC-08 → CC-09, then CC-10 → CC-11,
+Order: CC-04 → CC-05 → CC-05a → CC-05b → CC-06 → CC-06a → CC-07 → CC-08
+→ CC-08a → CC-08b → CC-08c → CC-08d → CC-09, then CC-10 → CC-11,
 CC-12 → CC-13, CC-14, CC-15, finally CC-16. Source/acceptance discovery for
 CC-11's longer vignette and CC-14 can start while earlier adapters are built.
 This ordering does not require parallel agents.

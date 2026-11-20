@@ -4,6 +4,13 @@ Status: **proposal for ratification** (2026-09-19). Written after reading the
 schemas, the routes, and the live records; every count below is a snapshot of the
 running appliance (`/api/records?kind=…`), not an estimate.
 
+CC-06a note (2026-11-20): the counts, surface inventory and implementation
+claims below are historical snapshots. The accepted
+[protocol lifecycle contract](protocol-lifecycle-contract.md) and
+[implementation audit](protocol-lifecycle-audit.yaml) govern the current rollout.
+The existence of an older pipeline or per-step cache does not establish complete
+local adaptation, cumulative playback, reusable publication or execution support.
+
 This document exists because the protocol machinery grew as several parallel
 attempts at the same idea. It states one coherent model, names the layers, and
 says which surface owns which job. Companion: `.hermes/plans/2026-09-19_121028-protocol-pipeline-consolidation.md`

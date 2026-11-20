@@ -1,5 +1,12 @@
 # UI Flow Design: Extracted Protocol → Usable ProtocolStep List
 
+CC-06a clarification (2026-11-20): component/surface descriptions in this document
+are historical. The accepted [protocol lifecycle contract](protocol-lifecycle-contract.md)
+and [implementation audit](protocol-lifecycle-audit.yaml) define the target model,
+current gaps and owning slices. This document's use of "canonical flow" does not
+certify that a legacy builder implements the complete current lifecycle.
+
+
 > **SUPERSEDED IN PART (2026-09-19).** The flow below is still the best account of
 > the extraction → configure → draft → promote mechanics, but its claim that
 > `/protocol-builder` is *the canonical* authoring surface is out of date: it

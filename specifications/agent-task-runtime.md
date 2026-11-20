@@ -710,3 +710,27 @@ task/thread metadata is archived only after actor 404 and no remaining fixture
 files. Logs, baseline comparisons, screenshots, stored record proofs, deployment
 and cleanup receipts are retained privately under
 `~/.local/state/computable-cc06-20261120/`.
+
+## CC-06a: accepted protocol lifecycle contract and audit
+
+The protocol rollout now follows `specifications/protocol-lifecycle-contract.md`
+and its schema-validated `protocol-lifecycle-audit.yaml`. This is a completed
+contract/audit slice: seven requirements, ten open gaps, thirteen planned
+acceptance scenarios and explicit existing-code reuse/consolidation decisions.
+Source branches, lab edits, run bindings and actual deviations have separate
+owners. Stable identity supersedes positional step/event correspondence in the
+target contract; cumulative replay and reusable graph revision pins are explicit.
+
+CC-07 retains source/branch/controller adoption. CC-08 owns save/attach/select;
+new CC-08a–d slices own local method consolidation, step realization/playback,
+reusable method/graph publication and instantiation, and durable execution with
+milestone foundations. Data/analysis/contextual-evidence joins remain with
+CC-12/13/15 and complete lifecycle proof with CC-16. Existing schemas/runtime
+constraints remain effective until their implementation slices supply migration.
+
+Verification: 108 targeted server checks and 25 UI checks pass. The existing
+local-plan graph suite's 27-versus-28 event-type setup failure is reproduced on
+baseline `0c72dce2e`; six existing server typecheck errors remain unchanged.
+This slice supplies no new scientific workflow/browser PASS and leaves protocol
+controller availability unchanged. The protocol contract contains the detailed
+receipt; private evidence is under `~/.local/state/computable-cc06a-20261120/`.

@@ -7,6 +7,10 @@ plan: .hermes/plans/2026-11-20-conversation-controller-corpus-rollout.md
 baseline_commit: a808e01c336dec157976f99dddd671e418896b5d
 completion_rule: Every required case needs controller browser evidence and scientific read-back; missing or blocked
   cases prevent full completion.
+protocol_lifecycle:
+  contract: specifications/protocol-lifecycle-contract.md
+  audit: specifications/protocol-lifecycle-audit.yaml
+  required_for_completion: true
 sources:
   corpus: test-prompts/AI-Chat-Corpus2.md
   manifest: test-prompts/corpus-manifest.yaml
@@ -20,6 +24,7 @@ sources:
   gc_manual: /mnt/vast/gc-fid/manual/2026-workflow-for-GC-FID-data-analysis.md
   gc_chemstation_manual: /mnt/vast/gc-fid/manual/ChemStation-FAME-Manual.md
   original_corpus: /mnt/vast/home/brad/git/computable-lab/test-prompts/corpus2.md
+  protocol_lifecycle: specifications/protocol-lifecycle-contract.md
 inventory_gaps:
 - id: manifest-drift
   resolve_in: CC-04
@@ -176,6 +181,8 @@ cases:
   slices:
   - CC-06
   - CC-08
+  - CC-08a
+  - CC-08b
   - CC-09
   - CC-16
   continues_from: prompt-2a
@@ -302,6 +309,8 @@ cases:
   - CC-05
   - CC-06
   - CC-08
+  - CC-08a
+  - CC-08b
   - CC-09
   - CC-16
   continues_from: prompt-6
@@ -685,8 +694,52 @@ cases:
     browser: not_run
     full_case: not_run
     note: CC-04 shared material conformance is separate from executing this entire source scenario.
+- id: protocol-lifecycle
+  source: protocol_lifecycle
+  source_section: P1–P7 / PS-13
+  slices:
+  - CC-06a
+  - CC-07
+  - CC-08
+  - CC-08a
+  - CC-08b
+  - CC-08c
+  - CC-08d
+  - CC-12
+  - CC-13
+  - CC-15
+  - CC-16
+  owner: CC-16
+  proof: One source PDF becomes a reviewed local method with stable step graphs, cumulative replay and a reusable
+    pinned version, then a planned/actual run with deviations and analyzed contextual evidence.
+  adapters:
+  - protocol-workbench
+  - protocol-handoff
+  - gc-review
+  - gc-comparison
+  - readout-controls
+  native_operations:
+  - native protocol extraction / branch / local method review
+  - step realization / replay / library publication and instantiation
+  - durable execution with timestamps, skips and deviations
+  - actual data attachment / accepted analysis / contextual evidence
+  required_outputs:
+  - stored source and immutable global/local/graph revisions
+  - stable source/local/plan/actual step-event correspondence
+  - published reusable version and pinned run bindings
+  - persisted actual execution and dispositions
+  - stored input files, analysis revision/results and assertion/evidence lineage
+  verification:
+    implementation: partial
+    deployment: not_verified
+    browser: not_run
+    full_case: not_run
+    note: CC-06a accepts and audits the lifecycle contract only. Existing isolated native tests do not verify
+      PS-13; open gaps and planned scenarios remain explicit in specifications/protocol-lifecycle-audit.yaml.
 corpus_complete: false
 file_inventory:
+- path: specifications/protocol-lifecycle-contract.md
+  classification: canonical
 - path: test-prompts/AI-Chat-Corpus2.md
   classification: canonical
   sha256: f3655b8341e1018ec02e89b9a775b4a8ca6a67419e5d7f1abc4403f4ebd5bc15

@@ -1,6 +1,14 @@
 # 50 — Protocol & Run Lifecycle
 
-Status: Authoritative
+Status: Authoritative; CC-06a lifecycle clarifications below apply (2026-11-20).
+
+The accepted [protocol lifecycle contract](../specifications/protocol-lifecycle-contract.md)
+governs local edits, stable step/event correspondence, replay, reusable graph
+versions and planned/executed/analyzed milestones. Its implementation audit
+distinguishes current native behavior from required later slices. Existing schema
+and runtime constraints are unchanged until those slices implement them. The
+older Exists/New-kind inventory below describes design history, not deployment
+receipts; use the current audit for implementation status.
 Date: 2026-04-17
 Depends on: 10-charter, 20-event-graph-ir, 30-context, 40-knowledge
 
@@ -127,9 +135,17 @@ substitutions:
 
 Structural validity is checked using the context-role predicate DSL (40 §4.3): the substituted material must satisfy the class the global protocol declared. Invalid substitutions are **errors**, not warnings.
 
-### 5.5 Structured overrides, not structural rewrites
+### 5.5 Reviewed local edits
 
-`overrides` is strictly additive with respect to the global protocol's shape. A local-protocol cannot add, remove, reorder, or retype steps. Same-verbs-same-order is enforced here — see §6.
+The local method owns reviewed substitutions, parameter changes and explicit
+step edits while preserving its pinned global source. Source branch selection
+precedes local edits. Added, omitted, reordered or replaced steps require stable
+source/local identity, rationale, compiler validation and native review. A local
+change does not rewrite the global protocol. CC-08a must extend the LPR schema
+and effective-view compiler before enabling this authoring path.
+
+This replaces the former blanket prohibition on local structural edits. Existing
+compiler constraints remain effective compatibility behavior until migrated.
 
 ### 5.6 Implementation: refactor the existing ProtocolCompiler
 
@@ -186,43 +202,43 @@ target platform (an intent/capability scoping step so pipette/tip constraints ap
 as a **localization intent** (planned-run `deckPlatformId` forward-pointer), NOT as a branch axis. It gates
 **deck compilation**, never the recipe's step set. Deck variant/format stay run-time compile facts.
 
-## 6. Structural correspondence: "same verbs, same order"
+## 6. Structural correspondence: stable identities and reviewed mappings
 
-The load-bearing invariant of the lifecycle:
-
-> **For every global → local → planned-run → executed event-graph chain, the ordered sequence of event verbs must match exactly at every level, with the sole permitted structural elaboration being multi-channel fan-out (20 §7) and the compile-time expansion of macro steps into their primitive events.**
-
-This is the resolution of C17 from the planning session.
+The source → local → plan → actual chain preserves explicit correspondence by
+revision and identity. Source step IDs, local step IDs and realized event IDs
+carry the mapping; ordinals display order. Namespace membership by protocol
+attachment/local revision so different attached protocols can reuse step names.
+Macro expansion and multi-channel fan-out preserve one-to-many correspondence.
 
 ### 6.1 What it enables
 
-- **Deviation computation is positional.** The Nth executed event `actualizes` the Nth planned event; verb mismatch is a deviation, not a semantic puzzle.
-- **Re-compilation is mechanical.** When a global or local-protocol version changes, the compiler can align downstream planned-runs by position.
-- **Bindings are positional.** A planned-run's Nth event binds the Nth step of the local-protocol, which in turn maps to the Nth step of the global protocol.
-- **Promotion is well-defined** (30 §12). An assay-definition promoted from an executed event-graph is a global protocol whose step shape is the run's event shape minus concrete bindings.
+- Execution events and deviations identify the planned event/step they actualize.
+- Reviewed local additions, removals and reordering retain source provenance.
+- Recompilation cannot silently move an event to a different step by index.
+- Reusable publication pins the local steps and complete graph dependency set.
 
-### 6.2 How it's checked
+### 6.2 How it is checked
 
-A **structural-correspondence pass** runs at local-protocol-compile and at run-plan-compile:
+Validate unique identities, source/local mappings, reviewed edit operations,
+source and graph revision pins, binding compatibility and expansion membership.
+Missing/ambiguous mappings and unreviewed structural changes block compilation.
+Execution deviations record what actually happened alongside the preserved plan;
+they are not erased to force equality with the plan. CC-08a/08b implement these
+checks through the normal schemas, compiler and native review paths.
 
-1. Walk the global protocol's `steps[]` in order.
-2. Walk the local-protocol's steps (or the planned-run's planned events) in order.
-3. At each position, require verb equality. Macros in the global protocol must expand into an exact primitive sequence per the macro definition.
-4. For multi-channel expansions, require the multi-channel event's wells to align with the global step's well-selector.
-5. On mismatch, emit a structural **error** (not a warning). No graceful partial correspondence.
+This replaces the old positional "same verbs, same order" rule as the target
+contract. Current compiler behavior is inventoried in the CC-06a audit and is
+not advertised as having migrated merely because this specification changed.
 
-### 6.3 What is *not* constrained
+### 6.3 Parameters and bindings
 
-- **Parameters** (volume, duration, temperature) may change across layers subject to declared constraints.
-- **Bindings** to concrete instances may change.
-- **Substitutions** of material-class members may change subject to §5.4.
-- **Tip and timing policies** may change.
-
-Verb and order are the minimal invariant; everything else is a refinement knob.
+Volumes, duration, temperature, run bindings, substitutions and timing/tip
+policies remain subject to the protocol's declared scientific constraints.
+Changes are explicit, versioned and reviewed at their owning layer.
 
 ### 6.3a The concentration invariant (working-concentration first)
 
-There is a second, biology-level invariant that complements "same verbs, same order": the
+There is a second, biology-level invariant that complements reviewed structural correspondence: the
 **final working concentration of each active component in the assay well** is the conserved
 quantity across the whole chain. A step's recipe essence is "the well contains fenofibrate at
 10 nM" — irrespective of stock strength (1 mM / 1 µM / 100 nM / 100×), batch volume, or scale.
@@ -242,9 +258,14 @@ See `working-concentration-quantity.md` for the full design. In short:
 concentration (`material-spec.formulation.concentration`) blocks compile with a diagnostic naming
 the material — it never silently defaults to a fabricated concentration.
 
-### 6.4 If a lab needs a different structure
+### 6.4 Different local structure and reusable improvements
 
-It is authoring a **sibling global protocol**, not a variant local-protocol. The "we do it differently" case is a branch at the global layer, not a rewrite at the local layer.
+A reviewed local method may have a different step structure while preserving
+source attribution and the change rationale. Publishing it creates a new local
+version with pinned graph dependencies. Promoting an independently reusable global
+recipe remains an explicit separate authoring decision; it is not required for
+every lab-local adjustment. Improvements derived from an execution retain the
+source run and leave its old plan and actual trace intact.
 
 ## 7. Planned run
 
@@ -295,7 +316,7 @@ planned-run ──execute──▶ execution-run ──materialize──▶ even
 
 ### 8.2 The `actualizes` edge
 
-Every event in the materialized event-graph carries an `actualizes` edge (20 §2.2) to the corresponding planned event. Structural-correspondence (§6) makes this mapping positional. Mismatches are deviations (§9).
+Every event in the materialized event-graph carries an `actualizes` edge (20 §2.2) to the corresponding planned event. Structural correspondence (§6) preserves explicit stable identities, including reviewed one-to-many expansions. Mismatches are deviations (§9).
 
 ### 8.3 Authoring paths in Phase 1
 
