@@ -35,7 +35,18 @@ run attaches the frozen version separately, retains its existing lead method
 and graph, and explicitly binds a different plate with dose 25 uL. Native
 read-back and deck inspection after reload both show the same scoped event.
 
-Release deployment and cleanup results follow below.
+Release browser PASS on :5193 for implementation `d9796f969`, including the same
+native desktop/phone/restart/acknowledgement and plan-inspection checks. All four
+worktrees were fast-forwarded; :5174, :5192, :5193 and :5396 serve the new native
+surface. Disposable scientific fixtures and their actors were archived from both
+test stores. All six protected scientist files match their pre-task hashes.
+Private browser reports, screenshots, immutable native read-back, archive proofs
+and scientist hashes are under `~/.local/state/computable-cc08c-20261120/`.
+
+These browser checks use deterministic model-output/source-graph fixtures with
+real controller delivery, native compilation, Review/Accept, attachment,
+instantiation, session persistence, server restart and scientific record reads.
+They do not certify stochastic graph generation or continuous corpus completion.
 Full stochastic generation and the continuous prompt corpus are separate gates.
 PG-10 / PS-12 remain partial until CC-08d proves durable actual execution and
 promotion from its deviation evidence.
