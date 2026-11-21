@@ -22,11 +22,12 @@ explicitly mapped parameter defaults and can omit reviewed skipped operations.
 Physical resources and times remain in the actual evidence. Publishing the new
 method is another CC-08c native review; old methods, plans and actuals are retained.
 
-Verification: 80 selected server checks and 94 selected UI checks pass. These
+Verification: 80 selected server checks and 95 selected UI checks pass. These
 include real native compilation and acceptance, interruption/retry idempotence,
 controller review recovery/rejection, exact backend-plan linking, untrusted or
 edited evidence, missing real resources, explicit new-attempt history, timezone
-ordering and a complete observed-improvement/publication round trip. Staging
+ordering, preservation of incomplete native scientific JSON and a complete
+observed-improvement/publication round trip. Staging
 snapshots in a stable order prevents intermittent Review/Accept hash changes.
 
 Browser PASS on :5174: a saved reusable method is instantiated with a 10 uL
@@ -50,5 +51,14 @@ native Review/Accept, saved records, sessions and restart recovery. Configured
 backend linking and separation of operational/scientific status are tested;
 physical hardware dispatch and stochastic intent generation are not certified.
 PS-11 reanalysis, the Analyzed milestone and the continuous corpus retain their
-later owners. Release verification and fixture cleanup follow this implementation.
+later owners.
+
+Release browser PASS on :5193 for core implementation `b83ba87d8` and native
+field follow-up `6299f5087`, including the same desktop/phone, API restart,
+dropped acknowledgement, rejection, separate publication and immutable old-record
+checks. All four worktrees were fast-forwarded; :5174, :5192, :5193 and :5396
+serve the new execution surface. Disposable CC08D scientist fixtures and their
+actors were archived from both test stores. All six protected scientist files
+match their pre-task hashes.
+
 Private evidence: `~/.local/state/computable-cc08d-20261120/`.

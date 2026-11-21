@@ -856,7 +856,7 @@ file_inventory:
 
 - path: test-prompts/conversation-controller-cc08d-20261120.md
   classification: historic_receipt
-  sha256: 75d4f1ae1e9bce98fbcfbed3f8b3bc8c37e8e3b74902c4051e66feee9a1f9b9d
+  sha256: 44fcb34fc1e726c621e54fcc235eae37a33f8e25bb7564777c65a6e61b0bc17e
 
 gc_evidence:
   root: /mnt/vast/gc-fid
