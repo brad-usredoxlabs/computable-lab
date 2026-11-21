@@ -8,6 +8,12 @@ paneVocabulary:
   - collection-list
 
 surfaces:
+  - id: gc-analysis
+    route: "/runs/:runId/analysis"
+    panes: [ai-chat]
+    context: {scope_source: route-param}
+    gate: {leg: null, reason: "CC-13 conversation-owned GC sample analysis; see release receipt."}
+    description: "Compare pinned standard/sample integrations, review matching and calibration, then accept explicit analysis results."
   - id: gc-review
     route: "/runs/:runId/gc"
     panes: [ai-chat]

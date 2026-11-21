@@ -33,9 +33,13 @@ const ENGINE_FILES = {
   'ENG-PEAKINTEG-1.yaml': 'ENG-PEAKINTEG-1',
   'ENG-CALIBFIT-1.yaml': 'ENG-CALIBFIT-1',
   'ENG-QUANT-1.yaml': 'ENG-QUANT-1',
+  'ENG-PEAKINTEG-2.yaml':'ENG-PEAKINTEG-2',
+  'ENG-GCRELATIVE-1.yaml':'ENG-GCRELATIVE-1',
+  'ENG-GCCALIBRATION-1.yaml':'ENG-GCCALIBRATION-1',
+  'ENG-GCQUANTREPORT-1.yaml':'ENG-GCQUANTREPORT-1',
 } as const;
 type EngineId = (typeof ENGINE_FILES)[keyof typeof ENGINE_FILES];
-const EXPECTED_IDS: readonly string[] = ['ENG-PEAKINTEG-1', 'ENG-CALIBFIT-1', 'ENG-QUANT-1'];
+const EXPECTED_IDS: readonly string[] = ['ENG-PEAKINTEG-1', 'ENG-CALIBFIT-1', 'ENG-QUANT-1', 'ENG-PEAKINTEG-2', 'ENG-GCRELATIVE-1', 'ENG-GCCALIBRATION-1', 'ENG-GCQUANTREPORT-1'];
 
 /**
  * The drift table — every `supported` capability pinned to a NAMED marker the
@@ -65,6 +69,7 @@ const EXPECTED_IDS: readonly string[] = ['ENG-PEAKINTEG-1', 'ENG-CALIBFIT-1', 'E
  *   application (stated in the record's description).
  */
 const DRIFT: Record<string, { file: string; marker: string }> = {
+  relative_response_correction:{file:'gc_relative_profile.py',marker:'relative_values'},
   baseline_control: { file: 'peak_integration.py', marker: "'none': y = 0 line" },
   width_slope_sensitivity: { file: 'peak_integration.py', marker: "slope_sensitivity × the segment's robust range" },
   area_height_reject: { file: 'peak_integration.py', marker: '"area_reject_pa_min"' },
@@ -190,7 +195,7 @@ describe('analysis-engine seed declarations (u1enginerecords)', () => {
           expect(supported.map((d) => d.capability).sort()).toEqual(['curve_fitting', 'weighted_regression']);
         }
         // No record may declare a peak/detection term it does not implement.
-        if (id !== 'ENG-PEAKINTEG-1') {
+        if (!['ENG-PEAKINTEG-1','ENG-PEAKINTEG-2'].includes(id)) {
           for (const d of supported) {
             expect(['baseline_control', 'peak_detection', 'timed_integration_windows', 'area_height_reject', 'width_slope_sensitivity'], `${id} borrows a GC-7 term`)
               .not.toContain(d.capability);
@@ -201,7 +206,7 @@ describe('analysis-engine seed declarations (u1enginerecords)', () => {
   });
 
   describe('store-visibility pin — directory name == kind', () => {
-    it('the store lists exactly the three seed engine ids under kind: analysis-engine', async () => {
+    it('the store lists exactly the declared seed engine ids under kind: analysis-engine', async () => {
       const listed = await ctx.store.list({ kind: 'analysis-engine' });
       const ids = listed.map((r) => r.recordId).sort();
       expect(ids).toEqual([...EXPECTED_IDS].sort());
@@ -253,7 +258,7 @@ describe('analysis-engine seed declarations (u1enginerecords)', () => {
   });
 
   describe('schema pin — every seed record is Ajv-valid (never-invent gate)', () => {
-    it('all three seed payloads validate against analysis-engine.schema.yaml ($schema stripped, as RecordParser.ts:113 does); a NEGATIVE probe with an invented capability term is rejected', async () => {
+    it('all seed payloads validate against analysis-engine.schema.yaml ($schema stripped, as RecordParser.ts:113 does); a NEGATIVE probe with an invented capability term is rejected', async () => {
       // POSITIVE: each record must pass the repo's real Ajv pipeline. The seed
       // read path (store.list -> parseRecord) never validates, so this is the
       // only schema gate on these records.

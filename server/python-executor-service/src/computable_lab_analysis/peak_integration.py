@@ -717,7 +717,7 @@ def _half_height_symmetry(
 # The public entry point
 # ---------------------------------------------------------------------------
 def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
-                    params: Dict[str, Any]) -> Dict[str, Any]:
+                    params: Dict[str, Any], *, _plateau_counter=None) -> Dict[str, Any]:
     """Run the full declared-settings integration pipeline and publish the
     artifacts + views + metrics onto ``ctx``. Returns the result dict (also
     used directly by the unit tests).
@@ -936,6 +936,10 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
         while j >= 0 and (peak_max - values[j]) <= band:
             plateau += 1
             j -= 1
+        # Versioned engines may supply a stricter plateau definition. The
+        # original engine retains its exact interpretation for frozen runs.
+        if _plateau_counter is not None:
+            plateau = _plateau_counter(values, idx, start, end, sat_frac)
         saturated = plateau >= int(sat_min_pts)
         area_val: Optional[float]
         width_val: Optional[float]

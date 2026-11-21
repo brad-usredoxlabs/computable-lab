@@ -136,6 +136,7 @@ properties:
               - deconvolution
               - curve_fitting
               - weighted_regression
+              - relative_response_correction
             support:
               type: string
               enum: [supported, approximate, unsupported, unverified]

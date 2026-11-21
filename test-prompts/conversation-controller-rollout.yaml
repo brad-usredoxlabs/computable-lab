@@ -1,4 +1,3 @@
-# Coverage inventory; only explicit evidence can advance a case to verified.
 version: 1
 status: foundation_implemented
 required_cases: all
@@ -95,7 +94,8 @@ cases:
     deployment: verified
     browser: verified
     full_case: verified
-    note: CC-05 live prompt selects the existing generic definition and applies one backed placement; retry/reload proof in agent-labware-task.spec.ts. Final served verification is recorded in specifications/agent-task-runtime.md.
+    note: CC-05 live prompt selects the existing generic definition and applies one backed placement; retry/reload
+      proof in agent-labware-task.spec.ts. Final served verification is recorded in specifications/agent-task-runtime.md.
 - id: prompt-1b
   source: corpus
   source_section: Prompt 1b
@@ -120,7 +120,9 @@ cases:
     deployment: verified
     browser: verified
     full_case: verified
-    note: CC-05 live canonical prompt and LWO:0000132 selection return definition/product to one backed placement. Geometry is scientist-declared, capacity unknown; no automatic vendor-document extraction is claimed. Restart/lost-ack fixtures exercise the same native owner.
+    note: CC-05 live canonical prompt and LWO:0000132 selection return definition/product to one backed placement.
+      Geometry is scientist-declared, capacity unknown; no automatic vendor-document extraction is claimed. Restart/lost-ack
+      fixtures exercise the same native owner.
 - id: prompt-2
   source: corpus
   source_section: Prompt 2
@@ -173,8 +175,9 @@ cases:
     deployment: verified
     browser: partial
     full_case: not_run
-    note: CC-06 native preparation/child binding, exact E2:H5 dose, plan/attested outputs and recovery are verified. The prior 100 uL DMEM context, final concentration tooltip and complete continued source vignette still require CC-09/CC-16 proof.
-
+    note: CC-06 native preparation/child binding, exact E2:H5 dose, plan/attested outputs and recovery are verified.
+      The prior 100 uL DMEM context, final concentration tooltip and complete continued source vignette still require
+      CC-09/CC-16 proof.
 - id: prompt-3
   source: corpus
   source_section: Prompt 3
@@ -206,8 +209,9 @@ cases:
     deployment: verified
     browser: partial
     full_case: not_run
-    note: CC-06 native counted-source preparation preserves assumed 483 cells/uL, protocol parameter, passage and 50/45/5 vendor composition; 32 additions use 10000/483 uL. Protocol/source records start as fixtures; protocol acquisition and the entire preceding plate context remain separate CC-08/CC-09/CC-16 proof.
-
+    note: CC-06 native counted-source preparation preserves assumed 483 cells/uL, protocol parameter, passage and
+      50/45/5 vendor composition; 32 additions use 10000/483 uL. Protocol/source records start as fixtures; protocol
+      acquisition and the entire preceding plate context remain separate CC-08/CC-09/CC-16 proof.
 - id: prompt-3a
   source: corpus
   source_section: Prompt 3a
@@ -276,7 +280,12 @@ cases:
     deployment: verified
     browser: partial
     full_case: not_run
-    note: CC-07 installs native source/branch review and AI working-draft revision. CC-08a adds reviewed local method ownership and pinned effective steps to CC-08 source save and attachment. CC-08b adds scoped saved-graph readiness and cumulative step inspection. CC-08c adds controller-owned native method/graph publication and explicit fresh-run binding/instantiation; PS-07/08 browser proof is in conversation-controller-cc08c-20261120.md. CC-08d verifies native actual execution, independent milestones and reviewed improvement publication (PS-09/12); analysis and continuous-corpus verification retain later owners.
+    note: CC-07 installs native source/branch review and AI working-draft revision. CC-08a adds reviewed local method
+      ownership and pinned effective steps to CC-08 source save and attachment. CC-08b adds scoped saved-graph readiness
+      and cumulative step inspection. CC-08c adds controller-owned native method/graph publication and explicit
+      fresh-run binding/instantiation; PS-07/08 browser proof is in conversation-controller-cc08c-20261120.md. CC-08d
+      verifies native actual execution, independent milestones and reviewed improvement publication (PS-09/12);
+      analysis and continuous-corpus verification retain later owners.
 - id: prompt-6
   source: corpus
   source_section: Prompt 6
@@ -301,7 +310,8 @@ cases:
     deployment: verified
     browser: verified
     full_case: not_run
-    note: CC-08 installs typed source-save/attachment/selection with native review and cold recovery. Fixture browser verification is separate from continuous-corpus proof; see conversation-controller-cc08-20261120.md.
+    note: CC-08 installs typed source-save/attachment/selection with native review and cold recovery. Fixture browser
+      verification is separate from continuous-corpus proof; see conversation-controller-cc08-20261120.md.
 - id: prompt-7
   source: corpus
   source_section: Prompt 7 and 2026-11-18 implementation clarification
@@ -337,7 +347,9 @@ cases:
     deployment: verified
     browser: partial
     full_case: not_run
-    note: CC-05 browser verifies reservoir definition/product, declared capacity and interior dimensions, original deck preservation and interrupted placement recovery at phone width. Preparation, channel-fit verification and complete transfers remain CC-06/CC-08/CC-09 gates.
+    note: CC-05 browser verifies reservoir definition/product, declared capacity and interior dimensions, original
+      deck preservation and interrupted placement recovery at phone width. Preparation, channel-fit verification
+      and complete transfers remain CC-06/CC-08/CC-09 gates.
 - id: prompt-8
   source: corpus
   source_section: Prompt 8
@@ -429,8 +441,9 @@ cases:
     deployment: verified
     browser: verified
     full_case: not_run
-    note: CC-06 native plan and explicitly attested stock creation are browser-verified on laptop/phone, including saved review, child identities, lost Save acknowledgement, API restart and explicit original editor Apply. This is component/family proof; the entire creation dialogue remains for CC-16.
-
+    note: CC-06 native plan and explicitly attested stock creation are browser-verified on laptop/phone, including
+      saved review, child identities, lost Save acknowledgement, API restart and explicit original editor Apply.
+      This is component/family proof; the entire creation dialogue remains for CC-16.
 - id: creation-local-product-sample
   source: creation
   source_section: Button 3
@@ -457,8 +470,10 @@ cases:
     deployment: verified
     browser: verified
     full_case: not_run
-    note: CC-06 native concept/product/sample forms return correctly typed saved records to the original dialogue, with explicit physical-existence attestation. A live AI equipment proposal completes from its actual native Save, without a competing Apply. Equipment placement and multi-record objectives remain separate; full corpus regression remains CC-16.
-
+    note: CC-06 native concept/product/sample forms return correctly typed saved records to the original dialogue,
+      with explicit physical-existence attestation. A live AI equipment proposal completes from its actual native
+      Save, without a competing Apply. Equipment placement and multi-record objectives remain separate; full corpus
+      regression remains CC-16.
 - id: explicit-library-transfer
   source: explicit_refs
   slices:
@@ -482,7 +497,8 @@ cases:
     deployment: verified
     browser: not_run
     full_case: not_run
-    note: CC-05 restores actual saved geometry and canonical identity behind explicit library aliases. The complete easy1 aliquot transfer remains a CC-09 campaign case.
+    note: CC-05 restores actual saved geometry and canonical identity behind explicit library aliases. The complete
+      easy1 aliquot transfer remains a CC-09 campaign case.
 - id: dna-ingest-align
   source: dna_ingestion
   slices:
@@ -583,11 +599,15 @@ cases:
     deployment: verified
     browser: verified
     full_case: blocked_scope
-    note: Native controller workflow verified with real NAS bytes, Python integration, CHEBI-linked provisional naming,
-      phone/restart/dropped-ack recovery and pinned return. Current settings produce five flagged candidates rather than
-      the manual expected 36; standard qualification/calibration and full scientific outcome remain CC-13.
+    note: Native controller workflow verified with real NAS bytes, Python integration, CHEBI-linked provisional
+      naming, phone/restart/dropped-ack recovery and pinned return. Current settings produce five flagged candidates
+      rather than the manual expected 36; standard qualification/calibration and full scientific outcome remain
+      CC-13. CC-13 reconciles area units and versions bounded plateau detection; the correct matched manual pair
+      gives 34/43 standard/sample candidates and two explicit provisional correspondences. Complete 36-peak qualification
+      remains unresolved.
     receipts:
     - test-prompts/conversation-controller-cc12-20261120.md
+    - test-prompts/conversation-controller-cc13-20261121.md
 - id: gc-sample-quantification
   source: gc_review
   request_source: Scientist's comparing a sample against 35077 to quantify its peaks request in this conversation
@@ -599,21 +619,27 @@ cases:
     read-back.
   owner: CC-13
   adapters:
-  - gc-comparison
+  - gc-analysis
   native_operations:
-  - native GC comparison/calibration operations
-  - AnalysisRunner
+  - FormDraftService gc-review comparison/calibration/quantification/result acceptance
+  - AnalysisRunner explicit execution
+  - GC source preparation within the original gc-analysis action
   required_outputs:
   - pinned sample and reviewed standard
   - calibration/response inputs
   - comparison artifact
   - quantities / units / preparation provenance
   verification:
-    implementation: unimplemented
+    implementation: implemented
     deployment: not_verified
-    browser: not_run
-    full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    browser: verified
+    full_case: blocked_scope
+    note: CC-13 real matched standard/Kerrygold browser flow verifies provisional selected-subset relative response
+      correction, exact source pins, phone/restart/dropped-ack recovery, independent numeric read-back and accepted
+      Analyzed. Absolute lot/vial/sample preparation and complete standard identification remain unresolved; no
+      full-profile or original-butter quantity is certified.
+    receipts:
+    - test-prompts/conversation-controller-cc13-20261121.md
 - id: readout-scoped-controls
   source: architecture_map
   source_section: Section 6 / Plate decoration and readout-scoped controls
@@ -700,7 +726,7 @@ cases:
     note: CC-04 shared material conformance is separate from executing this entire source scenario.
 - id: protocol-lifecycle
   source: protocol_lifecycle
-  source_section: P1–P7 / PS-13
+  source_section: "P1\u2013P7 / PS-13"
   slices:
   - CC-06a
   - CC-07
@@ -738,8 +764,11 @@ cases:
     deployment: not_verified
     browser: not_run
     full_case: not_run
-    note: CC-06a accepts and audits the lifecycle contract only. Existing isolated native tests do not verify
-      PS-13; CC-08a verifies local ownership/effective steps (PS-03) on :5193. CC-08b implements saved-graph inspection; CC-08c verifies native publication and fresh-run instantiation (PS-07/08). CC-08d verifies durable execution and actual-deviation promotion (PS-09/12), including native phone recovery. Analysis, reanalysis and full lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
+    note: CC-06a accepts and audits the lifecycle contract only. Existing isolated native tests do not verify PS-13;
+      CC-08a verifies local ownership/effective steps (PS-03) on :5193. CC-08b implements saved-graph inspection;
+      CC-08c verifies native publication and fresh-run instantiation (PS-07/08). CC-08d verifies durable execution
+      and actual-deviation promotion (PS-09/12), including native phone recovery. Analysis, reanalysis and full
+      lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
 corpus_complete: false
 file_inventory:
 - path: specifications/protocol-lifecycle-contract.md
@@ -848,23 +877,21 @@ file_inventory:
 - path: test-prompts/conversation-controller-cc08a-20261120.md
   classification: historic_receipt
   sha256: 8ffac6f5dbcfad24ee87ea0cb53a9bb3f790267cf680c6824185f9e1aae62403
-
 - path: test-prompts/conversation-controller-cc08b-20261120.md
   classification: historic_receipt
   sha256: 45d79f2f1aeeea3b4883d200b5334ada3281fe39110b6f30b3d21739ab1808d4
-
-
 - path: test-prompts/conversation-controller-cc08c-20261120.md
   classification: historic_receipt
   sha256: f2c5efaedb06c79da2d6fae7c6426844d6efadc98a1fcc38e37e0f9a7cb31ccd
-
 - path: test-prompts/conversation-controller-cc08d-20261120.md
   classification: historic_receipt
   sha256: 44fcb34fc1e726c621e54fcc235eae37a33f8e25bb7564777c65a6e61b0bc17e
-
 - path: test-prompts/conversation-controller-cc12-20261120.md
   classification: historic_receipt
   sha256: c2bb4d09a8195805d7adebe8bd1a6cd8acc5f1ac557890ba12f8dceea7e32d6a
+- path: test-prompts/conversation-controller-cc13-20261121.md
+  classification: historic_receipt
+  sha256: 87e88ae1cbb192c530f7e1f9a563bed3f3d5c84121ff17a4df42d93ed3fd2abd
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas

@@ -67,5 +67,5 @@ $defs:
     additionalProperties: false
     required: [operation, analysisRunId]
     properties:
-      operation: {const: execute-integration}
+      operation: {enum: [execute-integration, execute-gc-analysis]}
       analysisRunId: {type: string, minLength: 1}

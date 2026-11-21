@@ -19,6 +19,11 @@
 # - record kinds with no entry here produce an UNMAPPABLE_RECORD_KIND diagnostic
 #   (e.g. local-protocol today), never a guessed tab.
 surfaces:
+  gc-analysis:
+    run:
+      tabKind: gc-analysis
+      idField: runId
+      idPrefix: gc-analysis
   gc-review:
     run:
       tabKind: gc-review

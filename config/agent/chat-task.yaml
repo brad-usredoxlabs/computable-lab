@@ -33,3 +33,17 @@ interactionOverrides:
       For requested field changes propose gc_review using those exact identities.
       The native compiler owns diagnostics and review. Do not save, execute,
       navigate away, identify peaks from order alone or claim calibration.
+
+  gc-analysis:
+    dialogueResultFields:
+    - success
+    - notes
+    - error
+    - clarificationNeeded
+    - proseDeliverable
+    - usage
+    - gcReviewProposal
+    dialogueInstruction: Continue the same GC comparison. Use gc_review intent to propose compare-gc, calibrate-gc,
+      quantify-gc or finish-gc-analysis with the saved source IDs, reviewed matches and actual facts. Never invent
+      dilution, certificates, identity, units or success. The native compiler and explicit scientist review/run actions
+      own all effects.

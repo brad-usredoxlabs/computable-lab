@@ -17,6 +17,12 @@ required:
 - assayType
 
 properties:
+  gcAnalysisRunRefs:
+    type: array
+    items: {$ref: './datatypes/ref.schema.yaml'}
+  gcAnalyses:
+    type: array
+    items: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/result'}
   sourceRunRef: {$ref: './datatypes/ref.schema.yaml'}
   acquisitionPackageRef: {$ref: './datatypes/ref.schema.yaml'}
   gcMethodRef: {$ref: './datatypes/ref.schema.yaml'}

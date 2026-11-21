@@ -163,6 +163,7 @@ properties:
               # values are NOT invented — the spec text names them.
               - curve_fitting
               - weighted_regression
+              - relative_response_correction
             support:
               type: string
               enum: [supported, approximate, unsupported, unverified]

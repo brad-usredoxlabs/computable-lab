@@ -13,11 +13,12 @@ type Peak=Record<string,unknown>
 interface Result {runId:string;signal:RenderableArtifact;peaks:RenderableArtifact;rows:Peak[];columns:Array<{name:string;units?:string}>}
 const object=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{}
 export interface GcReviewController {actionId:string;changed:string;review:(intent:Record<string,unknown>)=>Promise<void>;execute:(runId:string)=>Promise<void>}
-export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,controller}:{entryId?:string;measurementId?:string;onClose:()=>void;onUpdated:()=>void;controller?:GcReviewController}){
- const [data,setData]=useState<GcReviewState|null>(null),[parameters,setParameters]=useCreationField<Record<string,unknown>|null>(controller?'gc':undefined,'parameters',null)
+export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,controller,fieldScope="gc"}:{entryId?:string;measurementId?:string;onClose:()=>void;onUpdated:()=>void;controller?:GcReviewController;fieldScope?:string}){
+ const [data,setData]=useState<GcReviewState|null>(null),[parameters,setParameters]=useCreationField<Record<string,unknown>|null>(controller?fieldScope:undefined,'parameters',null)
  const [result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState('Loading chromatogram review…'),[error,setError]=useState(''),[notice,setNotice]=useState('')
- const [selected,setSelected]=useCreationField<string|null>(controller?'gc':undefined,'selected',null),[compound,setCompound]=useCreationField<OntologyRef|null>(controller?'gc':undefined,'compound',null),[picking,setPicking]=useCreationField(controller?'gc':undefined,'picking',false),[windowMin,setWindowMin]=useCreationField<number|null>(controller?'gc':undefined,'windowMin',null)
- const [selectedRunId,setSelectedRunId]=useCreationField(controller?'gc':undefined,'selectedRunId',''),[identityQuery,setIdentityQuery]=useCreationField(controller?'gc':undefined,'identityQuery','')
+ const [selected,setSelected]=useCreationField<string|null>(controller?fieldScope:undefined,'selected',null),[compound,setCompound]=useCreationField<OntologyRef|null>(controller?fieldScope:undefined,'compound',null),[picking,setPicking]=useCreationField(controller?fieldScope:undefined,'picking',false),[windowMin,setWindowMin]=useCreationField<number|null>(controller?fieldScope:undefined,'windowMin',null)
+ const [selectedRunId,setSelectedRunId]=useCreationField(controller?fieldScope:undefined,'selectedRunId',''),[identityQuery,setIdentityQuery]=useCreationField(controller?fieldScope:undefined,'identityQuery','')
+ const [areaReject,setAreaReject]=useCreationField<{value:number;unit:string}|null>(controller?fieldScope:undefined,'areaReject',null)
  const context=measurementId?{measurementId}:{entryId}
  const mounted=useRef(true),editor=useRef<HTMLElement>(null),resultRequest=useRef(0)
  async function showRun(runId:string,policy:GcReviewState['policy'],restoring=false){
@@ -62,7 +63,8 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   if(!data||!parameters||busy)return
   setBusy('Integrating the attached signal…');setError('');setNotice('')
   try{
-   const accepted=await acceptIntent({operation:'integrate-gc',...context,parameters});if(!accepted?.analysisRunId||!mounted.current)return
+   const normalized={...parameters};if(areaReject&&data.policy.areaRejectField)delete normalized[data.policy.areaRejectField];
+   const accepted=await acceptIntent({operation:'integrate-gc',...context,parameters:normalized,...(areaReject?{areaReject}:{})});if(!accepted?.analysisRunId||!mounted.current)return
    await apiClient.executeAnalysisRun(accepted.analysisRunId)
    if(!mounted.current)return
    const next=await load();await showRun(accepted.analysisRunId,next.policy);setNotice('Integration saved. Review the peaks; no calibration has been applied.');onUpdated()
@@ -91,7 +93,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{busy&&<p role="status">{busy}</p>}
   {data&&parameters&&<>
    <p>Integration is uncalibrated. Saved peak names are provisional identities.</p>
-   <details><summary>Integration settings</summary><p>{data.policy.methodNotes}</p><ParameterForm schema={data.policy.parameterSchema} value={parameters} onChange={setParameters} disabled={!!busy} testIdPrefix="gc-params"/></details>
+   <details><summary>Integration settings</summary><p>{data.policy.methodNotes}</p>{data.policy.areaUnits&&data.policy.areaRejectField&&<fieldset><legend>Area reject threshold</legend><label>Value<input aria-label="Area reject value" type="number" min="0" value={areaReject?.value??Number(parameters[data.policy.areaRejectField]??0)} onChange={event=>setAreaReject({value:Number(event.target.value),unit:areaReject?.unit??'pA*min'})}/></label><label>Unit<select aria-label="Area reject unit" value={areaReject?.unit??'pA*min'} onChange={event=>setAreaReject({value:areaReject?.value??Number(parameters[data.policy.areaRejectField!]??0),unit:event.target.value})}>{Object.keys(data.policy.areaUnits).map(unit=><option key={unit}>{unit}</option>)}</select></label><p>Changing the unit declares how this value is interpreted. Old saved thresholds remain pA*min.</p></fieldset>}<ParameterForm schema={{...data.policy.parameterSchema,...(data.policy.areaRejectField?{properties:Object.fromEntries(Object.entries(object(data.policy.parameterSchema.properties)).filter(([key])=>key!==data.policy.areaRejectField))}:{})}} value={parameters} onChange={setParameters} disabled={!!busy} testIdPrefix="gc-params"/></details>
    <button type="button" disabled={!!busy} onClick={()=>void integrate()}>{controller?'Review integration':'Integrate trace'}</button>
    {controller&&data.runs.find(run=>run.recordId===selectedRunId)?.status==='queued'&&<button type="button" disabled={!!busy} onClick={()=>{setBusy('Running the reviewed integration…');setError('');void controller.execute(selectedRunId).then(()=>load()).then(next=>showRun(selectedRunId,next.policy,true)).then(()=>onUpdated()).catch(cause=>setError((cause as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}>Run reviewed integration</button>}
    {data.runs.length>0&&<label>Saved integrations<select aria-label="Saved integrations" value={selectedRunId||result?.runId||''} disabled={!!busy} onChange={event=>{const id=event.target.value;if(!id)return;setSelectedRunId(id);if(data.runs.find(run=>run.recordId===id)?.status!=='succeeded'){setResult(null);return}setBusy('Loading saved integration…');setError('');void showRun(id,data.policy).catch(e=>setError((e as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}><option value="">Choose an integration…</option>{data.runs.map((run,index)=><option key={run.recordId} value={run.recordId}>{index+1}. {run.title} · {run.status}</option>)}</select></label>}

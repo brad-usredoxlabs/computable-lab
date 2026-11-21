@@ -205,6 +205,7 @@ export function App() {
                   to /runs/:runId. Old route redirects for one release cycle. */}
               <Route path="/project/:studyId/run/:runId" element={<RunWorkspaceRedirect />} />
               <Route path="/runs/:runId" element={<DeferredRoute><RunWorkspacePage /></DeferredRoute>} />
+              <Route path="/runs/:runId/analysis" element={<DeferredRoute><AnalysisPage /></DeferredRoute>} />
               <Route path="/runs/:runId/gc" element={<DeferredRoute><GcReviewPage /></DeferredRoute>} />
               <Route path="/runs/:runId/protocol" element={<DeferredRoute><ProtocolWorkbenchPage /></DeferredRoute>} />
               <Route path="/runs/:runId/protocol/handoff" element={<DeferredRoute><ProtocolHandoffPage /></DeferredRoute>} />

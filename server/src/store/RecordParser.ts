@@ -188,6 +188,9 @@ export function serializeRecord(
     // when source text also requires escapes (e.g. CR). JSON escapes preserve
     // the exact string; ordinary literal block scalars keep their readability.
     doubleQuotedAsJSON: true,
+    // Shared JS objects are values, not semantic YAML aliases. Large native
+    // reviews otherwise exceed the safe reader alias budget on their own output.
+    aliasDuplicateObjects: false,
   });
   
   // Add meta comments if requested

@@ -928,7 +928,7 @@ export class AnalysisRunner {
       // old runs keep byte-stable provenance. Absent on legacy runs (exact
       // optional spread — F20).
       const saved = await this.ctx.store.update({ envelope: { ...current, payload: { ...(current.payload as Record<string, unknown>), status: 'succeeded', completedAt: new Date().toISOString(), outputManifest: persistedManifest, ...(engineGate ? { engineProvenance: engineGate.provenance } : {}), outputArtifactRefs: Object.values(artifactRefs).map(r => ({ kind: 'record', id: r.artifactRecordId, type: 'analysis-output-artifact' })) } }, message: `Complete analysis ${runId}` });
-      if (!saved.success) throw new AnalysisServiceError('SAVE_FAILED', saved.error ?? 'Could not persist analysis results', 500);
+      if (!saved.success) throw new AnalysisServiceError('SAVE_FAILED', saved.validation?.errors?.length ? JSON.stringify(saved.validation.errors) : saved.error ?? 'Could not persist analysis results', 500);
 
       // Capture a corpus training pair (surface:analysis → accepted manifest).
       // Opt-in via CLA_CORPUS_LOCAL_PATH; never throws.

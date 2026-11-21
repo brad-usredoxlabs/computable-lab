@@ -390,6 +390,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
     case 'pdf':
       return 'ai'
     case 'protocol-review':
+    case 'gc-analysis':
     case 'gc-review':
     case 'protocol-workbench':
     case 'sequence-alignment':

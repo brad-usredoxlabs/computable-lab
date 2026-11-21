@@ -89,8 +89,8 @@ components:
 - id: source-workbench
   disposition: keep
   state: present
-  finding: Run-scoped source, branch projection, native edits and standalone saving remain native. CC-07 adds
-    source/draft conversation ownership; canonical handoff adoption remains CC-08.
+  finding: Run-scoped source, branch projection, native edits and standalone saving remain native. CC-07 adds source/draft
+    conversation ownership; canonical handoff adoption remains CC-08.
   sources:
   - path: server/src/ingestion/ProtocolWorkbenchSave.ts
     contains:
@@ -108,8 +108,8 @@ components:
 - id: local-method
   disposition: consolidate
   state: partial
-  finding: The LPR schema owns substitutions; workbench procedures are PRT records and the selected run view
-    follows the inherited PRT. Effective local edits need one owner.
+  finding: The LPR schema owns substitutions; workbench procedures are PRT records and the selected run view follows
+    the inherited PRT. Effective local edits need one owner.
   sources:
   - path: schema/workflow/local-protocol.schema.yaml
     contains:
@@ -124,8 +124,8 @@ components:
 - id: step-realizers
   disposition: consolidate
   state: partial
-  finding: Retain the binding/compiler engines, committed subgraphs and native graph persistence; unify their
-    reviewed outputs and graph identity.
+  finding: Retain the binding/compiler engines, committed subgraphs and native graph persistence; unify their reviewed
+    outputs and graph identity.
   sources:
   - path: server/src/protocol/StepGraphCompiler.ts
     contains:
@@ -143,7 +143,8 @@ components:
 - id: step-preview
   disposition: adapt
   state: partial
-  finding: CC-08b isolates saved-method inspection from AI proposals and uses the existing scientific replay with a session cursor.
+  finding: CC-08b isolates saved-method inspection from AI proposals and uses the existing scientific replay with
+    a session cursor.
   sources:
   - path: app/src/event-editor/protocol/ProtocolPreviewBridge.tsx
     contains:
@@ -174,8 +175,8 @@ components:
 - id: execution
   disposition: adapt
   state: present
-  finding: CC-08d wires the main Execute view to frozen plans, native reviewed actual evidence, restart recovery and
-    independent milestones. Existing provider dispatch remains the operational boundary.
+  finding: CC-08d wires the main Execute view to frozen plans, native reviewed actual evidence, restart recovery
+    and independent milestones. Existing provider dispatch remains the operational boundary.
   sources:
   - path: app/src/run/RunWorkspacePage.tsx
     contains:
@@ -225,7 +226,9 @@ gaps:
   - CC-07
   - CC-08
   status: verified
-  finding: CC-07/08 install conversation-owned source review, typed source-only save and pinned run attachment/selection. Native reviews and original chat survive desktop/phone restoration, restart and dropped acknowledgements. Local editing remains PG-02/CC-08a.
+  finding: CC-07/08 install conversation-owned source review, typed source-only save and pinned run attachment/selection.
+    Native reviews and original chat survive desktop/phone restoration, restart and dropped acknowledgements. Local
+    editing remains PG-02/CC-08a.
   receipts:
   - test-prompts/conversation-controller-cc08-20261120.md
   resolution: Adopt source/branch/native review into the same conversation task with typed save/attach outcomes
@@ -241,73 +244,122 @@ gaps:
   owners:
   - CC-08a
   status: verified
-  finding: CC-08a puts reviewed workbench edits and material substitutions on a source-pinned LPR. The shared effective view is used by native localization, handoff and run selection. Legacy adaptations require explicit reviewed relinking.
-  resolution: Schema-declared reviewed local edits and substitutions belong to LPR; project effective local
-    steps from a pinned source and preserve legacy derivative records until reviewed relinking.
+  finding: CC-08a puts reviewed workbench edits and material substitutions on a source-pinned LPR. The shared effective
+    view is used by native localization, handoff and run selection. Legacy adaptations require explicit reviewed
+    relinking.
+  resolution: Schema-declared reviewed local edits and substitutions belong to LPR; project effective local steps
+    from a pinned source and preserve legacy derivative records until reviewed relinking.
   sources:
   - path: server/src/ingestion/ProtocolWorkbenchSave.ts
     contains:
-    - 'source:sourceBranch.draft'
-    - 'stageLocalMethod'
+    - source:sourceBranch.draft
+    - stageLocalMethod
   - path: server/src/protocol/RunProtocolView.ts
     contains:
     - protocol = await snapshot(ctx, actor, parent.id
   receipts:
   - test-prompts/conversation-controller-cc08a-20261120.md
 - id: PG-03
-  requirements: [P3, P4]
-  owners: [CC-08b]
+  requirements:
+  - P3
+  - P4
+  owners:
+  - CC-08b
   status: verified
-  finding: Authorized run inspection resolves exact saved method and graph pins; absent, unpinned, empty, incompatible and inaccessible executable realizations are explicit instead of successful empty graphs.
-  resolution: Strict template binding and canonical Ajv validation share the existing compiler and revision authority. Documentation-only steps declare their no-deck-effect intent.
+  finding: Authorized run inspection resolves exact saved method and graph pins; absent, unpinned, empty, incompatible
+    and inaccessible executable realizations are explicit instead of successful empty graphs.
+  resolution: Strict template binding and canonical Ajv validation share the existing compiler and revision authority.
+    Documentation-only steps declare their no-deck-effect intent.
   sources:
   - path: server/src/protocol/ProtocolInspection.ts
-    contains: ['readRunProtocolInspection', 'revisions.read(pin,head.recordId)', "fail('empty')"]
+    contains:
+    - readRunProtocolInspection
+    - revisions.read(pin,head.recordId)
+    - fail('empty')
   - path: app/src/run/RunProtocolStepsLoader.tsx
-    contains: ['sel?.setInspection(view.inspection)']
+    contains:
+    - sel?.setInspection(view.inspection)
   receipts:
   - test-prompts/conversation-controller-cc08b-20261120.md
 - id: PG-04
-  requirements: [P3, P4, P5]
-  owners: [CC-08b]
+  requirements:
+  - P3
+  - P4
+  - P5
+  owners:
+  - CC-08b
   status: verified
-  finding: Run/method/binding scopes isolate repeated step and event IDs. Saved-method inspection uses cumulative scientific replay and its own channel; the pending AI preview keeps its owner.
-  resolution: Stable identities, an exact session cursor, well coverage and before/after inspection replace ordinal identity and single-step AI ghost replacement. Ambiguous flattened-plan attribution blocks replay.
+  finding: Run/method/binding scopes isolate repeated step and event IDs. Saved-method inspection uses cumulative
+    scientific replay and its own channel; the pending AI preview keeps its owner.
+  resolution: Stable identities, an exact session cursor, well coverage and before/after inspection replace ordinal
+    identity and single-step AI ghost replacement. Ambiguous flattened-plan attribution blocks replay.
   sources:
   - path: server/src/protocol/localPlanGraph.ts
-    contains: ['encodeURIComponent(input.protocolId)', 'encodeURIComponent(stepId)']
+    contains:
+    - encodeURIComponent(input.protocolId)
+    - encodeURIComponent(stepId)
   - path: app/src/event-editor/protocol/protocolReplay.ts
-    contains: ['beforeEvents', 'afterEvents', 'Ambiguous event attribution']
+    contains:
+    - beforeEvents
+    - afterEvents
+    - Ambiguous event attribution
   - path: app/src/event-editor/protocol/ProtocolPreviewBridge.tsx
-    contains: ['actions.setInspection(view)', 'actions.clearInspection(packet.scopeKey)']
+    contains:
+    - actions.setInspection(view)
+    - actions.clearInspection(packet.scopeKey)
   - path: app/src/run/ProtocolInspectionSession.tsx
-    contains: ['saved.scopeKey!==packet.scopeKey', 'tabs.setProtocolInspection']
+    contains:
+    - saved.scopeKey!==packet.scopeKey
+    - tabs.setProtocolInspection
   receipts:
   - test-prompts/conversation-controller-cc08b-20261120.md
 - id: PG-05
-  requirements: [P3, P6]
-  owners: [CC-08c]
+  requirements:
+  - P3
+  - P6
+  owners:
+  - CC-08c
   status: verified
-  finding: Native publication now stages one immutable local/source/step-graph closure and checks its originating review before listing it as ready. Native desktop/phone publication, restart, lost acknowledgement and fresh-run use pass.
-  resolution: Use the native publication review and exact dependency pins; incomplete saves retry the same receipt. Head-only legacy graph reads require an attached run.
+  finding: Native publication now stages one immutable local/source/step-graph closure and checks its originating
+    review before listing it as ready. Native desktop/phone publication, restart, lost acknowledgement and fresh-run
+    use pass.
+  resolution: Use the native publication review and exact dependency pins; incomplete saves retry the same receipt.
+    Head-only legacy graph reads require an attached run.
   sources:
   - path: server/src/protocol/ProtocolLibrary.ts
-    contains: ['publication.dependencies', 'readPublishedMethod', 'review.status']
+    contains:
+    - publication.dependencies
+    - readPublishedMethod
+    - review.status
   - path: server/src/api/routes/protocol-steps.ts
-    contains: ['PINNED_RUN_REQUIRED', 'readRunProtocolInspection']
+    contains:
+    - PINNED_RUN_REQUIRED
+    - readRunProtocolInspection
   receipts:
   - test-prompts/conversation-controller-cc08c-20261120.md
 - id: PG-06
-  requirements: [P2, P6, P7]
-  owners: [CC-08a, CC-08c]
+  requirements:
+  - P2
+  - P6
+  - P7
+  owners:
+  - CC-08a
+  - CC-08c
   status: verified
-  finding: Native accepted versions retain roles, parameters, substitutions and constraints. Attachment remains separate from reviewed resource binding and plan append. Native desktop/phone verification passes.
-  resolution: Pin the accepted method closure, preserve the existing run and bind resources through the native instantiation review.
+  finding: Native accepted versions retain roles, parameters, substitutions and constraints. Attachment remains
+    separate from reviewed resource binding and plan append. Native desktop/phone verification passes.
+  resolution: Pin the accepted method closure, preserve the existing run and bind resources through the native instantiation
+    review.
   sources:
   - path: server/src/protocol/ProtocolInstantiation.ts
-    contains: ['resolveProtocolRoleBindings', 'methodInstances', 'before,...projected.document.events']
+    contains:
+    - resolveProtocolRoleBindings
+    - methodInstances
+    - before,...projected.document.events
   - path: server/src/protocol/RunProtocolView.ts
-    contains: ['readPublishedMethod', 'withAttachedProtocol']
+    contains:
+    - readPublishedMethod
+    - withAttachedProtocol
   receipts:
   - test-prompts/conversation-controller-cc08c-20261120.md
 - id: PG-07
@@ -316,10 +368,10 @@ gaps:
   owners:
   - CC-08d
   status: verified
-  finding: CC-08d persists native reviewed outcomes, measured deviations and skipped dispositions against a frozen plan;
-    controller review, selected operation and actual replay survive restart and phone handoff.
-  resolution: Wire actual pinned plan events to the durable execution services, preserve actual event identities, timestamps,
-    operators and deviations across restart and phone handoff.
+  finding: CC-08d persists native reviewed outcomes, measured deviations and skipped dispositions against a frozen
+    plan; controller review, selected operation and actual replay survive restart and phone handoff.
+  resolution: Wire actual pinned plan events to the durable execution services, preserve actual event identities,
+    timestamps, operators and deviations across restart and phone handoff.
   sources:
   - path: app/src/run/RunWorkspacePage.tsx
     contains:
@@ -342,8 +394,8 @@ gaps:
   finding: CC-08d declares independent Planned/Executed/Analyzed projections and verifies actual completion evidence
     while preserving legacy status compatibility. Analyzed remains explicitly unavailable until CC-12/13 prove accepted
     inputs, results and reanalysis.
-  resolution: Declare scientist-facing milestone projections over separate execution and analysis facts; require actual
-    execution/result evidence, retaining retry/reanalysis history.
+  resolution: Declare scientist-facing milestone projections over separate execution and analysis facts; require
+    actual execution/result evidence, retaining retry/reanalysis history.
   sources:
   - path: schema/studies/run.schema.yaml
     contains:
@@ -368,8 +420,8 @@ gaps:
   finding: CC-12 supplies native run-linked acquisition, actual/context pins when available, frozen integration
     inputs, real engine artifacts and reviewed provisional standard names. Standard/sample calibration and contextual
     knowledge evidence remain CC-13/15; this gap stays open.
-  resolution: Pin original file, actual graph/conditions, analysis revision/parameters/output and measurement
-    context; explicit evidence supports or refutes contextual assertions about claims.
+  resolution: Pin original file, actual graph/conditions, analysis revision/parameters/output and measurement context;
+    explicit evidence supports or refutes contextual assertions about claims.
   sources:
   - path: schema/studies/run.schema.yaml
     contains:
@@ -442,8 +494,7 @@ scenarios:
   - Change source branch deliberately and ask the AI to revise the local procedure.
   then:
   - The source family keeps alternatives and quotations.
-  - The new effective view and invalidated local review are explicit; a stale answer cannot overwrite newer
-    edits.
+  - The new effective view and invalidated local review are explicit; a stale answer cannot overwrite newer edits.
   verification:
     implementation: partial
     browser: partial
@@ -627,17 +678,18 @@ scenarios:
   - Attach the stored original, accept/run a registered analysis and inspect its results.
   - Associate a contextual assertion with a reusable claim and supporting or refuting evidence.
   then:
-  - The analyzed milestone requires a successful accepted result with pinned method, input bytes, parameters
-    and accessible outputs.
+  - The analyzed milestone requires a successful accepted result with pinned method, input bytes, parameters and
+    accessible outputs.
   - Biological and measurement contexts reference actual conditions including deviations.
-  - An unsupported analyzer or missing source remains a diagnostic; successful computation does not prove a
-    causal claim.
+  - An unsupported analyzer or missing source remains a diagnostic; successful computation does not prove a causal
+    claim.
   verification:
     implementation: partial
-    browser: not_run
+    browser: partial
     status: planned
     receipts:
     - test-prompts/conversation-controller-cc12-20261120.md
+    - test-prompts/conversation-controller-cc13-20261121.md
 - id: PS-11
   requirements:
   - P6
@@ -657,10 +709,11 @@ scenarios:
   - Each attempt and output retains its own status, input/method pins and parameters.
   verification:
     implementation: partial
-    browser: not_run
+    browser: partial
     status: planned
     receipts:
     - test-prompts/conversation-controller-cc08d-20261120.md
+    - test-prompts/conversation-controller-cc13-20261121.md
 - id: PS-12
   requirements:
   - P2
@@ -731,8 +784,8 @@ checks:
 - id: source-and-handoff
   scope: existing_invariants_only
   command: vitest run src/ingestion/ProtocolSourceWorkbench.test.ts src/ingestion/ProtocolWorkbenchDrafting.test.ts
-    src/ingestion/ProtocolWorkbenchAcceptance.test.ts src/protocol/RunProtocolHandoff.test.ts --testTimeout
-    30000 --maxWorkers 2 --minWorkers 1
+    src/ingestion/ProtocolWorkbenchAcceptance.test.ts src/protocol/RunProtocolHandoff.test.ts --testTimeout 30000
+    --maxWorkers 2 --minWorkers 1
   suites:
   - server/src/ingestion/ProtocolSourceWorkbench.test.ts
   - server/src/ingestion/ProtocolWorkbenchDrafting.test.ts

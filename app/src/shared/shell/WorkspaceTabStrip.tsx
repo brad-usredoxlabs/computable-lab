@@ -196,6 +196,8 @@ export function tabPath(tab: WorkspaceTab): string | null {
       return `/artifact/document/${tab.artifactId}`
     case 'protocol-review':
       return `/ingestion/vendor-pdf/${tab.recordId}${tab.runId ? `?runId=${encodeURIComponent(tab.runId)}` : ''}`
+    case 'gc-analysis':
+      return `/runs/${encodeURIComponent(tab.runId)}/analysis`
     case 'gc-review':
       return `/runs/${encodeURIComponent(tab.runId)}/gc`
     case 'protocol-workbench':

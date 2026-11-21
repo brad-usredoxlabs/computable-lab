@@ -14,7 +14,7 @@ import {useCreationField} from '../../collections/useCreationField'
 import {GcIntegrationReview} from './GcIntegrationReview'
 import './GcReviewPage.css'
 type RecordView={recordId:string;payload:Record<string,any>}
-interface GcRunView {run:RecordView;measurements:RecordView[];methods:RecordView[];packages:RecordView[];entries:RecordView[];policy:{sourceDocumentRoles:string[]}}
+export interface GcRunView {run:RecordView;measurements:RecordView[];methods:RecordView[];packages:RecordView[];entries:RecordView[];policy:{sourceDocumentRoles:string[]}}
 interface ReferenceFile {deviceId:string;path:string;role:string}
 const obj=(value:unknown):Record<string,any>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,any>:{}
 export function GcReviewPage(){
@@ -55,7 +55,7 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
  </main>;
  return <CreationFieldsProvider values={fields} change={change}><AppShell brand="GC standard review" layout="workspace" topbarTabs={<WorkspaceTabStrip/>} rightPaneHasChat rightPane={<HarnessChatPane/>} leftPane={content}/></CreationFieldsProvider>;
 }
-function GcAttachment({view,disabled,review}:{view:GcRunView;disabled:boolean;review:(intent:Record<string,unknown>)=>Promise<void>}){
+export function GcAttachment({view,disabled,review}:{view:GcRunView;disabled:boolean;review:(intent:Record<string,unknown>)=>Promise<void>}){
  const [devices,setDevices]=useState<Array<{id:string;label:string;default:boolean}>>([]),[error,setError]=useState('');
  const [deviceId,setDeviceId]=useCreationField('intake','deviceId',''),[directoryKey,setDirectoryKey]=useCreationField('intake','directoryKey',''),[methodId,setMethodId]=useCreationField('intake','methodId',''),[packageId,setPackageId]=useCreationField('intake','packageId',''),[documents,setDocuments]=useCreationField<ReferenceFile[]>('intake','sourceDocuments',[]),[note,setNote]=useCreationField('intake','note',''),[path,setPath]=useCreationField('intake','browsePath','');
  const [entries,setEntries]=useState<Array<{name:string;path:string;isDirectory:boolean}>>([]);

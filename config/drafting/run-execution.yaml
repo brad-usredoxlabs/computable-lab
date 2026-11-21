@@ -18,4 +18,4 @@ backendSourceType: event-graph
 milestones:
   planned: {label: Planned, rule: saved-plan}
   executed: {label: Executed, rule: accepted-completion-evidence}
-  analyzed: {label: Analyzed, rule: unavailable, reason: 'Analysis completion needs the accepted input/result contracts in CC-12/13. Attaching a file does not establish it.'}
+  analyzed: {label: Analyzed, rule: accepted-source-pinned-analysis, reason: 'An accepted, successful, source-pinned analytical result is required. Attaching a file does not establish it.'}

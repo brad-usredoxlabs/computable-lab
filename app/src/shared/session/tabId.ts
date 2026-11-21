@@ -59,6 +59,7 @@ export function stableTabId(tab: WorkspaceTab): string {
       return `${tab.kind}:${tab.artifactId}`
     case 'protocol-review':
       return protocolReviewTabId(tab.recordId, tab.runId)
+    case 'gc-analysis':
     case 'gc-review':
     case 'protocol-workbench':
       return `${tab.kind}:${tab.runId}`

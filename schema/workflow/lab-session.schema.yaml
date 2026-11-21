@@ -58,6 +58,7 @@ properties:
           - protocol-review
           - protocol-workbench
           - gc-review
+          - gc-analysis
           - sequence-alignment
           - collection
           - splash

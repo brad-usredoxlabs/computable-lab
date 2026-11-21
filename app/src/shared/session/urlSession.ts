@@ -165,11 +165,12 @@ export function tabFromStableId(id: string): WorkspaceTab | null {
       const runId = rest[1]
       return { id: trimmed, kind: 'protocol-review', recordId, ...(runId ? { runId } : {}), title: recordId }
     }
+    case 'gc-analysis':
     case 'gc-review':
     case 'protocol-workbench': {
       const runId = rest[0]
       if (!runId) return null
-      return { id: trimmed, kind: head, runId, title: `${head==='gc-review'?'GC':'Protocol'} · ${runId}` }
+      return { id: trimmed, kind: head, runId, title: `${head==='gc-review'?'GC':head==='gc-analysis'?'GC analysis':'Protocol'} · ${runId}` }
     }
     case 'sequence-alignment': {
       const studyId = rest[0]

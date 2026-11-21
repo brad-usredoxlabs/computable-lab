@@ -1,0 +1,98 @@
+version: 1
+schema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml
+operations:
+- compare-gc
+- calibrate-gc
+- quantify-gc
+- finish-gc-analysis
+completionOperation: finish-gc-analysis
+resultField: gcAnalyses
+runList: gcAnalysisRunRefs
+areaRejectField: area_reject_pa_min
+areaUnits:
+  pA*min: 1
+  pA*s: 0.016666666666666666
+methodAsset: ACQ.M/ACQ.TXT
+methodPattern: Acq\. Method:\s*([^\r\n]+)
+comparisonAssets:
+- ACQ.M/INJECTOR.MTH
+- ACQ.M/I7673.MTH
+- ACQ.M/INFO.MTH
+requiredAttestations:
+- compatibleAcquisition
+- provisionalIdentity
+- selectedSubset
+- commonResponseAssumption
+relativeUnit: relative-response-units
+relativeInterpretation: Provisional relative response profile over the selected matched components; not an absolute concentration
+  or percentage of the original sample.
+absoluteUnit: ng/uL
+absoluteRequiredFacts:
+- lotNumber
+- certificateRef
+- stockConcentrationNgUl
+- standardDilution
+recipes:
+  compare-gc:
+    engineId: ENG-GCRELATIVE-1
+    title: Reviewed relative GC response profile
+    sdkVersion: 0.4.0
+    capabilities:
+    - relative_response_correction
+    output: relative_profile
+    inputs:
+    - standard
+    - sample
+    entryScript: "from computable_lab_analysis.gc_relative_profile import relative_profile\ndef run(ctx):\n    relative_profile(ctx,\
+      \ ctx.parameters)\n"
+    parameterDefinition: relativeParameters
+  calibrate-gc:
+    engineId: ENG-GCCALIBRATION-1
+    title: Reviewed GC analytical calibration
+    sdkVersion: 0.4.0
+    capabilities:
+    - curve_fitting
+    - weighted_regression
+    output: calibration_model
+    inputs:
+    - level_1
+    entryScript: "from computable_lab_analysis.gc_calibration import fit_from_facts\ndef run(ctx):\n    fit_from_facts(ctx,\
+      \ ctx.parameters)\n"
+    parameterDefinition: calibrationParameters
+  quantify-gc:
+    engineId: ENG-GCQUANTREPORT-1
+    title: Reviewed calibrated GC sample quantities
+    sdkVersion: 0.4.0
+    capabilities: []
+    output: gc_quantity_report
+    inputs:
+    - calibration_model
+    - peak_table
+    entryScript: "from computable_lab_analysis.gc_quantity_report import quantified_report\ndef run(ctx):\n    quantified_report(ctx,\
+      \ ctx.parameters)\n"
+    parameterDefinition: quantificationParameters
+sourceContextFields:
+- runRef
+- sourceRunRef
+- acquisitionPackageRef
+- gcMethodRef
+- gcSourceContext
+- eventGraphRef
+- measurementContextRef
+resultIdentityField: compound_ref
+resultNumericFields:
+  compare-gc: relative_response
+  quantify-gc: vial_concentration_ng_ul
+sourceOperations:
+- integrate-gc
+- assign-gc-peak
+- finish-gc-review
+sourceScopes:
+  standard:
+    field: analysis.standardMeasurementId
+    runField: analysis.standardRunId
+    prefix: standardGc
+  sample:
+    field: analysis.sampleMeasurementId
+    runField: analysis.sampleRunId
+    prefix: sampleGc

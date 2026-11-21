@@ -1,3 +1,4 @@
+import {readGcAnalysisResults} from '../analysis/GcAnalysis.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {AppContext} from '../server.js';
@@ -40,8 +41,9 @@ export async function readRunExecution(ctx:AppContext,actor:string,runId:string)
  const pendingReviews=[];for(const record of await ctx.store.list({kind:'form-draft'})){const p=object(record.payload),input=object(p.input);if(p.actor===actor&&p.status==='incomplete'&&input.adapter==='run-execution'&&object(input.intent).runId===runId)pendingReviews.push({draftId:record.recordId,revision:Number(p.revision)})}
  const graphId=typeof rp.methodEventGraphId==='string'?rp.methodEventGraphId:undefined,head=graphId?await readLibraryRecord(ctx,actor,graphId):null,plan=head?object(head.payload):null,attempts:Record<string,any>[]=[];
  for(const reference of pairs(rp.executionRunRefs))attempts.push(await readExecutionAttempt(ctx,actor,runId,String(reference.id),pendingReviews.length>0));
- const milestones={planned:{label:config.milestones.planned!.label,verified:!!plan&&pairs(plan.events).length>0},executed:{label:config.milestones.executed!.label,verified:attempts.some(attempt=>attempt.executionComplete)},analyzed:{label:config.milestones.analyzed!.label,verified:false,available:false,reason:config.milestones.analyzed!.reason!}};
- const result={runId,pendingReviews,legacyStatus:String(rp.status),plan,...(object(rp.activeExecutionRunRef).id?{activeAttemptId:String(object(rp.activeExecutionRunRef).id)}:{}),attempts,milestones,backendAttempts:await backendAttempts(ctx,actor,runId,graphId),analysis:{available:false,reason:config.milestones.analyzed!.reason}};assertShape(ctx,result,config.schema+'#/$defs/view');return result;
+ const analysis=await readGcAnalysisResults(ctx,actor,runId);
+ const milestones={planned:{label:config.milestones.planned!.label,verified:!!plan&&pairs(plan.events).length>0},executed:{label:config.milestones.executed!.label,verified:attempts.some(attempt=>attempt.executionComplete)},analyzed:{label:config.milestones.analyzed!.label,verified:analysis.verified,available:analysis.available,reason:analysis.reason}};
+ const result={runId,pendingReviews,legacyStatus:String(rp.status),plan,...(object(rp.activeExecutionRunRef).id?{activeAttemptId:String(object(rp.activeExecutionRunRef).id)}:{}),attempts,milestones,backendAttempts:await backendAttempts(ctx,actor,runId,graphId),analysis};assertShape(ctx,result,config.schema+'#/$defs/view');return result;
 }
 async function startGate(ctx:AppContext,actor:string,run:RecordEnvelope,acknowledgements:unknown){
  const p=object(run.payload),bundleId=ctx.appConfig?.lab?.policyBundleId??DEFAULT_CONFIG.lab?.policyBundleId;

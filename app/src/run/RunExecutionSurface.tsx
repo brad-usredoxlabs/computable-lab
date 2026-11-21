@@ -33,7 +33,7 @@ export function RunExecutionSurface({runId,active,children}:{runId:string;active
  const card=flow?.card,isNative=card?.adapter==='run-execution',pending=isNative&&(card.phase==='review'||card.phase==='incomplete'),locked=busy||card?.phase==='compiling'||!!view?.pendingReviews?.length||attempt?.saveIncomplete||isNative&&card.phase==='incomplete'
  return <section className="run-execution-surface" aria-label="Run execution" data-testid="run-execution-surface">
   <header><h2>Run execution</h2><span>Run status: {view?.legacyStatus??'loading'}</span></header>
-  {view&&<div className="execution-milestones">{Object.entries(view.milestones).map(([key,item])=><span key={key} data-testid={'milestone-'+key} data-verified={item.verified}>{item.label}: {key==='analyzed'?'unavailable':item.verified?'verified':'not yet'}</span>)}</div>}
+  {view&&<div className="execution-milestones">{Object.entries(view.milestones).map(([key,item])=><span key={key} data-testid={'milestone-'+key} data-verified={item.verified}>{item.label}: {item.verified?'verified':key==='analyzed'&&!view.analysis.available?'unavailable':'not yet'}</span>)}</div>}
   {view?.analysis.reason&&<details><summary>Analysis status</summary><p>{view.analysis.reason}</p></details>}
   {busy&&<p role="status">Loading saved execution…</p>}{error&&<p role="alert">{error}</p>}
   {view&&<>

@@ -6,13 +6,14 @@ import type {RecordEnvelope} from '../store/types.js';
 import {object,contentHash,revisionRef} from '../revisions/RecordRevisionService.js';
 import {packageAnalysisInputs} from '../storage/acquisitionPackage.js';
 import {getAnalysisArtifactContent} from './analysisArtifactContent.js';
+import {gcAnalysisPolicy,stageGcAnalysis,normalizeGcThreshold,readGcAnalysisView} from './GcAnalysis.js';
 import {AnalysisService} from './analysisService.js';
-import {gcReviewContext,gcRevisions,stageGcAttachment,stageGcCompletion,readGcRunReview,verifyGcAnalysisSources} from './GcWorkflow.js';
+import {gcReviewContext,gcWorkflowPolicy,gcRevisions,stageGcAttachment,stageGcCompletion,readGcRunReview,verifyGcAnalysisSources} from './GcWorkflow.js';
 
 const BASE='https://computable-lab.com/schema/computable-lab/';
 const SCHEMA=BASE+'workflow/gc-review.schema.yaml';
 export function gcReviewPolicy(){
- const recipe=parse(readFileSync(new URL('../../../config/analysis/gc-integration.yaml',import.meta.url),'utf8'));
+ const recipe=parse(readFileSync(new URL('../../../'+gcWorkflowPolicy().integrationRecipe,import.meta.url),'utf8'));
  const schema=parse(readFileSync(new URL('../../../schema/workflow/gc-review.schema.yaml',import.meta.url),'utf8'));
  return {recipe,schema};
 }
@@ -28,9 +29,11 @@ async function save(ctx:AppContext,envelope:RecordEnvelope,before?:RecordEnvelop
  if(!result.success)throw new Error(`GC review staging failed: ${JSON.stringify(result)}`);
 }
 export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
- const valid=ctx.validator.validate(intent,SCHEMA);if(!valid.valid)throw new Error(`GC review: ${JSON.stringify(valid.errors)}`);
+ const valid=ctx.validator.validate(intent,gcWorkflowPolicy().operationSchemas[String(intent.operation)]??SCHEMA);if(!valid.valid)throw new Error(`GC review: ${JSON.stringify(valid.errors)}`);
  if(['attach-gc-package','use-gc-package'].includes(String(intent.operation)))return stageGcAttachment(ctx,actor,intent,now);
  if(intent.operation==='finish-gc-review')return stageGcCompletion(ctx,actor,intent,now);
+ intent=normalizeGcThreshold(intent);
+ if(gcAnalysisPolicy().operations.includes(String(intent.operation)))return stageGcAnalysis(ctx,actor,intent,now);
  const {recipe,schema}=gcReviewPolicy(),{target:entry,run,method,pkg,contextKey,runList,sourceContext}=await gcReviewContext(ctx,actor,intent);
  if(intent.operation==='integrate-gc'){
   for(const file of (object(pkg.payload).files??[]) as Array<{dataReferenceRef:{id:string}}>)await read(ctx,actor,file.dataReferenceRef.id,'data-reference');
@@ -47,7 +50,7 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
   const revisionId=`ANREV-GC-${contentHash({recipeHash,engine:engine.recordId,method:methodSnapshot.recordId,entry:targetSnapshot.recordId,pkg:packageSnapshot.recordId}).slice(0,24).toUpperCase()}`;
   const revision={kind:'analysis-revision',id:revisionId,title:recipe.title,sdkVersion:recipe.sdkVersion,entryScript:recipe.entryScript,methodNotes:recipe.methodNotes,
    inputs:recipe.inputs,parameterSchema:schema.$defs.parameters,engineRef:{...recipe.engineRef,revisionRef:revisionRef(engine.recordId)},requiredCapabilities:recipe.requiredCapabilities,
-   gcReview:{inputReferencePins,[contextKey]:{kind:'record',type:String(object(entry.payload).kind),id:entry.recordId,revisionRef:revisionRef(targetSnapshot.recordId)},...(Object.keys(sourceContext).length?{sourceContext}:{}),methodRef:{kind:'record',type:'gc-method',id:method.recordId,revisionRef:revisionRef(methodSnapshot.recordId)},acquisitionPackageRef:{kind:'record',type:'acquisition-package',id:pkg.recordId,revisionRef:revisionRef(packageSnapshot.recordId)},recipeHash}};
+   gcReview:{inputReferencePins,[contextKey]:{kind:'record',type:String(object(entry.payload).kind),id:entry.recordId,revisionRef:revisionRef(targetSnapshot.recordId)},...(Object.keys(sourceContext).length?{sourceContext}:{}),methodRef:{kind:'record',type:'gc-method',id:method.recordId,revisionRef:revisionRef(methodSnapshot.recordId)},acquisitionPackageRef:{kind:'record',type:'acquisition-package',id:pkg.recordId,revisionRef:revisionRef(packageSnapshot.recordId)},recipeHash,...(intent.areaReject?{areaReject:intent.areaReject}:{})}};
   if(!await ctx.store.get(revisionId))await save(ctx,{recordId:revisionId,schemaId:BASE+'analysis-revision.schema.yaml',payload:revision});
   const analysisRunId=`ANR-GC-${contentHash(intent.requestId).slice(0,24).toUpperCase()}`;
   const revisionSnapshot=await snapshots.capture((await ctx.store.get(revisionId))!,actor,'derivation'),payload={kind:'analysis-run',id:analysisRunId,title:`GC review · ${object(entry.payload).sampleName??object(pkg.payload).title}`,revisionRef:{kind:'record',type:'analysis-revision',id:revisionId},status:'queued',inputs:{[recipe.inputs[0].name]:inputs.signal},parameters:intent.parameters,initiator:actor,createdBy:actor,frozenRevisionRef:revisionRef(revisionSnapshot.recordId),frozenInputRefs:{[recipe.inputs[0].name]:inputReferencePins.find(pin=>pin.id===inputs.signal.id)!.revisionRef}};
@@ -84,9 +87,10 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
 export async function readGcReview(ctx:AppContext,actor:string,input:{entryId?:string;measurementId?:string}){
  const {target:entry,method,pkg,contextKey,runList}=await gcReviewContext(ctx,actor,input),{recipe,schema}=gcReviewPolicy(),runs=[];
  for(const ref of (object(entry.payload)[runList]??[]) as Array<{id:string}>){const run=await read(ctx,actor,ref.id,'analysis-run'),revision=await read(ctx,actor,object(object(run.payload).revisionRef).id,'analysis-revision');if(object(object(object(revision.payload).gcReview)[contextKey]).id===entry.recordId)runs.push({recordId:run.recordId,status:object(run.payload).status,title:object(run.payload).title})}
- return {entry,method,package:pkg,runs,sourceContext:object(object(entry.payload).gcSourceContext),policy:{title:recipe.title,methodNotes:recipe.methodNotes,parameterSchema:schema.$defs.parameters,assignmentSchema:schema.$defs.assignment,identitySearch:recipe.identitySearch,outputs:recipe.outputs,peakFields:recipe.peakFields,peakColumns:recipe.peakColumns}};
+ return {entry,method,package:pkg,runs,sourceContext:object(object(entry.payload).gcSourceContext),policy:{areaUnits:gcAnalysisPolicy().areaUnits,areaRejectField:gcAnalysisPolicy().areaRejectField,title:recipe.title,methodNotes:recipe.methodNotes,parameterSchema:schema.$defs.parameters,assignmentSchema:schema.$defs.assignment,identitySearch:recipe.identitySearch,outputs:recipe.outputs,peakFields:recipe.peakFields,peakColumns:recipe.peakColumns}};
 }
 export function registerGcReviewRoutes(app:FastifyInstance,ctx:AppContext){
+ app.get<{Params:{runId:string}}>('/runs/:runId/gc-analysis',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcAnalysisView(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(404).send({error:'GC_ANALYSIS_UNAVAILABLE',message:(error as Error).message})}});
  for(const [path,key] of [['entries','entryId'],['measurements','measurementId']] as const)app.get<{Params:{id:string}}>(`/gc-review/${path}/:id`,async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcReview(ctx,actor.userId,{[key]:request.params.id})}catch(error){return reply.code(404).send({error:'GC_REVIEW_UNAVAILABLE',message:(error as Error).message})}});
  app.get<{Params:{runId:string}}>('/runs/:runId/gc-review',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcRunReview(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(404).send({error:'GC_REVIEW_UNAVAILABLE',message:(error as Error).message})}});
 }

@@ -56,6 +56,15 @@ properties:
     type: string
     description: "Version of computable_lab_analysis the script targets."
 
+  gcAnalysis:
+    type: object
+    additionalProperties: true
+    required: [operation, sourceRunRef, sources, reviewedInput]
+    properties:
+      operation: {type: string}
+      sourceRunRef: {$ref: './datatypes/ref.schema.yaml'}
+      sources: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/sources'}
+      reviewedInput: {type: object}
   gcReview:
     type: object
     additionalProperties: false
@@ -72,6 +81,7 @@ properties:
       sourceContext: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/sourceContext'}
       methodRef: {$ref: './datatypes/ref.schema.yaml'}
       acquisitionPackageRef: {$ref: './datatypes/ref.schema.yaml'}
+      areaReject: {type: object}
       recipeHash: {type: string, pattern: '^[a-f0-9]{64}$'}
 
   methodNotes:
@@ -157,6 +167,7 @@ properties:
       # values are NOT invented — the spec text names them.
       - curve_fitting
       - weighted_regression
+      - relative_response_correction
 
   createdBy:
     type: string

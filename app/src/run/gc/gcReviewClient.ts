@@ -11,7 +11,7 @@ export interface GcReviewState {
  method:{recordId:string;payload:{analysis?:{compound_assignments?:GcAssignment[]}}}
  package:{recordId:string;payload:{title?:string}}
  runs:Array<{recordId:string;status:string;title:string}>
- policy:{title:string;methodNotes:string;parameterSchema:Record<string,unknown>;assignmentSchema:{properties:{rtWindowMin:{default:number}}};identitySearch:RefComboboxProps['suggestionPlan'];outputs:{signal:string;peaks:string};peakFields:Record<string,string>;peakColumns:Array<{field:string;label:string}>}
+ policy:{areaUnits?:Record<string,number>;areaRejectField?:string;title:string;methodNotes:string;parameterSchema:Record<string,unknown>;assignmentSchema:{properties:{rtWindowMin:{default:number}}};identitySearch:RefComboboxProps['suggestionPlan'];outputs:{signal:string;peaks:string};peakFields:Record<string,string>;peakColumns:Array<{field:string;label:string}>}
 }
 export interface GcCompiled {draftId:string;revision:number;reviewHash:string;canAccept:boolean;diagnostics:Array<{message:string}>;result:{analysisRunId?:string;assignment?:GcAssignment}}
 export const gcReviewApi={

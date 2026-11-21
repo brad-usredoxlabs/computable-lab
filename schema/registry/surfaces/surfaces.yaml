@@ -16,6 +16,15 @@ description: >
   # share ONE route: plan/design/execute/results are MODES of one run tab.
 
 surfaces:
+  - id: gc-analysis
+    taskAdapter: gc-analysis
+    label: "GC sample analysis"
+    path: "/runs/:runId/analysis"
+    params: {runId: run}
+    navigationReview: {returnSurface: run-plan, scopeField: runId}
+    objectTypes: [run]
+    selectableKinds: [measurement, analysis-run]
+    aiRole: "Compare a run sample against a reviewed GC standard with pinned integrations and explicit peak correspondences. Open with compose_workstate and the original run. Prepare either source inside this same interaction. Review relative profiles or calibration and quantities; queue only after native Accept, execute explicitly, and finish with an accepted source-pinned result. Relative selected-subset profiles are not absolute concentration, original-sample percentages or biological claims."
   - id: gc-review
     taskAdapter: gc-review
     label: "GC standard review"

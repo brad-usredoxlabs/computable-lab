@@ -25,6 +25,7 @@
  * bytes via extractTrace (inline OR the OQ-1(a) content route).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {useCreationField} from '../collections/useCreationField'
 import { apiClient } from '../shared/api/client'
 import {
   applyDeclaredConversion,
@@ -129,10 +130,12 @@ export function CompareTraces({
   runs,
   open,
   onClose,
+  creationScope,
 }: {
   runs: CompareRunSummary[]
   open: boolean
   onClose: () => void
+  creationScope?: string
 }) {
   const succeeded = useMemo(
     () => runs.filter((r) => r.status === 'succeeded'),
@@ -141,9 +144,9 @@ export function CompareTraces({
 
   // ---- selection state (keyed by AOUT id; the SAVED shape is the view-spec) ----
   const [expanded, setExpanded] = useState<Record<string, FetchedRun | 'loading' | `error:${string}`>>({})
-  const [selected, setSelected] = useState<Record<string, boolean>>({})
-  const [hidden, setHidden] = useState<Record<string, boolean>>({})
-  const [conversions, setConversions] = useState<Record<string, { factor: string; toUnit: string; declaredBy: string }>>({})
+  const [selected, setSelected] = useCreationField<Record<string, boolean>>(creationScope,'selected',{})
+  const [hidden, setHidden] = useCreationField<Record<string, boolean>>(creationScope,'hidden',{})
+  const [conversions, setConversions] = useCreationField<Record<string, { factor: string; toUnit: string; declaredBy: string }>>(creationScope,'conversions',{})
   const [traceErrors, setTraceErrors] = useState<Record<string, string>>({})
   const [traces, setTraces] = useState<Record<string, Trace>>({})
   const [loading, setLoading] = useState(false)
@@ -155,9 +158,8 @@ export function CompareTraces({
 
   useEffect(() => {
     // Reset the selection when the run population changes.
-    setSelected({})
-    setHidden({})
-    setConversions({})
+    if(!creationScope)setSelected({})
+    if(!creationScope){setHidden({});setConversions({})}
     setTraces({})
     setTraceErrors({})
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -207,6 +209,8 @@ export function CompareTraces({
     },
     [expanded],
   )
+
+  useEffect(()=>{if(creationScope&&open&&Object.values(selected).some(Boolean))for(const run of succeeded)void expandRun(run)},[creationScope,open,selectionKey,expanded])
 
   const toggleSelect = useCallback((artifactId: string) => {
     setSelected((p) => ({ ...p, [artifactId]: !p[artifactId] }))
