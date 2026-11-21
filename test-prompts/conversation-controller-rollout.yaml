@@ -94,14 +94,15 @@ cases:
     deployment: verified
     browser: verified
     full_case: verified
-    note: CC-05 live prompt selects the existing generic definition and applies one backed placement; retry/reload
-      proof in agent-labware-task.spec.ts. Final served verification is recorded in specifications/agent-task-runtime.md.
+    note: CC-09 repeats the actual generic-definition placement in the continuous run; one backed instance and unchanged
+      prefix. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-1b
   source: corpus
   source_section: Prompt 1b
   slices:
   - CC-05
   - CC-16
+  - CC-09
   continues_from: null
   proof: A58941 definition and real product identity return to one instance and original placement preview.
   owner: CC-05
@@ -120,9 +121,8 @@ cases:
     deployment: verified
     browser: verified
     full_case: verified
-    note: CC-05 live canonical prompt and LWO:0000132 selection return definition/product to one backed placement.
-      Geometry is scientist-declared, capacity unknown; no automatic vendor-document extraction is claimed. Restart/lost-ack
-      fixtures exercise the same native owner.
+    note: CC-09 separately verifies native A58941 creation/placement with LWO:0000132 and 16 by 24 addressing. See
+      test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-2
   source: corpus
   source_section: Prompt 2
@@ -144,11 +144,12 @@ cases:
   - 32 persisted additions
   - accepted name binding
   verification:
-    implementation: partial
-    deployment: not_verified
-    browser: not_run
-    full_case: not_run
-    note: CC-04 shared material conformance is separate from executing this entire source scenario.
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 actual vendor intake and 32 DMEM additions preserve Sigma D6429-500ML / NCIT:C185409; restart and
+      native continuation verified. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-2a
   source: corpus
   source_section: Prompt 2a
@@ -171,13 +172,12 @@ cases:
   - material-spec / recipe
   - composition snapshot in original wells
   verification:
-    implementation: partial
+    implementation: implemented
     deployment: verified
-    browser: partial
-    full_case: not_run
-    note: CC-06 native preparation/child binding, exact E2:H5 dose, plan/attested outputs and recovery are verified.
-      The prior 100 uL DMEM context, final concentration tooltip and complete continued source vignette still require
-      CC-09/CC-16 proof.
+    browser: verified
+    full_case: verified
+    note: CC-09 native planned 1 mM clofibrate/DMSO recipe returns 16 one-uL doses to E2:H5. No physical stock is
+      fabricated. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-3
   source: corpus
   source_section: Prompt 3
@@ -205,13 +205,12 @@ cases:
   - pinned cell density parameter and protocol
   - converted volume / counted cells
   verification:
-    implementation: partial
+    implementation: implemented
     deployment: verified
-    browser: partial
-    full_case: not_run
-    note: CC-06 native counted-source preparation preserves assumed 483 cells/uL, protocol parameter, passage and
-      50/45/5 vendor composition; 32 additions use 10000/483 uL. Protocol/source records start as fixtures; protocol
-      acquisition and the entire preceding plate context remain separate CC-08/CC-09/CC-16 proof.
+    browser: verified
+    full_case: verified
+    note: CC-09 native carrier acquisitions and explicit 483 cells/uL manual result retain actor/time/run/parameter/source
+      pin; 32 additions deliver 10,000 cells each. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-3a
   source: corpus
   source_section: Prompt 3a
@@ -228,11 +227,12 @@ cases:
   - 24h / 37C / 5% CO2 saved event
   - growth-assumption provenance
   verification:
-    implementation: partial
-    deployment: not_verified
-    browser: not_run
-    full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 retains saved EQP-INCUBATOR and distinct 24 h / 37 C / 5% CO2 incubation, including cold reload.
+      See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-4
   source: corpus
   source_section: Prompt 4
@@ -251,11 +251,12 @@ cases:
   - retained adherent cell context
   - derived growth count
   verification:
-    implementation: partial
-    deployment: not_verified
-    browser: not_run
-    full_case: not_run
-    note: CC-04 shared material conformance is separate from executing this entire source scenario.
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-09 native aspiration and two drained PBS washes preserve cells and the explicit 30-hour doubling assumption;
+      85-event prefix verified. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-5
   source: corpus
   source_section: Prompt 5
@@ -276,16 +277,12 @@ cases:
   - adherent/live branch decisions
   - accepted procedure and revision
   verification:
-    implementation: partial
+    implementation: implemented
     deployment: verified
-    browser: partial
-    full_case: not_run
-    note: CC-07 installs native source/branch review and AI working-draft revision. CC-08a adds reviewed local method
-      ownership and pinned effective steps to CC-08 source save and attachment. CC-08b adds scoped saved-graph readiness
-      and cumulative step inspection. CC-08c adds controller-owned native method/graph publication and explicit
-      fresh-run binding/instantiation; PS-07/08 browser proof is in conversation-controller-cc08c-20261120.md. CC-08d
-      verifies native actual execution, independent milestones and reviewed improvement publication (PS-09/12);
-      analysis and continuous-corpus verification retain later owners.
+    browser: verified
+    full_case: verified
+    note: CC-09 acquires the real K2169 PDF, fresh provider extraction, six explicit procedure choices, 23 source-family
+      steps and seven selected steps. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-6
   source: corpus
   source_section: Prompt 6
@@ -309,9 +306,9 @@ cases:
     implementation: implemented
     deployment: verified
     browser: verified
-    full_case: not_run
-    note: CC-08 installs typed source-save/attachment/selection with native review and cold recovery. Fixture browser
-      verification is separate from continuous-corpus proof; see conversation-controller-cc08-20261120.md.
+    full_case: verified
+    note: CC-09 chat-driven native attachment selects the reviewed assay while keeping Cell Seeding first, preserving
+      both source pins and the original 85 events. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-7
   source: corpus
   source_section: Prompt 7 and 2026-11-18 implementation clarification
@@ -343,13 +340,13 @@ cases:
   - 32x100uL transfer
   - 6.8mL remainder
   verification:
-    implementation: partial
+    implementation: implemented
     deployment: verified
-    browser: partial
-    full_case: not_run
-    note: CC-05 browser verifies reservoir definition/product, declared capacity and interior dimensions, original
-      deck preservation and interrupted placement recovery at phone width. Preparation, channel-fit verification
-      and complete transfers remain CC-06/CC-08/CC-09 gates.
+    browser: verified
+    full_case: verified
+    note: CC-09 native detours, explicit local substitution/source-selection follow-ups, cold phone recovery, placement/fill/transfer
+      and persisted replay pass for final 10 mL, 32 eight-channel destinations, 3.2 mL delivered and 6.8 mL remaining.
+      This is operator-assisted native proof, not autonomous one-turn model qualification. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: prompt-8
   source: corpus
   source_section: Prompt 8
@@ -495,10 +492,11 @@ cases:
   verification:
     implementation: partial
     deployment: verified
-    browser: not_run
-    full_case: not_run
-    note: CC-05 restores actual saved geometry and canonical identity behind explicit library aliases. The complete
-      easy1 aliquot transfer remains a CC-09 campaign case.
+    browser: partial
+    full_case: blocked_source
+    note: CC-09 attempts the original easy1 prompt in an empty private run. Both labware records are present; named
+      aliquot ALQ-PR9-TEST-CLO-001 returns 404. Clarification writes no science. Recover the original source and
+      retest the complete exact-reference case; no alternate stock is fabricated. See test-prompts/conversation-controller-cc09-20261121.md.
 - id: dna-ingest-align
   source: dna_ingestion
   slices:
@@ -892,6 +890,9 @@ file_inventory:
 - path: test-prompts/conversation-controller-cc13-20261121.md
   classification: historic_receipt
   sha256: e5b65ebe6ffe629b045480ee9ffe1d66490b9be8aa82535c79088809f60527e8
+- path: test-prompts/conversation-controller-cc09-20261121.md
+  classification: historic_receipt
+  sha256: 4877af5cb421bebbce63f93b3a377832913f42fd35e6a36f94ba2e722f68950d
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas

@@ -478,6 +478,7 @@ scenarios:
     status: verified
     receipts:
     - test-prompts/conversation-controller-cc07-20261120.md
+    - test-prompts/conversation-controller-cc09-20261121.md
 - id: PS-02
   requirements:
   - P1
@@ -525,6 +526,7 @@ scenarios:
     status: verified
     receipts:
     - test-prompts/conversation-controller-cc08a-20261120.md
+    - test-prompts/conversation-controller-cc09-20261121.md
 - id: PS-04
   requirements:
   - P3
@@ -777,9 +779,10 @@ scenarios:
   - A blocked source/engine or unverified family prevents whole-lifecycle completion.
   verification:
     implementation: partial
-    browser: not_run
+    browser: partial
     status: planned
-    receipts: []
+    receipts:
+    - test-prompts/conversation-controller-cc09-20261121.md
 checks:
 - id: source-and-handoff
   scope: existing_invariants_only
@@ -824,3 +827,10 @@ checks:
   - server/src/protocol/localPlanEventGraph.test.ts
   result: known_failure
   receipt: ~/.local/state/computable-cc06a-20261120/local-plan-event-graph-baseline.log
+- id: cc09-continuous-planned-experiment
+  scope: existing_invariants_only
+  command: CC09_FIXTURE_FILE=<private-seed-receipt> CC09_EVIDENCE_DIR=<native-snapshots> playwright test continuous-experiment-readback.spec.ts
+  suites:
+  - app/e2e/continuous-experiment-readback.spec.ts
+  result: passed
+  receipt: ~/.local/state/computable-cc09-20261121/live-readback2.log

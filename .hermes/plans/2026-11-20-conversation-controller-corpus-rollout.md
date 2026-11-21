@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09–11 and CC-14–16 remain planned; the full corpus is not verified.
+Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10–11 and CC-14–16 remain planned; the full CC-09 campaign and full corpus are not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -152,7 +152,7 @@ native operation, required output and verification status.
 
 ### CC-05 — labware definition, product and placement
 
-Implemented 2026-11-20. See `specifications/agent-task-runtime.md` for the two native save phases, durable fields, typed product/definition return, placement proof and interrupted Apply recovery. Full Prompt 7 and easy1 remain cross-domain CC-09 gates.
+Implemented 2026-11-20. See `specifications/agent-task-runtime.md` for the two native save phases, durable fields, typed product/definition return, placement proof and interrupted Apply recovery. CC-09 now verifies full Prompt 7 with explicit native follow-ups; the independent easy1 gate remains blocked by its missing named aliquot.
 
 Adapt `LabLabwareNewPage`, its ordinary save owner, creation field state,
 `LabwareJourneyCheckpoint` and native instance/placement helpers. Preserve
@@ -392,6 +392,8 @@ Implemented; see `test-prompts/conversation-controller-cc08d-20261120.md` for ex
 
 ### CC-09 — continuous experiment through Prompt 7
 
+Main-experiment implementation and browser/persisted replay verified 2026-11-21; separate Prompt 1b verified. The independent easy1 gate remains blocked by missing aliquot `ALQ-PR9-TEST-CLO-001`, so the entire CC-09 campaign is not closed. See `test-prompts/conversation-controller-cc09-20261121.md` for live sources, explicit operator follow-ups, native Undo/retest, restart/phone recovery, scientific read-back and deployment evidence.
+
 Run the original dependent sequence 1 → 2 → 2a → 3 → 3a → 4 → 5 → 6 → 7 in
 one disposable run. Run 1b as its separately defined branch. Use controller-bound
 follow-ups and native review throughout; do not reset context between prompts.
@@ -580,4 +582,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The next executable delivery is **CC-08c: reusable method/graph publication and instantiation**. Per-slice receipts and the lifecycle audit distinguish implemented behavior from full corpus verification.
+The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. **CC-10: DNA ingestion, collection and alignment** is the next domain implementation. Per-slice receipts and the lifecycle audit distinguish implemented behavior from full corpus verification.

@@ -9,7 +9,6 @@ import re
 import shutil
 import subprocess
 import sys
-import yaml
 
 args = json.loads(sys.argv[1])
 actor, service = args['actor'], args['service']
@@ -19,10 +18,27 @@ root = pathlib.Path(args['root']).resolve()
 records, archive = root / 'records', pathlib.Path(args['archive']).resolve() / actor
 assert records.is_dir() and not archive.is_relative_to(records)
 entries = {}
-for path in records.rglob('*.yaml'):
-    if '_index' in path.parts:
-        continue
-    payload = yaml.safe_load(path.read_text())
+# Use the application's YAML 1.2 reader. Vendor HTML may contain Unicode line
+# separators that the Python YAML 1.1 scanner misreads inside quoted text.
+# Parsing every record still precedes ownership/foreign-reference validation.
+yaml_module = pathlib.Path(__file__).resolve().parents[3] / 'server/node_modules/yaml/dist/index.js'
+inventory = subprocess.check_output(['node', '--input-type=module', '-e', '''
+import {readdir,readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+const {parse}=await import(process.argv[2]);
+const rows=[];
+async function walk(directory){for(const entry of await readdir(directory,{withFileTypes:true})){
+ if(entry.name==='_index')continue;
+ const path=join(directory,entry.name);
+ if(entry.isSymbolicLink())throw new Error('Refusing a symlink in the record archive inventory: '+path);
+ if(entry.isDirectory())await walk(path);
+ else if(entry.isFile()&&entry.name.endsWith('.yaml'))rows.push({path,payload:parse(await readFile(path,'utf8'))});
+}}
+await walk(process.argv[1]);process.stdout.write(JSON.stringify(rows));
+''', str(records), yaml_module.as_uri()], text=True)
+for row in json.loads(inventory):
+    path, payload = pathlib.Path(row['path']), row['payload']
+    assert path.resolve().is_relative_to(records) and not path.is_symlink()
     if isinstance(payload, dict):
         identity = payload.get('recordId') or payload.get('id')
         if isinstance(identity, str):
