@@ -107,3 +107,33 @@ GC evidence route tests fail identically on the clean CC-12 baseline because the
 mock environment lacks AiPanelProvider. Existing typecheck failures remain the
 six server multipart declarations and ten app RJSF/Ajv/test typing errors; CC-13
 introduces none after the final type check. Final deployment evidence follows.
+
+The final :5193 browser case also passed from a fresh private run and original
+conversation proposal, with the same source pair, desktop/phone review, API restart,
+lost acknowledgement, single explicit execution, numeric read-back and pinned return.
+For provisional C6/C8, relative responses are 0.018647011483242888 and
+0.006634776728637932. Selected-subset signal percentages are 65.94649/34.05351;
+response-corrected percentages are 73.75670/26.24330. These are deliberately distinct
+quantities and do not quantify the original butter. Evidence is in
+`browser-5193.log` and `browser-5193/…/real-comparison-proof.json`.
+
+Release code commits: `907274e3f`, `2b1635f4f`. All four worktrees were fast-forwarded
+and their API/web services refreshed (:5174, :5192, :5193, :5396). The obsolete
+uninstalled `gc-comparison` placeholder is replaced by installed `gc-analysis`.
+Calibration model artifacts and any file-backed input/result references retain
+revision/checksum pins. The form exposes explicit provisional range extensions;
+it supplies no automatic calibration range or preparation facts.
+
+Final checks: 66 focused backend tests across the recorded suites; 282 passing UI
+checks (plus the two independently reproduced baseline route failures); 127 Python
+checks, one optional implementation check skipped. Typecheck retains only the
+six server and ten app baseline errors. `git diff --check` passed.
+
+All CC-13 disposable actors, scientific fixtures, task metadata and generated engine
+outputs were archived under `disposable-fixtures`, without following original NAS
+inputs. After both browser runs, **45 original source/reference files** matched their
+recorded SHA-256 checksums; all **six protected scientist files** remained byte-for-byte
+unchanged. Private proofs: `original-source-proof.json`, `scientist-after-final.json`
+and the per-actor archive receipts. Full PS-10 contextual claims and PS-11 actual-run
+browser coverage remain partial; no full corpus or complete standard qualification
+is claimed by this release.

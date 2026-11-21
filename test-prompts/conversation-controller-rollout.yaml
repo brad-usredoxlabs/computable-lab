@@ -631,7 +631,7 @@ cases:
   - quantities / units / preparation provenance
   verification:
     implementation: implemented
-    deployment: not_verified
+    deployment: verified
     browser: verified
     full_case: blocked_scope
     note: CC-13 real matched standard/Kerrygold browser flow verifies provisional selected-subset relative response
@@ -891,7 +891,7 @@ file_inventory:
   sha256: c2bb4d09a8195805d7adebe8bd1a6cd8acc5f1ac557890ba12f8dceea7e32d6a
 - path: test-prompts/conversation-controller-cc13-20261121.md
   classification: historic_receipt
-  sha256: 87e88ae1cbb192c530f7e1f9a563bed3f3d5c84121ff17a4df42d93ed3fd2abd
+  sha256: e5b65ebe6ffe629b045480ee9ffe1d66490b9be8aa82535c79088809f60527e8
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas
