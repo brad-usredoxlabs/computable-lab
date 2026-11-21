@@ -1,4 +1,5 @@
 import type {AppContext} from '../server.js';
+import {GcTaskService} from './GcTaskService.js';
 import {MaterialTaskService,type MaterialTaskCompile} from './MaterialTaskService.js';
 import {LabwareTaskService} from './LabwareTaskService.js';
 import {PreparationTaskService} from './PreparationTaskService.js';
@@ -12,6 +13,7 @@ import type {InteractionHandler} from './InteractionController.js';
  * Merely declaring a component in YAML never installs a native handler. */
 interface NativeHandler {new(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile):InteractionHandler;compositionInputSchema:string;bindDependency?:(ctx:AppContext,actor:string,parent:RuntimeAction,bindingId:string,result:BoundResult)=>Promise<Record<string,unknown>>}
 export const interactionHandlerTypes:Readonly<Record<string,()=>NativeHandler>>={
+ 'gc-review':()=>GcTaskService,
  'material-acquisition':()=>MaterialTaskService,
  'labware-creation':()=>LabwareTaskService,
  'formulation-preparation':()=>PreparationTaskService,

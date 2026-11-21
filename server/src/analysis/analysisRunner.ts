@@ -163,7 +163,16 @@ export class AnalysisRunner {
     private readonly ctx: AppContext,
     private readonly python = DEFAULT_PYTHON,
     private readonly sdkDirOverride?: string,
+    private readonly outputOwner?: string,
   ) {}
+
+  /** Trusted native callers retain creator-private output ownership through
+   * the existing configured ownership service, including stored binary refs. */
+  private async preserveOutputOwner(id:string){
+    if(!this.outputOwner)return;
+    const record=await this.ctx.store.get(id);
+    if(!record||!await this.ctx.authorizationService.ensureOwnerPolicy(record,this.outputOwner))throw new AnalysisServiceError('OUTPUT_OWNERSHIP_FAILED','Could not preserve analysis output ownership.',503);
+  }
 
   private sdkDir(): string {
     return this.sdkDirOverride ?? analysisSdkDir(this.ctx.workspaceRoot);
@@ -480,6 +489,7 @@ export class AnalysisRunner {
       message: `Persist analysis artifact ${page.name} → ${drefId}`,
     });
     if (!result.success) throw new AnalysisServiceError('ARTIFACT_PERSIST_FAILED', result.error ?? 'failed', 500);
+    await this.preserveOutputOwner(drefId);
 
     return { dataReferenceRef: { kind: 'record', id: drefId, type: 'data-reference' }, storagePath };
   }
@@ -553,6 +563,7 @@ export class AnalysisRunner {
         message: `Create analysis output artifact ${artifactId}`,
       });
       if (!result.success) throw new AnalysisServiceError('ARTIFACT_FAILED', result.error ?? 'failed', 400);
+      await this.preserveOutputOwner(artifactId);
     }
 
     // persist view-spec records for each view that targets this artifact (dedupe by run+name)
@@ -586,6 +597,7 @@ export class AnalysisRunner {
         },
         message: `Create view spec ${viewId}`,
       });
+      await this.preserveOutputOwner(viewId);
     }
 
     return {
@@ -781,6 +793,7 @@ export class AnalysisRunner {
       status?: string;
       parameters?: Record<string, unknown>;
       frozenRevisionRef?: { id: string };
+      frozenInputRefs?: Record<string,{id:string}>;
       frozenExecutionRef?: { id: string };
       outputManifest?: OutputManifest & { artifactRefs?: Record<string, { artifactRecordId: string; dataReferenceId?: string }> };
     };
@@ -789,6 +802,12 @@ export class AnalysisRunner {
       const frozen=(await new RecordRevisionService(this.ctx.store).read(runPayload.frozenExecutionRef,runId)).payload.snapshot;
       const fields=(await sequenceConfig('capabilities')).frozenRunFields as string[];
       for(const field of fields) if(contentHash(frozen[field]) !== contentHash((runPayload as Record<string,unknown>)[field])) throw new AnalysisServiceError('FROZEN_INPUT_CHANGED', `Frozen run field ${field} changed. Create a new run.`,409);
+    }
+    for(const [name,pin] of Object.entries(runPayload.frozenInputRefs??{})){
+      const input=runPayload.inputs?.[name],current=input&&await this.ctx.store.get(input.id);
+      if(!input||!current)throw new AnalysisServiceError('FROZEN_INPUT_CHANGED','The pinned analysis input is unavailable: '+name,409);
+      const frozen=await new RecordRevisionService(this.ctx.store).read(pin,input.id);
+      if(contentHash(current.payload)!==frozen.payload.contentHash)throw new AnalysisServiceError('FROZEN_INPUT_CHANGED','The pinned analysis input changed: '+name,409);
     }
     if (runPayload.status === 'succeeded' && runPayload.outputManifest) return { recordId: runId, status: 'succeeded', manifest: runPayload.outputManifest, artifactRefs: runPayload.outputManifest.artifactRefs ?? {} };
     if (runPayload.frozenRevisionRef && runPayload.status !== 'queued') throw new AnalysisServiceError('RUN_ALREADY_STARTED', 'This run has already started. Create a new run to try again.', 409);

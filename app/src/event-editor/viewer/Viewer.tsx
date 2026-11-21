@@ -56,6 +56,7 @@ export function Viewer({ tab, onSendSelection }: ViewerProps) {
     case 'splash':
     case 'registry':
     case 'protocol-review':
+    case 'gc-review':
     case 'protocol-workbench':
     case 'sequence-alignment':
       // ProjectWorkspacePage's LeftPane renders these kinds directly

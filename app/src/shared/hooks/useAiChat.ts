@@ -652,6 +652,7 @@ export interface UseAiChatOptions {
    * is surfaced as a NAMED system bubble — never swallowed (task verbatim:
    * "missing capability = explicit tested behavior, never a silent no-op").
    */
+  onGcReviewProposal?:(intent:Record<string,unknown>,deliveryId?:string)=>void|Promise<void>
   onRunExecutionProposal?:(intent:Record<string,unknown>)=>void|Promise<void>
   onProtocolMethodProposal?: (intent:Record<string,unknown>)=>void|Promise<void>
   onWorkstateProposal?: (intent: Record<string, unknown>) => void
@@ -814,7 +815,7 @@ export function unionClarificationAnswers(
   return out
 }
 
-export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
+export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onGcReviewProposal, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [isAccepting, setIsAccepting] = useState(false)
@@ -954,6 +955,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // sendPrompt is memoized, so reading the callbacks directly would capture
   // the FIRST render's versions (e.g. a flow whose registry seam had not
   // loaded yet). The refs keep the latest host callbacks live.
+  const gcReviewRef=useRef(onGcReviewProposal);gcReviewRef.current=onGcReviewProposal
   const runExecutionRef=useRef(onRunExecutionProposal);runExecutionRef.current=onRunExecutionProposal
   const protocolMethodRef=useRef(onProtocolMethodProposal);protocolMethodRef.current=onProtocolMethodProposal
   const workstateProposalRef = useRef(onWorkstateProposal)
@@ -1568,6 +1570,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     if(deliveredTasks.current.has(delivery.deliveryId))return
     const submittedScope=proposalScopeRef.current
     const result=delivery.result
+    if(result.workstateProposal&&mode!=='dialogue'){if(!workstateProposalRef.current)throw new Error('This surface cannot review the saved workspace request.');await workstateProposalRef.current(result.workstateProposal)}
+    if(result.gcReviewProposal){if(!gcReviewRef.current)throw new Error('Open the conversation-owned GC review before changing its fields.');await gcReviewRef.current(result.gcReviewProposal,delivery.deliveryId)}
     if(result.runExecutionProposal&&mode!=='dialogue'){if(!runExecutionRef.current)throw new Error('This surface cannot review execution observations.');await runExecutionRef.current(result.runExecutionProposal)}
     if(result.protocolMethodProposal&&mode!=='dialogue'){if(!protocolMethodRef.current)throw new Error('This surface cannot review a reusable method operation.');await protocolMethodRef.current(result.protocolMethodProposal)}
     const events=result.assurance?.decision==='CONFIRM'?[]:normalizePreviewEvents(result.events??[],[],result.labwareAdditions??[])
@@ -1840,6 +1844,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // done branch uses it to keep the empty-success bubble from contradicting
       // the card the same turn already produced.
       let handledProposalFrame = false
+      let deferredWorkstate:Record<string,unknown>|null=null
 
       const files = attachments?.map((a) => a.file)
 
@@ -1908,6 +1913,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             if(Array.isArray(owned?.context.nativeCreationRequests)&&owned.context.nativeCreationRequests.length)turnMode='dialogue'
             const delivery=ownedTurn?.delivery
             if(delivery){
+              if(delivery.result.workstateProposal&&turnMode!=='dialogue'&&!deliveredTasks.current.has(delivery.deliveryId)){if(!workstateProposalRef.current)throw new Error('This surface cannot review the saved workspace request.');await workstateProposalRef.current(delivery.result.workstateProposal);deferredWorkstate=null}
+              if(delivery.result.gcReviewProposal&&!deliveredTasks.current.has(delivery.deliveryId)){if(!gcReviewRef.current)throw new Error('Open the conversation-owned GC review before changing its fields.');await gcReviewRef.current(delivery.result.gcReviewProposal,delivery.deliveryId)}
               deliveredTasks.current.add(delivery.deliveryId)
               if(turnMode!=='dialogue')taskDeliveryRef.current={conversationId:event.view.state.conversationId,taskId:owned!.taskId}
               persistedIdsRef.current.add(delivery.deliveryId)
@@ -1959,6 +1966,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           // continues. With NO callback registered the frame becomes a NAMED
           // system bubble — a missing capability is visible, never a silent
           // no-op control.
+          if(event.type==='gc_review_proposal'){handledProposalFrame=true;continue}
           if(event.type==='run_execution_proposal'){handledProposalFrame=true;if(runExecutionRef.current)await runExecutionRef.current(event.runExecution);else throw new Error('This surface cannot review execution observations.');continue}
           if(event.type==='protocol_method_proposal'){
             handledProposalFrame=true;
@@ -1967,6 +1975,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             continue
           }
           if (event.type === 'workstate_proposal') {
+            if(contextPayload.journeyThread&&!contextPayload.materialReturn&&!contextPayload.journeyReturn){handledProposalFrame=true;deferredWorkstate=event.workstate;continue}
             if (workstateProposalRef.current) {
               try {
                 workstateProposalRef.current(event.workstate)
@@ -2158,6 +2167,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
           if (event.type === 'done') {
             const result = event.result
+            if(deferredWorkstate&&turnMode!=='dialogue'){await workstateProposalRef.current?.(deferredWorkstate);deferredWorkstate=null}
             if(turnMode==='dialogue'){
               setMessages(previous=>previous.map(message=>message.id===assistantId?{...message,content:result.error||result.clarificationNeeded||result.notes?.join('\n')||content,streamEvents:[...accumulated],isStreaming:false}:message))
               break

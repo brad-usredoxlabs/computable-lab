@@ -7,6 +7,7 @@ import './RefCombobox.css';
 
 export interface RefComboboxProps {
   value: string;
+  onQueryChange?: (query: string) => void;
   refKind: string; // Used as the vocab domain for local search
   /** Optional suggestion plan from the projection (sources, ontologies, field). */
   suggestionPlan?: {
@@ -67,6 +68,7 @@ interface DropdownItem {
 
 export function RefCombobox({
   value,
+  onQueryChange,
   // refKind is accepted (callers pass it as the vocab domain) but local/ontology
   // search is driven entirely by suggestionPlan now, so it's intentionally unused.
   suggestionPlan,
@@ -310,6 +312,7 @@ export function RefCombobox({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setQuery(e.target.value);
+    onQueryChange?.(e.target.value);
   };
 
   const handleOptionSelect = (

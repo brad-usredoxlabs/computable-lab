@@ -35,7 +35,7 @@ export function useCreationField<T>(attempt: string | undefined, field: string, 
     }
   }, [key, value,durable])
   const change:Dispatch<SetStateAction<T>>=update=>{
-    const next=typeof update==='function'?(update as (previous:T)=>T)(current.current):update;current.current=next;setValue(next)
+    const next=typeof update==='function'?(update as (previous:T)=>T)(current.current):update;if(Object.is(next,current.current))return;current.current=next;setValue(next)
     if(durable){pending.current++;void durable.change(fieldKey,next).catch(()=>{}).finally(()=>{pending.current--})}
   }
   return [value, durable?change:setValue]

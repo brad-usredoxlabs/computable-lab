@@ -291,6 +291,10 @@ export class AgentTaskRuntime {
         else delete action!.review; // Edited fields invalidate the prior compiled review.
         break;
       }
+      case 'continue-review': {
+        if(!action!.review||(await this.readReview(action!.review)).draft.status!=='accepted')throw new AgentRuntimeError('The native save must be accepted before continuing its review.');
+        action!.workingValues=command.workingValues;delete action!.review;break;
+      }
       case 'record-result': await this.recordResult(action!, command.result); break;
       case 'consume-result': {
         if(action?.parent){

@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 through CC-08b, including CC-05a/b, CC-06a and CC-08a, are implemented. CC-08c/08d and CC-09 through CC-16 remain planned. See per-slice deployment/browser receipts; the full corpus is not verified.
+Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 native controller adoption is implemented; standard qualification remains open with CC-13. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09–11 and CC-13–16 remain planned; the full corpus is not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -466,6 +466,12 @@ Keep the existing manual and source-file identities in the receipt. Raw files
 stay in the configured NAS/S3 provider, outside git and record payloads.
 
 ### CC-13 — GC-FID sample comparison and quantification
+
+Prerequisite from CC-12 real-file testing: reconcile the bundled integrator's
+settings/units and saturation/overlap handling against the manual. Its tested
+Area Reject 100 pA·min configuration produced five candidates, rather than the
+expected 36 resolved standard peaks. Do not carry this unqualified result into
+sample quantities. Retain prior attempts while reviewing corrected integration.
 
 Apply PS-10/11: accepted analysis results and their exact inputs/method/parameters
 establish the analyzed milestone; reanalysis preserves actual execution and prior

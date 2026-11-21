@@ -31,7 +31,7 @@ $defs:
       draftId: {type: string, minLength: 1}
       revision: {type: integer, minimum: 1}
       reviewHash: {type: string, minLength: 1}
-      adapter: {enum: [protocol-publication, protocol-instantiation, run-execution]}
+      adapter: {enum: [workstate, protocol-publication, protocol-instantiation, run-execution]}
       deliveryId: {type: string, minLength: 1}
   pin:
     allOf:

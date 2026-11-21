@@ -70,7 +70,7 @@ export class FormDraftService {
     const result=this.ctx.validator.validate(raw,`https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/${action}`);
     if(!result.valid)throw new DraftError(result.errors?.map(e=>`${e.path}: ${e.message}`).join('; ')??'Invalid draft request.');
   }
-  async compile(raw: unknown): Promise<CompiledDraft> {
+  async compile(raw: unknown, idempotencyScope?: string): Promise<CompiledDraft> {
     this.validate(raw,'compile');
     const body = object(raw);
     const adapter = adapters()[String(body.adapter)];
@@ -79,7 +79,7 @@ export class FormDraftService {
     if(body.taskOwner){const {validateTaskOwner}=await import('../agent-runtime/WorkspaceTaskEntry.js');await validateTaskOwner(this.ctx,this.actor,body.taskOwner);}
     if (!adapter.operations.includes(String(intent.operation))) throw new DraftError('This operation is not registered for form authoring.');
     const {nativeTaskDraftId}=await import('./NativeDraftTask.js');
-    const nativeId=await nativeTaskDraftId(this.ctx,this.actor,{adapter:String(body.adapter),intent,...(body.taskOwner?{taskOwner:body.taskOwner as NonNullable<DraftInput['taskOwner']>}: {})});
+    const nativeId=idempotencyScope?'DRAFT-'+contentHash([this.actor,'native-interaction',idempotencyScope]).slice(0,32):await nativeTaskDraftId(this.ctx,this.actor,{adapter:String(body.adapter),intent,...(body.taskOwner?{taskOwner:body.taskOwner as NonNullable<DraftInput['taskOwner']>}: {})});
     const id = typeof body.draftId === 'string' ? body.draftId : nativeId??`DRAFT-${randomUUID()}`;
     return withRecordLock(this.ctx.store,id,async()=>{
       const existing=nativeId&&!body.draftId?await this.ctx.store.get(id):null;

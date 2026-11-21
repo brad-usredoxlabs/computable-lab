@@ -4223,6 +4223,11 @@ export function createAgentOrchestrator(
             // Accept, until the compile response says canAccept:true). An
             // invalid envelope is NOT rejected here — the compile endpoint owns
             // the diagnostic (canAccept:false + path-named diagnostics).
+            if(agentIntent.intent==='gc_review'){
+              if(!agentIntent.gcReview)return {success:false,error:'gc_review requires native GC review input.'};
+              onEvent?.({type:'gc_review_proposal',gcReview:agentIntent.gcReview});
+              return {success:true,gcReviewProposal:agentIntent.gcReview,notes:['Review the proposed GC fields before accepting.']};
+            }
             if(agentIntent.intent==='run_execution'){
               if(!agentIntent.runExecution)return {success:false,error:'run_execution requires a native runExecution intent.'};
               onEvent?.({type:'run_execution_proposal',runExecution:agentIntent.runExecution});
@@ -4273,6 +4278,7 @@ export function createAgentOrchestrator(
               onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: true, durationMs: 0 });
               const wsProposalResult: AgentResult = {
                 success: true,
+                workstateProposal:workstate,
                 notes: ['Proposed a workspace — review the card to accept; nothing was written.'],
               };
               const wsProposalSummary: AgentSummary = {

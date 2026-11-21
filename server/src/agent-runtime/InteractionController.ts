@@ -10,6 +10,8 @@ import {contentHash} from '../revisions/RecordRevisionService.js';
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
 export interface InteractionHandler {
+ chatContext?(id:string):Promise<Record<string,unknown>>;
+ restoreRead?(id:string):Promise<unknown>;
  start(input:unknown):Promise<unknown>;
  startPorts?(input:Record<string,unknown>):Promise<unknown>;
  compileReview?(conversationId:string,input:unknown):Promise<unknown>;
@@ -33,9 +35,11 @@ export class InteractionController {
   if(!handler)throw new AgentRuntimeError('The declared interaction has no installed native handler.',503);
   return handler;
  }
+ async chatContext(id:string){const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);if(!action?.adapterId)return null;const handler=await this.handler(action.adapterId);return handler.chatContext?{component:action.adapterId,...await handler.chatContext(id)}:null}
  async get(id:string){
   const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);
   if(task?.composition?.status==='running'){const {CompositionService}=await import('./CompositionService.js');return new CompositionService(this.ctx,this.root,this.actor,this.compile).get(id);}
+  const action=task?.actions.find(action=>action.actionId===task.currentActionId);if(action?.adapterId){const spec=await interactionAdapter(this.ctx,action.adapterId),handler=this.handlers[spec.restoration];if(handler?.restoreRead)return handler.restoreRead(id)}
   return readAgentTask(this.ctx,this.root,this.actor,id);
  }
  async start(raw:unknown){

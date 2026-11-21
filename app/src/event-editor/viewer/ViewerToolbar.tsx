@@ -42,6 +42,7 @@ export function ViewerToolbar({ tab }: ViewerToolbarProps) {
     case 'splash':
     case 'registry':
     case 'protocol-review':
+    case 'gc-review':
     case 'protocol-workbench':
     case 'sequence-alignment':
       // These surfaces carry their own headers inside the viewer body —

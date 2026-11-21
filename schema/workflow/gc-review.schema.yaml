@@ -2,34 +2,113 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml
 title: Review attached GC signals and provisional peak identities
 oneOf:
-  - {$ref: '#/$defs/integration'}
-  - {$ref: '#/$defs/assignment'}
+- $ref: '#/$defs/integration'
+- $ref: '#/$defs/assignment'
+- $ref: '#/$defs/attachment'
+- $ref: '#/$defs/completion'
 $defs:
   integration:
     type: object
     additionalProperties: false
-    required: [operation, entryId, parameters]
+    required:
+    - operation
+    - parameters
     properties:
-      operation: {const: integrate-gc}
-      requestId: {type: string}
-      entryId: {type: string, minLength: 1}
-      parameters: {$ref: '#/$defs/parameters'}
+      operation:
+        const: integrate-gc
+      requestId:
+        type: string
+      entryId:
+        type: string
+        minLength: 1
+      parameters:
+        $ref: '#/$defs/parameters'
+      measurementId:
+        type: string
+        minLength: 1
+      runId:
+        type: string
+        minLength: 1
+    oneOf:
+    - required:
+      - entryId
+    - required:
+      - measurementId
   parameters:
     type: object
     additionalProperties: false
-    required: [baseline_correction, baseline_window_s, peak_width_s, slope_sensitivity, min_width_factor, max_width_factor, saturated_top_fraction_of_max, saturated_min_plateau_points, backend]
+    required:
+    - baseline_correction
+    - baseline_window_s
+    - peak_width_s
+    - slope_sensitivity
+    - min_width_factor
+    - max_width_factor
+    - saturated_top_fraction_of_max
+    - saturated_min_plateau_points
+    - backend
     properties:
-      baseline_correction: {type: string, title: Baseline correction, enum: [vertical_drop, tangent_skim, none], default: vertical_drop}
-      baseline_window_s: {type: number, title: Baseline window (s), exclusiveMinimum: 0, default: 12}
-      peak_width_s: {type: number, title: Expected peak width (s), exclusiveMinimum: 0, default: 12}
-      slope_sensitivity: {type: number, title: Detection sensitivity, minimum: 0, maximum: 1, default: 0.001}
-      min_width_factor: {type: number, title: Minimum width factor, exclusiveMinimum: 0, default: 0.2}
-      max_width_factor: {type: number, title: Maximum width factor, exclusiveMinimum: 0, default: 3}
-      saturated_top_fraction_of_max: {type: number, title: Saturation top fraction, minimum: 0, maximum: 1, default: 0.005}
-      saturated_min_plateau_points: {type: integer, title: Saturation plateau points, minimum: 2, default: 250}
-      backend: {type: string, title: Integration implementation, enum: [stdlib], default: stdlib}
-      area_reject_pa_min: {type: number, title: Minimum peak area (pA·min), minimum: 0, default: 0}
-      height_reject_pa: {type: number, title: Minimum peak height (pA), minimum: 0, default: 0}
+      baseline_correction:
+        type: string
+        title: Baseline correction
+        enum:
+        - vertical_drop
+        - tangent_skim
+        - none
+        default: vertical_drop
+      baseline_window_s:
+        type: number
+        title: Baseline window (s)
+        exclusiveMinimum: 0
+        default: 12
+      peak_width_s:
+        type: number
+        title: Expected peak width (s)
+        exclusiveMinimum: 0
+        default: 12
+      slope_sensitivity:
+        type: number
+        title: Detection sensitivity
+        minimum: 0
+        maximum: 1
+        default: 0.001
+      min_width_factor:
+        type: number
+        title: Minimum width factor
+        exclusiveMinimum: 0
+        default: 0.2
+      max_width_factor:
+        type: number
+        title: Maximum width factor
+        exclusiveMinimum: 0
+        default: 3
+      saturated_top_fraction_of_max:
+        type: number
+        title: Saturation top fraction
+        minimum: 0
+        maximum: 1
+        default: 0.005
+      saturated_min_plateau_points:
+        type: integer
+        title: Saturation plateau points
+        minimum: 2
+        default: 250
+      backend:
+        type: string
+        title: Integration implementation
+        enum:
+        - stdlib
+        default: stdlib
+      area_reject_pa_min:
+        type: number
+        title: "Minimum peak area (pA\xB7min)"
+        minimum: 0
+        default: 0
+      height_reject_pa:
+        type: number
+        title: Minimum peak height (pA)
+        minimum: 0
+        default: 0
       timed_events:
         type: array
         title: Timed integration events
@@ -37,28 +116,173 @@ $defs:
         items:
           type: object
           additionalProperties: false
-          required: [at_min, integration]
+          required:
+          - at_min
+          - integration
           properties:
-            at_min: {type: number, title: Time (min), minimum: 0}
-            integration: {type: string, title: Integration, enum: [off, on]}
+            at_min:
+              type: number
+              title: Time (min)
+              minimum: 0
+            integration:
+              type: string
+              title: Integration
+              enum:
+              - 'off'
+              - 'on'
   assignment:
     type: object
     additionalProperties: false
-    required: [operation, entryId, analysisRunId, peak, compoundRef, rtWindowMin]
+    required:
+    - operation
+    - analysisRunId
+    - peak
+    - compoundRef
+    - rtWindowMin
     properties:
-      operation: {const: assign-gc-peak}
-      requestId: {type: string}
-      entryId: {type: string, minLength: 1}
-      analysisRunId: {type: string, minLength: 1}
-      peak: {type: integer, minimum: 1}
+      operation:
+        const: assign-gc-peak
+      requestId:
+        type: string
+      entryId:
+        type: string
+        minLength: 1
+      analysisRunId:
+        type: string
+        minLength: 1
+      peak:
+        type: integer
+        minimum: 1
       compoundRef:
         type: object
         additionalProperties: false
-        required: [kind, id, namespace, label]
+        required:
+        - kind
+        - id
+        - namespace
+        - label
         properties:
-          kind: {const: ontology}
-          id: {type: string, pattern: '^[A-Za-z][A-Za-z0-9_-]*:.+$'}
-          namespace: {type: string, enum: [CHEBI, FAME-LOCAL]}
-          label: {type: string, minLength: 1}
-          uri: {type: string, format: uri}
-      rtWindowMin: {type: number, title: Retention matching window (min), exclusiveMinimum: 0, default: 0.15}
+          kind:
+            const: ontology
+          id:
+            type: string
+            pattern: ^[A-Za-z][A-Za-z0-9_-]*:.+$
+          namespace:
+            type: string
+            enum:
+            - CHEBI
+            - FAME-LOCAL
+          label:
+            type: string
+            minLength: 1
+          uri:
+            type: string
+            format: uri
+      rtWindowMin:
+        type: number
+        title: Retention matching window (min)
+        exclusiveMinimum: 0
+        default: 0.15
+      measurementId:
+        type: string
+        minLength: 1
+      runId:
+        type: string
+        minLength: 1
+    oneOf:
+    - required:
+      - entryId
+    - required:
+      - measurementId
+  attachment:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - runId
+    - methodId
+    properties:
+      operation:
+        enum:
+        - attach-gc-package
+        - use-gc-package
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+      methodId:
+        type: string
+        minLength: 1
+      deviceId:
+        type: string
+        minLength: 1
+      directoryKey:
+        type: string
+        pattern: ^[A-Za-z0-9][A-Za-z0-9._ -]*(/[A-Za-z0-9][A-Za-z0-9._ -]*)*$
+      packageId:
+        type: string
+        minLength: 1
+      note:
+        type: string
+      measurementContextId:
+        type: string
+        minLength: 1
+      sourceDocuments:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - deviceId
+          - path
+          - role
+          properties:
+            deviceId:
+              type: string
+              minLength: 1
+            path:
+              type: string
+              minLength: 1
+            role:
+              enum:
+              - manual
+              - standard-composition
+              - method-reference
+              - other
+    allOf:
+    - if:
+        properties:
+          operation:
+            const: attach-gc-package
+      then:
+        required:
+        - deviceId
+        - directoryKey
+      else:
+        required:
+        - packageId
+  completion:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - measurementId
+    - analysisRunId
+    properties:
+      operation:
+        const: finish-gc-review
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+      measurementId:
+        type: string
+        minLength: 1
+      analysisRunId:
+        type: string
+        minLength: 1
+      unassignedReason:
+        type: string
+        minLength: 1

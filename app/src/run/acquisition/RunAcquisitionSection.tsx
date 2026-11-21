@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom'
 /**
  * L2-RUN-ACQUISITION-SECTION-1 (unit u1acqdoor) — the RUN-OWNED acquisition
  * section. The run is the provenance record: an acquisition attaches to the
@@ -116,6 +117,7 @@ export function RunAcquisitionSection({
     >
       <header className="run-acquisition__head">
         <h2 className="run-acquisition__title">Instrument data</h2>
+        <Link to={'/runs/'+encodeURIComponent(runId)+'/gc'}>Review GC standard in conversation</Link>
         <span className="run-acquisition__subtitle">acquisition packages attached to this run</span>
       </header>
 

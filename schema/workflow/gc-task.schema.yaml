@@ -1,0 +1,71 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml
+title: Conversation-owned GC standard review
+type: object
+additionalProperties: false
+required: [taskOwner, review]
+properties:
+  taskOwner: {$ref: 'https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner'}
+  review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
+$defs:
+  save:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, expectedRevision]
+    oneOf:
+      - required: [review]
+      - required: [input]
+    properties:
+      taskId: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/identifier'}
+      actionId: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/identifier'}
+      expectedRevision: {type: integer, minimum: 0}
+      review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
+      input: {$ref: '#/$defs/execution'}
+  sourceContext:
+    type: object
+    additionalProperties: false
+    required: [availability, sourceRunRef, sourceDocuments]
+    properties:
+      availability: {enum: [linked-actual, historical-import]}
+      sourceRunRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+      actualExecutionRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+      actualGraphRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+      plannedGraphRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+      measurementContextRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+      note: {type: string}
+      sourceDocuments:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [role, ref]
+          properties:
+            role: {enum: [manual, standard-composition, method-reference, other]}
+            ref: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+  completion:
+    type: object
+    additionalProperties: false
+    required: [version, state, review, methodRef, analysisRunRef, artifacts, namedPeaks, detectedPeaks, assignmentHash, reviewedBy, reviewedAt]
+    properties:
+      version: {const: 1}
+      state: {const: reviewed}
+      review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/review'}
+      methodRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+      analysisRunRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+      artifacts:
+        type: array
+        minItems: 2
+        items: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+      namedPeaks: {type: integer, minimum: 1}
+      detectedPeaks: {type: integer, minimum: 1}
+      assignmentHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      unassignedReason: {type: string, minLength: 1}
+      reviewedBy: {type: string, minLength: 1}
+      reviewedAt: {type: string, format: date-time}
+  execution:
+    type: object
+    additionalProperties: false
+    required: [operation, analysisRunId]
+    properties:
+      operation: {const: execute-integration}
+      analysisRunId: {type: string, minLength: 1}

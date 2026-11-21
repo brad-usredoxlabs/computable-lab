@@ -779,3 +779,25 @@ fixtures and live AI revision, including restart and a dropped edit response.
 A separate live-source/native-acceptance recovery is recorded in the receipt.
 Six protected scientist records remain unchanged; temporary scientific records
 and users were removed before their thread/task metadata was archived.
+
+## GC standard review (CC-12)
+
+The `gc-review` interaction opens from an accepted native workspace proposal for
+an existing run. Its focused run tab keeps the originating chat mounted. Native
+fields, Review/Reject/Accept and AI `gc_review` field proposals share the original
+conversation action. Persisted AI delivery identities prevent a replay from
+replacing later scientist edits.
+
+Attachment, integration settings, provisional naming and completion reuse the
+`gc-review` FormDraftService adapter. Intermediate accepted reviews continue the
+same action. Accepting integration queues a frozen run; only the explicit native
+Run action invokes AnalysisRunner. Recovery reconciles saved status and exact
+reviews, including interrupted saves; it never starts the engine on a read.
+Completion returns `GcStandardReference` with pinned measurement/method/run and
+artifact references. Calibrated comparison, reanalysis and Analyzed are CC-13.
+
+Original files and supplied manuals stay in their storage provider with source
+paths and checksums. Experimental actuals are pinned when verified; archived
+files without that history remain explicitly historical. GC derivation snapshots
+are scoped to the scientist, and newly generated output records/binary references
+use the configured creator ownership policy.

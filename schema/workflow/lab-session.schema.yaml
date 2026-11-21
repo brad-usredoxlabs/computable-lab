@@ -57,6 +57,7 @@ properties:
           - registry
           - protocol-review
           - protocol-workbench
+          - gc-review
           - sequence-alignment
           - collection
           - splash

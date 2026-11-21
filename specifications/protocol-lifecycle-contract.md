@@ -370,3 +370,26 @@ resource identities and actual times remain evidence. The new version pins its
 execution, plan and supporting observations. It still needs a separate CC-08c
 publication review. Rejecting the proposal changes no scientific record; accepting
 it leaves the old library, frozen plan and actual trace intact.
+
+### CC-12 GC standard boundary
+
+The `gc-review` native adapter owns attachment, integration settings, provisional
+ontology-linked peak assignments and reviewed completion. The Conversation
+Controller retains the original run/thread, editable fields, native review tuple,
+accepted receipts, selected integration and typed `GcStandardReference` result.
+Accepting integration creates a queued attempt; explicit execution invokes the
+ordinary AnalysisRunner. Restoring a page reads saved status and artifacts.
+
+Original NAS/S3 acquisition files and reference documents retain provider paths,
+checksums and immutable record revision pins. An available accepted experimental
+execution supplies actual graph/context pins. An archived acquisition with no
+verified experimental history is marked `historical-import`; no sample, physical
+execution or biological preparation is inferred from a file. A separate working
+GC method preserves the source method. Engine execution and experimental
+Executed remain independent.
+
+A standard review can return provisional names with an explicit explanation of
+remaining unresolved peaks. It establishes neither calibration nor quantitative
+sample results. CC-13 owns standard/sample matching, justified units and
+calibration, reanalysis and the Analyzed milestone; PS-10/11 and PG-08/09 remain
+open until their complete scientific outcomes are verified.

@@ -111,7 +111,7 @@ export type WorkspaceTab =
     }
   | {
       id: string
-      kind: 'protocol-workbench'
+      kind: 'protocol-workbench' | 'gc-review'
       runId: string
       title: string
     }
@@ -245,6 +245,7 @@ export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
     case 'run':
     case 'execution':
     case 'deck':
+    case 'gc-review':
     case 'protocol-workbench':
       return 'run'
     case 'claim':

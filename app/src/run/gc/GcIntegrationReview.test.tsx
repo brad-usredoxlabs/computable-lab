@@ -3,6 +3,7 @@ import {it,expect,vi,afterEach,beforeEach} from 'vitest'
 import {GcIntegrationReview} from './GcIntegrationReview'
 import {gcReviewApi} from './gcReviewClient'
 import {apiClient} from '../../shared/api/client'
+import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
 vi.mock('./gcReviewClient',()=>({gcReviewApi:{load:vi.fn(),compile:vi.fn(),accept:vi.fn()}}))
 vi.mock('../../shared/api/client',()=>({apiClient:{getAnalysisRun:vi.fn(),executeAnalysisRun:vi.fn(),getRecord:vi.fn(),getAnalysisArtifactContent:vi.fn()}}))
 vi.mock('../../editor/taptab/RefCombobox',()=>({RefCombobox:({onSelect}:any)=><button onClick={()=>onSelect('CHEBI:77322','ontology',{label:'Methyl hexanoate',oboId:'CHEBI:77322',iri:'http://purl.obolibrary.org/obo/CHEBI_77322'})}>Choose methyl hexanoate</button>}))
@@ -50,4 +51,16 @@ it('restores the processing settings from a saved integration',async()=>{
  await screen.findByTestId('chromatogram-svg')
  fireEvent.click(screen.getByText('Integration settings'))
  expect(screen.getByRole('spinbutton')).toHaveValue(24)
+})
+it('restores a controller-owned unfinished assignment without overwriting its fields or executing anything',async()=>{
+ const review=vi.fn(async()=>{}),execute=vi.fn(async()=>{}),change=vi.fn(async()=>{}),compound={kind:'ontology',id:'CHEBI:77322',namespace:'CHEBI',label:'Methyl hexanoate'};
+ render(<CreationFieldsProvider values={{'gc.parameters':{backend:'stdlib'},'gc.selectedRunId':'ANR-1','gc.selected':'0','gc.compound':compound,'gc.picking':false,'gc.windowMin':0.22,'gc.identityQuery':'Methyl hexanoate'}} change={change}><GcIntegrationReview measurementId="MSR-1" controller={{actionId:'gc-action',changed:'accepted-integration',review,execute}} onClose={vi.fn()} onUpdated={vi.fn()}/></CreationFieldsProvider>);
+ await screen.findByRole('heading',{name:'Peak 1 · 10.25 min'});expect(screen.getByRole('spinbutton')).toHaveValue(0.22);expect(screen.getByText('Methyl hexanoate · CHEBI:77322')).toBeVisible();expect(change).not.toHaveBeenCalled();expect(execute).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Review provisional name'}));await waitFor(()=>expect(review).toHaveBeenCalledWith(expect.objectContaining({operation:'assign-gc-peak',measurementId:'MSR-1',peak:1,compoundRef:compound,rtWindowMin:0.22})));
+ expect(gcReviewApi.accept).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
+})
+it('compiles controller integration settings for visible review without accepting or running them',async()=>{
+ vi.mocked(gcReviewApi.load).mockResolvedValue({...state,runs:[]} as any);const review=vi.fn(async()=>{}),execute=vi.fn(async()=>{});
+ render(<CreationFieldsProvider values={{'gc.parameters':{backend:'stdlib'},'gc.windowMin':0.15}} change={vi.fn(async()=>{})}><GcIntegrationReview measurementId="MSR-1" controller={{actionId:'gc-action',changed:'attached',review,execute}} onClose={vi.fn()} onUpdated={vi.fn()}/></CreationFieldsProvider>);
+ fireEvent.click(await screen.findByRole('button',{name:'Review integration'}));await waitFor(()=>expect(review).toHaveBeenCalledWith({operation:'integrate-gc',measurementId:'MSR-1',parameters:{backend:'stdlib'}}));expect(gcReviewApi.accept).not.toHaveBeenCalled();expect(execute).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
 })

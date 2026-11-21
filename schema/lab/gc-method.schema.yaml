@@ -19,6 +19,7 @@ required:
 - method_version
 
 properties:
+  sourceMethodRef: {$ref: './datatypes/ref.schema.yaml'}
   kind:
     const: "gc-method"
 

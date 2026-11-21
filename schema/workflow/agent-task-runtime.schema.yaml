@@ -350,6 +350,22 @@ $defs:
           - type
           - taskId
           - actionId
+          - workingValues
+          properties:
+            type:
+              const: continue-review
+            taskId:
+              $ref: '#/$defs/identifier'
+            actionId:
+              $ref: '#/$defs/identifier'
+            workingValues:
+              type: object
+        - type: object
+          additionalProperties: false
+          required:
+          - type
+          - taskId
+          - actionId
           - result
           properties:
             type:
@@ -485,6 +501,7 @@ $defs:
           - set-intent
           - request-action
           - update-action
+          - continue-review
           - record-result
           - consume-result
           - complete-task

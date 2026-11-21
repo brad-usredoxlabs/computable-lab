@@ -753,17 +753,147 @@ adapters:
       - Conversation Controller adoption is not installed. Existing standalone native features do not make this
         interaction available; CC-11 owns adoption.
   gc-review:
-    implemented: false
+    implemented: true
     owner: CC-12
+    capability: journey.gc-standard-review
+    surface: gc-review
+    nativeReviewAdapter: gc-review
+    restoration: gc-review
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml
+    resultType: GcStandardReference
+    selectionKinds: []
     discovery:
       version: 1.0.0
       title: GC standard and peak review
-      purpose: Review attached chromatograms, integration parameters and named standard peaks.
+      purpose: Attach original acquisition files to a run, explicitly integrate a pinned method and review provisional
+        ontology-linked peak identities.
       useWhen:
-      - Review attached chromatograms, integration parameters and named standard peaks.
+      - Review a GC-FID standard and return saved integration and named-peak references.
       limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-12 owns adoption.
+      - Named peaks are provisional identities, not calibrated quantities. Sample comparison remains CC-13.
+      - Opening or restoring this surface never runs an engine.
+      - Archived acquisition context may be incomplete; missing biological execution is identified rather than invented.
+      workspaceEntry:
+        reviewAdapter: workstate
+        tabKind: gc-review
+        scopeField: runId
+      inputs:
+        taskOwner:
+          schema: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+          meaning: Original actor-scoped conversation and task.
+          required: true
+          phase: start
+        review:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+          meaning: Accepted native workspace entry review.
+          required: true
+          phase: start
+      prerequisites:
+      - id: original-task
+        description: The actor owns the originating task and saved run.
+        checkedBy: native-start
+      - id: original-bytes
+        description: Configured provider paths and original checksums remain valid at acceptance and execution.
+        checkedBy: native-engine
+      operations:
+      - id: attach-gc-package
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
+        phase: review
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - acquisition
+      - id: integrate-gc
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
+        phase: review
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: queued
+        produces: [analysisRunRevision]
+      - id: execute-integration
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/execution
+        phase: review
+        effects:
+        - compute_submission
+        acceptance: native-run
+        completion: succeeded
+        produces:
+        - signal
+        - peaks
+      - id: assign-gc-peak
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
+        phase: review
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces: [methodRevision]
+      - id: finish-gc-review
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
+        phase: review
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - measurementRevision
+        - methodRevision
+        - analysisRunRevision
+        - signal
+        - peaks
+        - acquisition
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: successful-run-and-artifacts
+    outputs:
+      measurementRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Verified saved GC measurementRevision.
+        required: true
+        accepted: accepted.measurementRevisionId
+        selection: {}
+      methodRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Verified saved GC methodRevision.
+        required: true
+        accepted: accepted.methodRevisionId
+        selection: {}
+      analysisRunRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Verified saved GC analysisRunRevision.
+        required: true
+        accepted: accepted.analysisRunRevisionId
+        selection: {}
+      signal:
+        recordKind: analysis-output-artifact
+        schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+        meaning: Verified saved GC signal.
+        required: true
+        accepted: accepted.signalArtifactId
+        selection: {}
+      peaks:
+        recordKind: analysis-output-artifact
+        schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+        meaning: Verified saved GC peaks.
+        required: true
+        accepted: accepted.peakArtifactId
+        selection: {}
+      acquisition:
+        recordKind: acquisition-package
+        schema: https://computable-lab.com/schema/computable-lab/acquisition-package.schema.yaml
+        meaning: Verified saved GC acquisition.
+        required: true
+        accepted: accepted.packageId
+        selection: {}
   gc-comparison:
     implemented: false
     owner: CC-13

@@ -450,10 +450,11 @@ export const AGENT_INTENT_TOOL_DEF: ToolDefinition = {
       properties: {
         intent: {
           type: 'string',
-          enum: ['event_graph', 'deck_layout', 'create_record', 'protocol_edit', 'workspace_action', 'run_execution', 'protocol_method', 'compose_workstate', 'compose_analysis', 'query_workstate_history', 'event_shorthand', 'compose_record_draft', 'compose_receiving', 'compose_execute_chain', 'answer'],
+          enum: ['event_graph', 'deck_layout', 'create_record', 'protocol_edit', 'workspace_action', 'run_execution', 'gc_review', 'protocol_method', 'compose_workstate', 'compose_analysis', 'query_workstate_history', 'event_shorthand', 'compose_record_draft', 'compose_receiving', 'compose_execute_chain', 'answer'],
           description:
             'event_graph: compile a draft event graph (ghostable events / clarification gaps). deck_layout: change the run deck layout — set platformId/variantId and leave the event fields empty. protocol_edit: propose edits to the attached protocol via `ops` — cite only stepIds/roleIds from the ATTACHED PROTOCOL block; the server validates the envelope and PROPOSES it (it writes nothing). workspace_action: propose a workspace action (focus | open-surface) via the `action` envelope — VERBS AND TERMS ONLY; the server resolves your terms through the lab spine + surface registry and REJECTS invented ids (it writes nothing). compose_workstate: propose the workspace tabs to open via the `workstate` envelope (operation + tabs {surface, target:{term|recordId}} + optional activeTab) — VERBS AND TERMS ONLY; the server compiles it into a review card the user must accept, and writes nothing. compose_analysis: propose opening an analysis run, or a new QUEUED run against an analysis method the lab already has, via the `analysis` envelope (operation + target {revision|run} + optional newRun/focus/open) — VERBS AND TERMS ONLY; the server compiles it into a review card the user must accept; Accept creates at most a QUEUED run record, and it NEVER executes and NEVER promotes. query_workstate_history: ask the server for the user\'s stored WORKSTATE HISTORY of a run/study/record — VERBS AND TERMS ONLY via `ledgerQuery` ({term} or {recordId}); the SERVER supplies the time anchor from its own audit clock and answers honestly, including "no workstate history exists for that time". event_shorthand: draft events onto the deck by writing a SCIENTIST-INTENT YAML document in `shorthand` (SHORTHAND-CHAT) — high-level verbs with natural-language noun labels ONLY; the deterministic compiler expands it into the event graph, so you NEVER write events, wells grids, labware ids, or deck slots yourself. compose_record_draft: propose a NEW record for human review via the `recordDraft` envelope (operation \"compose-record\" + `kind` + `fields` — fields the target schema declares ONLY, e.g. title/materialType for a training-material) — the server COMPILES this into a review card via POST /api/drafts/compile: it resolves the kind through the schema corpus, DERIVES the record id from the declared pattern of that schema (never supply an id), validates the fields against the target schema, and NOTHING is written until the user accepts; Accept creates exactly ONE governed DRAFT record. answer: respond to a direct question with a short `text` — cite only surface facts from the injected context; never invent ids. You never supply a timestamp and never invent an id.',
         },
+        gcReview: {type:'object',description:'gc_review only. Modify the active conversation-owned GC review through native compilation. First open gc-review with compose_workstate for the current run. Once that interaction is active, propose {operation:attach-gc-package|use-gc-package|integrate-gc|assign-gc-peak|finish-gc-review,runId,...}. Attachment uses configured deviceId/directoryKey, saved methodId and optional sourceDocuments [{deviceId,path,role}]. Integration uses measurementId and the complete declared parameters. Peak naming uses measurementId, analysisRunId, measured peak number, compoundRef:{kind:ontology,id,namespace,label},rtWindowMin. Completion uses measurementId,analysisRunId and an explanation for remaining unassigned peaks. Use only saved or measured identities supplied in GC context. Review never runs the engine; the scientist separately runs an accepted integration. No invented peak identities, biological context, calibration or success.'},
         runExecution: {type:'object',description:'run_execution only. Native reviewed execution intent: {operation:start-execution|record-outcome|complete-execution|pause-execution|resume-execution|fail-execution|prepare-improvement,runId,commandId,observedAt?,attemptId?,eventId?,state:running|completed|skipped,actualDetails?,severity:minor|significant|major,reason?,methodId?,title?,omitSkipped?,newAttempt?,backendExecutionRunId?}. Use only supplied saved plan/attempt/event identities. Actual scientific values and observation times require scientist confirmation. A completed backend or attached file does not establish scientific completion. Native Review/Accept is mandatory. No hardware is dispatched by this proposal.'},
         protocolMethod: {
           type:'object',additionalProperties:true,
@@ -829,7 +830,7 @@ export function buildAgentIntentToolDef(surfaceIds?: readonly string[]): ToolDef
 }
 
 export interface AgentIntentArgs {
-  intent: 'event_graph' | 'deck_layout' | 'create_record' | 'protocol_edit' | 'workspace_action' | 'run_execution' | 'protocol_method' | 'compose_workstate' | 'compose_analysis' | 'query_workstate_history' | 'event_shorthand' | 'compose_record_draft' | 'compose_receiving' | 'compose_execute_chain' | 'sequence_action' | 'answer' | 'unknown';
+  intent: 'event_graph' | 'deck_layout' | 'create_record' | 'protocol_edit' | 'workspace_action' | 'run_execution' | 'gc_review' | 'protocol_method' | 'compose_workstate' | 'compose_analysis' | 'query_workstate_history' | 'event_shorthand' | 'compose_record_draft' | 'compose_receiving' | 'compose_execute_chain' | 'sequence_action' | 'answer' | 'unknown';
   platformId?: string;
   variantId?: string;
   /**
@@ -859,6 +860,7 @@ export interface AgentIntentArgs {
    */
   workstate?: Record<string, unknown>;
   protocolMethod?: Record<string,unknown>;
+  gcReview?: Record<string,unknown>;
   runExecution?: Record<string,unknown>;
   /**
    * compose_analysis only (PB-CH-5): the analysis proposal envelope EXACTLY as
@@ -917,7 +919,7 @@ export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntent
     }
     return { intent: 'unknown' };
   }
-  if (intent === 'event_graph' || intent === 'deck_layout' || intent === 'create_record' || intent === 'sequence_action' || intent === 'protocol_edit' || intent === 'workspace_action' || intent === 'protocol_method' || intent === 'run_execution' || intent === 'compose_workstate' || intent === 'compose_analysis' || intent === 'query_workstate_history' || intent === 'event_shorthand' || intent === 'compose_record_draft' || intent === 'compose_receiving' || intent === 'compose_execute_chain') {
+  if (intent === 'event_graph' || intent === 'deck_layout' || intent === 'create_record' || intent === 'sequence_action' || intent === 'protocol_edit' || intent === 'workspace_action' || intent === 'protocol_method' || intent === 'run_execution' || intent === 'gc_review' || intent === 'compose_workstate' || intent === 'compose_analysis' || intent === 'query_workstate_history' || intent === 'event_shorthand' || intent === 'compose_record_draft' || intent === 'compose_receiving' || intent === 'compose_execute_chain') {
     return {
       intent,
       ...(typeof args.platformId === 'string' && args.platformId.trim().length > 0 ? { platformId: args.platformId.trim() } : {}),
@@ -929,6 +931,7 @@ export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntent
       ...(intent === 'workspace_action' && args.action !== null && typeof args.action === 'object' && !Array.isArray(args.action)
         ? { action: args.action as Record<string, unknown> }
         : {}),
+      ...(intent === 'gc_review' && args.gcReview && typeof args.gcReview==='object' && !Array.isArray(args.gcReview)?{gcReview:args.gcReview as Record<string,unknown>}:{}),
       ...(intent === 'run_execution' && args.runExecution && typeof args.runExecution==='object' && !Array.isArray(args.runExecution)?{runExecution:args.runExecution as Record<string,unknown>}:{}),
       ...(intent === 'protocol_method' && args.protocolMethod && typeof args.protocolMethod === 'object' && !Array.isArray(args.protocolMethod) ? {protocolMethod:args.protocolMethod as Record<string,unknown>} : {}),
       ...(intent === 'compose_workstate' && args.workstate !== null && typeof args.workstate === 'object' && !Array.isArray(args.workstate)

@@ -53,7 +53,7 @@ import { useSurfaceRegistry } from '../surfaces/registry'
  *  seam — the flow body stays shared machinery; the only chain-specific
  *  handling is carrying the server-built `card` document verbatim into the
  *  card state (the recordFields precedent — the client builds no copy). */
-export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'formulation-preparation' | 'protocol-publication' | 'protocol-instantiation' | 'run-execution'
+export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'formulation-preparation' | 'protocol-publication' | 'protocol-instantiation' | 'run-execution' | 'gc-review'
 
 /**
  * The mount-side card state. Mirrors WorkstateProposalCard's props so a mount

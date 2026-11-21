@@ -1,0 +1,7 @@
+.gc-workflow{height:100%;min-height:0;overflow:auto;box-sizing:border-box;padding:16px;color:var(--text-primary,#111827);background:var(--bg-primary,#fff)}
+.gc-workflow h1{font-size:20px;margin:0}.gc-workflow h2{font-size:17px}.gc-workflow header{margin-bottom:14px}.gc-workflow header p{margin:5px 0}
+.gc-workflow label{display:flex;flex-direction:column;gap:5px;margin:12px 0}.gc-workflow input,.gc-workflow select,.gc-workflow textarea{font:inherit;color:var(--text-primary,#111827);background:var(--bg-primary,#fff);border:1px solid var(--border-color,#94a3b8);border-radius:5px;padding:9px;min-width:0;max-width:100%;box-sizing:border-box}.gc-workflow textarea{min-height:65px}
+.gc-workflow button{font:inherit;color:var(--text-primary,#111827);background:var(--bg-primary,#fff);border:1px solid var(--border-color,#94a3b8);border-radius:5px;padding:9px;min-height:44px;cursor:pointer;margin:4px}.gc-workflow button:disabled{opacity:.55;cursor:default}
+.gc-workflow details{margin:12px 0;overflow-wrap:anywhere}.gc-workflow [role=alert]{color:var(--danger,#b91c1c)}.gc-workflow__files{padding-left:20px}.gc-workflow__files li{margin:8px 0;overflow-wrap:anywhere}
+.gc-workflow footer{position:sticky;bottom:-16px;background:var(--bg-primary,#fff);padding:10px 0;display:flex;gap:6px;flex-wrap:wrap;z-index:3}
+@media(max-width:768px){.gc-workflow{padding:12px calc(12px + 8.8vw) 12px 12px}.gc-workflow footer{bottom:-12px}.gc-workflow .gc-review{padding:0}.gc-workflow .gc-review__table{max-width:100%;overflow:auto}}

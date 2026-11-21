@@ -15,7 +15,7 @@ export interface GcReviewState {
 }
 export interface GcCompiled {draftId:string;revision:number;reviewHash:string;canAccept:boolean;diagnostics:Array<{message:string}>;result:{analysisRunId?:string;assignment?:GcAssignment}}
 export const gcReviewApi={
- load:(entryId:string)=>request<GcReviewState>(`/gc-review/entries/${encodeURIComponent(entryId)}`),
+ load:(entryId:string,measurementId?:string)=>request<GcReviewState>(measurementId?`/gc-review/measurements/${encodeURIComponent(measurementId)}`:`/gc-review/entries/${encodeURIComponent(entryId)}`),
  compile:(intent:Record<string,unknown>)=>request<GcCompiled>('/drafts/compile',{method:'POST',body:JSON.stringify({adapter:'gc-review',intent})}),
  accept:(draft:GcCompiled)=>request<GcCompiled['result']>('/drafts/accept',{method:'POST',body:JSON.stringify({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})}),
 }

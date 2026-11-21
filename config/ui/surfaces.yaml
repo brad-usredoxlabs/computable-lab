@@ -8,6 +8,12 @@ paneVocabulary:
   - collection-list
 
 surfaces:
+  - id: gc-review
+    route: "/runs/:runId/gc"
+    panes: [ai-chat]
+    context: {scope_source: route-param}
+    gate: {leg: null, reason: "CC-12 native GC review; see release receipt."}
+    description: "Run-linked acquisitions, integration and named standard peaks."
   - id: protocol-workbench
     route: "/runs/:runId/protocol"
     panes: [ai-chat]

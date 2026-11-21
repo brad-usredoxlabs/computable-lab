@@ -27,6 +27,7 @@ engines:
   versionArgs:
   - -version
 frozenRunFields:
+- frozenInputRefs
 - revisionRef
 - frozenRevisionRef
 - inputs

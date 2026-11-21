@@ -96,7 +96,7 @@ export async function withRecordLock<T>(store: RecordStore, id: string, fn: () =
 }
 
 export class RecordRevisionService {
-  constructor(private store: RecordStore, private now: () => string = () => new Date().toISOString()) {}
+  constructor(private store: RecordStore, private now: () => string = () => new Date().toISOString(), private identityScope?: string) {}
   async list(sourceRecordId: string): Promise<Array<RecordEnvelope<RevisionPayload>>> {
     const records = await this.store.list({ kind: 'record-revision' });
     return records.filter(r => object(r.payload).sourceRecordId === sourceRecordId) as Array<RecordEnvelope<RevisionPayload>>;
@@ -112,7 +112,7 @@ export class RecordRevisionService {
   async capture(source: RecordEnvelope, actor: string, purpose: RevisionPayload['purpose'], version?: string): Promise<RecordEnvelope<RevisionPayload>> {
     const snapshot = structuredClone(object(source.payload));
     const hash = contentHash(snapshot);
-    const recordId = `REV-${contentHash({ source: source.recordId, hash, purpose, version }).slice(0, 32).toUpperCase()}`;
+    const recordId = `REV-${contentHash({ source: source.recordId, hash, purpose, version, ...(this.identityScope ? {scope:this.identityScope} : {}) }).slice(0, 32).toUpperCase()}`;
     const existing = await this.store.get(recordId);
     if (existing) return this.read({ id: recordId }, source.recordId);
     const gitCommit = await this.store.getVerifiedCommit?.(source.recordId, token(source));

@@ -13,7 +13,7 @@ import yaml
 
 args = json.loads(sys.argv[1])
 actor, service = args['actor'], args['service']
-assert re.fullmatch(r'USR-CC08[ABCD]?-[A-Z0-9]+', actor)
+assert re.fullmatch(r'USR-(?:CC08[ABCD]?|CC12)-[A-Z0-9]+', actor)
 assert re.fullmatch(r'computable-(5174|5193)-api\.service', service)
 root = pathlib.Path(args['root']).resolve()
 records, archive = root / 'records', pathlib.Path(args['archive']).resolve() / actor
@@ -30,11 +30,27 @@ for path in records.rglob('*.yaml'):
 owned = {id for id, (_, p) in entries.items()
          if p.get('createdBy') == actor or p.get('actor') == actor}
 owned.add(actor)
+runs = set()
 for id, (_, p) in entries.items():
     if p.get('kind') == 'access-policy' and p.get('ownerUserId') == actor:
         assert p.get('visibility') == 'private' and not p.get('grants')
         owned.update([id, p['resourceRef']['id']])
-assert entries.get(actor, (None, {}))[1].get('username', '').startswith(('cc08-','cc08a-','cc08b-','cc08c-','cc08d-'))
+assert entries.get(actor, (None, {}))[1].get('username', '').startswith(('cc08-','cc08a-','cc08b-','cc08c-','cc08d-','cc12-'))
+# Engine artifacts inherit the owning analysis run. Follow outputs only; never
+# follow input references into shared instruments, raw acquisitions or methods.
+if actor.startswith('USR-CC12-'):
+    runs = {id for id in owned if entries.get(id, (None, {}))[1].get('kind') == 'analysis-run'}
+    for id, (_, p) in entries.items():
+        if p.get('kind') == 'analysis-output-artifact' and p.get('runRef', {}).get('id') in runs:
+            owned.add(id)
+            reference = p.get('dataReferenceRef', {}).get('id')
+            if reference:
+                data = entries[reference][1]
+                assert any(data.get('path', '').startswith('analysis-artifacts/' + run + '/') for run in runs)
+                owned.add(reference)
+    for id, (_, p) in entries.items():
+        if p.get('kind') == 'view-spec' and p.get('artifactRef', {}).get('id') in owned:
+            owned.add(id)
 def references(value):
     if isinstance(value, dict):
         if value.get('kind') == 'record' and isinstance(value.get('id'), str):
@@ -62,6 +78,26 @@ for path in sorted(threads.rglob(actor)):
         destination = archive / 'metadata' / path.relative_to(threads)
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(path, destination)
+# Optional local-provider engine output archive. Inputs under gc-fid are never
+# followed or removed. A run-owned generated directory is the only allowed unit.
+if runs and args.get('generatedStorageRoot'):
+    storage_root = pathlib.Path(args['generatedStorageRoot']).resolve()
+    assert storage_root == pathlib.Path('/mnt/vast/computable-lab-data')
+    binary_proof = []
+    for run in sorted(runs):
+        assert re.fullmatch(r'ANR-GC-[A-F0-9]+', run)
+        output = storage_root / 'analysis-artifacts' / run
+        if not output.exists():
+            continue
+        for file in output.rglob('*'):
+            assert not file.is_symlink()
+            if file.is_file():
+                binary_proof.append({'path': str(file), 'sha256': hashlib.sha256(file.read_bytes()).hexdigest()})
+        destination = archive / 'generated-artifacts' / run
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        assert not destination.exists()
+        shutil.move(output, destination)
+    (archive / 'generated-artifact-proof.json').write_text(json.dumps(binary_proof, indent=2))
 archive.mkdir(parents=True, exist_ok=True)
 (archive / 'archive-proof.json').write_text(json.dumps(proof, indent=2))
 # A guarded bulk cleanup can archive several actors before one final restart,

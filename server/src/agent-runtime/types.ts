@@ -85,6 +85,7 @@ export type RuntimeCommand =
   | { type: 'set-intent'; taskId: string; intent: Record<string, unknown> }
   | { type: 'request-action'; taskId: string; actionId: string; capabilityId: string; surfaceId: string; input: Record<string, unknown>; parent?:ParentBinding }
   | { type: 'update-action'; taskId: string; actionId: string; workingValues: Record<string, unknown>; review?: ReviewReference }
+  | { type: 'continue-review'; taskId: string; actionId: string; workingValues: Record<string, unknown> }
   | { type: 'record-result'; taskId: string; actionId: string; result: ActionResult }
   | { type: 'begin-save'; taskId: string; actionId: string }
   | { type: 'abort-save'; taskId: string; actionId: string }

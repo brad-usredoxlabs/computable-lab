@@ -194,6 +194,7 @@ export interface AiChainProposalEvent {
 
 export type AiStreamEvent =
   | {type:'run_execution_proposal';runExecution:Record<string,unknown>}
+  | {type:'gc_review_proposal';gcReview:Record<string,unknown>}
   | {type:'protocol_method_proposal';protocolMethod:Record<string,unknown>}
   | { type: 'agent_task'; view: import('./agentTask').AgentTaskView }
   | AiStatusEvent
@@ -627,7 +628,9 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  workstateProposal?:Record<string,unknown>
   protocolEdit?: {protocolId?:string;ops:unknown[]}
+  gcReviewProposal?:Record<string,unknown>
   runExecutionProposal?:Record<string,unknown>
   protocolMethodProposal?:Record<string,unknown>
   sequenceProposal?: Record<string, unknown>;

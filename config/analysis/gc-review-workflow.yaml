@@ -1,0 +1,36 @@
+version: 1
+revisionScope: gc-review
+schema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml
+nativeSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml
+adapter: gc-review
+surface: gc-review
+capability: journey.gc-standard-review
+prefixes: {package: ACQP-GC-, reference: DREF-GC-, measurement: MSR-GC-, method: GCM-GC-}
+schemas:
+  measurement: https://computable-lab.com/schema/computable-lab/measurement.schema.yaml
+  method: https://computable-lab.com/schema/computable-lab/gc-method.schema.yaml
+  package: https://computable-lab.com/schema/computable-lab/acquisition-package.schema.yaml
+  reference: https://computable-lab.com/schema/computable-lab/data-reference.schema.yaml
+assayType: gc_fid
+attachmentRunAccess: write
+methodWorkingFields: [method_name, acquisition, analysis, provenance_capture]
+minimumNamedPeaks: 1
+requireEngineProvenanceForCompletion: true
+chatPeakLimit: 200
+requireUnassignedReason: true
+executionOperation: execute-integration
+completionOperation: finish-gc-review
+context:
+  linked: linked-actual
+  historical: historical-import
+  historicalMessage: Original experimental execution is not linked. Acquisition files and supplied context are retained without inferring experimental conditions.
+sourceDocumentRoles: [manual, standard-composition, method-reference, other]
+operations: [attach-gc-package, use-gc-package, integrate-gc, assign-gc-peak, finish-gc-review]
+editableFields: [intake.deviceId, intake.directoryKey, intake.methodId, intake.packageId, intake.sourceDocuments, intake.note, intake.unassignedReason, intake.browsePath, deviceId, directoryKey, methodId, packageId, measurementId, entryId, sourceDocuments, note, unassignedReason, gc.parameters, gc.selectedRunId, gc.selected, gc.compound, gc.picking, gc.windowMin, gc.identityQuery, browsePath, browseQuery]
+preservedFields: [measurements, lastAccepted, receipts, saveError, execution]
+reviewFields:
+  attach-gc-package: {deviceId: intake.deviceId, directoryKey: intake.directoryKey, methodId: intake.methodId, sourceDocuments: intake.sourceDocuments, note: intake.note}
+  use-gc-package: {packageId: intake.packageId, methodId: intake.methodId, sourceDocuments: intake.sourceDocuments, note: intake.note}
+  integrate-gc: {parameters: gc.parameters}
+  assign-gc-peak: {compoundRef: gc.compound, rtWindowMin: gc.windowMin}
+  finish-gc-review: {unassignedReason: intake.unassignedReason}

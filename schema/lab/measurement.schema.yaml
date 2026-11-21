@@ -17,6 +17,16 @@ required:
 - assayType
 
 properties:
+  sourceRunRef: {$ref: './datatypes/ref.schema.yaml'}
+  acquisitionPackageRef: {$ref: './datatypes/ref.schema.yaml'}
+  gcMethodRef: {$ref: './datatypes/ref.schema.yaml'}
+  gcRunRefs:
+    type: array
+    items: {$ref: './datatypes/ref.schema.yaml'}
+  gcSourceContext:
+    $ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/sourceContext'
+  gcReview:
+    $ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/completion'
   kind:
     const: "measurement"
 

@@ -693,6 +693,7 @@ export function deriveContextCacheKey(
  */
 export function buildVolatileContextMessage(context: EditorContext): string | null {
   const sections: string[] = [];
+  if(context.nativeInteraction)sections.push('CURRENT NATIVE INTERACTION (authorized saved fields, measured results and review context):\n'+JSON.stringify(context.nativeInteraction));
   if(context.runExecution)sections.push('NATIVE RUN EXECUTION (read-only actual evidence; run_execution proposes native review, never execution by rendering):\n'+JSON.stringify(context.runExecution));
   if(context.protocolLibrary)sections.push('NATIVE PROTOCOL LIBRARY (authorized current inputs; use protocol_method for native publication/build review, compose_workstate for separate attachment):\n'+JSON.stringify(context.protocolLibrary));
 

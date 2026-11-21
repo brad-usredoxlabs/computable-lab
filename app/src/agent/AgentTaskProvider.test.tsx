@@ -3,7 +3,7 @@ import {MemoryRouter,useLocation} from 'react-router-dom'
 import {afterEach,expect,it,vi} from 'vitest'
 import {AgentTaskProvider,useAgentTask} from './AgentTaskProvider'
 import {agentTaskApi} from '../shared/api/agentTaskClient'
-vi.mock('../shared/api/agentTaskClient',()=>({agentTaskApi:{attach:vi.fn(),start:vi.fn(),get:vi.fn(),update:vi.fn(),advance:vi.fn(),select:vi.fn(),save:vi.fn(),settle:vi.fn()}}))
+vi.mock('../shared/api/agentTaskClient',()=>({agentTaskApi:{compileReview:vi.fn(),rejectReview:vi.fn(),nativeReview:vi.fn(),attach:vi.fn(),start:vi.fn(),get:vi.fn(),update:vi.fn(),advance:vi.fn(),select:vi.fn(),save:vi.fn(),settle:vi.fn()}}))
 afterEach(()=>{cleanup();vi.resetAllMocks()})
 const view={state:{conversationId:'CNV-test',revision:2,activeTaskId:'TASK-test',binding:{endpoint:'event-editor' as const,threadId:'original-thread',scope:'RUN-test'},tasks:[{taskId:'TASK-test',status:'waiting',context:{},currentActionId:'action-test',actions:[{actionId:'action-test',status:'pending' as const,input:{},workingValues:{query:'Saved query'}}]}]},projection:{route:'/ingestion/materials?agentConversation=CNV-test&agentTask=TASK-test',originRoute:'/runs/RUN-test',taskId:'TASK-test',binding:{endpoint:'event-editor' as const,threadId:'original-thread',scope:'RUN-test'}}}
 function Probe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="route">{location.pathname}{location.search}</output><output>{task?.view?.state.binding.threadId}</output><output>{String(task?.interaction?.workingValues.query??'')}</output><button onClick={()=>task?.detach()}>Leave task</button><button onClick={()=>void task?.launch('/ingestion/materials?taskAdapter=material-acquisition&pendingCheckpoint='+encodeURIComponent(JSON.stringify({checkpointId:'cp-original',endpoint:'event-editor',threadId:'original-thread'}))+'&clarificationRequest=fact-one&door=add-from-vendor-or-ontology')}>Open interaction</button></>}
@@ -58,4 +58,11 @@ it('waits for native form edits before binding chat, and chat metadata cannot di
  await act(async()=>{finish(saved);await write!})
  expect(await prepared!).toEqual({conversationId:'CNV-test',taskId:'TASK-test',actionId:'action-test',purpose:'revise',expectedRevision:4})
  expect(result.current!.interaction?.workingValues.query).toBe('Edited grade 98%')
+})
+
+it('waits for a native rejection before compiling the next review against its new controller revision',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view as any);let finish:(next:any)=>void=()=>{};vi.mocked(agentTaskApi.rejectReview).mockReturnValue(new Promise(resolve=>{finish=resolve}));const next={...view,state:{...view.state,revision:3}};vi.mocked(agentTaskApi.compileReview).mockResolvedValue({view:next,compiled:{draftId:'DRAFT-next'}} as any);
+ const wrapper=({children}:{children:React.ReactNode})=><MemoryRouter initialEntries={['/ingestion/materials?agentConversation=CNV-test']}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>;
+ const hook=renderHook(()=>useAgentTask(),{wrapper});await waitFor(()=>expect(hook.result.current?.interaction).toBeTruthy());
+ let rejected:Promise<void>,compiled:Promise<unknown>;act(()=>{rejected=hook.result.current!.draftTransport.reject();compiled=hook.result.current!.draftTransport.compile({adapter:'gc-review',intent:{operation:'attach-gc-package'}})});await waitFor(()=>expect(agentTaskApi.rejectReview).toHaveBeenCalled());expect(agentTaskApi.compileReview).not.toHaveBeenCalled();await act(async()=>{finish(next);await rejected;await compiled});expect(agentTaskApi.compileReview).toHaveBeenCalledWith('CNV-test',expect.objectContaining({expectedRevision:3}));
 })

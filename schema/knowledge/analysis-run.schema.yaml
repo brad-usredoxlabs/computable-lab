@@ -52,6 +52,12 @@ properties:
     description: "Validated parameter values for this run (per revision.parameterSchema)."
     additionalProperties: true
 
+  frozenInputRefs:
+    type: object
+    description: Immutable source-record snapshots keyed by declared input name.
+    additionalProperties:
+      $ref: './datatypes/ref.schema.yaml'
+
   frozenExecutionRef:
     $ref: "./datatypes/ref.schema.yaml"
 

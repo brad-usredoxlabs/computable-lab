@@ -579,11 +579,15 @@ cases:
   - successful integration run / artifact
   - reviewed named peak assignments
   verification:
-    implementation: unimplemented
+    implementation: implemented
     deployment: not_verified
-    browser: not_run
-    full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    browser: verified
+    full_case: blocked_scope
+    note: Native controller workflow verified with real NAS bytes, Python integration, CHEBI-linked provisional naming,
+      phone/restart/dropped-ack recovery and pinned return. Current settings produce five flagged candidates rather than
+      the manual expected 36; standard qualification/calibration and full scientific outcome remain CC-13.
+    receipts:
+    - test-prompts/conversation-controller-cc12-20261120.md
 - id: gc-sample-quantification
   source: gc_review
   request_source: Scientist's comparing a sample against 35077 to quantify its peaks request in this conversation
@@ -858,6 +862,9 @@ file_inventory:
   classification: historic_receipt
   sha256: 44fcb34fc1e726c621e54fcc235eae37a33f8e25bb7564777c65a6e61b0bc17e
 
+- path: test-prompts/conversation-controller-cc12-20261120.md
+  classification: historic_receipt
+  sha256: e22ce7a456fe6726df3a3d1de2d34a5b497976e63b206f9edd15547a0da1e748
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas

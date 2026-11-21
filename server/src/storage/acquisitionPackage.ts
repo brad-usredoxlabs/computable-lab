@@ -359,6 +359,7 @@ export interface RegisterAcquisitionPackageResult {
 export async function registerAcquisitionPackage(
   ctx: AppContext,
   input: RegisterAcquisitionPackageInput,
+  options?: {packageId: string; manifestId: string; referenceId: (path: string) => string; now: () => string},
 ): Promise<RegisterAcquisitionPackageResult> {
   // S3 pre-check: the directoryKey is a safe RELATIVE key (belt to the
   // schema pattern; StorageError TRAVERSAL_BLOCKED when the provider raises
@@ -392,6 +393,7 @@ export async function registerAcquisitionPackage(
   // Step 2/3/4: walk, then the S1 marker check + S2 symlink hardening.
   const entries = await walkTree((p) => provider.list(p), input.directoryKey);
   const files = entries.filter((e) => !e.isDirectory);
+  if (options) files.sort((a,b) => a.path.localeCompare(b.path));
   if (files.length === 0) {
     throw new AcquisitionPackageError(
       'PACKAGE_FILE_MISSING',
@@ -430,7 +432,7 @@ export async function registerAcquisitionPackage(
       path: f.path,
       dataKind: basenameOf(f.path).toLowerCase().endsWith('.ch') ? 'signal' : 'binary',
       acquisitionContext: { note: 'acquisition-package member' },
-    });
+    }, options ? {recordId: options.referenceId(f.path), now: options.now} : undefined);
     fileDrefs.push({
       relativePath,
       role,
@@ -455,7 +457,7 @@ export async function registerAcquisitionPackage(
   const manifestHash = createManifestHash(members);
   const totalSize = members.reduce((sum, m) => sum + m.sizeBytes, 0);
   const dirName = basenameOf(input.directoryKey);
-  const manifestDrefId = await mintDataReferenceId(ctx);
+  const manifestDrefId = options?.manifestId ?? await mintDataReferenceId(ctx);
   const manifestPayload: Record<string, unknown> = {
     kind: 'data-reference',
     id: manifestDrefId,
@@ -467,7 +469,7 @@ export async function registerAcquisitionPackage(
     dataKind: 'signal-collection',
     format: 'agilent-chemstation-d',
     readerVersion: 'gc-4-registration/1',
-    acquiredAt: new Date().toISOString(),
+    acquiredAt: options?.now() ?? new Date().toISOString(),
   };
   const manifestResult = await ctx.store.create({
     envelope: { recordId: manifestDrefId, schemaId: DATA_REFERENCE_SCHEMA_ID, payload: manifestPayload },
@@ -489,7 +491,7 @@ export async function registerAcquisitionPackage(
     input.directoryKey,
     fileDrefs.find((f) => f.role === 'run_log'),
   );
-  const packageRecordId = await mintAcquisitionPackageId(ctx);
+  const packageRecordId = options?.packageId ?? await mintAcquisitionPackageId(ctx);
   const packagePayload: Record<string, unknown> = {
     kind: 'acquisition-package',
     id: packageRecordId,
@@ -522,7 +524,7 @@ export async function registerAcquisitionPackage(
     // is (one conditional spread on the package payload; never a second
     // write path; ABSENT when not supplied — exactOptionalPropertyTypes).
     ...(input.materialRef ? { materialRef: input.materialRef } : {}),
-    registeredAt: new Date().toISOString(),
+    registeredAt: options?.now() ?? new Date().toISOString(),
   };
   const packageResult = await ctx.store.create({
     envelope: { recordId: packageRecordId, schemaId: ACQP_SCHEMA_ID, payload: packagePayload },

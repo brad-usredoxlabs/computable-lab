@@ -38,7 +38,7 @@ adapters:
     humanReviewedCreate: true
   gc-review:
     domain: analysis
-    operations: [integrate-gc, assign-gc-peak]
+    operations: [attach-gc-package, use-gc-package, integrate-gc, assign-gc-peak, finish-gc-review]
     projection: {}
     humanReviewedCreate: true
     allowUpdates: true
@@ -98,6 +98,9 @@ adapters:
   # the intent echo (empty here); the compiled session document rides in the
   # compile/accept `result`. Kind→tab policy lives in workstate-tab-kinds.yaml.
   workstate:
+    chatTask:
+      proposalField: workstateProposal
+      matchFields: [operation, tabs, activeTab]
     domain: workstate
     operations: [compose-workstate]
     projection: {}

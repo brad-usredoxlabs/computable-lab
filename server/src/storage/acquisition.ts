@@ -84,6 +84,7 @@ export function formatForPath(path: string): string {
 export async function acquireDataReference(
   ctx: AppContext,
   input: AcquireInput,
+  options?: {recordId: string; now: () => string},
 ): Promise<{ recordId: string; payload: DataReferencePayload }> {
   const provider: StorageProvider = ctx.storageService.getProvider(input.deviceId);
   // stat for verification; then stream-read for the hash/size
@@ -103,7 +104,7 @@ export async function acquireDataReference(
   // Prefer the reported size from the stream; fall back to stat.sizeBytes
   const effectiveSize = sizeBytes > 0 ? sizeBytes : (stat.sizeBytes ?? 0);
 
-  const recordId = await nextDataReferenceId(ctx);
+  const recordId = options?.recordId ?? await nextDataReferenceId(ctx);
   const title = input.title ?? input.path;
   const payload: DataReferencePayload = {
     kind: 'data-reference',
@@ -118,7 +119,7 @@ export async function acquireDataReference(
     ...(input.readerVersion ? { readerVersion: input.readerVersion } : {}),
     ...(input.acquisitionContext ? { acquisitionContext: input.acquisitionContext } : {}),
     ...(input.sourceRunRef ? { sourceRunRef: input.sourceRunRef } : {}),
-    acquiredAt: new Date().toISOString(),
+    acquiredAt: options?.now() ?? new Date().toISOString(),
   };
 
   const result = await ctx.store.create({

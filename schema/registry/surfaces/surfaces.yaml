@@ -16,6 +16,15 @@ description: >
   # share ONE route: plan/design/execute/results are MODES of one run tab.
 
 surfaces:
+  - id: gc-review
+    taskAdapter: gc-review
+    label: "GC standard review"
+    path: "/runs/:runId/gc"
+    params: {runId: run}
+    navigationReview: {returnSurface: run-plan, scopeField: runId}
+    objectTypes: [run]
+    selectableKinds: [measurement, analysis-run]
+    aiRole: "Review attached GC acquisitions, explicit integration settings and provisional ontology-linked peak names. Open with compose_workstate and the original run. Native reviews and explicit integration execution remain required. A named peak is not calibrated quantification."
   - id: labware-create
     label: "Create labware"
     path: "/lab/labware/new"

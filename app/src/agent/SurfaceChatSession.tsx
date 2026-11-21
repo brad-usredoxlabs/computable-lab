@@ -14,7 +14,7 @@ import {useOptionalOpenTabs} from '../shared/shell/OpenTabsContext'
 import {useAgentTask} from './AgentTaskProvider'
 import {AgentTaskBridge} from './AgentTaskBridge'
 
-const callbacks = ['onAcceptEvent', 'onAddLabwareFromRecord', 'onSequenceProposal', 'onProposalDrafted', 'onPreviewDiscarded', 'onPreviewAccept', 'onStagedExtras', 'onDeckLayout', 'onAgentAction', 'onRunExecutionProposal', 'onProtocolMethodProposal', 'onWorkstateProposal', 'onAnalysisProposal', 'onRecordDraftProposal', 'onChainProposal'] as const
+const callbacks = ['onAcceptEvent', 'onAddLabwareFromRecord', 'onSequenceProposal', 'onProposalDrafted', 'onPreviewDiscarded', 'onPreviewAccept', 'onStagedExtras', 'onDeckLayout', 'onAgentAction', 'onGcReviewProposal', 'onRunExecutionProposal', 'onProtocolMethodProposal', 'onWorkstateProposal', 'onAnalysisProposal', 'onRecordDraftProposal', 'onChainProposal'] as const
 const ACTIVE_BINDING_KEY = 'cl.ai-active-conversation'
 const endpoints: ApplianceEndpoint[] = ['browser', 'event-editor', 'protocols', 'literature', 'sequences']
 function signature(options: UseAiChatOptions): string {

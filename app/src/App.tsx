@@ -61,6 +61,7 @@ const GcEvidenceRunPage = lazy(async () => import('./run/gc/GcEvidenceRunPage').
 const LabEntityWorkspace = lazy(async () => import('./lab/LabEntityWorkspace').then((m) => ({ default: m.LabEntityWorkspace })))
 const IngestionPage = lazy(async () => import('./ingestion/IngestionPage').then((m) => ({ default: m.IngestionPage })))
 const ProtocolReviewHostPage = lazy(async () => import('./ingestion/ProtocolReviewHostPage').then((m) => ({ default: m.ProtocolReviewHostPage })))
+const GcReviewPage = lazy(async () => import('./run/gc/GcReviewPage').then(m=>({default:m.GcReviewPage})))
 const ProtocolWorkbenchPage = lazy(async () => import('./ingestion/ProtocolWorkbenchPage').then((m) => ({ default: m.ProtocolWorkbenchPage })))
 const ProtocolHandoffPage = lazy(async () => import('./ingestion/ProtocolHandoffPage').then((m) => ({ default: m.ProtocolHandoffPage })))
 const IntakeTreeListPage = lazy(async () => import('./intake/IntakeTreeListPage').then((m) => ({ default: m.IntakeTreeListPage })))
@@ -204,6 +205,7 @@ export function App() {
                   to /runs/:runId. Old route redirects for one release cycle. */}
               <Route path="/project/:studyId/run/:runId" element={<RunWorkspaceRedirect />} />
               <Route path="/runs/:runId" element={<DeferredRoute><RunWorkspacePage /></DeferredRoute>} />
+              <Route path="/runs/:runId/gc" element={<DeferredRoute><GcReviewPage /></DeferredRoute>} />
               <Route path="/runs/:runId/protocol" element={<DeferredRoute><ProtocolWorkbenchPage /></DeferredRoute>} />
               <Route path="/runs/:runId/protocol/handoff" element={<DeferredRoute><ProtocolHandoffPage /></DeferredRoute>} />
               {/* GC-13 gate-fix (D5, gate G7): a reciprocal claim ->

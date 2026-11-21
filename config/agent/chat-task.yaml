@@ -1,7 +1,7 @@
 version: 1
 protocolLibraryContext: true
 sourceContextFields: [runId, eventGraphId, protocolId, recordId]
-dialogueEvents: [status, thinking, text_delta, error, pipeline_diagnostics]
+dialogueEvents: [status, thinking, text_delta, error, pipeline_diagnostics, gc_review_proposal]
 dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
 dialogueInstruction: >-
   This turn discusses the same pending task and its current native review.
@@ -25,3 +25,11 @@ interactionOverrides:
       using its exact step IDs. Operations are a proposal for native change review
       only: do not save a canonical protocol, attach, navigate or execute. Explain
       the proposal; never claim it has been applied.'
+  gc-review:
+    dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage, gcReviewProposal]
+    dialogueInstruction: >-
+      Continue the same GC standard review. Use the supplied current native fields,
+      original acquisition, measured peak table and saved integration references.
+      For requested field changes propose gc_review using those exact identities.
+      The native compiler owns diagnostics and review. Do not save, execute,
+      navigate away, identify peaks from order alone or claim calibration.

@@ -22,7 +22,7 @@ it('discovers native components without reading or writing scientific records; g
  const {ctx}=await setup();const effects=[...(['list','get','create','update','delete'] as const).map(method=>vi.spyOn(ctx.store,method)),...Object.keys(interactionHandlers).map(id=>vi.spyOn(interactionHandlers,id))];
  const result=await discoverComponents(ctx,{});
  expect(ctx.validator.validate(result,BASE+'workflow/component-discovery.schema.yaml#/$defs/response').valid).toBe(true);
- expect(result.components.filter(c=>c.availability.installed).map(c=>c.id)).toEqual(['formulation-preparation','labware-creation','local-equipment-creation','local-record-creation','material-acquisition','protocol-handoff','protocol-workbench']);
+ expect(result.components.filter(c=>c.availability.installed).map(c=>c.id)).toEqual(['formulation-preparation','gc-review','labware-creation','local-equipment-creation','local-record-creation','material-acquisition','protocol-handoff','protocol-workbench']);
  const material=result.components.find(c=>c.id==='material-acquisition')!;
  expect(material.capability).toMatchObject({id:'journey.material-create',status:{implemented:false,available_now:false}});
  expect(material.contract).toMatchObject({inputs:{origin:{required:true}},recovery:{completionEvidence:'saved-records-at-observed-revisions'}});
@@ -36,7 +36,7 @@ it('discovers native components without reading or writing scientific records; g
 });
 it('filters declarations, rejects execution/identity arguments, and does not invent an unregistered qPCR component',async()=>{
  const {ctx}=await setup();
- expect((await discoverComponents(ctx,{availability:'installed'})).components).toHaveLength(7);
+ expect((await discoverComponents(ctx,{availability:'installed'})).components).toHaveLength(8);
  expect((await discoverComponents(ctx,{componentId:'material-acquisition'})).components).toHaveLength(1);
  expect((await discoverComponents(ctx,{query:'qPCR'})).components).toEqual([]);
  for(const query of [{execute:true},{actor:'USR-SPOOF'},{availability:'ready'},{query:'x'.repeat(201)}])await expect(discoverComponents(ctx,query)).rejects.toThrow(/invalid.*discovery/i);
@@ -47,7 +47,7 @@ it('re-reads declarations; a future component needs its own handler, and removin
  await writeFile(path,stringify(doc));
  expect((await discoverComponents(ctx,{query:'qPCR'},{registryPath:path})).components[0]?.availability.installed).toBe(false);
  doc.adapters['material-acquisition'].implemented=false;await writeFile(path,stringify(doc));
- expect((await discoverComponents(ctx,{availability:'installed'},{registryPath:path})).components.map(c=>c.id)).toEqual(['formulation-preparation','labware-creation','local-equipment-creation','local-record-creation','protocol-handoff','protocol-workbench']);
+ expect((await discoverComponents(ctx,{availability:'installed'},{registryPath:path})).components.map(c=>c.id)).toEqual(['formulation-preparation','gc-review','labware-creation','local-equipment-creation','local-record-creation','protocol-handoff','protocol-workbench']);
  doc.adapters['qpcr-analysis']={...doc.adapters['labware-creation'],restoration:'qpcr-engine',surface:'labware-creation'};await writeFile(path,stringify(doc));
  expect((await discoverComponents(ctx,{componentId:'qpcr-analysis'},{registryPath:path})).components[0]?.availability).toMatchObject({installed:false});
 });

@@ -56,7 +56,7 @@ describe('work-surface registry — record-create admission (u2asurf)', () => {
       expect(ids, `pre-existing surface ${id} must still be declared`).toContain(id);
     }
     // Explicit extensions preserve the original set and each dedicated door.
-    expect(ids.filter((id) => !PRE_EXISTING_IDS.includes(id))).toEqual(['labware-create', 'formulation-create', 'protocol-workbench', 'material-acquisition', 'sequence-alignment', 'record-create']);
+    expect(ids.filter((id) => !PRE_EXISTING_IDS.includes(id))).toEqual(['gc-review', 'labware-create', 'formulation-create', 'protocol-workbench', 'material-acquisition', 'sequence-alignment', 'equipment-create', 'record-create', 'protocol-handoff']);
   });
 
   it('(c) a human_in_the_loop step on record-create lints with ZERO diagnostics', () => {

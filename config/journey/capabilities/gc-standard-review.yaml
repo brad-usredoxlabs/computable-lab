@@ -1,0 +1,33 @@
+capability_id: journey.gc-standard-review
+version: 1.0.0
+display_name: Review run-linked GC acquisition and named standard peaks
+justification: Native reviewed attachment, integration and provisional peak assignment retain the original conversation, stored source hashes and real engine artifacts.
+ports:
+  input:
+  - version: 1.0.0
+    draft_id: DRAFT-GC-REVIEW
+  output:
+  - version: 1.0.0
+    record_id: MSR-GC-REVIEW
+    record_type: measurement
+    receipt_id: RCPT-GC-REVIEW
+implementation:
+  handler_kind: governed_write
+  handler_ref: records.create
+effects:
+- domain_mutation
+permissions:
+- records.write
+availability: {}
+surfaces:
+- gc-review
+idempotency: idempotent
+retry: manual
+reconciliation: receipt_required
+evidence:
+- governed_write_receipt
+status:
+  declared: true
+  implemented: false
+  available_now: false
+  browser_certified: false

@@ -55,7 +55,7 @@ describe('AnalysisRunner (integration)', () => {
       logLevel: 'silent',
     });
     service = new AnalysisService(ctx);
-    runner = new AnalysisRunner(ctx, '/usr/bin/python3', resolve(process.cwd(), 'python-executor-service', 'src'));
+    runner = new AnalysisRunner(ctx, '/usr/bin/python3', resolve(process.cwd(), 'python-executor-service', 'src'), 'USR-RUNNER-OWNER');
   }, 30000);
 
   afterAll(async () => {
@@ -99,6 +99,11 @@ describe('AnalysisRunner (integration)', () => {
     });
 
     const res = await runner.executeRun(runId);
+    for(const output of Object.values(res.artifactRefs))for(const id of [output.artifactRecordId,...(output.dataReferenceId?[output.dataReferenceId]:[])]){
+      const record=(await ctx.store.get(id))!;
+      expect(await ctx.authorizationService.canAccess('USR-RUNNER-OWNER','read',record)).toBe(true);
+      expect(await ctx.authorizationService.canAccess('USR-STRANGER','read',record)).toBe(false);
+    }
     expect(res.status).toBe('succeeded');
     expect(res.manifest.artifacts.length).toBe(1);
     expect(res.manifest.artifacts[0].name).toBe('peak_results');
@@ -151,6 +156,11 @@ describe('AnalysisRunner (integration)', () => {
       inputs: {},
     });
     const res = await runner.executeRun(runId);
+    for(const output of Object.values(res.artifactRefs))for(const id of [output.artifactRecordId,...(output.dataReferenceId?[output.dataReferenceId]:[])]){
+      const record=(await ctx.store.get(id))!;
+      expect(await ctx.authorizationService.canAccess('USR-RUNNER-OWNER','read',record)).toBe(true);
+      expect(await ctx.authorizationService.canAccess('USR-STRANGER','read',record)).toBe(false);
+    }
     expect(res.status).toBe('succeeded');
     expect(res.manifest.artifacts[0].dataKind).toBe('model');
 

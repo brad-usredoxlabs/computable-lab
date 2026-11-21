@@ -396,6 +396,7 @@ export interface MaterialJourneyReturn {
 export interface EditorContext {
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
+  nativeInteraction?:Record<string,unknown>
   runExecution?:Record<string,unknown>
   protocolLibrary?:Record<string,unknown>;
   materialReturn?: MaterialJourneyReturn;
@@ -789,6 +790,8 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  workstateProposal?: Record<string,unknown>;
+  gcReviewProposal?: Record<string,unknown>;
   runExecutionProposal?: Record<string,unknown>;
   protocolMethodProposal?: Record<string,unknown>;
   sequenceProposal?: Record<string, unknown>;
@@ -1069,6 +1072,7 @@ export type AgentEvent =
    */
   | { type: 'workstate_proposal'; workstate: Record<string, unknown> }
   | { type:'run_execution_proposal';runExecution:Record<string,unknown> }
+  | {type:'gc_review_proposal';gcReview:Record<string,unknown>}
   | { type: 'protocol_method_proposal'; protocolMethod: Record<string, unknown> }
   /**
    * PB-CH-5 — the model's analysis INTENT, retained verbatim (compose_analysis).

@@ -59,9 +59,17 @@ properties:
   gcReview:
     type: object
     additionalProperties: false
-    required: [entryRef, methodRef, acquisitionPackageRef, recipeHash]
+    required: [methodRef, acquisitionPackageRef, recipeHash]
+    anyOf:
+    - required: [entryRef]
+    - required: [measurementRef]
     properties:
       entryRef: {$ref: './datatypes/ref.schema.yaml'}
+      inputReferencePins:
+        type: array
+        items: {$ref: './datatypes/ref.schema.yaml'}
+      measurementRef: {$ref: './datatypes/ref.schema.yaml'}
+      sourceContext: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/sourceContext'}
       methodRef: {$ref: './datatypes/ref.schema.yaml'}
       acquisitionPackageRef: {$ref: './datatypes/ref.schema.yaml'}
       recipeHash: {type: string, pattern: '^[a-f0-9]{64}$'}
