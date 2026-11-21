@@ -63,7 +63,7 @@ export interface EventGraph {
  * Regex that matches {{variable}} placeholders.
  * Supports nested object access: {{foo.bar.baz}}
  */
-const VARIABLE_PATTERN = /\{\{([\w.]+)\}\}/g;
+const VARIABLE_PATTERN = /\{\{([\w.-]+)\}\}/g;
 
 /**
  * Recursively replaces {{variable}} placeholders in an object tree
@@ -82,23 +82,26 @@ const VARIABLE_PATTERN = /\{\{([\w.]+)\}\}/g;
 export function substituteVariables(
   obj: unknown,
   bindings: Bindings,
+  typed = false,
 ): unknown {
   if (obj === null || obj === undefined) {
     return obj;
   }
 
   if (typeof obj === 'string') {
+    const whole = typed ? /^\{\{([\w.-]+)\}\}$/.exec(obj) : null;
+    if (whole) return structuredClone(resolveBinding(bindings, whole[1]!));
     return substituteVariablesInString(obj, bindings);
   }
 
   if (Array.isArray(obj)) {
-    return obj.map((item) => substituteVariables(item, bindings));
+    return obj.map((item) => substituteVariables(item, bindings, typed));
   }
 
   if (typeof obj === 'object') {
     const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(obj)) {
-      result[key] = substituteVariables(value, bindings);
+      result[key] = substituteVariables(value, bindings, typed);
     }
     return result;
   }
@@ -162,7 +165,7 @@ export class StepGraphCompiler {
    * @param bindings - Variable substitutions for {{variable}} placeholders
    * @returns An EventGraph with resolved variables
    */
-  compileStepToGraph(step: StepTemplate, bindings: Bindings,options:{strict?:boolean}={}): CompiledStepGraph {
+  compileStepToGraph(step: StepTemplate, bindings: Bindings,options:{strict?:boolean;typed?:boolean}={}): CompiledStepGraph {
     if(options.strict){
       const visit=(value:unknown):void=>{
         if(typeof value==='string'){for(const match of value.matchAll(VARIABLE_PATTERN))if(resolveBinding(bindings,match[1]!)===undefined)throw new Error('Unresolved step binding: '+match[1]);}
@@ -171,7 +174,7 @@ export class StepGraphCompiler {
       };visit(step);
     }
     // Substitute variables throughout the step template
-    const resolved = substituteVariables(step, bindings) as StepTemplate;
+    const resolved = substituteVariables(step, bindings, options.typed) as StepTemplate;
 
     // Build the event graph from the resolved step
     const events = Array.isArray(resolved.events)

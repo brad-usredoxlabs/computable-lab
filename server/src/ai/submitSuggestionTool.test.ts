@@ -305,7 +305,7 @@ describe('agent_intent — the constrained emission menu', () => {
     // — the elicited execute-chain attestation (case 3' "make 1 mL, 10x100uL
     // aliquots") rides the SAME one forced tool; the 'chain' draft adapter remains
     // the trust boundary. Still ONE forced tool.
-    expect(props.intent?.enum).toEqual(['event_graph', 'deck_layout', 'create_record', 'protocol_edit', 'workspace_action', 'compose_workstate', 'compose_analysis', 'query_workstate_history', 'event_shorthand', 'compose_record_draft', 'compose_receiving', 'compose_execute_chain', 'answer']);
+    expect(props.intent?.enum).toEqual(['event_graph', 'deck_layout', 'create_record', 'protocol_edit', 'workspace_action', 'protocol_method', 'compose_workstate', 'compose_analysis', 'query_workstate_history', 'event_shorthand', 'compose_record_draft', 'compose_receiving', 'compose_execute_chain', 'answer']);
     // deck_layout args
     expect(props.variantId?.type).toBe('string');
     // event_graph args carried over from the draft tool
@@ -363,4 +363,9 @@ describe('agent_intent — the constrained emission menu', () => {
   it('unknown intents parse as unknown regardless of extra fields', () => {
     expect(parseAgentIntentArgs({ intent: 'nonexistent' }).intent).toBe('unknown');
   });
+});
+
+it('forwards a native protocol method intent verbatim for compiler review',()=>{
+ const protocolMethod={operation:'publish-method',runId:'RUN-one',sourceId:'LPR-one',title:'Reviewed method',rationale:'Reuse',roleAssignments:[]};
+ const result=parseAgentIntentArgs({intent:'protocol_method',protocolMethod},USAGE,1,2);expect(result.intent).toBe('protocol_method');expect(result.protocolMethod).toEqual(protocolMethod);
 });

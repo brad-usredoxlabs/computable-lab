@@ -4,6 +4,7 @@ import type { AppContext } from '../server.js';
 import type { RecordEnvelope } from '../store/types.js';
 import { object, RecordRevisionService, token, type RevisionRef } from '../revisions/RecordRevisionService.js';
 import {effectiveLocalMethod} from './LocalMethod.js';
+import {publishedRevision,readPublishedMethod} from './ProtocolLibrary.js';
 import { protocolRefsOf, withAttachedProtocol } from './runProtocolList.js';
 import { reviewedWorkbench } from '../ingestion/ProtocolWorkbenchSave.js';
 
@@ -102,6 +103,9 @@ export async function stageRunProtocolSelection(ctx: AppContext, actor: string, 
     await snapshot(ctx, actor, id, pin);
   }
   if (!id) throw new Error('Choose an attached protocol or an accepted source review');
+  if(!pin&&selection.attach===true&&object((await read(ctx,actor,id)).payload).publication){
+    pin=await publishedRevision(ctx,actor,id);await readPublishedMethod(ctx,actor,id,pin);
+  }
   const refs = await attachedRefs(ctx, actor, run), existing = refs.find(ref => ref.id === id);
   if (existing && pin && object(existing.revisionRef).id !== pin.id) throw new Error('The attached protocol names another revision. Review the run');
   let attached = false;
@@ -115,6 +119,7 @@ export async function stageRunProtocolSelection(ctx: AppContext, actor: string, 
     attached = true;
   }
   const view = await readRunProtocolView(ctx, actor, run.recordId, id), payload = object(view.protocol.payload);
+  if(object(view.localProtocol?.payload).publication&&view.revisionRef)await readPublishedMethod(ctx,actor,id,view.revisionRef);
   const selected=object((await snapshot(ctx,actor,id,pin)).payload);
   if(selected.kind==='local-protocol'){localMethodId??=id;sourceProcedureId??=String(object(selected.inherits_from).id)}
   return { activeProtocolId: id, sourceProcedureId:sourceProcedureId??id,...(localMethodId?{localMethodId}:{}), summary: `${attached ? 'Attach and select' : 'Select'} ${String(payload.title ?? id)} (${Array.isArray(payload.steps) ? payload.steps.length : 0} steps${view.revisionRef ? ', saved revision' : ''}) in ${String(object(run.payload).title ?? run.recordId)}.`, attached, revisionRef: view.revisionRef };

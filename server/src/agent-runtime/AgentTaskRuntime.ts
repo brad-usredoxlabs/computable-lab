@@ -204,6 +204,9 @@ export class AgentTaskRuntime {
     });
   }
 
+  async bindNativeReview(id:string,taskId:string,review:Record<string,unknown>){
+    return this.locked(id,async()=>{const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);const task=stored.state.tasks.find(t=>t.taskId===taskId);if(!task||stored.state.activeTaskId!==taskId||task.status!=='active'||task.currentActionId)throw new AgentRuntimeError('The original native review task changed.');if(contentHash(task.context.nativeReview)===contentHash(review))return stored.state;task.context={...task.context,nativeReview:structuredClone(review)};stored.state.revision++;stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;});
+  }
   async command(id: string, raw: unknown): Promise<RuntimeCommandResponse> {
     const request = structuredClone(this.validate<RuntimeCommandRequest>(raw, 'command'));
     return this.locked(id, async () => {

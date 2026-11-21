@@ -48,6 +48,8 @@ export function AgentTaskBridge({session,options,ready}:{session:SurfaceChat;opt
     delivering.current=key
     const owner={conversationId:state.conversationId,taskId:active.taskId}
     const restore=async()=>{
+      const native=active.context?.nativeReview as {draftId?:string;deliveryId?:string}|undefined
+      if(delivery.result.protocolMethodProposal&&native?.draftId&&native.deliveryId===delivery.deliveryId){await session.flow.restoreNativeDraft(native.draftId);return}
       if(mode==='dialogue'&&task.view?.projection.proposal&&location.pathname===origin.pathname)await session.chat.receiveTaskContinuation!(task.view.projection.proposal,owner)
       await session.chat.receiveTaskContinuation!(delivery,owner,mode)
     }

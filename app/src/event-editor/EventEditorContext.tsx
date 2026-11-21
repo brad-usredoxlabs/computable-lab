@@ -304,6 +304,7 @@ export interface EventEditorState {
   focusPlacementId: string | null
   selection: WellSelection | null
   events: PlateEvent[]
+  methodInstances?:import('../types/protocolLibrary').ProtocolMethodInstance[]
   tipState: TipState
   preview: EventEditorPreview | null
   /**
@@ -415,6 +416,8 @@ export type EventEditorAction =
   | { type: 'load_success'; platforms: PlatformManifest[]; initialPlatformId?: string }
   | {
       type: 'load_event_graph_success'
+      preservePreview?: boolean
+      methodInstances?:import('../types/protocolLibrary').ProtocolMethodInstance[]
       eventGraphId: string
       runId: string | null
       events: PlateEvent[]
@@ -770,12 +773,13 @@ function reducer(state: EventEditorState, action: Action): EventEditorState {
         eventGraphSave: null,
         runId: action.runId,
         events: action.events,
+        methodInstances: action.methodInstances??[],
         labwares: action.labwares,
         equipments: action.equipments,
         placements: action.placements,
         focusPlacementId: null,
         selection: null,
-        preview: null,
+        preview: action.preservePreview?state.preview:null,
         // L2-SUITE-A-uifix2 A: a fresh deck load has no offer binding (the
         // offer is not a record field) — the accepted-then-reloaded arm rides
         // defect 5 / the deck-variant item, so the per-batch binding is
@@ -1580,6 +1584,7 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
           eventGraphId: graph.eventGraphId,
           runId: runId ?? graph.runId,
           events: graph.events,
+          methodInstances: graph.methodInstances,
           labwares: graph.labwares,
           equipments: graph.equipments,
           placements: graph.placements,
@@ -1599,6 +1604,21 @@ export function EventEditorProvider({ runId, eventGraphId, children }: ProviderP
     return () => {
       cancelled = true
     }
+  }, [eventGraphId, runId])
+
+  useEffect(() => {
+    let cancelled = false
+    const saved = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (detail?.operation !== 'instantiate-method' || detail.runId !== runId || detail.graphId !== eventGraphId) return
+      void loadAcceptedEventGraph(eventGraphId!).then(graph => {
+        if (!cancelled) dispatch({ type: 'load_event_graph_success', ...graph, preservePreview: true })
+      }).catch((error: unknown) => {
+        if (!cancelled) dispatch({ type: 'load_error', error: error instanceof Error ? error.message : String(error) })
+      })
+    }
+    window.addEventListener('cl:protocol-method-saved', saved)
+    return () => { cancelled = true; window.removeEventListener('cl:protocol-method-saved', saved) }
   }, [eventGraphId, runId])
 
   // Rehydrate the undo/redo stack from localStorage after a load, so undo

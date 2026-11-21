@@ -68,6 +68,7 @@ export type OpenTabsAction =
   | { type: 'rename'; tabId: string; title: string }
   | { type: 'set-right-pane-mode'; tabId: string; mode: WorkspaceRightPaneMode }
   | {type:'set-protocol-inspection';tabId:string;value:import('../../types/protocolInspection').ProtocolInspectionCursor|null}
+  | {type:'set-protocol-library';tabId:string;value:import('../../types/protocolLibrary').ProtocolLibraryState}
   | { type: 'set-conversation'; tabId: string; conversation: ConversationBinding }
   | { type: 'replace'; state: OpenTabsState }
   | { type: 'back' }
@@ -139,6 +140,7 @@ function newOpenTabState(tab: WorkspaceTab, seedBreadcrumb?: BreadcrumbItem[]): 
 
 export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): OpenTabsState {
   switch (action.type) {
+    case 'set-protocol-library': return {...state,tabs:state.tabs.map(entry=>entry.tab.id===action.tabId&&entry.tab.kind==='run'?{...entry,tab:{...entry.tab,protocolLibrary:action.value}}:entry)}
     case 'set-protocol-inspection': {
       return {...state,tabs:state.tabs.map(entry=>{if(entry.tab.id!==action.tabId||entry.tab.kind!=='run')return entry;const {protocolInspection:_old,...tab}=entry.tab;return {...entry,tab:{...tab,...(action.value?{protocolInspection:action.value}:{})}}})}
     }
@@ -212,6 +214,8 @@ export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): O
         // inspection cursor belongs to the session, not that registration.
         // Keep it for this same run; scope validation happens in the loader.
         const keptTab = {
+          ...(entry.tab.kind === 'run' && tab.kind === 'run' && entry.tab.runId === tab.runId && entry.tab.protocolLibrary
+            ? {protocolLibrary:entry.tab.protocolLibrary} : {}),
           ...(entry.tab.kind === 'run' && tab.kind === 'run' && entry.tab.runId === tab.runId && entry.tab.protocolInspection
             ? {protocolInspection: entry.tab.protocolInspection} : {}),
           ...tab,
@@ -524,6 +528,7 @@ export function saveToStorage(state: OpenTabsState, userId?: string): void {
 
 export interface OpenTabsContextValue {
   setProtocolInspection:(tabId:string,value:import('../../types/protocolInspection').ProtocolInspectionCursor|null)=>void
+  setProtocolLibrary:(tabId:string,value:import('../../types/protocolLibrary').ProtocolLibraryState)=>void
   setConversation: (tabId: string, conversation: ConversationBinding) => void
   state: OpenTabsState
   openTab: (tab: WorkspaceTab, activate?: boolean, seedBreadcrumb?: BreadcrumbItem[]) => void
@@ -634,6 +639,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     dispatch({ type: 'set-right-pane-mode', tabId, mode })
   }, [])
   const setProtocolInspection=useCallback((tabId:string,value:import('../../types/protocolInspection').ProtocolInspectionCursor|null)=>dispatch({type:'set-protocol-inspection',tabId,value}),[])
+  const setProtocolLibrary=useCallback((tabId:string,value:import('../../types/protocolLibrary').ProtocolLibraryState)=>dispatch({type:'set-protocol-library',tabId,value}),[])
   const setConversation = useCallback((tabId: string, conversation: ConversationBinding) => {
     dispatch({type: 'set-conversation', tabId, conversation})
   }, [])
@@ -653,6 +659,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     openTab,
     navigateTab,
     navigateActiveTab,
+    setProtocolLibrary,
     closeTab,
     activateTab,
     renameTab,
@@ -673,7 +680,7 @@ export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {
     withinBack,
     withinForward,
     replaceState,
-  }), [state, openTab, navigateTab, navigateActiveTab, closeTab, activateTab, renameTab, setRightPaneMode, setConversation,setProtocolInspection, back, forward, withinBack, withinForward, replaceState])
+  }), [state, openTab, navigateTab, navigateActiveTab, closeTab, activateTab, renameTab, setRightPaneMode, setConversation,setProtocolInspection,setProtocolLibrary, back, forward, withinBack, withinForward, replaceState])
 
   return <OpenTabsContext.Provider value={value}>{children}</OpenTabsContext.Provider>
 }

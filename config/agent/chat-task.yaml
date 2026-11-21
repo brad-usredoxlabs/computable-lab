@@ -1,4 +1,5 @@
 version: 1
+protocolLibraryContext: true
 sourceContextFields: [runId, eventGraphId, protocolId, recordId]
 dialogueEvents: [status, thinking, text_delta, error, pipeline_diagnostics]
 dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]

@@ -198,7 +198,7 @@ describe('POST /protocols/:id/steps/:stepId/subgraph (commit a step realization)
     expect(step.subGraphRef).toMatchObject({ kind: 'record', type: 'event-graph' })
   })
 
-  it('GET graph prefers the committed realization over the compiled template', async () => {
+  it('legacy GET graph requires an attached run instead of substituting a mutable head', async () => {
     // Commit a realization first.
     const commit = await app.inject({
       method: 'POST',
@@ -209,14 +209,11 @@ describe('POST /protocols/:id/steps/:stepId/subgraph (commit a step realization)
       },
     })
     expect(commit.statusCode).toBe(200)
-    const { realizationId } = JSON.parse(commit.payload)
 
-    // GET graph should return the committed events (not a compiled template).
+    // A head-only request has no reviewed method or run bindings.
     const res = await app.inject({ method: 'GET', url: `/api/protocols/${protocolId}/steps/step-1/graph` })
-    expect(res.statusCode).toBe(200)
-    const { graph } = JSON.parse(res.payload)
-    expect(graph.id).toBe(realizationId)
-    expect(graph.events[0]).toMatchObject({ eventId: 'E-committed' })
+    expect(res.statusCode).toBe(409)
+    expect(JSON.parse(res.payload).error).toBe('PINNED_RUN_REQUIRED')
   })
 
   it('rejects a non-protocol record with 404', async () => {

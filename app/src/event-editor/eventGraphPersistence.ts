@@ -2,6 +2,7 @@ import { apiClient } from '../shared/api/client'
 import { normalizeEventGraphEventsForSave } from '../editor/lib/serialDilutionPlan'
 import type { Labware } from '../types/labware'
 import type { PlateEvent } from '../types/events'
+import type { ProtocolMethodInstance } from '../types/protocolLibrary'
 import type { Equipment } from '../types/equipment'
 import type { EventEditorPlacement, LabwareOrientation, PlacementLocation } from './types'
 
@@ -31,6 +32,7 @@ export interface RunDeckMemory {
 
 export interface AcceptedEventGraphPayload {
   events: PlateEvent[]
+  methodInstances?: ProtocolMethodInstance[]
   labwares: Labware[]
   runId?: string
   name: string
@@ -64,6 +66,7 @@ export interface PersistAcceptedEventGraphInput {
   expectedSha?: string
   runId: string | null
   events: PlateEvent[]
+  methodInstances?: ProtocolMethodInstance[]
   labwares: Record<string, Labware>
   placements: EventEditorPlacement[]
   platformId?: string
@@ -80,6 +83,7 @@ export interface PersistAcceptedEventGraphInput {
 interface LoadEventGraphResult {
   id: string
   events?: unknown[]
+  methodInstances?: ProtocolMethodInstance[]
   labwares?: unknown[]
   runId?: string
   name?: string
@@ -187,6 +191,7 @@ export function hydrateEventEditorGraph(graph: LoadEventGraphResult): {
   eventGraphId: string
   runId: string | null
   events: PlateEvent[]
+  methodInstances?: ProtocolMethodInstance[]
   labwares: Record<string, Labware>
   // Interesting: the load endpoint does not return equipments (they are added
   // during editing through add_equipment / preview actions), but the editor's
@@ -201,6 +206,7 @@ export function hydrateEventEditorGraph(graph: LoadEventGraphResult): {
     eventGraphId: graph.id,
     runId: graph.runId ?? null,
     events: Array.isArray(graph.events) ? graph.events as PlateEvent[] : [],
+    ...(graph.methodInstances ? { methodInstances: graph.methodInstances } : {}),
     labwares: labwareRecord(graph.labwares),
     equipments: {},
     placements: editorPlacements.length > 0 ? editorPlacements : parseDeckLayoutPlacements(graph.deckLayout),
@@ -290,6 +296,7 @@ export function buildAcceptedEventGraphPayload(input: Omit<PersistAcceptedEventG
   const runId = input.runId || undefined
   return {
     events: normalizeEventGraphEventsForSave(input.events),
+    ...(input.methodInstances ? { methodInstances: input.methodInstances } : {}),
     labwares: Object.values(input.labwares),
     runId,
     name: runId ? `Event Graph for ${runId}` : 'Event Editor Draft',
@@ -385,5 +392,6 @@ export async function loadAcceptedEventGraph(
   loadEventGraph: LoadEventGraphFn = apiClient.loadEventGraph,
 ): Promise<ReturnType<typeof hydrateEventEditorGraph>> {
   const graph = await loadEventGraph(eventGraphId)
+  if ('roleTemplate' in graph && graph.roleTemplate) throw new Error('Bind this reusable method to the run before opening it as a concrete event graph.')
   return hydrateEventEditorGraph(graph)
 }

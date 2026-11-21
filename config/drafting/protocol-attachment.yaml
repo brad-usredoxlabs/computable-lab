@@ -9,5 +9,6 @@ referenceText:
   parentRefPath: [source, ref]
   parentRefKinds: [record]
 reviewAdapters:
+  protocol-publication: {requiresWorkbench: false}
   protocol-workbench: {requiresWorkbench: true}
   local-method: {requiresWorkbench: false}

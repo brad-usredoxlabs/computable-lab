@@ -74,6 +74,7 @@ export function useDeckAutosave(options: DeckAutosaveOptions = {}): void {
         eventGraphId,
         runId: state.runId,
         events: state.events,
+        ...(state.methodInstances ? { methodInstances: state.methodInstances } : {}),
         labwares: state.labwares,
         placements: state.placements,
         ...(state.runId ? { platformId: state.platformId, variantId: state.variantId } : {}),

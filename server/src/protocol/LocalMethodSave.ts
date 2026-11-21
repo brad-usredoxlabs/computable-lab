@@ -4,7 +4,7 @@ import {deriveLocalEdits,effectiveLocalMethod,localMethodPolicy,sourceRoles,type
 
 /** A staging-store capability, shared by the native protocol save adapter.
  * Saving this local artifact never rewrites the source or an earlier method. */
-export async function stageLocalMethod(ctx:AppContext,actor:string,args:{sourceId:string;sourceRevision:RevisionRef;source:Record<string,unknown>;working:Record<string,unknown>;review:Record<string,unknown>;roles?:SourceRole[];runId:string;branchResolution?:unknown[]},now:()=>string){
+export async function stageLocalMethod(ctx:AppContext,actor:string,args:{sourceId:string;sourceRevision:RevisionRef;source:Record<string,unknown>;working:Record<string,unknown>;review:Record<string,unknown>;roles?:SourceRole[];runId:string;branchResolution?:unknown[];publication?:Record<string,unknown>},now:()=>string){
  const policy=localMethodPolicy(),valid=ctx.validator.validate(args.review,policy.reviewSchema);
  if(!valid.valid)throw new Error('Local method review: '+JSON.stringify(valid.errors));
  for(const key of new Set([...Object.keys(args.source),...Object.keys(args.working)]))if(key!=='steps'&&!policy.metadataFields.includes(key)&&contentHash(args.source[key])!==contentHash(args.working[key]))throw new Error('Local edits cannot change source identity or lifecycle fields: '+key);
@@ -24,8 +24,9 @@ export async function stageLocalMethod(ctx:AppContext,actor:string,args:{sourceI
  }
  const supersedes=typeof args.review.supersedesId==='string'?await pin(args.review.supersedesId,['local-protocol']):undefined;
  if(supersedes&&object(object((await read(supersedes.id)).payload).inherits_from).id!==args.sourceId)throw new Error('The prior local method belongs to another source procedure.');
- const payload={kind:'local-protocol',protocolLayer:'lab',recordId:policy.prefix+contentHash({actor,source:args.sourceRevision,method,substitutions,supersedes,branchResolution:args.branchResolution}).slice(0,policy.identityLength),title:args.working.title===args.source.title?String(args.source.title)+' (local method)':String(args.working.title),createdBy:actor,status:'draft',inherits_from:{kind:'record',type:'protocol',id:args.sourceId,revisionRef:args.sourceRevision},overrides:{substitutions},method,...(args.branchResolution?{branch_resolution:args.branchResolution}:{}),...(supersedes?{supersedes}:{})};
+ const payload={kind:'local-protocol',protocolLayer:'lab',recordId:policy.prefix+contentHash({actor,source:args.sourceRevision,method,substitutions,supersedes,branchResolution:args.branchResolution,...(args.publication?{publication:args.publication}:{})}).slice(0,policy.identityLength),title:args.working.title===args.source.title?String(args.source.title)+' (local method)':String(args.working.title),createdBy:actor,status:'draft',inherits_from:{kind:'record',type:'protocol',id:args.sourceId,revisionRef:args.sourceRevision},overrides:{substitutions},method,...(args.branchResolution?{branch_resolution:args.branchResolution}:{}),...(supersedes?{supersedes}:{}),...(args.publication?{publication:{...args.publication,effectiveHash:''}}:{})};
  const effective=effectiveLocalMethod(args.source,payload);
+ if(payload.publication)payload.publication.effectiveHash=contentHash(effective.protocol);
  const shape=ctx.validator.validate(effective.protocol,'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml');
  if(!shape.valid)throw new Error('Effective local method: '+JSON.stringify(shape.errors));
  const prior=await ctx.store.get(payload.recordId);

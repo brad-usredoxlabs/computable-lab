@@ -78,15 +78,20 @@ export class FormDraftService {
     const intent = object(body.intent);
     if(body.taskOwner){const {validateTaskOwner}=await import('../agent-runtime/WorkspaceTaskEntry.js');await validateTaskOwner(this.ctx,this.actor,body.taskOwner);}
     if (!adapter.operations.includes(String(intent.operation))) throw new DraftError('This operation is not registered for form authoring.');
-    const id = typeof body.draftId === 'string' ? body.draftId : `DRAFT-${randomUUID()}`;
+    const {nativeTaskDraftId}=await import('./NativeDraftTask.js');
+    const nativeId=await nativeTaskDraftId(this.ctx,this.actor,{adapter:String(body.adapter),intent,...(body.taskOwner?{taskOwner:body.taskOwner as NonNullable<DraftInput['taskOwner']>}: {})});
+    const id = typeof body.draftId === 'string' ? body.draftId : nativeId??`DRAFT-${randomUUID()}`;
     return withRecordLock(this.ctx.store,id,async()=>{
-      const prior = body.draftId ? await this.read(id) : undefined;
+      const existing=nativeId&&!body.draftId?await this.ctx.store.get(id):null;
+      const prior=body.draftId||existing?await this.read(id):undefined;
+      if(prior&&!body.draftId&&nativeId)return prior.draft.compiled;
       if (prior && (prior.draft.revision !== body.revision || prior.draft.status !== 'review')) throw new DraftError('Draft changed or is already being saved. Review the current draft.',409);
       const target = object(body.target);
       const input: DraftInput = {adapter:String(body.adapter),intent:structuredClone(intent),
         ...(body.taskOwner?{taskOwner:structuredClone(body.taskOwner) as NonNullable<DraftInput['taskOwner']>}:{}),
         ...(typeof body.userRequest==='string'?{userRequest:body.userRequest}:{}),
         ...(typeof target.recordId==='string'?{target:{recordId:target.recordId,...(typeof target.contentHash==='string'?{contentHash:target.contentHash}:{})}}:{})};
+      if(prior && prior.draft.input.adapter!==input.adapter)throw new DraftError('Draft adapter changed. Start a new review.',409);
       if(prior && prior.draft.input.target?.recordId !== input.target?.recordId) throw new DraftError('Draft target changed. Start a new draft.',409);
       if(prior && contentHash(prior.draft.input.taskOwner)!==contentHash(input.taskOwner))throw new DraftError('Draft task owner changed. Start a new draft.',409);
       if(prior?.draft.input.target && input.target)input.target=prior.draft.input.target;
@@ -94,6 +99,7 @@ export class FormDraftService {
       const compiled = await this.evaluate(draft,adapter);
       if(input.target && !input.target.contentHash && compiled.reads[input.target.recordId])input.target.contentHash=compiled.reads[input.target.recordId]!;
       await this.persist({...draft,compiled},prior?.env);
+      const {bindNativeDraftTask}=await import('./NativeDraftTask.js');await bindNativeDraftTask(this.ctx,this.actor,{...draft,compiled});
       return compiled;
     });
   }
@@ -272,7 +278,7 @@ export class FormDraftService {
         // flips the checkpoint to 'resumed' at most once. Every refusal is NOTED on
         // the result; the seam never throws out of accept and never re-commits the
         // creation. Unlinked drafts: the checkpoint store is untouched.
-        return this.acceptedResult(draft);
+        return this.acceptedResult({...draft,status:'accepted'});
       }catch(error){throw new DraftError(`Save incomplete; retry Accept and save to finish the same draft. ${(error as Error).message}`,503);}
       });
     });
@@ -283,16 +289,19 @@ export class FormDraftService {
     return withRecordLock(this.ctx.store, id, async () => {
       const { env, draft } = await this.read(id);
       if (draft.revision !== body.revision || draft.compiled.reviewHash !== body.reviewHash) throw new DraftError('Draft changed. Review the current revision.', 409);
-      if (draft.status === 'rejected') return { rejected: true };
+      if (draft.status === 'rejected') {const {settleNativeDraftTask}=await import('./NativeDraftTask.js');const agentTaskView=await settleNativeDraftTask(this.ctx,this.actor,draft);return {rejected:true,...(agentTaskView?{agentTaskView}:{})}}
       if (draft.status !== 'review') throw new DraftError('A saved or incomplete save cannot be rejected. Finish the existing save first.', 409);
       await this.persist({ ...draft, status: 'rejected' }, env);
-      return { rejected: true };
+      const {settleNativeDraftTask}=await import('./NativeDraftTask.js'),agentTaskView=await settleNativeDraftTask(this.ctx,this.actor,{...draft,status:'rejected'});
+      return { rejected: true,...(agentTaskView?{agentTaskView}:{}) };
     });
   }
+  async get(id:string){const {draft}=await this.read(id);return {input:draft.input,status:draft.status,compiled:draft.compiled,...(draft.status==='accepted'?{accepted:await this.acceptedResult(draft)}:{})}}
   private async acceptedResult(draft: DraftRecord): Promise<Record<string, unknown>> {
     const journeyResume = await this.resumeNounCreateJourney(draft);
     const {acceptedWorkspaceTask}=await import('../agent-runtime/WorkspaceTaskEntry.js');
-    const agentTaskView=await acceptedWorkspaceTask(this.ctx,this.actor,draft);
+    const {settleNativeDraftTask}=await import('./NativeDraftTask.js');
+    const agentTaskView=await acceptedWorkspaceTask(this.ctx,this.actor,draft)??await settleNativeDraftTask(this.ctx,this.actor,draft);
     return { ...draft.compiled.result,...(journeyResume?{journeyResume}:{}),...(agentTaskView?{agentTaskView}:{}) };
   }
 

@@ -307,3 +307,9 @@ describe('StepGraphCompiler', () => {
     });
   });
 });
+
+it('retains scientific numeric and reference types with hyphenated resource roles',()=>{
+ const material={kind:'record',type:'material',id:'MAT-buffer'};
+ const result=new StepGraphCompiler().compileStepToGraph({stepId:'step-1',kind:'other',events:[{eventId:'event-1',event_type:'add_material',details:{labwareId:'{{labware.sample-plate}}',material_ref:'{{materials.binding-buffer}}',volume:{value:'{{parameters.dose}}',unit:'uL'}}}]},{labware:{'sample-plate':'actual-plate'},materials:{'binding-buffer':material},parameters:{dose:25}},{strict:true,typed:true});
+ expect(result.graph.events[0]!.details).toMatchObject({labwareId:'actual-plate',material_ref:material,volume:{value:25,unit:'uL'}});
+});

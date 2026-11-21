@@ -13,6 +13,14 @@ required:
 - labwares
 
 properties:
+  roleTemplate:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/protocol-library.schema.yaml#/$defs/template
+    description: Reusable role placeholders; must be bound and validated before use as a run graph.
+  methodInstances:
+    type: array
+    items:
+      $ref: https://computable-lab.com/schema/computable-lab/workflow/protocol-library.schema.yaml#/$defs/instance
+    description: Exact method pins, resource bindings and stable event correspondence composed into this run plan.
   protocolRevisionRef:
     $ref: "./datatypes/revision-ref.schema.yaml"
   protocolSource:

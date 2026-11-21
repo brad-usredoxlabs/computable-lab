@@ -1,0 +1,185 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/protocol-library.schema.yaml
+title: Reviewed reusable methods and run instantiation
+$defs:
+  libraryQuery:
+    type: object
+    additionalProperties: false
+    properties:
+      protocolId: { type: string, minLength: 1 }
+  publishedQuery:
+    type: object
+    additionalProperties: false
+    required: [revisionId]
+    properties:
+      revisionId: { type: string, minLength: 1 }
+  surfaceState:
+    type: object
+    additionalProperties: false
+    required: [open, working]
+    properties:
+      open: {type: boolean}
+      working: {type: object}
+      dirty: {type: boolean}
+      draftId: {type: string}
+  reviewBinding:
+    type: object
+    additionalProperties: false
+    required: [draftId, revision, reviewHash, adapter, deliveryId]
+    properties:
+      draftId: {type: string, minLength: 1}
+      revision: {type: integer, minimum: 1}
+      reviewHash: {type: string, minLength: 1}
+      adapter: {enum: [protocol-publication, protocol-instantiation]}
+      deliveryId: {type: string, minLength: 1}
+  pin:
+    allOf:
+    - $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    - type: object
+      required: [kind, type, id, revisionRef]
+      properties:
+        kind: {const: record}
+  roleAssignment:
+    type: object
+    additionalProperties: false
+    required: [category, sourceId, roleId]
+    properties:
+      category: {enum: [labware, materials, instruments]}
+      sourceId: {type: string, minLength: 1}
+      roleId: {type: string, pattern: '^[A-Za-z_][A-Za-z0-9_-]*$'}
+      description: {type: string}
+  parameterBinding:
+    type: object
+    additionalProperties: false
+    required: [stepId, eventId, path, parameter]
+    properties:
+      stepId: {type: string, minLength: 1}
+      eventId: {type: string, minLength: 1}
+      path: {type: string, pattern: '^/details/[^\s]+$'}
+      parameter: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_]*$'}
+  publish:
+    type: object
+    additionalProperties: false
+    required: [operation, runId, sourceId, title, rationale, roleAssignments]
+    properties:
+      requestId: {type: string}
+      operation: {const: publish-method}
+      runId: {type: string, minLength: 1}
+      sourceId: {type: string, minLength: 1}
+      sourceRevisionRef:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+      title: {type: string, minLength: 1}
+      rationale: {type: string, minLength: 1}
+      roleAssignments:
+        type: array
+        items: {$ref: '#/$defs/roleAssignment'}
+      parameterBindings:
+        type: array
+        items: {$ref: '#/$defs/parameterBinding'}
+  template:
+    type: object
+    additionalProperties: false
+    required: [version, parameterBindings]
+    properties:
+      version: {const: 1}
+      parameterBindings:
+        type: array
+        items: {$ref: '#/$defs/parameterBinding'}
+  publication:
+    type: object
+    additionalProperties: false
+    required: [version, reviewId, reviewRevision, sourceMethod, sourceRun, effectiveHash, dependencies, steps]
+    properties:
+      version: {const: 1}
+      reviewId: {type: string, minLength: 1}
+      reviewRevision: {type: integer, minimum: 1}
+      sourceMethod: {$ref: '#/$defs/pin'}
+      sourceRun: {$ref: '#/$defs/pin'}
+      effectiveHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      dependencies:
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/pin'}
+      steps:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [stepId, mode]
+          properties:
+            stepId: {type: string, minLength: 1}
+            mode: {enum: [executable, documentation-only]}
+            graph: {$ref: '#/$defs/pin'}
+          allOf:
+          - if:
+              properties: {mode: {const: executable}}
+            then: {required: [graph]}
+            else: {not: {required: [graph]}}
+  bindings:
+    type: object
+    additionalProperties: false
+    properties:
+      labware:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [roleId, labwareId]
+          properties:
+            roleId: {type: string, minLength: 1}
+            labwareId: {type: string, minLength: 1}
+      materials:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [roleId, materialRef]
+          properties:
+            roleId: {type: string, minLength: 1}
+            materialRef: {$ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml}
+      instruments:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [roleId, instrumentRef]
+          properties:
+            roleId: {type: string, minLength: 1}
+            instrumentRef:
+              allOf:
+              - {$ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml}
+              - type: object
+                properties:
+                  kind: {const: record}
+                  type: {const: equipment}
+  instantiate:
+    type: object
+    additionalProperties: false
+    required: [operation, runId, methodId, bindings, parameters]
+    properties:
+      requestId: {type: string}
+      operation: {const: instantiate-method}
+      runId: {type: string, minLength: 1}
+      methodId: {type: string, minLength: 1}
+      methodRevisionRef:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+      bindings: {$ref: '#/$defs/bindings'}
+      parameters: {type: object}
+  instance:
+    type: object
+    additionalProperties: false
+    required: [instanceId, method, bindings, parameters, steps]
+    properties:
+      instanceId: {type: string, minLength: 1}
+      method: {$ref: '#/$defs/pin'}
+      bindings: {$ref: '#/$defs/bindings'}
+      parameters: {type: object}
+      steps:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [stepId, eventIds]
+          properties:
+            stepId: {type: string, minLength: 1}
+            eventIds: {type: array, uniqueItems: true, items: {type: string}}

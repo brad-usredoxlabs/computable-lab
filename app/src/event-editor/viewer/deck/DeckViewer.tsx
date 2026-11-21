@@ -1,4 +1,5 @@
 import {ProtocolReplayControls} from '../../protocol/ProtocolReplayControls'
+import {ProtocolLibrarySurface} from '../../../run/ProtocolLibrarySurface'
 /**
  * DeckViewer — workspace viewer for `kind: 'deck'` tabs.
  *
@@ -63,9 +64,9 @@ export function DeckViewer() {
   // (no longer the page root class).
   return (
     <div className="event-editor event-editor__stage-host">
-      <ProtocolReplayControls />
+      <ProtocolLibrarySurface><ProtocolReplayControls />
       <DeckStage />
-      <LabwareOperationTimeline />
+      <LabwareOperationTimeline /></ProtocolLibrarySurface>
     </div>
   )
 }

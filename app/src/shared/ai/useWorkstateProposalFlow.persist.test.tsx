@@ -35,6 +35,8 @@ vi.mock('../api/client', () => ({
   apiClient: {
     compileWorkstateDraft: vi.fn(),
     acceptWorkstateDraft: vi.fn(),
+    getNativeDraft: vi.fn(),
+    rejectNativeDraft: vi.fn(),
   },
 }))
 
@@ -201,3 +203,21 @@ describe('u1persist — the pending compiled proposal is durable across a reload
     expect(sessionStorage.getItem(KEY)).not.toBeNull() // a failed accept is not a spend — the entry survives
   })
 })
+
+it('restores a protocol review by server identity, invalidates edited fields and recompiles the same draft',async()=>{
+ const compiled={...COMPILED_OK,result:{protocolMethodSaved:true,operation:'publish-method',runId:'RUN-one',localProtocolId:'LPR-one'}};
+ vi.mocked(apiClient.getNativeDraft).mockResolvedValue({input:{adapter:'protocol-publication',intent:{operation:'publish-method',runId:'RUN-one'}},status:'review',compiled});
+ vi.mocked(apiClient.compileWorkstateDraft).mockResolvedValue({...compiled,revision:4});
+ const hook=setup();await act(async()=>{await hook.result.current.restoreNativeDraft(compiled.draftId)});
+ expect(hook.result.current.card).toMatchObject({adapter:'protocol-publication',phase:'review',draftId:compiled.draftId,revision:3});expect(apiClient.compileWorkstateDraft).not.toHaveBeenCalled();
+ act(()=>hook.result.current.invalidateWorkstate());expect(hook.result.current.card).toBeNull();
+ await act(async()=>{await hook.result.current.proposeWorkstate('protocol-publication',{operation:'publish-method',runId:'RUN-one',title:'Edited'})});
+ expect(apiClient.compileWorkstateDraft).toHaveBeenCalledWith(expect.objectContaining({draftId:compiled.draftId,revision:3}));expect(hook.result.current.card?.revision).toBe(4);
+});
+it('rejects a protocol review through native persistence and never executes a workstate',async()=>{
+ const compiled={...COMPILED_OK,result:{protocolMethodSaved:true}};
+ vi.mocked(apiClient.getNativeDraft).mockResolvedValue({input:{adapter:'protocol-instantiation',intent:{operation:'instantiate-method'}},status:'review',compiled});
+ vi.mocked(apiClient.rejectNativeDraft).mockResolvedValue({rejected:true});
+ const hook=setup();await act(async()=>{await hook.result.current.restoreNativeDraft(compiled.draftId)});await act(async()=>{hook.result.current.rejectWorkstate()});
+ await waitFor(()=>expect(apiClient.rejectNativeDraft).toHaveBeenCalledWith({draftId:compiled.draftId,revision:3,reviewHash:compiled.reviewHash}));expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled();expect(hook.result.current.card).toBeNull();
+});

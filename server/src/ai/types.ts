@@ -396,6 +396,7 @@ export interface MaterialJourneyReturn {
 export interface EditorContext {
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
+  protocolLibrary?:Record<string,unknown>;
   materialReturn?: MaterialJourneyReturn;
   recordReturn?: {checkpoint:JourneyCheckpointRef;recordId:string;recordKind:string;revision:string};
   journeyThread?: { threadId: string; endpoint: string; scope?: string; messageId: string; originRoute: string; messageMetadata?: Record<string, unknown> };
@@ -787,6 +788,7 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  protocolMethodProposal?: Record<string,unknown>;
   sequenceProposal?: Record<string, unknown>;
   /** Whether the agent completed successfully. */
   success: boolean;
@@ -1064,6 +1066,7 @@ export type AgentEvent =
    * compilation trust boundary (OQ1 ruling, spec §4).
    */
   | { type: 'workstate_proposal'; workstate: Record<string, unknown> }
+  | { type: 'protocol_method_proposal'; protocolMethod: Record<string, unknown> }
   /**
    * PB-CH-5 — the model's analysis INTENT, retained verbatim (compose_analysis).
    * This is NOT a compiled draft and is NOT actionable alone: the drafts compile

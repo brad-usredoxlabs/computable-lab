@@ -53,7 +53,7 @@ import { useSurfaceRegistry } from '../surfaces/registry'
  *  seam — the flow body stays shared machinery; the only chain-specific
  *  handling is carrying the server-built `card` document verbatim into the
  *  card state (the recordFields precedent — the client builds no copy). */
-export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'formulation-preparation'
+export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'formulation-preparation' | 'protocol-publication' | 'protocol-instantiation'
 
 /**
  * The mount-side card state. Mirrors WorkstateProposalCard's props so a mount
@@ -87,6 +87,8 @@ export interface WorkstateProposalCardState {
 }
 
 export interface WorkstateProposalFlow {
+  restoreNativeDraft:(draftId:string)=>Promise<void>
+  invalidateWorkstate:()=>void
   /** The single pending card (null = no proposal in flight). */
   card: WorkstateProposalCardState | null
   /** Relay a tier-2 INTENT to POST /api/drafts/compile (THE trust boundary).
@@ -112,11 +114,12 @@ export interface NativeDraftTransport {
   restore: () => Promise<{adapter:WorkstateAdapter;compiled:Awaited<ReturnType<typeof apiClient.compileWorkstateDraft>>}|null>
   reject: () => Promise<void>
 }
-export function useWorkstateProposalFlow(options?: {storageKey?: string; transport?:NativeDraftTransport;taskOwner?:()=>Promise<{conversationId:string;taskId:string}|undefined>;onAccepted?: (result: Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>) => void | Promise<void>;onInvocationAccepted?:(result:Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>)=>boolean|Promise<boolean>}): WorkstateProposalFlow {
+export function useWorkstateProposalFlow(options?: {storageKey?: string; transport?:NativeDraftTransport;taskOwner?:()=>Promise<{conversationId:string;taskId:string}|undefined>;onAccepted?: (result: Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>) => void | Promise<void>;onInvocationAccepted?:(result:Awaited<ReturnType<typeof apiClient.acceptWorkstateDraft>>)=>boolean|Promise<boolean>;onNativeRejected?:(result:{agentTaskView?:import('../../types/agentTask').AgentTaskView})=>void}): WorkstateProposalFlow {
   const taskOwner=useRef(options?.taskOwner);taskOwner.current=options?.taskOwner
   const invocationAccepted=useRef(options?.onInvocationAccepted);invocationAccepted.current=options?.onInvocationAccepted
   const nativeTransport=useRef(options?.transport);nativeTransport.current=options?.transport
   const acceptedSink = useRef(options?.onAccepted)
+  const rejectedSink=useRef(options?.onNativeRejected);rejectedSink.current=options?.onNativeRejected
   acceptedSink.current = options?.onAccepted
   // The executor is CONSUMED (PB-CH-3): its optional-provider diagnostics
   // (NO_TAB_STORE / NO_FOCUS_PROVIDER) are the conservative shape — no
@@ -129,6 +132,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   // compile is DISCARDED (never resurrected).
   const [card, setCardState] = useState<WorkstateProposalCardState | null>(null)
   const cardRef = useRef<WorkstateProposalCardState | null>(null)
+  const pendingAdapterRef = useRef<WorkstateAdapter|null>(null)
   const pendingDraftRef = useRef<{ draftId: string; revision: number; reviewHash: string } | null>(null)
   const compileSeqRef = useRef(0)
 
@@ -203,6 +207,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
       clearPendingProposal() // malformed entry — drop, stay null
       return
     }
+    pendingAdapterRef.current=obj.adapter as WorkstateAdapter
     pendingDraftRef.current = { draftId: id.draftId, revision: id.revision, reviewHash: id.reviewHash }
     // setCard (NOT setCardState): the rehydrated card must be the flow's
     // current card — cardRef.current drives acceptWorkstate's guard.
@@ -224,6 +229,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   }, [clearPendingProposal, setCard])
 
   const receiveCompiled=useCallback((adapter:WorkstateAdapter,res:Awaited<ReturnType<typeof apiClient.compileWorkstateDraft>>)=>{
+        pendingAdapterRef.current=adapter
         pendingDraftRef.current = { draftId: res.draftId, revision: res.revision, reviewHash: res.reviewHash }
         const result = (res.result ?? {}) as {
           sessionDocument?: { tabs?: Array<{ kind?: unknown; title?: unknown }> }
@@ -296,7 +302,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
       const seq = compileSeqRef.current + 1
       compileSeqRef.current = seq
       setCard({ adapter, phase: 'compiling' })
-      const pending = pendingDraftRef.current
+      const pending = pendingAdapterRef.current===adapter?pendingDraftRef.current:null
       try {
         // FAME-3 W6 (OQ-4 OPT-A step 7): the edit-record arm's named target
         // record rides the compile REQUEST BODY (body.target.recordId), never
@@ -376,6 +382,10 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   const rejectWorkstate = useCallback(() => {
     if (cardRef.current?.phase === 'incomplete') return
     const native=nativeTransport.current
+    const pending=pendingDraftRef.current,current=cardRef.current
+    if(!native&&pending&&(current?.adapter==='protocol-publication'||current?.adapter==='protocol-instantiation')){
+      void apiClient.rejectNativeDraft(pending).then(result=>rejectedSink.current?.(result)).catch(error=>setCard({...current,phase:'blocked',diagnostics:[{message:String(error)}]}))
+    }
     if(native)void native.reject().catch(error=>setCard({adapter:'formulation-preparation',phase:'blocked',diagnostics:[{message:String(error)}]}))
     pendingDraftRef.current = null
     clearPendingProposal() // abandon is durable too — the bar is gone on reload
@@ -422,5 +432,13 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
     [executor, surfaces, proposeWorkstate],
   )
 
-  return { card, proposeWorkstate, acceptWorkstate, rejectWorkstate, handleAgentAction }
+  const invalidateWorkstate=useCallback(()=>{compileSeqRef.current++;clearPendingProposal();setCard(null)},[clearPendingProposal,setCard])
+  const restoreNativeDraft=useCallback(async(draftId:string)=>{
+    const seq=++compileSeqRef.current,saved=await apiClient.getNativeDraft(draftId);if(seq!==compileSeqRef.current)return
+    if(saved.status==='rejected'){pendingDraftRef.current=null;clearPendingProposal();setCard(null);return}
+    const adapter=saved.input.adapter as WorkstateAdapter;receiveCompiled(adapter,saved.compiled)
+    if(saved.status==='incomplete')setCard({...cardRef.current!,phase:'incomplete'})
+    if(saved.status==='accepted'){pendingDraftRef.current=null;clearPendingProposal();setCard({...cardRef.current!,phase:'applied'});if(saved.accepted)await invocationAccepted.current?.(saved.accepted)}
+  },[receiveCompiled,clearPendingProposal,setCard])
+  return { card, proposeWorkstate, acceptWorkstate, rejectWorkstate, handleAgentAction,restoreNativeDraft,invalidateWorkstate }
 }

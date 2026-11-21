@@ -282,45 +282,31 @@ gaps:
   receipts:
   - test-prompts/conversation-controller-cc08b-20261120.md
 - id: PG-05
-  requirements:
-  - P3
-  - P6
-  owners:
-  - CC-08c
-  status: open
-  finding: Procedure revision saving does not publish an immutable closure of the local method and all step
-    graph revisions; legacy graph reads prefer a mutable record head.
-  resolution: Extend the existing local method with schema-declared graph dependency references; publish one
-    reviewed version with all graph/source pins and resumable native acceptance.
+  requirements: [P3, P6]
+  owners: [CC-08c]
+  status: verified
+  finding: Native publication now stages one immutable local/source/step-graph closure and checks its originating review before listing it as ready. Native desktop/phone publication, restart, lost acknowledgement and fresh-run use pass.
+  resolution: Use the native publication review and exact dependency pins; incomplete saves retry the same receipt. Head-only legacy graph reads require an attached run.
   sources:
-  - path: server/src/ingestion/ProtocolWorkbenchSave.ts
-    contains:
-    - 'procedureRevisionRef:'
+  - path: server/src/protocol/ProtocolLibrary.ts
+    contains: ['publication.dependencies', 'readPublishedMethod', 'review.status']
   - path: server/src/api/routes/protocol-steps.ts
-    contains:
-    - ctx.store.get(subGraphRef.id)
+    contains: ['PINNED_RUN_REQUIRED', 'readRunProtocolInspection']
+  receipts:
+  - test-prompts/conversation-controller-cc08c-20261120.md
 - id: PG-06
-  requirements:
-  - P2
-  - P6
-  - P7
-  owners:
-  - CC-08a
-  - CC-08c
-  status: open
-  finding: CC-08a replaces fixed v1 identities with native recipe/review identities and immutable pins. Reusable step graph closure and complete run binding remain CC-08c.
-  resolution: Use native review/revision identities for changed local methods and explicit graph instantiation
-    with roles, provenance and source checks; keep attach/select separate from replacement.
+  requirements: [P2, P6, P7]
+  owners: [CC-08a, CC-08c]
+  status: verified
+  finding: Native accepted versions retain roles, parameters, substitutions and constraints. Attachment remains separate from reviewed resource binding and plan append. Native desktop/phone verification passes.
+  resolution: Pin the accepted method closure, preserve the existing run and bind resources through the native instantiation review.
   sources:
-  - path: server/src/compiler/protocol/LocalProtocolBuilder.ts
-    contains:
-    - 'contentHash(args)'
-  - path: server/src/protocol/PlannedRunFromLocalProtocolService.ts
-    contains:
-    - pinInheritance
-  - path: server/src/protocol/localPlanEventGraphStore.ts
-    contains:
-    - 'methodEventGraphId: doc.id'
+  - path: server/src/protocol/ProtocolInstantiation.ts
+    contains: ['resolveProtocolRoleBindings', 'methodInstances', 'before,...projected.document.events']
+  - path: server/src/protocol/RunProtocolView.ts
+    contains: ['readPublishedMethod', 'withAttachedProtocol']
+  receipts:
+  - test-prompts/conversation-controller-cc08c-20261120.md
 - id: PG-07
   requirements:
   - P7
@@ -383,11 +369,14 @@ gaps:
   - CC-08c
   - CC-08d
   status: open
-  finding: Legacy evolution/promotion works with step ordinals and draft actions; a deviation does not establish
-    a newly published reusable graph version.
+  finding: CC-08c creates reviewed new local/library versions with immutable source-run and superseded-method provenance. Promotion from durable actual deviations still depends on CC-08d.
   resolution: Promote accepted improvements into a new local version and graph set with source-run provenance,
     preserving the old library version, plan and actual trace.
+  receipts:
+  - test-prompts/conversation-controller-cc08c-20261120.md
   sources:
+  - path: server/src/protocol/ProtocolLibrary.ts
+    contains: [sourceRun, sourceMethod, supersedesId]
   - path: server/src/services/ProtocolEvolutionService.ts
     contains:
     - stepOrdinal === idx + 1
@@ -550,10 +539,11 @@ scenarios:
   - Retry produces no duplicate or partially ready library version.
   - Old pinned runs remain unchanged; incompatible source changes block a new save.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08c-20261120.md
 - id: PS-08
   requirements:
   - P6
@@ -572,10 +562,11 @@ scenarios:
   - Instantiation resolves roles to this run and diagnoses missing bindings.
   - The reusable version contains no run-specific plate, lot, actual timestamp or result file.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08c-20261120.md
 - id: PS-09
   requirements:
   - P7
@@ -673,6 +664,7 @@ scenarios:
     status: planned
     receipts:
     - test-prompts/conversation-controller-cc08a-20261120.md
+    - test-prompts/conversation-controller-cc08c-20261120.md
 - id: PS-13
   requirements:
   - P1

@@ -22,14 +22,14 @@ export class ChatTaskService {
   if(state.tasks.find(t=>t.taskId===state.activeTaskId)?.composition?.status==='running')return new CompositionService(this.ctx,this.root,actor,this.compiler).get(state.conversationId);
   return state.activeTaskId?readAgentTask(this.ctx,this.root,actor,state.conversationId):null;
  }
- async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string)=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
+ async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext)=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
   const thread=context.journeyThread;
   // Older callers retain their existing contract; the native return controller
   // already owns legacy receipt delivery and must not be replaced by a new turn.
   if(!thread||context.materialReturn||context.journeyReturn)return execute();
   const runtime=new AgentTaskRuntime(this.ctx,this.root,actor);
   let state=await runtime.attach({binding:{endpoint:thread.endpoint,threadId:thread.threadId,...(thread.scope?{scope:thread.scope}:{})}});
-  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string}>};
+  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {protocolLibraryContext?:boolean;sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string}>};
   const valid=this.ctx.validator.validate(policy,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/chatPolicy');
   if(!valid.valid)throw new AgentRuntimeError('The chat task policy is unavailable.',503);
   const reference=context.agentTaskTurn;
@@ -68,9 +68,13 @@ export class ChatTaskService {
    if(!currentTurn.delivery){
     let result:AgentResult;
     try{
+     const effectiveContext={...context};
+     if(policy.protocolLibraryContext&&context.runId){
+      try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
+     }
      const interaction=current.actions.find(action=>action.actionId===currentTurn.actionId),override=interaction?.adapterId?policy.interactionOverrides?.[interaction.adapterId]:undefined,effectivePolicy={...policy,...override};
      let streamedAnswer='';
-     result=await execute(event=>{if(event.type==='text_delta')streamedAnswer+=event.delta;if(currentTurn.mode!=='dialogue'||policy.dialogueEvents.includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined);
+     result=await execute(event=>{if(event.type==='text_delta')streamedAnswer+=event.delta;if(currentTurn.mode!=='dialogue'||policy.dialogueEvents.includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext);
      // Some answer drivers return only success after streaming their prose.
      // Persist that actual answer before publication so cold recovery has the
      // same content as the live conversation, without another model request.

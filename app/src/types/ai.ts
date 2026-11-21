@@ -193,6 +193,7 @@ export interface AiChainProposalEvent {
 }
 
 export type AiStreamEvent =
+  | {type:'protocol_method_proposal';protocolMethod:Record<string,unknown>}
   | { type: 'agent_task'; view: import('./agentTask').AgentTaskView }
   | AiStatusEvent
   | AiToolCallEvent
@@ -626,6 +627,7 @@ export interface DraftOntologyBinding {
 
 export interface AiAgentResult {
   protocolEdit?: {protocolId?:string;ops:unknown[]}
+  protocolMethodProposal?:Record<string,unknown>
   sequenceProposal?: Record<string, unknown>;
   success: boolean
   events: PlateEvent[]

@@ -367,6 +367,8 @@ Exit: a fresh run pins and instantiates the published version; older runs retain
 their old source/local/graph pins after head changes. Existing lead methods,
 protocol order, deck locks and graphs remain intact on attach/select/reject.
 
+Implemented; see `test-prompts/conversation-controller-cc08c-20261120.md` for native review, browser and deployment evidence. Durable deviation promotion in PG-10 / PS-12 remains CC-08d.
+
 ### CC-08d — durable execution and milestone foundations
 
 Implement PG-07/08/10 and PS-09/11/12. Wire the main run Execute view to the real

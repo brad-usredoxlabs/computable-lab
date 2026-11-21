@@ -294,3 +294,39 @@ Only explicit graph/event correspondence can remove already-present method
 events from the baseline; ambiguous duplicate attribution blocks inspection.
 Cursor, boundary, method revision and scope persist as lab-session metadata.
 A changed scope is diagnosed instead of silently transferring the cursor.
+
+## CC-08c publication and run instantiation contract
+
+A reusable version is an existing `local-protocol` with a schema-declared
+publication manifest. Its effective instructions, global source, substitutions,
+reusable dependencies and per-step graph revisions form one reviewed closure.
+Source method and source run are immutable provenance pins. Physical labware,
+stock lots, execution times and result files do not become recipe inputs: graph
+resources become declared roles, with explicit parameter-to-event mappings.
+Defaults and constraints survive publication. Documentation-only steps remain
+explicit. Publication does not infer missing scientific instructions.
+
+The existing FormDraftService stages this closure and rechecks every read at
+Accept. Until the originating review is accepted and every immutable member can
+be read, the version is absent from the ready library. Interrupted saves retry
+one review and the same output identities. Subsequent source-head changes do
+not replace the accepted pins; they block a new publication based on stale pins.
+A reviewed improvement creates another local version, retaining source-run,
+rationale and superseded-method provenance. Durable actual-deviation promotion
+remains dependent on CC-08d.
+
+Attachment and selection use the existing native workstate review. They retain
+ordered attachments, the lead method, deck lock and current graph. Explicit
+instantiation is another native review: bind the run's saved deck resources and
+materials, validate parameters, and append canonical planned events. Scoped
+instance/step/event correspondence stays on the run graph and survives ordinary
+editor saves. Existing plan events remain in place. A role template cannot be
+loaded as a concrete editor graph, and actual execution is never started here.
+
+The AI emits `protocol_method` intent into the shared compile/review/Accept flow.
+The Conversation Controller retains the exact native review identity; native
+fields use that same review. Editing invalidates Accept and requires review.
+Cold restore reconciles accepted/rejected/incomplete status without recompiling
+or repeating a scientific write. An unrelated pending AI event proposal retains
+its owner. The legacy head-only step graph endpoint refuses with
+`PINNED_RUN_REQUIRED`; a run-scoped request uses authorized immutable inspection.

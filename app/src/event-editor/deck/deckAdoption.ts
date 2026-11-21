@@ -85,6 +85,7 @@ export interface DeckPreviewLike {
 
 /** The live editor state the adoption persists against + commits into. */
 export interface DeckAdoptionState {
+  methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
   eventGraphId: string | null
   runId: string | null
   platformId?: string
@@ -270,6 +271,7 @@ export async function adoptStagedPreview(
     ...(expectedGraphRevision ? { expectedSha: expectedGraphRevision } : {}),
     runId: state.runId,
     events: [...state.events, ...acceptedEvents],
+    ...(state.methodInstances ? { methodInstances: state.methodInstances } : {}),
     labwares: { ...state.labwares, ...preview.previewLabwares },
     placements: [...state.placements, ...preview.previewPlacements],
     ...(state.runId ? { platformId: state.platformId, variantId: state.variantId } : {}),

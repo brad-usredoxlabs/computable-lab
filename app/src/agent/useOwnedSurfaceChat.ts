@@ -18,10 +18,15 @@ export interface SurfaceChat {
 
 export function useOwnedSurfaceChat(options: UseAiChatOptions): SurfaceChat {
   const task=useAgentTask()
-  const flow = useWorkstateProposalFlow({...(task?{taskOwner:task.owner}:{}),onInvocationAccepted:result=>{if(result.agentTaskView&&task){task.observe(result.agentTaskView);return true}return false}})
+  const flow = useWorkstateProposalFlow({...(task?{taskOwner:task.owner}:{}),onNativeRejected:result=>{if(result.agentTaskView)task?.observe(result.agentTaskView)},onInvocationAccepted:result=>{
+    if(result.protocolMethodSaved)window.dispatchEvent(new CustomEvent('cl:protocol-method-saved',{detail:result}))
+    if(result.agentTaskView&&task){task.observe(result.agentTaskView);return true}
+    return result.protocolMethodSaved===true
+  }})
 
   const chat = useAiChat({
     ...options,
+    onProtocolMethodProposal:options.onProtocolMethodProposal??(intent=>flow.proposeWorkstate(intent.operation==='publish-method'?'protocol-publication':'protocol-instantiation',intent)),
     // QMS7-7: one adapter constant per intent; the flow body is shared.
     onWorkstateProposal: options.onWorkstateProposal ?? ((intent) => void flow.proposeWorkstate('workstate', intent)),
     onAnalysisProposal: options.onAnalysisProposal ?? ((intent) => void flow.proposeWorkstate('analysis', intent)),

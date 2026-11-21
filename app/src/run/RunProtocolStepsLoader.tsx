@@ -122,9 +122,11 @@ export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolS
 
   useEffect(() => {
     const onRecordsChanged = () => setRefreshKey((n) => n + 1)
+    const onMethodSaved=(event:Event)=>{if((event as CustomEvent).detail?.runId===runId)onRecordsChanged()}
     window.addEventListener('cl:records-changed', onRecordsChanged)
-    return () => window.removeEventListener('cl:records-changed', onRecordsChanged)
-  }, [])
+    window.addEventListener('cl:protocol-method-saved', onMethodSaved)
+    return () => {window.removeEventListener('cl:records-changed', onRecordsChanged);window.removeEventListener('cl:protocol-method-saved', onMethodSaved)}
+  }, [runId])
 
   useEffect(() => {
     let cancelled = false

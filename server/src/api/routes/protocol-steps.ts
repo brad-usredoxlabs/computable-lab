@@ -8,7 +8,7 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AppContext } from '../../server.js';
-import { StepGraphCompiler } from '../../protocol/StepGraphCompiler.js';
+import { readRunProtocolInspection } from '../../protocol/ProtocolInspection.js';
 import { checkRealizationProposal } from './RealizationCompileGate.js';
 import { defaultContentLockedStates } from '../../lifecycle/contentLockDefault.js';
 
@@ -652,69 +652,19 @@ export function registerProtocolStepsRoutes(
   // ========================================================================
   // GET /api/protocols/:protocolId/steps/:stepId/graph
   // ========================================================================
-  fastify.get<
-    { Params: { protocolId: string; stepId: string } },
-    { graph: unknown } | ErrorResponse
-  >('/protocols/:protocolId/steps/:stepId/graph', async (
-    request: FastifyRequest<{ Params: { protocolId: string; stepId: string } }>,
-    reply: FastifyReply,
-  ) => {
-    try {
-      const protocolId = request.params.protocolId;
-      const stepId = request.params.stepId;
-
-      const record = await ctx.store.get(protocolId);
-      if (!record) {
-        reply.status(404);
-        return { error: 'PROTOCOL_NOT_FOUND', message: `Protocol '${protocolId}' not found` };
-      }
-
-      const payload = record.payload as Record<string, unknown>;
-      if (payload.kind !== 'protocol') {
-        reply.status(400);
-        return { error: 'NOT_A_PROTOCOL', message: `Record '${protocolId}' is not a protocol` };
-      }
-
-      const steps = (payload.steps as ProtocolStep[]) ?? [];
-      const result = findStep(steps, stepId);
-      if (!result) {
-        reply.status(404);
-        return { error: 'STEP_NOT_FOUND', message: `Step '${stepId}' not found in protocol '${protocolId}'` };
-      }
-
-      // Prefer the COMMITTED realization (concept → realization): if the step's
-      // subGraphRef points at an event-graph, return its concrete events/labwares.
-      // Fall back to compiling the step template on demand.
-      const subGraphRef = result.step?.subGraphRef;
-      if (subGraphRef && subGraphRef.type === 'event-graph' && subGraphRef.id) {
-        const realization = await ctx.store.get(subGraphRef.id);
-        const rp = realization?.payload as Record<string, unknown> | null;
-        if (rp && rp.kind === 'event-graph') {
-          return {
-            graph: {
-              id: subGraphRef.id,
-              name: rp.name ?? `${result.step.label} realization`,
-              events: Array.isArray(rp.events) ? rp.events : [],
-              labwares: Array.isArray(rp.labwares) ? rp.labwares : [],
-            },
-          };
-        }
-      }
-
-      // Compile the step into a sub-graph (derived realization).
-      const compiler = new StepGraphCompiler();
-      const bindings = request.query as Record<string, unknown>;
-      const compiled = compiler.compileStepToGraph(result.step as any, bindings);
-
-      return { graph: compiled.graph };
-    } catch (error) {
-      console.error('Error compiling step graph:', error);
-      reply.status(500);
-      return {
-        error: 'INTERNAL_ERROR',
-        message: error instanceof Error ? error.message : 'Failed to compile step graph',
-      };
-    }
+  fastify.get<{Params:{protocolId:string;stepId:string};Querystring:{runId?:string}}>('/protocols/:protocolId/steps/:stepId/graph',async(request,reply)=>{
+    // A mutable protocol head does not identify a reviewed run realization.
+    if(!request.query.runId)return reply.code(409).send({error:'PINNED_RUN_REQUIRED',message:'Inspect this step through its attached run and exact method revision.'});
+    const actor=await ctx.localIdentityService.resolveRequestUser(request);
+    if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});
+    const valid=ctx.validator.validate(request.query,'https://computable-lab.com/schema/computable-lab/workflow/protocol-inspection.schema.yaml#/$defs/legacyGraphQuery');
+    if(!valid.valid)return reply.code(400).send({error:'INVALID_INSPECTION',message:valid.errors});
+    try{
+      const packet=await readRunProtocolInspection(ctx,actor.userId,request.query.runId,request.params.protocolId),step=packet.steps.find(step=>step.stepId===request.params.stepId);
+      if(!step)return reply.code(404).send({error:'STEP_NOT_FOUND'});
+      if(step.status!=='reviewed'||!step.graph)return reply.code(409).send({error:'REALIZATION_UNAVAILABLE',message:step.diagnostics.join('; ')||step.status});
+      return {graph:step.graph};
+    }catch(error){return reply.code(409).send({error:'REALIZATION_UNAVAILABLE',message:(error as Error).message})}
   });
 
   // ========================================================================

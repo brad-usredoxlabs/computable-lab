@@ -1,0 +1,45 @@
+version: 1
+schema: https://computable-lab.com/schema/computable-lab/workflow/protocol-library.schema.yaml
+localSchema: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml
+graphSchema: https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml
+publicationAdapter: protocol-publication
+instantiationAdapter: protocol-instantiation
+localPrefix: LPR-
+graphPrefix: EVG-library-
+eventPrefix: PEV-
+instancePrefix: PMI-
+physicalKinds: [run, planned-run, execution-run, material-instance, material-lot, aliquot, labware-instance, equipment-instance, equipment, data-reference, analysis-run, analysis-output-artifact]
+provenanceFields: [origin, sourceMethod, sourceRun, supersedes]
+forbiddenEventFields: [at, deviations, executionMeta, actual, measured, observedAt, completedAt, startedAt, resultFileRef]
+forbiddenRecipeFields: [links, runId, methodContext, editorLayout, deckLayout, templateContext, events, labwares, equipments]
+resources:
+  labware:
+    roleField: labwareRoles
+    bindingField: labware
+    refField: labwareInstanceRef
+    value: id
+    paths: [labwareId, source_labwareId, dest_labwareId, source.labwareInstanceId, target.labwareInstanceId]
+    definitionField: labwares
+    definitionId: labwareId
+  materials:
+    roleField: materialRoles
+    bindingField: materials
+    refField: materialRef
+    value: ref
+    allowedKinds: [material, vendor-product, material-instance, material-lot, aliquot]
+    paths: [material_ref, material_spec_ref, aliquot_ref, stock_ref, buffer_ref]
+  instruments:
+    roleField: instrumentRoles
+    bindingField: instruments
+    refField: instrumentRef
+    value: id
+    paths: [equipmentId, instrumentId, instrument_ref]
+    allowedKinds: [equipment]
+parameterKeywords: [type, enum]
+numericConstraints: [minimum, maximum, exclusiveMinimum, exclusiveMaximum]
+planningStates:
+  run: {field: status, allowed: [planned]}
+  planned-run: {field: state, allowed: [draft, ready]}
+graphRunPaths: [runId, methodContext.runId]
+actualRunFields: [actualEventGraphId]
+parameterPaths: [volume.value, volume.unit, wells, source_wells, dest_wells, duration, temperature_c, rpm, speed, cycles, remove_after, concentration.value, concentration.unit, count]

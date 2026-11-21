@@ -2230,6 +2230,44 @@ export interface RoleBindingProposalsResponse {
   clarificationRequests?: Array<{ roleId?: string; prompt?: string }>
 }
 
+export type NativeDraftCompileResponse = {
+    draftId: string
+    revision: number
+    reviewHash: string
+    canAccept: boolean
+    diagnostics: Array<{ code?: string; severity?: string; outcome?: string; message: string }>
+    /** The compiled composition result. Adapter-shaped: workstate/analysis
+     * carry sessionDocument/summary/resolvedTerms; QMS7-7's 'record-drafting'
+     * additionally carries `recordFields` (the server-built ui-v1 field list);
+     * MATRES-CHAIN's 'chain' additionally carries `card` (the server-built
+     * review card document). The transport stays adapter-blind — it forwards
+     * whatever the server compiled, it does not interpret it. */
+    result?: { [key:string]:unknown; sessionDocument?: unknown; summary?: string; resolvedTerms?: unknown; recordFields?: unknown; card?: unknown }
+  }
+
+export type NativeDraftAcceptResponse = {
+    protocolMethodSaved?: boolean
+    operation?: string
+    runId?: string
+    graphId?: string
+    localProtocolId?: string
+    localProtocolRevisionRef?: {id:string}
+    agentTaskView?: import('../../types/agentTask').AgentTaskView
+    sessionDocument?: unknown
+    preserveTabs?: boolean
+    summary?: string
+    resolvedTerms?: unknown
+    /** Receiving-shaped accepted plan (adapters.ts stage → compiled.result): the
+     * receipt record id and the material-instance record id the server wrote.
+     * Absent-or-value — never a present-but-undefined slot. */
+    recordId?: string
+    instanceRecordId?: string
+    materialId?: string
+    materialSpecId?: string
+    recipeId?: string
+    derivationId?: string
+  }
+
 export const apiClient = {
   // ---- Identity / groups / sharing ----
   async getMe(): Promise<MeResponse> {
@@ -2640,7 +2678,7 @@ export const apiClient = {
      * the SAME adapter-blind seam. MATRES-RECV adds 'receiving' — the fifth
      * registered adapter (config/drafting/adapters.yaml); the stale side was
      * this closed union, not the server registration. */
-    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation' | 'protocol-workbench'
+    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation' | 'protocol-workbench' | 'protocol-publication' | 'protocol-instantiation'
     intent: Record<string, unknown>
     draftId?: string
     revision?: number
@@ -2651,20 +2689,7 @@ export const apiClient = {
      * forwarded verbatim by the flow. Absent on the create arm and on every
      * non-edit adapter (conditional-spread — never an undefined slot). */
     target?: { recordId: string }
-  }): Promise<{
-    draftId: string
-    revision: number
-    reviewHash: string
-    canAccept: boolean
-    diagnostics: Array<{ code?: string; severity?: string; outcome?: string; message: string }>
-    /** The compiled composition result. Adapter-shaped: workstate/analysis
-     * carry sessionDocument/summary/resolvedTerms; QMS7-7's 'record-drafting'
-     * additionally carries `recordFields` (the server-built ui-v1 field list);
-     * MATRES-CHAIN's 'chain' additionally carries `card` (the server-built
-     * review card document). The transport stays adapter-blind — it forwards
-     * whatever the server compiled, it does not interpret it. */
-    result?: { sessionDocument: unknown; summary?: string; resolvedTerms?: unknown; recordFields?: unknown; card?: unknown }
-  }> {
+  }): Promise<NativeDraftCompileResponse> {
     return request(`/drafts/compile`, {
       method: 'POST',
       body: JSON.stringify(req),
@@ -2681,22 +2706,7 @@ export const apiClient = {
     draftId: string
     revision: number
     reviewHash: string
-  }): Promise<{
-    agentTaskView?: import('../../types/agentTask').AgentTaskView
-    sessionDocument: unknown
-    preserveTabs?: boolean
-    summary?: string
-    resolvedTerms?: unknown
-    /** Receiving-shaped accepted plan (adapters.ts stage → compiled.result): the
-     * receipt record id and the material-instance record id the server wrote.
-     * Absent-or-value — never a present-but-undefined slot. */
-    recordId?: string
-    instanceRecordId?: string
-    materialId?: string
-    materialSpecId?: string
-    recipeId?: string
-    derivationId?: string
-  }> {
+  }): Promise<NativeDraftAcceptResponse> {
     return request(`/drafts/accept`, {
       method: 'POST',
       body: JSON.stringify(body),
@@ -2831,6 +2841,7 @@ export const apiClient = {
     eventGraphId: string | null,
     payload: {
       events: unknown[]
+      methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
       labwares: unknown[]
       runId?: string
       name?: string
@@ -2872,6 +2883,7 @@ export const apiClient = {
    */
   async loadEventGraph(eventGraphId: string): Promise<{
     id: string
+    methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
     events: unknown[]
     labwares: unknown[]
     runId?: string
@@ -2883,7 +2895,8 @@ export const apiClient = {
       const response = await request<RecordResponse>(`/records/${encodeURIComponent(eventGraphId)}`)
       return response.record.payload as {
         id: string
-        events: unknown[]
+        methodInstances?: import('../../types/protocolLibrary').ProtocolMethodInstance[]
+    events: unknown[]
         labwares: unknown[]
         runId?: string
         name?: string
@@ -3071,6 +3084,10 @@ export const apiClient = {
   async getProtocolSource(runId: string): Promise<{ workbench: ProtocolSourceCheckpoint | null }> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-source`)
   },
+  async getProtocolLibrary(runId:string,protocolId?:string):Promise<import('../../types/protocolLibrary').ProtocolLibraryContext>{return request(`/runs/${encodeURIComponent(runId)}/protocol-library${protocolId?'?protocolId='+encodeURIComponent(protocolId):''}`)},
+  async getPublishedMethod(methodId:string,revisionId:string):Promise<{methodId:string;revisionRef:import('../../types/protocolLibrary').MethodRevisionRef;protocol:Record<string,unknown>;publication:Record<string,unknown>}>{return request(`/protocol-library/${encodeURIComponent(methodId)}?revisionId=${encodeURIComponent(revisionId)}`)},
+  async getNativeDraft(draftId:string):Promise<{status:string;input:{adapter:string;intent:Record<string,unknown>};compiled:NativeDraftCompileResponse;accepted?:NativeDraftAcceptResponse}>{return request(`/drafts/${encodeURIComponent(draftId)}`)},
+  async rejectNativeDraft(identity:{draftId:string;revision:number;reviewHash:string}):Promise<{rejected:boolean;agentTaskView?:import('../../types/agentTask').AgentTaskView}>{return request('/drafts/reject',{method:'POST',body:JSON.stringify(identity)})},
 
   async getProtocolAuthoring(runId: string): Promise<ProtocolAuthoringView> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-authoring`)

@@ -1,4 +1,5 @@
 import {readRunProtocolInspection} from '../../protocol/ProtocolInspection.js';
+import {protocolLibraryContext,listPublishedMethods,readPublishedMethod,libraryPolicy} from '../../protocol/ProtocolLibrary.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AppContext } from '../../server.js';
 import type { VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js';
@@ -18,6 +19,9 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
   extract: (source: SourceDocument) => Promise<ProtocolCandidate>;
   semantic: (candidateId: string, draftId: string) => Promise<string>;
 }) {
+  fastify.get('/protocol-library',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});return {methods:await listPublishedMethods(ctx,actor.userId)}});
+  fastify.get<{Params:{id:string};Querystring:{revisionId:string}}>('/protocol-library/:id',async(request,reply)=>{try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});const valid=ctx.validator.validate(request.query,libraryPolicy().schema+'#/$defs/publishedQuery');if(!valid.valid)return reply.code(400).send({error:'INVALID_LIBRARY_REQUEST',message:valid.errors});return await readPublishedMethod(ctx,actor.userId,request.params.id,{kind:'record',type:'record-revision',id:request.query.revisionId})}catch(error){return reply.code(409).send({error:'METHOD_UNAVAILABLE',message:(error as Error).message})}});
+  fastify.get<{Params:{runId:string};Querystring:{protocolId?:string}}>('/runs/:runId/protocol-library',async(request,reply)=>{try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});const valid=ctx.validator.validate(request.query,libraryPolicy().schema+'#/$defs/libraryQuery');if(!valid.valid)return reply.code(400).send({error:'INVALID_LIBRARY_REQUEST',message:valid.errors});return await protocolLibraryContext(ctx,actor.userId,request.params.runId,request.query.protocolId)}catch(error){return reply.code(409).send({error:'METHOD_UNAVAILABLE',message:(error as Error).message})}});
   const workbench = new ProtocolSourceWorkbench(ctx.store,
     (actor, record) => ctx.authorizationService.canAccess(actor, 'read', record));
   const engine = drafting ? new ProtocolWorkbenchDrafting({

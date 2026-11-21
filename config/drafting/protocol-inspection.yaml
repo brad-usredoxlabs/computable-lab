@@ -13,6 +13,7 @@ statuses:
 requireGraphRevision: true
 requireMethodRevision: true
 messages:
+  libraryUnbound: Attach and explicitly build this method with this run's resource bindings before inspecting it.
   methodUnpinned: Save and pin this method revision before inspecting its executable steps.
   missing: This step needs a reviewed event realization.
   unpinned: Review and pin the step graph before inspecting it.

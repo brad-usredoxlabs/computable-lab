@@ -51,7 +51,7 @@ export function mergeSessionDocument(current: OpenTabsState, incoming: SessionDo
   }
   for (const tab of incoming.tabs) {
     const id=stableTabId(tab as unknown as WorkspaceTab),prior=tabs.get(id)
-    tabs.set(id,{...(prior?.conversation ? {conversation:prior.conversation} : {}),...tab})
+    tabs.set(id,{...(prior?.conversation ? {conversation:prior.conversation} : {}),...(prior?.kind==='run'&&tab.kind==='run'?{...(prior.protocolInspection?{protocolInspection:prior.protocolInspection}:{}),...(prior.protocolLibrary?{protocolLibrary:prior.protocolLibrary}:{})}:{}),...tab})
   }
   return { ...incoming, tabs: [...tabs.values()] }
 }

@@ -25,3 +25,11 @@ it('does not apply canonical method events twice and blocks ambiguous event coll
  const ambiguous=structuredClone(steps);ambiguous[0]!.graph!.sourceEventIds=['seed'];expect(project(0,'after',ambiguous).diagnostics.join(' ')).toMatch(/attribution|already|ambiguous/i)
  expect(projectProtocolReplay({scopeKey,steps,stepId:'step-0',boundary:'after',baseline:[{...events[0]!,eventId:'flattened',stepId:'step-0'}],labwares}).diagnostics.join(' ')).toContain('reviewed graph correspondence')
 })
+
+it('uses native correspondence without double application or importing later methods into before-state',()=>{
+ const first={...events[0]!,eventId:'PEV-first',stepId:'step-0'},later={...events[0]!,eventId:'PEV-later',stepId:'step-0',details:{...events[0]!.details,volume:{value:20,unit:'uL'}}};
+ const rows=structuredClone(steps.slice(0,1));Object.assign(rows[0]!.graph!,{planGraphId:'EVG-BASE',planEventIds:[first.eventId],events:[first]});
+ const input={scopeKey,steps:rows,stepId:'step-0',boundary:'after' as const,baseline:[...base,first,later],labwares,baselineGraphId:'EVG-BASE',attributedPlanEventIds:[first.eventId,later.eventId]};
+ const view=projectProtocolReplay(input);expect(view.diagnostics).toEqual([]);expect(view.beforeEvents).toEqual(base);expect(view.afterEvents).toEqual([...base,first]);
+ expect(projectProtocolReplay({...input,baseline:[...base,{...first,details:{...first.details,volume:{value:99,unit:'uL'}}},later]}).diagnostics.join(' ')).toMatch(/correspondence/);
+})

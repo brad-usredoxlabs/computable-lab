@@ -101,6 +101,7 @@ describe('HarnessChatPane', () => {
       acceptWorkstate: async () => { accept() },
       rejectWorkstate: reject,
       handleAgentAction: () => undefined,
+      restoreNativeDraft:vi.fn(),invalidateWorkstate:vi.fn(),
     } satisfies WorkstateProposalFlow
 
     render(

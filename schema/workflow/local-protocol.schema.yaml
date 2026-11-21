@@ -31,6 +31,9 @@ required:
 - status
 
 properties:
+  publication:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/protocol-library.schema.yaml#/$defs/publication
+    description: Immutable research-use dependency closure. Readiness also requires its accepted native review.
   protocolLayer:
     type: string
     const: "lab"

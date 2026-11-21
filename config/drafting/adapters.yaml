@@ -1,5 +1,22 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  protocol-publication:
+    domain: protocols
+    operations: [publish-method]
+    projection: {}
+    humanReviewedCreate: true
+    chatTask:
+      proposalField: protocolMethodProposal
+      matchFields: [operation, runId, sourceId]
+  protocol-instantiation:
+    domain: protocols
+    operations: [instantiate-method]
+    projection: {}
+    humanReviewedCreate: true
+    allowUpdates: true
+    chatTask:
+      proposalField: protocolMethodProposal
+      matchFields: [operation, runId, methodId]
   local-record-creation:
     domain: materials
     operations: [create-local-record]

@@ -119,6 +119,20 @@ function bindingRefs(bindings: unknown): Map<string, ConcreteRef> {
   return index;
 }
 
+/** Shared binding authority for reviewed step graphs as well as legacy plans.
+ * Callers supply honest run-resource identities; no missing role is guessed. */
+export function resolveProtocolRoleBindings(protocol: unknown, bindings: unknown, required: readonly string[]): Record<string, Obj> {
+  const declared = declaredRoleIds(asObject(protocol) ?? {}), refs = bindingRefs(bindings), result: Record<string, Obj> = {};
+  for (const roleId of required) {
+    if (!declared.has(roleId)) throw new Error('UNDECLARED_ROLE: '+roleId);
+    const value = refs.get(roleId);
+    if (!value) throw new Error('UNBOUND_ROLE: '+roleId);
+    if ('ambiguous' in value) throw new Error('AMBIGUOUS_BINDING: '+roleId);
+    result[roleId] = value.ref;
+  }
+  return result;
+}
+
 /** Every role-reference string in the step, in traversal order. */
 function roleReferences(value: unknown, out: string[]): void {
   if (Array.isArray(value)) {

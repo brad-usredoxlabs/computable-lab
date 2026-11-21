@@ -405,9 +405,9 @@ export function createAIHandlers(
           ...(actor ? { ledgerActor: actor } : {}),
           onEvent: event=>forwardEvent(event),
         });
-        const execute = async (forward=sendEvent,discussion?:string) => {forwardEvent=forward;discussionInstruction=discussion;return actor && journeyCheckpoints&&!discussion
-          ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', context, compile, clarificationAnswers)
-          : await compile(context)};
+        const execute = async (forward=sendEvent,discussion?:string,effectiveContext=context) => {forwardEvent=forward;discussionInstruction=discussion;return actor && journeyCheckpoints&&!discussion
+          ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', effectiveContext, compile, clarificationAnswers)
+          : await compile(effectiveContext)};
         const result = actor && chatTasks ? await chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent) : await execute();
 
         sendEvent({ type: 'done', result });
@@ -593,12 +593,12 @@ export function createAIHandlers(
           onEvent: event=>forwardEvent(event),
         });
 
-        const execute = async (forward=sendEvent,discussion?:string) => {
+        const execute = async (forward=sendEvent,discussion?:string,effectiveContext=editorContext) => {
           forwardEvent=forward;discussionInstruction=discussion;
           if(!discussion)await extractProtocolFromPdfs();
           return ledgerActor && journeyCheckpoints&&!discussion
-            ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, editorContext, compile, clarificationAnswers)
-            : await compile(editorContext);
+            ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, effectiveContext, compile, clarificationAnswers)
+            : await compile(effectiveContext);
         };
         const result = ledgerActor && chatTasks ? await chatTasks.run(ledgerActor,prompt,surface as AiSurface,editorContext,execute,sendEvent) : await execute();
 

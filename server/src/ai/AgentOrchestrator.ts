@@ -4223,6 +4223,11 @@ export function createAgentOrchestrator(
             // Accept, until the compile response says canAccept:true). An
             // invalid envelope is NOT rejected here — the compile endpoint owns
             // the diagnostic (canAccept:false + path-named diagnostics).
+            if(agentIntent.intent==='protocol_method'){
+              if(!agentIntent.protocolMethod)return {success:false,error:'protocol_method requires a protocolMethod native intent envelope.'};
+              onEvent?.({type:'protocol_method_proposal',protocolMethod:agentIntent.protocolMethod});
+              return {success:true,protocolMethodProposal:agentIntent.protocolMethod,notes:['Review the reusable method operation before accepting.']};
+            }
             if (agentIntent.intent === 'compose_workstate') {
               const workstate = agentIntent.workstate ? bindWorkstateContext(surface, agentIntent.workstate, { ...context }) : undefined;
               const elapsed = Date.now() - t0;

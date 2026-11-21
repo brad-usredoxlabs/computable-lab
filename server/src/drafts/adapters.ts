@@ -1,4 +1,6 @@
 import {stageLocalMethodIntent} from '../protocol/LocalMethodIntent.js';
+import {stageProtocolPublication} from '../protocol/ProtocolLibrary.js';
+import {stageProtocolInstantiation} from '../protocol/ProtocolInstantiation.js';
 import { stagePreparation } from '../materials/PreparationDraft.js';
 import {stageLocalCreation} from '../agent-runtime/LocalCreationDraft.js';
 import {stageLabwareCreation} from '../agent-runtime/LabwareCreationDraft.js';
@@ -48,6 +50,8 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'protocol-publication': {stage(context,actor,intent,_target,now){return stageProtocolPublication(context,actor,intent,now)},project(projection){return projection}},
+  'protocol-instantiation': {stage(context,actor,intent){return stageProtocolInstantiation(context,actor,intent)},project(projection){return projection}},
   'local-record-creation': {stage(context,actor,intent){return stageLocalCreation(context,actor,intent)},project(projection){return projection}},
   'labware-creation': {
     stage(context,actor,intent,_target,now){return stageLabwareCreation(context,actor,intent,now)},
