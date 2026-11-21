@@ -580,7 +580,7 @@ cases:
   - reviewed named peak assignments
   verification:
     implementation: implemented
-    deployment: not_verified
+    deployment: verified
     browser: verified
     full_case: blocked_scope
     note: Native controller workflow verified with real NAS bytes, Python integration, CHEBI-linked provisional naming,
@@ -864,7 +864,7 @@ file_inventory:
 
 - path: test-prompts/conversation-controller-cc12-20261120.md
   classification: historic_receipt
-  sha256: e22ce7a456fe6726df3a3d1de2d34a5b497976e63b206f9edd15547a0da1e748
+  sha256: c2bb4d09a8195805d7adebe8bd1a6cd8acc5f1ac557890ba12f8dceea7e32d6a
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas

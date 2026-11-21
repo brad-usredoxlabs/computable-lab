@@ -66,3 +66,16 @@ proposed first assignment; it is not a validated identification or calibration.
 CC-13 must reconcile integration, units and resolution with the reference before
 reporting standard/sample quantities. This receipt does not certify ChemStation
 equivalence or a complete 36-peak standard.
+
+Release browser PASS on :5193 for runtime implementation `8a85fe0e0` and
+fixture-isolation follow-up `33f3e0025`. The same real-engine, phone, native-review,
+dropped-acknowledgement and conversation-return checks pass against the populated
+store. Its pre-existing acquisition/analysis records remain unchanged. The source
+receipt accounts for all 22 original acquisition members and both reference docs.
+
+All four worktrees were fast-forwarded; :5174, :5192, :5193 and :5396 serve the GC
+surface. Disposable CC12 fixtures, actor metadata and generated output blobs were
+archived from both tested stores, with per-file hashes. Original NAS sources were
+not moved. All six protected scientist files match their pre-task hashes. The
+standard qualification and sample/calibration outcome remain explicitly blocked
+with CC-13; corpus completion is not asserted.
