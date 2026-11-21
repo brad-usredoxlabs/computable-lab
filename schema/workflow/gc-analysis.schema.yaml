@@ -63,6 +63,10 @@ $defs:
         $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
       sampleArtifactDataReference:
         $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+      calibrationModel:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+      calibrationModelDataReference:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
   facts:
     type: object
     additionalProperties: false

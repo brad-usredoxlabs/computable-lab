@@ -171,7 +171,7 @@ export class GcAnalysisTaskService extends GcTaskService {
   const policy=gcAnalysisPolicy(),original=object(action.workingValues.fields),scope=Object.values(policy.sourceScopes).find((value:any)=>original[value.field]===intent.measurementId) as {prefix:string}|undefined;
   if(scope&&policy.sourceOperations.includes(intent.operation)){for(const key of Object.keys(fields))if(key.startsWith('gc.')){fields[scope.prefix+key.slice(2)]=fields[key];delete fields[key]}}
   if(intent.sourceRole)fields['analysis.sourceEditor']=intent.sourceRole;
-  if(intent.operation==='quantify-gc')fields['analysis.quantity']={...object(original['analysis.quantity']),...Object.fromEntries(['sampleDilution','sampleMultiplier','sampleExtractVolumeUl','sampleMassMg'].filter(key=>intent[key]!==undefined).map(key=>[key,intent[key]]))};
+  if(intent.operation==='quantify-gc')fields['analysis.quantity']={...object(original['analysis.quantity']),...Object.fromEntries(['sampleDilution','sampleMultiplier','sampleExtractVolumeUl','sampleMassMg','extrapolation','extensionLow','extensionHigh'].filter(key=>intent[key]!==undefined).map(key=>[key,intent[key]]))};
   if(intent.facts)fields['analysis.facts']={...object(intent.facts),certificateId:object(object(intent.facts).certificateRef).id};
   return fields;
  }

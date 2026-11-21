@@ -746,7 +746,7 @@ cases:
   - protocol-workbench
   - protocol-handoff
   - gc-review
-  - gc-comparison
+  - gc-analysis
   - readout-controls
   native_operations:
   - native protocol extraction / branch / local method review

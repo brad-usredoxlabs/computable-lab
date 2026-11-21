@@ -894,18 +894,6 @@ adapters:
         required: true
         accepted: accepted.packageId
         selection: {}
-  gc-comparison:
-    implemented: false
-    owner: CC-13
-    discovery:
-      version: 1.0.0
-      title: GC comparison and quantification
-      purpose: Review sample/standard bindings, calibration and dilution inputs, then inspect actual analysis outputs.
-      useWhen:
-      - Review sample/standard bindings, calibration and dilution inputs, then inspect actual analysis outputs.
-      limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-13 owns adoption.
   image-analysis:
     implemented: false
     owner: CC-14
