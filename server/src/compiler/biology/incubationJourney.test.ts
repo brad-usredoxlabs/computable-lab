@@ -48,3 +48,19 @@ it('does not mistake explicit Fahrenheit for a Celsius setting',()=>{
  const doc=parseShorthandForChat('intentId: fahrenheit\nactions: [{action: incubate, temperatureC: 37}]');
  expect(demoteUnstatedQuantities(doc,'Incubate at 37 degrees Fahrenheit.').doc.actions[0]).not.toHaveProperty('temperatureC');
 });
+
+it.each(['Chosen incubator','EQP-CHOSEN'])('resolves chosen incubation equipment by %s and preserves its identity',async label=>{
+ const equipment={recordId:'EQP-CHOSEN',schemaId:'https://computable-lab.com/schema/computable-lab/equipment.schema.yaml',payload:{kind:'equipment',id:'EQP-CHOSEN',name:'Chosen incubator'}};
+ const doc=parseShorthandForChat(`intentId: equipment-incubation\nactions: [{action: incubate, labware: plate1, instrument: "${label}", duration: "24 h", temperatureC: 37, co2Percent: 5}]`);
+ const store={get:async(id:string)=>id===equipment.recordId?equipment:null,list:async(q:{kind?:string})=>q?.kind==='equipment'?[equipment]:[]} as unknown as RecordStore;
+ const result=await compileShorthandDeterministically(doc,{store,searchLabwareByHint:composeLabwareHintLookupWithDeck([{labwareId:'plate-actual',name:'plate1',labwareType:'plate_96'}],undefined)});
+ expect(result?.outcome,JSON.stringify(result)).toBe('complete');
+ expect(result!.terminalArtifacts.events[0]!.details.instrument).toBe('EQP-CHOSEN');
+});
+
+it('keeps an unavailable named incubator unresolved instead of emitting a physical identity',async()=>{
+ const doc=parseShorthandForChat('intentId: missing-equipment\nactions: [{action: incubate, labware: plate1, instrument: "Unavailable incubator", duration: "24 h"}]');
+ const result=await compileShorthandDeterministically(doc,{store:{get:async()=>null,list:async()=>[]} as unknown as RecordStore,searchLabwareByHint:composeLabwareHintLookupWithDeck([{labwareId:'plate-actual',name:'plate1',labwareType:'plate_96'}],undefined)});
+ expect(result?.outcome).toBe('needs-clarification');
+ expect(result!.terminalArtifacts.events??[]).toEqual([]);
+});

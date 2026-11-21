@@ -17,6 +17,8 @@ purposes:
     label: Attested prepared stock
 
 mixture:
+  minimumVolumeComponents: 2
+  volumeFields: [volumeUl, volume]
   conceptLabel: Mixture concept
   materialDomain: other
   componentDomain: other

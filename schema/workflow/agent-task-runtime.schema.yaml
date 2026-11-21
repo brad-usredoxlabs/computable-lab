@@ -601,6 +601,13 @@ $defs:
             dialogueInstruction:
               type: string
               minLength: 1
+            nativeReview:
+              type: object
+              additionalProperties: false
+              required: [proposalField, readyMessage]
+              properties:
+                proposalField: {$ref: '#/$defs/text'}
+                readyMessage: {$ref: '#/$defs/text'}
   chatTurn:
     type: object
     additionalProperties: false

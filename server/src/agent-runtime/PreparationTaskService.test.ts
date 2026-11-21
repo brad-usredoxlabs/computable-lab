@@ -48,15 +48,23 @@ it('allows one whole-source formulation review to cover both ingredient facts, w
  const proposed=await new CompositionService(f.ctx,f.root,f.actor,f.compile).compile(state.conversationId,{taskId:task.taskId,expectedRevision:state.revision,commandId:'whole-source',proposal:{steps:[{id:'formulation',component:'formulation-preparation',requestId}]}});
  expect(proposed.state.tasks[0]!.composition!.status,JSON.stringify(proposed.state.tasks[0]!.composition!.compilation.diagnostics)).toBe('proposed');expect(proposed.state.tasks[0]!.composition!.steps[0]!.coversRequestIds).toHaveLength(2);expect(proposed.state.tasks[0]!.actions).toEqual([]);
 });
-it('binds a child identity to its exact ingredient row and preserves the parent edits across restart',async()=>{
- const f=await setup(),id=f.view.state.conversationId,task=f.view.state.tasks[0]!,action=task.currentActionId!;
- let view=await f.service().update(id,{taskId:task.taskId,actionId:action,expectedRevision:f.view.state.revision,workingValues:{fields:{[action+'.prep.components']:[{id:'stable-row',picked:null,value:'7',unit:'mL',role:'solvent'}],[action+'.prep.name']:'Working mixture',[action+'.prep.unit']:'mM'}}});
+it.each([false,true])('binds a child identity to its exact ingredient row across restart (composed: %s)',async composed=>{
+ const f=await setup(!composed),id=f.view.state.conversationId;
+ let current=f.view;
+ if(composed){
+  const task=current.state.tasks[0]!,requestId=factRequestId((task.intent as unknown as {clarifications:any[]}).clarifications[0]),service=new CompositionService(f.ctx,f.root,f.actor,f.compile);
+  current=await service.compile(id,{taskId:task.taskId,expectedRevision:current.state.revision,commandId:'compose-child',proposal:{steps:[{id:'source',component:'formulation-preparation',requestId}]}});
+  current=await service.start(id,{taskId:task.taskId,expectedRevision:current.state.revision,commandId:'start-child',reviewHash:current.state.tasks[0]!.composition!.reviewHash});
+ }
+ const task=current.state.tasks[0]!,action=task.currentActionId!;
+ let view=await f.service().update(id,{taskId:task.taskId,actionId:action,expectedRevision:current.state.revision,workingValues:{fields:{[action+'.prep.components']:[{id:'stable-row',picked:null,value:'7',unit:'mL',role:'solvent'}],[action+'.prep.name']:'Working mixture',[action+'.prep.unit']:'mM'}}});
  view=await f.service().dependency(id,{taskId:task.taskId,actionId:action,expectedRevision:view.state.revision,slotId:'ingredient',bindingId:'component.stable-row',query:'DMSO'}) as typeof view;
  expect(view.state.activeTaskId).toBe(task.taskId);expect(view.state.tasks[0]!.actions[0]!.status).toBe('suspended');
  view=await f.controller().dispatch(id,'select',{taskId:task.taskId,actionId:view.state.tasks[0]!.currentActionId,expectedRevision:view.state.revision,recordId:'MAT-DMSO'}) as typeof view;
  const restored=await f.service().get(id),parent=restored.state.tasks[0]!.actions[0]!;
  expect(parent.workingValues.fields).toMatchObject({[action+'.prep.components']:[{id:'stable-row',picked:{kind:'record',recordId:'MAT-DMSO'},value:'7',unit:'mL',role:'solvent'}],[action+'.prep.name']:'Working mixture',[action+'.prep.unit']:'mM'});
  expect(parent.status).toBe('pending');expect(restored.state.tasks[0]!.currentActionId).toBe(action);expect(f.compile).not.toHaveBeenCalled();
+ if(composed){expect(restored.state.tasks[0]!.composition!.status).toBe('running');expect(restored.state.tasks[0]!.composition!.steps[0]!.status).toBe('pending');await expect(f.runtime.command(id,{expectedRevision:restored.state.revision,commandId:'skip-parent',command:{type:'consume-result',taskId:task.taskId,actionId:action}})).rejects.toThrow(/composition controller/)}
  await expect(f.service().dependency(id,{taskId:task.taskId,actionId:action,expectedRevision:restored.state.revision,slotId:'ingredient',bindingId:'component.invented-row',query:'Anything'})).rejects.toThrow(/binding|row/i);
 });
 

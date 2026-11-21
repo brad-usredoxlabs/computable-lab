@@ -165,6 +165,7 @@ export const incubateExpander: BiologyVerbExpander = {
         ...(duration !== undefined ? {duration} : {}),
         ...(temperature !== undefined ? {temperature:typeof temperature==='number'?{value:temperature,unit:policy.temperatureUnit}:temperature} : {}),
         ...(params.co2Percent !== undefined ? {co2Percent:params.co2Percent} : {}),
+        ...(typeof params.instrument === 'string' ? {instrument:params.instrument} : {}),
         ...(params.rpm !== undefined ? {rpm:params.rpm} : {}),
         ...(params.atmosphere ? {atmosphere:params.atmosphere} : {}),
         ...(Array.isArray(params.wells) ? {wells:params.wells} : {}),

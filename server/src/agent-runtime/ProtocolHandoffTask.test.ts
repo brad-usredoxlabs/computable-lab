@@ -107,3 +107,24 @@ it('hands a reviewed local method to the original run and keeps its edited steps
  const final=await f.save(attach.view,tuple(attach.compiled)),id=source.boundResult!.references.localProtocol!.recordId;expect(final.projection.route).toContain('protocol='+id);expect(final.state.tasks).toHaveLength(1);
  const view=await readRunProtocolView(f.ctx,f.actor,f.runId,id);expect((object(view.protocol.payload).steps as Array<Record<string,unknown>>)[0]).toMatchObject({description:'A reviewed local preparation'});expect(view.revisionRef?.id).toBe(source.boundResult!.references.localProtocolRevision!.recordId);
 },30000);
+
+it('stages the existing native attachment review from a bound chat request and saves only after acceptance',async()=>{
+ const f=await setup(),source=await f.compile();let view=await f.save(source.view,tuple(source.compiled));
+ const task=view.state.tasks[0]!,action=task.actions.find(a=>a.actionId===task.currentActionId)!,before=(await f.ctx.store.get(f.runId))!.payload;
+ const reply=await new ChatTaskService(f.ctx,f.root).run(f.actor,'Attach the protocol and return to the editor','analysis',{runId:f.runId,labwares:[],eventSummary:'',availableVerbs:[],journeyThread:{...view.state.binding,messageId:'attach-through-chat',originRoute:view.projection.route},agentTaskTurn:{...f.taskOwner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'}},async()=>({success:true,notes:['Proposed a workspace — review the card.'],workstateProposal:{operation:'compose-workstate',tabs:[{surface:'run-plan',target:{recordId:f.runId},protocol:{savedReviewId:source.compiled.draftId,attach:true}}],activeTab:{index:0}} as never}),vi.fn());
+ view=await f.service().get(f.taskOwner.conversationId);
+ const pending=view.state.tasks[0]!.actions.find(a=>a.actionId===action.actionId)!;
+ expect(pending.review).toBeTruthy();expect(view.state.activeTaskId).toBe(task.taskId);expect(view.state.tasks).toHaveLength(1);
+ expect((await f.ctx.store.get(f.runId))!.payload).toEqual(before);
+ expect(reply.success).toBe(true);expect(reply.workstateProposal).toBeUndefined();expect(reply.notes?.join(' ')).toMatch(/main pane/i);
+ view=await f.save(view,pending.review!);expect(view.state.tasks[0]!.status).toBe('completed');
+ expect((await f.ctx.store.get(f.runId))!.payload.localProtocolRefs).toHaveLength(2);
+});
+
+it.each(['run','procedure'])('rejects a chat attachment proposal that changes the bound %s',async changed=>{
+ const f=await setup(),source=await f.compile(),view=await f.save(source.view,tuple(source.compiled)),task=view.state.tasks[0]!,before=(await f.ctx.store.get(f.runId))!.payload;
+ const intent={operation:'compose-workstate',tabs:[{surface:'run-plan',target:{recordId:changed==='run'?'RUN-different':f.runId},protocol:changed==='procedure'?{recordId:'PRT-different',attach:true}:{savedReviewId:source.compiled.draftId,attach:true}}],activeTab:{index:0}};
+ await expect(f.service().compileReview(view.state.conversationId,{taskId:task.taskId,actionId:task.currentActionId!,expectedRevision:view.state.revision,intent})).rejects.toThrow(/scope|original run/i);
+ expect((await f.ctx.store.get(f.runId))!.payload).toEqual(before);
+ expect((await f.service().get(view.state.conversationId)).state.tasks[0]!.actions.at(-1)!.review).toBeUndefined();
+});

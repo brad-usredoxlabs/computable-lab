@@ -36,9 +36,18 @@ instance with the corresponding vendor product and lot number. Product identity
 intake must not request a lot number, select an arbitrary lot certificate, or
 attach CoA measurements to the reusable catalog product or material concept.
 
+A supplier page can describe several catalogue items or kit components. Its URL
+does not collapse those products into one record. The native owner uses the
+reviewed catalogue identity declared by the ingestion policy, preserves existing
+record IDs, and keeps separate items separate across saves and retries. Every
+item can cite the same stored source without overwriting its sibling's data.
+
 Every acquired source preserves its original PDF bytes or HTML capture on the
 configured lab storage provider (S3 when configured), with a content hash and
 data-reference. The product's document links point to those stored originals.
+HTML transcription excludes executable scripts, styles and comments while
+retaining structured JSON product metadata and visible tables. Page machinery
+must not consume the extraction budget before the product facts are reached.
 Structured field evidence records the destination field, extracted and recorded
 values/units, source document and data-reference, checksum, page and exact quote.
 An edited value is explicitly distinguished from a source-supported value;

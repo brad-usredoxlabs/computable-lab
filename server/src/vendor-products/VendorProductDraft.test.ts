@@ -110,6 +110,26 @@ describe('reviewed vendor product intake uses staged compiler writes', () => {
     const draft = await new FormDraftService(h.ctx, 'USR-OTHER').compile({ adapter: 'vendor-product-ingestion', intent: intent('XDR-vendor-actor') });
     expect(draft.canAccept).toBe(false);
   });
+  it('keeps two reviewed catalogue items on one supplier page separate and reuses the chosen item on retry',async()=>{
+    const kit='VPDF-SHARED-CATALOG',url='https://vendor.example/shared-catalogue';
+    await create(h.ctx,'vendor-pdf',{kind:'vendor-pdf',recordId:kit,title:'Two catalogue items',state:'extracted',source:{engine:'upload',url,ingestedAt:'2026-11-21T00:00:00Z'},extractedText:[{pageNumber:1,text:facts.map(f=>f.value).join('\n')+'\nABC-124'}]});
+    const service=new FormDraftService(h.ctx,actor),tuple=(d:any)=>({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash});
+    async function prepare(id:string,catalog:string){
+      const candidate=facts.map(f=>({...f,...(f.field==='catalog_number'?{value:catalog}:{}),evidence:{...f.evidence,sourceId:kit,quote:String(f.field==='catalog_number'?catalog:f.value)}}));
+      await extraction(id,candidate,kit);
+      const record=(await h.ctx.store.get(id))!,payload=structuredClone(record.payload) as any;payload.candidates[0].draft.productUrl=url;
+      await h.ctx.store.update({envelope:{...record,payload}});
+      return compile(id,{mappings:candidate.map(f=>({factId:f.id,field:f.field,value:f.value}))});
+    }
+    const first=await prepare('XDR-shared-first','ABC-123');expect(first.canAccept,JSON.stringify(first.diagnostics)).toBe(true);
+    const a=await service.accept(tuple(first)),before=(await h.ctx.store.get(String(a.productId)))!.payload;
+    const second=await prepare('XDR-shared-second','ABC-124');expect(second.canAccept,JSON.stringify(second.diagnostics)).toBe(true);
+    const b=await service.accept(tuple(second));expect(b.productId).not.toBe(a.productId);
+    expect((await h.ctx.store.get(String(a.productId)))!.payload).toEqual(before);
+    expect((await h.ctx.store.get(String(b.productId)))!.payload.catalog_number).toBe('ABC-124');
+    const retry=await prepare('XDR-shared-retry','ABC-123');expect(retry.canAccept,JSON.stringify(retry.diagnostics)).toBe(true);
+    expect((await service.accept(tuple(retry))).productId).toBe(a.productId);
+  });
   it('preserves existing SDS links, ontology roles and unmapped chemistry when a product is re-ingested', async () => {
     await extraction('XDR-vendor-preserve');
     const original=(await h.ctx.store.get('XDR-vendor-preserve'))!;

@@ -13,7 +13,7 @@ import yaml
 
 args = json.loads(sys.argv[1])
 actor, service = args['actor'], args['service']
-assert re.fullmatch(r'USR-(?:CC08[ABCD]?|CC12|CC13)-[A-Z0-9]+', actor)
+assert re.fullmatch(r'USR-(?:CC08[ABCD]?|CC09|CC12|CC13)-[A-Z0-9]+', actor)
 assert re.fullmatch(r'computable-(5174|5193)-api\.service', service)
 root = pathlib.Path(args['root']).resolve()
 records, archive = root / 'records', pathlib.Path(args['archive']).resolve() / actor
@@ -35,7 +35,7 @@ for id, (_, p) in entries.items():
     if p.get('kind') == 'access-policy' and p.get('ownerUserId') == actor:
         assert p.get('visibility') == 'private' and not p.get('grants')
         owned.update([id, p['resourceRef']['id']])
-assert entries.get(actor, (None, {}))[1].get('username', '').startswith(('cc08-','cc08a-','cc08b-','cc08c-','cc08d-','cc12-','cc13-'))
+assert entries.get(actor, (None, {}))[1].get('username', '').startswith(('cc08-','cc08a-','cc08b-','cc08c-','cc08d-','cc09-','cc12-','cc13-'))
 # Engine artifacts inherit the owning analysis run. Follow outputs only; never
 # follow input references into shared instruments, raw acquisitions or methods.
 if actor.startswith(('USR-CC12-','USR-CC13-')):

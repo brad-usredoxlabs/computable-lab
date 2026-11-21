@@ -340,8 +340,11 @@ scenarios:
         the entered value — 10,000 divided by 483 cells per uL — rather than from a hardcoded volume.
       - >-
         After accept, mousing over any well in the range shows 10,000 HepG2 cells plus the final
-        concentrations of FBS, DMEM and trypsin-EDTA (~8.6, ~82.9, ~8.6 percent), and the
-        clofibrate wells also show ~0.7 percent DMSO.
+        concentrations calculated from the recorded 50/45/5 suspension: untreated wells contain
+        approximately 0.858 percent FBS, 90.566 percent DMEM and 8.576 percent trypsin-EDTA.
+        Treated wells contain approximately 0.851 percent FBS, 89.822 percent DMEM,
+        8.506 percent trypsin-EDTA and 0.822 percent DMSO (8.217 uM clofibrate).
+        These correct the old approximate percentages; the source quantities remain authoritative.
     not_done_if:
       - >-
         Cells were added as a plain volume with no unit conversion, or 10,000 was treated as uL.

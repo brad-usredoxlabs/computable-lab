@@ -1,4 +1,6 @@
 version: 1
+# A source page may describe multiple catalogue items or kit components.
+identity: {fields: [catalog_number]}
 source:
   maxBytes: 12582912
   timeoutMs: 20000

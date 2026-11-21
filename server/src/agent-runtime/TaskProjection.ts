@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 // RFC 9562 UUID v5, URL namespace; matches the browser's uuid.v5 placement key.
-function placementUuid(value:string){
+export function placementUuid(value:string){
  const digest=createHash('sha1').update(Buffer.from('6ba7b8119dad11d180b400c04fd430c8','hex')).update(value).digest().subarray(0,16);
  digest[6]=(digest[6]!&15)|80;digest[8]=(digest[8]!&63)|128;
  const hex=digest.toString('hex');return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
@@ -20,6 +20,7 @@ import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {hasNativeTaskProposal,publishChatTurn} from './ChatTaskDelivery.js';
 import {verifyInteractionReferences} from './InteractionAdapters.js';
 import type {AgentTaskState} from './types.js';
+const placementReferencePaths=(parse(readFileSync(new URL('../../../config/drafting/labware-operations.yaml',import.meta.url),'utf8')) as {placementReferencePaths:string[]}).placementReferencePaths;
 
 /** Projection is a controller decision, independent of a page's save callback. */
 export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTaskState){
@@ -91,6 +92,12 @@ export async function readAgentTask(ctx:AppContext,root:string,actor:string,id:s
    if(events.length&&typeof graphId==='string'){
     const graph=await read(graphId),payload=object(graph.payload),saved=Array.isArray(payload.events)?payload.events.map(object):[];
     let applied=events.every(event=>saved.some(candidate=>candidate.eventId===event.eventId));
+    const vesselIds=new Set((Array.isArray(payload.labwares)?payload.labwares:[]).map(value=>object(value).labwareId));
+    for(const event of events.some(event=>event.event_type==='create_container')?events:[]){
+     const persisted=saved.find(candidate=>candidate.eventId===event.eventId);
+     if(!persisted)continue;
+     for(const path of placementReferencePaths){let value:unknown=persisted;for(const key of path.split('.'))value=object(value)[key];if(typeof value==='string'&&!vesselIds.has(value.replace(/^local:/,'')))applied=false;}
+    }
     // A placement event alone is not a completed native placement. Inspect the
     // saved layout and its actual instance/definition relationship as well.
     for(const event of events.filter(event=>event.event_type==='create_container')){
@@ -101,7 +108,13 @@ export async function readAgentTask(ctx:AppContext,root:string,actor:string,id:s
      const instance=object((await read(vessel.instanceRecordId)).payload),definition=await read(vessel.sourceRecordId);
      const binding=object(delivery.labwareBinding),reference=String(object(event.details).labwareId??'').replace(/^local:/,'');
      const offered=[...new Set([...(result.resolvedLabwares??[]),...(result.labwareAdditions??[])].map(offer=>offer.recordId))];
-     const expected=typeof binding.definitionId==='string'?binding.definitionId:reference||(offered.length===1?offered[0]:undefined);
+     // Mixed batches also offer already-placed destinations. Match this native
+     // placement's request identity instead of treating every offer as new.
+     const placedOffer=offered.find(recordId=>{
+      const prefix=placementUuid(JSON.stringify([id,task.taskId,delivery.deliveryId,recordId]))+'-';
+      return typeof vessel.placementRequestId==='string'&&vessel.placementRequestId.startsWith(prefix)&&/^\d+$/.test(vessel.placementRequestId.slice(prefix.length));
+     });
+     const expected=typeof binding.definitionId==='string'?binding.definitionId:reference||placedOffer||(offered.length===1?offered[0]:undefined);
      const expectedRecord=typeof expected==='string'?await read(expected):undefined,expectedPayload=object(expectedRecord?.payload);
      const expectedDefinition=expectedPayload.kind==='vendor-product'?object(expectedPayload.labware_definition_ref).id:expectedRecord?.recordId;
      if(instance.kind!=='labware-instance'||instance.labwareId!==definition.recordId||object(definition.payload).kind!=='labware-definition'||expectedDefinition!==definition.recordId){applied=false;continue}

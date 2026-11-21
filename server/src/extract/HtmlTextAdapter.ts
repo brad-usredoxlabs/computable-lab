@@ -94,6 +94,13 @@ export async function extractHtmlText(input: string | Buffer): Promise<HtmlExtra
  */
 function stripHtmlPreservingHeadings(html: string): string {
   let s = html
+    // Executable scripts and CSS are page machinery, not source statements.
+    // Retain structured JSON data because suppliers often publish the actual
+    // product identity there even when the visible page is incomplete.
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (_tag, attributes:string, content:string) =>
+      /\btype\s*=\s*["']application\/(?:ld\+)?json["']/i.test(attributes) ? `\n${content}\n` : ' ')
     // Replace <h1>-<h6> opening tags with '## ' prefix and newlines
     .replace(/<h[1-6][^>]*>/gi, '\n\n## ')
     // Replace closing heading tags with newline

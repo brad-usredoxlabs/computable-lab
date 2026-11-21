@@ -25,15 +25,20 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
   const acceptedCallback=useRef(onAccepted), mayAutoComplete=useRef(autoComplete)
   acceptedCallback.current=onAccepted;mayAutoComplete.current=autoComplete&&!paused
   function displayExtraction(result:ProductExtraction){
-    const extracted=result.suggestedMappings??result.candidate.facts.map(fact=>({factId:fact.id,field:fact.field,value:fact.value}))
-    const missing=Object.keys(result.policy.fields).filter(key=>!result.candidate.facts.some(fact=>fact.field===key)).map(key=>({factId:`manual:${key}`,field:key,value:''}))
+    const proposed=result.suggestedMappings??result.candidate.facts.map(fact=>({factId:fact.id,field:fact.field,value:fact.value}))
+    const unique=new Map<string,(typeof proposed)[number]>()
+    for(const mapping of proposed){const prior=unique.get(mapping.factId);if(!prior||(prior.value===''&&mapping.value!==''))unique.set(mapping.factId,mapping)}
+    const seen=new Set(unique.keys()),extracted=[...unique.values()]
+    const repaired=extracted.length!==proposed.length
+    const missing=Object.keys(result.policy.fields).filter(key=>!result.candidate.facts.some(fact=>fact.field===key)&&!seen.has(`manual:${key}`)).map(key=>({factId:`manual:${key}`,field:key,value:''}))
     const key=(link:ProductReview['ontologyLinks'][number])=>`${link.role}:${link.ref.id}`
     const previous=new Set((data?.ontologyLinks??[]).map(key)),current=new Set(ontologyLinks.map(key))
     const removed=new Set([...previous].filter(id=>!current.has(id)))
     const restored=result.ontologyLinks??[]
     const links=[...new Map([...restored.filter(link=>!removed.has(key(link))),...ontologyLinks.filter(link=>!previous.has(key(link)))].map(link=>[key(link),link])).values()]
     setData(result);setPolicy(result.policy);setMappings([...extracted,...missing]);setOntologyLinks(links);setDocumentUrl('');setUpload(null)
-    setCompiled(result.compiled??null);setDirty(Boolean(result.dirty)||!result.compiled||JSON.stringify(links)!==JSON.stringify(restored))
+    setCompiled(result.compiled??null);setDirty(Boolean(result.dirty)||!result.compiled||repaired||JSON.stringify(links)!==JSON.stringify(restored))
+    return repaired
   }
   async function save(draft:ProductCompiled){
     setBusy('Saving product and returning…');setError('')
@@ -56,8 +61,8 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
       if(!current||!mounted.current)return
       if(taskLink)await task!.refresh()
       if(!current||!mounted.current)return
-      displayExtraction(result)
-      if(!result.dirty&&mayAutoComplete.current&&result.policy.journey?.selectionAuthorizesIntake&&result.compiled?.canAccept)await save(result.compiled)
+      const repaired=displayExtraction(result)
+      if(!repaired&&!result.dirty&&mayAutoComplete.current&&result.policy.journey?.selectionAuthorizesIntake&&result.compiled?.canAccept)await save(result.compiled)
     }).catch(error=>{if(current&&mounted.current)setError(error instanceof Error?error.message:String(error))})
       .finally(()=>{if(current&&mounted.current)setBusy('')})
     return()=>{

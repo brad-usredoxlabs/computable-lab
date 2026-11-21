@@ -61,3 +61,11 @@ it('requires the source molecular-weight unit to survive extraction', () => {
   expect(validateProductEvidence({facts:[{...fact,unit:'kDa'}],warnings:[]},[source])).toEqual([]);
   expect(suggestedProductMappings({facts:[{...fact,unit:'kDa'}],warnings:[]})).toEqual([{factId:'mass',field:'molecular_weight',value:242.7}]);
 });
+
+it('recognizes a Unicode minus in a cited storage temperature without accepting a changed sign',()=>{
+ const source={id:'source',title:'Supplier page',documentKind:'product_sheet',mediaType:'text/html',sha256:null,pages:[{pageNumber:1,text:'storage temp. −20°C'}]};
+ const fact={id:'storage',field:'storage',value:'-20°C',evidence:{sourceId:'source',page:1,quote:'storage temp. −20°C'}};
+ expect(validateProductEvidence({facts:[fact],warnings:[]},[source])).toEqual([]);
+ expect(validateProductEvidence({facts:[{...fact,value:'−20 °C'}],warnings:[]},[source])).toEqual([]);
+ expect(validateProductEvidence({facts:[{...fact,value:'+20°C'}],warnings:[]},[source])).not.toEqual([]);
+});

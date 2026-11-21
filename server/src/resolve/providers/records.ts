@@ -93,12 +93,13 @@ export async function recordDeclaresFormulation(store: RecordStore, payload: Rec
  * Build a tier-1 record provider over the given store. `kinds` overrides the
  * default kind set (e.g. when a surface restricts to labware).
  */
-export function createRecordProvider(store: RecordStore, kinds: string[] = DEFAULT_KINDS): ResolveProvider {
+export function createRecordProvider(store: RecordStore, kinds: string[] = DEFAULT_KINDS, extraKinds: string[] = []): ResolveProvider {
+  const searchKinds = [...new Set([...kinds, ...extraKinds])];
   return async (term, limit): Promise<ProviderHit[]> => {
     const needle = term.toLowerCase();
     const hits: ProviderHit[] = [];
 
-    for (const kind of kinds) {
+    for (const kind of searchKinds) {
       let records;
       try {
         records = await store.list({ kind });
@@ -107,7 +108,7 @@ export function createRecordProvider(store: RecordStore, kinds: string[] = DEFAU
       }
       for (const record of records) {
         const payload = record.payload as Record<string, unknown>;
-        const fields = matchableStrings(payload);
+        const fields = [record.recordId.toLowerCase(), ...matchableStrings(payload)];
         const matchedAlias = fields.find(f => f === needle) ?? fields.find(f => f.includes(needle));
         if (!matchedAlias) continue;
         const label = String(payload.name ?? payload.title ?? payload.label ?? payload.display_name ?? record.recordId);

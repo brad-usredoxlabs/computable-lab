@@ -789,7 +789,7 @@ file_inventory:
   classification: coverage_ledger
 - path: test-prompts/corpus-manifest.yaml
   classification: acceptance_manifest
-  sha256: 813324109235cbb965fc3c1f36fb24df30c32225ac03170a23a675fc0f9026db
+  sha256: 87aff8a2ee55439295ecd38ddb909a393e4cefd516e69c35332d77a63bec4204
 - path: test-prompts/creation-journey-end-to-end-20261118.md
   classification: historic_receipt
   sha256: 355c73b1079b37fc35e6382b5ae0a19d8bc7c91f8e723e4c79adab9b0d9df2c8

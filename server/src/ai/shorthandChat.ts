@@ -591,7 +591,8 @@ export async function compileShorthandDeterministically(
   deps: ShorthandCompileDeps,
 ): Promise<ScientistIntentCompileResult | null> {
   if (!deps.store) return null;
-  const spine = createResolveSpineFromContext({ store: deps.store });
+  const landingZones = parseEndpointPolicy(readFileSync(new URL('../../../config/drafting/resolution-landing-zones.yaml', import.meta.url), 'utf8')) as Record<string,string[]>;
+  const spine = createResolveSpineFromContext({ store: deps.store, extraRecordKinds: Object.values(landingZones).flat() });
   const reuseBindings = deps.reuseBindings ?? [];
 
   // GATE-4-D1 (u9): prefetch material-spec formulation.composition entries

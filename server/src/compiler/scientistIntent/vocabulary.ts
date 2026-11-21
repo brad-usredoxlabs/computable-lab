@@ -195,10 +195,7 @@ export interface ScientistIntentVocabulary {
 
 /** Match the lowering's declared many-argument precedence for both supported
  * wire locations. A nested component list must pass the same noun door. */
-export function declaredArgumentValue(fields:Record<string,unknown>,contract:ScientistIntentArgContract):unknown {
-  const params=fields.params && typeof fields.params==='object' && !Array.isArray(fields.params) ? fields.params as Record<string,unknown> : undefined;
-  return contract.cardinality==='many' && params?.[contract.name]!==undefined ? params[contract.name] : fields[contract.name];
-}
+export {declaredArgumentValue} from './argumentValue.js';
 
 /** Normalize a declaration domain into trimmed, lowercase entries; absence
  * and blank entries produce an empty array. */

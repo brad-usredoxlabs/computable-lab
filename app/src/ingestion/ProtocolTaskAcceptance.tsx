@@ -14,7 +14,8 @@ export function ProtocolTaskAcceptance({workbenchToken,blocked,handoff=false,loc
   else if(operation==='save'&&compiled){await task.saveReview(compiled);window.dispatchEvent(new Event('cl:records-changed'))}
   else if(operation==='reject'){await task.draftTransport.reject();setCompiled(null);setReviewed(false)}
  }catch(reason){setError((reason as Error).message)}finally{setBusy(false)}}
- const plan=compiled?.result as ProtocolSaveReview['result']|undefined,disabled=blocked||busy||task?.loading||task?.interaction?.status==='saving'
+ const current=task?.view?.state.tasks.find(t=>t.taskId===task.view?.state.activeTaskId),turn=current?.turns?.at(-1)??current?.chatTurn
+ const plan=compiled?.result as ProtocolSaveReview['result']|undefined,disabled=blocked||busy||task?.loading||turn?.phase==='compiling'||task?.interaction?.status==='saving'
  const destination=(compiled?.result?.sessionDocument as {tabs?:Array<{title?:string}>}|undefined)?.tabs?.[0]?.title
  return <section className="protocol-drafting__save" data-testid="protocol-task-save" aria-label={handoff?'Attach reviewed protocol':'Save reviewed source protocol'}>
   <h3>{handoff?'Attach the reviewed revision':localMethod?'Save the local method':'Save the source procedure'}</h3>

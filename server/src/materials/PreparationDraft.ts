@@ -47,7 +47,7 @@ export async function stagePreparation(ctx: AppContext, actor: string, intent: R
   };
   const culture=intent.cellCulture ? object(intent.cellCulture) : null;
   const cellPolicy=object(policy.biological);
-  const biological=culture ? await cellPreparationFacts(ctx,actor,culture) : null;
+  const biological=culture ? await cellPreparationFacts(ctx,actor,culture,now) : null;
   const cellId=culture ? await ensureConcept(compound,cellPolicy.materialDomain) : null;
   const mixtureIntent=cellId ? {...intent,mixtureConcept:ref(cellId,'material',String(compound.label))} : intent;
   const mixture=Array.isArray(intent.components) ? await compileMixturePreparation(ctx,actor,mixtureIntent,{...object(policy.mixture),...(culture?{conceptLabel:cellPolicy.conceptLabel,formulationKind:cellPolicy.formulationKind}:{})},ensureConcept) : null;

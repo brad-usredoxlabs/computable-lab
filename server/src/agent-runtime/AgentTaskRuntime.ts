@@ -213,7 +213,11 @@ export class AgentTaskRuntime {
       const stored = await this.load(id);
       if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
       const active=stored.state.tasks.find(t=>t.taskId===stored.state.activeTaskId);
-      if(active?.composition?.status==='running'&&['consume-result','complete-task'].includes(request.command.type))throw new AgentRuntimeError('Use the composition controller to advance its verified results.');
+      const current=active?.actions.find(action=>action.actionId===active.currentActionId);
+      // A dependency binds its verified result to its suspended native parent.
+      // It does not complete a composition step or the enclosing objective.
+      const returningDependency=request.command.type==='consume-result'&&current?.parent&&!current.compositionStep;
+      if(active?.composition?.status==='running'&&['consume-result','complete-task'].includes(request.command.type)&&!returningDependency)throw new AgentRuntimeError('Use the composition controller to advance its verified results.');
       const hash = contentHash(request.command);
       const previous = stored.receipts.find(receipt => receipt.commandId === request.commandId);
       if (previous) {

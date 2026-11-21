@@ -7,11 +7,13 @@ import { extractJsonObject } from '../extract/OpenAICompatibleExtractor.js';
 import { loadExtractionPrompt } from '../extract/prompts/loader.js';
 import { schemaContext } from '../extract/prompts/schemaContext.js';
 import { resolveThinkingLevel } from '../ai/thinkingLevels.js';
-import { productIntakePolicy, type ProductIntakePolicy } from './policy.js';
+import { productIntakePolicy, productIdentity, type ProductIntakePolicy } from './policy.js';
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
 import { BASE, INTAKE_SCHEMA, type ProductCandidate, type ProductSource, type StoredProductExtraction, type ProductReview } from './types.js';
 
-const normalized = (text: string) => text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+// Supplier HTML uses the mathematical minus and inconsistent degree spacing.
+// Normalize typography while retaining the sign, number and unit for evidence.
+const normalized = (text: string) => text.normalize('NFKC').replace(/−/gu, '-').replace(/\s*°\s*/gu, '°').replace(/\s+/gu, ' ').trim();
 export function suggestedProductMappings(candidate: ProductCandidate, policy: ProductIntakePolicy = productIntakePolicy()) {
   return candidate.facts.map(fact => ({ factId: fact.id, field: fact.field,
     value: typeof fact.value === 'number' && fact.unit ? fact.value * (policy.fields[fact.field]?.sourceUnitScales?.[fact.unit] ?? 1) : fact.value,
@@ -74,14 +76,19 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       if (remaining <= 0) candidate.warnings.push('The extraction input reached its text limit. Review source coverage against the stored originals.');
       const recordId = `XDR-${randomUUID()}`;
       const matchingProducts = (await ctx.store.list({kind:'vendor-product'})).filter(record => (record.payload as Record<string,unknown>).product_url === input.url);
-      if (matchingProducts.length > 1) throw new Error('Several saved products use this URL. Resolve the duplicate product identities before re-ingesting.');
-      const existingProduct = matchingProducts[0];
+      const declared=Object.fromEntries(policy.identity.fields.map(field=>{
+        const values=[...new Set(candidate.facts.filter(fact=>fact.field===field).map(fact=>String(fact.value)))];
+        return [field,values.length===1?values[0]:undefined];
+      }));
+      const existingItems=Object.values(declared).every(value=>value!==undefined)?matchingProducts.filter(record=>JSON.stringify(productIdentity(object(record.payload),policy))===JSON.stringify(productIdentity(declared,policy))):[];
+      if(existingItems.length>1)throw new Error('Several saved products use this catalogue identity. Resolve the duplicates before re-ingesting.');
+      const existingProduct = existingItems[0];
       if (existingProduct && ctx.authorizationService && !await ctx.authorizationService.canAccess(actor, 'read', existingProduct)) throw new Error('The saved product is unavailable');
       const savedLinks = object(existingProduct?.payload).ontology_links;
       const ontologyLinks = (Array.isArray(savedLinks) ? savedLinks : []) as ProductReview['ontologyLinks'];
       const draft: StoredProductExtraction = { actor, productUrl: input.url, title: input.title,
         ...(existingProduct ? {existingProductId:existingProduct.recordId,existingProductHash:contentHash(existingProduct.payload)} : {}),
-        ontologyLinks,
+        ...(existingProduct?{ontologyLinks}:{}),
         sources: sources.map(source => ({ id: source.id, sha256: source.sha256, documentKind: source.documentKind })), candidate };
       const envelope = { recordId, schemaId: BASE + 'workflow/extraction-draft.schema.yaml', payload: {
         kind: 'extraction-draft', recordId, source_artifact: { kind: 'file', id: sources[0]!.id }, status: 'pending_review',

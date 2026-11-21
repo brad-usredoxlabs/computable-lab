@@ -183,3 +183,8 @@ it('exposes authenticated composition endpoints, refuses forged execution/result
   expect((await f.runtime.get(f.id)).tasks[0]!.actions).toEqual([]);
  }finally{await app.close();}
 });
+it('lets an explicit native door replace an unstarted blocked planner proposal under the original objective',async()=>{
+ const f=await setup(),before=await f.ctx.store.list({}),blocked=await new CompositionService(f.ctx,f.root,f.actor,f.compile,async()=>({steps:[]})).compile(f.id,{taskId:f.taskId,expectedRevision:(await f.runtime.get(f.id)).revision,commandId:'invalid-planner-output',instruction:f.prompt});expect(blocked.state.tasks[0]!.composition!.status).toBe('blocked');
+ const question=f.result.clarificationRequests![0]!,opened=await f.controller().start({adapterId:'material-acquisition',input:{checkpoint:question.pendingCheckpoint,requestId:question.id,doorId:'add-from-vendor-or-ontology'}}) as any;
+ expect(opened.state.activeTaskId).toBe(f.taskId);expect(opened.state.tasks[0].composition.status).toBe('rejected');expect(opened.state.tasks[0].actions[0].adapterId).toBe('material-acquisition');expect(await f.ctx.store.list({})).toEqual(before);expect(f.compile).not.toHaveBeenCalled();
+});

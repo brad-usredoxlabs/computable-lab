@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { AppContext } from '../server.js';
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
 import { localMaterialIdForLabel } from '../materials/termId.js';
-import { productIntakePolicy } from './policy.js';
+import { productIntakePolicy, productIdentity } from './policy.js';
 import { validateProductEvidence, suggestedProductMappings } from './ProductExtraction.js';
 import { sourceView } from './ProductSources.js';
 import { BASE, INTAKE_SCHEMA, type ProductReview, type StoredProductExtraction } from './types.js';
@@ -75,10 +75,17 @@ export async function stageVendorProduct(ctx: AppContext, actor: string, raw: Re
       .sort((a,b) => (a.role.classOrder ?? 0) - (b.role.classOrder ?? 0)).map(row => row.link.ref);
     material.ontology_links = review.ontologyLinks;
   }
-  const productId = stored.existingProductId ?? `VPR-${createHash('sha256').update(stored.productUrl).digest('hex').slice(0, 16).toUpperCase()}`;
-  const existingProduct = await ctx.store.get(productId);
-  if (existingProduct && object(existingProduct.payload).product_url !== stored.productUrl) throw new Error('The saved product identity changed. Extract and review again.');
-  if (stored.existingProductHash && (!existingProduct || contentHash(existingProduct.payload) !== stored.existingProductHash)) throw new Error('The saved product changed since extraction. Reload its source before editing.');
+  const identity=productIdentity(product,policy),sameItem=(value:Record<string,unknown>)=>value.product_url===stored.productUrl&&JSON.stringify(productIdentity(value,policy))===JSON.stringify(identity);
+  const legacyId=`VPR-${createHash('sha256').update(stored.productUrl).digest('hex').slice(0,16).toUpperCase()}`;
+  const legacy=await ctx.store.get(legacyId),selected=stored.existingProductId?await ctx.store.get(stored.existingProductId):null;
+  const matching=selected&&sameItem(object(selected.payload))?selected:legacy&&sameItem(object(legacy.payload))?legacy:null;
+  // Explicit deterministic reads preserve draft dependency pins. Store scans
+  // are forbidden inside native compilation.
+  const productId=matching?.recordId??(!legacy?legacyId:`VPR-${createHash('sha256').update(JSON.stringify({url:stored.productUrl,identity})).digest('hex').slice(0,16).toUpperCase()}`);
+  const existingProduct=matching??await ctx.store.get(productId);
+  if (existingProduct && !sameItem(object(existingProduct.payload))) throw new Error('The saved product identity changed. Extract and review again.');
+  const baseline=stored.existingProductId?await ctx.store.get(stored.existingProductId):existingProduct;
+  if (stored.existingProductHash && (!baseline || contentHash(baseline.payload) !== stored.existingProductHash)) throw new Error('The saved product changed since extraction. Reload its source before editing.');
   Object.assign(product, { id: productId, material_ref: { kind: 'record', id: materialId, type: 'material', label: material.name },
     ontology_links: review.ontologyLinks,
     documents: sources.map(source => ({ id: source.envelope.recordId, title: source.payload.title, document_kind: source.kind,

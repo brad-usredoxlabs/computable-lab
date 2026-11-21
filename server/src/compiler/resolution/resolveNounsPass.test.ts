@@ -727,3 +727,8 @@ describe('shqa1.gate — resolution-aware firing gate (channel owner)', () => {
     expect(output.clarifications.filter((c) => c.reason === gatedBlob.reason)).toHaveLength(1);
   });
 });
+
+it('does not ask for an assumed liquid volume when the scientist requested a cell count',()=>{
+ const facts=requiredArgumentClarifications(intentOf([{action:'add_material',labware:'plate',material:'Counted culture',count:10000,targetWells:['A2:H5']}]),shippedVocab());
+ expect(facts.filter(f=>f.actionLocation?.argument==='volumeUl')).toEqual([]);
+});

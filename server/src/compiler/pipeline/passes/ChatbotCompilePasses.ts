@@ -1,4 +1,6 @@
 import { MATERIAL_LAYER_FIELD } from '../../../ai/materialRefFields.js';
+import {readFileSync} from 'node:fs';
+import {parse as parseOperationPolicy} from 'yaml';
 /**
  * ChatbotCompilePasses - Factory functions for passes in the chatbot-compile pipeline.
  * 
@@ -2666,6 +2668,7 @@ export function createResolveRolesPass(
       // already barred upstream at resolve_nouns; this pass was skipped).
       // Slot absent (chatbot pipeline) => today's code runs byte-identically.
       const nounBindings = authoritativeNounSlot(state)?.resolvedByLabel;
+      const identityFields = (parseOperationPolicy(readFileSync(new URL('../../../../../config/drafting/labware-operations.yaml',import.meta.url),'utf8')) as {recordIdentityFields?:Array<{field:string;labelField:string}>}).recordIdentityFields ?? [];
 
       const out: PlateEventPrimitive[] = [];
       let counter = 0;
@@ -2719,7 +2722,7 @@ export function createResolveRolesPass(
         const snapshot = rawDetails?.composition_snapshot;
         // Bind each declared ingredient independently. Resolving a mixture's
         // nouns must not leave its snapshot pointing at new mint affordances.
-        const ev = Array.isArray(snapshot) ? {...original,details:{...rawDetails,composition_snapshot:snapshot.map(raw=>{
+        let ev = Array.isArray(snapshot) ? {...original,details:{...rawDetails,composition_snapshot:snapshot.map(raw=>{
           if (!raw || typeof raw!=='object') return raw;
           const entry=raw as Record<string,unknown>, key=entry.componentRef?'componentRef':'component_ref';
           const ref=entry[key] as Record<string,unknown>|undefined;
@@ -2727,6 +2730,12 @@ export function createResolveRolesPass(
           if (!binding?.recordId) return raw;
           return {...entry,[key]:{kind:'record',type:'material',id:binding.recordId,...(binding.resolvedLabel?{label:binding.resolvedLabel}:{}),...opts?.materialReference?.(binding.recordId)}};
         })}} : original;
+        // Declared identity-bearing metadata consumes the same authoritative
+        // noun binding as material and deck fields. Keep a display label too.
+        for (const {field,labelField} of identityFields) {
+          const label=ev.details?.[field],binding=typeof label==='string'?nounBindings?.[label]:undefined;
+          if(binding?.recordId&&binding.argument===field)ev={...ev,details:{...ev.details,[field]:binding.recordId,[labelField]:binding.resolvedLabel??label}};
+        }
         const details = ev.details as Record<string, unknown> | undefined;
         const role = details?.role as string | undefined;
         const lookupKey = typeof details?.material === 'string' ? details.material : typeof details?.recordId === 'string' ? details.recordId : undefined;

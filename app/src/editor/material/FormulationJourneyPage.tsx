@@ -17,8 +17,11 @@ import { getCurrentUserId } from '../../shared/api/base'
 import {useAgentTask} from '../../agent/AgentTaskProvider'
 import {TaskSurfaceContext} from '../../agent/TaskSurfaceContext'
 import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
+import intentVocabularyRaw from '../../../../schema/scientist-intent/scientist-intent-vocabulary.yaml?raw'
+import {declaredArgumentValue} from '../../../../server/src/compiler/scientistIntent/argumentValue'
 
-const preparationPolicy = parse(preparationPolicyRaw) as {mixture:{units:string[];defaultRole:string};biological:{densityOriginLabels:Record<string,string>}}
+const preparationPolicy = parse(preparationPolicyRaw) as {mixture:{units:string[];defaultRole:string;minimumVolumeComponents:number;volumeFields:string[]};biological:{densityOriginLabels:Record<string,string>}}
+const intentVocabulary=parse(intentVocabularyRaw) as {verbs:Array<{name:string;args:Array<{name:string;cardinality?:'one'|'many'}>}>}
 const mixturePolicy = preparationPolicy.mixture
 const cellFields = (parse(preparationSchemaRaw) as {properties:{cellCulture:{properties:{density:{allOf:Array<{properties?:{unit?:{enum:string[]}}}>};densityOrigin:{enum:string[]};growthMode:{enum:string[]}}}}}).properties.cellCulture.properties
 const densityUnits = cellFields.density.allOf.flatMap(part=>part.properties?.unit?.enum ?? [])
@@ -43,7 +46,10 @@ function PreparationForm() {
   const controller=useAgentTask(),interaction=params.has('agentConversation')?controller?.interaction:undefined
   const task=controller?.view?.state.tasks.find(t=>t.taskId===interaction?.taskId),action=task?.actions.find(a=>a.actionId===interaction?.actionId)
   const checkpoint = materialJourneyCheckpoint(params), attempt = interaction?.actionId??checkpoint?.checkpointId
-  const origin=(action?.input.originAction??{}) as {material?:string;count?:number;composition?:Array<{role?:string;concentration?:{value:number;unit:string}}>}
+  const rawOrigin=(action?.input.originAction??{}) as Record<string,unknown>
+  const compositionContract=intentVocabulary.verbs.find(verb=>verb.name===rawOrigin.action)?.args.find(arg=>arg.name==='composition')
+  const origin={...rawOrigin,...(compositionContract?{composition:declaredArgumentValue(rawOrigin,compositionContract)}:{})} as {material?:string;count?:number;composition?:Array<{material?:string;role?:string;volumeUl?:number;volume?:{value:number;unit:string};concentration?:{value:number;unit:string};[key:string]:unknown}>}
+  const volumetric=(origin.composition??[]).filter(row=>mixturePolicy.volumeFields.some(field=>row[field]!==undefined)).length>=mixturePolicy.minimumVolumeComponents
   const statedConcentration=origin.composition?.find(c=>c.role==='solute')?.concentration
   const search = useMaterialSearch()
   const [inputError,setInputError] = useState('')
@@ -57,13 +63,13 @@ function PreparationForm() {
   const runId=controller?.view?.state.binding.scope??checkpoint?.scope ?? params.get('runId') ?? ''
   const [purpose,setPurpose]=useCreationField(attempt,'prep.purpose',interaction?'plan':'prepared')
   const [solventQuery,setSolventQuery]=useCreationField(attempt,'prep.solventQuery','')
-  const [mode,setMode] = useCreationField(attempt,'prep.mode',origin.count||origin.composition?.some(row=>row.role==='cells')?'cell':'single')
+  const [mode,setMode] = useCreationField(attempt,'prep.mode',origin.count||origin.composition?.some(row=>row.role==='cells')?'cell':volumetric?'mixture':'single')
   const [passage,setPassage]=useCreationField(attempt,'prep.passage','')
   const [cellNote,setCellNote]=useCreationField(attempt,'prep.cellNote','')
   const [conceptMode,setConceptMode] = useCreationField(attempt,'prep.conceptMode','local')
   const [reason,setReason] = useCreationField(attempt,'prep.unanchoredReason','')
   const [synonyms,setSynonyms] = useCreationField(attempt,'prep.synonyms','')
-  const [components,setComponents] = useCreationField<ComponentRow[]>(attempt,'prep.components',()=>[emptyRow(),emptyRow()])
+  const [components,setComponents] = useCreationField<ComponentRow[]>(attempt,'prep.components',()=>volumetric?(origin.composition??[]).map(row=>({...emptyRow(),query:row.material??'',role:row.role??mixturePolicy.defaultRole,value:String(row.volumeUl??row.volume?.value??''),unit:row.volumeUl!==undefined?'uL':row.volume?.unit??''})):[emptyRow(),emptyRow()])
   const [compound,setCompound] = useCreationField<Ref|null>(attempt,'prep.compound',null)
   const [solvent,setSolvent] = useCreationField<PickedSolvent|null>(attempt,'prep.solvent',null)
   const [name,setName] = useCreationField(attempt,'prep.name',origin.material??params.get('prefillName')??'')
@@ -98,8 +104,7 @@ function PreparationForm() {
       const refs=Array.isArray(run.payload.localProtocolRefs)?run.payload.localProtocolRefs:[]
       const values=await Promise.all(refs.map(async ref=>{
         const record=await apiClient.getRecord(String((ref as {id:string}).id))
-        const parent=(record.payload.inherits_from as {id?:string}|undefined)?.id
-        const definition=parent?await apiClient.getRecord(parent):record
+        const definition=(await apiClient.getRunProtocolView(runId,record.recordId)).protocol
         return {id:record.recordId,type:String(record.payload.kind),label:String(record.payload.title??record.recordId),parameters:(definition.payload.parameters??[]) as Array<{name:string;unit?:string}>}
       }))
       if(live)setProtocols(values)
@@ -171,7 +176,7 @@ function PreparationForm() {
         {components.map((row,index)=><fieldset key={row.id} aria-label={`Component ${index+1}`}>
           <legend>Component {index+1}</legend>
           <SolventPicker label="Component material" placeholder="Search component materials…" picked={row.picked} onChange={picked=>updateRow(row.id,{picked})} />
-          {interaction&&<><label>Missing component {index+1}<input value={row.query??''} onChange={event=>updateRow(row.id,{query:event.target.value})}/></label><button type="button" disabled={!row.query?.trim()} onClick={()=>void controller!.dependency('component.'+row.id,row.query!.trim()).catch(error=>setInputError(String(error)))}>Acquire component {index+1}</button></>}
+          {interaction&&<><label>Missing component {index+1}<input value={row.query??''} onChange={event=>updateRow(row.id,{query:event.target.value})}/></label><button type="button" disabled={!row.query?.trim()} onClick={()=>{setComponents(rows=>[...rows]);void controller!.dependency('component.'+row.id,row.query!.trim()).catch(error=>setInputError(String(error)))}}>Acquire component {index+1}</button></>}
           <label>Component {index+1} quantity<input type="number" min="0" step="any" value={row.value} onChange={e=>updateRow(row.id,{value:e.target.value})} /></label>
           <label>Component {index+1} unit<select aria-label={`Component ${index+1} unit`} value={row.unit} onChange={e=>updateRow(row.id,{unit:e.target.value})}><option value="">Choose unit</option>{mixturePolicy.units.map(value=><option key={value}>{value}</option>)}</select></label>
           <label>Component {index+1} role<select aria-label={`Component ${index+1} role`} value={row.role} onChange={e=>updateRow(row.id,{role:e.target.value})}>{roles.map(value=><option key={value} value={value}>{value==='other'?'Other / unspecified':value.split('_').join(' ')}</option>)}</select></label>

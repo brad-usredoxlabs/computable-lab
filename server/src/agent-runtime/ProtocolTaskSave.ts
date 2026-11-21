@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {workstateBindingTargets} from '../ai/workstateComposeRules.js';
 import {join} from 'node:path';
 import type {AppContext} from '../server.js';
 import {object,contentHash} from '../revisions/RecordRevisionService.js';
@@ -43,6 +44,16 @@ export class ProtocolTaskSave {
   }
   else {const source=task.actions.find(a=>a.actionId===action.input.sourceActionId);if(!source?.boundResult||source.status!=='consumed'||contentHash(source.review)!==contentHash(action.input.sourceReview))throw new AgentRuntimeError('The accepted source review is unavailable.');await verifyInteractionReferences(this.ctx,this.actor,source.boundResult);
    intent={operation:'compose-workstate',tabs:[{surface:'run-plan',target:{recordId:runId},protocol:{savedReviewId:source.review!.draftId,attach:true}}],activeTab:{index:0}};
+   if(Object.keys(input.intent).length){
+    if(!this.ctx.validator.validate(input.intent,schema+'workflow/workstate-intent.schema.yaml').valid)throw new AgentRuntimeError('Invalid attachment review proposal.');
+    const handoff=object(input.intent.protocolHandoff),procedure=(source.boundResult.references.localProtocol??source.boundResult.references.procedure)!;
+    if((handoff.runId&&handoff.runId!==runId)||(handoff.savedReviewId&&handoff.savedReviewId!==source.review!.draftId)||handoff.attach===false)throw new AgentRuntimeError('The proposal belongs to a different protocol attachment.');
+    const run=await this.read(runId),tabs=input.intent.tabs as Array<Record<string,unknown>>;
+    if(!tabs.length||tabs.some(tab=>{
+     const target=object(tab.target),selection=object(tab.protocol);
+     return !workstateBindingTargets('protocolHandoff',String(tab.surface))||(target.recordId?target.recordId!==runId:![runId,object(run.payload).title].includes(target.term as string))||(selection.recordId&&selection.recordId!==procedure.recordId)||(selection.savedReviewId&&selection.savedReviewId!==source.review!.draftId)||selection.attach===false;
+    }))throw new AgentRuntimeError('Review the saved procedure on its original run. This proposal changes that scope.');
+   }
   }
   const taskOwner={conversationId:id,taskId:task.taskId};
   const prior=await this.native(action,id,task.taskId),reuse=action.review&&prior?.status==='review';

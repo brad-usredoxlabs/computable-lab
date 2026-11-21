@@ -337,7 +337,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         </>}
         messages={compositionMessages(chat.messages,plannedRequests)}
         isStreaming={chat.isStreaming}
-        composerDisabled={chat.isThreadLoading ?? false}
+        composerDisabled={Boolean(chat.isThreadLoading || chat.isAccepting)}
         // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the drafting
         // transcript exposes the recovery marker the hook recorded. Same
         // conditional-spread key-absent discipline as the card props above:
@@ -346,7 +346,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         {...(chat.statusRecoveredFrom ? { recoveredFrom: chat.statusRecoveredFrom } : {})}
         prompt={prompt}
         onPromptChange={setPrompt}
-        onSend={() => { if (!chat.isThreadLoading) { chat.sendPrompt(prompt); setPrompt('') } }}
+        onSend={() => { if (!chat.isThreadLoading && !chat.isAccepting) { chat.sendPrompt(prompt); setPrompt('') } }}
         onCancel={chat.cancelStream}
         selectedWells={selectedWells}
         {...(onReviewProposal ? { onReview: onReviewProposal } : {})}

@@ -6,10 +6,24 @@ import {useAiChat} from './useAiChat'
 import {streamAssist} from '../api/aiClient'
 import {apiClient} from '../api/client'
 import {agentTaskApi} from '../api/agentTaskClient'
+import {getThread} from '../api/aiThreadClient'
 vi.mock('../api/aiClient',()=>({streamAssist:vi.fn(),getAiHealth:vi.fn().mockResolvedValue({available:true})}))
 vi.mock('../api/aiThreadClient',()=>({getThread:vi.fn().mockResolvedValue({messages:[]}),appendThreadMessage:vi.fn().mockResolvedValue({}),listThreads:vi.fn().mockResolvedValue({threads:[]})}))
 vi.mock('../api/client',()=>({apiClient:{getRecord:vi.fn(),getPromptTemplate:vi.fn().mockResolvedValue({error:'not found'})}}))
 vi.mock('../api/agentTaskClient',()=>({agentTaskApi:{settle:vi.fn().mockResolvedValue({}),get:vi.fn(),attach:vi.fn().mockResolvedValue({view:null})}}))
+it('retains earlier conversation history when a local acceptance arrives during hydration',async()=>{
+ let hydrate!:(value:any)=>void;
+ vi.mocked(getThread).mockImplementationOnce(()=>new Promise(resolve=>{hydrate=resolve}));
+ const {result}=renderHook(()=>useAiChat({endpoint:'event-editor',scope:'RUN-history-merge',aiContext:{surface:'event-editor',summary:'Run',surfaceContext:{}}}));
+ await waitFor(()=>expect(result.current.isThreadLoading).toBe(true));
+ act(()=>result.current.setPreviewEvents([{eventId:'accepted-during-load',event_type:'incubate',details:{labwareId:'plate1',duration:'PT7M'}}] as never));
+ act(()=>result.current.clearStagedPreviewForExternalCommit());
+ await act(async()=>hydrate({messages:[{id:'earlier-request',role:'user',content:'Place a plate',createdAt:'2026-11-21T00:00:00Z'}]}));
+ await waitFor(()=>expect(result.current.isThreadLoading).toBe(false));
+ expect(result.current.messages[0]?.content).toBe('Place a plate');
+ expect(result.current.messages).toHaveLength(2);
+ expect(result.current.messages[1]?.role).toBe('system');
+});
 it('projects a stored continuation once into the native preview and only settles after explicit acceptance',async()=>{
  const onProposalDrafted=vi.fn(),onPreviewAccept=vi.fn().mockResolvedValue({adopted:true,eventCount:1})
  const {result}=renderHook(()=>useAiChat({aiContext:{surface:'event-editor',summary:'Original run',surfaceContext:{runId:'RUN-test'}},onProposalDrafted,onPreviewAccept}))
@@ -108,4 +122,29 @@ it('keeps a controller-owned equipment proposal out of the legacy deck Apply pat
  await act(async()=>{await result.current.sendPrompt('Create a local spatula called MVP')})
  expect(drafted).not.toHaveBeenCalled();expect(result.current.previewEvents).toEqual([])
  expect(result.current.messages.some(message=>message.content.includes('Review your local equipment.'))).toBe(true)
+})
+
+it.each([false,true])('waits for deck acceptance before binding the next request (lost acknowledgement: %s)',async lostAck=>{
+ vi.mocked(streamAssist).mockReset()
+ const binding={endpoint:'event-editor' as const,scope:'RUN-continuous',threadId:'continuous-thread'}
+ const state={conversationId:'CNV-continuous',revision:3,activeTaskId:'TASK-first',binding,tasks:[{taskId:'TASK-first',status:'active',context:{},actions:[]}]}
+ const view={state,projection:{route:'/?agentConversation=CNV-continuous&agentTask=TASK-first',originRoute:'/',binding,taskId:'TASK-first',turnPurpose:'revise' as const}}
+ const completed={...view,state:{...state,revision:4,tasks:[{...state.tasks[0],status:'completed'}]},projection:{...view.projection,turnPurpose:'new-task' as const}}
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view)
+ let finish!:(value:typeof completed)=>void
+ vi.mocked(agentTaskApi.settle).mockReset().mockImplementationOnce(()=>new Promise((resolve,reject)=>{finish=lostAck?()=>reject(new Error('Lost acknowledgement')):resolve})).mockResolvedValue(completed)
+ vi.mocked(streamAssist).mockImplementation(async function*(){yield {type:'done',result:{success:true,events:[],notes:['Next request']}} as never})
+ const {result}=renderHook(()=>useAiChat({endpoint:'event-editor',scope:binding.scope,aiContext:{surface:'event-editor',summary:'Run',surfaceContext:{}},onProposalDrafted:vi.fn()}),{wrapper:({children})=><MemoryRouter initialEntries={['/?agentConversation=CNV-continuous&agentTask=TASK-first']}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>})
+ await waitFor(()=>expect(result.current.isThreadLoading).toBe(false))
+ binding.threadId=result.current.threadId!
+ await act(async()=>{await result.current.receiveTaskContinuation!({deliveryId:'first-preview',prompt:'Add reagent',result:{success:true,events:[{eventId:'first',event_type:'add_material',details:{labwareId:'plate1',well:'A2',volume:{value:100,unit:'uL'}}}]}} as never,{conversationId:state.conversationId,taskId:'TASK-first'})})
+ act(()=>result.current.clearStagedPreviewForExternalCommit())
+ let sent!:Promise<void>
+ act(()=>{sent=Promise.resolve(result.current.sendPrompt('Open protocol ingestion'))})
+ await waitFor(()=>expect(agentTaskApi.settle).toHaveBeenCalledWith(state.conversationId,'TASK-first','accepted'))
+ expect(streamAssist).not.toHaveBeenCalled()
+ await act(async()=>{finish(completed);await sent})
+ expect(streamAssist).toHaveBeenCalledTimes(1)
+ expect(agentTaskApi.settle).toHaveBeenCalledTimes(lostAck?2:1)
+ expect(vi.mocked(streamAssist).mock.calls[0][2].agentTaskTurn).toEqual({conversationId:state.conversationId,taskId:'TASK-first',expectedRevision:4,purpose:'new-task'})
 })

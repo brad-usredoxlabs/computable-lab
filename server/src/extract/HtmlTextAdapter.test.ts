@@ -6,6 +6,12 @@ import { describe, it, expect } from 'vitest';
 import { extractHtmlText, HTML_DIAGNOSTIC_CODES } from './HtmlTextAdapter.js';
 
 describe('HtmlTextAdapter', () => {
+  it('keeps visible product tables and structured product metadata without spending the extraction budget on executable page code',async()=>{
+    const html='<style>.hidden{display:none}</style><!-- internal comment --><script>'+('tracking-code;'.repeat(6000))+'</script><script type="application/ld+json">{"@type":"Product","sku":"ABC-123"}</script><h1>Kit components</h1><table><tr><td>Dye (1000x)</td><td>ABC-123-S1</td><td>100 uL</td></tr></table>';
+    const {text}=await extractHtmlText(html);
+    expect(text).not.toContain('tracking-code');expect(text).not.toContain('display:none');expect(text).not.toContain('internal comment');
+    expect(text.slice(0,65000)).toContain('ABC-123-S1');expect(text).toContain('"sku":"ABC-123"');expect(text).toContain('100 uL');
+  });
   describe('extractHtmlText', () => {
     describe('simple <h1>/<p> input', () => {
       it('should extract heading and paragraph text with ## prefix', async () => {

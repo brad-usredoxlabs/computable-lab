@@ -852,11 +852,22 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   const taskSourcesRef=useRef<TaskDelivery['originRecordRevisions']>(undefined)
   const restoringTasks=useRef(new Map<string,Promise<void>>())
   const deliveredTasks=useRef(new Set<string>())
+  const taskSettlement=useRef<Promise<void>>(Promise.resolve())
+  const pendingSettlement=useRef<(()=>Promise<void>)|null>(null)
   const settleTask=useCallback((outcome:'accepted'|'rejected')=>{
     const task=taskDeliveryRef.current
-    if(!task)return
+    if(!task)return taskSettlement.current
     taskDeliveryRef.current=null
-    void agentTaskApi.settle(task.conversationId,task.taskId,outcome).catch(error=>console.warn('Task outcome will be reconciled from saved state',error))
+    const acknowledge=async()=>{
+      const next=await agentTaskApi.settle(task.conversationId,task.taskId,outcome)
+      if(next?.state)taskObserver.current?.(next)
+      if(pendingSettlement.current===acknowledge)pendingSettlement.current=null
+    }
+    pendingSettlement.current=acknowledge
+    const pending=taskSettlement.current.catch(()=>{}).then(acknowledge)
+    taskSettlement.current=pending
+    void pending.catch(error=>console.warn('Task acknowledgement is pending; the next send retries it',error))
+    return taskSettlement.current
   },[])
   const [unresolvedRefs, setUnresolvedRefs] = useState<OntologyRefProposal[]>([])
   const [executingApplianceJobIds, setExecutingApplianceJobIds] = useState<Set<string>>(() => new Set())
@@ -1397,7 +1408,13 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               timestamp: Date.parse(m.createdAt) || Date.now(),
             }))
           hydrated.forEach((m) => persistedIdsRef.current.add(m.id))
-          setMessages((prev) => (prev.length > 0 ? prev : hydrated))
+          setMessages(prev => {
+            // A native acknowledgement can arrive before this read finishes.
+            // Keep its live version while restoring the earlier conversation.
+            const live = new Map(prev.map(message => [message.id, message]))
+            const storedIds = new Set(hydrated.map(message => message.id))
+            return [...hydrated.map(message => live.get(message.id) ?? message), ...prev.filter(message => !storedIds.has(message.id))]
+          })
         }
       })
       .catch((err) => {
@@ -1611,7 +1628,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       attachments?: FileAttachment[],
       options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
     ) => {
-      if (isStreaming) return
+      if (isStreaming || isAcceptingRef.current) return
       if (isThreadLoading) {
         setHonestWall('The conversation is still loading. Wait for it to finish, then send your request.')
         return
@@ -1655,6 +1672,12 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       const revising = options?.taskPurpose!=='new-task'&&(previewEvents.length > 0 || previewLabwareAdditions.length > 0)
       let boundTurn:TaskTurn|undefined
       const boundThread=activeThreadRef.current
+      // A deck Apply can publish its graph before its conversation task is
+      // completed. Do not bind the next request to that finishing task.
+      try{await taskSettlement.current}catch{
+        try{if(pendingSettlement.current){taskSettlement.current=pendingSettlement.current();await taskSettlement.current}}
+        catch{setHonestWall('The previous task is still finishing. Try sending again when the API is available.');return}
+      }
       if(endpoint&&boundThread&&!options?.materialReturn&&!options?.labwareReturn){
         try{boundTurn=await prepareTaskTurn.current?.({endpoint,threadId:boundThread.id,...(boundThread.scope?{scope:boundThread.scope}:{})},options?.taskPurpose)}
         catch(cause){setHonestWall((cause as Error).message);return}
@@ -2827,7 +2850,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           })
         : null
       if (adoption?.adopted) {
-        settleTask('accepted')
+        try{await settleTask('accepted')}catch{setHonestWall('Your change was saved. Its conversation acknowledgement is pending; sending again retries it.')}
         clearMaterialReturnAfterCommit()
         // A successful adoption IS the commit — the editor's commit_preview
         // already merged previewLabwares/previewPlacements and nulled the

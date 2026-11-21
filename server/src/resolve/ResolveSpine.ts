@@ -275,10 +275,11 @@ export function createResolveSpineFromContext(ctx: {
   /** Live config accessor so the tier-4 Exa vendor provider reads a freshly-pasted key. */
   getAppConfig?: () => AppConfig | undefined;
   localOboRegistryPath?: string;
+  extraRecordKinds?: string[];
 }): ResolveSpine {
   const deps: ResolveSpineDeps = {
     termProvider: createTermProvider(ctx.store),
-    recordProvider: createRecordProvider(ctx.store),
+    recordProvider: createRecordProvider(ctx.store, undefined, ctx.extraRecordKinds),
   };
   if (ctx.appConfig?.ontology) deps.ontology = ctx.appConfig.ontology;
   if (ctx.getAppConfig) deps.vendorProvider = createVendorExaProvider(ctx.getAppConfig);

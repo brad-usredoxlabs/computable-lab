@@ -1,6 +1,21 @@
 # Display and omitted-well scope for physical operations on labware.
 # An explicit wells array, including an empty one, always takes precedence.
 temperatureUnit: C
+placementReferencePaths:
+  - labwareId
+  - details.labwareId
+  - details.source_labwareId
+  - details.source_labware
+  - details.sourceLabwareId
+  - details.dest_labwareId
+  - details.destination_labware
+  - details.destLabwareId
+  - details.source.labwareInstanceId
+  - details.source.labwareInstanceId.id
+  - details.target.labwareInstanceId
+  - details.target.labwareInstanceId.id
+recordIdentityFields:
+  - {field: instrument, labelField: instrument_label}
 operations:
   aspirate:
     label: Aspirate
@@ -22,6 +37,7 @@ operations:
       orbital_shaking: { label: Shake, wholeLabwareWhenWellsOmitted: true }
       vortex: { label: Vortex, wholeLabwareWhenWellsOmitted: true }
 fields:
+  - { key: instrument_label, format: '{value}' }
   - { key: channels, format: '{value}-channel' }
   - { key: buffer_label, format: '{value}' }
   - { key: assumedDoublingTimeHours, format: '{value} h doubling time (assumed)' }

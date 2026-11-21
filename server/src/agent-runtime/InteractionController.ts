@@ -47,6 +47,12 @@ export class InteractionController {
   const {adapterId,input}=raw as {adapterId:string;input:Record<string,unknown>},checkpoint=object(input.checkpoint);
   if(checkpoint.endpoint&&checkpoint.threadId){
    const state=await this.runtime.attach({binding:{endpoint:checkpoint.endpoint,threadId:checkpoint.threadId,...(checkpoint.scope?{scope:checkpoint.scope}:{})}}),task=state.tasks.find(t=>t.taskId===state.activeTaskId),plan=task?.composition;
+   if(plan?.status==='blocked'&&!task?.currentActionId&&plan.steps.every(step=>step.status==='pending'&&!step.result)){
+    // A failed, unstarted planner proposal cannot veto an explicit native door.
+    // Native admission still validates its original checkpoint and source scope.
+    await this.runtime.rejectComposition(state.conversationId,task!.taskId,state.revision,{key:'native-door-'+contentHash({plan:plan.id,raw}),payload:raw});
+    return this.nativeStart(raw);
+   }
    if(plan&&['proposed','running','blocked'].includes(plan.status)){
     const step=plan.steps.find(s=>s.id===(plan.currentStep??plan.steps[0]?.id));
     if(!step||step.component!==adapterId||contentHash(step.origin)!==contentHash(input))throw new AgentRuntimeError('Use the compiled journey to continue the next planned interaction.');

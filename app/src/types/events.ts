@@ -276,6 +276,8 @@ export interface WashDetails extends BaseEventDetails {
  * Incubate event details
  */
 export interface IncubateDetails extends BaseEventDetails {
+  instrument?: string
+  instrument_label?: string
   duration?: string // Declared duration
   temperature?: { value: number; unit: string }
   co2Percent?: number

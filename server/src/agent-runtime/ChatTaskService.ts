@@ -29,7 +29,7 @@ export class ChatTaskService {
   if(!thread||context.materialReturn||context.journeyReturn)return execute();
   const runtime=new AgentTaskRuntime(this.ctx,this.root,actor);
   let state=await runtime.attach({binding:{endpoint:thread.endpoint,threadId:thread.threadId,...(thread.scope?{scope:thread.scope}:{})}});
-  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {protocolLibraryContext?:boolean;sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string}>};
+  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {protocolLibraryContext?:boolean;sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string;nativeReview?:{proposalField:string;readyMessage:string}}>};
   const valid=this.ctx.validator.validate(policy,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/chatPolicy');
   if(!valid.valid)throw new AgentRuntimeError('The chat task policy is unavailable.',503);
   const reference=context.agentTaskTurn;
@@ -82,6 +82,16 @@ export class ChatTaskService {
      // same content as the live conversation, without another model request.
      if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
      if(followup&&currentTurn.mode==='preview'&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
+     const reviewPolicy=effectivePolicy.nativeReview,proposal=reviewPolicy?object(result)[reviewPolicy.proposalField]:undefined;
+     if(currentTurn.mode==='dialogue'&&result.success&&interaction&&reviewPolicy&&proposal){
+      await this.checkSources(actor,current,currentTurn);
+      const fresh=await runtime.get(state.conversationId),pending=fresh.tasks.find(t=>t.taskId===current.taskId)?.actions.find(a=>a.actionId===interaction.actionId);
+      if(!pending||pending.status!=='pending'||pending.revision!==interaction.revision)throw new AgentRuntimeError('The native review changed while this request was being prepared. Review its current state.');
+      const {InteractionController}=await import('./InteractionController.js');
+      const native=object(await new InteractionController(this.ctx,this.root,actor).dispatch(state.conversationId,'compileReview',{taskId:current.taskId,actionId:interaction.actionId,expectedRevision:fresh.revision,intent:proposal}));
+      if(object(native.compiled).canAccept!==true)throw new AgentRuntimeError('The native review needs attention in the main pane.');
+      result={...result,notes:[reviewPolicy.readyMessage]};
+     }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}

@@ -151,3 +151,15 @@ it('keeps a removed link removed when another source is extracted',async()=>{
  fireEvent.click(await screen.findByRole('button',{name:'Review mapped fields'}))
  await waitFor(()=>expect(vendorProductApi.compile).toHaveBeenCalledWith(expect.objectContaining({ontologyLinks:[tissue]}),expect.anything()))
 })
+it.each([false,true])('restores manual fields without blanking supplied values (empty first: %s)',async emptyFirst=>{
+ vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,candidate:{facts:[facts[2]!],warnings:[]},suggestedMappings:[{factId:'f2',field:'vendor',value:'Supplier'},...((emptyFirst?['','DMEM']:['DMEM','']).map(value=>({factId:'manual:material_name',field:'material_name',value}))),{factId:'manual:catalog_number',field:'catalog_number',value:'D6429-500ML'}]})
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/> )
+ await screen.findByRole('button',{name:'Review mapped fields'})
+ expect(screen.getAllByRole('textbox',{name:'Material name'})).toHaveLength(1)
+ expect(screen.getByRole('textbox',{name:'Material name'})).toHaveValue('DMEM')
+ expect(screen.getByRole('textbox',{name:'Catalog number'})).toHaveValue('D6429-500ML')
+ fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
+ await waitFor(()=>expect(vendorProductApi.compile).toHaveBeenCalled())
+ const mappings=vi.mocked(vendorProductApi.compile).mock.calls[0]![0].mappings
+ expect(new Set(mappings.map(row=>row.factId)).size).toBe(mappings.length)
+})

@@ -129,3 +129,21 @@ it('requires the saved placement, instance and definition before reconciling a f
  await f.ctx.store.update({envelope:{...saved,payload:{...saved.payload,labwares:[{labwareId:'deck-placement',labwareType:'reservoir',name:'Reviewed single well',addressing:{type:'single'},geometry:{},sourceRecordId:'LW-PLACEMENT',instanceRecordId:'LAB-INST-PROOF'}],editorLayout:{surface:'event-editor/v1',placements:[{placementId:'proof-placement',labwareId:'deck-placement',location:{kind:'lawn',xMm:0,yMm:0},orientation:'landscape'}]}}}});
  expect((await f.make().attach(f.actor,f.binding))!.state.activeTaskId).toBeNull();
 });
+
+it.each(['native','foreign-placement','unbound-event'])('reconciles a mixed placement/fill/transfer by its native placement identity among existing vessels (%s)',async proof=>{
+ const f=await setup(),definition='LW-MIXED';
+ await create(f.ctx,'labware-definition',{kind:'labware-definition',id:definition,display_name:'Reviewed trough',topology:{addressing:'single'},unanchored_reason:'Synthetic contract'});
+ const events=[{eventId:'mixed-place',event_type:'create_container',details:{}},{eventId:'mixed-fill',event_type:'add_material',details:{labwareId:definition,wells:['1'],volume:{value:10000,unit:'uL'}}},{eventId:'mixed-transfer',event_type:'transfer',details:{source_labwareId:definition,dest_labwareId:'existing-plate',source_wells:['1'],dest_wells:['A2'],volume:{value:100,unit:'uL'}}}];
+ const result={...f.result,events,resolvedLabwares:[{recordId:'existing-plate',hint:'plate1',title:'Existing plate'},{recordId:definition,hint:'trough',title:'Reviewed trough'}]} as AgentResult;
+ await f.make().run(f.actor,'Place a trough, fill it and transfer to the existing plate','run-workspace',f.context,async()=>result,vi.fn());
+ const pending=(await f.make().attach(f.actor,f.binding))!,task=pending.state.tasks[0]!,delivery=pending.projection.delivery!.payload;
+ const {placementUuid}=await import('./TaskProjection.js');
+ const placementRequestId=proof==='foreign-placement'?'foreign-request':placementUuid(JSON.stringify([pending.state.conversationId,task.taskId,delivery.deliveryId,definition]))+'-0';
+ await create(f.ctx,'labware-instance',{kind:'labware-instance',recordId:'LAB-INST-MIXED',labwareId:definition});
+ const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!;
+ const accepted=events.map((event,index)=>({...event,details:{...event.details,...(index===0?{labwareId:'new-trough'}:index===1?{labwareId:'new-trough'}:{source_labwareId:'new-trough'})}}));
+ if(proof==='unbound-event')accepted[2]!.details.source_labwareId=definition;
+ await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,events:accepted,labwares:[{labwareId:'existing-plate',labwareType:'plate_96',name:'Existing',addressing:{type:'single'},geometry:{}},{labwareId:'new-trough',labwareType:'reservoir',name:'Reviewed trough',addressing:{type:'single'},geometry:{},sourceRecordId:definition,instanceRecordId:'LAB-INST-MIXED',placementRequestId}],editorLayout:{surface:'event-editor/v1',placements:[{placementId:'place-mixed',labwareId:'new-trough',location:{kind:'lawn',xMm:0,yMm:0},orientation:'landscape'}]}}}});
+ if(proof!=='native')await expect(f.make().attach(f.actor,f.binding)).rejects.toThrow(/changed/);
+ else{const restored=await f.make().attach(f.actor,f.binding);expect(restored!.state.activeTaskId).toBeNull();const {readAgentTask}=await import('./TaskProjection.js');expect((await readAgentTask(f.ctx,f.root,f.actor,pending.state.conversationId)).state).toEqual(restored!.state)}
+})

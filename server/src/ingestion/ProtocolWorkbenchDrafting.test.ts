@@ -75,6 +75,20 @@ it('validates edits against the native protocol schema and never mutates the fam
   expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
 });
 
+it('retains a named manual result across reload without defaulting it or changing the source family',async()=>{
+ const {engine,deps}=setup();
+ await request(engine,'extract');await request(engine,'choose',{choices:{'cell-type':'adherent','cell-state':'live'}});
+ const first=await request(engine,'draft'),draft=structuredClone(first.preview!.draft);
+ draft.parameters=[{name:'manual_density',type:'number',unit:'cells/uL',description:'Scientist-entered counting result; no default.'}];
+ await request(engine,'edit',{draft});
+ const recovered=await new ProtocolWorkbenchDrafting(deps).get('USR-CONTRACT','RUN-ONE');
+ expect(recovered.preview!.draft.parameters).toEqual(draft.parameters);
+ expect(recovered.preview!.draft.parameters![0]).not.toHaveProperty('default');
+ expect(recovered.family!.parameters).toBeUndefined();
+ expect(recovered.authoring!.edited).toBe(true);
+ expect(await h.ctx.store.list({kind:'protocol'})).toEqual([]);
+});
+
 it('joins concurrent extraction and rejects a competing operation', async () => {
   const { deps, extract } = setup();
   let release!: () => void;
