@@ -23,7 +23,7 @@ export function ProtocolLibrarySurface({children}:{children:ReactNode}){
  const save=(next:ProtocolLibraryState)=>{if(tabs&&entry)tabs.setProtocolLibrary(entry.tab.id,next)}
  const update=(patch:Record<string,unknown>)=>{flow?.invalidateWorkstate();save({...data,working:{...working,...patch},dirty:true})}
  const replace=(next:Record<string,unknown>)=>{flow?.rejectWorkstate();save({open:data.open,working:next,dirty:true})}
- const refresh=async()=>{if(!runId)return;const sequence=++refreshSequence.current;setBusy(true);try{const next=await apiClient.getProtocolLibrary(runId,sourceId);if(sequence===refreshSequence.current){setView(next);setError('')}}catch(cause){if(sequence===refreshSequence.current)setError((cause as Error).message)}finally{if(sequence===refreshSequence.current)setBusy(false)}}
+ const refresh=async()=>{if(!runId)return;const sequence=++refreshSequence.current;setBusy(true);try{const next=await apiClient.getProtocolLibrary(runId,sourceId,typeof (working.sourceRevisionRef as {id?:string}|undefined)?.id==='string'?(working.sourceRevisionRef as {id:string}).id:undefined);if(sequence===refreshSequence.current){setView(next);setError('')}}catch(cause){if(sequence===refreshSequence.current)setError((cause as Error).message)}finally{if(sequence===refreshSequence.current)setBusy(false)}}
  useEffect(()=>{if(data.open)void refresh()},[runId,data.open,sourceId])
  useEffect(()=>{const reload=()=>{if(data.open)void refresh()};window.addEventListener('cl:protocol-method-saved',reload);return()=>window.removeEventListener('cl:protocol-method-saved',reload)},[runId,data.open,sourceId])
  const source=view?.source,methodId=typeof working.methodId==='string'?working.methodId:''

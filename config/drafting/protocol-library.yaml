@@ -41,5 +41,5 @@ planningStates:
   run: {field: status, allowed: [planned]}
   planned-run: {field: state, allowed: [draft, ready]}
 graphRunPaths: [runId, methodContext.runId]
-actualRunFields: [actualEventGraphId]
+actualRunFields: [actualEventGraphId, executedEventGraphId]
 parameterPaths: [volume.value, volume.unit, wells, source_wells, dest_wells, duration, temperature_c, rpm, speed, cycles, remove_after, concentration.value, concentration.unit, count]

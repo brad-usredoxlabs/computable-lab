@@ -121,12 +121,12 @@ export async function stageProtocolPublication(ctx:AppContext,actor:string,inten
 
 /** Authorized native surface context: source candidates, reusable inputs and
  * the run's current concrete deck. Reads create no revisions or drafts. */
-export async function protocolLibraryContext(ctx:AppContext,actor:string,runId:string,protocolId?:string){
+export async function protocolLibraryContext(ctx:AppContext,actor:string,runId:string,protocolId?:string,sourceRevisionId?:string){
  const run=await readLibraryRecord(ctx,actor,runId),rp=object(run.payload),id=rp.methodEventGraphId;
  const graph=typeof id==='string'?await readLibraryRecord(ctx,actor,id):null;
  let source:Record<string,unknown>|undefined;
  if(protocolId){
-  const {readRunProtocolView}=await import('./RunProtocolView.js'),view=await readRunProtocolView(ctx,actor,runId,protocolId),local=view.localProtocol;
+  let view:Awaited<ReturnType<typeof readRunProtocolView>>;try{view=await readRunProtocolView(ctx,actor,runId,protocolId)}catch(error){if(!sourceRevisionId)throw error;const pin={kind:'record' as const,type:'record-revision' as const,id:sourceRevisionId},method=await readProtocolMethod(ctx,actor,protocolId,pin);if(object(object(object(method.localProtocol?.payload).method).origin).id!==runId)throw new Error('The reviewed improvement belongs to another run.');view={...method,runId,protocolId,revisionRef:pin,readOnly:true,bindings:{}}}const local=view.localProtocol;
   if(local){
    const protocol=object(view.protocol.payload),inputs:Record<string,unknown>[]=[],parameterTargets:Record<string,unknown>[]=[],parameterBindings:Record<string,unknown>[]=[];
    for(const step of protocol.steps as Record<string,unknown>[]){const ref=object(step.subGraphRef);if(ref.type!=='event-graph'||!object(ref.revisionRef).id)continue;const stored=await readLibraryPin(ctx,actor,ref as unknown as LibraryRef);for(const event of (object(stored.payload).events??[]) as Record<string,unknown>[])for(const [category,policy] of Object.entries(libraryPolicy().resources))for(const path of policy.paths){const value=atPath(event,'/details/'+path.split('.').join('/'));if(value===undefined||typeof value==='string'&&value.startsWith('{{'))continue;const sourceId=typeof value==='string'?value:String(object(value).id??'');if(sourceId&&!inputs.some(input=>input.category===category&&input.sourceId===sourceId))inputs.push({category,sourceId,required:policy.value==='id'})}}

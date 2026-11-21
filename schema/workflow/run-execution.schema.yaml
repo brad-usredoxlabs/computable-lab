@@ -1,0 +1,293 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml
+title: Pinned run execution and actual observation review
+$defs:
+  surfaceState:
+    type: object
+    additionalProperties: false
+    required:
+    - working
+    properties:
+      working:
+        type: object
+      dirty:
+        type: boolean
+      draftId: &id001
+        type: string
+        minLength: 1
+      attemptId: *id001
+      eventId: *id001
+  query:
+    type: object
+    additionalProperties: false
+    required: []
+    properties:
+      attemptId: *id001
+  intent:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - runId
+    - commandId
+    properties:
+      operation:
+        enum:
+        - start-execution
+        - record-outcome
+        - complete-execution
+        - pause-execution
+        - resume-execution
+        - fail-execution
+        - prepare-improvement
+      runId: *id001
+      commandId: *id001
+      requestId: *id001
+      attemptId: *id001
+      observedAt: &id002
+        type: string
+        format: date-time
+      startedAt: *id002
+      eventId: *id001
+      state:
+        enum:
+        - running
+        - completed
+        - skipped
+      severity:
+        enum: [minor, significant, major]
+      actualDetails:
+        type: object
+      reason: *id001
+      newAttempt:
+        type: boolean
+      backendExecutionRunId: *id001
+      acknowledgements:
+        type: array
+        items: *id001
+        uniqueItems: true
+      methodId: *id001
+      title: *id001
+      omitSkipped:
+        type: boolean
+    allOf:
+    - if:
+        properties:
+          operation:
+            const: start-execution
+        required:
+        - operation
+      then:
+        required:
+        - observedAt
+    - if:
+        properties:
+          operation:
+            const: record-outcome
+        required:
+        - operation
+      then:
+        required:
+        - attemptId
+        - eventId
+        - state
+        - observedAt
+    - if:
+        properties:
+          operation:
+            const: complete-execution
+        required:
+        - operation
+      then:
+        required:
+        - attemptId
+        - observedAt
+    - if:
+        properties:
+          operation:
+            const: pause-execution
+        required:
+        - operation
+      then:
+        required:
+        - attemptId
+        - reason
+        - observedAt
+    - if:
+        properties:
+          operation:
+            const: resume-execution
+        required:
+        - operation
+      then:
+        required:
+        - attemptId
+        - observedAt
+    - if:
+        properties:
+          operation:
+            const: fail-execution
+        required:
+        - operation
+      then:
+        required:
+        - attemptId
+        - reason
+        - observedAt
+    - if:
+        properties:
+          operation:
+            const: prepare-improvement
+        required:
+        - operation
+      then:
+        required:
+        - attemptId
+        - methodId
+        - title
+        - reason
+        - omitSkipped
+  review:
+    type: object
+    additionalProperties: false
+    required:
+    - draftId
+    - revision
+    properties:
+      draftId: *id001
+      revision:
+        type: integer
+        minimum: 1
+  command:
+    type: object
+    additionalProperties: false
+    required:
+    - hash
+    - review
+    properties:
+      hash: *id001
+      review:
+        $ref: '#/$defs/review'
+  attempt:
+    type: object
+    additionalProperties: false
+    required:
+    - version
+    - runRef
+    - planRef
+    - actualGraphRef
+    - state
+    - operator
+    - observedStartedAt
+    - outcomes
+    - commands
+    - review
+    properties:
+      version:
+        const: 1
+      runRef: &id003
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+      planRef: *id003
+      actualGraphRef: *id003
+      state:
+        enum:
+        - running
+        - paused
+        - failed
+        - completed
+      operator: *id001
+      observedStartedAt: *id002
+      outcomes:
+        type: array
+        items: *id003
+      commands:
+        type: object
+        additionalProperties:
+          $ref: '#/$defs/command'
+      review:
+        $ref: '#/$defs/review'
+      finishReview:
+        $ref: '#/$defs/review'
+  outcome:
+    type: object
+    additionalProperties: false
+    required:
+    - version
+    - eventId
+    - sequence
+    - state
+    - observedAt
+    - review
+    properties:
+      version:
+        const: 1
+      eventId: *id001
+      sequence:
+        type: integer
+        minimum: 1
+      state:
+        enum:
+        - running
+        - completed
+        - skipped
+      observedAt: *id002
+      startedAt: *id002
+      actualEventId: *id001
+      actualDetails:
+        type: object
+      reason: *id001
+      review:
+        $ref: '#/$defs/review'
+  improvement:
+    type: object
+    additionalProperties: false
+    required:
+    - executionRunRef
+    - planRef
+    - observations
+    - changedSteps
+    properties:
+      executionRunRef: *id003
+      planRef: *id003
+      observations:
+        type: array
+        items: *id003
+        minItems: 1
+      changedSteps:
+        type: array
+        items: *id001
+        minItems: 1
+  view:
+    type: object
+    additionalProperties: false
+    required:
+    - runId
+    - legacyStatus
+    - plan
+    - attempts
+    - milestones
+    - backendAttempts
+    - analysis
+    properties:
+      runId: *id001
+      legacyStatus: *id001
+      plan:
+        anyOf:
+        - $ref: https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml
+        - type: 'null'
+      activeAttemptId: *id001
+      attempts:
+        type: array
+        items:
+          type: object
+      milestones:
+        type: object
+      pendingReviews:
+        type: array
+        items: {$ref: "#/$defs/review"}
+      backendAttempts:
+        type: array
+        items:
+          type: object
+      analysis:
+        type: object

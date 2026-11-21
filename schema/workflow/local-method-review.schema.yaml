@@ -7,6 +7,8 @@ required:
 - rationale
 - substitutions
 properties:
+  executionEvidence:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/improvement
   rationale:
     type: string
     minLength: 1
@@ -14,6 +16,8 @@ properties:
     type: array
     items:
       $ref: '#/$defs/Substitution'
+  supersedesRevisionRef:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
   supersedesId:
     type: string
     minLength: 1

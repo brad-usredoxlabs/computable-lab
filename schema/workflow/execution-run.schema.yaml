@@ -11,12 +11,20 @@ additionalProperties: false
 required:
 - kind
 - recordId
-- robotPlanRef
 - status
 - mode
 - startedAt
 
+allOf:
+- if: {required: [runExecution]}
+  then: {required: [runRef]}
+  else: {required: [robotPlanRef]}
+
 properties:
+  runRef:
+    $ref: ./datatypes/ref.schema.yaml
+  runExecution:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/attempt
   kind:
     const: "execution-run"
 

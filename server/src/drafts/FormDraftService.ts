@@ -84,7 +84,7 @@ export class FormDraftService {
     return withRecordLock(this.ctx.store,id,async()=>{
       const existing=nativeId&&!body.draftId?await this.ctx.store.get(id):null;
       const prior=body.draftId||existing?await this.read(id):undefined;
-      if(prior&&!body.draftId&&nativeId)return prior.draft.compiled;
+      if(prior&&!body.draftId&&nativeId){if(prior.draft.status==='review'){const {bindNativeDraftTask}=await import('./NativeDraftTask.js');await bindNativeDraftTask(this.ctx,this.actor,prior.draft)}return prior.draft.compiled;}
       if (prior && (prior.draft.revision !== body.revision || prior.draft.status !== 'review')) throw new DraftError('Draft changed or is already being saved. Review the current draft.',409);
       const target = object(body.target);
       const input: DraftInput = {adapter:String(body.adapter),intent:structuredClone(intent),

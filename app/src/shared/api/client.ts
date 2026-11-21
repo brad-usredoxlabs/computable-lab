@@ -2246,6 +2246,9 @@ export type NativeDraftCompileResponse = {
   }
 
 export type NativeDraftAcceptResponse = {
+    runExecutionSaved?:boolean
+    attemptId?:string
+    publicationIntent?:Record<string,unknown>
     protocolMethodSaved?: boolean
     operation?: string
     runId?: string
@@ -2678,7 +2681,7 @@ export const apiClient = {
      * the SAME adapter-blind seam. MATRES-RECV adds 'receiving' — the fifth
      * registered adapter (config/drafting/adapters.yaml); the stale side was
      * this closed union, not the server registration. */
-    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation' | 'protocol-workbench' | 'protocol-publication' | 'protocol-instantiation'
+    adapter: 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'receiving' | 'formulation-preparation' | 'protocol-workbench' | 'protocol-publication' | 'protocol-instantiation' | 'run-execution'
     intent: Record<string, unknown>
     draftId?: string
     revision?: number
@@ -3084,7 +3087,8 @@ export const apiClient = {
   async getProtocolSource(runId: string): Promise<{ workbench: ProtocolSourceCheckpoint | null }> {
     return request(`/runs/${encodeURIComponent(runId)}/protocol-source`)
   },
-  async getProtocolLibrary(runId:string,protocolId?:string):Promise<import('../../types/protocolLibrary').ProtocolLibraryContext>{return request(`/runs/${encodeURIComponent(runId)}/protocol-library${protocolId?'?protocolId='+encodeURIComponent(protocolId):''}`)},
+  async getRunExecution(runId:string):Promise<import('../../types/runExecution').RunExecutionView>{return request('/runs/'+encodeURIComponent(runId)+'/execution-view')},
+  async getProtocolLibrary(runId:string,protocolId?:string,sourceRevisionId?:string):Promise<import('../../types/protocolLibrary').ProtocolLibraryContext>{return request(`/runs/${encodeURIComponent(runId)}/protocol-library${protocolId?'?protocolId='+encodeURIComponent(protocolId)+(sourceRevisionId?'&sourceRevisionId='+encodeURIComponent(sourceRevisionId):''):''}`)},
   async getPublishedMethod(methodId:string,revisionId:string):Promise<{methodId:string;revisionRef:import('../../types/protocolLibrary').MethodRevisionRef;protocol:Record<string,unknown>;publication:Record<string,unknown>}>{return request(`/protocol-library/${encodeURIComponent(methodId)}?revisionId=${encodeURIComponent(revisionId)}`)},
   async getNativeDraft(draftId:string):Promise<{status:string;input:{adapter:string;intent:Record<string,unknown>};compiled:NativeDraftCompileResponse;accepted?:NativeDraftAcceptResponse}>{return request(`/drafts/${encodeURIComponent(draftId)}`)},
   async rejectNativeDraft(identity:{draftId:string;revision:number;reviewHash:string}):Promise<{rejected:boolean;agentTaskView?:import('../../types/agentTask').AgentTaskView}>{return request('/drafts/reject',{method:'POST',body:JSON.stringify(identity)})},

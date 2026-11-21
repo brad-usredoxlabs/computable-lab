@@ -4223,6 +4223,11 @@ export function createAgentOrchestrator(
             // Accept, until the compile response says canAccept:true). An
             // invalid envelope is NOT rejected here — the compile endpoint owns
             // the diagnostic (canAccept:false + path-named diagnostics).
+            if(agentIntent.intent==='run_execution'){
+              if(!agentIntent.runExecution)return {success:false,error:'run_execution requires a native runExecution intent.'};
+              onEvent?.({type:'run_execution_proposal',runExecution:agentIntent.runExecution});
+              return {success:true,runExecutionProposal:agentIntent.runExecution,notes:['Review the execution observation before accepting.']};
+            }
             if(agentIntent.intent==='protocol_method'){
               if(!agentIntent.protocolMethod)return {success:false,error:'protocol_method requires a protocolMethod native intent envelope.'};
               onEvent?.({type:'protocol_method_proposal',protocolMethod:agentIntent.protocolMethod});

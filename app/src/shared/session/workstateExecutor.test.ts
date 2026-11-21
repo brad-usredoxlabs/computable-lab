@@ -78,6 +78,7 @@ const openTabsMock = (): OpenTabsContextValue => ({
   setConversation: vi.fn(),
   setProtocolInspection:vi.fn(),
   setProtocolLibrary:vi.fn(),
+  setRunExecution:vi.fn(),
   canGoBack: false,
   canGoForward: false,
   back: vi.fn(),

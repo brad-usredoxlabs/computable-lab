@@ -191,6 +191,8 @@ properties:
             $ref: "https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/properties/roles"
       legacyAdaptation:
         $ref: "./datatypes/ref.schema.yaml"
+      executionEvidence:
+        $ref: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/improvement
       origin:
         $ref: "./datatypes/ref.schema.yaml"
 

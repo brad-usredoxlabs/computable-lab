@@ -312,8 +312,8 @@ be read, the version is absent from the ready library. Interrupted saves retry
 one review and the same output identities. Subsequent source-head changes do
 not replace the accepted pins; they block a new publication based on stale pins.
 A reviewed improvement creates another local version, retaining source-run,
-rationale and superseded-method provenance. Durable actual-deviation promotion
-remains dependent on CC-08d.
+rationale and superseded-method provenance. CC-08d derives improvements from accepted, pinned actual-deviation evidence through
+a separate native local-method review and subsequent publication review.
 
 Attachment and selection use the existing native workstate review. They retain
 ordered attachments, the lead method, deck lock and current graph. Explicit
@@ -330,3 +330,43 @@ Cold restore reconciles accepted/rejected/incomplete status without recompiling
 or repeating a scientific write. An unrelated pending AI event proposal retains
 its owner. The legacy head-only step graph endpoint refuses with
 `PINNED_RUN_REQUIRED`; a run-scoped request uses authorized immutable inspection.
+
+
+## CC-08d execution and milestone contract
+
+The main run Execute surface reads the saved plan and existing execution records.
+Starting an observation attempt freezes the concrete plan revision and creates a
+separate actual graph. Every scientific write uses the existing native
+FormDraftService review/Accept boundary, whether proposed in conversation or
+entered in the native fields. Opening, restoring, selecting and replaying are reads.
+The Conversation Controller and lab session retain the exact review, working
+fields and selected operation across restart and phone handoff.
+
+Existing execution-run, execution-observation and execution-deviation records
+retain operator, observed times, command receipts, stable planned/actual event
+correspondence, skipped dispositions and explicit deviation rationale/relevance.
+Interrupted acceptance retains its review and output identities; retry does not
+create duplicate observations. Accepted receipts authenticate actual evidence.
+A terminal disposition cannot be overwritten; another attempt requires an
+explicit reason. Pause/resume retains the attempt and its history.
+
+Manual observations do not dispatch equipment. A configured backend attempt may
+be linked only through a real robot plan and the exact pinned source run plan.
+Its operational status remains inspectable separately from accepted scientific
+outcomes. Existing provider dispatch and readiness policy remain authoritative.
+
+Planned, Executed and Analyzed are separate projections, preserving the legacy
+run status enum. Executed requires accepted completion and a terminal disposition
+for every event in the frozen plan, with a matching actual graph. A legacy
+completed status or successful backend alone is insufficient. Analyzed remains
+unavailable until the accepted input/result contracts in CC-12/13 establish it;
+attaching a file cannot mark analysis complete.
+
+An execution improvement maps accepted observations through the exact method,
+step and event instance correspondence to the original reusable template. Only
+reviewed scientific changes and explicitly selected skipped operations enter the
+new local method. Roles, parameters and constraints remain reusable; physical
+resource identities and actual times remain evidence. The new version pins its
+execution, plan and supporting observations. It still needs a separate CC-08c
+publication review. Rejecting the proposal changes no scientific record; accepting
+it leaves the old library, frozen plan and actual trace intact.

@@ -3,7 +3,7 @@ import {object} from '../revisions/RecordRevisionService.js';
 import type {AgentTaskState} from './types.js';
 import type {AgentResult} from '../ai/types.js';
 
-export const hasNativeTaskProposal=(result:AgentResult)=>Boolean(result.protocolMethodProposal||result.events?.length||result.labwareAdditions?.length||result.recordCreations?.length);
+export const hasNativeTaskProposal=(result:AgentResult)=>Boolean(result.runExecutionProposal||result.protocolMethodProposal||result.events?.length||result.labwareAdditions?.length||result.recordCreations?.length);
 
 /** Repairable publication: the stored response is the delivery authority. */
 export async function publishChatTurn(root:string,actor:string,state:AgentTaskState,taskId:string,messageId?:string){

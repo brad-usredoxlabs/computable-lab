@@ -276,7 +276,7 @@ cases:
     deployment: verified
     browser: partial
     full_case: not_run
-    note: CC-07 installs native source/branch review and AI working-draft revision. CC-08a adds reviewed local method ownership and pinned effective steps to CC-08 source save and attachment. CC-08b adds scoped saved-graph readiness and cumulative step inspection. CC-08c adds controller-owned native method/graph publication and explicit fresh-run binding/instantiation; PS-07/08 browser proof is in conversation-controller-cc08c-20261120.md. Execution and continuous-corpus verification retain later owners.
+    note: CC-07 installs native source/branch review and AI working-draft revision. CC-08a adds reviewed local method ownership and pinned effective steps to CC-08 source save and attachment. CC-08b adds scoped saved-graph readiness and cumulative step inspection. CC-08c adds controller-owned native method/graph publication and explicit fresh-run binding/instantiation; PS-07/08 browser proof is in conversation-controller-cc08c-20261120.md. CC-08d verifies native actual execution, independent milestones and reviewed improvement publication (PS-09/12); analysis and continuous-corpus verification retain later owners.
 - id: prompt-6
   source: corpus
   source_section: Prompt 6
@@ -735,7 +735,7 @@ cases:
     browser: not_run
     full_case: not_run
     note: CC-06a accepts and audits the lifecycle contract only. Existing isolated native tests do not verify
-      PS-13; CC-08a verifies local ownership/effective steps (PS-03) on :5193. CC-08b implements saved-graph inspection; CC-08c verifies native publication and fresh-run instantiation (PS-07/08). Durable actual-deviation promotion, execution and analysis gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
+      PS-13; CC-08a verifies local ownership/effective steps (PS-03) on :5193. CC-08b implements saved-graph inspection; CC-08c verifies native publication and fresh-run instantiation (PS-07/08). CC-08d verifies durable execution and actual-deviation promotion (PS-09/12), including native phone recovery. Analysis, reanalysis and full lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
 corpus_complete: false
 file_inventory:
 - path: specifications/protocol-lifecycle-contract.md
@@ -853,6 +853,10 @@ file_inventory:
 - path: test-prompts/conversation-controller-cc08c-20261120.md
   classification: historic_receipt
   sha256: f2c5efaedb06c79da2d6fae7c6426844d6efadc98a1fcc38e37e0f9a7cb31ccd
+
+- path: test-prompts/conversation-controller-cc08d-20261120.md
+  classification: historic_receipt
+  sha256: 75d4f1ae1e9bce98fbcfbed3f8b3bc8c37e8e3b74902c4051e66feee9a1f9b9d
 
 gc_evidence:
   root: /mnt/vast/gc-fid

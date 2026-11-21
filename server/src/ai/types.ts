@@ -396,6 +396,7 @@ export interface MaterialJourneyReturn {
 export interface EditorContext {
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
+  runExecution?:Record<string,unknown>
   protocolLibrary?:Record<string,unknown>;
   materialReturn?: MaterialJourneyReturn;
   recordReturn?: {checkpoint:JourneyCheckpointRef;recordId:string;recordKind:string;revision:string};
@@ -788,6 +789,7 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  runExecutionProposal?: Record<string,unknown>;
   protocolMethodProposal?: Record<string,unknown>;
   sequenceProposal?: Record<string, unknown>;
   /** Whether the agent completed successfully. */
@@ -1066,6 +1068,7 @@ export type AgentEvent =
    * compilation trust boundary (OQ1 ruling, spec §4).
    */
   | { type: 'workstate_proposal'; workstate: Record<string, unknown> }
+  | { type:'run_execution_proposal';runExecution:Record<string,unknown> }
   | { type: 'protocol_method_proposal'; protocolMethod: Record<string, unknown> }
   /**
    * PB-CH-5 — the model's analysis INTENT, retained verbatim (compose_analysis).

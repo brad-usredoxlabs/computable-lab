@@ -367,7 +367,7 @@ Exit: a fresh run pins and instantiates the published version; older runs retain
 their old source/local/graph pins after head changes. Existing lead methods,
 protocol order, deck locks and graphs remain intact on attach/select/reject.
 
-Implemented; see `test-prompts/conversation-controller-cc08c-20261120.md` for native review, browser and deployment evidence. Durable deviation promotion in PG-10 / PS-12 remains CC-08d.
+Implemented; see `test-prompts/conversation-controller-cc08c-20261120.md` for native review, browser and deployment evidence. Durable deviation promotion in PG-10 / PS-12 is implemented by CC-08d.
 
 ### CC-08d — durable execution and milestone foundations
 
@@ -387,6 +387,8 @@ Exit: execute a plan with a volume deviation and skip, restart and switch device
 actuals restore once and the pinned plan/library remain unchanged. Replay is
 read-only. Backend/manual attempt status, actual completion and analysis state are
 separately inspectable; improvements require explicit publication under CC-08c.
+
+Implemented; see `test-prompts/conversation-controller-cc08d-20261120.md` for execution, recovery, improvement and deployment evidence. PS-11 reanalysis and the Analyzed milestone remain CC-12/13.
 
 ### CC-09 — continuous experiment through Prompt 7
 

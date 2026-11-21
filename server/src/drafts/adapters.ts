@@ -1,3 +1,4 @@
+import {stageRunExecution} from '../execution/RunExecution.js';
 import {stageLocalMethodIntent} from '../protocol/LocalMethodIntent.js';
 import {stageProtocolPublication} from '../protocol/ProtocolLibrary.js';
 import {stageProtocolInstantiation} from '../protocol/ProtocolInstantiation.js';
@@ -50,6 +51,7 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'run-execution':{stage(context,actor,intent,_target,now){return stageRunExecution(context,actor,intent,now)},project(projection){return projection}},
   'protocol-publication': {stage(context,actor,intent,_target,now){return stageProtocolPublication(context,actor,intent,now)},project(projection){return projection}},
   'protocol-instantiation': {stage(context,actor,intent){return stageProtocolInstantiation(context,actor,intent)},project(projection){return projection}},
   'local-record-creation': {stage(context,actor,intent){return stageLocalCreation(context,actor,intent)},project(projection){return projection}},

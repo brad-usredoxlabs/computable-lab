@@ -13,6 +13,10 @@ required:
 - labwares
 
 properties:
+  executionRunRef:
+    $ref: ./datatypes/ref.schema.yaml
+  planGraphRef:
+    $ref: ./datatypes/ref.schema.yaml
   roleTemplate:
     $ref: https://computable-lab.com/schema/computable-lab/workflow/protocol-library.schema.yaml#/$defs/template
     description: Reusable role placeholders; must be bound and validated before use as a run graph.
@@ -364,6 +368,9 @@ $defs:
         - decant
         - discard
         description: "Type of the event."
+      plannedEventId: {type: string}
+      executionObservationRef:
+        $ref: ./datatypes/ref.schema.yaml
       at:
         type: string
         format: date-time

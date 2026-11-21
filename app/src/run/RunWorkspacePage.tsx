@@ -20,7 +20,7 @@ import type { AiContext } from '../types/aiContext'
 import { RunWorkspaceShell } from './RunWorkspaceShell'
 import { RunDeckPersistence } from './RunDeckPersistence'
 import { useModeToggle, ModeToggle, type RunMode } from './lib/mode-toggle'
-import { ExecutionView } from '../graph/execution/ExecutionView'
+import { RunExecutionSurface } from './RunExecutionSurface'
 import { DeckViewer } from '../event-editor/viewer/deck/DeckViewer'
 import { DeckToolbar } from '../event-editor/viewer/deck/DeckToolbar'
 import { FocusModalsProvider } from '../event-editor/focus/FocusModalsProvider'
@@ -39,7 +39,6 @@ import { apiClient } from '../shared/api/client'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { runTabId, type WorkspaceTab } from '../event-editor/workspace/types'
 import { SCRATCH_STUDY_ID } from '../event-editor/legacyRouteResolution'
-import type { PlateEvent } from '../types/events'
 import './RunWorkspacePage.css'
 import '../event-editor/viewer/viewer.css'
 import '../event-editor/styles/eventEditor.css'
@@ -336,38 +335,5 @@ interface RunWorkspaceContentProps {
 }
 
 function RunWorkspaceContent({ runId, mode }: RunWorkspaceContentProps) {
-  // Mock data - in production, fetch from API
-  const [events] = useState<PlateEvent[]>([])
-  const [executionStates, setExecutionStates] = useState<
-    Record<string, { state: string; startedAt?: string; completedAt?: string; deviationNote?: string; deviationDetails?: Record<string, unknown> }>
-  >({})
-
-  const handleExecutionStateChange = async (
-    eventId: string,
-    state: { state: string; startedAt?: string; completedAt?: string; deviationNote?: string; deviationDetails?: Record<string, unknown> }
-  ) => {
-    setExecutionStates((prev) => ({ ...prev, [eventId]: state }))
-    // TODO: Persist to API
-  }
-
-  const handleDeviationCaptured = (deviationId: string) => {
-    console.log('Deviation captured:', deviationId)
-    // TODO: Handle deviation
-  }
-
-  if (mode === 'execute') {
-    return (
-      <ExecutionView
-        runId={runId}
-        events={events}
-        executionStates={executionStates}
-        onExecutionStateChange={handleExecutionStateChange}
-        onDeviationCaptured={handleDeviationCaptured}
-      />
-    )
-  }
-
-  // Plan mode — render the DeckViewer (deck stage + event graph editor).
-  // EventEditorProvider is already wrapping the entire shell one level up.
-  return <DeckViewer />
+  return <RunExecutionSurface runId={runId} active={mode==='execute'}><DeckViewer /></RunExecutionSurface>
 }

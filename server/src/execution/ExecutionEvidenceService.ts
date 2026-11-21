@@ -283,6 +283,16 @@ export class ExecutionEvidenceService {
     this.ctx = ctx;
   }
 
+  /** Native plan observations use the same evidence record family and the
+   * registered validator. The supplied store is the ordinary draft staging store. */
+  async recordPlanEvidence(kind:'observation'|'deviation',payload:Record<string,unknown>){
+    const schemaId=kind==='observation'?EXECUTION_OBSERVATION_SCHEMA_ID:EXECUTION_DEVIATION_SCHEMA_ID;
+    const valid=this.ctx.validator.validate(payload,schemaId);if(!valid.valid)throw new ExecutionError('BAD_REQUEST',JSON.stringify(valid.errors),422);
+    const result=await this.ctx.store.create({envelope:{recordId:String(payload.recordId),schemaId,payload}});
+    if(!result.success)throw new ExecutionError('CREATE_FAILED',result.error??'Could not record execution evidence.',409);
+    return {recordId:String(payload.recordId)};
+  }
+
   private async nextRecordId(prefix: string, kind: string): Promise<string> {
     const records = await this.ctx.store.list({ kind, limit: 5000 });
     let max = 0;

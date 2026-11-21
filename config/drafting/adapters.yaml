@@ -1,5 +1,14 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  run-execution:
+    domain: execution
+    operations: [start-execution, record-outcome, complete-execution, pause-execution, resume-execution, fail-execution, prepare-improvement]
+    projection: {}
+    humanReviewedCreate: true
+    allowUpdates: true
+    chatTask:
+      proposalField: runExecutionProposal
+      matchFields: [operation, runId]
   protocol-publication:
     domain: protocols
     operations: [publish-method]

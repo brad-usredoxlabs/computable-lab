@@ -9,6 +9,7 @@
  * Status enum: [ planned, in_progress, completed, aborted, failed, superseded ]
  */
 
+import {readRunExecution,runExecutionPolicy} from '../../execution/RunExecution.js';
 import { pinRunProtocol } from '../../revisions/ProtocolUseService.js';
 import { token, RevisionError } from '../../revisions/RecordRevisionService.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -192,6 +193,12 @@ export function registerRunExecutionRoutes(
   fastify: FastifyInstance,
   ctx: AppContext,
 ) {
+  fastify.get<{Params:{runId:string};Querystring:{attemptId?:string}}>('/runs/:runId/execution-view',async(request,reply)=>{
+    const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});
+    const valid=ctx.validator.validate(request.query,runExecutionPolicy().schema+'#/$defs/query');if(!valid.valid)return reply.code(400).send({error:'INVALID_EXECUTION_VIEW',message:valid.errors});
+    try{return await readRunExecution(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(409).send({error:'EXECUTION_UNAVAILABLE',message:(error as Error).message})}
+  });
+
   // ========================================================================
   // POST /api/runs/:runId/start
   // ========================================================================

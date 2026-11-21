@@ -85,6 +85,7 @@ export type WorkspaceTab =
       /** Attached protocol selected for navigation, independent of lead/order. */
       activeProtocolId?: string
       protocolInspection?:import('../../types/protocolInspection').ProtocolInspectionCursor
+      runExecution?:import('../../types/runExecution').RunExecutionSurfaceState
       protocolLibrary?:import('../../types/protocolLibrary').ProtocolLibraryState
       /** The event graph ID for the run's method deck, if it has one. */
       eventGraphId?: string

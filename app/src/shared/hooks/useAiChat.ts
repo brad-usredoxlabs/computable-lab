@@ -652,6 +652,7 @@ export interface UseAiChatOptions {
    * is surfaced as a NAMED system bubble — never swallowed (task verbatim:
    * "missing capability = explicit tested behavior, never a silent no-op").
    */
+  onRunExecutionProposal?:(intent:Record<string,unknown>)=>void|Promise<void>
   onProtocolMethodProposal?: (intent:Record<string,unknown>)=>void|Promise<void>
   onWorkstateProposal?: (intent: Record<string, unknown>) => void
   /**
@@ -813,7 +814,7 @@ export function unionClarificationAnswers(
   return out
 }
 
-export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
+export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [isAccepting, setIsAccepting] = useState(false)
@@ -953,6 +954,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // sendPrompt is memoized, so reading the callbacks directly would capture
   // the FIRST render's versions (e.g. a flow whose registry seam had not
   // loaded yet). The refs keep the latest host callbacks live.
+  const runExecutionRef=useRef(onRunExecutionProposal);runExecutionRef.current=onRunExecutionProposal
   const protocolMethodRef=useRef(onProtocolMethodProposal);protocolMethodRef.current=onProtocolMethodProposal
   const workstateProposalRef = useRef(onWorkstateProposal)
   workstateProposalRef.current = onWorkstateProposal
@@ -1566,6 +1568,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     if(deliveredTasks.current.has(delivery.deliveryId))return
     const submittedScope=proposalScopeRef.current
     const result=delivery.result
+    if(result.runExecutionProposal&&mode!=='dialogue'){if(!runExecutionRef.current)throw new Error('This surface cannot review execution observations.');await runExecutionRef.current(result.runExecutionProposal)}
     if(result.protocolMethodProposal&&mode!=='dialogue'){if(!protocolMethodRef.current)throw new Error('This surface cannot review a reusable method operation.');await protocolMethodRef.current(result.protocolMethodProposal)}
     const events=result.assurance?.decision==='CONFIRM'?[]:normalizePreviewEvents(result.events??[],[],result.labwareAdditions??[])
     const hasProposal=mode!=='dialogue'&&result.assurance?.decision!=='CONFIRM'&&Boolean(events.length||result.labwareAdditions?.length||result.recordCreations?.length)
@@ -1956,6 +1959,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           // continues. With NO callback registered the frame becomes a NAMED
           // system bubble — a missing capability is visible, never a silent
           // no-op control.
+          if(event.type==='run_execution_proposal'){handledProposalFrame=true;if(runExecutionRef.current)await runExecutionRef.current(event.runExecution);else throw new Error('This surface cannot review execution observations.');continue}
           if(event.type==='protocol_method_proposal'){
             handledProposalFrame=true;
             if(protocolMethodRef.current)await protocolMethodRef.current(event.protocolMethod)

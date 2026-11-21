@@ -9,12 +9,12 @@ import {libraryBindingContext,bindLibraryGraph} from './ProtocolInstantiation.js
 export interface InspectionGraph {id:string;scopeKey:string;stepId:string;sourceId:string;revisionRef:RevisionRef;sourceEventIds:string[];labwareIds:string[];events:Record<string,unknown>[];labwares:Record<string,unknown>[];planGraphId?:string;planEventIds?:string[]}
 export interface InspectionStep {stepId:string;status:string;diagnostics:string[];graph?:InspectionGraph}
 export interface ProtocolInspection {runId:string;protocolId:string;revision:string;scopeKey:string;steps:InspectionStep[];attributedPlanEventIds?:string[]}
-const policy=()=>parse(readFileSync(new URL('../../../config/drafting/protocol-inspection.yaml',import.meta.url),'utf8')) as {schema:string;graphSchema:string;eventSchema:string;sourceKinds:string[];labwareIdPaths:string[];modeField:string;documentationMode:string;requireGraphRevision:boolean;requireMethodRevision:boolean;statuses:Record<string,string>;messages:Record<string,string>};
+export const protocolInspectionPolicy=()=>parse(readFileSync(new URL('../../../config/drafting/protocol-inspection.yaml',import.meta.url),'utf8')) as {schema:string;graphSchema:string;eventSchema:string;sourceKinds:string[];labwareIdPaths:string[];modeField:string;documentationMode:string;requireGraphRevision:boolean;requireMethodRevision:boolean;statuses:Record<string,string>;messages:Record<string,string>};
 
 /** Read only: exact method selection, immutable graph integrity and existing
  * compiler/validator authorities. No materialization, captures or engine runs. */
 export async function readRunProtocolInspection(ctx:AppContext,actor:string,runId:string,protocolId:string,methodView?:Awaited<ReturnType<typeof readRunProtocolView>>):Promise<ProtocolInspection>{
- const config=policy(),view=methodView??await readRunProtocolView(ctx,actor,runId,protocolId),protocol=object(view.protocol.payload),steps=protocol.steps as Record<string,unknown>[];
+ const config=protocolInspectionPolicy(),view=methodView??await readRunProtocolView(ctx,actor,runId,protocolId),protocol=object(view.protocol.payload),steps=protocol.steps as Record<string,unknown>[];
  const revision=view.revisionRef?.id??token(view.localProtocol??view.protocol)??contentHash(protocol);
  let instance:Record<string,unknown>|undefined,runGraph:Record<string,unknown>|undefined,planGraphId:string|undefined,bindingContext:Record<string,unknown>|undefined,attributedPlanEventIds:string[]|undefined;
  const published=!!object(view.localProtocol?.payload).publication;

@@ -84,6 +84,11 @@ properties:
     type: string
     description: "Optional pointer to run-editor-state record (UI-only)."
 
+  executionRunRefs:
+    type: array
+    items: {$ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml}
+  activeExecutionRunRef:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
   methodEventGraphId:
     type: string
     description: "Active method event-graph instance attached to this run."

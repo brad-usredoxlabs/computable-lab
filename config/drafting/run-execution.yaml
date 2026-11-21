@@ -1,0 +1,21 @@
+version: 1
+schema: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml
+runSchema: https://computable-lab.com/schema/computable-lab/run.schema.yaml
+attemptSchema: https://computable-lab.com/schema/computable-lab/execution-run.schema.yaml
+graphSchema: https://computable-lab.com/schema/computable-lab/event-graph.schema.yaml
+observationSchema: https://computable-lab.com/schema/computable-lab/execution-observation.schema.yaml
+deviationSchema: https://computable-lab.com/schema/computable-lab/execution-deviation.schema.yaml
+runKinds: [run]
+startStates: [planned, completed, failed, aborted]
+terminalStates: [completed, skipped]
+activeStates: [running, paused]
+actorRole: run-operator
+manualMode: manual-observation
+prefixes: {attempt: EXR-, graph: EVG-actual-, event: AEV-, observation: EXO-, deviation: EXD-, improvement: EVG-improvement-}
+mutablePaths: [volume.value, volume.unit, wells, source_wells, dest_wells, duration, temperature_c, rpm, speed, cycles, remove_after, concentration.value, concentration.unit, count]
+backendSourcePaths: [sourceRef, eventGraphRef]
+backendSourceType: event-graph
+milestones:
+  planned: {label: Planned, rule: saved-plan}
+  executed: {label: Executed, rule: accepted-completion-evidence}
+  analyzed: {label: Analyzed, rule: unavailable, reason: 'Analysis completion needs the accepted input/result contracts in CC-12/13. Attaching a file does not establish it.'}

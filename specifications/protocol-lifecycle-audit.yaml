@@ -173,18 +173,21 @@ components:
   - server/src/protocol/PlannedRunFromLocalProtocolService.test.ts
 - id: execution
   disposition: adapt
-  state: unwired
-  finding: The main run Execute surface owns an empty local events array and TODO persistence; backend execution/evidence
-    services remain the reuse boundary.
+  state: present
+  finding: CC-08d wires the main Execute view to frozen plans, native reviewed actual evidence, restart recovery and
+    independent milestones. Existing provider dispatch remains the operational boundary.
   sources:
   - path: app/src/run/RunWorkspacePage.tsx
     contains:
-    - const [events] = useState<PlateEvent[]>([])
-    - '// TODO: Persist to API'
-  - path: server/src/api/handlers/ExecutionHandlers.ts
+    - RunExecutionSurface
+  - path: server/src/execution/RunExecution.ts
     contains:
-    - Record an append-only deviation/diff
+    - readRunExecution
+    - acceptedExecutionReview
+    - recordPlanEvidence
   tests:
+  - server/src/execution/RunExecution.test.ts
+  - app/src/run/RunExecutionSurface.test.tsx
   - server/src/schema/ExecutionEvidenceSchemas.test.ts
 - id: legacy-page-routing
   disposition: retire_after_migration
@@ -312,16 +315,22 @@ gaps:
   - P7
   owners:
   - CC-08d
-  status: open
-  finding: Main run execution uses an empty event array and local state with TODO API persistence despite backend
-    support.
-  resolution: Wire actual pinned plan events to the durable execution services, preserve actual event identities,
-    timestamps, operators and deviations across restart and phone handoff.
+  status: verified
+  finding: CC-08d persists native reviewed outcomes, measured deviations and skipped dispositions against a frozen plan;
+    controller review, selected operation and actual replay survive restart and phone handoff.
+  resolution: Wire actual pinned plan events to the durable execution services, preserve actual event identities, timestamps,
+    operators and deviations across restart and phone handoff.
   sources:
   - path: app/src/run/RunWorkspacePage.tsx
     contains:
-    - const [events] = useState<PlateEvent[]>([])
-    - '// TODO: Persist to API'
+    - RunExecutionSurface
+  - path: server/src/execution/RunExecution.ts
+    contains:
+    - readRunExecution
+    - acceptedExecutionReview
+    - recordPlanEvidence
+  receipts:
+  - test-prompts/conversation-controller-cc08d-20261120.md
 - id: PG-08
   requirements:
   - P7
@@ -330,10 +339,11 @@ gaps:
   - CC-12
   - CC-13
   status: open
-  finding: The run schema has planned/in_progress/completed statuses and no executed/analyzed milestones or
-    unified evidence-based projection.
-  resolution: Declare scientist-facing milestone projections over separate execution and analysis facts; require
-    actual execution/result evidence, retaining retry/reanalysis history.
+  finding: CC-08d declares independent Planned/Executed/Analyzed projections and verifies actual completion evidence
+    while preserving legacy status compatibility. Analyzed remains explicitly unavailable until CC-12/13 prove accepted
+    inputs, results and reanalysis.
+  resolution: Declare scientist-facing milestone projections over separate execution and analysis facts; require actual
+    execution/result evidence, retaining retry/reanalysis history.
   sources:
   - path: schema/studies/run.schema.yaml
     contains:
@@ -341,6 +351,12 @@ gaps:
   - path: schema/knowledge/analysis-run.schema.yaml
     contains:
     - 'enum: [ queued, running, succeeded, failed, cancelled ]'
+  - path: config/drafting/run-execution.yaml
+    contains:
+    - accepted-completion-evidence
+    - Analysis completion needs
+  receipts:
+  - test-prompts/conversation-controller-cc08d-20261120.md
 - id: PG-09
   requirements:
   - P7
@@ -368,21 +384,25 @@ gaps:
   owners:
   - CC-08c
   - CC-08d
-  status: open
-  finding: CC-08c creates reviewed new local/library versions with immutable source-run and superseded-method provenance. Promotion from durable actual deviations still depends on CC-08d.
-  resolution: Promote accepted improvements into a new local version and graph set with source-run provenance,
-    preserving the old library version, plan and actual trace.
+  status: verified
+  finding: CC-08d derives separately reviewed local improvements from pinned execution observations and exact method/step/event
+    correspondence. CC-08c separately publishes the new reusable version; old library, plan and actuals remain unchanged.
+  resolution: Promote accepted improvements into a new local version and graph set with source-run provenance, preserving
+    the old library version, plan and actual trace.
   receipts:
   - test-prompts/conversation-controller-cc08c-20261120.md
+  - test-prompts/conversation-controller-cc08d-20261120.md
   sources:
+  - path: server/src/execution/RunExecutionImprovement.ts
+    contains:
+    - executionEvidence
+    - plannedId
+    - publicationIntent
   - path: server/src/protocol/ProtocolLibrary.ts
-    contains: [sourceRun, sourceMethod, supersedesId]
-  - path: server/src/services/ProtocolEvolutionService.ts
     contains:
-    - stepOrdinal === idx + 1
-  - path: app/src/protocols/lib/protocol-from-execution.ts
-    contains:
-    - 'originalAction:'
+    - sourceRun
+    - sourceMethod
+    - supersedesId
 scenarios:
 - id: PS-01
   requirements:
@@ -585,10 +605,11 @@ scenarios:
   - The executed milestone derives from persisted completion evidence.
   - The library and planned graph remain unchanged; retries preserve actual identity.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc08d-20261120.md
 - id: PS-10
   requirements:
   - P7
@@ -636,7 +657,8 @@ scenarios:
     implementation: partial
     browser: not_run
     status: planned
-    receipts: []
+    receipts:
+    - test-prompts/conversation-controller-cc08d-20261120.md
 - id: PS-12
   requirements:
   - P2
@@ -659,12 +681,13 @@ scenarios:
   - Its source run, rationale and changed-step mapping are explicit.
   - The old global/local versions, old plan and actual history remain intact.
   verification:
-    implementation: partial
-    browser: not_run
-    status: planned
+    implementation: implemented
+    browser: verified
+    status: verified
     receipts:
     - test-prompts/conversation-controller-cc08a-20261120.md
     - test-prompts/conversation-controller-cc08c-20261120.md
+    - test-prompts/conversation-controller-cc08d-20261120.md
 - id: PS-13
   requirements:
   - P1

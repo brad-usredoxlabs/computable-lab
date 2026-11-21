@@ -53,7 +53,7 @@ import { useSurfaceRegistry } from '../surfaces/registry'
  *  seam — the flow body stays shared machinery; the only chain-specific
  *  handling is carrying the server-built `card` document verbatim into the
  *  card state (the recordFields precedent — the client builds no copy). */
-export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'formulation-preparation' | 'protocol-publication' | 'protocol-instantiation'
+export type WorkstateAdapter = 'workstate' | 'analysis' | 'record-drafting' | 'chain' | 'formulation-preparation' | 'protocol-publication' | 'protocol-instantiation' | 'run-execution'
 
 /**
  * The mount-side card state. Mirrors WorkstateProposalCard's props so a mount
@@ -383,7 +383,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
     if (cardRef.current?.phase === 'incomplete') return
     const native=nativeTransport.current
     const pending=pendingDraftRef.current,current=cardRef.current
-    if(!native&&pending&&(current?.adapter==='protocol-publication'||current?.adapter==='protocol-instantiation')){
+    if(!native&&pending&&(current?.adapter==='protocol-publication'||current?.adapter==='protocol-instantiation'||current?.adapter==='run-execution')){
       void apiClient.rejectNativeDraft(pending).then(result=>rejectedSink.current?.(result)).catch(error=>setCard({...current,phase:'blocked',diagnostics:[{message:String(error)}]}))
     }
     if(native)void native.reject().catch(error=>setCard({adapter:'formulation-preparation',phase:'blocked',diagnostics:[{message:String(error)}]}))
