@@ -56,13 +56,15 @@ vi.mock('react-router-dom', async (importOriginal) => {
 vi.mock('../RunWorkspaceShell', () => ({
   RunWorkspaceShell: ({
     children,
+    controls,
     viewerToolbar,
   }: {
     children: React.ReactNode
+    controls?: React.ReactNode
     viewerToolbar?: React.ReactNode
   }) => (
     <div data-testid="rwp-shell">
-      <div data-testid="rwp-toolbar">{viewerToolbar}</div>
+      <div data-testid="rwp-toolbar">{controls}{viewerToolbar}</div>
       {children}
     </div>
   ),
@@ -84,6 +86,14 @@ vi.mock('../../event-editor/EventEditorContext', () => ({
   EventEditorProvider: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="rwp-event-editor">{children}</div>
   ),
+  // Mounted run-page children read the editor; the data door asserts nothing
+  // about editor state, so the harness supplies an inert value.
+  useEventEditor: () => ({
+    eventGraph: { events: [], labware: [] },
+    dispatch: vi.fn(),
+    state: {},
+  }),
+  useOptionalEventEditor: () => null,
 }))
 vi.mock('../../event-editor/workspace/WorkspaceContext', () => ({
   WorkspaceProvider: ({ children }: { children: React.ReactNode }) => (
@@ -128,6 +138,10 @@ vi.mock('../../event-editor/protocol/ProtocolSelectionContext', () => ({
   ProtocolSelectionProvider: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="rwp-protocol">{children}</div>
   ),
+  // ProtocolInspectionSession (mounted by the run page) reads the selection;
+  // the harness only needs the hook to exist — the data door asserts nothing
+  // about protocol selection.
+  useProtocolSelection: () => null,
 }))
 vi.mock('../../event-editor/protocol/ProtocolPreviewBridge', () => ({
   ProtocolPreviewBridge: () => null,
@@ -153,6 +167,15 @@ vi.mock('../../agent/ChatFocusContext', () => ({
 }))
 vi.mock('../RoleBindingProposalsPanel', () => ({
   RoleBindingProposalsPanel: () => null,
+}))
+// The run page's deck autosave + protocol inspection session are out of scope
+// for the data-door contract (they were added to the page after this unit);
+// stub them to inert so the door's own reads/asserts stay the only subject.
+vi.mock('../../event-editor/deck/useDeckAutosave', () => ({
+  useDeckAutosave: () => ({ status: 'idle', save: vi.fn() }),
+}))
+vi.mock('../ProtocolInspectionSession', () => ({
+  ProtocolInspectionSession: () => null,
 }))
 
 vi.mock('../../shared/api/client', () => ({
@@ -196,7 +219,11 @@ function LocationProbe() {
   return <span data-testid="location-probe">{loc.pathname}</span>
 }
 
-function renderPage(runId: string = RUN_ID, listFixture: { records: unknown[]; total: number } = { records: [], total: 0 }) {
+function renderPage(
+  runId: string = RUN_ID,
+  listFixture: { records: unknown[]; total: number } = { records: [], total: 0 },
+  options: { open?: boolean } = {},
+) {
   mockUseParams.mockReturnValue({ runId })
   mocks.getRecordWithUI.mockResolvedValue(
     runEnvelope({ kind: 'run', studyId: 'STU-1', methodEventGraphId: EG_ID, title: 'Acq run' }),
@@ -206,8 +233,12 @@ function renderPage(runId: string = RUN_ID, listFixture: { records: unknown[]; t
   mocks.listRecordsByKind.mockResolvedValue(listFixture)
   mocks.registerAcquisitionPackage.mockReset()
   mocks.getConfig.mockResolvedValue({ storageDevices: [{ id: 'dev-1', label: 'NAS device', default: true }] })
+  // The data door is COLLAPSED by default (it used to eat the deck stage);
+  // tests that exercise the door open it through the same single control the
+  // scientist uses (?section=acquisition — what the toolbar Data button sets).
+  const entry = options.open === false ? `/runs/${runId}` : `/runs/${runId}?section=acquisition`
   return render(
-    <MemoryRouter initialEntries={[`/runs/${runId}`]}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/runs/:runId" element={<RunWorkspacePage />} />
       </Routes>
@@ -231,6 +262,17 @@ beforeEach(() => {
 })
 
 describe('u1acqdoor — the run-owned acquisition section + the toolbar Data affordance', () => {
+  it('(a0) the data door is COLLAPSED by default — the deck stage is not spent on it', async () => {
+    renderPage(RUN_ID, { records: [], total: 0 }, { open: false })
+    await screen.findByTestId('rwp-shell')
+    expect(document.getElementById('run-acquisition')).toBeNull()
+    expect(screen.queryByTestId('run-acquisition-section')).toBeNull()
+    expect(screen.queryByText('No instrument data attached to this run yet')).toBeNull()
+    // The one control that opens it is still present on the run surface.
+    expect(screen.getByTestId('run-toolbar-data')).toBeTruthy()
+    expect(mocks.listRecordsByKind).not.toHaveBeenCalled()
+  })
+
   it('(a) on a kind-run record with ZERO linked packages: the section + empty state + attach affordance render (the data door is always present)', async () => {
     renderPage()
     const section = (await screen.findByTestId('run-acquisition-section')) as HTMLElement
@@ -428,8 +470,11 @@ describe('u1acqdoor — the run-owned acquisition section + the toolbar Data aff
   })
 
   it('(d) the toolbar Data affordance opens the section on the SAME route (no navigation away from /runs/<id>)', async () => {
-    renderPage()
-    await screen.findByTestId('run-acquisition-section')
+    // The door starts CLOSED (the deck owns the stage); the toolbar button is
+    // the single control that opens it.
+    renderPage(RUN_ID, { records: [], total: 0 }, { open: false })
+    await screen.findByTestId('run-toolbar-data')
+    expect(document.getElementById('run-acquisition')).toBeNull()
     const before = screen.getByTestId('location-probe').textContent
     expect(before).toBe(`/runs/${RUN_ID}`)
     // No legacy link into the editor results route survives on the run surface.
@@ -445,6 +490,21 @@ describe('u1acqdoor — the run-owned acquisition section + the toolbar Data aff
     const after = screen.getByTestId('location-probe').textContent
     expect(after).toBe(before)
     expect(after).toBe(`/runs/${RUN_ID}`)
+    // The same control CLOSES the door: the deck gets its stage back.
+    fireEvent.click(screen.getByTestId('run-toolbar-data'))
+    await waitFor(() => {
+      expect(document.getElementById('run-acquisition')).toBeNull()
+    })
+  })
+
+  it('(d2) the section\'s Hide control closes the door without leaving the run', async () => {
+    renderPage()
+    await screen.findByTestId('run-acquisition-section')
+    fireEvent.click(screen.getByTestId('run-acquisition-close'))
+    await waitFor(() => {
+      expect(document.getElementById('run-acquisition')).toBeNull()
+    })
+    expect(screen.getByTestId('location-probe').textContent).toBe(`/runs/${RUN_ID}`)
   })
 
   it('(e) a non-\'run\' kind names its kind and renders NO acquisition section / attach affordance', async () => {

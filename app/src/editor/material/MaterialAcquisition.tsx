@@ -15,12 +15,17 @@ import {TaskSurfaceContext} from '../../agent/TaskSurfaceContext'
 
 /** A focused material-identity task. Vendor selection authorizes journey intake;
  * other selections use confirmation and the existing committed return spine. */
-export function MaterialAcquisition() {
+export interface AcquiredMaterial {
+  material: RecordRef
+  product?: RecordRef
+}
+export function MaterialAcquisition({initialQuery,onResolved}:{initialQuery?:string;onResolved?:(result:AcquiredMaterial)=>void|Promise<void>}={}) {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const checkpoint = materialJourneyCheckpoint(params)
   const task=useAgentTask(),taskMode=params.has('agentConversation')||params.has('taskAdapter')
   const interaction=taskMode?task?.interaction:undefined
+  const action=task?.view?.state.tasks.find(item=>item.taskId===interaction?.taskId)?.actions.find(item=>item.actionId===interaction?.actionId)
   const registry = useSurfaceRegistry()
   const allowedKinds = registry?.find(surface => surface.id === 'material-acquisition')?.selectableKinds ?? []
   const [selected, setSelected] = useState<SlashSuggestion | null>(null)
@@ -28,7 +33,7 @@ export function MaterialAcquisition() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [vendorReview, setVendorReview] = useState<VendorExaHit | null>(null)
-  const [query,setQuery]=useState(params.get('prefillName')??'')
+  const [query,setQuery]=useState(initialQuery??params.get('prefillName')??'')
   const queryEdited=useRef(false)
   const restored=useRef('')
   useEffect(()=>{
@@ -45,6 +50,16 @@ export function MaterialAcquisition() {
   },[interaction,params])
   useEffect(() => {if(!taskMode){setVendorReview(null);setSelected(null)}}, [checkpoint?.checkpointId,taskMode])
   async function finish(ref: RecordRef) {
+    if(onResolved){
+      const saved=await apiClient.getRecord(ref.id)
+      if(saved.payload.kind!=='material'&&saved.payload.kind!=='vendor-product')throw new Error('Choose a material concept or catalog product.')
+      const materialId=saved.payload.kind==='material'?saved.recordId:(saved.payload.material_ref as RecordRef|undefined)?.id
+      if(!materialId)throw new Error('The selected product has no saved material concept.')
+      const material=materialId===saved.recordId?saved:await apiClient.getRecord(materialId)
+      if(material.payload.kind!=='material')throw new Error('The selected product has no saved material concept.')
+      await onResolved({material:{kind:'record',type:'material',id:material.recordId,label:String(material.payload.name??material.recordId)},...(saved.recordId!==material.recordId?{product:ref}:{})})
+      return
+    }
     if(taskMode){if(!task||!interaction)throw new Error('The original conversation task is unavailable.');await task.select(ref.id);return}
     if (!checkpoint) { navigate(`/record/${encodeURIComponent(ref.id)}`); return }
     const saved = await apiClient.getRecord(ref.id)
@@ -89,9 +104,10 @@ export function MaterialAcquisition() {
   return <section className="material-acquisition" aria-label="Choose a material">
     <TaskSurfaceContext summary="Choose the material for the original request" fields={{query,selection:selected?.mention}}/>
     <div className="material-acquisition__content">
-      <h2>Add a material</h2>
+      <h2>{action?.parent?'Material sidequest':'Add a material'}</h2>
+      {action?.parent&&<p>Complete this intake to return to the pending form with this ingredient filled in.</p>}
       <p>Find the material you meant. Vendor selections start ingestion automatically.</p>
-      <MaterialSearch key={interaction?.actionId??'library'} disabled={busy} initialQuery={String(interaction?.workingValues.query??params.get('prefillName') ?? '')}
+      <MaterialSearch key={interaction?.actionId??'library'} disabled={busy} initialQuery={String(interaction?.workingValues.query??initialQuery??params.get('prefillName') ?? '')}
         onQueryChange={value => {queryEdited.current=true;setQuery(value);setSelected(null);setSavedSelection(null);setError('');if(interaction){task!.beginEdit();void task!.update({query:value,selection:null}).catch(()=>{})}}} {...(checkpoint||interaction ? { allowedKinds } : {})}
         onSelect={item => {void choose(item)}} />
       {!selected && savedSelection && <p>Previously selected: {savedSelection.label}. Select it in the search results to review it again.</p>}
@@ -116,7 +132,7 @@ export function MaterialAcquisition() {
     </div>
     <footer className="material-acquisition__actions" aria-label="Material confirmation">
       <p className="material-acquisition__selection" title={selected?.label}>{selected ? selected.label : 'Select a search result to continue.'}</p>
-      <button className="material-acquisition__confirm" type="button" disabled={!selected || busy} onClick={() => void accept()}>{busy ? 'Saving…' : checkpoint||interaction ? 'Use material and return' : 'Use material'}</button>
+      <button className="material-acquisition__confirm" type="button" disabled={!selected || busy} onClick={() => void accept()}>{busy ? 'Saving…' : checkpoint||interaction||onResolved ? 'Use material and return' : 'Use material'}</button>
     </footer>
   </section>
 }

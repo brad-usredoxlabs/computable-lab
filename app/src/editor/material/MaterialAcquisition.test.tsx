@@ -47,6 +47,18 @@ it('uses a saved material without creating a duplicate', async () => {
   await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('materialReturn='))
   expect(create).not.toHaveBeenCalled()
 })
+it('returns the saved concept and catalog product to an embedded sidequest without navigating away',async()=>{
+ const resolved=vi.fn()
+ vi.mocked(resolveMaterial).mockResolvedValue([{...ontology,key:'material:VPR-DMEM',mention:{type:'material',entityKind:'vendor-product',id:'VPR-DMEM',label:'Vendor DMEM'}}])
+ vi.spyOn(apiClient,'getRecord').mockImplementation(async id=>id==='VPR-DMEM'?{recordId:id,schemaId:'vendor-product',payload:{kind:'vendor-product',name:'Vendor DMEM',material_ref:{kind:'record',type:'material',id:'MAT-DMEM'}},meta:{contentSha:'product-r1'}}:{recordId:id,schemaId:'material',payload:{kind:'material',name:'DMEM'},meta:{contentSha:'material-r1'}})
+ const create=vi.spyOn(apiClient,'createRecord')
+ render(<MemoryRouter initialEntries={['/lab/formulations/new']}><MaterialAcquisition initialQuery="DMEM" onResolved={resolved}/><Location/></MemoryRouter>)
+ fireEvent.mouseDown(await screen.findByRole('button',{name:/Dulbecco/}))
+ fireEvent.click(screen.getByRole('button',{name:'Use material and return'}))
+ await waitFor(()=>expect(resolved).toHaveBeenCalledWith({material:{kind:'record',type:'material',id:'MAT-DMEM',label:'DMEM'},product:expect.objectContaining({id:'VPR-DMEM',type:'vendor-product'})}))
+ expect(screen.getByTestId('location')).toHaveTextContent('/lab/formulations/new')
+ expect(create).not.toHaveBeenCalled()
+})
 
 it('remembers the original clarification spelling after searching by the full ontology name, before returning its updated revision', async () => {
   vi.mocked(resolveMaterial).mockResolvedValue([ontology])

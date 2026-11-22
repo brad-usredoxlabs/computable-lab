@@ -1,5 +1,6 @@
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {useLocation,useNavigate} from 'react-router-dom'
+import {v4 as uuidv4} from 'uuid'
 import {agentTaskApi} from '../shared/api/agentTaskClient'
 import type {AgentTaskView,TaskAction,TaskInteraction,TaskReview,TaskTurn} from '../types/agentTask'
 import type {JourneyCheckpointRef} from '../types/ai'
@@ -166,7 +167,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     if(!state||!task||!plan)throw new Error('The compiled journey is unavailable.')
     const owner=observed.current
     setLoading(true);setError('')
-    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:crypto.randomUUID(),...(operation==='start'?{reviewHash:plan.reviewHash}:{}),...(instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start')}
+    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:uuidv4(),...(operation==='start'?{reviewHash:plan.reviewHash}:{}),...(instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start')}
     catch(cause){if(owner===observed.current)setError((cause as Error).message);throw cause}
     finally{if(owner===observed.current)setLoading(false)}
   },[adopt])

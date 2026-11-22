@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {v4 as uuidv4} from 'uuid'
 import { apiClient, type CreateWellRoleAssignmentRequest, type MeasurementContextRecord, type WellGroupRecord, type WellRoleAssignmentRecord } from '../../shared/api/client'
 import type { JsonSchema } from '../../types/kernel'
 import type { WellId } from '../../types/plate'
@@ -119,7 +120,7 @@ function PlateMeaning({ sourceId, selectedWells, drafts, onHighlight }: { source
       ...(assignment ? { supersedesRef: recordRef(assignment.id, 'well-role-assignment') } : {}),
     }
     const content = JSON.stringify(body)
-    if (pending.current?.content !== content) pending.current = { content, requestId: crypto.randomUUID() }
+    if (pending.current?.content !== content) pending.current = { content, requestId: uuidv4() }
     setSaving(true); setError(null); setNotice(null)
     try {
       const saved = await apiClient.createWellRoleAssignment({ ...body, requestId: pending.current.requestId })

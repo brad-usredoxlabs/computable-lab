@@ -50,14 +50,15 @@ export async function compositionCandidates(ctx:AppContext,root:string,actor:str
  return candidates;
 }
 
-export async function compileComposition(ctx:AppContext,root:string,actor:string,state:AgentTaskState,task:RuntimeTask,raw:unknown):Promise<CompositionState>{
+export async function compileComposition(ctx:AppContext,root:string,actor:string,state:AgentTaskState,task:RuntimeTask,raw:unknown,preflightDiagnostics:CompilerDiagnostic[]=[]):Promise<CompositionState>{
  const catalogue=await discoverComponents(ctx),candidates=await compositionCandidates(ctx,root,actor,state,task,catalogue);
- const diagnostics:CompilerDiagnostic[]=[],steps:CompositionStep[]=[],sources:Array<{recordId:string;revision:string}>=[];
+ const diagnostics:CompilerDiagnostic[]=[...preflightDiagnostics],steps:CompositionStep[]=[],sources:Array<{recordId:string;revision:string}>=[];
  const origins=catalogue.composition.origins??{},surface=String(task.context.surface??''),resumeOwner=Object.hasOwn(origins,surface)?origins[surface]:undefined;
  const normalized=structuredClone(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as CompositionProposal;
  const fail=(code:string,message:string)=>diagnostics.push({code,stage:'bind',severity:'error',outcome:'needs-missing-fact',message});
  const registry=new PassRegistry();
  registry.register({id:'bind_components',family:'normalize',run:async()=>{
+  if(diagnostics.some(d=>d.severity==='error'))return {ok:true,output:{}};
   const valid=ctx.validator.validate(raw,COMPOSITION_SCHEMA);
   if(!valid.valid){fail('COMPOSITION_INVALID','Invalid composition proposal: '+valid.errors.map(e=>`${e.path}: ${e.message}`).join('; '));return {ok:true,output:{}};}
   if(!resumeOwner||!Object.hasOwn(compositionResumeOwners,resumeOwner))fail('COMPOSITION_ORIGIN_UNAVAILABLE','The original surface has no installed native composition resume owner.');

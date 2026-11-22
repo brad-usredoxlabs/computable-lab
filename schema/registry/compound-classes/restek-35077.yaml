@@ -1,0 +1,263 @@
+# Restek 35077 Food Industry FAME Mix — the GC-FID calibration standard.
+#
+# gcLibrary: true marks this compound class as a GC-FID standard library that
+# the GC standard-review surface may offer. Composition is the certificate
+# transcription; `fractionBasis` says what the fractions mean.
+#
+# elutionOrderAssumption: the certificate line order is NOT an elution order.
+# The `suggestedElutionOrder` below is a scientist-declared STARTING ORDER for
+# suggestion only — it must be reviewed against the measured chromatogram and
+# never treated as chemical proof.
+id: restek-35077
+name: "Restek 35077 Food Industry FAME Mix"
+gcLibrary: true
+description: >
+  Food Industry FAME Mix (Restek 35077), 37 components from C4:0 to C24:1 as
+  methyl esters. C4:0 (methyl butyrate) is solvent-interfered in typical
+  GC-FID FAME runs and is reported as not determined rather than zero.
+# Declared STARTING settings for this standard. These are suggestions with a
+# reason attached — never applied silently, never tuned to make a peak count
+# come out. The solvent region is NOT declared here: it depends on the run's
+# temperature program and column, so the scientist declares it per analysis.
+integrationDefaults:
+  areaRejectPaS: 100
+  note: >-
+    Suggested starting threshold for the 35077 mix (ChemStation Area Reject in
+    pA*s). Review it against the trace and the method's own Area Reject.
+standard:
+  supplier: Restek
+  catalogNumber: "35077"
+  name: "Food Industry FAME Mix"
+  fractionBasis: percent-by-weight
+  lot: null
+  certificate: null
+unavailable:
+  - label: "C4:0 Methyl butyrate"
+    chain: C4:0
+    reason: solvent-interference
+    note: "Not determined — solvent interference. Not zero, not a missing row."
+elutionOrderAssumption: certificate-line-order
+suggestedElutionOrder:
+  - FAME-LOCAL:methyl-butyrate-n4
+  - FAME-LOCAL:methyl-caproate-n6
+  - FAME-LOCAL:methyl-caprylate-n8
+  - FAME-LOCAL:methyl-decanoate-n10
+  - FAME-LOCAL:methyl-undecanoate-n11
+  - FAME-LOCAL:methyl-dodecanoate-n12
+  - FAME-LOCAL:methyl-tridecanoate-n13
+  - FAME-LOCAL:methyl-myristate-n14
+  - FAME-LOCAL:methyl-myristoleate-n14
+  - FAME-LOCAL:methyl-pentadecanoate-n15
+  - FAME-LOCAL:methyl-pentadecenoate-n15
+  - FAME-LOCAL:methyl-palmitate-n16
+  - FAME-LOCAL:methyl-palmitoleate-n16
+  - FAME-LOCAL:methyl-heptadecanoate-n17
+  - FAME-LOCAL:methyl-heptadecenoate-n17
+  - FAME-LOCAL:methyl-stearate-n18
+  - FAME-LOCAL:methyl-octadecenoate-n18
+  - FAME-LOCAL:methyl-oleate-n18
+  - FAME-LOCAL:methyl-linolelaidate-n18
+  - FAME-LOCAL:methyl-linoleate-n18
+  - FAME-LOCAL:methyl-gamma-linolenate-n18
+  - FAME-LOCAL:methyl-linolenate-n18
+  - FAME-LOCAL:methyl-arachidate-n20
+  - FAME-LOCAL:methyl-eicosenoate-n20
+  - FAME-LOCAL:methyl-eicosadienoate-n20
+  - FAME-LOCAL:methyl-eicosatrienoate-n20
+  - FAME-LOCAL:methyl-eicosatrienoate-n20
+  - FAME-LOCAL:methyl-arachidonate-n20
+  - FAME-LOCAL:methyl-eicosapentaenoate-n20
+  - FAME-LOCAL:methyl-heneicosanoate-n21
+  - FAME-LOCAL:methyl-behenate-n22
+  - FAME-LOCAL:methyl-erucate-n22
+  - FAME-LOCAL:methyl-docosadienoate-n22
+  - FAME-LOCAL:methyl-docosahexaenoate-n22
+  - FAME-LOCAL:methyl-tricosanoate-n23
+  - FAME-LOCAL:methyl-lignocerate-n24
+  - FAME-LOCAL:methyl-nervonate-n24
+candidates:
+  - compoundId: FAME-LOCAL:methyl-butyrate-n4
+    name: "Methyl butyrate"
+    chain: C4:0
+    cas: 623-42-7
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-caproate-n6
+    name: "Methyl caproate"
+    chain: C6:0
+    cas: 106-70-7
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-caprylate-n8
+    name: "Methyl caprylate"
+    chain: C8:0
+    cas: 111-11-5
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-decanoate-n10
+    name: "Methyl decanoate"
+    chain: C10:0
+    cas: 110-42-9
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-undecanoate-n11
+    name: "Methyl undecanoate"
+    chain: C11:0
+    cas: 1731-86-8
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-dodecanoate-n12
+    name: "Methyl dodecanoate"
+    chain: C12:0
+    cas: 111-82-0
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-tridecanoate-n13
+    name: "Methyl tridecanoate"
+    chain: C13:0
+    cas: 1731-88-0
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-myristate-n14
+    name: "Methyl myristate"
+    chain: C14:0
+    cas: 124-10-7
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-myristoleate-n14
+    name: "Methyl myristoleate (cis-9)"
+    chain: C14:1 (cis-9)
+    cas: 56219-06-8
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-pentadecanoate-n15
+    name: "Methyl pentadecanoate"
+    chain: C15:0
+    cas: 7132-64-1
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-pentadecenoate-n15
+    name: "Methyl pentadecenoate (cis-10)"
+    chain: C15:1 (cis-10)
+    cas: 90176-52-6
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-palmitate-n16
+    name: "Methyl palmitate"
+    chain: C16:0
+    cas: 112-39-0
+    fractionPercent: 6.0
+  - compoundId: FAME-LOCAL:methyl-palmitoleate-n16
+    name: "Methyl palmitoleate (cis-9)"
+    chain: C16:1 (cis-9)
+    cas: 1120-25-8
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-heptadecanoate-n17
+    name: "Methyl heptadecanoate"
+    chain: C17:0
+    cas: 1731-92-6
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-heptadecenoate-n17
+    name: "Methyl heptadecenoate (cis-10)"
+    chain: C17:1 (cis-10)
+    cas: 75190-82-8
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-stearate-n18
+    name: "Methyl stearate"
+    chain: C18:0
+    cas: 112-61-8
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-octadecenoate-n18
+    name: "Methyl octadecenoate (trans-9)"
+    chain: C18:1 (trans-9)
+    cas: 1937-62-8
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-oleate-n18
+    name: "Methyl oleate (cis-9)"
+    chain: C18:1 (cis-9)
+    cas: 112-62-9
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-linolelaidate-n18
+    name: "Methyl linolelaidate (all-trans-9,12)"
+    chain: C18:2 (all-trans-9,12)
+    cas: 2566-97-4
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-linoleate-n18
+    name: "Methyl linoleate (all-cis-9,12)"
+    chain: C18:2 (all-cis-9,12)
+    cas: 112-63-0
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-gamma-linolenate-n18
+    name: "Methyl gamma-linolenate (all-cis-6,9,12)"
+    chain: C18:3 (all-cis-6,9,12)
+    cas: 16326-32-2
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-linolenate-n18
+    name: "Methyl linolenate (all-cis-9,12,15)"
+    chain: C18:3 (all-cis-9,12,15)
+    cas: 301-00-8
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-arachidate-n20
+    name: "Methyl arachidate"
+    chain: C20:0
+    cas: 1120-28-1
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-eicosenoate-n20
+    name: "Methyl eicosenoate (cis-11)"
+    chain: C20:1 (cis-11)
+    cas: 2390-09-2
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-eicosadienoate-n20
+    name: "Methyl eicosadienoate (all-cis-11,14,)"
+    chain: C20:2 (all-cis-11,14,)
+    cas: 2463-02-7
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-eicosatrienoate-n20
+    name: "Methyl eicosatrienoate (all-cis-8,11,14)"
+    chain: C20:3 (all-cis-8,11,14)
+    cas: 21061-10-9
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-eicosatrienoate-n20
+    name: "Methyl eicosatrienoate (all-cis-11,14,17)"
+    chain: C20:3 (all-cis-11,14,17)
+    cas: 55682-88-7
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-arachidonate-n20
+    name: "Methyl arachidonate (all-cis-5,8,11,14)"
+    chain: C20:4 (all-cis-5,8,11,14)
+    cas: 2566-89-4
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-eicosapentaenoate-n20
+    name: "Methyl eicosapentaenoate (all-cis-5,8,11,14,17)"
+    chain: C20:5 (all-cis-5,8,11,14,17)
+    cas: 2734-47-6
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-heneicosanoate-n21
+    name: "Methyl heneicosanoate"
+    chain: C21:0
+    cas: 6064-90-0
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-behenate-n22
+    name: "Methyl behenate"
+    chain: C22:0
+    cas: 929-77-1
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-erucate-n22
+    name: "Methyl erucate (cis-13)"
+    chain: C22:1 (cis-13)
+    cas: 1120-34-9
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-docosadienoate-n22
+    name: "Methyl docosadienoate (all-cis-13,16)"
+    chain: C22:2 (all-cis-13,16)
+    cas: 61012-47-3
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-docosahexaenoate-n22
+    name: "Methyl docosahexaenoate (all-cis-4,7,10,13,16,19)"
+    chain: C22:6 (all-cis-4,7,10,13,16,19)
+    cas: 2566-90-7
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-tricosanoate-n23
+    name: "Methyl tricosanoate"
+    chain: C23:0
+    cas: 2433-97-8
+    fractionPercent: 2.0
+  - compoundId: FAME-LOCAL:methyl-lignocerate-n24
+    name: "Methyl lignocerate"
+    chain: C24:0
+    cas: 2442-49-1
+    fractionPercent: 4.0
+  - compoundId: FAME-LOCAL:methyl-nervonate-n24
+    name: "Methyl nervonate (cis-15)"
+    chain: C24:1 (cis-15)
+    cas: 2733-88-2
+    fractionPercent: 2.0

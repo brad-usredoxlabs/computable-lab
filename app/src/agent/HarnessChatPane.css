@@ -26,6 +26,17 @@
 .harness-chat-pane__history summary { display:flex; align-items:center; justify-content:center; list-style:none; cursor:pointer; border:1px solid var(--cl-border); border-radius:5px; color:var(--cl-text-dim); }
 .harness-chat-pane__history summary::-webkit-details-marker { display:none; }
 .harness-chat-pane__history-popup { position:absolute; left:0; bottom:calc(100% + 8px); width:min(280px, calc(88vw - 32px)); max-height:40dvh; overflow:auto; padding:8px; z-index:5; background:var(--cl-bg-elev); border:1px solid var(--cl-border); border-radius:6px; box-shadow:0 4px 20px #0003; }
+.harness-chat-pane .sequence-chat-composer { position:relative; }
+.harness-chat-pane__export { position:static; }
+.harness-chat-pane__export .harness-chat-pane__history-popup { left:auto; right:8px; }
+.harness-chat-pane__export-actions { display:flex; flex-wrap:wrap; gap:4px; }
+.harness-chat-pane__export p { margin:4px 0 8px; font-size:12px; }
+.harness-chat-pane__export textarea { font-family:monospace; font-size:12px; }
+.chat-log-message-actions { margin:2px 0 5px; max-width:100%; }
+.sequence-chat .chat-log-message-actions button { padding:4px 7px; min-height:32px; font-size:11px; }
+.chat-log-message-actions p { font-size:11px; }
+.chat-log-message-actions textarea { max-height:12rem; font:11px monospace; }
+.harness-chat-pane .sequence-chat-composer__actions { flex-wrap:wrap; }
 
 /* L2-P1-RETURN-LEG-1 u4 (LEG C): the cold-reload resume control — stages the
    last user message verbatim into the composer (nothing auto-sent). */

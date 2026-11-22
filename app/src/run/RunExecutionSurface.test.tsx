@@ -1,4 +1,4 @@
-import {afterEach,expect,it,vi} from 'vitest'
+import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {MemoryRouter} from 'react-router-dom'
 const mocks=vi.hoisted(()=>({get:vi.fn(),restore:vi.fn(async()=>{}),propose:vi.fn(async()=>{}),invalidate:vi.fn(),save:vi.fn(),card:null as unknown,metadata:{working:{} as Record<string,unknown>,draftId:'DRAFT-execution'}}))
@@ -8,7 +8,8 @@ vi.mock('../shared/context/AiPanelContext',()=>({useOptionalAiPanel:()=>({propos
 vi.mock('../event-editor/EventEditorContext',()=>({useEventEditor:()=>({state:{events:[{eventId:'planned',event_type:'other',details:{description:'Reviewed operation'}}]}})}))
 vi.mock('../event-editor/right-pane/ai/WorkstateProposalCard',()=>({WorkstateProposalCard:()=>null}))
 import {RunExecutionSurface} from './RunExecutionSurface'
-afterEach(()=>{cleanup();vi.clearAllMocks();mocks.card=null;mocks.metadata.working={}})
+beforeEach(()=>{const getRandomValues=crypto.getRandomValues.bind(crypto);vi.stubGlobal('crypto',{getRandomValues})})
+afterEach(()=>{cleanup();vi.clearAllMocks();mocks.card=null;mocks.metadata.working={};vi.unstubAllGlobals()})
 const view={runId:'RUN-one',legacyStatus:'planned',plan:{id:'EVG-one',events:[{eventId:'planned',event_type:'other',details:{description:'Reviewed operation'}}],labwares:[]},attempts:[],pendingReviews:[],backendAttempts:[],milestones:{planned:{label:'Planned',verified:true},executed:{label:'Executed',verified:false},analyzed:{label:'Analyzed',verified:false}},analysis:{available:false,reason:'Accepted analysis contracts are unavailable'}}
 it('restores the exact native review and treats opening execution as a read',async()=>{
  mocks.get.mockResolvedValue(view);render(<MemoryRouter initialEntries={['/runs/RUN-one?mode=execute']}><RunExecutionSurface runId="RUN-one" active><span>Deck</span></RunExecutionSurface></MemoryRouter>)

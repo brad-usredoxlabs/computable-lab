@@ -1,0 +1,31 @@
+.preparation-page {
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  height:100%;
+  width:100%;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:1rem;
+  box-sizing:border-box;
+  scrollbar-gutter:stable;
+}
+.preparation-page > fieldset, .preparation-page > h1, .preparation-page > p,
+.preparation-page > label, .preparation-page > footer { max-width:800px; }
+.preparation-selection { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; padding:.65rem; border:1px solid var(--cl-border); border-radius:6px; background:var(--cl-bg-elev); overflow-wrap:anywhere; }
+.preparation-selection strong { flex-basis:100%; }
+.preparation-search-results { max-height:min(35dvh,20rem); overflow:auto; overscroll-behavior:contain; }
+.preparation-search-results button { text-align:left; width:100%; overflow-wrap:anywhere; }
+.preparation-sidequest-backdrop { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; padding:1rem; background:#0006; }
+.preparation-sidequest { display:flex; flex-direction:column; width:min(900px,100%); height:min(850px,100%); min-height:0; border:1px solid var(--cl-border,#aaa); border-radius:8px; background:var(--cl-bg,#fff); color:var(--cl-text,#111); font:13px/1.4 system-ui,sans-serif; }
+.preparation-sidequest > header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; padding:.75rem; border-bottom:1px solid var(--cl-border,#aaa); }
+.preparation-sidequest > header h2 { margin:0; font-size:1rem; }
+.preparation-sidequest button { min-height:44px; padding:.5rem .75rem; color:inherit; background:var(--cl-bg-elev,#f6f8fa); border:1px solid var(--cl-border,#aaa); border-radius:6px; }
+.preparation-sidequest .material-acquisition { display:flex; flex-direction:column; flex:1; min-height:0; }
+.preparation-sidequest .material-acquisition__content { flex:1; min-height:0; overflow:auto; padding:1rem; }
+.preparation-sidequest .material-acquisition__actions { flex:none; padding:.75rem; border-top:1px solid var(--cl-border,#aaa); }
+.preparation-sidequest .material-search-page input { box-sizing:border-box; width:100%; min-height:44px; color:inherit; background:var(--cl-bg-elev,#fff); border:1px solid var(--cl-border,#aaa); padding:.5rem; }
+@media (max-width:768px) {
+  .preparation-page { padding-right:3.5rem; }
+  .preparation-sidequest-backdrop { padding:.5rem; }
+}

@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOptionalAiPanel } from '../shared/context/AiPanelContext'
 import { getThreadTabId } from '../shared/api/threadTabIds'
 import { ChatLog } from './ChatLog'
+import { ChatSessionExport } from './ChatSessionExport'
 import { WorkstateProposalCard } from '../event-editor/right-pane/ai/WorkstateProposalCard'
 import { ChainProposalCard } from '../event-editor/right-pane/ai/ChainProposalCard'
 import { ChatPreviewCard } from './ChatPreviewCard'
@@ -260,6 +261,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
     <div className="harness-chat-pane" data-testid="harness-chat-pane">
       <SurfaceFocusHeader />
       <ChatLog
+        promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>
           {composition&&task&&<CompositionCard key={composition.id} plan={composition} busy={chat.isStreaming||task.loading} onStart={()=>void task.compose('start').catch(()=>{})} onReject={()=>void task.compose('reject').catch(()=>{})} onRevise={instruction=>void task.compose('compile',instruction).catch(()=>{})}/>}
           {task?.view?.projection.creationRequests?.map(request=><p key={request.creationIndex} className="chat-log-msg"><button type="button" disabled={task.loading||chat.isStreaming} onClick={()=>void task.launchCreation(request.adapterId,request.creationIndex).catch(()=>{})}>Review {request.name}</button></p>)}
@@ -332,6 +334,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         </>}
         composerActions={<>
           <ThreadPicker chat={chat} />
+          <ChatSessionExport key={chat.threadId ?? 'session'} chat={chat} controller={task?.view} controllerError={task?.error} />
           {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
             aria-label="Resume instruction" title="Resume the last instruction" onClick={() => setPrompt(lastUserMessage)}>Resume</button> : null}
         </>}

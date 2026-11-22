@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {createPortal} from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import {v4 as uuidv4} from 'uuid'
 import { parse } from 'yaml'
 import preparationPolicyRaw from '../../../../config/drafting/formulation-preparation.yaml?raw'
 import preparationSchemaRaw from '../../../../schema/workflow/formulation-preparation-intent.schema.yaml?raw'
@@ -19,6 +21,8 @@ import {TaskSurfaceContext} from '../../agent/TaskSurfaceContext'
 import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
 import intentVocabularyRaw from '../../../../schema/scientist-intent/scientist-intent-vocabulary.yaml?raw'
 import {declaredArgumentValue} from '../../../../server/src/compiler/scientistIntent/argumentValue'
+import {MaterialAcquisition,type AcquiredMaterial} from './MaterialAcquisition'
+import './FormulationJourneyPage.css'
 
 const preparationPolicy = parse(preparationPolicyRaw) as {mixture:{units:string[];defaultRole:string;minimumVolumeComponents:number;volumeFields:string[]};biological:{densityOriginLabels:Record<string,string>}}
 const intentVocabulary=parse(intentVocabularyRaw) as {verbs:Array<{name:string;args:Array<{name:string;cardinality?:'one'|'many'}>}>}
@@ -27,7 +31,7 @@ const cellFields = (parse(preparationSchemaRaw) as {properties:{cellCulture:{pro
 const densityUnits = cellFields.density.allOf.flatMap(part=>part.properties?.unit?.enum ?? [])
 const roles = (parse(entrySchemaRaw) as {properties:{role:{enum:string[]}}}).properties.role.enum
 interface ComponentRow { id:string; picked:PickedSolvent|null; value:string; unit:string; role:string;query?:string }
-const emptyRow = (): ComponentRow => ({id:crypto.randomUUID(),picked:null,value:'',unit:'',role:mixturePolicy.defaultRole})
+const emptyRow = (): ComponentRow => ({id:uuidv4(),picked:null,value:'',unit:'',role:mixturePolicy.defaultRole})
 const pickedRef = (picked:PickedSolvent) => picked.kind === 'record'
   ? {kind:'record' as const,id:picked.recordId,label:picked.label} : picked
 
@@ -53,6 +57,10 @@ function PreparationForm() {
   const statedConcentration=origin.composition?.find(c=>c.role==='solute')?.concentration
   const search = useMaterialSearch()
   const [inputError,setInputError] = useState('')
+  const editor=useRef<HTMLDivElement>(null),sidequestOpener=useRef<HTMLElement|null>(null)
+  const [sidequest,setSidequest]=useState<{bindingId:string;query:string}|null>(null)
+  const [openingSidequest,setOpeningSidequest]=useState(false)
+  useEffect(()=>{if(!sidequest)return;return()=>{const opener=sidequestOpener.current;if(opener?.isConnected)opener.focus({preventScroll:true});else editor.current?.focus({preventScroll:true})}},[sidequest])
   const [density,setDensity]=useCreationField(attempt,'prep.cellDensity','')
   const [densityUnit,setDensityUnit]=useCreationField(attempt,'prep.cellDensityUnit','')
   const [densityOrigin,setDensityOrigin]=useCreationField(attempt,'prep.densityOrigin','')
@@ -62,7 +70,7 @@ function PreparationForm() {
   const [protocols,setProtocols]=useState<Array<{id:string;type:string;label:string;parameters:Array<{name:string;unit?:string}>}>>([])
   const runId=controller?.view?.state.binding.scope??checkpoint?.scope ?? params.get('runId') ?? ''
   const [purpose,setPurpose]=useCreationField(attempt,'prep.purpose',interaction?'plan':'prepared')
-  const [solventQuery,setSolventQuery]=useCreationField(attempt,'prep.solventQuery','')
+  const [solventQuery,setSolventQuery]=useCreationField(attempt,'prep.solventQuery',origin.composition?.find(row=>row.role==='solvent')?.material??'')
   const [mode,setMode] = useCreationField(attempt,'prep.mode',origin.count||origin.composition?.some(row=>row.role==='cells')?'cell':volumetric?'mixture':'single')
   const [passage,setPassage]=useCreationField(attempt,'prep.passage','')
   const [cellNote,setCellNote]=useCreationField(attempt,'prep.cellNote','')
@@ -112,12 +120,44 @@ function PreparationForm() {
     return ()=>{live=false}
   },[cell,runId])
   const review = Boolean(flow.card), busy = flow.card?.phase === 'compiling'
-  const componentsValid=components.length>=2&&components.every(row=>row.picked&&Number(row.value)>0&&row.unit)
-  const formulaValid = cell ? compound&&Number(density)>0&&densityUnit&&densityOrigin&&growthMode&&selectedProtocol&&densityParameter&&componentsValid : mixture
-    ? (conceptMode === 'local' ? reason.trim() : compound) && components.length >= 2 && components.every(row=>row.picked && Number(row.value)>0 && row.unit)
-    : compound && solvent && Number(concentration)>0 && unit
+  const componentsValid=components.length>=2&&components.every(row=>row.picked?.kind==='record'&&Number(row.value)>0&&row.unit)
+  const formulaValid = cell ? compound?.kind==='record'&&Number(density)>0&&densityUnit&&densityOrigin&&growthMode&&selectedProtocol&&densityParameter&&componentsValid : mixture
+    ? (conceptMode === 'local' ? reason.trim() : compound?.kind==='record') && componentsValid
+    : compound?.kind==='record' && solvent?.kind==='record' && Number(concentration)>0 && unit
   const valid = formulaValid && name.trim() && Number(volume)>0 && volumeUnit && (purpose==='plan'||preparedOn&&attested)
   function updateRow(id:string, patch:Partial<ComponentRow>) { setComponents(rows=>rows.map(row=>row.id===id?{...row,...patch}:row)) }
+  async function acquireIngredient(bindingId:string,query:string){
+    if(openingSidequest)return
+    setInputError('')
+    setOpeningSidequest(true)
+    try{
+      if(interaction){
+        // Defaults include stable row identities and must be durable before
+        // the controller suspends this form for the ingredient sidequest.
+        if(bindingId.startsWith('component.'))setComponents(rows=>[...rows])
+        await controller!.dependency(bindingId,query)
+      }else {sidequestOpener.current=document.activeElement as HTMLElement;setSidequest({bindingId,query})}
+    }catch(cause){setInputError(cause instanceof Error?cause.message:String(cause))}
+    finally{setOpeningSidequest(false)}
+  }
+  function chooseCompound(ref:Ref){
+    if(ref.kind==='record')setCompound(ref)
+    else void acquireIngredient('compound',String(ref.label??ref.id))
+  }
+  function chooseIngredient(bindingId:string,picked:PickedSolvent|null){
+    if(picked&&picked.kind!=='record'){void acquireIngredient(bindingId,picked.label);return}
+    if(bindingId==='solvent')setSolvent(picked)
+    else updateRow(bindingId.slice('component.'.length),{picked})
+  }
+  function returnSidequest(result:AcquiredMaterial){
+    if(!sidequest)return
+    if(sidequest.bindingId==='compound')setCompound(result.material)
+    else {
+      const ref=sidequest.bindingId==='solvent'?result.material:result.product??result.material
+      chooseIngredient(sidequest.bindingId,{kind:'record',recordId:ref.id,label:ref.label??ref.id})
+    }
+    setSidequest(null)
+  }
   async function compile() {
     if (!valid) return
     setInputError('')
@@ -137,20 +177,28 @@ function PreparationForm() {
     } catch(cause) { setInputError(cause instanceof Error?cause.message:String(cause)) }
   }
   const conceptPicker = <>
+    {compound?<section className="preparation-selection" aria-label={compound.kind==='record'?'Selected compound':'Compound awaiting intake'}>
+      <strong>{cell?'Cell line':mixture?'Mixture concept':'Compound'}: {compound.label}</strong><span>{compound.id}</span>
+      {compound.kind!=='record'&&<><p>This term needs a saved material identity.</p><button type="button" onClick={()=>void acquireIngredient('compound',String(compound.label??compound.id))}>Start material sidequest</button></>}
+      <button type="button" onClick={()=>setCompound(null)}>Change {cell?'cell line':mixture?'mixture concept':'compound'}</button>
+    </section>:<>
     <label>{cell?'Find cell line':mixture?'Find mixture concept':'Find compound'}<input value={search.query} onChange={e=>search.setQuery(e.target.value)} /></label>
     {search.loadingOntology&&<p>Searching ontologies…</p>}
     {search.error&&<p role="alert">{search.error}</p>}
-    <ul>{search.localResults.filter(item=>item.kind==='material').map(item=><li key={item.recordId}><button type="button" onClick={()=>setCompound({kind:'record',id:item.recordId,type:'material',label:item.title})}>{item.title} · saved concept</button></li>)}</ul>
+    <div className="preparation-search-results"><ul>{search.localResults.filter(item=>item.kind==='material').map(item=><li key={item.recordId}><button type="button" onClick={()=>chooseCompound({kind:'record',id:item.recordId,type:'material',label:item.title})}>{item.title} · saved concept</button></li>)}</ul>
     <ul>{search.ontologyResults.map(candidate=><li key={`${candidate.source}:${candidate.curie}`}><button type="button" title={candidate.definition||candidate.label}
-      onClick={()=>setCompound(ontologyRefFromCandidate(candidate))}>{candidate.curie} — {candidate.label}</button></li>)}</ul>
-    {compound&&<p>{cell?'Cell line':mixture?'Mixture concept':'Compound'}: {compound.label} · {compound.id}</p>}
-    {interaction&&<button type="button" disabled={!search.query.trim()} onClick={()=>void controller!.dependency('compound',search.query.trim()).catch(error=>setInputError(String(error)))}>Acquire {cell?'cell line':'compound'}</button>}
+      onClick={()=>chooseCompound(ontologyRefFromCandidate(candidate))}>{candidate.curie} — {candidate.label}</button></li>)}</ul></div>
+    <p>Saved materials bind here. New terms open a material intake sidequest.</p>
+    <button type="button" disabled={!search.query.trim()} onClick={()=>void acquireIngredient('compound',search.query.trim())}>Acquire {cell?'cell line':'compound'}</button>
+    </>}
   </>
-  return <div className="preparation-page" style={{padding:'1rem',maxWidth:800}}>
+  return <div ref={editor} className="preparation-page" role="region" aria-label="Formulation editor" tabIndex={0}>
     <h1>Prepare a local formulation</h1>
     <p>Review the formulation and recipe. Physical stock requires a separate preparation attestation.</p>
+    {openingSidequest&&<p role="status">Opening material sidequest…</p>}
+    {inputError&&<p role="alert">{inputError}</p>}
     <label>Save as<select aria-label="Save as" value={purpose} disabled={review} onChange={event=>setPurpose(event.target.value)}><option value="plan">Planned formulation and recipe</option><option value="prepared">Attested prepared stock</option></select></label>
-    <fieldset disabled={review}>
+    <fieldset disabled={review||openingSidequest}>
       <legend>Formulation and ontology links</legend>
       <label>Formulation type<select aria-label="Formulation type" value={mode} onChange={e=>setMode(e.target.value)}><option value="single">Compound in solvent</option><option value="mixture">Mixture of liquid components</option><option value="cell">Cell suspension</option></select></label>
       <label>Stock name<input value={name} onChange={e=>setName(e.target.value)} /></label>
@@ -175,8 +223,8 @@ function PreparationForm() {
         </>}
         {components.map((row,index)=><fieldset key={row.id} aria-label={`Component ${index+1}`}>
           <legend>Component {index+1}</legend>
-          <SolventPicker label="Component material" placeholder="Search component materials…" picked={row.picked} onChange={picked=>updateRow(row.id,{picked})} />
-          {interaction&&<><label>Missing component {index+1}<input value={row.query??''} onChange={event=>updateRow(row.id,{query:event.target.value})}/></label><button type="button" disabled={!row.query?.trim()} onClick={()=>{setComponents(rows=>[...rows]);void controller!.dependency('component.'+row.id,row.query!.trim()).catch(error=>setInputError(String(error)))}}>Acquire component {index+1}</button></>}
+          <SolventPicker label="Component material" placeholder="Search component materials…" picked={row.picked?.kind==='record'?row.picked:null} onChange={picked=>chooseIngredient('component.'+row.id,picked)} />
+          <label>Missing component {index+1}<input value={row.query??''} onChange={event=>updateRow(row.id,{query:event.target.value})}/></label><button type="button" disabled={!row.query?.trim()} onClick={()=>void acquireIngredient('component.'+row.id,row.query!.trim())}>Acquire component {index+1}</button>
           <label>Component {index+1} quantity<input type="number" min="0" step="any" value={row.value} onChange={e=>updateRow(row.id,{value:e.target.value})} /></label>
           <label>Component {index+1} unit<select aria-label={`Component ${index+1} unit`} value={row.unit} onChange={e=>updateRow(row.id,{unit:e.target.value})}><option value="">Choose unit</option>{mixturePolicy.units.map(value=><option key={value}>{value}</option>)}</select></label>
           <label>Component {index+1} role<select aria-label={`Component ${index+1} role`} value={row.role} onChange={e=>updateRow(row.id,{role:e.target.value})}>{roles.map(value=><option key={value} value={value}>{value==='other'?'Other / unspecified':value.split('_').join(' ')}</option>)}</select></label>
@@ -187,8 +235,8 @@ function PreparationForm() {
         {conceptPicker}
         <label>Stock concentration<input type="number" min="0" step="any" value={concentration} onChange={e=>setConcentration(e.target.value)} /></label>
         <label>Concentration unit<select aria-label="Concentration unit" value={unit} onChange={e=>setUnit(e.target.value)}><option value="">Choose unit</option>{CONCENTRATION_UNITS.map(value=><option key={value.value} value={value.value}>{value.label}</option>)}</select></label>
-        <p>Solvent</p><SolventPicker picked={solvent} onChange={setSolvent} />
-        {interaction&&<><label>Missing solvent<input value={solventQuery} onChange={event=>setSolventQuery(event.target.value)}/></label><button type="button" disabled={!solventQuery.trim()} onClick={()=>void controller!.dependency('solvent',solventQuery.trim()).catch(error=>setInputError(String(error)))}>Acquire solvent</button></>}
+        <p>Solvent</p><SolventPicker picked={solvent?.kind==='record'?solvent:null} onChange={picked=>chooseIngredient('solvent',picked)} />
+        <label>Missing solvent<input value={solventQuery} onChange={event=>setSolventQuery(event.target.value)}/></label><button type="button" disabled={!(solventQuery||solvent?.label)?.trim()} onClick={()=>void acquireIngredient('solvent',solventQuery||solvent!.label)}>Acquire solvent</button>
       </>}
     </fieldset>
     <fieldset disabled={review}>
@@ -200,7 +248,6 @@ function PreparationForm() {
       <label>Storage location (optional)<input value={storage} onChange={e=>setStorage(e.target.value)} /></label>
       <label><input type="checkbox" checked={attested} onChange={e=>setAttested(e.target.checked)} />I attest that this amount of the reviewed formulation was prepared.</label></>}
     </fieldset>
-    {inputError&&<p role="alert">{inputError}</p>}
     <footer className="preparation-actions">{!review&&<button type="button" disabled={!valid} onClick={()=>void compile()}>{purpose==='plan'?'Review formulation':'Review prepared stock'}</button>}
     {flow.card&&<section aria-label="Review prepared stock"><h2>{purpose==='plan'?'Review formulation':'Review prepared stock'}</h2><p>{flow.card.summary}</p>
       {flow.card.diagnostics?.map((diagnostic,index)=><p role="alert" key={index}>{diagnostic.message}</p>)}
@@ -208,6 +255,20 @@ function PreparationForm() {
       {flow.card.phase==='blocked'&&<p>If a save was interrupted, reload this page to retry the same reviewed preparation.</p>}
       <button type="button" disabled={busy} onClick={flow.rejectWorkstate}>Edit or discard preparation</button>
     </section>}</footer>
+    {sidequest&&createPortal(<div className="cl-app cl-app--bare preparation-sidequest-backdrop" data-theme={editor.current?.closest('[data-theme]')?.getAttribute('data-theme')??undefined} onKeyDown={event=>{
+      if(event.key==='Escape')setSidequest(null)
+      if(event.key==='Tab'){
+        const controls=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]')).filter(control=>control.getClientRects().length)
+        const first=controls[0],last=controls.at(-1)
+        if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
+        else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
+      }
+    }}>
+      <section className="preparation-sidequest" role="dialog" aria-modal="true" aria-label="Material sidequest">
+        <header><h2>Material sidequest</h2><button type="button" autoFocus onClick={()=>setSidequest(null)}>Back to formulation</button></header>
+        <MaterialAcquisition initialQuery={sidequest.query} onResolved={returnSidequest}/>
+      </section>
+    </div>,document.body)}
     <style>{`.preparation-page input,.preparation-page select,.preparation-page textarea {color:var(--cl-text,#1f2328);background:var(--cl-bg-elev,#fff);opacity:1;box-sizing:border-box;min-width:0;max-width:100%}.preparation-page label {display:grid;gap:.3rem;margin:.7rem 0}.preparation-page label:has(input[type=checkbox]) {display:flex;align-items:flex-start}.preparation-page input:not([type=checkbox]),.preparation-page select,.preparation-page textarea {width:100%;padding:.45rem .55rem;border:1px solid var(--cl-border,#c5cbd4);border-radius:5px}.preparation-page input[type=checkbox] {margin-top:.2rem;flex-shrink:0}.preparation-page fieldset {min-width:0;margin-bottom:.75rem;padding:.7rem;border:1px solid var(--cl-border,#c5cbd4);border-radius:6px}.preparation-page button {min-height:42px;padding:.4rem .65rem;border:1px solid var(--cl-border,#c5cbd4);border-radius:6px;background:var(--cl-bg-elev,#fff);color:var(--cl-text,#111827)}.preparation-page button:disabled {opacity:.5}.preparation-page ul {padding-left:1.2rem}.preparation-actions {display:flex;flex-wrap:wrap;gap:.4rem}.preparation-actions p {flex-basis:100%;margin:.3rem 0;overflow-wrap:anywhere}.preparation-actions {position:sticky;bottom:0;background:var(--cl-bg,#fff);padding:.6rem 0;z-index:2}`}</style>
   </div>
 }

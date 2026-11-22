@@ -32,6 +32,7 @@ properties:
         - owner
         - maxSteps
         - minAutoPlanRequests
+        - maxOutputTokens
         - plannerGuidance
         properties:
           implemented:
@@ -45,6 +46,11 @@ properties:
           minAutoPlanRequests:
             type: integer
             minimum: 2
+          maxOutputTokens:
+            description: Completion budget for the journey proposal, including provider reasoning tokens.
+            type: integer
+            minimum: 1
+            maximum: 65536
           plannerGuidance:
             type: string
             minLength: 1

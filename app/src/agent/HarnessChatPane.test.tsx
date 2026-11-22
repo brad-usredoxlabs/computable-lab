@@ -5,7 +5,7 @@
  * producer and never a second AiPanelProvider. `chat === null` is a first-class
  * state: an honest empty state, no placeholder messages, disabled composer.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AiPanelProvider, useRegisterAiChat } from '../shared/context/AiPanelContext'
 import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
@@ -74,6 +74,24 @@ function Registrant({
 }
 
 describe('HarnessChatPane', () => {
+  it('offers JSON export beside each user prompt while retaining the full conversation export', async () => {
+    const writeText=vi.fn(async(_text:string)=>{})
+    const original=Object.getOwnPropertyDescriptor(navigator,'clipboard')
+    Object.defineProperty(navigator,'clipboard',{value:{writeText},configurable:true})
+    try {
+      const chat=stubChat({messages:[message('u1','user','First prompt'),message('a1','assistant','First reply'),message('u2','user','Second prompt'),message('a2','assistant','Second reply')]})
+      render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+      const controls=screen.getAllByRole('button',{name:'Copy prompt JSON'})
+      expect(controls).toHaveLength(2)
+      fireEvent.click(controls[0])
+      await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('Copied prompt JSON.'))
+      expect(JSON.parse(writeText.mock.calls[0]![0]).messages.map((item:ChatMessage)=>item.id)).toEqual(['u1','a1'])
+      expect(screen.getByLabelText('Export conversation JSON')).toBeTruthy()
+    }finally{
+      if(original)Object.defineProperty(navigator,'clipboard',original)
+      else Reflect.deleteProperty(navigator,'clipboard')
+    }
+  })
   it('gives the transcript the review content and keeps thread/resume actions beside Send', async () => {
     const chat = stubChat({
       messages: [message('u1', 'user', 'add 1ul of 1 mM clofibrate in DMSO'), message('a1', 'assistant', 'Choose the source stock.'), message('s1', 'system', 'Accepted 1 event')],

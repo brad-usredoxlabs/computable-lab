@@ -18,13 +18,15 @@ const assignment = { kind: 'well-role-assignment', id: 'WRA-ros', measurement_co
   role_family: 'control', role_type: 'positive_control', expected_behavior: 'increase', justification: 'Checks ROS response against vehicle.', generated_assertion_ref: ref('ASN-ros', 'assertion') }
 const mount = () => render(<RecordedPlateMeaning placementId="pl-1" selectedWells={['A1', 'A2']} drafts={[]} />)
 beforeEach(() => {
+  const getRandomValues=crypto.getRandomValues.bind(crypto)
+  vi.stubGlobal('crypto',{getRandomValues})
   api.listMeasurementContexts.mockResolvedValue({ items: [ros, morphology], versions: { [ros.id]: 'ros-hash', [morphology.id]: 'morph-hash' } })
   api.listWellGroups.mockResolvedValue({ items: [group], versions: { [group.id]: 'group-hash' } })
   api.getSchema.mockResolvedValue({ schema })
   api.listWellRoleAssignments.mockImplementation(async id => ({ items: id === ros.id ? [assignment] : [], versions: { [assignment.id]: 'assignment-hash' } }))
   api.createWellRoleAssignment.mockResolvedValue({ success: true, assignmentId: 'WRA-new', generatedRecordIds: [], wellGroupRef: ref(group.id, 'well-group') })
 })
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
 describe('recorded meaning on the existing plate surface', () => {
   it('renders recorded role, expectation and justification with no writes on opening', async () => {

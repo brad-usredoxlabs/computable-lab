@@ -8,6 +8,7 @@ export interface TaskTurn extends TaskOwner {actionId?:string;expectedRevision:n
 export interface TaskChatTurn {messageId:string;phase:'compiling'|'responded'|'failed';mode?:'dialogue'|'preview';actionId?:string;sources?:Array<{recordId:string;revision:string;placementSnapshot?:Record<string,unknown>}>;delivery?:TaskDelivery}
 export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarificationAnswer;result:AiAgentResult;nativeSelection?:{runId:string;protocolId:string;revisionRef:{id:string}};labwareBinding?:import('./labware').LabwareProductBinding;originRecordRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>}
 export interface TaskAction {
+  parent?:{actionId:string;slotId:string;bindingId:string}
   actionId:string;revision?:number;adapterId?:string;status:'pending'|'saving'|'result-ready'|'consumed'|'cancelled'|'suspended'
   input:Record<string,unknown>;workingValues:Record<string,unknown>;review?:TaskReview;continuation?:TaskDelivery
   resolvedResult?:Record<string,unknown>
@@ -19,7 +20,7 @@ export interface AgentTaskView {
 }
 
 export interface TaskComposition {
- id:string;revision:number;reviewHash:string;status:'proposed'|'blocked'|'running'|'completed'|'rejected'|'cancelled';currentStep?:string;
+ id:string;revision:number;reviewHash:string;status:'proposed'|'blocked'|'running'|'completed'|'rejected'|'cancelled';currentStep?:string;instruction?:string;
  steps:Array<{coversRequestIds?:string[];id:string;component?:string;requestId?:string;title:string;query:string;status:'pending'|'completed'}>;
- compilation:{diagnostics:Array<{severity?:string;message:string}>};
+ compilation:{diagnostics:Array<{code?:string;severity?:string;message:string}>};
 }

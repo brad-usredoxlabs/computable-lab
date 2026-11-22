@@ -11,8 +11,12 @@ describe('OntologyTermRegistry', () => {
 
   it('loads all manual seed terms', () => {
     const manualTerms = listBySource('manual');
-    // GC-2 F: +6 FAME/FFA identity terms (fame-local.yaml, source manual).
-    expect(manualTerms).toHaveLength(12);
+    // Seed placeholders + the GC-2 FAME/FFA terms (fame-local.yaml) + the 37
+    // Restek 35077 component terms (fame-restek35077.yaml). Asserted by
+    // membership, not a brittle total.
+    expect(manualTerms.length).toBeGreaterThanOrEqual(47);
+    const restek = manualTerms.filter((t) => t.id.endsWith('-n4'));
+    expect(restek.some((t) => t.id === 'FAME-LOCAL:methyl-butyrate-n4')).toBe(true);
   });
 
   it('loads all chebi seed terms', () => {
@@ -61,10 +65,22 @@ describe('OntologyTermRegistry', () => {
     expect(term).toBeUndefined();
   });
 
-  it('listBySource("manual") returns all 10 terms', () => {
+  it('listBySource("manual") returns all declared terms', () => {
     const terms = listBySource('manual');
-    // 4 seed placeholders + 6 GC-2 FAME/FFA terms (fame-local.yaml).
-    expect(terms).toHaveLength(12);
+    expect(terms.length).toBeGreaterThanOrEqual(47);
+    const restekTerms = terms.filter((t) => t.id.startsWith('FAME-LOCAL:') && String(t.definition ?? '').includes('Restek 35077'));
+    expect(restekTerms).toHaveLength(37);
+  });
+
+  it('resolves a Restek 35077 component term with its certificate metadata', () => {
+    const term = registry.get('FAME-LOCAL:methyl-butyrate-n4');
+    expect(term).toBeDefined();
+    expect(term!.label).toBe('Methyl butyrate');
+    expect(term!.meta).toMatchObject({
+      cas: '623-42-7',
+      chain: 'C4:0',
+      standard_fraction_percent: 4,
+    });
   });
 
   it('listBySource("chebi") returns ≥ 20 terms', () => {

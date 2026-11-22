@@ -9,7 +9,7 @@ export interface GcAssignment {
 export interface GcReviewState {
  entry:{recordId:string;payload:{sampleName?:string}}
  method:{recordId:string;payload:{analysis?:{compound_assignments?:GcAssignment[]}}}
- package:{recordId:string;payload:{title?:string}}
+ package:{recordId:string;payload:{title?:string;storageDeviceId?:string;directoryKey?:string}}
  runs:Array<{recordId:string;status:string;title:string}>
  policy:{areaUnits?:Record<string,number>;areaRejectField?:string;title:string;methodNotes:string;parameterSchema:Record<string,unknown>;assignmentSchema:{properties:{rtWindowMin:{default:number}}};identitySearch:RefComboboxProps['suggestionPlan'];outputs:{signal:string;peaks:string};peakFields:Record<string,string>;peakColumns:Array<{field:string;label:string}>}
 }

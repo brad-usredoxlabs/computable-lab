@@ -13,6 +13,8 @@ import type {MaterialTaskCompile} from './MaterialTaskService.js';
 import {COMPOSITION_SCHEMA,actionInComposition,type CompositionRequest,type CompositionProposal,type CompositionProposer} from './compositionTypes.js';
 import type {AgentTaskState,RuntimeTask} from './types.js';
 import type {EditorContext} from '../ai/types.js';
+import {CompositionProposalError} from './CompositionProposer.js';
+import type {CompilerDiagnostic} from '../compiler/types.js';
 
 /** Sequential orchestration only. Native handlers own all domain effects;
  * saved outputs and receipts, never model claims, advance the durable plan. */
@@ -29,17 +31,21 @@ export class CompositionService {
    const replay=await this.runtime.compositionReceipt(id,input.commandId,input);if(replay)return projectAgentTask(this.ctx,replay);
    const state=await this.runtime.get(id),task=this.task(state,input.taskId);
    if(state.revision!==input.expectedRevision)throw new AgentRuntimeError('Another device changed this journey. Reload its current review.');
-   let proposal=input.proposal,plannerFailure='';
+   let proposal=input.proposal;
+   const plannerDiagnostics:CompilerDiagnostic[]=[];
    if(proposal===undefined){
     if(!input.instruction)throw new AgentRuntimeError('A journey proposal or explicit revision instruction is required.',400);
     if(!this.proposer)throw new AgentRuntimeError('The journey planner is temporarily unavailable.',503);
     const catalogue=await discoverComponents(this.ctx),candidates=await compositionCandidates(this.ctx,this.root,this.actor,state,task,catalogue);
     try{proposal=await this.proposer({prompt:String(task.context.intentPrompt??task.prompt),instruction:input.instruction,components:catalogue,candidates,...(task.composition?{previous:{proposal:task.composition.proposal,steps:task.composition.steps.map(s=>({id:s.id,component:s.component,requestId:s.requestId,status:s.status})),currentStep:task.composition.currentStep}}:{})});}
-    catch{proposal={steps:[]};plannerFailure='The model could not propose a valid journey. Revise or retry; no native work was started.';}
+    catch(error){
+     proposal={};
+     const detail=error instanceof CompositionProposalError?error.message:'The journey planner did not return a valid proposal.';
+     plannerDiagnostics.push({code:'COMPOSITION_PLANNER_UNAVAILABLE',stage:'plan',severity:'error',outcome:'needs-missing-fact',message:detail+' Retry planning or answer the questions individually; no native work was started.'});
+    }
    }
-   const plan=await compileComposition(this.ctx,this.root,this.actor,state,task,proposal);
+   const plan=await compileComposition(this.ctx,this.root,this.actor,state,task,proposal,plannerDiagnostics);
    if(input.instruction)plan.instruction=input.instruction;
-   if(plannerFailure)plan.compilation.diagnostics.push({code:'COMPOSITION_PLANNER_UNAVAILABLE',stage:'plan',severity:'error',outcome:'needs-missing-fact',message:plannerFailure});
    return projectAgentTask(this.ctx,await this.runtime.storeComposition(id,task.taskId,input.expectedRevision,plan,{key:input.commandId,payload:input}));
   });
  }

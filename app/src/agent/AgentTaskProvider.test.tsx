@@ -3,10 +3,27 @@ import {MemoryRouter,useLocation} from 'react-router-dom'
 import {afterEach,expect,it,vi} from 'vitest'
 import {AgentTaskProvider,useAgentTask} from './AgentTaskProvider'
 import {agentTaskApi} from '../shared/api/agentTaskClient'
-vi.mock('../shared/api/agentTaskClient',()=>({agentTaskApi:{compileReview:vi.fn(),rejectReview:vi.fn(),nativeReview:vi.fn(),attach:vi.fn(),start:vi.fn(),get:vi.fn(),update:vi.fn(),advance:vi.fn(),select:vi.fn(),save:vi.fn(),settle:vi.fn()}}))
-afterEach(()=>{cleanup();vi.resetAllMocks()})
+vi.mock('../shared/api/agentTaskClient',()=>({agentTaskApi:{composition:vi.fn(),compileReview:vi.fn(),rejectReview:vi.fn(),nativeReview:vi.fn(),attach:vi.fn(),start:vi.fn(),get:vi.fn(),update:vi.fn(),advance:vi.fn(),select:vi.fn(),save:vi.fn(),settle:vi.fn()}}))
+afterEach(()=>{cleanup();vi.resetAllMocks();vi.unstubAllGlobals()})
 const view={state:{conversationId:'CNV-test',revision:2,activeTaskId:'TASK-test',binding:{endpoint:'event-editor' as const,threadId:'original-thread',scope:'RUN-test'},tasks:[{taskId:'TASK-test',status:'waiting',context:{},currentActionId:'action-test',actions:[{actionId:'action-test',status:'pending' as const,input:{},workingValues:{query:'Saved query'}}]}]},projection:{route:'/ingestion/materials?agentConversation=CNV-test&agentTask=TASK-test',originRoute:'/runs/RUN-test',taskId:'TASK-test',binding:{endpoint:'event-editor' as const,threadId:'original-thread',scope:'RUN-test'}}}
 function Probe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="route">{location.pathname}{location.search}</output><output>{task?.view?.state.binding.threadId}</output><output>{String(task?.interaction?.workingValues.query??'')}</output><button onClick={()=>task?.detach()}>Leave task</button><button onClick={()=>void task?.launch('/ingestion/materials?taskAdapter=material-acquisition&pendingCheckpoint='+encodeURIComponent(JSON.stringify({checkpointId:'cp-original',endpoint:'event-editor',threadId:'original-thread'}))+'&clarificationRequest=fact-one&door=add-from-vendor-or-ontology')}>Open interaction</button></>}
+it('sends explicit planning commands over HTTP when crypto.randomUUID is unavailable, preserving the original task',async()=>{
+ const getRandomValues=crypto.getRandomValues.bind(crypto)
+ vi.stubGlobal('crypto',{getRandomValues})
+ const plan={id:'plan',revision:1,reviewHash:'review-hash',status:'proposed' as const,instruction:'Original mixture',steps:[],compilation:{diagnostics:[]}}
+ const planned={...view,state:{...view.state,tasks:[{...view.state.tasks[0],composition:plan}]}}
+ vi.mocked(agentTaskApi.get).mockResolvedValue(planned)
+ vi.mocked(agentTaskApi.composition).mockResolvedValue(planned)
+ const hook=renderHook(()=>useAgentTask(),{wrapper:({children})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>})
+ await waitFor(()=>expect(hook.result.current?.view).toBeTruthy())
+ for(const operation of ['compile','start','reject'] as const){await act(async()=>{await hook.result.current!.compose(operation,operation==='compile'?'Original mixture':undefined)})}
+ expect(agentTaskApi.composition).toHaveBeenCalledTimes(3)
+ const commands=vi.mocked(agentTaskApi.composition).mock.calls
+ expect(new Set(commands.map(call=>call[2].commandId)).size).toBe(3)
+ for(const [id,,payload] of commands){expect(id).toBe(view.state.conversationId);expect(payload.taskId).toBe('TASK-test');expect(payload.commandId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)}
+ expect(commands[0][2].instruction).toBe('Original mixture')
+ expect(commands[1][2].reviewHash).toBe('review-hash')
+})
 it('persists the interaction before projecting the page and restores its original conversation',async()=>{
  let finish:(value:typeof view)=>void=()=>{};vi.mocked(agentTaskApi.start).mockReturnValue(new Promise(resolve=>{finish=resolve}));vi.mocked(agentTaskApi.get).mockResolvedValue(view)
  render(<MemoryRouter initialEntries={['/runs/RUN-test']}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>)

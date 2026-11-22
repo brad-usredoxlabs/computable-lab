@@ -16,6 +16,7 @@ discovery:
     owner: CC-05b
     maxSteps: 8
     minAutoPlanRequests: 2
+    maxOutputTokens: 16384
     plannerGuidance: Propose a bounded sequential composition of installed components for this original instruction.
       Use only supplied requestIds and component IDs. Cover every supplied request exactly once. Choose the order
       from the scientific objective and declared prerequisites; after dependencies must precede their consumers.
@@ -825,6 +826,22 @@ adapters:
         - peaks
       - id: assign-gc-peak
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
+        phase: review
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces: [methodRevision]
+      - id: identify-gc-standard
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
+        phase: review
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces: [methodRevision]
+      - id: approve-gc-calibration
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/calibrationApproval
         phase: review
         effects:
         - domain_mutation

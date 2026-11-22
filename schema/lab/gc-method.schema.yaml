@@ -248,6 +248,76 @@ properties:
             type: array
             items:
               $ref: "./datatypes/ref.schema.yaml"
+      # The DECLARED standard this working method was reviewed against (the GC
+      # standard review). Provenance only: which library the identities came
+      # from, its declared elution-order assumption, the components that could
+      # not be determined in this analysis, and the approved calibration facts.
+      # Absent = no declared standard was reviewed against this method.
+      standard:
+        type: object
+        additionalProperties: false
+        properties:
+          libraryId:
+            type: string
+            minLength: 1
+          elutionOrderAssumption:
+            type: string
+            minLength: 1
+          unavailable:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [label, reason]
+              properties:
+                label:
+                  type: string
+                  minLength: 1
+                reason:
+                  type: string
+                  minLength: 1
+                note:
+                  type: string
+          calibration:
+            type: object
+            additionalProperties: false
+            properties:
+              stock:
+                type: object
+                additionalProperties: false
+                required: [concentration, fractionBasis]
+                properties:
+                  concentration:
+                    type: object
+                    additionalProperties: false
+                    required: [value, unit]
+                    properties:
+                      value:
+                        type: number
+                      unit:
+                        type: string
+                        minLength: 1
+                  fractionBasis:
+                    type: string
+                    minLength: 1
+                  lot:
+                    type: string
+                    minLength: 1
+                  certificate:
+                    type: string
+                    minLength: 1
+                  dilution_factor:
+                    type: number
+                    exclusiveMinimum: 0
+              scope:
+                type: string
+                minLength: 1
+          approvedAt:
+            type: string
+            format: date-time
+          approvedBy:
+            type: string
+            minLength: 1
       # EXECUTABLE-USE GATE (declared data, optional): timed_events/global are
       # capture; a record is executable only with a declared engine binding.
       # The lint rule (gc-method.lint.yaml) refuses executable interpretation

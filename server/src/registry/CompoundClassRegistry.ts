@@ -10,6 +10,10 @@ const Candidate = z.object({
   compoundId: z.string(),
   name: z.string(),
   notes: z.string().optional(),
+  // GC standard libraries carry the certificate composition per component.
+  chain: z.string().optional(),
+  cas: z.string().optional(),
+  fractionPercent: z.number().optional(),
 });
 
 export const CompoundClassSchema = z.object({
@@ -18,6 +22,45 @@ export const CompoundClassSchema = z.object({
   description: z.string().optional(),
   candidates: z.array(Candidate).min(1),
   chebi_ids: z.array(z.string().regex(/^CHEBI:\d+$/)).optional(),
+  // ---- GC-FID standard library declarations (optional) ----
+  // `gcLibrary: true` marks this class as a GC-FID standard the GC
+  // standard-review surface may offer. Everything else is declarative data:
+  // the certificate composition, its fraction basis, components that cannot
+  // be determined in the stated analysis, and the DECLARED elution-order
+  // assumption (never inferred from line order).
+  gcLibrary: z.boolean().optional(),
+  standard: z
+    .object({
+      supplier: z.string().optional(),
+      catalogNumber: z.string().optional(),
+      name: z.string().optional(),
+      fractionBasis: z.string().optional(),
+      lot: z.string().nullable().optional(),
+      certificate: z.string().nullable().optional(),
+    })
+    .optional(),
+  unavailable: z
+    .array(
+      z.object({
+        label: z.string(),
+        chain: z.string().optional(),
+        reason: z.string(),
+        note: z.string().optional(),
+      }),
+    )
+    .optional(),
+  elutionOrderAssumption: z.string().optional(),
+  suggestedElutionOrder: z.array(z.string()).optional(),
+  // Declared STARTING analysis settings for this standard. Suggestions with a
+  // reason attached — the surface must show them, never apply them silently.
+  // The solvent region is deliberately absent: it depends on the run's own
+  // temperature program and column, so it is declared per analysis.
+  integrationDefaults: z
+    .object({
+      areaRejectPaS: z.number().nonnegative().optional(),
+      note: z.string().optional(),
+    })
+    .optional(),
 });
 export type CompoundClass = z.infer<typeof CompoundClassSchema>;
 

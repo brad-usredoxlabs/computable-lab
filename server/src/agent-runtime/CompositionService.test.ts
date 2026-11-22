@@ -147,6 +147,19 @@ it('keeps a failed model proposal as compiler diagnostics without starting any i
  const view=await make().compile(f.id,{taskId:f.taskId,expectedRevision:(await f.runtime.get(f.id)).revision,commandId:'invalid-model',instruction:f.prompt});
  expect(view.state.tasks[0]!.composition!.status).toBe('blocked');expect(view.state.tasks[0]!.actions).toEqual([]);expect(f.compile).not.toHaveBeenCalled();
 });
+it('reports inference failure without inventing an empty proposal, and permits an explicit retry on the same task',async()=>{
+ const f=await setup(),before=await f.ctx.store.list({}),propose=vi.fn().mockRejectedValueOnce(new Error('private provider credentials')).mockResolvedValue(f.proposal);
+ const make=()=>new CompositionService(f.ctx,f.root,f.actor,f.compile,propose);
+ let view=await make().compile(f.id,{taskId:f.taskId,expectedRevision:(await f.runtime.get(f.id)).revision,commandId:'failed-inference',instruction:f.prompt});
+ const plan=view.state.tasks[0]!.composition!;
+ expect(plan.status).toBe('blocked');expect(plan.proposal).toEqual({});
+ expect(plan.compilation.diagnostics.map(d=>d.code)).toEqual(['COMPOSITION_PLANNER_UNAVAILABLE']);
+ expect(JSON.stringify(plan)).not.toContain('private provider credentials');
+ expect(view.state.tasks[0]!.actions).toEqual([]);expect(f.compile).not.toHaveBeenCalled();
+ view=await make().compile(f.id,{taskId:f.taskId,expectedRevision:view.state.revision,commandId:'retry-inference',instruction:f.prompt});
+ expect(view.state.activeTaskId).toBe(f.taskId);expect(view.state.tasks[0]!.composition!.status).toBe('proposed');
+ expect(await f.ctx.store.list({})).toEqual(before);expect(f.compile).not.toHaveBeenCalled();
+});
 it.each(['proposed','completed'] as const)('retires a %s route on an explicit original-instruction revision while preserving root history',async phase=>{
  const f=await setup();let old=await f.propose();const heldOriginal=peekHeldShorthandIntent(f.key)!;
  if(phase==='completed'){

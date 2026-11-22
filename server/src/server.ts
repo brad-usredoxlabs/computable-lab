@@ -107,6 +107,7 @@ import { createAiThreadHandlers } from './api/handlers/AiThreadHandlers.js';
 import { createPendingIntentHandlers } from './api/handlers/PendingIntentHandlers.js';
 import { createCorpusHandlers } from './api/handlers/CorpusHandlers.js';
 import { createStorageHandlers } from './api/handlers/StorageHandlers.js';
+import { createGcPreviewHandlers } from './api/handlers/GcPreviewHandlers.js';
 import { createAnalysisHandlers } from './api/handlers/AnalysisHandlers.js';
 import { AiThreadStore } from './ai-threads/index.js';
 import { CreationJourneyCheckpoint } from './ai-threads/CreationJourneyCheckpoint.js';
@@ -1654,6 +1655,7 @@ export async function createServer(
 
   // External storage devices (S3 / NAS / USB) — browse, later acquire.
   const storageHandlers = createStorageHandlers(ctx);
+  const gcPreviewHandlers = createGcPreviewHandlers(ctx);
 
   // Analysis record CRUD.
   const analysisHandlers = createAnalysisHandlers(ctx);
@@ -1749,6 +1751,7 @@ export async function createServer(
       vendorPdfBlobHandlers,
       corpusHandlers,
       storageHandlers,
+      gcPreviewHandlers,
       analysisHandlers,
       schemaCount: () => ctx.schemaRegistry.size,
       ruleCount: () => ctx.lintEngine.ruleCount,

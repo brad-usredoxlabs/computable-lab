@@ -84,6 +84,7 @@ import type { RecordStore } from '../store/types.js';
 import type { PredicatesHandlers } from './handlers/PredicatesHandlers.js';
 import type { ProtocolPromotionHandlers } from './handlers/ProtocolPromotionHandlers.js';
 import type { CorpusHandlers } from './handlers/CorpusHandlers.js';
+import type { createGcPreviewHandlers } from './handlers/GcPreviewHandlers.js';
 import type { StorageHandlers } from './handlers/StorageHandlers.js';
 import type { AnalysisHandlers } from './handlers/AnalysisHandlers.js';
 import type { HealthResponse } from './types.js';
@@ -158,6 +159,7 @@ export interface RouteOptions {
   protocolPromotionHandlers?: ProtocolPromotionHandlers;
   corpusHandlers?: CorpusHandlers;
   storageHandlers?: StorageHandlers;
+  gcPreviewHandlers?: ReturnType<typeof createGcPreviewHandlers>;
   analysisHandlers?: AnalysisHandlers;
   checkinHandlers?: CheckinHandlers;
   platformHandlers?: PlatformHandlers;
@@ -1544,11 +1546,15 @@ export function registerRoutes(
   // Storage device routes (optional - requires storageHandlers)
   // Browse only touches storage metadata; it never pulls bytes into git.
   // ============================================================================
-  const { storageHandlers } = options;
+  const { storageHandlers, gcPreviewHandlers } = options;
   if (storageHandlers) {
     fastify.get('/storage/devices', storageHandlers.listDevices.bind(storageHandlers));
     fastify.get('/storage/devices/:id/browse', storageHandlers.browse.bind(storageHandlers));
     fastify.post('/storage/acquire', storageHandlers.acquire.bind(storageHandlers));
+  }
+  if (gcPreviewHandlers) {
+    fastify.get('/gc/trace', gcPreviewHandlers.getTrace.bind(gcPreviewHandlers));
+    fastify.post('/gc/preview-integration', gcPreviewHandlers.previewIntegration.bind(gcPreviewHandlers));
   }
 
   // ============================================================================
