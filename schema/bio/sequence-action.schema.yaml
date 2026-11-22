@@ -10,6 +10,81 @@ discriminator:
 oneOf:
 - type: object
   additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - label
+  - regionSetRef
+  - referenceId
+  - regionId
+  - endpointRef
+  - settings
+  properties:
+    operation:
+      const: prepare_primer_design
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    label:
+      type: string
+      minLength: 1
+    regionSetRef: &id001
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    referenceId:
+      type: string
+      minLength: 1
+    regionId:
+      type: string
+      minLength: 1
+    endpointRef: *id001
+    settings:
+      $ref: https://computable-lab.com/schema/bio/primer-design-parameters.schema.yaml
+- type: object
+  additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - label
+  - designRunRef
+  - candidateIndex
+  - readoutRef
+  - modifications
+  properties:
+    operation:
+      const: save_primer_design_assay
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    label:
+      type: string
+      minLength: 1
+    designRunRef: &id001
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    candidateIndex:
+      type: integer
+      minimum: 0
+    readoutRef: *id001
+    modifications:
+      type: object
+      additionalProperties: false
+      properties:
+        forward_primer:
+          type: array
+          items:
+            $ref: https://computable-lab.com/schema/bio/oligo-spec.schema.yaml#/properties/modifications/items
+        reverse_primer:
+          type: array
+          items:
+            $ref: https://computable-lab.com/schema/bio/oligo-spec.schema.yaml#/properties/modifications/items
+        probe:
+          type: array
+          items:
+            $ref: https://computable-lab.com/schema/bio/oligo-spec.schema.yaml#/properties/modifications/items
+    notes:
+      type: string
+    supersedes: *id001
+- type: object
+  additionalProperties: false
   required: [operation, requestId, label, alignmentRef, endpointRef, oligos]
   description: Review primers/probes against an existing successful MAFFT alignment. Both orientations are compared with the backbone held fixed. Preparation never runs an engine.
   properties:

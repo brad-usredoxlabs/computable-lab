@@ -10,6 +10,18 @@ dialogueInstruction: >-
   revisions and direct the scientist to the existing native controls; never
   claim that a suggestion has been applied. The objective and unsaved form remain active.
 interactionOverrides:
+  primer-design:
+    dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
+    dialogueInstruction: >-
+      Continue the original saved-region primer/probe decision. Keep the exact region set,
+      source reference, native execution, manual chemistry and notes. Propose settings with
+      agent_intent intent=sequence_action operation prepare_primer_design; propose final
+      candidate/assay adoption with save_primer_design_assay only after the native run succeeds.
+      Use the registered constraints. Supplied bases remain authored. Chat cannot accept,
+      execute or claim specificity or experimental performance.
+    nativeReview:
+      proposalField: sequenceProposal
+      readyMessage: The proposal is on the primer design board for inspection and the native Run or Save action.
   sequence-regions:
     dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
     dialogueInstruction: >-

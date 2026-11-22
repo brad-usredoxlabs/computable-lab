@@ -49,7 +49,7 @@ it('cannot certify a workflow by closing audit metadata without scientific and b
   scenario.scenarios.find(item => item.verification.status === 'planned')!.verification.status = 'verified';
   expect(h.ctx.validator.validate(scenario, schemaId).valid).toBe(false);
   const gap = structuredClone(audit);
-  gap.gaps.find(item => item.status === 'open')!.status = 'verified';
+  gap.gaps.find(item => item.status === 'open' && !item.receipts?.length)!.status = 'verified';
   expect(h.ctx.validator.validate(gap, schemaId).valid).toBe(false);
   // Closing gap metadata cannot bypass the remaining owning runtime slices.
   const closed = structuredClone(audit);
@@ -101,7 +101,7 @@ it('distinguishes native region dispatch from remaining full design adoption', a
   }
   expect(audit.operations.find(item => item.id === 'save_conservation_intervals')?.state).toBe('native_dispatch');
   const adapters = parse(await read('config/agent/interaction-adapters.yaml')).adapters;
-  for (const id of ['oligo-comparison', 'oligo-intake', 'sequence-regions', 'genomics-design']) {
+  for (const id of ['oligo-comparison', 'oligo-intake', 'sequence-regions', 'primer-design', 'genomics-design']) {
     expect(adapters[id].implemented, id).toBe(id !== 'genomics-design');
     expect(adapters[id].owner, id).toBe('CC-11');
   }

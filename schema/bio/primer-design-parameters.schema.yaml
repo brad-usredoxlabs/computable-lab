@@ -1,0 +1,292 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/bio/primer-design-parameters.schema.yaml
+title: Reviewed primer design settings
+type: object
+additionalProperties: false
+required:
+- mode
+- placement
+- pickProbe
+- requireAllTargets
+- productMin
+- productMax
+- constraints
+- excludedRegions
+properties:
+  mode:
+    enum:
+    - generate
+    - check
+  placement:
+    enum:
+    - within
+    - flank
+  pickProbe:
+    type: boolean
+  requireAllTargets:
+    type: boolean
+  productMin:
+    type: integer
+    minimum: 1
+    maximum: 10000
+  productMax:
+    type: integer
+    minimum: 1
+    maximum: 10000
+  flankBases:
+    type: integer
+    minimum: 1
+    maximum: 10000
+  constraints:
+    type: object
+    additionalProperties: false
+    required:
+    - PRIMER_MIN_SIZE
+    - PRIMER_OPT_SIZE
+    - PRIMER_MAX_SIZE
+    - PRIMER_MIN_TM
+    - PRIMER_OPT_TM
+    - PRIMER_MAX_TM
+    - PRIMER_MIN_GC
+    - PRIMER_MAX_GC
+    - PRIMER_MAX_POLY_X
+    - PRIMER_MAX_SELF_ANY_TH
+    - PRIMER_MAX_SELF_END_TH
+    - PRIMER_MAX_HAIRPIN_TH
+    - PRIMER_SALT_MONOVALENT
+    - PRIMER_SALT_DIVALENT
+    - PRIMER_DNTP_CONC
+    - PRIMER_DNA_CONC
+    - PRIMER_INTERNAL_MIN_SIZE
+    - PRIMER_INTERNAL_OPT_SIZE
+    - PRIMER_INTERNAL_MAX_SIZE
+    - PRIMER_INTERNAL_MIN_TM
+    - PRIMER_INTERNAL_OPT_TM
+    - PRIMER_INTERNAL_MAX_TM
+    - PRIMER_INTERNAL_MIN_GC
+    - PRIMER_INTERNAL_MAX_GC
+    - PRIMER_INTERNAL_MAX_POLY_X
+    - PRIMER_INTERNAL_MAX_SELF_ANY_TH
+    - PRIMER_INTERNAL_MAX_SELF_END_TH
+    - PRIMER_INTERNAL_MAX_HAIRPIN_TH
+    - PRIMER_INTERNAL_SALT_MONOVALENT
+    - PRIMER_INTERNAL_SALT_DIVALENT
+    - PRIMER_INTERNAL_DNTP_CONC
+    - PRIMER_INTERNAL_DNA_CONC
+    - PRIMER_PAIR_MAX_DIFF_TM
+    - PRIMER_PAIR_MAX_COMPL_ANY_TH
+    - PRIMER_PAIR_MAX_COMPL_END_TH
+    - PRIMER_MAX_END_STABILITY
+    - PRIMER_GC_CLAMP
+    - PRIMER_MAX_END_GC
+    - PRIMER_NUM_RETURN
+    properties:
+      PRIMER_MIN_SIZE:
+        type: integer
+        minimum: 12
+        maximum: 35
+      PRIMER_OPT_SIZE:
+        type: integer
+        minimum: 12
+        maximum: 35
+      PRIMER_MAX_SIZE:
+        type: integer
+        minimum: 12
+        maximum: 35
+      PRIMER_MIN_TM:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_OPT_TM:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_MAX_TM:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_MIN_GC:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_MAX_GC:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_MAX_POLY_X:
+        type: integer
+        minimum: 1
+        maximum: 30
+      PRIMER_MAX_SELF_ANY_TH:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_MAX_SELF_END_TH:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_MAX_HAIRPIN_TH:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_SALT_MONOVALENT:
+        type: number
+        minimum: 0
+        maximum: 100000
+      PRIMER_SALT_DIVALENT:
+        type: number
+        minimum: 0
+        maximum: 100000
+      PRIMER_DNTP_CONC:
+        type: number
+        minimum: 0
+        maximum: 100000
+      PRIMER_DNA_CONC:
+        type: number
+        minimum: 0
+        maximum: 100000
+      PRIMER_INTERNAL_MIN_SIZE:
+        type: integer
+        minimum: 12
+        maximum: 35
+      PRIMER_INTERNAL_OPT_SIZE:
+        type: integer
+        minimum: 12
+        maximum: 35
+      PRIMER_INTERNAL_MAX_SIZE:
+        type: integer
+        minimum: 12
+        maximum: 35
+      PRIMER_INTERNAL_MIN_TM:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_INTERNAL_OPT_TM:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_INTERNAL_MAX_TM:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_INTERNAL_MIN_GC:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_INTERNAL_MAX_GC:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_INTERNAL_MAX_POLY_X:
+        type: integer
+        minimum: 1
+        maximum: 30
+      PRIMER_INTERNAL_MAX_SELF_ANY_TH:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_INTERNAL_MAX_SELF_END_TH:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_INTERNAL_MAX_HAIRPIN_TH:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_INTERNAL_SALT_MONOVALENT:
+        type: number
+        minimum: 0
+        maximum: 100000
+      PRIMER_INTERNAL_SALT_DIVALENT:
+        type: number
+        minimum: 0
+        maximum: 100000
+      PRIMER_INTERNAL_DNTP_CONC:
+        type: number
+        minimum: 0
+        maximum: 100000
+      PRIMER_INTERNAL_DNA_CONC:
+        type: number
+        minimum: 0
+        maximum: 100000
+      PRIMER_PAIR_MAX_DIFF_TM:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_PAIR_MAX_COMPL_ANY_TH:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_PAIR_MAX_COMPL_END_TH:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_MAX_END_STABILITY:
+        type: number
+        minimum: 0
+        maximum: 100
+      PRIMER_GC_CLAMP:
+        type: integer
+        minimum: 0
+        maximum: 5
+      PRIMER_MAX_END_GC:
+        type: integer
+        minimum: 0
+        maximum: 5
+      PRIMER_NUM_RETURN:
+        type: integer
+        minimum: 1
+        maximum: 100
+  excludedRegions:
+    type: array
+    maxItems: 100
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - start
+      - end
+      properties:
+        start:
+          type: integer
+          minimum: 1
+        end:
+          type: integer
+          minimum: 1
+  authored:
+    type: object
+    additionalProperties: false
+    required:
+    - forward_primer
+    - reverse_primer
+    properties:
+      forward_primer:
+        type: string
+        pattern: ^[ACGTacgt]+$
+        minLength: 12
+        maxLength: 35
+      reverse_primer:
+        type: string
+        pattern: ^[ACGTacgt]+$
+        minLength: 12
+        maxLength: 35
+      probe:
+        type: string
+        pattern: ^[ACGTacgt]+$
+        minLength: 12
+        maxLength: 35
+allOf:
+- if:
+    properties:
+      placement:
+        const: flank
+  then:
+    required:
+    - flankBases
+- if:
+    properties:
+      mode:
+        const: check
+  then:
+    required:
+    - authored

@@ -1547,3 +1547,124 @@ adapters:
     - from: regionSet
       path: declarationRef.id
       to: declarationRevision
+
+  primer-design:
+    capability: journey.primer-design
+    discovery:
+      inputs:
+        regions:
+          schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-region-set.schema.yaml
+          meaning: Saved region decision with pinned alignment, source maps and explicit biological objective.
+          required: true
+          phase: review
+      limitations:
+      - Requires an explicit target reference, reviewed constraints and a qualified local Primer3 2.6.1 endpoint.
+      - Models unmodified unambiguous DNA; degeneracy, modified-base thermodynamics and experimental performance remain
+        unresolved.
+      - Homologous-site agreement is bounded by supplied targets/outgroups. Off-target specificity remains a separate computation.
+      operations:
+      - id: run-design
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/primer-design-task.schema.yaml#/$defs/save
+        effects:
+        - domain_mutation
+        - compute_submission
+        acceptance: native-run
+        completion: succeeded
+        produces:
+        - designRunRevision
+      - id: save-assay
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/primer-design-task.schema.yaml#/$defs/save
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - decision
+        - assayRevision
+        - candidateRevision
+        - designRunRevision
+        - regionsRevision
+      prerequisites:
+      - checkedBy: native-start
+        description: Native admission/save checks the parent, actor and immutable scientific sources.
+        id: native-sources
+      purpose: Generate or check primers/probes on exact saved regions, review criteria and source mappings, and save a
+        native assay with versioned provenance.
+      recovery:
+        completionEvidence: saved-records-at-observed-revisions
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        workingValues: conversation-action
+      title: Primer3 primer and probe design
+      useWhen:
+      - Design primer pairs and optional internal probes from a saved region decision.
+      - Check supplied oligo bases while retaining their authored origin.
+      version: 1.0.0
+      workspaceEntry:
+        reviewAdapter: workstate
+        scopeField: regionSetId
+        tabKind: primer-design
+    implemented: true
+    nativeReviewAdapter: primer-design
+    outputs:
+      decision:
+        recordKind: primer-design-decision
+        schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/primer-design-decision.schema.yaml
+        meaning: decision from the verified native design decision.
+        required: true
+        accepted: accepted.recordId
+        selection:
+          primer-design-decision: selected.recordId
+      assayRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: assayRevision from the verified native design decision.
+        required: true
+        accepted: accepted.assayRef.id
+        selection:
+          primer-design-decision: selected.payload.assayRef.id
+      candidateRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: candidateRevision from the verified native design decision.
+        required: true
+        accepted: accepted.candidateRef.id
+        selection:
+          primer-design-decision: selected.payload.candidateRef.id
+      designRunRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: designRunRevision from the verified native design decision.
+        required: true
+        accepted: accepted.analysisRunRef.id
+        selection:
+          primer-design-decision: selected.payload.analysisRunRef.id
+      regionsRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: regionsRevision from the verified native design decision.
+        required: true
+        accepted: accepted.regionSetRef.id
+        selection:
+          primer-design-decision: selected.payload.regionSetRef.id
+    owner: CC-11
+    relations:
+    - from: decision
+      path: assayRef.id
+      to: assayRevision
+    - from: decision
+      path: candidateRef.id
+      to: candidateRevision
+    - from: decision
+      path: analysisRunRef.id
+      to: designRunRevision
+    - from: decision
+      path: regionSetRef.id
+      to: regionsRevision
+    restoration: primer-design
+    resultType: PrimerDesignReference
+    selectionKinds:
+    - primer-design-decision
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/primer-design-task.schema.yaml
+    surface: primer-design

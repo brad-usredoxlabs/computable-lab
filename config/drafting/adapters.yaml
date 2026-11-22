@@ -1,5 +1,10 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  primer-design:
+    domain: sequences
+    operations: [prepare_primer_design, save_primer_design_assay]
+    humanReviewedCreate: true
+    projection: {}
   conservation-regions:
     domain: sequences
     operations: [save_conservation_intervals]

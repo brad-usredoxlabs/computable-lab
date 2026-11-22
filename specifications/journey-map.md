@@ -111,3 +111,8 @@ CC-11c projects native region decisions through `regionJourneyMap`: scientific
 question/groups, selected alignment regions and verified saved regions. Retained
 source searches appear as a branch. Historical links inspect the exact saved
 action; explicit revision appends a new decision under the original task.
+
+CC-11d projects native design through `primerJourneyMap`: original question,
+reference/constraints, native Run, candidate review and saved assay. Prior attempts
+remain a branch with their recorded inputs/results. Historical links inspect the
+exact saved action without computation; explicit Revise appends a design decision.

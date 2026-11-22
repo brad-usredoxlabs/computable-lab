@@ -44,7 +44,7 @@ located contracts, and this audit does not recover or paraphrase missing wording
 | Oligo placement | `OligoPlacementWorkspace`, `oligoPlacement`, `sequenceRuntime`, native `oligo-placement` FormDraft adapter and `OligoComparison`. Compile stages a queued run; explicit execution runs MAFFT fragments. | CC-11b adds task ownership, durable unfinished values/child intake, typed verified result and safe revision/recovery. Reuse the existing runner and viewer. |
 | Conservation | Declaration/schema reader, `computeConservationIntervals`, `alignmentRowsFromSnapshot`, `planConservationIntervals`. These are pure helpers. CC-11c now wires `save_conservation_intervals` through `SequenceService` and native FormDraft review. | Registered calculations enforce their actual policies, pin artifact/run/declaration/source revisions, expose selected columns and retain exact source maps. Unsupported methods are refused. |
 | Source intervals | `save_interval` saves a `sequence_interval` on a pinned source sequence with 1-based inclusive bounds. | It does not retain a selected alignment artifact/declaration or compare target/outgroup populations. CC-11c must supply that lineage and mapping validation. |
-| Primer/oligo authoring | `create_oligo`, `save_oligo`, native `sequence-authoring`; `save_assay` pins oligos and a reference collection. | CC-11d needs an actual design computation and a region-to-candidate-to-assay evidence chain. No installed primer-design algorithm was located in the inspected sequence owners/configuration. |
+| Primer/oligo authoring | `create_oligo`, `save_oligo`, native `sequence-authoring`; `save_assay` pins oligos and a reference collection. | CC-11d now adds qualified Primer3 computation and an exact source/region/run/artifact/candidate/oligo/assay chain. Specificity adoption remains CC-11e. |
 | Specificity | `run_blastn`, `run_virtual_pcr`, `sequenceRuntime`, `sequenceEngine`, `AnalysisRunner`. Frozen inputs and endpoint revisions already exist. | CC-11e binds assay roles, explicit comparator scope, source coordinates and saved findings to the same task. BLAST currently builds a temporary database from the supplied references; it does not search every public database. |
 | Interpretation | `SequenceService.interpret` rejects using a sequence prediction as an observed measurement. | Retain this layer distinction. Successful computation is not evidence of experimental binding, amplification or assay performance. |
 
@@ -192,6 +192,42 @@ chosen candidates and an assay creates native sequence/oligo/assay records with
 an inspectable design lineage. Preserve manually supplied candidates as authored
 inputs; never relabel them algorithm-designed. Keep chemical modifications and
 readout roles, and do not infer experimental performance from design rank.
+
+CC-11d implements this boundary using upstream **Primer3 2.6.1**, adapter
+`primer3-regions-v1`, a pinned local executable digest and a recursively hashed
+thermodynamic parameter bundle. The full upstream regression suite passes.
+`--default_version=2 --strict_tags -D` retains effective engine defaults alongside
+reviewed Boulder input and output. Example settings require an explicit native
+button and remain editable. Supported constraints include primer/internal length,
+Tm, GC, homopolymers, self/hairpin and pair thermodynamic limits, product size,
+pair Tm difference, GC clamp/end stability, exclusions and declared reaction
+concentrations. The scope excludes degenerate/modified-base thermodynamics,
+whole-template mispriming, off-target specificity and experimental performance.
+The engine and profile are bounded implementations, not a validated assay claim.
+
+The reference is an explicit DNA target from a saved region decision. Binding
+windows are within the chosen mapped interval or explicitly reviewed flanks;
+probe sites remain internal. Output bases, reverse-complement orientation, full
+1-based source/alignment maps, GC and product endpoints are independently checked.
+Known target mismatches fail; ambiguous/gapped binding sites remain unresolved.
+This is homologous-site comparison of supplied rows, not an off-target search.
+Generated pairs and checked supplied bases have distinct recorded origins.
+
+Native **Run design** prepares and executes the existing AnalysisRunner; it does
+not complete the task. Candidate selection and the existing readout are explicit.
+Native **Save assay** accepts only an eligible pair from the current verified run,
+then saves immutable candidate/decision provenance and ordinary native sequences,
+oligos, assay and exact comparator collection. Reporter/quencher/internal chemistry
+and contextual roles survive save. The saved checkpoint prepares pinned inputs
+for specificity without executing it. Read-only inspection verifies saved evidence;
+explicit revision appends a superseding decision. Annotation/chemistry-only changes
+reuse the computation. Scientific input changes require an explicit new Run.
+Accepted queued/succeeded work is reconciled after interruption; inspection never
+starts a queued run or accepts unfinished review.
+
+Receipt: `test-prompts/conversation-controller-cc11d-20261122.md`. Upstream primary
+references: [Primer3 manual](https://primer3.org/manual.html) and
+[2.6.1 release](https://github.com/primer3-org/primer3/releases/tag/v2.6.1).
 
 ### CC-11e: bounded specificity evidence
 

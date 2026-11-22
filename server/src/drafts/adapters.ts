@@ -51,6 +51,7 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'primer-design':{stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
   'conservation-regions': {stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
   'sequence-search': {stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
   'run-execution':{stage(context,actor,intent,_target,now){return stageRunExecution(context,actor,intent,now)},project(projection){return projection}},

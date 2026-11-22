@@ -61,6 +61,7 @@ properties:
           - gc-analysis
           - sequence-alignment
           - oligo-comparison
+          - primer-design
           - sequence-regions
           - collection
           - splash

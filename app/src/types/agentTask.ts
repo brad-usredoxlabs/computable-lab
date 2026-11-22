@@ -7,9 +7,10 @@ export interface TaskInteraction extends TaskOwner {actionId:string}
 export interface TaskTurn extends TaskOwner {actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
 export interface TaskChatTurn {messageId:string;phase:'compiling'|'responded'|'failed';mode?:'dialogue'|'preview';actionId?:string;sources?:Array<{recordId:string;revision:string;placementSnapshot?:Record<string,unknown>}>;delivery?:TaskDelivery}
 export interface DnaAlignmentSelection {studyId:string;alignmentRunId:string;alignmentArtifactId:string;collection:{recordId:string;label:string;revisionRef:{id:string}};url:string}
+export interface PrimerDesignSelection {studyId:string;regionSetId:string;decisionId:string;assayId:string;url:string}
 export interface ConservationRegionsSelection {studyId:string;alignmentRunId:string;regionSetId:string;url:string}
 export interface OligoComparisonSelection {studyId:string;alignmentRunId:string;comparisonRunId:string;comparisonArtifactId:string;url:string}
-export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarificationAnswer;result:AiAgentResult;nativeSelection?:{runId:string;protocolId:string;revisionRef:{id:string}}|DnaAlignmentSelection|OligoComparisonSelection|ConservationRegionsSelection;labwareBinding?:import('./labware').LabwareProductBinding;originRecordRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>}
+export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarificationAnswer;result:AiAgentResult;nativeSelection?:{runId:string;protocolId:string;revisionRef:{id:string}}|DnaAlignmentSelection|OligoComparisonSelection|ConservationRegionsSelection|PrimerDesignSelection;labwareBinding?:import('./labware').LabwareProductBinding;originRecordRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>}
 export interface TaskAction {
   surfaceId?:string;compositionStep?:string;compositionId?:string
   boundResult?:{type:string;references:Record<string,{recordId:string;recordKind:string;revision:string}>}

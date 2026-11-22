@@ -1,3 +1,6 @@
+import {PrimerDesignTaskService} from '../agent-runtime/PrimerDesignTaskService.js';
+import {PrimerDesignError} from './primerDesign.js';
+import {readPrimerDecision} from './PrimerDesignWorkspace.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AppContext } from '../server.js';
 import type { ToolRegistry } from '../ai/ToolRegistry.js';
@@ -18,8 +21,11 @@ import {AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,registry:ToolRegistry,options:{ getAiDeps?:()=>{ llmClient:OligoAiReadClient; model?:string }|undefined }={}) {
  async function actor(request:FastifyRequest) { const user=await ctx.localIdentityService.resolveRequestUser(request);if(!user.userId)throw new SequenceError('Select or sign in as a user.',401);return user.userId; }
  const handle=(fn:(request:FastifyRequest)=>Promise<unknown>)=>async(request:FastifyRequest,reply:import('fastify').FastifyReply)=>{
-  try{return await fn(request);}catch(err){reply.status(err instanceof SequenceError||err instanceof PlacementError||err instanceof ConservationError||err instanceof AgentRuntimeError?err.status:422);return {error:'SEQUENCE_ACTION_FAILED',message:(err as Error).message,...(err instanceof SequenceError&&err.runId?{runId:err.runId,runStatus:err.runStatus}:{})};}
+  try{return await fn(request);}catch(err){reply.status(err instanceof SequenceError||err instanceof PlacementError||err instanceof PrimerDesignError||err instanceof ConservationError||err instanceof AgentRuntimeError?err.status:422);return {error:'SEQUENCE_ACTION_FAILED',message:(err as Error).message,...(err instanceof SequenceError&&err.runId?{runId:err.runId,runStatus:err.runStatus}:{})};}
  };
+ app.get('/sequences/design/task/:id/source',handle(async request=>new PrimerDesignTaskService(ctx,taskRoot(ctx),await actor(request)).source((request.params as {id:string}).id,(request.query as {action?:string}).action)));
+ app.get('/sequences/design/task/:id/result',handle(async request=>new PrimerDesignTaskService(ctx,taskRoot(ctx),await actor(request)).result((request.params as {id:string}).id,(request.query as {action?:string}).action)));
+ app.get('/sequences/design/decision/:id',handle(async request=>readPrimerDecision(new SequenceService(ctx,await actor(request)),ctx,(request.params as {id:string}).id)));
  app.get('/sequences/oligo-placement/options',handle(async request=>{const user=await actor(request);const query=request.query as {alignment?:string};if(!query.alignment)throw new SequenceError('Choose a saved reference alignment.');return placementOptions(new SequenceService(ctx,user),ctx,query.alignment);}));
   app.get('/sequences/regions/task/:id/source',handle(async request=>new ConservationTaskService(ctx,taskRoot(ctx),await actor(request)).source((request.params as {id:string}).id,(request.query as {action?:string}).action)));
   app.get('/sequences/regions/task/:id/searches',handle(async request=>new ConservationTaskService(ctx,taskRoot(ctx),await actor(request)).searchEvidence((request.params as {id:string}).id,(request.query as {action?:string}).action)));

@@ -59,6 +59,7 @@ export function Viewer({ tab, onSendSelection }: ViewerProps) {
     case 'gc-analysis':
     case 'gc-review':
     case 'protocol-workbench':
+    case 'primer-design':
     case 'sequence-regions':
     case 'oligo-comparison':
     case 'sequence-alignment':

@@ -861,7 +861,7 @@ export class AnalysisRunner {
       let manifest: OutputManifest;
       try {
         manifest = revPayload.sequenceMethod
-          ? await executeSequenceMethod(this.ctx, revPayload.sequenceMethod, runPayload.inputs ?? {}, runPayload.parameters ?? {}, inputDir)
+          ? await executeSequenceMethod(this.ctx, revPayload.sequenceMethod, runPayload.inputs ?? {}, runPayload.parameters ?? {}, inputDir,this.outputOwner)
           : engineGate
             // Registry-data-driven dispatch (§d): the record's
             // implementation.adapter selects the shipped adapter. The

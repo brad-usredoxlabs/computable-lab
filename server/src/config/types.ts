@@ -559,7 +559,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     // never an edit). 'sample-receipt' is deliberately NOT added here:
     // tightening an existing unenforced kind is a scope+audit decision for
     // its own item (its lint sample-receipt-truth-recorded stays untouched).
-    appendOnlyKinds: ['audit-event', 'signature', 'attestation', 'material-receiving', 'conservation-analysis-declaration', 'conservation-interval', 'conservation-region-set', 'sequence-search-snapshot', 'scientific-dependency-review'],
+    appendOnlyKinds: ['audit-event', 'signature', 'attestation', 'material-receiving', 'conservation-analysis-declaration', 'conservation-interval', 'conservation-region-set', 'sequence-search-snapshot', 'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision'],
     revisionOnEditKinds: ['extraction-draft'],
   },
   schemas: {

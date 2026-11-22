@@ -227,3 +227,15 @@ surfaces:
     - conservation-region-set
     aiRole: Review a scientific question, explicit target/outgroup membership, supported metric policies and source-mapped regions
       on a pinned alignment. Save regions is the native commit; navigating and inspecting never save or run tools.
+
+  - id: primer-design
+    taskAdapter: primer-design
+    label: Primer and probe design
+    path: /sequences/design/:regionSetId
+    params:
+      regionSetId: conservation-region-set
+    navigationReview:
+      scopeField: regionSetId
+    objectTypes: [conservation-region-set]
+    selectableKinds: [sequence, primer-design-decision, assay-definition]
+    aiRole: Review explicit Primer3 constraints and a reference from a saved region decision. Run design computes; Save assay adopts the chosen candidate. Supplied bases remain authored. Inspecting never saves or runs an engine.

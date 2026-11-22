@@ -409,7 +409,7 @@ describe('config loader', () => {
         'conservation-interval',
         'conservation-region-set',
         'sequence-search-snapshot',
-        'scientific-dependency-review',
+        'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision',
       ]);
       expect(config.server.appendOnlyKinds).toContain('material-receiving');
     });
@@ -437,7 +437,7 @@ describe('config loader', () => {
         'conservation-interval',
         'conservation-region-set',
         'sequence-search-snapshot',
-        'scientific-dependency-review',
+        'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision',
         'custom-guard',
       ]);
       expect(

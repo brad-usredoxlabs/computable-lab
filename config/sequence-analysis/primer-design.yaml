@@ -1,0 +1,328 @@
+version: 1
+algorithm: primer3-regions-v1
+engine: primer3
+engineVersion: 2.6.1
+adapter: primer-design
+surface: primer-design
+nativeReviewAdapter: primer-design
+schema: https://computable-lab.com/schema/computable-lab/workflow/primer-design-task.schema.yaml
+artifactName: primer-design
+maxReferenceBases: 10000
+catalogLimit: 1000
+engineArguments:
+- --default_version=2
+- --strict_tags
+- -D
+fixedSettings:
+  PRIMER_TASK: generic
+  PRIMER_PICK_LEFT_PRIMER: 1
+  PRIMER_PICK_RIGHT_PRIMER: 1
+  PRIMER_EXPLAIN_FLAG: 1
+  PRIMER_FIRST_BASE_INDEX: 0
+  PRIMER_THERMODYNAMIC_OLIGO_ALIGNMENT: 1
+  PRIMER_THERMODYNAMIC_TEMPLATE_ALIGNMENT: 0
+  PRIMER_TM_FORMULA: 1
+  PRIMER_SALT_CORRECTIONS: 1
+  PRIMER_MAX_NS_ACCEPTED: 0
+  PRIMER_INTERNAL_MAX_NS_ACCEPTED: 0
+  PRIMER_PICK_ANYWAY: 0
+  PRIMER_LIBERAL_BASE: 0
+  PRIMER_LOWERCASE_MASKING: 0
+  PRIMER_DMSO_CONC: 0
+  PRIMER_INTERNAL_DMSO_CONC: 0
+  PRIMER_FORMAMIDE_CONC: 0
+  PRIMER_INTERNAL_FORMAMIDE_CONC: 0
+fields:
+  PRIMER_MIN_SIZE:
+    label: Minimum length (bases)
+    group: Primer limits
+    example: 18
+    type: integer
+    minimum: 12
+    maximum: 35
+  PRIMER_OPT_SIZE:
+    label: Preferred length (bases)
+    group: Primer limits
+    example: 20
+    type: integer
+    minimum: 12
+    maximum: 35
+  PRIMER_MAX_SIZE:
+    label: Maximum length (bases)
+    group: Primer limits
+    example: 27
+    type: integer
+    minimum: 12
+    maximum: 35
+  PRIMER_MIN_TM:
+    label: Minimum Tm (°C)
+    group: Primer limits
+    example: 57
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_OPT_TM:
+    label: Preferred Tm (°C)
+    group: Primer limits
+    example: 60
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_MAX_TM:
+    label: Maximum Tm (°C)
+    group: Primer limits
+    example: 63
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_MIN_GC:
+    label: Minimum GC (%)
+    group: Primer limits
+    example: 20
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_MAX_GC:
+    label: Maximum GC (%)
+    group: Primer limits
+    example: 80
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_MAX_POLY_X:
+    label: Maximum homopolymer (bases)
+    group: Primer limits
+    example: 5
+    type: integer
+    minimum: 1
+    maximum: 30
+  PRIMER_MAX_SELF_ANY_TH:
+    label: Maximum self-complementarity Tm (°C)
+    group: Primer limits
+    example: 47
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_MAX_SELF_END_TH:
+    label: Maximum 3′ self-complementarity Tm (°C)
+    group: Primer limits
+    example: 47
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_MAX_HAIRPIN_TH:
+    label: Maximum hairpin Tm (°C)
+    group: Primer limits
+    example: 47
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_SALT_MONOVALENT:
+    label: Monovalent salt (mM)
+    group: Primer limits
+    example: 50
+    type: number
+    minimum: 0
+    maximum: 100000
+  PRIMER_SALT_DIVALENT:
+    label: Divalent salt (mM)
+    group: Primer limits
+    example: 1.5
+    type: number
+    minimum: 0
+    maximum: 100000
+  PRIMER_DNTP_CONC:
+    label: dNTPs (mM)
+    group: Primer limits
+    example: 0.6
+    type: number
+    minimum: 0
+    maximum: 100000
+  PRIMER_DNA_CONC:
+    label: Oligo concentration (nM)
+    group: Primer limits
+    example: 50
+    type: number
+    minimum: 0
+    maximum: 100000
+  PRIMER_INTERNAL_MIN_SIZE:
+    label: Minimum length (bases)
+    group: Probe limits
+    example: 18
+    type: integer
+    minimum: 12
+    maximum: 35
+  PRIMER_INTERNAL_OPT_SIZE:
+    label: Preferred length (bases)
+    group: Probe limits
+    example: 20
+    type: integer
+    minimum: 12
+    maximum: 35
+  PRIMER_INTERNAL_MAX_SIZE:
+    label: Maximum length (bases)
+    group: Probe limits
+    example: 27
+    type: integer
+    minimum: 12
+    maximum: 35
+  PRIMER_INTERNAL_MIN_TM:
+    label: Minimum Tm (°C)
+    group: Probe limits
+    example: 57
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_INTERNAL_OPT_TM:
+    label: Preferred Tm (°C)
+    group: Probe limits
+    example: 60
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_INTERNAL_MAX_TM:
+    label: Maximum Tm (°C)
+    group: Probe limits
+    example: 63
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_INTERNAL_MIN_GC:
+    label: Minimum GC (%)
+    group: Probe limits
+    example: 20
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_INTERNAL_MAX_GC:
+    label: Maximum GC (%)
+    group: Probe limits
+    example: 80
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_INTERNAL_MAX_POLY_X:
+    label: Maximum homopolymer (bases)
+    group: Probe limits
+    example: 5
+    type: integer
+    minimum: 1
+    maximum: 30
+  PRIMER_INTERNAL_MAX_SELF_ANY_TH:
+    label: Maximum self-complementarity Tm (°C)
+    group: Probe limits
+    example: 47
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_INTERNAL_MAX_SELF_END_TH:
+    label: Maximum 3′ self-complementarity Tm (°C)
+    group: Probe limits
+    example: 47
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_INTERNAL_MAX_HAIRPIN_TH:
+    label: Maximum hairpin Tm (°C)
+    group: Probe limits
+    example: 47
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_INTERNAL_SALT_MONOVALENT:
+    label: Monovalent salt (mM)
+    group: Probe limits
+    example: 50
+    type: number
+    minimum: 0
+    maximum: 100000
+  PRIMER_INTERNAL_SALT_DIVALENT:
+    label: Divalent salt (mM)
+    group: Probe limits
+    example: 1.5
+    type: number
+    minimum: 0
+    maximum: 100000
+  PRIMER_INTERNAL_DNTP_CONC:
+    label: dNTPs (mM)
+    group: Probe limits
+    example: 0.6
+    type: number
+    minimum: 0
+    maximum: 100000
+  PRIMER_INTERNAL_DNA_CONC:
+    label: Oligo concentration (nM)
+    group: Probe limits
+    example: 50
+    type: number
+    minimum: 0
+    maximum: 100000
+  PRIMER_PAIR_MAX_DIFF_TM:
+    label: Maximum primer Tm difference (°C)
+    group: Pair limits
+    example: 5
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_PAIR_MAX_COMPL_ANY_TH:
+    label: Maximum pair-complementarity Tm (°C)
+    group: Pair limits
+    example: 47
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_PAIR_MAX_COMPL_END_TH:
+    label: Maximum pair 3′ complementarity Tm (°C)
+    group: Pair limits
+    example: 47
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_MAX_END_STABILITY:
+    label: Maximum 3′ end stability (kcal/mol)
+    group: Primer limits
+    example: 100
+    type: number
+    minimum: 0
+    maximum: 100
+  PRIMER_GC_CLAMP:
+    label: Required terminal GC bases
+    group: Primer limits
+    example: 0
+    type: integer
+    minimum: 0
+    maximum: 5
+  PRIMER_MAX_END_GC:
+    label: Maximum GC bases in final five bases
+    group: Primer limits
+    example: 5
+    type: integer
+    minimum: 0
+    maximum: 5
+  PRIMER_NUM_RETURN:
+    label: Maximum returned pairs
+    group: Pair limits
+    example: 5
+    type: integer
+    minimum: 1
+    maximum: 100
+exampleProductRange:
+  min: 100
+  max: 300
+sourceDocumentation: https://primer3.org/manual.html
+sourceRelease: https://github.com/primer3-org/primer3/releases/tag/v2.6.1
+limitations:
+- Thermodynamics use unmodified, unambiguous DNA and the recorded reaction model.
+- Homologous-site agreement is bounded by the supplied alignment; it is not an off-target search.
+- Degenerate oligo design, modified-base thermodynamics and experimental performance are not evaluated.
+editableFields:
+- label
+- endpoint
+- referenceId
+- regionId
+- settings
+- assayName
+- readoutId
+- candidateIndex
+- modifications
+- notes

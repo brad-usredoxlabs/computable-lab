@@ -171,7 +171,7 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     // never a global.
     // CC-11b: native sequence authoring is explicitly human-reviewed, like DNA
     // intake and oligo placement. Machine deposition remains unflagged.
-    expect(flagged).toEqual(['conservation-regions', 'sequence-search', 'run-execution', 'protocol-publication', 'protocol-instantiation', 'local-record-creation', 'labware-creation', 'gc-review', 'vendor-product-ingestion', 'oligo-placement', 'dna-alignment', 'sequence-ingestion', 'sequence-collection', 'local-method', 'protocol-workbench', 'formulation-preparation', 'sequence-authoring', 'record-drafting', 'receiving', 'chain']);
+    expect(flagged).toEqual(['primer-design', 'conservation-regions', 'sequence-search', 'run-execution', 'protocol-publication', 'protocol-instantiation', 'local-record-creation', 'labware-creation', 'gc-review', 'vendor-product-ingestion', 'oligo-placement', 'dna-alignment', 'sequence-ingestion', 'sequence-collection', 'local-method', 'protocol-workbench', 'formulation-preparation', 'sequence-authoring', 'record-drafting', 'receiving', 'chain']);
   });
 
   it('T1: a flagged adapter compiles under POL-REGULATED with NO auto-create decision, NO POLICY_BLOCKED, canAccept:true', async () => {

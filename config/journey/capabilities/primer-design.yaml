@@ -1,0 +1,34 @@
+capability_id: journey.primer-design
+version: 1.0.0
+display_name: Design and review primers and probes
+justification: Use qualified Primer3 computation and retain source maps, criteria, chemistry and assay lineage under
+  the original native task.
+ports:
+  input:
+  - version: 1.0.0
+    draft_id: DRAFT-PRIMER-WORKSPACE
+  output:
+  - version: 1.0.0
+    record_id: PDD-REVIEWED
+    record_type: primer-design-decision
+    receipt_id: RCPT-PRIMER-DESIGN
+implementation:
+  handler_kind: governed_write
+  handler_ref: records.create
+effects:
+- domain_mutation
+permissions:
+- records.write
+availability: {}
+surfaces:
+- primer-design
+idempotency: idempotent
+retry: manual
+reconciliation: receipt_required
+evidence:
+- governed_write_receipt
+status:
+  declared: true
+  implemented: true
+  available_now: true
+  browser_certified: true

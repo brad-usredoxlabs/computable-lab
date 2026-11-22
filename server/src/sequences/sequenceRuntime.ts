@@ -72,6 +72,7 @@ export async function inspectEndpoint(endpoint: Endpoint): Promise<{ ready: bool
     if (endpoint.version !== engine.version) throw new Error(`Installed engine version is ${engine.version}.`);
     return { ready: true, versionOutput: engine.version };
   }
+  if(endpoint.engine==='primer3'){const {thermodynamicHash}=await import('./PrimerDesignWorkspace.js');const e=endpoint as Endpoint&{thermodynamicParametersPath:string;thermodynamicParametersSha256:string};if(await thermodynamicHash(e.thermodynamicParametersPath)!==e.thermodynamicParametersSha256)throw new Error('Thermodynamic parameter checksum changed. Configure a new reviewed endpoint.');}
   const versionOutput = await command(endpoint, engine.versionArgs, undefined, false, true);
   if (!versionOutput.includes(endpoint.version)) throw new Error(`Configured version ${endpoint.version} does not match executable: ${versionOutput.slice(0,300)}`);
   if (endpoint.engine === 'blastn') { const builderVersion=await command(endpoint, ['-version'], undefined, true, true); if(!builderVersion.includes(endpoint.version))throw new Error('makeblastdb must match the configured BLAST version.'); }
@@ -147,7 +148,7 @@ async function executeOligoFragments(ctx:AppContext,endpoint:Endpoint,inputs:Rec
  });
  return {sourceAlignmentId:parameters.sourceAlignmentId,policy,backbone,oligos};
 }
-export async function executeSequenceMethod(ctx: AppContext, method: Record<string, any>, inputs: Record<string, {id:string}>, parameters: Record<string, unknown>, dir: string): Promise<OutputManifest> {
+export async function executeSequenceMethod(ctx: AppContext, method: Record<string, any>, inputs: Record<string, {id:string}>, parameters: Record<string, unknown>, dir: string, actor?:string): Promise<OutputManifest> {
   const revisions = new RecordRevisionService(ctx.store);
   const endpoint = (await revisions.read(method.endpointRevisionRef)).payload.snapshot as unknown as Endpoint;
   await inspectEndpoint(endpoint);
@@ -160,7 +161,8 @@ export async function executeSequenceMethod(ctx: AppContext, method: Record<stri
   const publish = (name: string, dataKind: string, value: unknown, renderer = 'table') => {
     manifest.artifacts.push({ name, dataKind, value }); manifest.views.push({name,renderer,artifact:name});
   };
-  if (op === 'oligo-placement') {
+  if(op==='primer-design'){const {executePrimerMethod}=await import('./PrimerDesignWorkspace.js');publish('primer-design','sequence-hits',await executePrimerMethod(ctx,method,inputs,parameters,dir,endpoint,args=>command(endpoint,args,dir),actor));
+  } else if (op === 'oligo-placement') {
     if(method.adapterSha256!==await oligoPlacementAdapterHash())throw new Error('The comparison adapter changed. Review a new comparison before running.');
     publish('oligo-comparison','sequence-hits',await executeOligoFragments(ctx,endpoint,inputs,parameters,dir));
   } else if (op === 'virtual-pcr') {

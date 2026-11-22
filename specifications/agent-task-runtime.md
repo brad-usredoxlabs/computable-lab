@@ -882,3 +882,19 @@ the prior result and appends a dependency review for exact readable descendants.
 The Journey Map shows question/groups, selected regions, saved regions and
 retained search branches. See `specifications/cc11-genomics-contract.md` and the
 CC-11c receipt for registered formulas, refusals and verification limits.
+
+## CC-11d: primer/probe design and assay decisions
+
+`primer-design` adopts the exact saved conservation-region decision under the
+original task. Editable fields carry explicit reference/window, engine and
+constraints; server-owned receipts carry preparation/execution and prior attempts.
+One native Run prepares and executes the qualified Primer3 method. Run completion
+leaves candidate selection open. One native Save creates the chosen assay and
+returns `PrimerDesignReference` after exact source, artifact, candidate, role,
+readout and chemistry read-back. No manually supplied bases are relabelled designed.
+
+Interrupted accepted preparations/saves reconcile their scoped receipts. Reads
+never accept unfinished drafts or start a queued/uncertain run. Completed results
+remain read-only; explicit revision appends a superseding native decision under
+the original task and retains prior results/manual work. Specificity inputs are
+prepared pinned references; actual BLAST/PCR adoption belongs to CC-11e.

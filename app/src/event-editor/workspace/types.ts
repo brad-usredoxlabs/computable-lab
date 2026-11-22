@@ -133,6 +133,12 @@ export type WorkspaceTab =
     }
   | {
       id: string
+      kind: 'primer-design'
+      regionSetId: string
+      title: string
+    }
+  | {
+      id: string
       kind: 'sequence-regions'
       alignmentRunId: string
       title: string
@@ -267,6 +273,7 @@ export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
     case 'record-edit':
       return 'lab'
     case 'pdf':
+    case 'primer-design':
     case 'sequence-regions':
     case 'oligo-comparison':
     case 'document':

@@ -1,9 +1,15 @@
 version: 1
 methods:
+  primer-design: {engine: primer3}
   oligo-placement:
     engine: mafft
 actionSchema: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
 engines:
+- id: primer3
+  label: Primer3 primer/probe design
+  runtime: [local]
+  operation: prepare_primer_design
+  versionArgs: [--about]
 - id: virtual-pcr
   label: Virtual PCR
   runtime:

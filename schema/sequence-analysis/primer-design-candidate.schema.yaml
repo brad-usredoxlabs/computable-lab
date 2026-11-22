@@ -1,0 +1,45 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/sequence-analysis/primer-design-candidate.schema.yaml
+title: primer-design-candidate
+type: object
+unevaluatedProperties: false
+allOf:
+- $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
+required:
+- kind
+- id
+- regionSetRef
+- regionRef
+- sourceRef
+- analysisRunRef
+- artifactRef
+- algorithm
+- origin
+- candidate
+- inputHash
+- artifactContentHash
+properties:
+  kind:
+    const: primer-design-candidate
+  id:
+    type: string
+    minLength: 1
+  regionSetRef: &id001
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+  regionRef: *id001
+  sourceRef: *id001
+  analysisRunRef: *id001
+  artifactRef: *id001
+  algorithm:
+    const: primer3-regions-v1
+  origin:
+    enum:
+    - algorithm-designed
+    - authored
+  candidate:
+    type: object
+  artifactContentHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+  dataRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+  inputHash:
+    type: string
+    pattern: ^[a-f0-9]{64}$

@@ -38,6 +38,11 @@ allOf:
     required:
     - databaseBuilder
     - databaseBuilderSha256
+- if:
+    properties: {engine: {const: primer3}}
+  then:
+    required: [thermodynamicParametersPath, thermodynamicParametersSha256]
+    properties: {runtime: {const: local}}
 properties:
   kind:
     const: sequence-endpoint
@@ -51,6 +56,7 @@ properties:
     - virtual-pcr
     - mafft
     - blastn
+    - primer3
   runtime:
     type: string
     enum:
@@ -102,6 +108,8 @@ properties:
         format: date-time
       url:
         type: string
+  thermodynamicParametersPath: {type: string, minLength: 1}
+  thermodynamicParametersSha256: {type: string, pattern: '^[a-f0-9]{64}$'}
   engineSha256:
     type: string
     pattern: ^[a-f0-9]{64}$

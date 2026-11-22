@@ -90,3 +90,9 @@
  .dna-alignment-page .sequence-review-bar { position: static; }
  .dna-alignment-page button { min-height: 2.5rem; }
 }
+.primer-design-page {min-width:0;padding-bottom:24px;}
+.primer-design-page fieldset {min-width:0;margin:12px 0;}
+.primer-design-page label {display:flex;flex-direction:column;gap:4px;margin:8px 0;}
+.primer-design-page label:has(input[type=checkbox]),.primer-design-page label:has(input[type=radio]) {display:flex;flex-direction:row;align-items:flex-start;gap:8px;}
+.primer-design-page pre {max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;}
+.primer-candidate {padding:10px 0;border-bottom:1px solid var(--cl-border);min-width:0;}

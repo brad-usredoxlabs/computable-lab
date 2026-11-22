@@ -1,0 +1,48 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/sequence-analysis/primer-design-decision.schema.yaml
+title: primer-design-decision
+type: object
+unevaluatedProperties: false
+allOf:
+- $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
+required:
+- kind
+- id
+- label
+- studyId
+- candidateRef
+- assayRef
+- collectionRef
+- regionSetRef
+- analysisRunRef
+- oligoRefs
+properties:
+  kind:
+    const: primer-design-decision
+  id:
+    type: string
+    minLength: 1
+  label:
+    type: string
+    minLength: 1
+  studyId:
+    type: string
+  candidateRef: &id001
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+  assayRef: *id001
+  collectionRef: *id001
+  regionSetRef: *id001
+  analysisRunRef: *id001
+  oligoRefs:
+    type: object
+    additionalProperties: false
+    required:
+    - forward_primer
+    - reverse_primer
+    properties:
+      forward_primer: *id001
+      reverse_primer: *id001
+      probe: *id001
+  notes:
+    type: string
+  supersedes: *id001
