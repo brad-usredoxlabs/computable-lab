@@ -823,17 +823,159 @@ adapters:
     - {from: alignmentArtifact, path: runRef.id, to: alignmentRun}
     - {from: alignmentRun, path: inputs.queries.id, to: collectionRevision}
   oligo-comparison:
-    implemented: false
+    implemented: true
     owner: CC-11
+    capability: journey.oligo-comparison
+    surface: oligo-comparison
+    nativeReviewAdapter: oligo-placement
+    restoration: oligo-comparison
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml
+    resultType: OligoComparisonReference
+    selectionKinds:
+    - analysis-run
     discovery:
       version: 1.0.0
       title: Oligo comparison
-      purpose: Review pinned oligo/backbone inputs and return verified comparison run and artifacts.
+      purpose: Compare chosen primers/probes in both orientations against an immutable saved alignment.
       useWhen:
-      - Review pinned oligo/backbone inputs and return verified comparison run and artifacts.
+      - Compare supplied or library oligos with a successful saved MAFFT alignment.
       limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-11 owns adoption.
+      - Computational placement and scores do not establish experimental binding or design suitability.
+      - Run comparison explicitly accepts native preparation and runs MAFFT; restoration never executes.
+      workspaceEntry:
+        reviewAdapter: workstate
+        tabKind: oligo-comparison
+        scopeField: alignmentRunId
+      prerequisites:
+      - {id: native-sources, description: "Native admission/save checks the parent, actor and immutable scientific sources.", checkedBy: native-start}
+      inputs:
+        alignment:
+          schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+          meaning: Successful saved MAFFT alignment; native admission freezes the exact backbone.
+          required: true
+          phase: review
+      operations:
+      - id: run-comparison
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml#/$defs/run
+        effects:
+        - domain_mutation
+        - compute_submission
+        acceptance: native-run
+        completion: succeeded
+        produces:
+        - comparisonRun
+        - backboneRevision
+        - methodRevision
+        - comparisonArtifact
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: successful-run-and-artifacts
+    outputs:
+      comparisonRun:
+        recordKind: analysis-run
+        schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+        meaning: Successful fixed-backbone comparison run.
+        required: true
+        accepted: accepted.recordId
+        selection:
+          analysis-run: selected.recordId
+      backboneRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Immutable original MAFFT run and its alignment artifact.
+        required: true
+        accepted: accepted.backboneRevisionId
+        selection:
+          analysis-run: selected.payload.inputs.alignment.id
+      methodRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Frozen endpoint, MAFFT fragment adapter and scoring policy.
+        required: true
+        accepted: accepted.methodRevisionId
+        selection:
+          analysis-run: selected.payload.frozenRevisionRef.id
+      comparisonArtifact:
+        recordKind: analysis-output-artifact
+        schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+        meaning: Both orientations, original base maps, scores and fixed backbone.
+        required: true
+        accepted: accepted.artifactId
+        selection:
+          analysis-run: selected.payload.outputManifest.artifactRefs.oligo-comparison.artifactRecordId
+    relations:
+    - path: runRef.id
+      to: comparisonRun
+      from: comparisonArtifact
+    dependencies:
+      oligo:
+        adapter: oligo-intake
+        resultType: OligoReference
+        invalidatesReview: true
+  oligo-intake:
+    implemented: true
+    owner: CC-11
+    capability: journey.oligo-intake
+    surface: oligo-intake
+    nativeReviewAdapter: sequence-authoring
+    restoration: oligo-intake
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml#/$defs/child
+    resultType: OligoReference
+    selectionKinds:
+    - oligo-spec
+    discovery:
+      version: 1.0.0
+      title: Add an oligo for comparison
+      purpose: Save supplied DNA and chemical modifications through native oligo authoring, returning to the retained
+        comparison.
+      useWhen:
+      - An active oligo comparison needs a missing primer/probe.
+      limitations:
+      - This child intake authors supplied bases; it does not design a primer.
+      continuationEntry: {adapter: oligo-comparison}
+      inputs:
+        parent:
+          schema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml#/$defs/child
+          meaning: Declared missing-oligo child of the retained original comparison.
+          required: true
+          phase: review
+      prerequisites:
+      - {id: active-parent, description: Opened only by the comparison owner with a retained parent binding., checkedBy: native-start}
+      operations:
+      - id: save-oligo
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml#/$defs/intake
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - oligo
+        - oligoRevision
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+    outputs:
+      oligo:
+        recordKind: oligo-spec
+        schema: https://computable-lab.com/schema/bio/oligo-spec.schema.yaml
+        meaning: Saved reusable oligo specification.
+        required: true
+        accepted: accepted.recordId
+        selection:
+          oligo-spec: selected.recordId
+      oligoRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Immutable oligo and sequence/chemistry references.
+        required: true
+        accepted: accepted.revisionRef.id
+        selection: {}
   genomics-design:
     implemented: false
     owner: CC-11

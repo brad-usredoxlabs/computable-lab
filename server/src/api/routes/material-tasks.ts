@@ -20,7 +20,7 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
   app.post('/agent/interactions/start',async(request,reply)=>interaction(request,reply,controller=>controller.start(request.body)));
   app.post<{Params:{id:string}}>('/agent/interactions/:id/compile',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'compileReview',request.body)));
   app.get<{Params:{id:string}}>('/agent/interactions/:id/review',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'review')));
-  for(const operation of ['update','select','save','advance','dependency','compileReview','reject'] as const)app.post<{Params:{id:string}}>(`/agent/interactions/:id/${operation}`,async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,operation,request.body)));
+  for(const operation of ['update','select','save','advance','dependency','compileReview','reject','revise'] as const)app.post<{Params:{id:string}}>(`/agent/interactions/:id/${operation}`,async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,operation,request.body)));
   const run = async (request: FastifyRequest, reply: FastifyReply, action: (service: MaterialTaskService) => Promise<unknown>) => {
     try {
       const actor = await ctx.localIdentityService.resolveRequestUser(request);

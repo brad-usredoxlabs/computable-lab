@@ -1,0 +1,17 @@
+capability_id: journey.oligo-comparison
+version: 1.0.0
+display_name: Compare oligos against a fixed alignment
+justification: Reuse native preparation, MAFFT fragments and saved scientific artifacts within one conversation.
+ports:
+  input: [{version: 1.0.0, draft_id: DRAFT-OLIGO-WORKSPACE}]
+  output: [{version: 1.0.0, record_id: ANR-OLIGO-COMPARISON, record_type: analysis-run, receipt_id: RCPT-OLIGO-COMPARISON}]
+implementation: {handler_kind: governed_write, handler_ref: records.create}
+effects: [domain_mutation]
+permissions: [records.write]
+availability: {}
+surfaces: [oligo-comparison]
+idempotency: idempotent
+retry: manual
+reconciliation: receipt_required
+evidence: [governed_write_receipt]
+status: {declared: true, implemented: true, available_now: true, browser_certified: true}

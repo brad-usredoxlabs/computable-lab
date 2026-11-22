@@ -143,6 +143,26 @@ surfaces:
     selectableKinds: [material, labware, protocol-step]
     aiRole: "extract a protocol from a source document"
 
+  - id: oligo-comparison
+    taskAdapter: oligo-comparison
+    label: "Oligo comparison"
+    path: "/sequences/oligo-comparison/:alignmentRunId"
+    params:
+      alignmentRunId: analysis-run
+    navigationReview:
+      scopeField: alignmentRunId
+    objectTypes: [analysis-run]
+    selectableKinds: [sequence, oligo-spec, analysis-run]
+    aiRole: "Compare primers/probes against a successful saved MAFFT alignment. Open this surface with the exact alignment run ID. Choose oligos and contextual roles in the native form; Run comparison explicitly accepts preparation and executes both orientations. Never invent bases, save or execute while navigating."
+  - id: oligo-intake
+    taskAdapter: oligo-intake
+    label: "Add oligo"
+    path: "/sequences/oligo-comparison/:alignmentRunId/intake"
+    params:
+      alignmentRunId: analysis-run
+    objectTypes: [oligo-spec]
+    selectableKinds: [oligo-spec]
+    aiRole: "Save supplied oligo bases and modifications as a child of the retained comparison. This is authoring, not algorithmic design."
   - id: sequence-alignment
     taskAdapter: dna-alignment
     label: "DNA ingestion and alignment"

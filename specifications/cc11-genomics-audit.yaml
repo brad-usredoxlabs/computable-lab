@@ -88,10 +88,11 @@ components:
   tests:
   - server/src/sequences/AlignmentWorkspace.test.ts
 - id: fixed-backbone-oligo-placement
-  state: partial
-  disposition: adapt
-  finding: Native FormDraft acceptance, queued run, MAFFT fragments, both orientations and verified artifacts exist.
-    Controller adoption remains uninstalled; UI working checkpoint is sessionStorage.
+  state: present
+  disposition: keep
+  finding: CC-11b adopts native FormDraft preparation, MAFFT fragments and verified artifacts under the original task. Server-owned
+    fields, supplied modified-oligo child intake, typed completion, read-only history and explicit comparison revision replace
+    sessionStorage ownership on the task route.
   sources:
   - path: server/src/sequences/OligoPlacementWorkspace.ts
     contains:
@@ -109,16 +110,28 @@ components:
   - path: config/agent/interaction-adapters.yaml
     contains:
     - '  oligo-comparison:'
+  - path: server/src/agent-runtime/OligoComparisonTaskService.ts
+    contains:
+    - class OligoComparisonTaskService
+    - verifyPlacementResult
+    - reviseNativeTask
+  - path: app/src/sequences/useOligoTask.ts
+    contains:
+    - expectedRevision:view.state.revision
+    - pagehide
   tests:
   - server/src/sequences/OligoPlacementWorkspace.test.ts
   - server/src/sequences/oligoPlacement.test.ts
   - app/src/sequences/OligoComparison.test.tsx
   - app/src/sequences/nativeDraft.test.ts
+  - server/src/agent-runtime/OligoComparisonTaskService.test.ts
+  - app/src/sequences/useOligoTask.test.tsx
+  - app/e2e/oligo-comparison-task.spec.ts
 - id: conservation-declaration-and-compute
   state: partial
   disposition: complete
-  finding: Shape validation and pure pooled modal-agreement computation exist; method names, imputation and coordinate
-    conventions are not fully implemented. No target/outgroup discrimination algorithm.
+  finding: Shape validation and pure pooled modal-agreement computation exist; method names, imputation and coordinate conventions
+    are not fully implemented. No target/outgroup discrimination algorithm.
   sources:
   - path: server/src/sequences/conservationCompute.ts
     contains:
@@ -134,8 +147,8 @@ components:
 - id: conservation-native-persistence
   state: unwired
   disposition: complete
-  finding: save_conservation_intervals is schema-declared but has no native dispatch. Pure planner has no store/route
-    and omits artifact revision and coordinate map from identity. Historical u3wire/u4envelope commits named by the architecture
+  finding: save_conservation_intervals is schema-declared but has no native dispatch. Pure planner has no store/route and
+    omits artifact revision and coordinate map from identity. Historical u3wire/u4envelope commits named by the architecture
     map are unavailable in this checkout; reconcile before reimplementing.
   sources:
   - path: schema/bio/sequence-action.schema.yaml
@@ -167,8 +180,8 @@ components:
 - id: primer-probe-design
   state: absent
   disposition: implement
-  finding: Inspected sequence owners/configuration expose supplied-base oligo/assay authoring, not a native candidate
-    design algorithm. Select and qualify an actual design computation in CC-11d.
+  finding: Inspected sequence owners/configuration expose supplied-base oligo/assay authoring, not a native candidate design
+    algorithm. Select and qualify an actual design computation in CC-11d.
   sources:
   - path: server/src/sequences/SequenceService.ts
     contains:
@@ -201,8 +214,8 @@ components:
 - id: computational-interpretation
   state: present
   disposition: keep
-  finding: Native interpretation separates prediction from observed measurement; successful design/placement/specificity
-    cannot establish wet-lab performance.
+  finding: Native interpretation separates prediction from observed measurement; successful design/placement/specificity cannot
+    establish wet-lab performance.
   sources:
   - path: server/src/sequences/SequenceService.ts
     contains:
@@ -266,11 +279,11 @@ gaps:
   - S8
   owners:
   - CC-11b
-  status: open
-  finding: Oligo comparison native form exists but controller declaration is uninstalled; parent values and child intake
-    are not durable task-owned state.
-  resolution: Adopt native comparison review/viewer; retain roles/selections/parameters and return missing-oligo child
-    results to the same task and dirty parent.
+  status: verified
+  finding: CC-11b resolves this bounded comparison gap; native ownership, server checkpoints, child return, source/actor checks,
+    recovery and verified completion have implementation and real-engine browser evidence.
+  resolution: Adopt native comparison review/viewer; retain roles/selections/parameters and return missing-oligo child results
+    to the same task and dirty parent.
   sources:
   - path: config/agent/interaction-adapters.yaml
     contains:
@@ -278,6 +291,13 @@ gaps:
   - path: app/src/sequences/OligoComparison.tsx
     contains:
     - sessionStorage
+  - path: server/src/agent-runtime/OligoComparisonTaskService.ts
+    contains:
+    - restoreRead
+    - completeLocked
+    - bindDependency
+  receipts:
+  - test-prompts/conversation-controller-cc11b-20261122.md
 - id: GG-02
   requirements:
   - S1
@@ -286,11 +306,11 @@ gaps:
   owners:
   - CC-11b
   - CC-11f
-  status: open
-  finding: Native run preparation/execution exists; controller must reconcile lost acknowledgement, ownership, output
-    authorization and typed result before reporting completion.
-  resolution: Use one durable execution identity; verify succeeded run and artifact under actor access, recover existing
-    attempts and refuse stale/forbidden sources without duplicate execution.
+  status: verified
+  finding: CC-11b resolves this bounded comparison gap; native ownership, server checkpoints, child return, source/actor checks,
+    recovery and verified completion have implementation and real-engine browser evidence.
+  resolution: Use one durable execution identity; verify succeeded run and artifact under actor access, recover existing attempts
+    and refuse stale/forbidden sources without duplicate execution.
   sources:
   - path: server/src/sequences/OligoPlacementWorkspace.ts
     contains:
@@ -299,6 +319,13 @@ gaps:
   - path: server/src/sequences/SequenceService.ts
     contains:
     - 'case ''prepare_oligo_placement'':'
+  - path: server/src/agent-runtime/OligoComparisonTaskService.ts
+    contains:
+    - restoreRead
+    - completeLocked
+    - bindDependency
+  receipts:
+  - test-prompts/conversation-controller-cc11b-20261122.md
 - id: GG-03
   requirements:
   - S1
@@ -307,8 +334,8 @@ gaps:
   owners:
   - CC-11c
   status: open
-  finding: Conservation persistence is schema-only. Historical service/envelope work referenced by the architecture map
-    is not locally available.
+  finding: Conservation persistence is schema-only. Historical service/envelope work referenced by the architecture map is
+    not locally available.
   resolution: Reconcile prior work; complete native validated writer/receipt and artifact read-back using existing store/revision/lock
     owners, not a second store.
   sources:
@@ -327,8 +354,8 @@ gaps:
   owners:
   - CC-11c
   status: open
-  finding: Metric descriptions/denominator and uncertainty method can be copied without matching computation; impute
-    is accepted without implementation. Synthetic all-identical-column fraction 0.75 is reported as modal agreement 0.875.
+  finding: Metric descriptions/denominator and uncertainty method can be copied without matching computation; impute is accepted
+    without implementation. Synthetic all-identical-column fraction 0.75 is reported as modal agreement 0.875.
   resolution: Implement versioned supported algorithms and independent numeric fixtures, or refuse unsupported declarations
     explicitly. Never publish a statistic under an unimplemented method name.
   sources:
@@ -385,10 +412,9 @@ gaps:
   owners:
   - CC-11d
   status: open
-  finding: Provided-base create_oligo/save_assay are not primer/probe design. No native algorithm found in inspected
-    owners/configuration.
-  resolution: Select and implement a versioned design operation; generate candidates, report evaluated/failed/unresolved
-    constraints and distinguish manual authoring.
+  finding: Provided-base create_oligo/save_assay are not primer/probe design. No native algorithm found in inspected owners/configuration.
+  resolution: Select and implement a versioned design operation; generate candidates, report evaluated/failed/unresolved constraints
+    and distinguish manual authoring.
   sources:
   - path: server/src/sequences/SequenceService.ts
     contains:
@@ -408,10 +434,10 @@ gaps:
   - CC-11d
   - CC-11e
   status: open
-  finding: Source intervals, oligos and assays can be saved, but do not provide an explicit saved alignment-region →
-    design → candidate → assay evidence chain.
-  resolution: Retain immutable region/source/design lineage, chemistry and contextual roles through native saves and
-    specificity input bindings.
+  finding: Source intervals, oligos and assays can be saved, but do not provide an explicit saved alignment-region → design
+    → candidate → assay evidence chain.
+  resolution: Retain immutable region/source/design lineage, chemistry and contextual roles through native saves and specificity
+    input bindings.
   sources:
   - path: schema/bio/oligo-spec.schema.yaml
     contains:
@@ -428,10 +454,10 @@ gaps:
   owners:
   - CC-11e
   status: open
-  finding: Specificity engines are native, but bounded comparator coverage, search limits and saved findings are not
-    adopted by a controller component.
-  resolution: Bind explicit pinned comparator membership/version; expose selected engine actions and negative-result
-    scope, limits/refusals and recover existing runs.
+  finding: Specificity engines are native, but bounded comparator coverage, search limits and saved findings are not adopted
+    by a controller component.
+  resolution: Bind explicit pinned comparator membership/version; expose selected engine actions and negative-result scope,
+    limits/refusals and recover existing runs.
   sources:
   - path: server/src/sequences/sequenceRuntime.ts
     contains:
@@ -453,8 +479,9 @@ gaps:
   - CC-11e
   - CC-11f
   status: open
-  finding: Journey Map inspection/navigation is not a native revision command or a universal descendant invalidation
-    scheduler.
+  finding: Journey Map inspection/navigation is not a native revision command or a universal descendant invalidation scheduler.
+    CC-11b supplies explicit comparison revision and saved-action inspection; region/design/assay/comparator descendants and
+    broader manual-work reconciliation remain open.
   resolution: Connect native revisions to exact consumed dependencies, preserve prior accepted results/later manual work,
     and expose review/recompute decisions without execution on inspection.
   sources:
@@ -493,8 +520,8 @@ gaps:
   status: open
   finding: Separately referenced original DNA utterance/journey-architect.md remains unlocated; known vignette is located
     in architecture map section 6.
-  resolution: Keep existing original-dna-prompt inventory gap blocked until original wording is recovered or explicitly
-    resolved; do not invent missing acceptance wording.
+  resolution: Keep existing original-dna-prompt inventory gap blocked until original wording is recovered or explicitly resolved;
+    do not invent missing acceptance wording.
   sources:
   - path: test-prompts/conversation-controller-rollout.yaml
     contains:
@@ -537,14 +564,15 @@ scenarios:
   - Select primer/probe roles and run comparison through the task
   then:
   - Every backbone row and column is unchanged
-  - Both orientations, explicit ties/no-placement, all original bases including unmapped bases, scores and source/oligo
-    coordinates read back from verified artifacts
+  - Both orientations, explicit ties/no-placement, all original bases including unmapped bases, scores and source/oligo coordinates
+    read back from verified artifacts
   - Chemistry and contextual roles survive native save and reopen
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11b-20261122.md
 - id: GS-02
   requirements:
   - S2
@@ -561,10 +589,11 @@ scenarios:
   - Child completion returns a typed native reference to the original task
   - Exact unfinished parent values and review position survive; no duplicate save/run
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11b-20261122.md
 - id: GS-03
   requirements:
   - S1
@@ -583,10 +612,11 @@ scenarios:
   - Reconcile the same native run and frozen inputs; do not rerun blindly
   - Verify actor-authorized succeeded run and artifacts before completion
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11b-20261122.md
 - id: GS-04
   requirements:
   - S3
@@ -785,10 +815,14 @@ scenarios:
   - Append a native revision; preserve accepted history, unrelated results and later manual work
   - Identify exact affected descendants, conflicts and reuse/recompute choices; name-only edits do not rerun engines
   verification:
-    implementation: unimplemented
-    browser: not_run
+    implementation: partial
+    browser: partial
     status: planned
-    receipts: []
+    receipts:
+    - test-prompts/conversation-controller-cc11b-20261122.md
+    note: CC-11b comparison/child boundaries, read-only saved inspection, explicit comparison revision, desktop/390px/320px,
+      restart/lost acknowledgements and native refusal fixtures are delivered. Cross-region/design/assay/specificity descendant
+      reconciliation and the longer workflow remain assigned to CC-11c–f.
 - id: GS-13
   requirements:
   - S1
@@ -811,10 +845,14 @@ scenarios:
   - Durable owner state and source/actor checks prevent duplicate execution or unauthorized completion
   - Progress, receipt, specific error and next action remain usable without duplicate review gates
   verification:
-    implementation: unimplemented
-    browser: not_run
+    implementation: partial
+    browser: partial
     status: planned
-    receipts: []
+    receipts:
+    - test-prompts/conversation-controller-cc11b-20261122.md
+    note: CC-11b comparison/child boundaries, read-only saved inspection, explicit comparison revision, desktop/390px/320px,
+      restart/lost acknowledgements and native refusal fixtures are delivered. Cross-region/design/assay/specificity descendant
+      reconciliation and the longer workflow remain assigned to CC-11c–f.
 - id: GS-14
   requirements:
   - S1
@@ -850,8 +888,7 @@ scenarios:
   then:
   - Read back all native sources, coordinates, algorithms and results with real-engine/browser/fault evidence
   - Keep original objective/task, child returns, saved history and manual work
-  - Audit completion alone never certifies the workflow or full corpus; original wording gap still blocks full-corpus
-    certification
+  - Audit completion alone never certifies the workflow or full corpus; original wording gap still blocks full-corpus certification
   verification:
     implementation: unimplemented
     browser: not_run
@@ -892,3 +929,43 @@ checks:
   - server/src/protocol/ProtocolLifecycleAudit.test.ts
   result: passed
   receipt: test-prompts/conversation-controller-cc11a-20261122.md
+- id: cc11b-native-ownership-recovery
+  scope: adoption_invariants
+  command: CL_TEST_MAFFT=<real-mafft-wrapper> npm --workspace server run test:run -- src/agent-runtime/OligoComparisonTaskService.test.ts
+    src/agent-runtime/InteractionContract.test.ts src/agent-runtime/ComponentCatalogue.test.ts src/agent-runtime/DnaAlignmentTaskService.test.ts
+    src/sequences/OligoPlacementWorkspace.test.ts src/sequences/oligoPlacement.test.ts src/drafts/recordDraftCompile.humanReviewed.test.ts
+  suites:
+  - server/src/agent-runtime/OligoComparisonTaskService.test.ts
+  - server/src/sequences/OligoPlacementWorkspace.test.ts
+  - server/src/sequences/oligoPlacement.test.ts
+  - server/src/drafts/recordDraftCompile.humanReviewed.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11b-20261122.md
+- id: cc11b-simplified-ui-and-history
+  scope: adoption_invariants
+  command: npm --workspace app test -- src/sequences/OligoComparison.test.tsx src/sequences/OligoIntakeEditor.test.tsx src/sequences/useOligoTask.test.tsx
+    src/journeys/oligoJourneyMap.test.ts src/agent/AgentTaskProvider.test.tsx src/shared/session/oligoComparisonTab.test.ts
+  suites:
+  - app/src/sequences/OligoComparison.test.tsx
+  - app/src/sequences/OligoIntakeEditor.test.tsx
+  - app/src/sequences/useOligoTask.test.tsx
+  - app/src/journeys/oligoJourneyMap.test.ts
+  - app/src/agent/AgentTaskProvider.test.tsx
+  - app/src/shared/session/oligoComparisonTab.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11b-20261122.md
+- id: cc11b-real-engine-browser
+  scope: adoption_invariants
+  command: CC11B_FIXTURE=<private-disposable-fixture> CC11B_RESTART_SERVICE=computable-5192-api.service PLAYWRIGHT_BASE_URL=http://computable:5192
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test e2e/oligo-comparison-task.spec.ts --project=chromium
+    --workers=1
+  suites:
+  - app/e2e/oligo-comparison-task.spec.ts
+  - app/e2e/fixtures/seed-oligo-comparison-task.mts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11b-20261122.md
+adoptions:
+- slice: CC-11b
+  scope: Conversation-owned fixed-backbone comparison, supplied oligo child intake, native execution recovery and explicit
+    comparison revision. The longer genomics workflow remains open.
+  receipt: test-prompts/conversation-controller-cc11b-20261122.md

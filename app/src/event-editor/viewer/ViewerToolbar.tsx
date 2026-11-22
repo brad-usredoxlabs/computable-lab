@@ -45,6 +45,7 @@ export function ViewerToolbar({ tab }: ViewerToolbarProps) {
     case 'gc-analysis':
     case 'gc-review':
     case 'protocol-workbench':
+    case 'oligo-comparison':
     case 'sequence-alignment':
       // These surfaces carry their own headers inside the viewer body —
       // no per-surface toolbar. (protocol-review is hosted by its own route,

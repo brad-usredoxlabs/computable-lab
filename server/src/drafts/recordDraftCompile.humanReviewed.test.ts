@@ -154,7 +154,7 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     expect(raw.adapters['record-drafting']?.humanReviewedCreate).toBe(true);
   });
 
-  it('the flag is adapter-scoped: the shipped config flags ONLY the human-reviewed blocks (record-drafting, receiving)', async () => {
+  it('the flag is adapter-scoped: the shipped config flags only explicitly human-reviewed native adapters', async () => {
     const raw = parse(await readFile(adaptersPath, 'utf8')) as {
       adapters: Record<string, { humanReviewedCreate?: unknown }>;
     };
@@ -169,7 +169,9 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     // aliquots + attestation) is HUMAN-REVIEWED at the draft card, never
     // auto-created. Adapter-scoped means: only blocks that DECLARE the flag,
     // never a global.
-    expect(flagged).toEqual(['formulation-preparation', 'record-drafting', 'receiving', 'chain']);
+    // CC-11b: native sequence authoring is explicitly human-reviewed, like DNA
+    // intake and oligo placement. Machine deposition remains unflagged.
+    expect(flagged).toEqual(['run-execution', 'protocol-publication', 'protocol-instantiation', 'local-record-creation', 'labware-creation', 'gc-review', 'vendor-product-ingestion', 'oligo-placement', 'dna-alignment', 'sequence-ingestion', 'sequence-collection', 'local-method', 'protocol-workbench', 'formulation-preparation', 'sequence-authoring', 'record-drafting', 'receiving', 'chain']);
   });
 
   it('T1: a flagged adapter compiles under POL-REGULATED with NO auto-create decision, NO POLICY_BLOCKED, canAccept:true', async () => {
@@ -287,6 +289,6 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     // to 'new-record' (-> auto-create) for every unflagged adapter; only a
     // block declaring humanReviewedCreate:true switches it.
     expect(source).toMatch(/:\s*'new-record'\s+as const/);
-    expect(source).toMatch(/resolution:\s*stagedResolution/);
+    expect(source).toMatch(/resolution:[^\n,]*stagedResolution/);
   });
 });

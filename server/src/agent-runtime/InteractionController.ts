@@ -10,6 +10,7 @@ import {contentHash} from '../revisions/RecordRevisionService.js';
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
 export interface InteractionHandler {
+ revise?(id:string,input:unknown):Promise<unknown>;
  chatContext?(id:string):Promise<Record<string,unknown>>;
  restoreRead?(id:string):Promise<unknown>;
  start(input:unknown):Promise<unknown>;
@@ -78,7 +79,7 @@ export class InteractionController {
   return this.nativeDispatch(id,operation,input);
  }
  async nativeDispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'>,input?:unknown){
-  const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId);
+  const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===(operation==='revise'?object(input).taskId:state.activeTaskId));
   if(!task)throw new AgentRuntimeError('This conversation has no active interaction.');
   const requested=object(input).actionId;
   const action=task.actions.find(action=>action.actionId===(requested??task.currentActionId))??(!requested?task.actions.at(-1):undefined);

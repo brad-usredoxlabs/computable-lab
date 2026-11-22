@@ -12,6 +12,17 @@ properties:
   plan: {$ref: '#/$defs/path'}
   status: {enum: [audited, workflow_verified]}
   runtime_changes: {const: none}
+  adoptions:
+    description: Later runtime slices, separate from the CC-11a audit-only baseline.
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [slice, scope, receipt]
+      properties:
+        slice: {type: string, pattern: '^CC-11[b-f]$'}
+        scope: {$ref: '#/$defs/text'}
+        receipt: {$ref: '#/$defs/path'}
   workflow_verified: {type: boolean}
   sources:
     type: array
@@ -131,6 +142,7 @@ properties:
             implementation: {enum: [unimplemented, partial, implemented]}
             browser: {enum: [not_run, partial, verified]}
             status: {enum: [planned, verified]}
+            note: {$ref: '#/$defs/text'}
             receipts:
               type: array
               uniqueItems: true
@@ -152,7 +164,7 @@ properties:
       required: [id, scope, command, suites, result, receipt]
       properties:
         id: {$ref: '#/$defs/text'}
-        scope: {enum: [audit_conformance_only, existing_invariants_only]}
+        scope: {enum: [audit_conformance_only, existing_invariants_only, adoption_invariants]}
         command: {$ref: '#/$defs/text'}
         suites:
           type: array

@@ -10,6 +10,26 @@ dialogueInstruction: >-
   revisions and direct the scientist to the existing native controls; never
   claim that a suggestion has been applied. The objective and unsaved form remain active.
 interactionOverrides:
+  oligo-comparison:
+    dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
+    dialogueInstruction: >-
+      Continue the same fixed-backbone oligo comparison. Use the server-owned selection,
+      contextual primer/probe roles, immutable alignment and execution status. For a requested
+      revision use agent_intent intent=sequence_action with prepare_oligo_placement and exact
+      saved IDs. Do not change the backbone, invent bases, accept or execute in chat.
+    nativeReview:
+      proposalField: sequenceProposal
+      readyMessage: The proposed comparison is in the main pane. Inspect it before Run comparison.
+  oligo-intake:
+    dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
+    dialogueInstruction: >-
+      Continue the same missing-oligo child intake without discarding its parent comparison.
+      Use supplied bases and chemical modifications only. Requested authoring revisions use
+      agent_intent intent=sequence_action with create_oligo. Never invent bases or modifications,
+      save, run a tool or claim that an authored oligo was algorithm-designed.
+    nativeReview:
+      proposalField: sequenceProposal
+      readyMessage: The supplied oligo proposal is ready in the main pane for review and Save.
   dna-alignment:
     dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
     dialogueInstruction: >-

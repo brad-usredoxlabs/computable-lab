@@ -65,6 +65,8 @@ export function stableTabId(tab: WorkspaceTab): string {
       return `${tab.kind}:${tab.runId}`
     case 'sequence-alignment':
       return `sequence-alignment:${tab.studyId}`
+    case 'oligo-comparison':
+      return `oligo-comparison:${tab.alignmentRunId}`
     case 'splash':
       return `splash:${slotSuffix()}`
     default: {

@@ -60,6 +60,7 @@ properties:
           - gc-review
           - gc-analysis
           - sequence-alignment
+          - oligo-comparison
           - collection
           - splash
         title:

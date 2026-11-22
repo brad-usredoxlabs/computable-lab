@@ -6,6 +6,7 @@ const path=(id:string)=>'/agent/interactions/'+encodeURIComponent(id)
 const reviewRef=(review:TaskReview)=>({draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash})
 type NativeCompiled=Awaited<ReturnType<typeof import('./client').apiClient.compileWorkstateDraft>>
 export const agentTaskApi={
+  revise:(id:string,body:{taskId:string;actionId:string;expectedRevision:number})=>request<AgentTaskView>(path(id)+'/revise',{method:'POST',body:JSON.stringify(body)}),
   compileReview:(id:string,body:{taskId:string;actionId:string;expectedRevision:number;intent:Record<string,unknown>})=>request<{view:AgentTaskView;compiled:NativeCompiled}>(path(id)+'/compile',{method:'POST',body:JSON.stringify(body)}),
   nativeReview:(id:string)=>request<NativeCompiled|null>(path(id)+'/review'),
   rejectReview:(id:string,body:{taskId:string;actionId:string;expectedRevision:number;workingValues:Record<string,unknown>})=>request<AgentTaskView>(path(id)+'/reject',{method:'POST',body:JSON.stringify(body)}),

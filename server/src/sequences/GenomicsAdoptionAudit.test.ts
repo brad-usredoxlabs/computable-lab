@@ -46,10 +46,10 @@ it('cannot certify a workflow by closing audit metadata without scientific and b
   expect(audit.workflow_verified).toBe(false);
   expect(h.ctx.validator.validate({ ...audit, status: 'workflow_verified', workflow_verified: true }, schemaId).valid).toBe(false);
   const scenario = structuredClone(audit);
-  scenario.scenarios[0]!.verification.status = 'verified';
+  scenario.scenarios.find(item => item.verification.status === 'planned')!.verification.status = 'verified';
   expect(h.ctx.validator.validate(scenario, schemaId).valid).toBe(false);
   const gap = structuredClone(audit);
-  gap.gaps[0]!.status = 'verified';
+  gap.gaps.find(item => item.status === 'open')!.status = 'verified';
   expect(h.ctx.validator.validate(gap, schemaId).valid).toBe(false);
   // Even fabricated closure of all gaps/scenarios cannot make a schema-only action executable.
   const closed = structuredClone(audit);
@@ -92,7 +92,7 @@ it('anchors current capability findings to code, schemas and native test owners'
   }
 });
 
-it('distinguishes schema-declared conservation from native dispatch and uninstalled controller components', async () => {
+it('distinguishes schema-declared conservation from native dispatch and bounded controller adoption', async () => {
   for (const operation of audit.operations) {
     const schema = parse(await read(operation.schema));
     expect(schema.oneOf.some((variant: { properties: { operation?: { const?: string } } }) => variant.properties.operation?.const === operation.id), operation.id).toBe(true);
@@ -101,8 +101,8 @@ it('distinguishes schema-declared conservation from native dispatch and uninstal
   }
   expect(audit.operations.find(item => item.id === 'save_conservation_intervals')?.state).toBe('schema_only');
   const adapters = parse(await read('config/agent/interaction-adapters.yaml')).adapters;
-  for (const id of ['oligo-comparison', 'genomics-design']) {
-    expect(adapters[id].implemented, id).toBe(false);
+  for (const id of ['oligo-comparison', 'oligo-intake', 'genomics-design']) {
+    expect(adapters[id].implemented, id).toBe(id !== 'genomics-design');
     expect(adapters[id].owner, id).toBe('CC-11');
   }
 });
@@ -130,9 +130,9 @@ it('keeps audit completion separate from controller/full-corpus completion', asy
   for (const id of ['dna-oligo-comparison', 'dna-regions-primers-specificity']) {
     const item = ledger.cases.find((entry: { id: string }) => entry.id === id);
     expect(item.acceptance_state).toBe('scientific_contract_audited');
-    expect(item.verification.implementation).toBe('unimplemented');
-    expect(item.verification.browser).toBe('not_run');
-    expect(item.verification.full_case).not.toBe('verified');
+    expect(item.verification.implementation).toBe(id === 'dna-oligo-comparison' ? 'implemented' : 'unimplemented');
+    expect(item.verification.browser).toBe(id === 'dna-oligo-comparison' ? 'verified' : 'not_run');
+    expect(item.verification.full_case).toBe(id === 'dna-oligo-comparison' ? 'verified' : 'blocked_source');
   }
   expect(ledger.inventory_gaps.find((item: { id: string }) => item.id === 'original-dna-prompt').status).toBe('blocked');
 });

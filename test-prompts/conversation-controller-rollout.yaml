@@ -548,11 +548,11 @@ cases:
   - comparison run and artifact
   - orientation / score / coordinate maps
   verification:
-    implementation: unimplemented
-    deployment: not_verified
-    browser: not_run
-    full_case: not_run
-    note: CC-11a audited native placement, immutable backbone, mapping and execution owners. GG-01/02/10 and GS-01–03/12/13 define controller adoption and recovery gates; no workflow proof is claimed. See specifications/cc11-genomics-audit.yaml.
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-11b retains one task through supplied oligo intake and real MAFFT comparison, including both orientations, chemistry, frozen backbone, full base maps, actor-authorized artifacts, explicit comparison revision, cold desktop/390px/320px, API restart and lost save/execution responses. Navigation is a deterministic fixture. Broader genomics and descendant reconciliation remain open. See test-prompts/conversation-controller-cc11b-20261122.md.
 - id: dna-regions-primers-specificity
   source: architecture_map
   source_section: Section 6 / Sequences to specificity
@@ -782,6 +782,8 @@ cases:
       lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
 corpus_complete: false
 file_inventory:
+- path: test-prompts/conversation-controller-cc11b-20261122.md
+  classification: historic_receipt
 - path: specifications/cc11-genomics-contract.md
   classification: canonical
 - path: specifications/cc11-genomics-audit.yaml

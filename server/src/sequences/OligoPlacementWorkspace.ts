@@ -1,11 +1,11 @@
 import type {AppContext} from '../server.js';
 import type {SequenceService} from './SequenceService.js';
-import {RecordRevisionService,object,revisionRef,withRecordLock} from '../revisions/RecordRevisionService.js';
+import {RecordRevisionService,object,revisionRef,withRecordLock,contentHash} from '../revisions/RecordRevisionService.js';
 import {AnalysisRunner} from '../analysis/analysisRunner.js';
 import {sequenceConfig,oligoPlacementAdapterHash} from './sequenceRuntime.js';
 import {readSequenceArtifact} from './sequenceArtifacts.js';
-import {validateBackbone,type AlignmentRow} from './oligoPlacement.js';
-import {normalizeSequence} from './sequenceEngine.js';
+import {validateBackbone,scorePlacement,comparePlacementOrientations,type AlignmentRow,type Orientation,type PlacementPolicy} from './oligoPlacement.js';
+import {normalizeSequence,reverseComplement} from './sequenceEngine.js';
 const common='https://computable-lab.com/schema/computable-lab/';
 const bio='https://computable-lab.com/schema/bio/';
 export class PlacementError extends Error {constructor(message:string,public status=422){super(message);}}
@@ -43,13 +43,19 @@ export async function placementBackbone(service:SequenceService,ctx:AppContext,i
  }
  return {...run,studyId:studyId as string,rows,artifact:artifact!};
 }
-async function oligoSource(service:SequenceService,ctx:AppContext,id:string) {
- const config=await sequenceConfig('oligo-placement');const entry=await snapshot(service,ctx,id);const p=entry.payload;
- const sequence=p.kind==='oligo-spec'?await snapshot(service,ctx,String(object(p.sequenceRef).id)):entry;
+export async function placementResidues(sequence:Record<string,unknown>){
+ const config=await sequenceConfig('oligo-placement');
  const alphabets=await sequenceConfig('alphabets');
- if(sequence.payload.kind!=='sequence'||alphabets[String(sequence.payload.alphabet)]?.family!==config.allowedFamily)fail('Select a DNA sequence or DNA oligo for this comparison.');
- const residues=normalizeSequence(String(sequence.payload.residues),alphabets[config.policy.alphabet]);
+ if(alphabets[String(sequence.alphabet)]?.family!==config.allowedFamily)fail('Select DNA bases for this fixed-backbone comparison.');
+ const residues=normalizeSequence(String(sequence.residues),alphabets[config.policy.alphabet]);
  if(residues.length>config.maxOligoResidues)fail('The oligo exceeds the configured comparison length limit.');
+ return residues;
+}
+async function oligoSource(service:SequenceService,ctx:AppContext,id:string) {
+ const entry=await snapshot(service,ctx,id);const p=entry.payload;
+ const sequence=p.kind==='oligo-spec'?await snapshot(service,ctx,String(object(p.sequenceRef).id)):entry;
+ if(sequence.payload.kind!=='sequence')fail('Select a DNA sequence or DNA oligo for this comparison.');
+ const residues=await placementResidues(sequence.payload);
  return {entry,sequence,residues,label:String(p.label??entry.sourceId),modifications:p.kind==='oligo-spec'?p.modifications??[]:[]};
 }
 export async function placementOptions(service:SequenceService,ctx:AppContext,alignmentId:string) {
@@ -92,6 +98,7 @@ export async function prepareOligoPlacement(service:SequenceService,ctx:AppConte
  const selection=[];const oligos=[];
  for(const [index,choice] of req.oligos.entries()) {
   const source=await oligoSource(service,ctx,choice.ref.id);
+  if(config.excludeBackboneMembers&&source.entry.payload.kind==='sequence'&&backbone.rows.some(row=>row.sequenceId===source.entry.sourceId))fail('Choose a primer or probe outside the fixed backbone members.');
   if(source.entry.payload.kind==='sequence'&&object(source.entry.payload.links).studyId!==backbone.studyId)fail('Plain sequence inputs must be filed in this project; reusable oligo specifications can be selected from the readable library.');
   const input=`oligo_${index}`;const ref=await service.pin(choice.ref,['sequence','oligo-spec']);inputs[input]=ref;
   selection.push({input,recordId:source.entry.sourceId,label:source.label,role:choice.role});
@@ -129,7 +136,48 @@ export async function executePlacement(service:SequenceService,ctx:AppContext,ac
  return withRecordLock(ctx.store,`oligo-execution:${id}`,async()=>{
   await reopenPlacement(service,ctx,id);const record=await service.read(id);
   if(ctx.authorizationService&&!await ctx.authorizationService.canAccess(actor,'write',record))fail('Comparison execution access denied.',403);
-  const run=await new AnalysisRunner(ctx).executeRun(id);
+  if(!['queued','succeeded'].includes(String(object(record.payload).status)))fail('Inspect the existing comparison attempt. A failed run needs a new reviewed attempt; a running run cannot be restarted.');
+  const run=await new AnalysisRunner(ctx,undefined,undefined,ctx.authorizationService?actor:undefined).executeRun(id);
   return {recordId:run.recordId,status:run.status};
  });
+}
+
+/** Completion is read back from the authorized native artifact and frozen inputs.
+ * Reuse the scorer to check every base, orientation and score; a succeeded flag
+ * or browser callback alone is not scientific completion. */
+export async function verifyPlacementResult(service:SequenceService,ctx:AppContext,id:string,alignmentRevisionId:string) {
+ const saved=await reopenPlacement(service,ctx,id),run=await service.read(id),p=object(run.payload);
+ const plan=(await snapshot(service,ctx,String(object(p.frozenExecutionRef).id))).payload;
+ if(saved.status!=='succeeded'||object(object(plan.inputs).alignment).id!==alignmentRevisionId)fail('The comparison has not succeeded against the exact reviewed backbone.');
+ if(contentHash(p.inputs)!==contentHash(plan.inputs)||contentHash(p.parameters)!==contentHash(plan.parameters)||contentHash(p.frozenRevisionRef)!==contentHash(plan.frozenRevisionRef))fail('The comparison execution changed after preparation.');
+ const config=await sequenceConfig('oligo-placement'),refs=object(object(p.outputManifest).artifactRefs),artifact=await service.read(String(object(refs[config.artifactName]).artifactRecordId)),a=object(artifact.payload);
+ if(a.kind!=='analysis-output-artifact'||a.name!==config.artifactName||object(a.runRef).id!==id)fail('The saved comparison artifact belongs to another run.');
+ const comparison=await readSequenceArtifact(ctx,{...a,...(a.inlineValue!==undefined?{value:a.inlineValue}:{})},key=>service.read(key));
+ if(contentHash(comparison)!==contentHash(saved.comparison))fail('The comparison manifest disagrees with its saved artifact.');
+ const inputs=object(plan.inputs),data=object(inputs.alignmentData),backbone=await placementBackbone(service,ctx,alignmentRevisionId,typeof data.id==='string'?{id:data.id}:undefined);
+ if(contentHash(comparison.backbone)!==contentHash(backbone.rows)||comparison.sourceAlignmentId!==backbone.sourceId||contentHash(comparison.policy)!==contentHash(object(plan.parameters).policy))fail('The saved comparison changed its fixed backbone or scoring policy.');
+ const method=(await snapshot(service,ctx,String(object(plan.frozenRevisionRef).id))).payload,endpoint=(await snapshot(service,ctx,String(object(object(method.sequenceMethod).endpointRevisionRef).id))).payload;
+ if(object(method.sequenceMethod).operation!==config.operation||!object(method.sequenceMethod).adapterSha256||endpoint.engine!==config.engine||!endpoint.version||!endpoint.executableSha256)fail('The comparison has no frozen MAFFT adapter and endpoint identity.');
+ const alphabet=(await sequenceConfig('alphabets'))[comparison.policy.alphabet],width=backbone.rows[0]!.aligned.length;
+ if(!Array.isArray(comparison.oligos)||comparison.oligos.length!==saved.review.oligos.length)fail('The comparison is missing reviewed oligos.');
+ for(const [index,reviewed] of saved.review.oligos.entries()){
+  const oligo=comparison.oligos[index];
+  if(!oligo||oligo.recordId!==reviewed.recordId||oligo.revisionId!==reviewed.revisionRef.id||oligo.role!==reviewed.role||oligo.label!==reviewed.label||oligo.residues!==reviewed.residues||oligo.orientations?.length!==2)fail('The comparison disagrees with the pinned oligos or contextual roles.');
+  for(const [i,orientation] of (['as-supplied','reverse-complement'] as Orientation[]).entries()){
+   const row=oligo.orientations[i],query=orientation==='as-supplied'?reviewed.residues:reverseComplement(reviewed.residues,alphabet);
+   if(row.orientation!==orientation||row.residues!==query||row.aligned?.length!==width||row.coordinateMap?.length!==query.length)fail('An orientation lost original query bases or fixed alignment columns.');
+   let last=0;
+   const map=row.coordinateMap.map((entry:{oligoPosition:number;alignmentColumn:number|null},j:number)=>{
+    const column=entry.alignmentColumn;
+    if(entry.oligoPosition!==(i===0?j+1:query.length-j)||column!==null&&(!Number.isInteger(column)||column<=last||column>width||row.aligned[column-1]?.toUpperCase()!==query[j]))fail('An original oligo base mapping is inconsistent.');
+    if(column!==null)last=column;return column;
+   });
+   const columns=new Set(map.filter((value:number|null)=>value!==null));
+   for(let col=1;col<=width;col++)if(row.aligned[col-1]!=='-'&&!columns.has(col))fail('An orientation contains an unaccounted base.');
+   const scores=backbone.rows.map(reference=>scorePlacement(reference,query,map,orientation,alphabet,comparison.policy as PlacementPolicy));
+   if(contentHash(scores)!==contentHash(row.perReference)||row.score!==scores.reduce((n,score)=>n+score.score,0)||row.mappedBases!==columns.size||row.unmappedBases!==map.filter((column:number|null)=>column===null).length)fail('Saved comparison scores or base maps disagree with the frozen policy.');
+  }
+  if(oligo.preferredOrientation!==comparePlacementOrientations(oligo.orientations[0],oligo.orientations[1])||contentHash(oligo.perReference)!==contentHash(backbone.rows.map((reference,i)=>({referenceId:reference.sequenceId,preferredOrientation:comparePlacementOrientations(oligo.orientations[0].perReference[i],oligo.orientations[1].perReference[i])}))))fail('Saved orientation preference is inconsistent.');
+ }
+ return {...saved,artifactId:artifact.recordId};
 }

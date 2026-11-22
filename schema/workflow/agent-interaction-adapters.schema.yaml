@@ -83,7 +83,7 @@ properties:
 $defs:
   path:
     type: string
-    pattern: ^(selected|accepted)(\.[A-Za-z_][A-Za-z0-9_]*)+$
+    pattern: ^(selected|accepted)(\.[A-Za-z_][A-Za-z0-9_-]*)+$
   adapter:
     type: object
     additionalProperties: false

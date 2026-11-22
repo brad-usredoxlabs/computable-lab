@@ -101,6 +101,7 @@ adapters:
   sequence-authoring:
     domain: sequences
     operations: [save_sequence, create_oligo]
+    humanReviewedCreate: true
     projection:
       sequence: sequence
       modifications: modifications

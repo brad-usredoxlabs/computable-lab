@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a is audited; CC-11b–f and CC-14–16 remain planned. The full CC-09 campaign and full corpus are not verified.
+Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a is audited and CC-11b is implemented with native/browser evidence; CC-11c–f and CC-14–16 remain planned. The full CC-09 campaign and full corpus are not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -439,9 +439,9 @@ and the scientist's GC reassignment example. The shared **Journey Map** is now
 implemented, specified in `specifications/journey-map.md`, with evidence in
 `test-prompts/journey-map-integration-20261122.md`. GC simplification and CC-10
 share a merged base while retaining separate coding branches and runtime data.
-This delivers the navigation prerequisite before CC-11b. CC-11a is audited;
-CC-11b–f remain the domain implementation sequence below. Shared navigation and
-the audit do not complete CC-11. Scientific requirements S1–S8, gaps GG-01–13 and
+This delivers the navigation prerequisite before CC-11b. CC-11a is audited and
+CC-11b is implemented; CC-11c–f remain the domain implementation sequence below.
+Shared navigation and the audit do not complete CC-11. Scientific requirements S1–S8, gaps GG-01–13 and
 acceptance scenarios GS-01–14 are defined in
 `specifications/cc11-genomics-contract.md` and
 `specifications/cc11-genomics-audit.yaml`; evidence and limits are in
@@ -465,7 +465,7 @@ from saved records and restores unfinished values from controller working state.
   carry, revision rules and completion criteria with checked coverage. Native
   placement and specificity are reusable; conservation policies/persistence and
   actual design remain implementation gaps. Controller availability is unchanged.
-- **CC-11b — conversation-owned oligo comparison.** Adapt the shipped
+- **CC-11b — conversation-owned oligo comparison. Complete 2026-11-22.** Adapt the shipped
   `oligo-placement` review and viewer. Retain oligo revisions, contextual roles,
   immutable backbone, orientation, scores, coordinate maps and artifacts under
   the same task. Missing oligos open a child sequence intake and return to the
@@ -473,6 +473,12 @@ from saved records and restores unfinished values from controller working state.
   actions, without duplicate review screens. Resolve GG-01/02 and the relevant
   revision work in GG-10; verify GS-01–03 and GS-12/13. Completion requires a
   succeeded run and authorized artifact read-back, not preparation or a UI flag.
+  Delivered one Run/Save gesture, durable modified-oligo child intake, real MAFFT
+  and source/base-map verification, read-only saved inspection and explicit
+  comparison revision under the original task. GG-01/02 and GS-01–03 are verified;
+  GS-12/13 have bounded comparison evidence, while their broader descendant and
+  full-workflow requirements remain open. Receipt:
+  `test-prompts/conversation-controller-cc11b-20261122.md`.
 - **CC-11c — conservation and discriminatory regions.** Reuse the audited
   conservation work; persist selected regions with exact alignment/source
   revisions and coordinate transforms. Region changes create revisions and mark
@@ -652,4 +658,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. CC-11a's contract audit is complete; **CC-11b: conversation-owned oligo comparison** is the next domain implementation. CC-10 is verified on :5192; its other-instance rollout is not claimed by this receipt. Per-slice receipts and the lifecycle/genomics audits distinguish implemented behavior from full corpus verification.
+The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. CC-11a's audit and CC-11b's conversation-owned comparison are complete; **CC-11c: conservation and discriminatory regions** is the next domain implementation. CC-10 is verified on :5192; its other-instance rollout is not claimed by this receipt. Per-slice receipts and the lifecycle/genomics audits distinguish implemented behavior from full corpus verification.

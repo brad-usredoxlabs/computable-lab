@@ -88,7 +88,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     if(params.has('taskAdapter')&&!id){void launch(location.pathname+location.search).catch(()=>{});return}
     if(!id){current.current=null;setView(null);return}
     let active=true;setLoading(true);setError('')
-    agentTaskApi.get(id).then(next=>{if(active){const action=new URLSearchParams(route.current.search).get('agentAction');adopt(next,!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==taskOf(next)?.currentActionId))}}).catch(cause=>{if(active)setError((cause as Error).message)}).finally(()=>{if(active)setLoading(false)})
+    agentTaskApi.get(id).then(next=>{if(active){const action=new URLSearchParams(route.current.search).get('agentAction');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==taskOf(next)?.currentActionId)))}}).catch(cause=>{if(active)setError((cause as Error).message)}).finally(()=>{if(active)setLoading(false)})
     return()=>{active=false}
     // A route change in one task retains the same state and binding.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,7 +98,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     if(!conversation||pendingWrites.current||editBase.current)return current.current
     const next=await agentTaskApi.get(conversation)
     if(new URLSearchParams(route.current.search).get('agentConversation')!==conversation)return current.current
-    const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');setError('');adopt(next,!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId))
+    const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');setError('');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId)))
     return next
   },[adopt])
   useEffect(()=>{
@@ -116,7 +116,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     const key=view.state.conversationId+':'+view.state.revision
     if(advanced.current===key)return;advanced.current=key
     let active=true
-    agentTaskApi.advance(view.state.conversationId,task.taskId).then(next=>{if(active)adopt(next,hasContinuation(next)||taskOf(next)?.currentActionId!==action.actionId)}).catch(cause=>{if(active)setError((cause as Error).message)})
+    agentTaskApi.advance(view.state.conversationId,task.taskId).then(next=>{if(active)adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(hasContinuation(next)||taskOf(next)?.currentActionId!==action.actionId))}).catch(cause=>{if(active)setError((cause as Error).message)})
     return()=>{active=false}
   },[view,loading,error,adopt])
   const update=useCallback(async(patch:Record<string,unknown>|((values:Record<string,unknown>)=>Record<string,unknown>),review?:TaskReview)=>{

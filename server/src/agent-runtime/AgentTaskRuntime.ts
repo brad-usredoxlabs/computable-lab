@@ -381,6 +381,20 @@ export class AgentTaskRuntime {
 
   /** These operations are server-only metadata transitions. Public commands
    * cannot submit compiled plans, native return contexts or completed steps. */
+  /** Explicit native revision branches a completed decision, retaining accepted history. */
+  async reviseNativeTask(id:string,taskId:string,sourceActionId:string,expectedRevision:number,next:Extract<RuntimeCommand,{type:'request-action'}>,workingValues:Record<string,unknown>){
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
+      const task=stored.state.tasks.find(t=>t.taskId===taskId),source=task?.actions.find(a=>a.actionId===sourceActionId),previous=task?.actions.find(a=>a.actionId===next.actionId);
+      if(previous){if(task?.currentActionId!==previous.actionId)throw new AgentRuntimeError('That revision has already finished.');return stored.state}
+      if(stored.state.revision!==expectedRevision||stored.state.activeTaskId||!task||task.status!=='completed'||source?.status!=='consumed'||!source.boundResult||!source.continuation||next.taskId!==taskId||next.parent)throw new AgentRuntimeError('The completed decision changed or another task is active. Reload before revising.');
+      for(const reference of Object.values(source.boundResult.references))if(token(await this.readable(reference.recordId))!==reference.revision)throw new AgentRuntimeError('A saved result changed. Inspect its native evidence before revising.');
+      stored.state.activeTaskId=taskId;task.status='active';
+      await this.apply(stored.state,next,await this.lifecycle());
+      task.actions.at(-1)!.workingValues=structuredClone(workingValues);
+      stored.state.revision++;task.updatedAt=stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;
+    });
+  }
   async finishNativeTask(id:string,taskId:string,actionId:string,summary='The native record creation completed the original authoring objective.'){
     return this.locked(id,async()=>{const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);const task=stored.state.tasks.find(t=>t.taskId===taskId),action=task?.actions.find(a=>a.actionId===actionId);if(task?.status==='completed'&&action?.continuation)return stored.state;if(!task||stored.state.activeTaskId!==taskId||task.currentActionId!==actionId||action?.status!=='result-ready'||!action.boundResult||!action.continuation)throw new AgentRuntimeError('A completed native result is required.');for(const ref of Object.values(action.boundResult.references))if(token(await this.readable(ref.recordId))!==ref.revision)throw new AgentRuntimeError('A native result changed before completion.');const lifecycle=await this.lifecycle();await this.apply(stored.state,{type:'consume-result',taskId,actionId},lifecycle);await this.apply(stored.state,{type:'complete-task',taskId,summary},lifecycle);stored.state.revision++;stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;});
   }

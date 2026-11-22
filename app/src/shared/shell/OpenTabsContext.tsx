@@ -394,6 +394,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
     case 'gc-review':
     case 'protocol-workbench':
     case 'sequence-alignment':
+    case 'oligo-comparison':
       return 'ai'
     case 'document':
       return 'ai'

@@ -2,6 +2,7 @@ import {useAgentTask} from '../agent/AgentTaskProvider'
 import {useSurfaceRegistry} from '../shared/surfaces/registry'
 import {JourneyMap} from './JourneyMap'
 import {taskJourneyMap} from './taskJourneyMap'
+import {oligoJourneyMap} from './oligoJourneyMap'
 import {useJourneyPosition} from './useJourneyPosition'
 import type {AgentTaskView} from '../types/agentTask'
 import {useNavigate} from 'react-router-dom'
@@ -12,6 +13,6 @@ export function TaskJourneyMap(){
 }
 function ConnectedMap({view}:{view:AgentTaskView}){
   const surfaces=useSurfaceRegistry(),position=useJourneyPosition(view.projection.taskId),navigate=useNavigate()
-  const model=taskJourneyMap(view,surfaces??[])
-  return model?<JourneyMap key={model.id} model={model} {...position} onOpenStep={()=>navigate(view.projection.route)}/>:null
+  const model=oligoJourneyMap(view)??taskJourneyMap(view,surfaces??[])
+  return model?<JourneyMap key={model.id} model={model} {...position} onOpenStep={step=>navigate(step.href??view.projection.route)}/>:null
 }

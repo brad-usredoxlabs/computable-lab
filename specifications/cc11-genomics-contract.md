@@ -1,8 +1,8 @@
 # CC-11 genomics adoption contract
 
 Date: 2026-11-22. Baseline: `5e851ccd13217324237104fc732f6af986c613e9`.
-Status: CC-11a contract and capability audit. Domain implementation and full
-workflow verification belong to CC-11b–f. The machine-readable inventory is
+Status: CC-11a contract audit and CC-11b fixed-backbone comparison adoption.
+The longer workflow remains assigned to CC-11c–f. The machine-readable inventory is
 [cc11-genomics-audit.yaml](cc11-genomics-audit.yaml).
 
 ## Acceptance sources and scope
@@ -48,10 +48,19 @@ located contracts, and this audit does not recover or paraphrase missing wording
 | Specificity | `run_blastn`, `run_virtual_pcr`, `sequenceRuntime`, `sequenceEngine`, `AnalysisRunner`. Frozen inputs and endpoint revisions already exist. | CC-11e binds assay roles, explicit comparator scope, source coordinates and saved findings to the same task. BLAST currently builds a temporary database from the supplied references; it does not search every public database. |
 | Interpretation | `SequenceService.interpret` rejects using a sequence prediction as an observed measurement. | Retain this layer distinction. Successful computation is not evidence of experimental binding, amplification or assay performance. |
 
-Both controller declarations `oligo-comparison` and `genomics-design` remain
-`implemented: false`. CC-11a installs neither. A schema variant, helper, native
-screen, configured executable and controller component are separate availability
-facts. No live endpoint health or new real-engine qualification is claimed here.
+CC-11b installs `oligo-comparison` and its `oligo-intake` child; `genomics-design`
+remains `implemented: false`. The comparison reuses native review, authoring,
+MAFFT execution and artifact viewers. It retains the original task, server-owned
+unfinished fields and frozen scientific sources. The scientist uses one Run or
+Save; AI proposals remain inspectable before adoption. Saved comparisons support
+read-only inspection and explicit revision under the same task, preserving prior
+results. This bounded revision does not implement region/design/specificity
+dependency invalidation. Evidence and limits are recorded in
+`test-prompts/conversation-controller-cc11b-20261122.md`.
+
+A schema variant, helper, native screen, configured executable and controller
+component are separate availability facts. CC-11a's baseline findings remain
+historical; current adoption evidence is tracked separately in the audit.
 
 ## Scientific gaps that must be resolved before adoption
 

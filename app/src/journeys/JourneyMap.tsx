@@ -6,6 +6,7 @@ export interface JourneySource {recordId:string;label:string;revision?:string}
 export interface JourneyStep {
   id:string;label:string;description:string;status:JourneyStepStatus
   detail?:string;sources?:JourneySource[];attention?:string;canOpen?:boolean
+  href?:string
 }
 export interface JourneyLane {id:string;label:string;parentStepId?:string;steps:JourneyStep[]}
 export interface JourneyMapModel {id:string;title:string;lanes:JourneyLane[];currentStepId?:string;status?:'active'|'completed'|'cancelled'}

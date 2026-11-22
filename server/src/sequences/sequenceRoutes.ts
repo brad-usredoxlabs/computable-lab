@@ -10,6 +10,7 @@ import { ingestOligoOrder, aiReadOligoOrder } from './oligoOrder.js';
 import type { OligoAiReadClient } from './oligoOrderAiRead.js';
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
 import {DnaAlignmentTaskService} from '../agent-runtime/DnaAlignmentTaskService.js';
+import {OligoComparisonTaskService} from '../agent-runtime/OligoComparisonTaskService.js';
 import {taskRoot} from '../agent-runtime/WorkspaceTaskEntry.js';
 import {AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,registry:ToolRegistry,options:{ getAiDeps?:()=>{ llmClient:OligoAiReadClient; model?:string }|undefined }={}) {
@@ -18,6 +19,7 @@ export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,regist
   try{return await fn(request);}catch(err){reply.status(err instanceof SequenceError||err instanceof PlacementError||err instanceof AgentRuntimeError?err.status:422);return {error:'SEQUENCE_ACTION_FAILED',message:(err as Error).message,...(err instanceof SequenceError&&err.runId?{runId:err.runId,runStatus:err.runStatus}:{})};}
  };
  app.get('/sequences/oligo-placement/options',handle(async request=>{const user=await actor(request);const query=request.query as {alignment?:string};if(!query.alignment)throw new SequenceError('Choose a saved reference alignment.');return placementOptions(new SequenceService(ctx,user),ctx,query.alignment);}));
+ app.get('/sequences/oligo-placement/task/:id/backbone',handle(async request=>new OligoComparisonTaskService(ctx,taskRoot(ctx),await actor(request)).backbone((request.params as {id:string}).id,(request.query as {action?:string}).action)));
  app.get('/sequences/oligo-placement/:id',handle(async request=>{const user=await actor(request);return reopenPlacement(new SequenceService(ctx,user),ctx,(request.params as {id:string}).id);}));
  app.post('/sequences/oligo-placement/:id/execute',handle(async request=>{const user=await actor(request);return executePlacement(new SequenceService(ctx,user),ctx,user,(request.params as {id:string}).id);}));
  app.get('/sequences/alignment',handle(async request=>{

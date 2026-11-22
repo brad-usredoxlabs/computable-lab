@@ -83,3 +83,14 @@ it('waits for a native rejection before compiling the next review against its ne
  const hook=renderHook(()=>useAgentTask(),{wrapper});await waitFor(()=>expect(hook.result.current?.interaction).toBeTruthy());
  let rejected:Promise<void>,compiled:Promise<unknown>;act(()=>{rejected=hook.result.current!.draftTransport.reject();compiled=hook.result.current!.draftTransport.compile({adapter:'gc-review',intent:{operation:'attach-gc-package'}})});await waitFor(()=>expect(agentTaskApi.rejectReview).toHaveBeenCalled());expect(agentTaskApi.compileReview).not.toHaveBeenCalled();await act(async()=>{finish(next);await rejected;await compiled});expect(agentTaskApi.compileReview).toHaveBeenCalledWith('CNV-test',expect.objectContaining({expectedRevision:3}));
 })
+
+it('keeps a saved inspection open while loading or refreshing a completed task',async()=>{
+ const completed=structuredClone(view) as any;completed.state.activeTaskId=null;completed.state.tasks[0].status='completed';delete completed.state.tasks[0].currentActionId
+ vi.mocked(agentTaskApi.get).mockResolvedValue(completed)
+ const inspect='/sequences/oligo-comparison/ANR-saved?agentConversation=CNV-test&agentInspect=action-test'
+ function InspectProbe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="inspected-route">{location.pathname}{location.search}</output><button onClick={()=>void task?.refresh()}>Refresh saved evidence</button></>}
+ render(<MemoryRouter initialEntries={[inspect]}><AgentTaskProvider><InspectProbe/></AgentTaskProvider></MemoryRouter>)
+ await waitFor(()=>expect(agentTaskApi.get).toHaveBeenCalled());expect(screen.getByTestId('inspected-route').textContent).toBe(inspect)
+ fireEvent.click(screen.getByRole('button',{name:'Refresh saved evidence'}));await waitFor(()=>expect(agentTaskApi.get).toHaveBeenCalledTimes(2));expect(screen.getByTestId('inspected-route').textContent).toBe(inspect)
+ expect(agentTaskApi.advance).not.toHaveBeenCalled();expect(agentTaskApi.save).not.toHaveBeenCalled()
+})

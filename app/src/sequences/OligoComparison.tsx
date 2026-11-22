@@ -2,6 +2,7 @@ import {forwardRef,useCallback,useEffect,useImperativeHandle,useMemo,useRef,useS
 import {sequenceApi,draftApi,recordRef} from './api'
 import {NativeDraftController,type NativeDraftState} from './nativeDraft'
 import {parseDnaFasta} from './fasta'
+import {useOligoTask} from './useOligoTask'
 
 interface Oligo {recordId:string;kind:string;label:string;residues:string;length?:number;role?:string;revisionRef?:{id:string};modifications:Array<{position:string;label:string;role:string}>}
 interface Selection {recordId:string;role:string}
@@ -10,9 +11,10 @@ interface Options {config:{roles:string[];defaultRole:string;maxOligos:number;po
 interface Saved {recordId:string;status:string;alignmentRunId:string;studyId:string;review:Review;comparison:any}
 export interface OligoComparisonHandle {propose:(intent:Record<string,unknown>,userRequest?:string)=>void}
 export interface OligoComparisonResult {comparison:any;referenceId:string}
-interface Props {studyId:string;alignmentRunId:string;comparisonId?:string;endpoints:Array<{recordId:string;payload:{label:string;version:string}}>;referenceLabels:Record<string,string>;onSaved:(id:string)=>void;onContext:(context:Record<string,unknown>)=>void;onResult:(result:OligoComparisonResult|null)=>void}
+interface Props {readOnly?:boolean;studyId:string;alignmentRunId:string;comparisonId?:string;endpoints:Array<{recordId:string;payload:{label:string;version:string}}>;referenceLabels:Record<string,string>;onSaved:(id:string)=>void;onContext:(context:Record<string,unknown>)=>void;onResult:(result:OligoComparisonResult|null)=>void}
 const emptyDraft=():NativeDraftState=>({active:false,pending:false,saving:false,incomplete:false,error:'',compiled:null,intent:{}})
 const orientationLabel=(value:string)=>value==='as-supplied'?'As supplied':value==='reverse-complement'?'Reverse complement':value==='tie'?'Tie':'No placement'
+const choiceType=(row:{kind:string})=>row.kind==='oligo-spec'?'oligo specification':'sequence'
 const modificationText=(rows:Oligo['modifications'])=>rows.map(row=>`${row.position}: ${row.label} (${row.role})`).join('; ')
 function overlayRuns(aligned:string,states:Map<number,string>) {
  const runs:Array<{text:string;state:string;start:number;end:number}>=[]
@@ -34,7 +36,8 @@ export function OligoOverlayRows({comparison,referenceId}:{comparison:any;refere
  }))}</>
 }
 
-export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function OligoComparison({studyId,alignmentRunId,comparisonId,endpoints,referenceLabels,onSaved,onContext,onResult},handle) {
+export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function OligoComparison({readOnly=false,studyId,alignmentRunId,comparisonId,endpoints,referenceLabels,onSaved,onContext,onResult},handle) {
+ const task=useOligoTask(alignmentRunId,readOnly)
  const [options,setOptions]=useState<Options|null>(null);const [selected,setSelected]=useState<Selection[]>([])
  const [endpointId,setEndpointId]=useState('');const [label,setLabel]=useState('Primer / probe comparison');const [fasta,setFasta]=useState('')
  const [saved,setSaved]=useState<Saved|null>(null);const [draft,setDraft]=useState(emptyDraft);const [adapter,setAdapter]=useState('oligo-placement')
@@ -44,26 +47,29 @@ export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function Ol
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++}},[])
  const refreshOptions=useCallback(async()=>{const data=await sequenceApi<Options>(`/oligo-placement/options?alignment=${encodeURIComponent(alignmentRunId)}`);if(mounted.current)setOptions(data);return data},[alignmentRunId])
  useEffect(()=>{void refreshOptions().catch(e=>{if(mounted.current)setError(e.message)})},[refreshOptions])
- useEffect(()=>{if(!endpointId&&endpoints[0])setEndpointId(endpoints[0].recordId)},[endpoints,endpointId])
+ useEffect(()=>{if(!endpointId&&endpoints[0]&&(!task.owned||task.ready&&task.fields.endpoint===undefined)){setEndpointId(endpoints[0].recordId);task.patch({endpoint:endpoints[0].recordId})}},[endpoints,endpointId,task.owned,task.ready,task.fields.endpoint,task.patch])
  const newController=useCallback((kind:string)=>{
-  const next=new NativeDraftController(body=>draftApi('/compile',body),body=>draftApi('/accept',body),state=>{
+  const next=new NativeDraftController(body=>task.owned?task.compile(body):draftApi('/compile',body),body=>task.owned?task.accept(body):draftApi('/accept',body),state=>{
    if(!mounted.current)return;setDraft(state)
+   if(task.owned)return
    try{if(state.active&&state.compiled)sessionStorage.setItem(checkpointKey,JSON.stringify({adapter:kind,...next.checkpoint()}));if(!state.active)sessionStorage.removeItem(checkpointKey)}catch{setError('The browser cannot retain this review. Keep the page open until acceptance completes.')}
   },kind)
   controller.current=next;setAdapter(kind);return next
- },[checkpointKey])
+ },[checkpointKey,task.owned,task.compile,task.accept])
  const loadSaved=useCallback(async(id:string)=>{
   const current=++generation.current;const data=await sequenceApi<Saved>(`/oligo-placement/${encodeURIComponent(id)}`)
   if(!mounted.current||current!==generation.current)return
   if(data.alignmentRunId!==alignmentRunId||data.studyId!==studyId)throw new Error('This comparison belongs to a different reference alignment or project.')
   setSaved(data);if(data.status==='succeeded')setError('')
-  if(!controller.current?.state.active)setSelected(data.review.oligos.map(row=>({recordId:row.recordId,role:row.role!})))
- },[alignmentRunId,studyId])
+  if(!task.owned&&!controller.current?.state.active)setSelected(data.review.oligos.map(row=>({recordId:row.recordId,role:row.role!})))
+ },[alignmentRunId,studyId,task.owned])
+ const currentComparisonId=task.owned?task.execution?.runId:comparisonId
  useEffect(()=>{
-  if(comparisonId)void loadSaved(comparisonId).catch(e=>{if(mounted.current)setError(e.message)})
+  if(currentComparisonId)void loadSaved(currentComparisonId).catch(e=>{if(mounted.current)setError(e.message)})
   else setSaved(null)
- },[comparisonId,loadSaved])
+ },[currentComparisonId,loadSaved,task.execution?.phase])
  useEffect(()=>{
+  if(task.owned||readOnly)return
   try {
    const raw=JSON.parse(sessionStorage.getItem(checkpointKey)??'null')
    if(!raw?.compiled||!raw.intent)return
@@ -71,7 +77,18 @@ export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function Ol
    if(raw.intent.oligos){setSelected(raw.intent.oligos.map((row:any)=>({recordId:row.ref.id,role:row.role})));setLabel(raw.intent.label);setEndpointId(raw.intent.endpointRef.id)}
    if(raw.intent.sequences)setFasta(raw.intent.sequences.map((row:any)=>`>${row.label}\n${row.residues}`).join('\n'))
   }catch{sessionStorage.removeItem(checkpointKey)}
- },[checkpointKey,newController])
+ },[checkpointKey,newController,task.owned,readOnly])
+ const restoreKey=useRef('')
+ useEffect(()=>{
+  const snapshot=task.snapshot
+  if(!task.owned||!snapshot||restoreKey.current===snapshot.key)return
+  restoreKey.current=snapshot.key
+  if(Array.isArray(snapshot.fields.selection))setSelected(snapshot.fields.selection)
+  if(typeof snapshot.fields.label==='string')setLabel(snapshot.fields.label)
+  if(typeof snapshot.fields.endpoint==='string')setEndpointId(snapshot.fields.endpoint)
+  if(snapshot.review&&controller.current?.state.compiled?.reviewHash!==snapshot.review.reviewHash)newController('oligo-placement').restore(snapshot.review,snapshot.review.normalizedIntent?.payload??snapshot.review.projection,{},task.status==='saving')
+  else if(!snapshot.review&&controller.current?.state.active&&!controller.current.state.pending&&!controller.current.state.saving){controller.current=null;setDraft(emptyDraft())}
+ },[task.owned,task.snapshot,newController])
  const propose=useCallback((kind:string,intent:Record<string,any>,userRequest?:string)=>{
   setError('');let active=controller.current;if(!active||adapter!==kind||!active.state.active)active=newController(kind)
   active.propose({selected,label,endpointId,fasta},intent,undefined,userRequest)
@@ -81,6 +98,7 @@ export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function Ol
   propose('oligo-placement',{operation:'prepare_oligo_placement',label:name,alignmentRef:recordRef(alignmentRunId,'analysis-run'),endpointRef:recordRef(endpoint,'sequence-endpoint'),oligos:selection.map(row=>({ref:recordRef(row.recordId,candidates.find(c=>c.recordId===row.recordId)?.kind??saved?.review.oligos.find(c=>c.recordId===row.recordId)?.kind??'sequence'),role:row.role}))})
  },[selected,label,endpointId,propose,alignmentRunId,candidates,saved])
  useImperativeHandle(handle,()=>({propose(intent,userRequest){
+  if(readOnly){setError('Use Revise saved comparison to change this decision.');return}
   if(intent.operation==='prepare_oligo_placement') {
    if((intent.alignmentRef as {id?:string})?.id!==alignmentRunId){setError('Keep this reference alignment fixed; open the other alignment to compare against it.');return}
    propose('oligo-placement',intent,userRequest);setSelected((intent.oligos as any[]).map(row=>({recordId:row.ref.id,role:row.role})));setLabel(String(intent.label));setEndpointId(String((intent.endpointRef as {id:string}).id));return
@@ -88,9 +106,10 @@ export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function Ol
   if(intent.operation==='import_sequences'){propose('sequence-ingestion',{...intent,studyId},userRequest);setFasta((intent.sequences as any[]).map(row=>`>${row.label}\n${row.residues}`).join('\n'));return}
   if(intent.operation==='create_oligo'||intent.operation==='save_sequence'){propose('sequence-authoring',{...intent,sequence:{...(intent.sequence as Record<string,unknown>),links:{studyId}}},userRequest);return}
   setError('Choose or import oligos, then review their comparison against this saved alignment.')
- }}),[alignmentRunId,propose,studyId])
- function updateSelection(next:Selection[]){setSelected(next);if(draft.active&&adapter==='oligo-placement')reviewComparison(next)}
+ }}),[alignmentRunId,propose,studyId,readOnly])
+ function updateSelection(next:Selection[]){setSelected(next);task.patch({selection:next,label,endpoint:endpointId});if(draft.active&&adapter==='oligo-placement')reviewComparison(next)}
  function reject() {
+  if(task.owned){void task.reject().catch(e=>setError(e.message));return}
   const before=controller.current?.reject();if(!before)return
   if(before.selected)setSelected(before.selected);if(before.label)setLabel(before.label);if(before.endpointId)setEndpointId(before.endpointId);if(typeof before.fasta==='string')setFasta(before.fasta)
  }
@@ -100,10 +119,11 @@ export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function Ol
   catch(e){setError((e as Error).message);try{await loadSaved(id)}catch{/* Retain the execution failure. */}}
   finally{if(mounted.current)setBusy(false)}
  }
- async function accept() {
-  const kind=adapter;setError('')
+ async function accept(kind=adapter) {
+  setError('')
   try {
    const result=await controller.current!.accept()
+   if(task.owned)return
    if(kind==='oligo-placement'){onSaved(result.recordId);await execute(result.recordId)}
    else {
     const data=await refreshOptions();const ids=kind==='sequence-ingestion'?result.sequences.map((row:any)=>row.recordId):[result.recordId]
@@ -111,8 +131,15 @@ export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function Ol
    }
   }catch(e){setError((e as Error).message)}
  }
+ async function runComparison(newAttempt=false){
+  setBusy(true);setError('')
+  try{
+   if(task.owned){task.patch({selection:selected,label,endpoint:endpointId});await task.run(newAttempt)}
+   else{reviewComparison();await controller.current!.idle();await accept('oligo-placement')}
+  }catch(e){setError((e as Error).message)}finally{if(mounted.current)setBusy(false)}
+ }
  const workingReview=draft.compiled?.result?.review as Review|undefined
- const locked=busy||draft.saving||draft.incomplete
+ const locked=busy||draft.saving||draft.incomplete||task.status==='saving'||!task.ready||task.owned&&['queued','running','uncertain'].includes(task.execution?.phase)
  const result=saved?.status==='succeeded'?saved.comparison:null
  useEffect(()=>{onResult(result?{comparison:result,referenceId}:null)},[result,referenceId,onResult])
  useEffect(()=>{onContext({sourceAlignmentId:alignmentRunId,comparisonRunId:saved?.recordId,status:saved?.status,selection:selected,candidates:candidates.map(({recordId,kind,label,length})=>({id:recordId,kind,label,length})),...(draft.active?{draft:draft.intent,diagnostics:draft.compiled?.diagnostics}:{})})},[alignmentRunId,saved?.recordId,saved?.status,selected,candidates,draft,onContext])
@@ -121,40 +148,45 @@ export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function Ol
  const authoritativeCandidates=candidates.map(row=>displayedRows.find(saved=>saved.recordId===row.recordId)??row)
  return <section className="oligo-comparison" aria-label="Primer and probe comparison">
   <h2>Primers and probes</h2><p>Compare both orientations while keeping the saved reference alignment fixed.</p>
+  {!options&&!error&&<p role="status">Loading eligible oligos…</p>}
   {saved&&<p role="status">Saved comparison · {saved.status}</p>}
   {result&&<>
    <label>Inspect reference<select aria-label="Inspect reference" value={referenceId} onChange={e=>setReferenceId(e.target.value)}>{result.backbone.map((row:any)=><option key={row.sequenceId} value={row.sequenceId}>{referenceLabels[row.sequenceId]??row.sequenceId}</option>)}</select></label>
    <p className="sequence-hint">Overlay colors compare against this reference: exact match, compatible ambiguity, mismatch, or gap. Scores sum across all reference rows.</p>
    <OligoComparisonSummary comparison={result} labels={referenceLabels}/>
   </>}
-  {saved?.status==='queued'&&<button disabled={busy} onClick={()=>void execute(saved.recordId)}>Run saved comparison</button>}
+  {task.owned&&task.execution&&<p role="status">Comparison attempt: {task.execution.phase}. {task.execution.phase==='queued'?'The saved run is ready; resume it explicitly.':task.execution.phase==='uncertain'?'Inspect the existing run before starting another.':''}</p>}
+  {task.owned&&task.execution?.phase==='queued'&&<button disabled={busy} onClick={()=>void task.run().catch(e=>setError(e.message))}>Resume saved comparison</button>}
+  {task.owned&&task.execution?.error&&<p role="alert">{task.execution.error}</p>}
+  {!readOnly&&!task.owned&&saved?.status==='queued'&&<button disabled={busy} onClick={()=>void execute(saved.recordId)}>Run saved comparison</button>}
   {saved?.status==='running'&&<><p>The saved comparison is running.</p><button disabled={busy} onClick={()=>void loadSaved(saved.recordId)}>Refresh comparison status</button></>}
   {saved?.status==='failed'&&<p role="alert">Comparison failed. The reference alignment is unchanged. Review a new comparison to try again.</p>}
-  {draft.active&&<div className="sequence-review-bar" aria-label="Review oligo comparison">
+  {!readOnly&&draft.active&&<div className="sequence-review-bar" aria-label="Review oligo comparison">
    <strong>{draft.pending?'Compiling review…':adapter==='oligo-placement'?'Review both orientations against the fixed alignment':'Review new DNA for comparison'}</strong>
    {workingReview?.oligos.map(row=><div key={row.recordId}><span>{row.label} · {row.role}</span><pre className="oligo-reviewed-bases">{row.residues}</pre>{row.modifications?.length>0&&<small>{modificationText(row.modifications)}</small>}</div>)}
    {adapter==='sequence-authoring'&&draft.compiled?.projection.sequence&&<div><strong>{draft.compiled.projection.sequence.label}</strong><pre className="oligo-reviewed-bases">{draft.compiled.projection.sequence.residues}</pre><small>{modificationText(draft.compiled.projection.modifications??[])}</small></div>}
    {adapter==='oligo-placement'&&<p>MAFFT compares as supplied and reverse complement. The saved backbone stays fixed; unmapped bases count against the score.</p>}
    {workingReview?.endpoint&&<p>Engine: {workingReview.endpoint.label} · {workingReview.endpoint.version}</p>}
-   <button disabled={busy||draft.saving||draft.pending||!draft.compiled?.canAccept} onClick={()=>void accept()}>{draft.incomplete?'Retry acceptance':adapter==='oligo-placement'?'Accept and compare':'Accept and import DNA'}</button>
+   <button disabled={busy||draft.saving||draft.pending||!draft.compiled?.canAccept} onClick={()=>void accept()}>{draft.incomplete?'Retry original action':adapter==='oligo-placement'?'Run comparison':'Accept and import DNA'}</button>
    <button disabled={locked} onClick={reject}>Reject</button>
    {draft.compiled?.diagnostics.map((row,i)=><p role="alert" key={i}>{row.message}</p>)}
   </div>}
-  <details open={!saved||draft.active}><summary>{saved?'Compare another selection':'Choose primers and probes'}</summary>
+  {!readOnly&&<details open={!saved||draft.active||task.owned&&task.execution?.phase==='failed'}><summary>{saved?'Compare another selection':'Choose primers and probes'}</summary>
   <fieldset disabled={locked} className={draft.active?'sequence-native-fields sequence-proposed':''}>
    <legend>Choose sequences and their role in this comparison</legend>
-   {authoritativeCandidates.map(row=><div className="oligo-choice" key={row.recordId}><label><input type="checkbox" aria-label={`Compare ${row.label}`} checked={selected.some(s=>s.recordId===row.recordId)} onChange={e=>updateSelection(e.target.checked?[...selected,{recordId:row.recordId,role:options!.config.defaultRole}]:selected.filter(s=>s.recordId!==row.recordId))}/><span>{row.label}<small>{row.residues.length} bases{row.modifications?.length?` · ${modificationText(row.modifications)}`:''}</small></span></label><label className="oligo-role">Role<select aria-label={`Role for ${row.label}`} value={selected.find(s=>s.recordId===row.recordId)?.role??options?.config.defaultRole??''} disabled={!selected.some(s=>s.recordId===row.recordId)} onChange={e=>updateSelection(selected.map(s=>s.recordId===row.recordId?{...s,role:e.target.value}:s))}>{options?.config.roles.map(role=><option key={role} value={role}>{role}</option>)}</select></label></div>)}
+   {authoritativeCandidates.map(row=><div className="oligo-choice" key={row.recordId}><label><input type="checkbox" aria-label={`Compare ${row.label} (${choiceType(row)})`} checked={selected.some(s=>s.recordId===row.recordId)} onChange={e=>updateSelection(e.target.checked?[...selected,{recordId:row.recordId,role:options!.config.defaultRole}]:selected.filter(s=>s.recordId!==row.recordId))}/><span>{row.label}<small>{choiceType(row)} · {row.residues.length} bases{row.modifications?.length?` · ${modificationText(row.modifications)}`:''}</small></span></label><label className="oligo-role">Role<select aria-label={`Role for ${row.label} (${choiceType(row)})`} value={selected.find(s=>s.recordId===row.recordId)?.role??options?.config.defaultRole??''} disabled={!selected.some(s=>s.recordId===row.recordId)} onChange={e=>updateSelection(selected.map(s=>s.recordId===row.recordId?{...s,role:e.target.value}:s))}>{options?.config.roles.map(role=><option key={role} value={role}>{role}</option>)}</select></label></div>)}
    {options&&!candidates.length&&<p>No eligible oligos are available yet. Add their DNA below.</p>}
-   <label>Comparison name<input aria-label="Comparison name" value={label} onChange={e=>{setLabel(e.target.value);if(draft.active&&adapter==='oligo-placement')reviewComparison(selected,e.target.value)}}/></label>
-   <label>Comparison MAFFT endpoint<select aria-label="Comparison MAFFT endpoint" value={endpointId} onChange={e=>{setEndpointId(e.target.value);if(draft.active&&adapter==='oligo-placement')reviewComparison(selected,label,e.target.value)}}><option value="">Choose MAFFT…</option>{endpoints.map(row=><option key={row.recordId} value={row.recordId}>{row.payload.label} · {row.payload.version}</option>)}</select></label>
-   <button disabled={!selected.length||!label.trim()||!endpointId||!options} onClick={()=>reviewComparison()}>Review comparison</button>
+   <label>Comparison name<input aria-label="Comparison name" value={label} onChange={e=>{setLabel(e.target.value);task.patch({label:e.target.value});if(draft.active&&adapter==='oligo-placement')reviewComparison(selected,e.target.value)}}/></label>
+   <details><summary>Advanced comparison settings</summary><label>Comparison MAFFT endpoint<select aria-label="Comparison MAFFT endpoint" value={endpointId} onChange={e=>{setEndpointId(e.target.value);task.patch({endpoint:e.target.value});if(draft.active&&adapter==='oligo-placement')reviewComparison(selected,label,e.target.value)}}><option value="">Choose MAFFT…</option>{endpoints.map(row=><option key={row.recordId} value={row.recordId}>{row.payload.label} · {row.payload.version}</option>)}</select></label></details>
+   {!draft.active&&<button disabled={!selected.length||!label.trim()||!endpointId||!options} onClick={()=>void runComparison(task.execution?.phase==='failed')}>{task.owned&&task.execution?.phase==='failed'?'Start a new comparison':'Run comparison'}</button>}
+   {task.owned&&<><p>Add a missing primer or probe, then return to this selection.</p><button onClick={()=>void task.add('primer').catch(e=>setError(e.message))}>Add primer</button><button onClick={()=>void task.add('probe').catch(e=>setError(e.message))}>Add probe</button></>}
   </fieldset>
-  <details open={options?.candidates.length===0}><summary>Add DNA for comparison</summary><fieldset disabled={locked||draft.active&&adapter==='sequence-authoring'}><label>Primer / probe FASTA file<input aria-label="Primer / probe FASTA file" type="file" accept=".fa,.fasta,.fna,.txt" onChange={e=>{const file=e.target.files?.[0];if(file)void file.text().then(value=>{setFasta(value);if(draft.active)controller.current?.reject()}).catch(e=>setError(e.message))}}/></label><label>Primer / probe FASTA<textarea aria-label="Primer / probe FASTA" spellCheck={false} rows={5} value={fasta} onChange={e=>{setFasta(e.target.value);if(draft.active)controller.current?.reject()}}/></label><button disabled={!fasta.trim()||!options} onClick={()=>{try{propose('sequence-ingestion',{operation:'import_sequences',studyId,sequences:parseDnaFasta(fasta)})}catch(e){setError((e as Error).message)}}}>Review DNA import</button></fieldset></details>
-  </details>
+  {!task.owned&&<details open={options?.candidates.length===0}><summary>Add DNA for comparison</summary><fieldset disabled={locked||draft.active&&adapter==='sequence-authoring'}><label>Primer / probe FASTA file<input aria-label="Primer / probe FASTA file" type="file" accept=".fa,.fasta,.fna,.txt" onChange={e=>{const file=e.target.files?.[0];if(file)void file.text().then(value=>{setFasta(value);if(draft.active)controller.current?.reject()}).catch(e=>setError(e.message))}}/></label><label>Primer / probe FASTA<textarea aria-label="Primer / probe FASTA" spellCheck={false} rows={5} value={fasta} onChange={e=>{setFasta(e.target.value);if(draft.active)controller.current?.reject()}}/></label><button disabled={!fasta.trim()||!options} onClick={()=>{try{propose('sequence-ingestion',{operation:'import_sequences',studyId,sequences:parseDnaFasta(fasta)})}catch(e){setError((e as Error).message)}}}>Review DNA import</button></fieldset></details>}
+  </details>}
   <details><summary>Scoring policy</summary><p>Computational comparison; a higher score does not establish experimental binding. MAFFT places fragments against the reference profile, then both orientations are scored at those positions.</p><p>Exact {displayedPolicy?.scores.exact}; compatible ambiguity {displayedPolicy?.scores.compatible}; mismatch {displayedPolicy?.scores.mismatch}; reference gap {displayedPolicy?.scores.referenceGap}; query gap {displayedPolicy?.scores.queryGap}; unmapped base {displayedPolicy?.scores.unmapped}.</p></details>
   {(options?.comparisons??[]).filter(row=>row.recordId!==comparisonId).map(row=><p key={row.recordId}><button disabled={locked} onClick={()=>onSaved(row.recordId)}>Reopen {row.title} · {row.status}</button></p>)}
   {options?.warnings.map((warning,i)=><p key={i}>{warning}</p>)}
-  {busy&&<p role="status">Comparing both orientations…</p>}{notice&&<p role="status">{notice}</p>}{(error||draft.error)&&<p role="alert">{error||draft.error}</p>}
+  {busy&&<p role="status">Comparing both orientations…</p>}{notice&&<p role="status">{notice}</p>}{(error||draft.error||task.error)&&<p role="alert">{error||draft.error||task.error}</p>}
  </section>
 })
 

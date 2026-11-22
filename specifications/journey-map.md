@@ -8,6 +8,13 @@ The shared map replaces the unused GC-only rail. Native owner-level revisions
 remain explicit: GC assignments support re-saving and clearing a mistaken match;
 the common map itself cannot rewrite arbitrary scientific records.
 
+CC-11b also projects native oligo comparison and child intake milestones. Saved
+comparison milestones open the exact historical action with `agentInspect`, so
+task refresh does not navigate away from an inspected result. The separate
+Revise saved comparison action appends a native comparison decision under the
+original task. Prior results remain inspectable. This does not provide universal
+invalidation or recomputation of downstream scientific work.
+
 ## Purpose
 
 Show the scientist the expected scientific milestones, completed decisions,

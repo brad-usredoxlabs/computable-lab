@@ -837,3 +837,31 @@ This slice changes audit contracts and coverage metadata only. It does not insta
 workflow. Native source/artifact read-backs, durable child/revision recovery and
 the simplified UI/Journey Map remain the owning implementation slices' gates.
 See `test-prompts/conversation-controller-cc11a-20261122.md` for verification.
+
+## CC-11b: fixed-backbone oligo comparison
+
+The installed `oligo-comparison` interaction starts from an accepted scoped
+workspace proposal. `OligoComparisonTaskService` retains the immutable backbone,
+selected oligo revisions, contextual roles, label, endpoint, native reviews and
+execution receipts under the original task. Missing supplied bases open an
+`oligo-intake` child; save returns a typed frozen oligo reference to the retained
+parent, while cancel creates no oligo. Intake preserves modifications and applies
+the same native DNA/length eligibility as placement.
+
+Scientist Run compiles, accepts and executes the native placement in one gesture.
+Scientist Save similarly commits supplied oligo fields once. AI proposals still
+require visible adoption. Explicit authoring uses the existing human-reviewed
+creation classification and all policy checks. Reading, refreshing, opening a
+Journey Map milestone or inspecting a historical comparison cannot accept a
+draft or execute an engine. Accepted/queued/succeeded receipts reconcile without
+creating another run; uncertain execution refuses a blind retry, and a confirmed
+failure requires an explicit new attempt.
+
+Completion verifies the accepted scoped review, frozen run inputs/method,
+actor-authorized artifact, unchanged backbone, both orientations, scores and
+every original base map before returning `OligoComparisonReference`. An explicit
+Revise appends a fresh decision to the completed original task and preserves
+its previous results. Inspection selects the saved action separately from the
+current action; only the native Revise/Run boundaries change scientific state.
+This is comparison revision, not the broader descendant reconciliation assigned
+to CC-11c–f. See `test-prompts/conversation-controller-cc11b-20261122.md`.
