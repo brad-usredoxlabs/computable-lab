@@ -239,3 +239,15 @@ surfaces:
     objectTypes: [conservation-region-set]
     selectableKinds: [sequence, primer-design-decision, assay-definition]
     aiRole: Review explicit Primer3 constraints and a reference from a saved region decision. Run design computes; Save assay adopts the chosen candidate. Supplied bases remain authored. Inspecting never saves or runs an engine.
+
+  - id: sequence-specificity
+    taskAdapter: sequence-specificity
+    label: Bounded specificity
+    path: /sequences/specificity/:designId
+    params:
+      designId: primer-design-decision
+    navigationReview:
+      scopeField: designId
+    objectTypes: [primer-design-decision]
+    selectableKinds: [sequence-collection, specificity-decision, assay-definition]
+    aiRole: Review an explicit comparator scope and selected native BLAST/PCR settings. Run selected checks computes; Save findings records bounded evidence. Inspection never saves or executes and unsearched or capped evidence remains unresolved.

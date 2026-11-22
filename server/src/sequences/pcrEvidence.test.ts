@@ -1,0 +1,5 @@
+import {expect,it} from 'vitest';
+import {virtualPcr,reverseComplement} from './sequenceEngine.js';
+import {validatePcrEvidence} from './pcrEvidence.js';
+const dna={symbols:{A:'A',C:'C',G:'G',T:'T'},complements:{A:'T',C:'G',G:'C',T:'A'}},p={minLength:8,maxLength:30,maxMismatches:0,exactThreePrime:3,maxProducts:100};
+it('independently checks linear, reverse and wrapped PCR output without rescanning for products',()=>{const bases='AACGTTTTTGCA',refs=[{id:'linear',revisionId:'L',residues:bases,topology:'linear'},{id:'reverse',revisionId:'R',residues:reverseComplement(bases,dna),topology:'linear'},{id:'circular',revisionId:'C',residues:'TTTTTGCAAAACG',topology:'circular'}],products=virtualPcr(refs,'AACG','TGCA','TTT',p,dna);expect(products.some(p=>p.wrapsOrigin)).toBe(true);expect(validatePcrEvidence(products,refs,'AACG','TGCA','TTT',p,dna)).toEqual(products);const forged=structuredClone(products);forged[0]!.forward.start++;expect(()=>validatePcrEvidence(forged,refs,'AACG','TGCA','TTT',p,dna)).toThrow(/binding/)});

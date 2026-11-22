@@ -1,0 +1,67 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/specificity-task.schema.yaml
+title: Conversation-owned bounded specificity checks
+type: object
+additionalProperties: false
+required:
+- taskOwner
+- review
+properties:
+  taskOwner:
+    $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+  review:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+$defs:
+  scope:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - actionId
+    - expectedRevision
+    properties:
+      taskId:
+        type: string
+        minLength: 1
+      actionId:
+        type: string
+        minLength: 1
+      expectedRevision:
+        type: integer
+        minimum: 0
+  save:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - actionId
+    - expectedRevision
+    properties:
+      taskId:
+        type: string
+        minLength: 1
+      actionId:
+        type: string
+        minLength: 1
+      expectedRevision:
+        type: integer
+        minimum: 0
+      review:
+        $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+      input:
+        type: object
+        additionalProperties: false
+        required:
+        - operation
+        properties:
+          operation:
+            enum:
+            - run-checks
+            - save-findings
+          newAttempt:
+            type: boolean
+    oneOf:
+    - required:
+      - review
+    - required:
+      - input

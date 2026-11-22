@@ -1,0 +1,73 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/bio/specificity-parameters.schema.yaml
+title: Explicit bounded specificity checks
+type: object
+additionalProperties: false
+minProperties: 1
+properties:
+  blastn:
+    type: object
+    additionalProperties: false
+    required:
+    - endpointRef
+    - parameters
+    properties:
+      endpointRef: &id001
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+      parameters:
+        type: object
+        additionalProperties: false
+        required:
+        - task
+        - evalue
+        - maxHits
+        - dust
+        properties:
+          task:
+            enum:
+            - blastn
+            - blastn-short
+            - megablast
+          evalue:
+            type: number
+            exclusiveMinimum: 0
+          maxHits:
+            type: integer
+            minimum: 1
+            maximum: 10000
+          dust:
+            type: boolean
+  pcr:
+    type: object
+    additionalProperties: false
+    required:
+    - endpointRef
+    - parameters
+    properties:
+      endpointRef: *id001
+      parameters:
+        type: object
+        additionalProperties: false
+        properties:
+          minLength:
+            type: integer
+            minimum: 1
+          maxLength:
+            type: integer
+            minimum: 1
+          maxMismatches:
+            type: integer
+            minimum: 0
+          exactThreePrime:
+            type: integer
+            minimum: 0
+          maxProducts:
+            type: integer
+            minimum: 1
+            maximum: 10000
+        required:
+        - minLength
+        - maxLength
+        - maxMismatches
+        - exactThreePrime
+        - maxProducts

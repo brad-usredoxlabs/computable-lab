@@ -41,7 +41,7 @@ properties:
     additionalProperties: false
     required: [operation, endpointRevisionRef]
     properties:
-      operation: {type: string, enum: [virtual-pcr, mafft, blastn, oligo-placement, primer-design]}
+      operation: {type: string, enum: [virtual-pcr, mafft, blastn, oligo-placement, primer-design, specificity-blastn, specificity-pcr]}
       adapterSha256:
         type: string
         pattern: '^[a-f0-9]{64}$'

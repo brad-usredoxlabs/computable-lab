@@ -1668,3 +1668,111 @@ adapters:
     - primer-design-decision
     startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/primer-design-task.schema.yaml
     surface: primer-design
+
+  sequence-specificity:
+    capability: journey.sequence-specificity
+    discovery:
+      inputs:
+        design:
+          schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/primer-design-decision.schema.yaml
+          meaning: Chosen native candidate and assay, including original region lineage, roles, chemistry and comparator
+            intent.
+          required: true
+          phase: review
+      limitations:
+      - Searches only explicitly included comparator revisions; public databases are not implicitly searched.
+      - BLAST is heuristic and capped reporting leaves unreported subjects unresolved.
+      - Ambiguous, excluded, missing and failed sources stay explicit; no experimental or universal specificity claim.
+      operations:
+      - id: run-checks
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/specificity-task.schema.yaml#/$defs/save
+        effects:
+        - domain_mutation
+        - compute_submission
+        acceptance: native-run
+        completion: succeeded
+        produces:
+        - scopeRevision
+      - id: save-findings
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/specificity-task.schema.yaml#/$defs/save
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - decision
+        - scopeRevision
+        - designRevision
+        - assayRevision
+      prerequisites:
+      - checkedBy: native-start
+        description: Native admission/save checks the parent, actor and immutable scientific sources.
+        id: native-sources
+      purpose: Run selected native BLAST/PCR checks on an explicit saved comparator scope, inspect bounded findings
+        and retain original assay lineage.
+      recovery:
+        completionEvidence: saved-records-at-observed-revisions
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        workingValues: conversation-action
+      title: Bounded assay specificity
+      useWhen:
+      - Check the specificity of a chosen saved primer/probe assay against explicit comparator sequence revisions.
+      version: 1.0.0
+      workspaceEntry:
+        reviewAdapter: workstate
+        scopeField: designId
+        tabKind: sequence-specificity
+    implemented: true
+    nativeReviewAdapter: sequence-specificity
+    outputs:
+      decision:
+        recordKind: specificity-decision
+        schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/specificity-decision.schema.yaml
+        meaning: decision from the verified native specificity save.
+        required: true
+        accepted: accepted.recordId
+        selection:
+          specificity-decision: selected.recordId
+      scopeRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: scopeRevision from the verified native specificity save.
+        required: true
+        accepted: accepted.scopeRef.id
+        selection:
+          specificity-decision: selected.payload.scopeRef.id
+      designRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: designRevision from the verified native specificity save.
+        required: true
+        accepted: accepted.designRef.id
+        selection:
+          specificity-decision: selected.payload.designRef.id
+      assayRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: assayRevision from the verified native specificity save.
+        required: true
+        accepted: accepted.assayRef.id
+        selection:
+          specificity-decision: selected.payload.assayRef.id
+    owner: CC-11
+    relations:
+    - from: decision
+      path: scopeRef.id
+      to: scopeRevision
+    - from: decision
+      path: designRef.id
+      to: designRevision
+    - from: decision
+      path: assayRef.id
+      to: assayRevision
+    restoration: sequence-specificity
+    resultType: SpecificityReference
+    selectionKinds:
+    - specificity-decision
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/specificity-task.schema.yaml
+    surface: sequence-specificity

@@ -409,7 +409,7 @@ describe('config loader', () => {
         'conservation-interval',
         'conservation-region-set',
         'sequence-search-snapshot',
-        'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision',
+        'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision', 'specificity-scope', 'specificity-decision',
       ]);
       expect(config.server.appendOnlyKinds).toContain('material-receiving');
     });
@@ -437,7 +437,7 @@ describe('config loader', () => {
         'conservation-interval',
         'conservation-region-set',
         'sequence-search-snapshot',
-        'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision',
+        'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision', 'specificity-scope', 'specificity-decision',
         'custom-guard',
       ]);
       expect(

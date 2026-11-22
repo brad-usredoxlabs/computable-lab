@@ -95,6 +95,16 @@ layers:
   schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/primer-design-decision.schema.yaml
   ownership: Native append-only decision pins actual Primer3 output, original source/region revisions and accepted
     assay lineage.
+- id: specificity-scope
+  kind: specificity-scope
+  schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/specificity-scope.schema.yaml
+  ownership: Native append-only scope pins exact chosen assay/design, comparator revisions and dispositions, declared
+    coverage, native runs and verified result artifacts.
+- id: specificity-decision
+  kind: specificity-decision
+  schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/specificity-decision.schema.yaml
+  ownership: Native append-only decision pins exact chosen assay/design, comparator revisions and dispositions,
+    declared coverage, native runs and verified result artifacts.
 components:
 - id: upstream-intake-alignment
   state: present
@@ -239,23 +249,33 @@ components:
   - server/src/agent-runtime/PrimerDesignTaskService.test.ts
   - app/e2e/primer-design-task.spec.ts
 - id: specificity-engines
-  state: partial
-  disposition: adapt
-  finding: Native BLASTn uses supplied references and a temporary database; virtual PCR has explicit comparator/strand/topology/3-prime/probe
-    rules. Engine configuration does not prove live health or controller adoption.
-  sources:
-  - path: server/src/sequences/sequenceRuntime.ts
+  state: present
+  disposition: complete
+  finding: CC-11e adopts qualified actual BLAST 2.17.0 and native virtual PCR 1.0.0 through one native Run and Save
+    findings. Exact comparator snapshots, exclusions, missing original revisions, ambiguity, complete per-query
+    raw BLAST reports, caps and original coordinates survive native read-back. Native PCR overflow refuses the run;
+    saved inspection locally validates reported products without rescanning references.
+  sources: &id005
+  - path: server/src/sequences/SpecificityWorkspace.ts
     contains:
-    - makeblastdb
-  - path: server/src/sequences/SequenceService.ts
+    - prepareSpecificity
+    - executeSpecificityRun
+    - saveSpecificityFindings
+    - readSpecificityDecision
+  - path: server/src/sequences/blastEvidence.ts
     contains:
-    - 'case ''run_virtual_pcr'': case ''run_mafft'': case ''run_blastn'':'
-  - path: server/src/sequences/sequenceEngine.ts
+    - limitMayHaveBeenReached
+    - BLAST processed
+  - path: server/src/sequences/pcrEvidence.ts
     contains:
-    - maxProducts
+    - Inspection does not scan
+    - wrapsOrigin
   tests:
-  - server/src/sequences/sequenceEngine.test.ts
-  - server/src/sequences/SequenceService.test.ts
+  - server/src/sequences/SpecificityWorkspace.test.ts
+  - server/src/agent-runtime/SpecificityTaskService.test.ts
+  - server/src/sequences/blastEvidence.test.ts
+  - server/src/sequences/pcrEvidence.test.ts
+  - app/e2e/specificity-task.spec.ts
 - id: computational-interpretation
   state: present
   disposition: keep
@@ -325,6 +345,14 @@ operations:
   owner: server/src/sequences/SequenceService.ts
   state: native_dispatch
 - id: save_primer_design_assay
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: prepare_specificity
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: save_specificity_findings
   schema: schema/bio/sequence-action.schema.yaml
   owner: server/src/sequences/SequenceService.ts
   state: native_dispatch
@@ -487,22 +515,18 @@ gaps:
   - CC-11c
   - CC-11d
   - CC-11e
-  status: open
-  finding: CC-11c/d supply exact alignment/artifact/declaration/group/region → real design run/artifact → candidate
-    → oligo/assay/readout lineage and pinned comparator/oligo inputs. Full specificity adoption remains CC-11e.
-  resolution: Retain the implemented native design/assay chain. CC-11e must consume the exact pinned roles and comparator
-    collection in actual bounded specificity runs before closing this cross-slice gap.
-  sources:
-  - path: schema/bio/oligo-spec.schema.yaml
-    contains:
-    - sequenceRef
-  - path: schema/lab/assay-definition.schema.yaml
-    contains:
-    - forward_primer
-    - referenceCollectionRef
+  status: verified
+  finding: CC-11c/d/e now retain exact native alignment/region → actual design candidate/oligo/assay → explicit
+    comparator scope → actual BLAST/PCR run/artifact → specificity decision lineage, including original roles, chemistry
+    and readouts.
+  resolution: Implemented for the bounded supplied-collection specificity contract. See real-engine/native/browser
+    receipt and declared limits. Live external database availability and full continuous workflow are not qualified
+    by these local checks.
+  sources: *id005
   receipts:
   - test-prompts/conversation-controller-cc11c-20261122.md
   - test-prompts/conversation-controller-cc11d-20261122.md
+  - test-prompts/conversation-controller-cc11e-20261122.md
 - id: GG-09
   requirements:
   - S1
@@ -510,21 +534,17 @@ gaps:
   - S8
   owners:
   - CC-11e
-  status: open
-  finding: Specificity engines are native, but bounded comparator coverage, search limits and saved findings are
-    not adopted by a controller component.
-  resolution: Bind explicit pinned comparator membership/version; expose selected engine actions and negative-result
-    scope, limits/refusals and recover existing runs.
-  sources:
-  - path: server/src/sequences/sequenceRuntime.ts
-    contains:
-    - makeblastdb
-  - path: server/src/sequences/sequenceEngine.ts
-    contains:
-    - maxProducts
-  - path: config/agent/interaction-adapters.yaml
-    contains:
-    - '  genomics-design:'
+  status: verified
+  finding: CC-11e adopts qualified actual BLAST 2.17.0 and native virtual PCR 1.0.0 through one native Run and Save
+    findings. Exact comparator snapshots, exclusions, missing original revisions, ambiguity, complete per-query
+    raw BLAST reports, caps and original coordinates survive native read-back. Native PCR overflow refuses the run;
+    saved inspection locally validates reported products without rescanning references.
+  resolution: Implemented for the bounded supplied-collection specificity contract. See real-engine/native/browser
+    receipt and declared limits. Live external database availability and full continuous workflow are not qualified
+    by these local checks.
+  sources: *id005
+  receipts:
+  - test-prompts/conversation-controller-cc11e-20261122.md
 - id: GG-10
   requirements:
   - S7
@@ -596,22 +616,18 @@ gaps:
   owners:
   - CC-11c
   - CC-11e
-  status: open
-  finding: CC-11c retains actual source query/filter/raw response/hash, selected/rejected/unreviewed accession versions
-    and reported/unknown/truncated coverage linked to the objective. Full specificity comparator scope and live
-    public search qualification remain open for CC-11e.
-  resolution: Reuse source/NCBI tools; persist selected/rejected candidates, accession/version and search coverage/truncation
-    evidence. Do not claim accession import exhausts a public search.
-  sources:
-  - path: server/src/sequences/sequenceSources.ts
-    contains:
-    - ncbi_gene
-  - path: specifications/project-sequence-alignment.md
-    contains:
-    - accession
-  - *id003
+  status: verified
+  finding: CC-11c/e retain upstream source-search snapshot references and dispositions, then freeze an explicit
+    included/excluded comparator collection with accession/version, residue digest, topology and original-objective
+    revision coverage. External public databases are explicitly not searched and no exhaustive public coverage is
+    inferred.
+  resolution: Implemented for the bounded supplied-collection specificity contract. See real-engine/native/browser
+    receipt and declared limits. Live external database availability and full continuous workflow are not qualified
+    by these local checks.
+  sources: *id005
   receipts:
   - test-prompts/conversation-controller-cc11c-20261122.md
+  - test-prompts/conversation-controller-cc11e-20261122.md
 scenarios:
 - id: GS-01
   requirements:
@@ -829,13 +845,15 @@ scenarios:
   - Pin region → design → candidate → assay lineage
   - Forward/reverse/probe roles, chemistry, readouts and target/comparator intent survive native read-back
   verification:
-    implementation: partial
-    browser: partial
-    status: planned
+    implementation: implemented
+    browser: verified
+    status: verified
     receipts:
-    - test-prompts/conversation-controller-cc11d-20261122.md
-    note: CC-11d persists exact source/region/run/artifact/candidate/assay/readout/chemistry lineage and prepared
-      pinned comparator/oligo references. CC-11e must adopt those inputs into actual specificity runs.
+    - test-prompts/conversation-controller-cc11e-20261122.md
+    note: Actual native BLAST/PCR and original design/assay lineage pass desktop/390px/320px, cold devices, API
+      restart, lost Run/Save acknowledgements and explicit saved revision. Raw reporting limits, exclusions, ambiguity
+      and wrapped/reverse coordinates remain distinct. Fixtures are synthetic and workspace planning deterministic;
+      live public search/model planning are not qualified.
 - id: GS-10
   requirements:
   - S1
@@ -856,10 +874,15 @@ scenarios:
   - Empty/capped/failed results state searched scope and unresolved coverage; never universal specificity
   - Return readable saved artifact under the same task
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11e-20261122.md
+    note: Actual native BLAST/PCR and original design/assay lineage pass desktop/390px/320px, cold devices, API
+      restart, lost Run/Save acknowledgements and explicit saved revision. Raw reporting limits, exclusions, ambiguity
+      and wrapped/reverse coordinates remain distinct. Fixtures are synthetic and workspace planning deterministic;
+      live public search/model planning are not qualified.
 - id: GS-11
   requirements:
   - S1
@@ -877,10 +900,15 @@ scenarios:
   - Verify strand, wrapped origin, original binding coordinates and internal exact probe sites
   - A product-limit refusal remains explicit; no silent truncation or experimental-performance claim
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11e-20261122.md
+    note: Actual native BLAST/PCR and original design/assay lineage pass desktop/390px/320px, cold devices, API
+      restart, lost Run/Save acknowledgements and explicit saved revision. Raw reporting limits, exclusions, ambiguity
+      and wrapped/reverse coordinates remain distinct. Fixtures are synthetic and workspace planning deterministic;
+      live public search/model planning are not qualified.
 - id: GS-12
   requirements:
   - S1
@@ -1121,6 +1149,38 @@ checks:
   - app/e2e/fixtures/seed-primer-design-task.mts
   result: passed
   receipt: test-prompts/conversation-controller-cc11d-20261122.md
+- id: cc11e-native-science-and-recovery
+  scope: adoption_invariants
+  command: CL_TEST_PRIMER3=<real-primer3> CL_TEST_BLAST=<real-blastn-2.17.0> npm --workspace server run test:run
+    -- src/sequences/SpecificityWorkspace.test.ts src/agent-runtime/SpecificityTaskService.test.ts src/sequences/blastEvidence.test.ts
+    src/sequences/pcrEvidence.test.ts
+  suites:
+  - server/src/sequences/SpecificityWorkspace.test.ts
+  - server/src/agent-runtime/SpecificityTaskService.test.ts
+  - server/src/sequences/blastEvidence.test.ts
+  - server/src/sequences/pcrEvidence.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11e-20261122.md
+- id: cc11e-native-ui-and-map
+  scope: adoption_invariants
+  command: npm --workspace app test -- --run src/sequences/SpecificityPage.test.tsx src/sequences/useSpecificityTask.test.tsx
+    src/journeys/specificityJourneyMap.test.ts
+  suites:
+  - app/src/sequences/SpecificityPage.test.tsx
+  - app/src/sequences/useSpecificityTask.test.tsx
+  - app/src/journeys/specificityJourneyMap.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11e-20261122.md
+- id: cc11e-real-engine-browser
+  scope: adoption_invariants
+  command: CC11E_FIXTURE=<private-fixture> CC11E_RESTART_SERVICE=computable-5192-api.service PLAYWRIGHT_BASE_URL=http://computable:5192
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test e2e/specificity-task.spec.ts --project=chromium
+    --workers=1
+  suites:
+  - app/e2e/specificity-task.spec.ts
+  - app/e2e/fixtures/seed-specificity-task.mts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11e-20261122.md
 adoptions:
 - slice: CC-11b
   scope: Conversation-owned fixed-backbone comparison, supplied oligo child intake, native execution recovery and
@@ -1135,3 +1195,8 @@ adoptions:
     chemistry. Append-only decisions and prepared specificity inputs; full specificity/continuous workflow remain
     open.
   receipt: test-prompts/conversation-controller-cc11d-20261122.md
+- slice: CC-11e
+  scope: Bounded supplied-comparator specificity using actual native BLAST/PCR, exact scope/version/lineage, explicit
+    capped/ambiguous/unsearched outcomes, interruption recovery and append-only findings. Full continuous workflow
+    remains CC-11f.
+  receipt: test-prompts/conversation-controller-cc11e-20261122.md

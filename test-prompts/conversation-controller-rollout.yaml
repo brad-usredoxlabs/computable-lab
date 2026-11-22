@@ -572,6 +572,7 @@ cases:
   adapters:
   - sequence-regions
   - primer-design
+  - sequence-specificity
   - genomics-design
   native_operations:
   - conservation policies, native persistence and group discrimination (CC-11c)
@@ -586,7 +587,7 @@ cases:
     deployment: not_verified
     browser: partial
     full_case: blocked_source
-    note: CC-11c/d implement native saved conservation/group-separation regions and qualified actual Primer3 design, exact maps and source lineage, retained search scope, native candidate/oligo/assay/readout chemistry and append-only saved decisions. Real-engine browser evidence covers each bounded slice. Actual specificity adoption and the full continuous workflow remain CC-11e/f. Original wording remains a separate blocked source gap. See test-prompts/conversation-controller-cc11d-20261122.md and specifications/cc11-genomics-audit.yaml.
+    note: CC-11c/d/e implement native saved regions, qualified actual Primer3 design and bounded native BLAST/PCR specificity with exact source/comparator revisions, chemistry/readout lineage, explicit limits and append-only saved decisions. Real-engine browser evidence covers each bounded slice. The full continuous workflow and cross-stage revision proof remain CC-11f. Original wording remains a separate blocked source gap. See test-prompts/conversation-controller-cc11e-20261122.md and specifications/cc11-genomics-audit.yaml.
 - id: gc-standard-review
   source: gc_review
   request_source: Scientist's attaching data / naming peaks on 35077 request in this conversation
@@ -784,6 +785,8 @@ cases:
       lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
 corpus_complete: false
 file_inventory:
+- path: test-prompts/conversation-controller-cc11e-20261122.md
+  classification: historic_receipt
 - path: test-prompts/conversation-controller-cc11d-20261122.md
   classification: historic_receipt
 - path: test-prompts/conversation-controller-cc11c-20261122.md

@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a is audited and CC-11b/c/d are implemented with native/browser evidence; CC-11e/f and CC-14–16 remain planned. The full CC-09 campaign and full corpus are not verified.
+Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a is audited and CC-11b/c/d/e are implemented with native/browser evidence; CC-11f and CC-14–16 remain planned. The full CC-09 campaign and full corpus are not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -440,7 +440,7 @@ implemented, specified in `specifications/journey-map.md`, with evidence in
 `test-prompts/journey-map-integration-20261122.md`. GC simplification and CC-10
 share a merged base while retaining separate coding branches and runtime data.
 This delivers the navigation prerequisite before CC-11b. CC-11a is audited and
-CC-11b/c/d are implemented; CC-11e/f remain the domain implementation sequence below.
+CC-11b/c/d/e are implemented; CC-11f remains the domain implementation sequence below.
 Shared navigation and the audit do not complete CC-11. Scientific requirements S1–S8, gaps GG-01–13 and
 acceptance scenarios GS-01–14 are defined in
 `specifications/cc11-genomics-contract.md` and
@@ -520,6 +520,15 @@ from saved records and restores unfinished values from controller working state.
   membership, coverage/exclusions, limits and strand/topology coordinates.
   Negative evidence is bounded by the searched set/settings; failed, capped or
   unsearched members remain unresolved. Reuse native runners.
+  Implemented using qualified actual BLAST 2.17.0 and native virtual PCR 1.0.0,
+  exact comparator revisions/dispositions and original-objective coverage,
+  complete raw per-query reports, bounded negatives and caps/ambiguity, native
+  scoped Run/Save, accepted-receipt recovery and append-only findings revision.
+  Desktop/390px/320px proof verifies both engines, original chemistry/lineage,
+  reverse and circular coordinates, API restarts, lost responses and keyboard Save.
+  GG-08/09/13 and GS-09–11 are verified for supplied comparator collections.
+  Live public search and the full continuous workflow are not qualified here.
+  Receipt: `test-prompts/conversation-controller-cc11e-20261122.md`.
 - **CC-11f — continuous workflow and revision proof.** Run the shipped comparison
   and longer vignette with real engines, source read-backs, interruption and
   mobile/browser proof. Revisit an earlier accepted assignment after inspecting
@@ -675,4 +684,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. CC-11a's audit, CC-11b's comparison, CC-11c's native regions and CC-11d's qualified primer/probe design are complete; **CC-11e: bounded specificity** is the next domain implementation. CC-10 is verified on :5192; its other-instance rollout is not claimed by this receipt. Per-slice receipts and the lifecycle/genomics audits distinguish implemented behavior from full corpus verification.
+The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. CC-11a's audit, CC-11b's comparison, CC-11c's native regions and CC-11d's qualified primer/probe design and CC-11e's bounded specificity are complete; **CC-11f: continuous workflow and revision proof** is the next domain implementation. CC-10 is verified on :5192; its other-instance rollout is not claimed by this receipt. Per-slice receipts and the lifecycle/genomics audits distinguish implemented behavior from full corpus verification.

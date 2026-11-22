@@ -898,3 +898,19 @@ never accept unfinished drafts or start a queued/uncertain run. Completed result
 remain read-only; explicit revision appends a superseding native decision under
 the original task and retains prior results/manual work. Specificity inputs are
 prepared pinned references; actual BLAST/PCR adoption belongs to CC-11e.
+
+## CC-11e: bounded assay specificity
+
+`sequence-specificity` pins a saved design/assay under the original task and keeps
+editable comparator choices, exclusions, selected checks, settings and notes in
+controller working state. The server owns immutable scope and execution receipts.
+One native Run prepares and executes selected existing BLAST/PCR jobs; one native
+Save findings returns `SpecificityReference` only after scoped native read-back.
+
+Complete raw BLAST query reports distinguish zero reported hits from truncation,
+subject limits and ambiguous/unsearched sources. PCR preserves original oriented
+and wrapped coordinates and refuses product overflow. Inspection validates saved
+evidence without submitting jobs or scanning references. Lost acknowledgements
+reconcile accepted scoped receipts; no read accepts unfinished reviews or starts
+queued/uncertain work. Explicit revision appends a superseding decision, retaining
+prior evidence and original assay chemistry. Unchanged science reuses runs.

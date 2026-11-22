@@ -101,7 +101,7 @@ it('distinguishes native region dispatch from remaining full design adoption', a
   }
   expect(audit.operations.find(item => item.id === 'save_conservation_intervals')?.state).toBe('native_dispatch');
   const adapters = parse(await read('config/agent/interaction-adapters.yaml')).adapters;
-  for (const id of ['oligo-comparison', 'oligo-intake', 'sequence-regions', 'primer-design', 'genomics-design']) {
+  for (const id of ['oligo-comparison', 'oligo-intake', 'sequence-regions', 'primer-design', 'sequence-specificity', 'genomics-design']) {
     expect(adapters[id].implemented, id).toBe(id !== 'genomics-design');
     expect(adapters[id].owner, id).toBe('CC-11');
   }

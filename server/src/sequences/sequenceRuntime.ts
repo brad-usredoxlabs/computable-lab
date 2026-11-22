@@ -1,3 +1,4 @@
+import {parseBlastEvidence} from './blastEvidence.js';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -59,7 +60,7 @@ async function command(endpoint: Endpoint, args: string[], dir?: string, builder
       });
     } finally {await fd.close();}
   }
-  const result = await exec(executable, args, { timeout: endpoint.timeoutSeconds*1000, maxBuffer: 64*1024*1024, ...(dir ? { cwd: dir } : {}) });
+  const result = await exec(executable, args, { timeout: endpoint.timeoutSeconds*1000, maxBuffer: 64*1024*1024, ...(dir ? { cwd: dir } : {}), ...(endpoint.engine==='blastn'?{env:{...process.env,NCBI_DONT_USE_LOCAL_CONFIG:'1',BLAST_USAGE_REPORT:'false'}}:{}) });
   return version ? result.stdout || result.stderr : result.stdout;
 }
 export async function inspectEndpoint(endpoint: Endpoint): Promise<{ ready: boolean; versionOutput: string }> {
@@ -161,7 +162,8 @@ export async function executeSequenceMethod(ctx: AppContext, method: Record<stri
   const publish = (name: string, dataKind: string, value: unknown, renderer = 'table') => {
     manifest.artifacts.push({ name, dataKind, value }); manifest.views.push({name,renderer,artifact:name});
   };
-  if(op==='primer-design'){const {executePrimerMethod}=await import('./PrimerDesignWorkspace.js');publish('primer-design','sequence-hits',await executePrimerMethod(ctx,method,inputs,parameters,dir,endpoint,args=>command(endpoint,args,dir),actor));
+  if(op==='specificity-blastn'||op==='specificity-pcr'){const {executeSpecificityMethod}=await import('./SpecificityWorkspace.js');return executeSpecificityMethod(ctx,method,inputs,parameters,dir,actor);
+  } else if(op==='primer-design'){const {executePrimerMethod}=await import('./PrimerDesignWorkspace.js');publish('primer-design','sequence-hits',await executePrimerMethod(ctx,method,inputs,parameters,dir,endpoint,args=>command(endpoint,args,dir),actor));
   } else if (op === 'oligo-placement') {
     if(method.adapterSha256!==await oligoPlacementAdapterHash())throw new Error('The comparison adapter changed. Review a new comparison before running.');
     publish('oligo-comparison','sequence-hits',await executeOligoFragments(ctx,endpoint,inputs,parameters,dir));
@@ -210,16 +212,14 @@ export async function executeSequenceMethod(ctx: AppContext, method: Record<stri
       if(references.some(q=>alphabets[q.alphabet!]?.family!=='dna'))throw new Error('BLAST reference sequences must use a DNA alphabet.');
       const dbFile = join(dir,'references.fasta'); const db = join(dir,'reference-db');
       await writeFile(dbFile,references.map((q,i)=>`>r${i}\n${q.residues}\n`).join(''));
-      await command(endpoint,['-in',dbFile,'-dbtype','nucl','-parse_seqids','-out',db],dir,true);
-      const output = await command(endpoint,['-query',queryFile,'-db',db,'-task',String(parameters.task),'-evalue',String(parameters.evalue),'-max_target_seqs',String(parameters.maxHits),'-num_threads',String(endpoint.threads),'-outfmt','6 qseqid sseqid pident length qstart qend sstart send evalue bitscore qcovhsp'],dir);
-      const hits = output.trim() ? output.trim().split(/\r?\n/).map(line => {
-        const [q,s,...values] = line.split('\t'); const numbers = values.map(Number);
-        if (numbers.length !== 9 || numbers.some(x=>!Number.isFinite(x))) throw new Error('Malformed BLAST output.');
-        const query=labels.find(x=>x.key===q); const subject=references[Number(s?.replace(/^r/,''))];
-        if (!query || !subject) throw new Error('BLAST returned an unknown sequence identifier.');
-        return {queryId:query.id,queryRevisionId:query.revisionId,referenceId:subject.id,referenceRevisionId:subject.revisionId,identity:numbers[0],length:numbers[1],queryStart:numbers[2],queryEnd:numbers[3],subjectStart:numbers[4],subjectEnd:numbers[5],evalue:numbers[6],bitScore:numbers[7],coverage:numbers[8]};
-      }) : [];
-      publish('hits','sequence-hits',hits);
+      const builderArgs=['-in',dbFile,'-dbtype','nucl','-parse_seqids','-out',db];
+      const builderOutput=await command(endpoint,builderArgs,dir,true);
+      const args=['-query',queryFile,'-db',db,'-task',String(parameters.task),'-evalue',String(parameters.evalue),'-max_target_seqs',String(parameters.maxHits),'-num_threads',String(endpoint.threads),...(parameters.dust!==undefined?['-dust',parameters.dust?'yes':'no']:[]),'-outfmt','7 qseqid sseqid qlen slen pident length nident mismatch gaps qstart qend sstart send evalue bitscore qcovhsp qseq sseq sstrand'];
+      const output=await command(endpoint,args,dir);
+      const evidence=parseBlastEvidence(output,queries,references,parameters,alphabets.iupac_dna as AlphabetSpec);
+      publish('hits','sequence-hits',evidence.hits);
+      publish('blast-evidence','sequence-hits',{...evidence,args,builderArgs,builderOutput,environment:{NCBI_DONT_USE_LOCAL_CONFIG:'1',BLAST_USAGE_REPORT:'false'}});
+
     } else throw new Error('Unknown analysis operation.');
   }
   manifest.logs.push({level:'info',message:`Engine ${endpoint.engine} ${endpoint.version}; runtime ${endpoint.runtime}; inputs and endpoint pinned to record revisions.`});

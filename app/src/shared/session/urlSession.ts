@@ -172,6 +172,10 @@ export function tabFromStableId(id: string): WorkspaceTab | null {
       if (!runId) return null
       return { id: trimmed, kind: head, runId, title: `${head==='gc-review'?'GC':head==='gc-analysis'?'GC analysis':'Protocol'} · ${runId}` }
     }
+    case 'sequence-specificity': {
+      const designId=rest[0]
+      return designId?{id:trimmed,kind:'sequence-specificity',designId,title:'Specificity · '+designId}:null
+    }
     case 'primer-design': {
       const regionSetId=rest[0]
       return regionSetId?{id:trimmed,kind:'primer-design',regionSetId,title:'Primers · '+regionSetId}:null

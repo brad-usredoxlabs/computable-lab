@@ -1,3 +1,4 @@
+import {specificityJourneyMap} from './specificityJourneyMap'
 import {primerJourneyMap} from './primerJourneyMap'
 import {useAgentTask} from '../agent/AgentTaskProvider'
 import {useSurfaceRegistry} from '../shared/surfaces/registry'
@@ -15,6 +16,6 @@ export function TaskJourneyMap(){
 }
 function ConnectedMap({view}:{view:AgentTaskView}){
   const surfaces=useSurfaceRegistry(),position=useJourneyPosition(view.projection.taskId),navigate=useNavigate()
-  const model=primerJourneyMap(view)??regionJourneyMap(view)??oligoJourneyMap(view)??taskJourneyMap(view,surfaces??[])
+  const model=specificityJourneyMap(view)??primerJourneyMap(view)??regionJourneyMap(view)??oligoJourneyMap(view)??taskJourneyMap(view,surfaces??[])
   return model?<JourneyMap key={model.id} model={model} {...position} onOpenStep={step=>navigate(step.href??view.projection.route)}/>:null
 }

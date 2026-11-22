@@ -1,4 +1,4 @@
-.journey-map {margin:12px; padding:14px; border:1px solid var(--cl-border); border-radius:8px; background:var(--cl-bg-elev); color:var(--cl-text); min-width:0;}
+.journey-map {max-height:45vh; max-height:45dvh; overflow:auto; flex-shrink:0; margin:12px; padding:14px; border:1px solid var(--cl-border); border-radius:8px; background:var(--cl-bg-elev); color:var(--cl-text); min-width:0;}
 .journey-map__header {display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap; margin-bottom:12px;}
 .journey-map__header h2,.journey-map__detail h3 {margin:0; font-size:.95rem; font-weight:600;}
 .journey-map__header p {margin:3px 0 0; overflow-wrap:anywhere;}

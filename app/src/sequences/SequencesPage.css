@@ -96,3 +96,8 @@
 .primer-design-page label:has(input[type=checkbox]),.primer-design-page label:has(input[type=radio]) {display:flex;flex-direction:row;align-items:flex-start;gap:8px;}
 .primer-design-page pre {max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;}
 .primer-candidate {padding:10px 0;border-bottom:1px solid var(--cl-border);min-width:0;}
+.specificity-page fieldset { margin-block: 1rem; min-width: 0; }
+.specificity-page label { display: block; margin-block: .6rem; }
+.specificity-page input:not([type=checkbox]), .specificity-page textarea, .specificity-page select { max-width: 100%; }
+.specificity-page pre { max-height: 32rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.specificity-page small { display: block; margin-bottom: .6rem; }

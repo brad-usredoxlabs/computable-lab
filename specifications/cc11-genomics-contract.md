@@ -251,6 +251,46 @@ An empty hit list means no reported hits in that searched scope under those
 settings, not universal specificity. Unsearched/missing members and capped or
 failed searches remain unresolved. Assay interpretation stays computational.
 
+CC-11e implements this boundary as `sequence-specificity`, starting from a
+saved CC-11d design/assay decision. Its native `prepare_specificity` freezes an
+append-only scope with the original candidate/assay/region refs, exact selected
+comparator collection, included/excluded member revisions and reasons, accession,
+source URL, length, topology and residue digest. The biological target/outgroup
+objective remains attached; additional sources are explicit background. Missing
+original revisions remain unsearched even if a newer revision of the same source
+is selected. External databases remain explicitly not searched. Retained upstream
+source-search snapshot refs/dispositions carry forward; importing a sequence never
+establishes exhaustive public coverage.
+
+One **Run selected checks** compiles/accepts native preparation and executes the
+selected existing AnalysisRunner jobs. BLAST 2.17.0 pins both blastn/makeblastdb,
+uses explicit task/e-value/subject limit/DUST settings and retains complete format
+7 reports, per-query counts, aligned bases, original descending endpoints and
+actual arguments. Empty stdout is refused. A reached subject cap makes absent
+subjects unresolved; ambiguity also limits negative interpretation. BLAST searches
+references as stored linear representations; origin-spanning circular alignments
+are not reconstructed by this local alignment profile. Native virtual PCR 1.0.0
+preserves oriented original primer sites, circular wrapping, mismatches, product
+versus template bases and exact internal probe sites; product-limit overflow
+remains a failed check. These computations model sequences, not chemical labels
+or experimental performance.
+
+One **Save findings** requires every selected check to have succeeded with readable
+native output in the exact reviewed scope. It appends a pinned specificity decision
+with original assay chemistry/readout lineage, scope and run/artifact/data refs.
+Capped/ambiguous findings can be saved as qualified evidence, not universal negative
+claims. Unsaved choices and notes survive device/restart recovery. Accepted queued
+jobs resume explicitly; succeeded jobs are reused; uncertain execution refuses
+blind replay. Saved inspection verifies raw BLAST evidence and local PCR product
+coordinates without submitting jobs or rescanning references. Explicit revision
+appends a new decision; metadata-only changes reuse computation. Changed comparator
+or search settings require explicit new computation and preserve earlier results.
+
+Receipt: `test-prompts/conversation-controller-cc11e-20261122.md`. Primary references:
+[NCBI BLAST command-line manual](https://www.ncbi.nlm.nih.gov/books/NBK279690/),
+[format 7 and reporting limits](https://www.ncbi.nlm.nih.gov/books/NBK569862/), and
+[official 2.17.0 distribution](https://ftp.ncbi.nlm.nih.gov/blast/executables/blast%2B/2.17.0/).
+
 ## Coordinate and revision rules
 
 Alignment columns, source-sequence positions and original oligo positions are

@@ -116,3 +116,9 @@ CC-11d projects native design through `primerJourneyMap`: original question,
 reference/constraints, native Run, candidate review and saved assay. Prior attempts
 remain a branch with their recorded inputs/results. Historical links inspect the
 exact saved action without computation; explicit Revise appends a design decision.
+
+CC-11e projects `sequence-specificity` through `specificityJourneyMap`: original
+objective, explicit comparator scope, selected native checks, evidence review and
+saved findings. Attempts retain individual native run references as a branch.
+Completed milestones link to precise read-only saved actions; explicit Revise
+appends a decision under the original task and preserves earlier results.

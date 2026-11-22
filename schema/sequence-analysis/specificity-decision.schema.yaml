@@ -1,0 +1,55 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/sequence-analysis/specificity-decision.schema.yaml
+title: specificity-decision
+type: object
+unevaluatedProperties: false
+allOf:
+- $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
+required:
+- kind
+- id
+- label
+- studyId
+- designRef
+- assayRef
+- candidateRef
+- regionSetRef
+- scopeRef
+- checks
+properties:
+  kind:
+    const: specificity-decision
+  id:
+    type: string
+    minLength: 1
+  label:
+    type: string
+    minLength: 1
+  studyId:
+    type: string
+  designRef: &id001
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+  assayRef: *id001
+  candidateRef: *id001
+  regionSetRef: *id001
+  scopeRef: *id001
+  checks:
+    type: object
+    minProperties: 1
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required:
+      - runRef
+      - artifactRef
+      - reportHash
+      properties:
+        runRef: *id001
+        artifactRef: *id001
+        dataRef: *id001
+        reportHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+  notes:
+    type: string
+  supersedes: *id001

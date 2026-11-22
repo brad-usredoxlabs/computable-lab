@@ -62,6 +62,7 @@ properties:
           - sequence-alignment
           - oligo-comparison
           - primer-design
+          - sequence-specificity
           - sequence-regions
           - collection
           - splash

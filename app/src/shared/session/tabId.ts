@@ -65,6 +65,8 @@ export function stableTabId(tab: WorkspaceTab): string {
       return `${tab.kind}:${tab.runId}`
     case 'sequence-alignment':
       return `sequence-alignment:${tab.studyId}`
+    case 'sequence-specificity':
+      return 'sequence-specificity:'+tab.designId
     case 'primer-design':
       return 'primer-design:'+tab.regionSetId
     case 'sequence-regions':

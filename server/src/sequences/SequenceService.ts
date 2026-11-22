@@ -1,3 +1,4 @@
+import {prepareSpecificity,saveSpecificityFindings} from './SpecificityWorkspace.js';
 import {preparePrimerDesign,savePrimerAssay} from './PrimerDesignWorkspace.js';
 import { createHash } from 'node:crypto';
 import type { AppContext } from '../server.js';
@@ -81,6 +82,8 @@ export class SequenceService {
         const saved=await this.save(req.snapshot,common+'sequence-analysis/sequence-search-snapshot.schema.yaml');
         return {recordId:saved.recordId,revisionRef:await this.pin({id:saved.recordId},['sequence-search-snapshot'])};
       }
+      case 'prepare_specificity': return prepareSpecificity(this,this.ctx,this.actor,req,hash,this.now);
+      case 'save_specificity_findings': return saveSpecificityFindings(this,this.ctx,req,hash);
       case 'prepare_primer_design': return preparePrimerDesign(this,this.ctx,this.actor,req,hash,this.now);
       case 'save_primer_design_assay': return savePrimerAssay(this,this.ctx,req,hash);
       case 'prepare_oligo_placement': return prepareOligoPlacement(this,this.ctx,this.actor,req,hash,this.now);

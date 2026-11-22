@@ -19,6 +19,11 @@
 # - record kinds with no entry here produce an UNMAPPABLE_RECORD_KIND diagnostic
 #   (e.g. local-protocol today), never a guessed tab.
 surfaces:
+  sequence-specificity:
+    primer-design-decision:
+      tabKind: sequence-specificity
+      idField: designId
+      idPrefix: sequence-specificity
   primer-design:
     conservation-region-set:
       tabKind: primer-design

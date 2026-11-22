@@ -1,0 +1,56 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/sequence-analysis/specificity-scope.schema.yaml
+title: specificity-scope
+type: object
+unevaluatedProperties: false
+allOf:
+- $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
+required:
+- kind
+- id
+- label
+- studyId
+- designRef
+- assayRef
+- candidateRef
+- regionSetRef
+- comparatorSourceRef
+- includedCollectionRef
+- members
+- coverage
+- sourceSearchRefs
+- contentHash
+- checks
+properties:
+  kind:
+    const: specificity-scope
+  id:
+    type: string
+    minLength: 1
+  label:
+    type: string
+    minLength: 1
+  studyId:
+    type: string
+  designRef: &id001
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+  assayRef: *id001
+  candidateRef: *id001
+  regionSetRef: *id001
+  comparatorSourceRef: *id001
+  includedCollectionRef: *id001
+  members:
+    type: array
+    minItems: 1
+    items:
+      type: object
+  coverage:
+    type: object
+  sourceSearchRefs:
+    type: array
+    items: *id001
+  contentHash:
+    type: string
+    pattern: ^[a-f0-9]{64}$
+  checks:
+    $ref: https://computable-lab.com/schema/bio/specificity-parameters.schema.yaml
