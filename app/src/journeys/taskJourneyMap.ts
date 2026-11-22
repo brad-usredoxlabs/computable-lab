@@ -28,8 +28,8 @@ export function taskJourneyMap(view:AgentTaskView,surfaces:ReadonlyArray<{id:str
     main.push(item)
   }}
   for(const action of roots.filter(action=>!ownerIds.has(action.actionId))){const item=actionStep(action);main.push(item);ownerIds.set(action.actionId,item.id)}
-  const finished=task.status==='completed'
-  main.push({id:'return',label:finished?'Saved result':'Return to original request',description:finished?'The native saved result remains available in this conversation.':'Resume the original objective after its dependencies. The original Save or Apply remains explicit.',status:finished?'completed':!task.currentActionId?'current':'expected'})
+  const finished=task.status==='completed',cancelled=task.status==='cancelled'
+  main.push({id:'return',label:finished?'Saved result':cancelled?'Journey cancelled':'Return to original request',description:finished?'The native saved result remains available in this conversation.':cancelled?'Previously saved records remain available. This journey will not dispatch more work.':'Resume the original objective after its dependencies. The original Save or Apply remains explicit.',status:finished?'completed':cancelled?'cancelled':!task.currentActionId?'current':'expected'})
   const lanes:JourneyLane[]=[{id:'main',label:'Main journey',steps:main}]
   // Parents occur before children in the durable action history. Each branch
   // owns its saved siblings; repeated ingredient visits never replace history.
@@ -39,6 +39,6 @@ export function taskJourneyMap(view:AgentTaskView,surfaces:ReadonlyArray<{id:str
     lanes.push({id:'children:'+parent.actionId,label:'Resolve ingredients',parentStepId:ownerIds.get(parent.actionId)??'action:'+parent.actionId,steps:children.map(actionStep)})
   }
   const current=task.actions.find(action=>action.actionId===task.currentActionId)
-  const currentStepId=current?ownerIds.get(current.actionId)??'action:'+current.actionId:finished?undefined:'return'
-  return {id:task.taskId,title:String(task.prompt??task.context.intentPrompt??'Scientific journey'),lanes,...(currentStepId?{currentStepId}:{})}
+  const currentStepId=current?ownerIds.get(current.actionId)??'action:'+current.actionId:finished||cancelled?undefined:'return'
+  return {id:task.taskId,title:String(task.prompt??task.context.intentPrompt??'Scientific journey'),status:finished?'completed':cancelled?'cancelled':'active',lanes,...(currentStepId?{currentStepId}:{})}
 }

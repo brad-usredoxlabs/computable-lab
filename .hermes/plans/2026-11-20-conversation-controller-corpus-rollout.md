@@ -435,10 +435,12 @@ Run real MAFFT as well as deterministic failure fixtures.
 ### CC-11 — oligo comparison and the longer genomics vignette
 
 Revised 2026-11-22 following `specifications/gc-fid-workflow-simplification.md`
-and the scientist's GC reassignment example. The next shared UI slice is the
-**Journey Map**, specified in `specifications/journey-map.md`. Integrate the GC
-and CC worktrees onto a common tested base while retaining separate branches and
-runtime data. Deliver the map before CC-11b; CC-11a can proceed independently.
+and the scientist's GC reassignment example. The shared **Journey Map** is now
+implemented, specified in `specifications/journey-map.md`, with evidence in
+`test-prompts/journey-map-integration-20261122.md`. GC simplification and CC-10
+share a merged base while retaining separate coding branches and runtime data.
+This delivers the navigation prerequisite before CC-11b; CC-11a–f remain the
+domain implementation sequence below. Shared navigation does not complete CC-11.
 
 Every CC-11 surface follows the GC simplification rules: one explicit action per
 meaningful scientific decision; compile/accept remains inside native commits;

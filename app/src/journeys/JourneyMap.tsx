@@ -8,7 +8,7 @@ export interface JourneyStep {
   detail?:string;sources?:JourneySource[];attention?:string;canOpen?:boolean
 }
 export interface JourneyLane {id:string;label:string;parentStepId?:string;steps:JourneyStep[]}
-export interface JourneyMapModel {id:string;title:string;lanes:JourneyLane[];currentStepId?:string}
+export interface JourneyMapModel {id:string;title:string;lanes:JourneyLane[];currentStepId?:string;status?:'active'|'completed'|'cancelled'}
 const statusLabels:Record<JourneyStepStatus,string>={completed:'Done',current:'You are here',waiting:'Waiting',attention:'Needs attention',expected:'Expected',cancelled:'Cancelled'}
 
 /** Inspection is independent of the controller's current action. This component
@@ -22,7 +22,7 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:Journey
   const select=(id:string|null)=>{if(onView)onView(id);else setLocalView(id)}
   const attention=steps.filter(step=>step.attention||step.status==='attention')
   if(!steps.length)return null
-  function anchor(lane:JourneyLane){
+  function anchor(lane:JourneyLane):number{
     if(!lane.parentStepId)return 0
     const parent=model.lanes.find(item=>item.steps.some(step=>step.id===lane.parentStepId))
     const index=parent?.steps.findIndex(step=>step.id===lane.parentStepId)??0
@@ -33,7 +33,7 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:Journey
     return Math.max(0,Math.min(60,100*(point-firstCenter)/(1-firstCenter)))
   }
   return <section className="journey-map" aria-label="Journey Map" data-testid="journey-map">
-    <header className="journey-map__header"><div><h2>Journey Map</h2><p>{model.title}</p></div><span>{current?`Current: ${current.label}`:steps.every(step=>step.status==='completed')?'Journey complete':'Saved journey'}</span></header>
+    <header className="journey-map__header"><div><h2>Journey Map</h2><p>{model.title}</p></div><span>{current?`Current: ${current.label}`:model.status==='completed'||steps.every(step=>step.status==='completed')?'Journey complete':model.status==='cancelled'?'Journey cancelled':'Saved journey'}</span></header>
     <nav aria-label="Journey steps">
       {model.lanes.map(lane=>{
         const active=lane.steps.some(step=>step.id===current?.id||step.id===selected?.id||step.attention||step.status==='attention')

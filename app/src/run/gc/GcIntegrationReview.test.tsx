@@ -36,7 +36,7 @@ it('collects peak names and saves them all with the completion in ONE accepted d
  // ONE batch draft carries every name plus the completion — not one draft per peak.
  expect(intent).toMatchObject({operation:'identify-gc-standard',entryId:'ISEN-1',methodId:'GCM-1',analysisRunId:'ANR-1'})
  expect(intent.assignments).toHaveLength(1)
- expect(intent.assignments[0]).toMatchObject({peak:1,compoundRef:expect.objectContaining({id:'CHEBI:77322',label:'Methyl hexanoate'}),assignmentState:'verified',rtWindowMin:0.15})
+ expect(intent.assignments[0]).toMatchObject({peak:1,compoundRef:expect.objectContaining({id:'CHEBI:77322',label:'Methyl hexanoate'}),assignmentState:'provisional',rtWindowMin:0.15})
  expect(intent.complete).toEqual({unassignedReason:'Peak 2 is below the reporting threshold'})
  expect(gcReviewApi.accept).toHaveBeenCalledWith(expect.objectContaining({reviewHash:'review'}))
  expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled()
@@ -50,6 +50,9 @@ it('keeps the manual peak-to-compound matching table, and its choices ride the o
  const identitySelects=screen.getAllByRole('combobox').filter(select=>Array.from((select as HTMLSelectElement).options).some(option=>option.value==='FAME-LOCAL:methyl-hexanoate-n6'))
  expect(identitySelects.length).toBeGreaterThan(0)
  fireEvent.change(identitySelects[0]!,{target:{value:'FAME-LOCAL:methyl-hexanoate-n6'}})
+ const stateSelect=screen.getAllByRole('combobox').find(select=>Array.from((select as HTMLSelectElement).options).some(option=>option.value==='ambiguous'))!
+ fireEvent.change(stateSelect,{target:{value:'ambiguous'}})
+ expect(stateSelect).toHaveValue('ambiguous')
  // Matching writes only the in-memory draft…
  expect(gcReviewApi.compile).not.toHaveBeenCalled()
  // …and the single save carries every matched row.
@@ -58,6 +61,16 @@ it('keeps the manual peak-to-compound matching table, and its choices ride the o
  const intent=vi.mocked(gcReviewApi.compile).mock.calls[0]![0] as Record<string,any>
  expect(intent.assignments).toHaveLength(1)
  expect(intent.assignments[0].compoundRef).toMatchObject({id:'FAME-LOCAL:methyl-hexanoate-n6',label:'Methyl hexanoate'})
+ expect(intent.assignments[0].assignmentState).toBe('provisional')
+})
+
+it('does not mix a previous integration’s names into the selected measured result',async()=>{
+ vi.mocked(gcReviewApi.load).mockResolvedValue({...state,method:{...state.method,payload:{analysis:{compound_assignments:[{label:'Earlier assignment',compound_ref:{kind:'ontology',id:'CHEBI:77322',namespace:'CHEBI',label:'Earlier assignment'},expected_rt_min:10.25,rt_window_min:0.15,assignment_state:'provisional',provenance:{source_run_ref:{id:'ANR-other'},source_peak_label:'1'}}]}}},package:{...state.package,payload:{...state.package.payload,storageDeviceId:'source'}}} as never)
+ render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()}/>)
+ await screen.findByTestId('chromatogram-svg')
+ expect(screen.queryByTestId('gc-sample-comparison')).toBeNull()
+ expect(screen.getByRole('button',{name:'Identify peaks You are here'})).toHaveAttribute('aria-current','step')
+ expect(gcReviewApi.compile).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled()
 })
 
 it('carries the declared solvent exclusion and area reject into the integration',async()=>{

@@ -42,6 +42,7 @@ test('GC scientist can revisit identification without accepting or executing whi
   const map=page.getByRole('region',{name:'Journey Map',exact:true})
   await expect(map).toBeVisible({timeout:60000})
   await expect(page.getByTestId('chromatogram-svg')).toBeVisible({timeout:60000})
+  expect(await map.getByRole('button',{name:'Integrate trace Done'}).evaluate(button=>getComputedStyle(button).borderTopWidth)).toBe('0px')
   await map.getByRole('button',{name:/Identify peaks (Done|You are here)/}).click()
   await map.getByRole('button',{name:'Open Identify peaks',exact:true}).click()
   await expect(page.locator('[data-journey-board="identify"]')).toBeVisible()

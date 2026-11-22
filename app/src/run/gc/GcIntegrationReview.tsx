@@ -23,7 +23,7 @@ export interface GcReviewController {actionId:string;changed:string;review:(inte
  *  attachment step and the first successful integration. */
 export interface GcLiveTrace {timeMin:number[];signalPa:number[];peaks:ChromatogramPeak[];t0Min:number;tEndMin:number;solventExclusions:SolventExclusion[];onAddSolventExclusion?:(region:SolventExclusion)=>void;areaRejectPaS?:number;comparison?:{deviceId:string;timedEvents:Array<{at_min:number;integration:'on'|'off'}>;areaRejectPaMin?:number}}
 /** One peak name collected in the review, not yet saved. */
-interface DraftName {peak:number;compoundRef:OntologyRef;rtWindowMin:number;measuredRtMin?:number}
+interface DraftName {peak:number;compoundRef:OntologyRef;rtWindowMin:number;measuredRtMin?:number;state?:DraftAssignment['state'];evidence?:string}
 
 export interface GcReviewStatus {runId:string|null;runStatus:string|null;detected:number;named:number;pendingNames:number}
 export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,controller,fieldScope="gc",liveTrace,libraryId,libraries=[],library=null,unavailable=[],onSelectLibrary,onStatus}:{entryId?:string;measurementId?:string;onClose:()=>void;onUpdated:()=>void;controller?:GcReviewController;fieldScope?:string;liveTrace?:GcLiveTrace;libraryId?:string;libraries?:GcCompoundClass[];library?:GcCompoundClass|null;unavailable?:UnavailableComponent[];onSelectLibrary?:(id:string)=>void;onStatus?:(status:GcReviewStatus)=>void}){
@@ -140,9 +140,9 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   return liveTrace?.comparison?.areaRejectPaMin
  })()
  const comparisonDeviceId=String(liveTrace?.comparison?.deviceId??data?.package.payload.storageDeviceId??'')
- // Named identities recorded on the working method (any run) — the comparison
- // board keys off these, so it survives reloads and a missing run artifact.
- const namedPeaks=(data?.method.payload.analysis?.compound_assignments??[]).filter(assignment=>Number.isFinite(assignment.expected_rt_min))
+ // A comparison uses only assignments from its selected measured integration.
+ // Other integrations remain in history without being mixed into this result.
+ const namedPeaks=(data?.method.payload.analysis?.compound_assignments??[]).filter(assignment=>Number.isFinite(assignment.expected_rt_min)&&assignment.provenance.source_run_ref.id===result?.runId)
  const fields=data?.policy.peakFields
  const peak=selected!==null?result?.rows[Number(selected)]:undefined
  const assignments=data?.method.payload.analysis?.compound_assignments??[]
@@ -150,7 +150,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
  function draftFor(row:Peak):DraftName|undefined{return draftNames[String(row[fields!.id!])]}
  function select(index:string|null){
   setSelected(index);const row=index!==null?result?.rows[Number(index)]:undefined
-  setCompound(row?saved(row)?.compound_ref??draftFor(row)?.compoundRef??null:null);setPicking(!!row)
+  setCompound(row?draftFor(row)?.compoundRef??saved(row)?.compound_ref??null:null);setPicking(!!row)
   setNotice('');setError('')
   if(row)setWindowMin(saved(row)?.rt_window_min??draftFor(row)?.rtWindowMin??data!.policy.assignmentSchema.properties.rtWindowMin.default)
   if(index!==null)requestAnimationFrame(()=>editor.current?.scrollIntoView?.({block:'nearest'}))
@@ -180,7 +180,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
    const label=String(row[fields.id!])
    const draft=draftNames[label],existing=saved(row)
    if(draft){
-    collected.push({peak:Number(label),compoundRef:{kind:'ontology',id:draft.compoundRef.id,namespace:String(draft.compoundRef.id).split(':')[0],label:draft.compoundRef.label,...(draft.compoundRef.uri?{uri:draft.compoundRef.uri}:{})},assignmentState:'verified',...(Number.isFinite(draft.measuredRtMin)?{measuredRtMin:draft.measuredRtMin}:{}),...(draft.rtWindowMin>0?{rtWindowMin:draft.rtWindowMin}:{})})
+    collected.push({peak:Number(label),compoundRef:{kind:'ontology',id:draft.compoundRef.id,namespace:String(draft.compoundRef.id).split(':')[0],label:draft.compoundRef.label,...(draft.compoundRef.uri?{uri:draft.compoundRef.uri}:{})},assignmentState:draft.state==='confirmed'?'verified':'provisional',...(draft.evidence?{evidence:draft.evidence}:{}),...(Number.isFinite(draft.measuredRtMin)?{measuredRtMin:draft.measuredRtMin}:{}),...(draft.rtWindowMin>0?{rtWindowMin:draft.rtWindowMin}:{})})
    }else if(existing){
     collected.push({peak:Number(label),compoundRef:{kind:'ontology',id:existing.compound_ref.id,namespace:String(existing.compound_ref.id).split(':')[0],label:existing.compound_ref.label,...(existing.compound_ref.uri?{uri:existing.compound_ref.uri}:{})},assignmentState:existing.assignment_state==='verified'?'verified':'provisional',measuredRtMin:existing.expected_rt_min,...(existing.rt_window_min>0?{rtWindowMin:existing.rt_window_min}:{})})
    }
@@ -222,17 +222,17 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   const draft=draftNames[String(peak.peak)]
   const ref=draft?.compoundRef??savedName?.compound_ref
   if(!ref)return []
-  return [{peak:peak.peak,compoundId:ref.id,label:ref.label,state:'confirmed' as const,evidence:draft?'Selected from the declared library':'Saved in this method',rtWindowMin:draft?.rtWindowMin??savedName?.rt_window_min??0.15}]
+  return [{peak:peak.peak,compoundId:ref.id,label:ref.label,state:draft?.state??(savedName?.assignment_state==='verified'?'confirmed':'suggested'),evidence:draft?.evidence??(draft?'Selected identity':'Saved in this method'),rtWindowMin:draft?.rtWindowMin??savedName?.rt_window_min??0.15}]
  })
  const applyPanelAssignments=(next:DraftAssignment[])=>{
   const byPeak=new Map(next.map(item=>[item.peak,item]))
-  setClearedNames(Object.fromEntries(assignments.filter(item=>item.provenance.source_run_ref.id===result?.runId&&!byPeak.has(Number(item.provenance.source_peak_label))).map(item=>[item.provenance.source_peak_label,true])))
+  setClearedNames(Object.fromEntries(assignments.filter(item=>item.provenance.source_run_ref.id===result?.runId&&(!byPeak.has(Number(item.provenance.source_peak_label))||byPeak.get(Number(item.provenance.source_peak_label))?.state==='unidentified')).map(item=>[item.provenance.source_peak_label,true])))
   setDraftNames(()=>{
    const rebuilt:Record<string,DraftName>={}
    for(const peak of measuredPeaks){
     const item=byPeak.get(peak.peak)
-    if(!item)continue
-    rebuilt[String(peak.peak)]={peak:peak.peak,compoundRef:{kind:'ontology',id:item.compoundId,namespace:String(item.compoundId).split(':')[0]!,label:item.label},rtWindowMin:item.rtWindowMin>0?item.rtWindowMin:0.15,...(Number.isFinite(peak.rtMin)?{measuredRtMin:peak.rtMin}:{})}
+    if(!item||item.state==='unidentified')continue
+    rebuilt[String(peak.peak)]={peak:peak.peak,compoundRef:{kind:'ontology',id:item.compoundId,namespace:String(item.compoundId).split(':')[0]!,label:item.label},state:item.state,evidence:item.evidence,rtWindowMin:item.rtWindowMin>0?item.rtWindowMin:0.15,...(Number.isFinite(peak.rtMin)?{measuredRtMin:peak.rtMin}:{})}
    }
    return rebuilt
   })
@@ -245,7 +245,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   onStatus({runId:latest,runStatus:latestRun?.status??(result?'succeeded':null),detected:result?.rows.length??0,named:namedForRun,pendingNames:Object.keys(draftNames).length})
  },[onStatus,result,data?.runs,data?.method,assignments,draftNames])
 
- const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${saved(row)?.label??draftFor(row)?.compoundRef.label??''}`}))??[]
+ const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${draftFor(row)?.compoundRef.label??saved(row)?.label??''}`}))??[]
  return <section ref={mapContainer} className="gc-review" aria-label="GC chromatogram review">
   <RoutedJourneyMap model={gcJourneyMap({id:'gc:'+(measurementId||entryId),attached:true,runId:result?.runId??data?.runs.at(-1)?.recordId,runStatus:result?'succeeded':data?.runs.at(-1)?.status,detected:result?.rows.length,named:namedPeaks.length,pendingNames:pendingCount,methodId:data?.method.recordId,peakArtifactId:result?.peaks.id})} onOpenStep={step=>{
    const selector=step.id==='integrate'?'[data-journey-board="integrate"]':step.id==='identify'?'[data-journey-board="identify"]':'#gc-sample-comparison'

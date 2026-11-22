@@ -78,3 +78,4 @@
 }
 .gc-stack__tooltip strong { font-size: 0.78rem; }
 .gc-stack__tooltip span { color: var(--cl-text-dim, #8a93a0); }
+.gc-review > .journey-map {border:0; border-bottom:1px solid var(--cl-border); border-radius:0; background:transparent; margin:0 0 14px; padding:0 0 14px;}

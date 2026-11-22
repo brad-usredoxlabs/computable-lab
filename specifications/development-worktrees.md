@@ -27,3 +27,8 @@ ports. The repository's manual `start-app.sh` now restarts only its selected por
 pair by default (`-p 5192` selects the CC pair); stopping every known pair requires
 the explicit `-a` option. This prevents a normal restart in one coding tree from
 stopping the other. The script is not needed to restart a systemd-managed stack.
+
+The integration API loads code and schemas at startup; its current service does
+not watch source files. Restart only that backend after a code/schema merge.
+The :5192 API watches TypeScript, but a schema-only change can still require a
+targeted restart. Verify the updated task declaration before browser testing.

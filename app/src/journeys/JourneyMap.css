@@ -9,8 +9,8 @@
 .journey-map__steps {display:grid; grid-template-columns:repeat(var(--journey-steps),minmax(0,1fr)); list-style:none; margin:0; padding:0;}
 .journey-map__steps li {position:relative; min-width:0;}
 .journey-map__steps li:not(:last-child)::after {content:''; position:absolute; height:1px; background:var(--cl-border); left:50%; right:-50%; top:23px; pointer-events:none;}
-.journey-map__steps button {position:relative; display:flex; flex-direction:column; align-items:center; gap:5px; width:100%; min-height:88px; padding:10px 3px; background:transparent; border:0; color:inherit; border-radius:6px; font:inherit; cursor:pointer;}
-.journey-map__steps button:hover {background:var(--cl-bg-hover);}
+.journey-map .journey-map__steps button {position:relative; display:flex; flex-direction:column; align-items:center; gap:5px; width:100%; min-height:88px; padding:10px 3px; margin:0; background:transparent; border:0; color:inherit; border-radius:6px; font:inherit; cursor:pointer;}
+.journey-map .journey-map__steps button:hover {background:var(--cl-bg-elev-2);}
 .journey-map__dot {position:relative; z-index:1; display:flex; align-items:center; justify-content:center; width:26px; height:26px; flex-shrink:0; border:2px solid var(--cl-border-strong,var(--cl-border)); border-radius:50%; background:var(--cl-bg-elev); font-size:.8rem;}
 .journey-map__steps button[aria-pressed=true] .journey-map__dot {outline:2px solid var(--cl-accent); outline-offset:3px;}
 .journey-map__steps button[aria-current=step] .journey-map__dot {background:var(--cl-accent); border-color:var(--cl-accent); color:var(--cl-on-accent);}

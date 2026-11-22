@@ -26,6 +26,11 @@ it('marks execution failure as attention and keeps the existing attempt identity
  const map=taskJourneyMap(view([action('solvent',{workingValues:{execution:{phase:'failed',analysisRunId:'ANR-existing',error:'Saved attempt failed'}}})]),surfaces)!
  expect(map.currentStepId).toBe('action:solvent');expect(map.lanes[0]!.steps[1]).toMatchObject({status:'attention',attention:'Saved attempt failed'})
 })
+it('preserves cancelled history without offering an invented next current step',()=>{
+ const saved=view([action('parent',{status:'cancelled'})]);saved.state.activeTaskId=null;saved.state.tasks[0]!.status='cancelled';delete saved.state.tasks[0]!.currentActionId
+ const map=taskJourneyMap(saved,surfaces)!
+ expect(map.status).toBe('cancelled');expect(map.currentStepId).toBeUndefined();expect(map.lanes[0]!.steps.at(-1)!.status).toBe('cancelled')
+})
 it('GC milestones use measured saved facts and mark comparison attention for revised names',()=>{
  const map=gcJourneyMap({id:'gc:MSR',attached:true,runId:'ANR',runStatus:'succeeded',detected:34,named:33,pendingNames:1,methodId:'GCM'})
  expect(map.currentStepId).toBe('compare');expect(map.lanes[0]!.steps[1]!.detail).toContain('34 detected peaks')
