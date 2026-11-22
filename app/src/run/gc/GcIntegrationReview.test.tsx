@@ -20,20 +20,69 @@ beforeEach(()=>{
  vi.mocked(apiClient.executeAnalysisRun).mockResolvedValue({} as any)
 })
 afterEach(()=>{cleanup();vi.resetAllMocks()})
-it('shows a saved trace and measured peak table, then saves a selected ontology identity through the draft compiler',async()=>{
+it('collects peak names and saves them all with the completion in ONE accepted draft',async()=>{
  render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()}/> )
  await screen.findByTestId('chromatogram-svg')
  fireEvent.click(screen.getByRole('button',{name:'Select peak 1'}))
  fireEvent.click(screen.getByRole('button',{name:'Choose methyl hexanoate'}))
- fireEvent.click(screen.getByRole('button',{name:'Save provisional name'}))
- await waitFor(()=>expect(gcReviewApi.compile).toHaveBeenCalledWith(expect.objectContaining({operation:'assign-gc-peak',entryId:'ISEN-1',analysisRunId:'ANR-1',peak:1,compoundRef:expect.objectContaining({id:'CHEBI:77322',label:'Methyl hexanoate'})})))
+ // Collecting a name writes NOTHING: no draft, no accept.
+ fireEvent.click(screen.getByRole('button',{name:'Add this name to the review'}))
+ expect(gcReviewApi.compile).not.toHaveBeenCalled()
+ expect(screen.getByText('Methyl hexanoate (not saved)')).toBeTruthy()
+ fireEvent.change(screen.getByLabelText('Unassigned peaks explanation'),{target:{value:'Peak 2 is below the reporting threshold'}})
+ fireEvent.click(screen.getByRole('button',{name:/Save names & finish standard/}))
+ await waitFor(()=>expect(gcReviewApi.compile).toHaveBeenCalledTimes(1))
+ const intent=vi.mocked(gcReviewApi.compile).mock.calls[0]![0] as Record<string,any>
+ // ONE batch draft carries every name plus the completion — not one draft per peak.
+ expect(intent).toMatchObject({operation:'identify-gc-standard',entryId:'ISEN-1',methodId:'GCM-1',analysisRunId:'ANR-1'})
+ expect(intent.assignments).toHaveLength(1)
+ expect(intent.assignments[0]).toMatchObject({peak:1,compoundRef:expect.objectContaining({id:'CHEBI:77322',label:'Methyl hexanoate'}),assignmentState:'verified',rtWindowMin:0.15})
+ expect(intent.complete).toEqual({unassignedReason:'Peak 2 is below the reporting threshold'})
  expect(gcReviewApi.accept).toHaveBeenCalledWith(expect.objectContaining({reviewHash:'review'}))
  expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled()
 })
+it('keeps the manual peak-to-compound matching table, and its choices ride the one save',async()=>{
+ const library={id:'restek-35077',name:'Restek 35077 Food Industry FAME Mix',gcLibrary:true,candidates:[{compoundId:'FAME-LOCAL:methyl-hexanoate-n6',name:'Methyl hexanoate',chain:'C6:0',fractionPercent:4},{compoundId:'FAME-LOCAL:methyl-octanoate-n8',name:'Methyl octanoate',chain:'C8:0',fractionPercent:4}],elutionOrderAssumption:'certificate-line-order',suggestedElutionOrder:['FAME-LOCAL:methyl-hexanoate-n6','FAME-LOCAL:methyl-octanoate-n8'],unavailable:[{label:'C4:0 Methyl butyrate',chain:'C4:0',reason:'solvent-interference'}]}
+ render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} libraries={[library] as any} library={library as any} libraryId="restek-35077" unavailable={[{label:'C4:0 Methyl butyrate',reason:'solvent-interference'}]}/> )
+ await screen.findByTestId('gc-assignment-panel')
+ // The declared components are selectable per measured peak, in the review.
+ expect(screen.getByText(/37 declared components|2 declared components/)).toBeTruthy()
+ const identitySelects=screen.getAllByRole('combobox').filter(select=>Array.from((select as HTMLSelectElement).options).some(option=>option.value==='FAME-LOCAL:methyl-hexanoate-n6'))
+ expect(identitySelects.length).toBeGreaterThan(0)
+ fireEvent.change(identitySelects[0]!,{target:{value:'FAME-LOCAL:methyl-hexanoate-n6'}})
+ // Matching writes only the in-memory draft…
+ expect(gcReviewApi.compile).not.toHaveBeenCalled()
+ // …and the single save carries every matched row.
+ fireEvent.click(screen.getByRole('button',{name:/Save names & finish standard/}))
+ await waitFor(()=>expect(gcReviewApi.compile).toHaveBeenCalledTimes(1))
+ const intent=vi.mocked(gcReviewApi.compile).mock.calls[0]![0] as Record<string,any>
+ expect(intent.assignments).toHaveLength(1)
+ expect(intent.assignments[0].compoundRef).toMatchObject({id:'FAME-LOCAL:methyl-hexanoate-n6',label:'Methyl hexanoate'})
+})
+
+it('carries the declared solvent exclusion and area reject into the integration',async()=>{
+ vi.mocked(gcReviewApi.load).mockResolvedValue({...state,runs:[]} as any)
+ const liveTrace={timeMin:[0,10,20],signalPa:[0,2,0],peaks:[],t0Min:0,tEndMin:20,solventExclusions:[{startMin:1.79,endMin:6.8}],areaRejectPaS:100}
+ render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} liveTrace={liveTrace as any}/> )
+ await screen.findByText(/Solvent exclusions carried into this integration/)
+ fireEvent.click(screen.getByRole('button',{name:/Integrate trace/}))
+ await waitFor(()=>expect(gcReviewApi.compile).toHaveBeenCalledTimes(1))
+ const intent=vi.mocked(gcReviewApi.compile).mock.calls[0]![0] as Record<string,any>
+ // The board the scientist declared the solvent region on is the SAME board
+ // that integrates: the exclusion must reach the engine, not just the preview.
+ expect(intent.parameters.timed_events).toEqual([{at_min:1.79,integration:'off'},{at_min:6.8,integration:'on'}])
+})
+
+it('warns when no solvent region would reach the engine',async()=>{
+ vi.mocked(gcReviewApi.load).mockResolvedValue({...state,runs:[]} as any)
+ render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()}/> )
+ await screen.findByTestId('gc-no-solvent-carried')
+})
+
 it('integrates with the explicit reviewed settings and executes only the accepted analysis run',async()=>{
  vi.mocked(gcReviewApi.load).mockResolvedValue({...state,runs:[]} as any)
  render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()}/> )
- fireEvent.click(await screen.findByRole('button',{name:'Integrate trace'}))
+ fireEvent.click(await screen.findByRole('button',{name:/Integrate trace/}))
  await waitFor(()=>expect(apiClient.executeAnalysisRun).toHaveBeenCalledWith('ANR-2'))
  expect(gcReviewApi.compile).toHaveBeenCalledWith({operation:'integrate-gc',entryId:'ISEN-1',parameters:{backend:'stdlib'}})
 })
@@ -41,7 +90,7 @@ it('keeps a blocked draft visible without accepting or executing it',async()=>{
  vi.mocked(gcReviewApi.load).mockResolvedValue({...state,runs:[]} as any)
  vi.mocked(gcReviewApi.compile).mockResolvedValue({draftId:'DRAFT-1',revision:1,reviewHash:'blocked',canAccept:false,diagnostics:[{message:'Source hash changed'}],result:{}})
  render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()}/> )
- fireEvent.click(await screen.findByRole('button',{name:'Integrate trace'}))
+ fireEvent.click(await screen.findByRole('button',{name:/Integrate trace/}))
  await screen.findByText('Source hash changed');expect(gcReviewApi.accept).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled()
 })
 it('restores the processing settings from a saved integration',async()=>{
@@ -56,11 +105,25 @@ it('restores a controller-owned unfinished assignment without overwriting its fi
  const review=vi.fn(async()=>{}),execute=vi.fn(async()=>{}),change=vi.fn(async()=>{}),compound={kind:'ontology',id:'CHEBI:77322',namespace:'CHEBI',label:'Methyl hexanoate'};
  render(<CreationFieldsProvider values={{'gc.parameters':{backend:'stdlib'},'gc.selectedRunId':'ANR-1','gc.selected':'0','gc.compound':compound,'gc.picking':false,'gc.windowMin':0.22,'gc.identityQuery':'Methyl hexanoate'}} change={change}><GcIntegrationReview measurementId="MSR-1" controller={{actionId:'gc-action',changed:'accepted-integration',review,execute}} onClose={vi.fn()} onUpdated={vi.fn()}/></CreationFieldsProvider>);
  await screen.findByRole('heading',{name:'Peak 1 · 10.25 min'});expect(screen.getByRole('spinbutton')).toHaveValue(0.22);expect(screen.getByText('Methyl hexanoate · CHEBI:77322')).toBeVisible();expect(change).not.toHaveBeenCalled();expect(execute).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'Review provisional name'}));await waitFor(()=>expect(review).toHaveBeenCalledWith(expect.objectContaining({operation:'assign-gc-peak',measurementId:'MSR-1',peak:1,compoundRef:compound,rtWindowMin:0.22})));
- expect(gcReviewApi.accept).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Add this name to the review'}));
+ // Collecting writes nothing and does not open a chat card.
+ expect(review).not.toHaveBeenCalled();expect(gcReviewApi.compile).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:/Save names & finish standard/}));
+ // The scientist's own save goes through the deterministic compiler directly —
+ // not through a second review card in the chat.
+ await waitFor(()=>expect(gcReviewApi.compile).toHaveBeenCalledWith(expect.objectContaining({operation:'identify-gc-standard',measurementId:'MSR-1',analysisRunId:'ANR-1',methodId:'GCM-1',assignments:[expect.objectContaining({peak:1,compoundRef:compound,rtWindowMin:0.22})]})));
+ expect(review).not.toHaveBeenCalled();
+ // The naming save IS accepted (that is the one save), but it never executes
+ // an engine: naming is not integration.
+ expect(gcReviewApi.accept).toHaveBeenCalledWith(expect.objectContaining({reviewHash:'review'}));
+ expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
 })
-it('compiles controller integration settings for visible review without accepting or running them',async()=>{
+it('compiles AND accepts the scientist-initiated integration in one gesture, without a chat card',async()=>{
  vi.mocked(gcReviewApi.load).mockResolvedValue({...state,runs:[]} as any);const review=vi.fn(async()=>{}),execute=vi.fn(async()=>{});
  render(<CreationFieldsProvider values={{'gc.parameters':{backend:'stdlib'},'gc.windowMin':0.15}} change={vi.fn(async()=>{})}><GcIntegrationReview measurementId="MSR-1" controller={{actionId:'gc-action',changed:'attached',review,execute}} onClose={vi.fn()} onUpdated={vi.fn()}/></CreationFieldsProvider>);
- fireEvent.click(await screen.findByRole('button',{name:'Review integration'}));await waitFor(()=>expect(review).toHaveBeenCalledWith({operation:'integrate-gc',measurementId:'MSR-1',parameters:{backend:'stdlib'}}));expect(gcReviewApi.accept).not.toHaveBeenCalled();expect(execute).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
+ fireEvent.click(await screen.findByRole('button',{name:/Integrate this standard/}));
+ await waitFor(()=>expect(gcReviewApi.compile).toHaveBeenCalledWith({operation:'integrate-gc',measurementId:'MSR-1',parameters:{backend:'stdlib'}}));
+ // One gesture: compile → accept → run. No chat card, no second Run button.
+ await waitFor(()=>expect(apiClient.executeAnalysisRun).toHaveBeenCalledWith('ANR-2'));
+ expect(review).not.toHaveBeenCalled();expect(execute).not.toHaveBeenCalled();
 })

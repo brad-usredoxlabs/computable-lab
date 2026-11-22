@@ -32,6 +32,7 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
  const valid=ctx.validator.validate(intent,gcWorkflowPolicy().operationSchemas[String(intent.operation)]??SCHEMA);if(!valid.valid)throw new Error(`GC review: ${JSON.stringify(valid.errors)}`);
  if(['attach-gc-package','use-gc-package'].includes(String(intent.operation)))return stageGcAttachment(ctx,actor,intent,now);
  if(intent.operation==='finish-gc-review')return stageGcCompletion(ctx,actor,intent,now);
+ if(intent.operation==='identify-gc-standard'||intent.operation==='approve-gc-calibration')return stageGcStandardIdentities(ctx,actor,intent,now);
  intent=normalizeGcThreshold(intent);
  if(gcAnalysisPolicy().operations.includes(String(intent.operation)))return stageGcAnalysis(ctx,actor,intent,now);
  const {recipe,schema}=gcReviewPolicy(),{target:entry,run,method,pkg,contextKey,runList,sourceContext}=await gcReviewContext(ctx,actor,intent);
@@ -82,6 +83,124 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
  await save(ctx,{...method,payload:{...prior,analysis:{...analysis,compound_assignments:[...retained,assignment]}}},method);
  const namedRevision=await gcRevisions(ctx,actor,now).capture((await ctx.store.get(method.recordId))!,actor,'derivation');
  return {...(contextKey==='entryRef'?{entryId:entry.recordId}:{measurementId:entry.recordId}),methodRevisionId:namedRevision.recordId,methodId:method.recordId,analysisRunId:analysisRun.recordId,assignment,peakIndex:Array.isArray(rows)?rows.indexOf(peak):-1,summary:'Review the provisional peak identity against its measured retention time.',recordFields:[{label:'Compound',value:String(ref.label)+' · '+String(ref.id)},{label:'Measured retention time',value:String(object(peak)[recipe.peakFields.rt])+' min'},{label:'Matching window',value:String(intent.rtWindowMin)+' min'},{label:'Producing artifact',value:artifact.recordId}]};
+}
+
+type RefLike={kind:'ontology';id:string;namespace:string;label:string;uri?:string};
+/**
+ * Stage 3/4 of the standard review — keep the identification draft, or approve
+ * the quantitative calibration.
+ *
+ * Identity assignment writes the working method's `analysis.compound_assignments`
+ * (the declared home for FAME identities). The compound library is DECLARED
+ * DATA: this handler never invents an identity, never infers elution order, and
+ * never records an unresolved component as zero — components that cannot be
+ * determined are written to `analysis.standard.unavailable` with their reason.
+ *
+ * Calibration approval records the stock concentration, certificate provenance
+ * and dilution arithmetic. A missing input stays absent; nothing defaults to
+ * zero and no quantity is derived here.
+ */
+/** Build the drafted assignment rows for one identified peak (declared data only). */
+function draftAssignments(actor:string,now:()=>string,intent:Record<string,unknown>,existing:Array<Record<string,unknown>>,assignments:Array<unknown>,measuredRt:Map<string,number>=new Map(),peakArtifactId:string=''){
+ const declared=Array.isArray(intent.assignments)?intent.assignments:[];
+ const peaks=new Set<number>();
+ const drafted:Array<Record<string,unknown>>=[];
+ const replacedPeakLabels=new Set<string>();
+ for(const raw of declared){
+  const entry=object(raw),ref=object(entry.compoundRef) as unknown as RefLike,peak=Number(entry.peak);
+  if(!Number.isInteger(peak)||peak<1)throw new Error('Each assignment needs its measured peak number.');
+  if(peaks.has(peak))throw new Error(`Peak ${peak} is assigned twice in one draft.`);
+  peaks.add(peak);
+  if(!String(ref.id).startsWith(`${ref.namespace}:`))throw new Error(`Compound ${String(ref.id)} does not match namespace ${String(ref.namespace)}.`);
+  const state=String(entry.assignmentState??'provisional');
+  if(!['verified','provisional'].includes(state))throw new Error(`Unknown assignment state: ${state}`);
+  const peakLabel=String(peak);
+  replacedPeakLabels.add(peakLabel);
+  const prior=existing.find(candidate=>String(object(object(candidate).provenance).source_peak_label)===peakLabel);
+  const measuredRow=measuredRt.has(peakLabel)
+  const measured=measuredRow?Number(measuredRt.get(peakLabel)):entry.measuredRtMin!==undefined?Number(entry.measuredRtMin):Number(object(prior).expected_rt_min);
+  const window=entry.rtWindowMin!==undefined?Number(entry.rtWindowMin):Number(object(prior).rt_window_min);
+  drafted.push({
+   label:String(ref.label),
+   compound_ref:{kind:'ontology',id:String(ref.id),namespace:String(ref.namespace),label:String(ref.label),...(ref.uri?{uri:ref.uri}:{})},
+   ...(Number.isFinite(measured)?{expected_rt_min:measured}:{}),
+   ...(Number.isFinite(window)&&window>0?{rt_window_min:window}:{}),
+   assignment_state:state,
+   ...(entry.evidence?{reporting_basis_ref:{kind:'ontology',id:'FAME-LOCAL:evidence-note',namespace:'FAME-LOCAL',label:String(entry.evidence)}}:{}),
+   provenance:{
+    entered_by:{kind:'record',type:'user',id:actor},
+    recorded_at:now(),
+    ...(intent.analysisRunId?{source_run_ref:{kind:'record',type:'analysis-run',id:String(intent.analysisRunId)}}:{}),
+    ...(peakArtifactId?{source_peak_artifact_ref:{kind:'record',type:'analysis-output-artifact',id:peakArtifactId}}:{}),
+    source_peak_label:peakLabel,
+   },
+  });
+ }
+ void assignments;
+ // Retain every pre-existing assignment this draft did not re-declare.
+ const retained=existing.filter(candidate=>!replacedPeakLabels.has(String(object(object(candidate).provenance).source_peak_label)));
+ return [...retained,...drafted];
+}
+
+export async function stageGcStandardIdentities(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
+ const method=await read(ctx,actor,intent.methodId,'gc-method');
+ // The measured peaks of the reviewed integration: their exact retention times
+ // and the artifact that produced them. Naming is anchored to MEASURED values,
+ // never to a number typed into the form (and never to the preview).
+ let peakArtifactId=''
+ const measuredRt=new Map<string,number>()
+ if(intent.analysisRunId){
+  const run=await read(ctx,actor,intent.analysisRunId,'analysis-run')
+  const refs=object(object(run.payload).outputManifest).artifactRefs
+  const {recipe}=gcReviewPolicy()
+  peakArtifactId=String(object(object(refs)[recipe.outputs.peaks]).artifactRecordId??'')
+  if(peakArtifactId){
+   const artifact=await read(ctx,actor,peakArtifactId,'analysis-output-artifact')
+   const ap=object(artifact.payload)
+   const value=ap.inlineValue!==undefined?ap.inlineValue:(await getAnalysisArtifactContent(ctx,artifact.recordId)).content
+   for(const row of (Array.isArray(object(value).rows)?object(value).rows:[]) as Array<Record<string,unknown>>){
+    const id=row[recipe.peakFields.id],rt=row[recipe.peakFields.rt]
+    if(id!==undefined&&typeof rt==='number')measuredRt.set(String(id),rt)
+   }
+  }
+ }
+ const prior=object(method.payload),analysis=object(prior.analysis);
+ const assignments=(Array.isArray(analysis.compound_assignments)?analysis.compound_assignments:[]) as Array<Record<string,unknown>>;
+ const declared=Array.isArray(intent.assignments)?intent.assignments:[];
+ const merging=declared.length>0;
+ if(intent.operation==='identify-gc-standard'&&!merging)throw new Error('An identification draft needs at least one assignment.');
+ const merged=merging?draftAssignments(actor,now,intent,assignments,assignments,measuredRt,peakArtifactId):assignments;
+ const unavailable=Array.isArray(intent.unavailable)?intent.unavailable:[];
+ const standard:Record<string,unknown>={...(object(analysis.standard)),...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),...(intent.elutionOrderAssumption?{elutionOrderAssumption:String(intent.elutionOrderAssumption)}:{})};
+ if(unavailable.length>0)standard.unavailable=unavailable;
+ if(intent.operation==='identify-gc-standard'){
+  await save(ctx,{...method,payload:{...prior,analysis:{...analysis,compound_assignments:merged,standard}}},method);
+  const revision=await gcRevisions(ctx,actor,now).capture((await ctx.store.get(method.recordId))!,actor,'derivation');
+  // ONE accepted save may also finish the standard: the completion is folded
+  // into the same act so the scientist never meets a fifth gate for the same
+  // decision. The completion's own policy checks still run (minimum named
+  // peaks, artifact correspondence, the unassigned explanation).
+  let completion:Record<string,unknown>|undefined;
+  const complete=object(intent.complete);
+  if(intent.complete!==undefined&&intent.complete!==null){
+   const targetId=String(intent.measurementId??'');
+   if(!targetId)throw new Error('Finishing the standard needs its measurement reference.');
+   if(!intent.analysisRunId)throw new Error('Finishing the standard needs the successful integration it was reviewed from.');
+   const reason=String(complete.unassignedReason??'');
+   completion=await stageGcCompletion(ctx,actor,{operation:'finish-gc-review',measurementId:targetId,analysisRunId:String(intent.analysisRunId),...(intent.requestId?{requestId:String(intent.requestId)}:{}),...(reason?{unassignedReason:reason}:{})},now) as Record<string,unknown>;
+  }
+  return {methodId:method.recordId,methodRevisionId:revision.recordId,...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),assignmentCount:merged.length,unavailableCount:unavailable.length,...(completion?{completion}:{}),summary:completion?`Save ${merged.length} named peak(s) and finish this standard review.`:`Save the identification draft: ${merged.length} assigned peak(s), ${unavailable.length} declared unavailable.`,recordFields:[{label:'Library',value:String(intent.libraryId??'none declared')},{label:'Assignments',value:String(merged.length)},{label:'Unavailable components',value:(unavailable as Array<Record<string,unknown>>).map(item=>String(object(item).label)).join(', ')||'none'},{label:'Working method',value:method.recordId}]};
+ }
+ const stock=object(intent.stock),concentration=object(stock.concentration);
+ if(!concentration.unit)throw new Error('The certified stock concentration needs a unit.');
+ if(!(Number(concentration.value)>0))throw new Error('The certified stock concentration must be a positive number.');
+ const dilution=stock.dilutionFactor!==undefined?Number(stock.dilutionFactor):undefined;
+ if(dilution!==undefined&&!(dilution>0))throw new Error('The dilution factor must be positive.');
+ const calibration={stock:{concentration:{value:Number(concentration.value),unit:String(concentration.unit)},fractionBasis:String(stock.fractionBasis),...(stock.lot?{lot:String(stock.lot)}:{}),...(stock.certificate?{certificate:String(stock.certificate)}:{}),...(dilution!==undefined?{dilution_factor:dilution}:{})},...(stock.scope?{scope:String(stock.scope)}:{})};
+ const calibratedStandard={...standard,calibration,approvedAt:now(),approvedBy:actor};
+ await save(ctx,{...method,payload:{...prior,analysis:{...analysis,compound_assignments:merged,calibration,standard:calibratedStandard}}},method);
+ const revision=await gcRevisions(ctx,actor,now).capture((await ctx.store.get(method.recordId))!,actor,'derivation');
+ return {methodId:method.recordId,methodRevisionId:revision.recordId,libraryId:String(intent.libraryId),assignmentCount:merged.length,summary:'Approve the quantitative calibration for its stated scope.',recordFields:[{label:'Stock',value:`${Number(concentration.value)} ${String(concentration.unit)}`},{label:'Basis',value:String(stock.fractionBasis)},{label:'Dilution factor',value:String(dilution??'none')},{label:'Lot',value:String(stock.lot??'not recorded')},{label:'Assignments',value:String(merged.length)},{label:'Working method',value:method.recordId}]};
 }
 
 export async function readGcReview(ctx:AppContext,actor:string,input:{entryId?:string;measurementId?:string}){

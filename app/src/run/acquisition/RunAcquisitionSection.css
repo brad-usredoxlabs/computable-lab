@@ -30,6 +30,20 @@
   font-size: 0.8rem;
   color: var(--cl-text-dim);
 }
+.run-acquisition__close {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 0.78rem;
+  background: transparent;
+  color: var(--cl-text-dim);
+  border: 1px solid var(--cl-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.run-acquisition__close:hover {
+  color: var(--cl-text);
+  border-color: var(--cl-border-strong);
+}
 
 .run-acquisition__loading,
 .run-acquisition__empty-text {
@@ -120,6 +134,11 @@
   border-radius: 4px;
   padding: 5px 8px;
   font-size: 0.85rem;
+}
+.run-acquisition__form select option,
+.run-acquisition__form select optgroup {
+  background: var(--cl-bg-elev);
+  color: var(--cl-text);
 }
 .run-acquisition__form-actions {
   display: flex;

@@ -88,6 +88,21 @@
   margin-top: 0.25rem;
 }
 
+.gc-attach select,
+.gc-attach input {
+  background: var(--cl-bg, #0e1116);
+  color: var(--cl-text, #e6edf3);
+  border: 1px solid var(--cl-border, #2b3340);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.gc-attach select option,
+.gc-attach select optgroup {
+  background: var(--cl-bg-elev, #161b22);
+  color: var(--cl-text, #e6edf3);
+}
+
 .gc-attach__error {
   display: flex;
   gap: 0.5rem;

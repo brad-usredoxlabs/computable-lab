@@ -69,7 +69,17 @@ export async function verifyGcAnalysisSources(ctx:AppContext,actor:string,contex
  for(const pin of pins){if(!pin.revisionRef)continue;const current=await readGcRecord(ctx,actor,pin.id);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision');const frozen=await new RecordRevisionService(ctx.store).read(pin.revisionRef,pin.id);if(contentHash(current.payload)!==frozen.payload.contentHash)throw new Error('A pinned GC input changed. Review a new integration.');}
  await verifyAcquisitionPackage(ctx,context.pkg.recordId);
  const methodPin=object(object(binding.methodRef).revisionRef);if(typeof methodPin.id==='string'){
-  const old=await new RecordRevisionService(ctx.store).read({id:methodPin.id},context.method.recordId),recipe=(value:unknown)=>{const copy=structuredClone(object(value)),analysis={...object(copy.analysis)};delete analysis.compound_assignments;if(Object.keys(analysis).length)copy.analysis=analysis;else delete copy.analysis;return copy};
+  const old=await new RecordRevisionService(ctx.store).read({id:methodPin.id},context.method.recordId),recipe=(value:unknown)=>{
+   // The integration's identity is the METHOD as integrated. Peak naming and
+   // the declared-standard provenance are review work written AFTER the run, so
+   // they are stripped from both sides — otherwise the act of naming a peak
+   // would report the method as "changed" and block its own completion.
+   const copy=structuredClone(object(value)),analysis={...object(copy.analysis)};
+   delete analysis.compound_assignments;
+   delete analysis.standard;
+   if(Object.keys(analysis).length)copy.analysis=analysis;else delete copy.analysis;
+   return copy
+  };
   if(contentHash(recipe(old.payload.snapshot))!==contentHash(recipe(context.method.payload)))throw new Error('The GC method changed after integration. Review a new integration before naming peaks.');
  }
  for(const document of (context.sourceContext.sourceDocuments??[]) as Array<{ref:{id:string;revisionRef:{id:string}}}>){await readGcRecord(ctx,actor,document.ref.id,'data-reference');const frozen=await new RecordRevisionService(ctx.store).read(document.ref.revisionRef,document.ref.id),p=object(frozen.payload.snapshot),hash=await hashStream(await ctx.storageService.getProvider(String(p.storageDeviceId)).read(String(p.path)));if(hash.contentHash!==p.contentHash||hash.sizeBytes!==p.sizeBytes)throw new Error('A pinned GC reference document changed. Review its original source.');}
@@ -80,7 +90,11 @@ export async function stageGcCompletion(ctx:AppContext,actor:string,intent:Recor
  if(named.size<policy.minimumNamedPeaks)throw new Error('Review at least '+policy.minimumNamedPeaks+' ontology-linked peak identity before returning this standard.');
  if(assignments.some(assignment=>!result.rows.some(row=>String(row[result.recipe.peakFields.id])===object(assignment.provenance).source_peak_label&&row[result.recipe.peakFields.rt]===assignment.expected_rt_min)||object(object(assignment.provenance).source_peak_artifact_ref).id!==result.artifacts[result.recipe.outputs.peaks]!.recordId))throw new Error('Peak assignments do not match the producing measured artifact.');
  if(policy.requireUnassignedReason&&named.size<result.rows.length&&!String(intent.unassignedReason??'').trim())throw new Error('Explain which remaining peaks are unassigned; do not infer identities from their order.');
- const reviewId=String(intent.requestId),last=reviewId.lastIndexOf('-'),methodRef=await gcPin(ctx,actor,result.method,now),runRef=await gcPin(ctx,actor,result.analysisRun,now),artifacts=[];for(const record of Object.values(result.artifacts))artifacts.push(await gcPin(ctx,actor,record,now));
+ const reviewId=String(intent.requestId??''),last=reviewId.lastIndexOf('-');
+ // The completion cites the reviewed draft identity. A missing/malformed
+ // identity is a NAMED refusal — never NaN written into a record.
+ if(last<=0||!/^\d+$/.test(reviewId.slice(last+1)))throw new Error('This review has no reviewed-draft identity; reopen the review and save again.');
+ const methodRef=await gcPin(ctx,actor,result.method,now),runRef=await gcPin(ctx,actor,result.analysisRun,now),artifacts=[];for(const record of Object.values(result.artifacts))artifacts.push(await gcPin(ctx,actor,record,now));
  const completion={version:1,state:'reviewed',review:{draftId:reviewId.slice(0,last),revision:Number(reviewId.slice(last+1))},methodRef,analysisRunRef:runRef,artifacts,namedPeaks:named.size,detectedPeaks:result.rows.length,assignmentHash:contentHash(assignments),reviewedBy:actor,reviewedAt:now(),...(intent.unassignedReason?{unassignedReason:intent.unassignedReason}:{})};
  const saved=await writeGcRecord(ctx,actor,{...result.target,payload:{...object(result.target.payload),gcReview:completion}},result.target),measurementRevision=await gcPin(ctx,actor,saved,now);
  return {measurementId:saved.recordId,measurementRevisionId:measurementRevision.revisionRef.id,packageId:result.pkg.recordId,methodId:result.method.recordId,methodRevisionId:methodRef.revisionRef.id,analysisRunId:result.analysisRun.recordId,analysisRunRevisionId:runRef.revisionRef.id,signalArtifactId:result.artifacts[result.recipe.outputs.signal]!.recordId,peakArtifactId:result.artifacts[result.recipe.outputs.peaks]!.recordId,summary:'Reviewed '+named.size+' provisional peak identities from the saved integration. The standard is available for a separate sample-comparison and calibration review.',recordFields:[{label:'Integration',value:result.analysisRun.recordId},{label:'Named / detected peaks',value:named.size+' / '+result.rows.length},{label:'Unassigned peaks',value:String(intent.unassignedReason??'None')},{label:'Method revision',value:methodRef.revisionRef.id}]};

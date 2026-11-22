@@ -19,3 +19,62 @@
 .gc-review__table .is-selected { background:var(--cl-bg-elev-2); }
 .gc-review-launches { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:.65rem; }
 @media(max-width:600px){.gc-review {padding:.6rem;} .gc-review header button {margin-left:auto;} .gc-review__table {max-height:20rem;} }
+
+.gc-review__warn { margin: 6px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.5); background: rgba(210,153,34,0.12); color: var(--cl-warn, #d29922); font-weight: 600; }
+.gc-review__hint { margin: 6px 0; font-size: 0.85rem; color: var(--cl-text-dim, #8a93a0); }
+
+.gc-review__receipt { margin: 10px 0; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--cl-success, #3fb950); background: var(--cl-success-soft, rgba(63,185,80,0.12)); font-size: 0.88rem; }
+.gc-compare { margin: 18px 0; padding: 14px; border: 1px solid var(--cl-border, #2b3340); border-radius: 8px; background: var(--cl-bg-elev, #161b22); }
+.gc-compare h3 { margin: 0 0 6px; font-size: 1rem; }
+.gc-compare__pick { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.gc-compare__pick label { margin: 0; min-width: 200px; }
+.gc-compare__path { font-family: monospace; font-size: 0.82rem; color: var(--cl-text-dim, #8a93a0); }
+.gc-compare__entries { list-style: none; margin: 6px 0; padding: 0; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.gc-compare__entries button { text-align: left; font-family: monospace; }
+.gc-compare__entries button.is-selected { outline: 2px solid var(--cl-accent, #58a6ff); }
+.gc-compare__run { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.gc-compare__run label { margin: 0; max-width: 200px; }
+.gc-compare__row--missing td { color: var(--cl-warn, #d29922); }
+
+.gc-review__header-actions { display: flex; align-items: center; gap: 10px; }
+.gc-review__jump { font-size: 0.85rem; font-weight: 600; color: var(--cl-accent, #58a6ff); }
+
+.gc-compare__stack { margin: 10px 0 14px; }
+.gc-compare__plot { margin: 0 0 10px; }
+.gc-compare__plot figcaption { font-size: 0.8rem; font-family: monospace; color: var(--cl-text-dim, #8a93a0); margin-bottom: 2px; }
+.gc-compare__plot .gc-canvas { margin: 0; }
+
+.gc-stack { margin: 10px 0 14px; border: 1px solid var(--cl-border, #2b3340); border-radius: 6px; padding: 8px 10px 4px; background: var(--cl-bg, #0e1116); }
+.gc-stack__bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.gc-stack__title { font-size: 0.82rem; color: var(--cl-text-dim, #8a93a0); }
+.gc-stack__bar button { min-height: 28px; padding: 3px 9px; font-size: 0.78rem; margin: 0; }
+.gc-stack__svg { width: 100%; height: auto; display: block; user-select: none; cursor: crosshair; }
+.gc-compare__stack { margin: 10px 0 14px; }
+
+/* The comparison table fits the pane: the component name is pinned and only the
+   numeric columns scroll. */
+.gc-compare__table-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 4px; }
+.gc-compare__font { display: flex; gap: 4px; margin-left: auto; }
+.gc-compare__font button { min-height: 26px; padding: 2px 8px; margin: 0; font-size: 0.78rem; }
+.gc-compare__table-wrap { max-width: 100%; overflow-x: auto; overflow-y: auto; max-height: 320px; }
+.gc-compare__table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.gc-compare__table th, .gc-compare__table td { padding: 3px 6px; white-space: nowrap; }
+.gc-compare__table th:first-child, .gc-compare__table td:first-child {
+  position: sticky; left: 0; z-index: 2; background: var(--cl-bg-elev, #161b22);
+  min-width: 11rem; max-width: 15rem; overflow: hidden; text-overflow: ellipsis; text-align: left;
+}
+.gc-compare__table thead th:first-child { z-index: 3; }
+.gc-compare__table td:first-child { border-right: 1px solid var(--cl-border, #2b3340); }
+
+.gc-stack__tooltip {
+  position: absolute; z-index: 5; pointer-events: none;
+  display: flex; flex-direction: column; gap: 1px;
+  min-width: 170px; max-width: 280px;
+  padding: 7px 9px; border-radius: 6px;
+  border: 1px solid var(--cl-border-strong, #3a4150);
+  background: var(--cl-bg-elev-2, #1c232c); color: var(--cl-text, #e6edf3);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+  font-size: 0.74rem; line-height: 1.35;
+}
+.gc-stack__tooltip strong { font-size: 0.78rem; }
+.gc-stack__tooltip span { color: var(--cl-text-dim, #8a93a0); }

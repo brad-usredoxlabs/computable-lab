@@ -5,6 +5,8 @@ oneOf:
 - $ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml'
 - $ref: '#/$defs/integration'
 - $ref: '#/$defs/assignment'
+- $ref: '#/$defs/identification'
+- $ref: '#/$defs/calibrationApproval'
 - $ref: '#/$defs/attachment'
 - $ref: '#/$defs/completion'
 $defs:
@@ -271,6 +273,219 @@ $defs:
       else:
         required:
         - packageId
+  # Stage 3 of the standard review: keep the identification draft. Each
+  # assignment is a candidate identity for one measured peak. The component
+  # list is DECLARED DATA (a compound-class library); this operation never
+  # invents identities and never converts an unresolved component into zero.
+  identification:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - methodId
+    - assignments
+    properties:
+      operation:
+        const: identify-gc-standard
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+      entryId:
+        type: string
+        minLength: 1
+      measurementId:
+        type: string
+        minLength: 1
+      methodId:
+        type: string
+        minLength: 1
+      analysisRunId:
+        type: string
+        minLength: 1
+      # Provenance of the component list. Absent when the scientist named peaks
+      # against reference material directly (no declared library was used).
+      libraryId:
+        type: string
+        minLength: 1
+      # Fold the completion into the SAME accepted save: the standard is
+      # reviewed when its names are saved, not in a fifth gate.
+      complete:
+        type: object
+        additionalProperties: false
+        properties:
+          unassignedReason:
+            type: string
+            minLength: 1
+      elutionOrderAssumption:
+        type: string
+        minLength: 1
+      assignments:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/identityAssignment'
+      # Components of the declared standard that cannot be determined in this
+      # analysis. An absent component is unknown; an unavailable one is
+      # DECLARED unavailable with its reason (never a zero concentration).
+      unavailable:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - label
+          - reason
+          properties:
+            label:
+              type: string
+              minLength: 1
+            reason:
+              type: string
+              minLength: 1
+            note:
+              type: string
+  # Stage 4 of the standard review: approve the quantitative calibration.
+  # Two distinct outcomes exist upstream: keeping the identification draft
+  # (above) versus approving quantities (here). Approving records the stock
+  # concentration, its certificate provenance and the dilution arithmetic; a
+  # missing input stays missing rather than defaulting to zero.
+  calibrationApproval:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - methodId
+    - libraryId
+    - stock
+    properties:
+      operation:
+        const: approve-gc-calibration
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+      methodId:
+        type: string
+        minLength: 1
+      analysisRunId:
+        type: string
+        minLength: 1
+      libraryId:
+        type: string
+        minLength: 1
+      stock:
+        type: object
+        additionalProperties: false
+        required:
+        - concentration
+        - fractionBasis
+        properties:
+          concentration:
+            type: object
+            additionalProperties: false
+            required:
+            - value
+            - unit
+            properties:
+              value:
+                type: number
+                exclusiveMinimum: 0
+              unit:
+                type: string
+                minLength: 1
+          fractionBasis:
+            type: string
+            minLength: 1
+          lot:
+            type: string
+            minLength: 1
+          certificate:
+            type: string
+            minLength: 1
+          dilutionFactor:
+            type: number
+            exclusiveMinimum: 0
+          scope:
+            type: string
+            minLength: 1
+      # Approving quantities may carry the identification draft in the SAME
+      # explicit act, so the accepted calibration is never built on an
+      # unstated identity set.
+      elutionOrderAssumption:
+        type: string
+        minLength: 1
+      assignments:
+        type: array
+        items:
+          $ref: '#/$defs/identityAssignment'
+      unavailable:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - label
+          - reason
+          properties:
+            label:
+              type: string
+              minLength: 1
+            reason:
+              type: string
+              minLength: 1
+            note:
+              type: string
+  # One drafted identity: which measured peak carries which declared compound.
+  identityAssignment:
+    type: object
+    additionalProperties: false
+    required:
+    - peak
+    - compoundRef
+    - assignmentState
+    properties:
+      peak:
+        type: integer
+        minimum: 1
+      compoundRef:
+        type: object
+        additionalProperties: false
+        required:
+        - kind
+        - id
+        - namespace
+        - label
+        properties:
+          kind:
+            const: ontology
+          id:
+            type: string
+            pattern: ^[A-Za-z][A-Za-z0-9_-]*:.+$
+          namespace:
+            type: string
+            enum:
+            - CHEBI
+            - FAME-LOCAL
+          label:
+            type: string
+            minLength: 1
+          uri:
+            type: string
+            format: uri
+      measuredRtMin:
+        type: number
+        minimum: 0
+      rtWindowMin:
+        type: number
+        exclusiveMinimum: 0
+      assignmentState:
+        type: string
+        enum: [verified, provisional]
+      evidence:
+        type: string
   completion:
     type: object
     additionalProperties: false

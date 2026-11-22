@@ -6,8 +6,46 @@ BACKEND_DIR="$ROOT_DIR/server"
 FRONTEND_DIR="$ROOT_DIR/app"
 RUNTIME_DIR="$ROOT_DIR/.run"
 
-BACKEND_PORT="${BACKEND_PORT:-3001}"
-FRONTEND_PORT="${FRONTEND_PORT:-5174}"
+ALL_FRONTEND_PORTS=(5174 5192 5193)
+ALL_BACKEND_PORTS=(3001 3192 3093)
+
+TARGET_PORT=""
+while getopts ":p:h" opt; do
+  case "$opt" in
+    p) TARGET_PORT="$OPTARG" ;;
+    h)
+      echo "Usage: $0 [-p <frontend-port>]"
+      echo "  (no args)   Stop all CL frontends/backends (5174/3001, 5192/3192, 5193/3093) and start 5174/3001."
+      echo "  -p <port>   Stop and restart only the specified frontend port and its paired backend."
+      exit 0
+      ;;
+    :)
+      echo "Option -$OPTARG requires a port number." >&2
+      exit 2
+      ;;
+    \?)
+      echo "Unknown option: -$OPTARG" >&2
+      exit 2
+      ;;
+  esac
+done
+
+backend_for_frontend() {
+  case "$1" in
+    5174) echo 3001 ;;
+    5192) echo 3192 ;;
+    5193) echo 3093 ;;
+    *) echo "${BACKEND_PORT:-3001}" ;;
+  esac
+}
+
+if [[ -n "$TARGET_PORT" ]]; then
+  FRONTEND_PORT="$TARGET_PORT"
+  BACKEND_PORT="$(backend_for_frontend "$TARGET_PORT")"
+else
+  FRONTEND_PORT="${FRONTEND_PORT:-5174}"
+  BACKEND_PORT="${BACKEND_PORT:-3001}"
+fi
 
 mkdir -p "$RUNTIME_DIR"
 
@@ -32,14 +70,16 @@ kill_from_pid_file() {
 
 kill_by_port() {
   local port="$1"
+  local pids=""
   if command -v lsof >/dev/null 2>&1; then
-    local pids
     pids="$(lsof -ti tcp:"$port" -sTCP:LISTEN 2>/dev/null || true)"
-    if [[ -n "$pids" ]]; then
-      while IFS= read -r pid; do
-        [[ -n "$pid" ]] && kill_pid_if_running "$pid"
-      done <<< "$pids"
-    fi
+  elif command -v ss >/dev/null 2>&1; then
+    pids="$(ss -tlnp "sport = :$port" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u || true)"
+  fi
+  if [[ -n "$pids" ]]; then
+    while IFS= read -r pid; do
+      [[ -n "$pid" ]] && kill_pid_if_running "$pid"
+    done <<< "$pids"
   fi
 }
 
@@ -54,23 +94,28 @@ kill_by_pattern() {
   fi
 }
 
-# Stop previously launched processes.
-kill_from_pid_file "$RUNTIME_DIR/backend.pid"
-kill_from_pid_file "$RUNTIME_DIR/frontend.pid"
+if [[ -n "$TARGET_PORT" ]]; then
+  echo "Stopping CL stack on frontend :$FRONTEND_PORT / backend :$BACKEND_PORT..."
+  kill_by_port "$BACKEND_PORT"
+  kill_by_port "$FRONTEND_PORT"
+else
+  echo "Stopping all CL instances and backends (5174/3001, 5192/3192, 5193/3093)..."
+  kill_from_pid_file "$RUNTIME_DIR/backend.pid"
+  kill_from_pid_file "$RUNTIME_DIR/frontend.pid"
 
-# Stop by known commands (covers runs started outside this script).
-kill_by_pattern "$BACKEND_DIR.*src/server.ts"
-kill_by_pattern "$BACKEND_DIR.*dist/server.js"
-kill_by_pattern "$FRONTEND_DIR.*vite"
+  kill_by_pattern "$BACKEND_DIR.*src/server.ts"
+  kill_by_pattern "$BACKEND_DIR.*dist/server.js"
+  kill_by_pattern "$FRONTEND_DIR.*vite"
+  kill_by_pattern "tsx.*src/server\.ts"
+  kill_by_pattern "node.*dist/server\.js"
 
-# Also catch stray tsx --watch / node server processes started from any cwd
-# (e.g. `npm run dev -w server` in a random terminal leaves these running).
-kill_by_pattern "tsx.*src/server\.ts"
-kill_by_pattern "node.*dist/server\.js"
-
-# Stop whatever still holds expected ports.
-kill_by_port "$BACKEND_PORT"
-kill_by_port "$FRONTEND_PORT"
+  for p in "${ALL_BACKEND_PORTS[@]}" "$BACKEND_PORT"; do
+    kill_by_port "$p"
+  done
+  for p in "${ALL_FRONTEND_PORTS[@]}" "$FRONTEND_PORT"; do
+    kill_by_port "$p"
+  done
+fi
 
 # Give the OS a moment to release file handles before removing locks.
 sleep 1
@@ -82,23 +127,15 @@ if [[ -d "$WORKSPACE_ROOT" ]]; then
   find "$WORKSPACE_ROOT" -type f \( -name 'index.lock' -o -name 'HEAD.lock' -o -name 'packed-refs.lock' -o -name 'config.lock' \) -print -delete 2>/dev/null || true
 fi
 
-# Path to the agent-workbench repo, used by the Fix-it coder's optional
-# `retrieve` code-search tool. Lexical index needs only python3; if the repo
-# isn't present the tool stays off and the coder falls back to read/grep.
 AGENT_WORKBENCH_ROOT="${AGENT_WORKBENCH_ROOT:-$HOME/git/agent-workbench}"
-
-# Tier-2 (CUDA neural reranker). When set, the retrieve tool reranks lexical
-# candidates with a cross-encoder in a persistent GPU sidecar (uses the
-# agent-workbench .venv python, which has CUDA torch + sentence-transformers).
-# Unset FIXIT_RETRIEVAL_RERANK_MODEL to fall back to lexical-only retrieval;
-# set FIXIT_RETRIEVAL=0 to disable retrieval entirely.
 FIXIT_RETRIEVAL_RERANK_MODEL="${FIXIT_RETRIEVAL_RERANK_MODEL:-BAAI/bge-reranker-v2-m3}"
 FIXIT_RETRIEVAL_USE_GPU="${FIXIT_RETRIEVAL_USE_GPU:-1}"
 
 # Start backend (APP_BASE_PATH points to monorepo root so schema/ and records/ resolve).
 (
   cd "$BACKEND_DIR"
-  APP_BASE_PATH="$ROOT_DIR" \
+  PORT="$BACKEND_PORT" \
+    APP_BASE_PATH="$ROOT_DIR" \
     AGENT_WORKBENCH_ROOT="$AGENT_WORKBENCH_ROOT" \
     FIXIT_RETRIEVAL_RERANK_MODEL="$FIXIT_RETRIEVAL_RERANK_MODEL" \
     FIXIT_RETRIEVAL_USE_GPU="$FIXIT_RETRIEVAL_USE_GPU" \

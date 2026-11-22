@@ -58,6 +58,43 @@ import { ApiError, NetworkError } from './errors'
 import { API_BASE, getCurrentUserId, getSessionToken, setSessionToken } from './base'
 
 /**
+ * === GC-FID standard library (compound-class registry) ===
+ * Mirrors server/src/registry/CompoundClassRegistry.ts. A class with
+ * `gcLibrary: true` is a GC standard the standard-review surface may offer.
+ * The composition, its fraction basis, the components that cannot be
+ * determined and the declared elution-order ASSUMPTION are all data.
+ */
+export interface GcCompoundClass {
+  id: string
+  name: string
+  description?: string
+  gcLibrary?: boolean
+  candidates: Array<{
+    compoundId: string
+    name: string
+    notes?: string
+    chain?: string
+    cas?: string
+    fractionPercent?: number
+  }>
+  standard?: {
+    supplier?: string
+    catalogNumber?: string
+    name?: string
+    fractionBasis?: string
+    lot?: string | null
+    certificate?: string | null
+  }
+  unavailable?: Array<{ label: string; chain?: string; reason: string; note?: string }>
+  elutionOrderAssumption?: string
+  suggestedElutionOrder?: string[]
+  /** Declared STARTING settings for this standard (suggestions, never applied
+   *  silently). The solvent region is intentionally absent — it is declared
+   *  per analysis, not per library. */
+  integrationDefaults?: { areaRejectPaS?: number; note?: string }
+}
+
+/**
  * === Signature plumbing (QMS-3) ===
  * Shapes mirror the server exactly — server/src/api/handlers/SignatureHandlers.ts
  * (POST /signatures) and server/src/api/handlers/RecordHandlers.ts
@@ -2269,6 +2306,11 @@ export type NativeDraftAcceptResponse = {
     materialSpecId?: string
     recipeId?: string
     derivationId?: string
+    /** GC review: the measurement + acquisition + working method the accepted
+     *  attachment minted. Present-or-absent, never present-but-undefined. */
+    measurementId?: string
+    packageId?: string
+    methodId?: string
   }
 
 export const apiClient = {
@@ -2742,6 +2784,95 @@ export const apiClient = {
     return request(
       `/storage/devices/${encodeURIComponent(deviceId)}/browse?path=${encodeURIComponent(path)}`,
     )
+  },
+
+  /** GET /api/gc/trace — read-only FID1A.CH trace decode + peak-preserving downsample. */
+  async getGcTrace(
+    deviceId: string,
+    directoryKey: string,
+    maxPoints = 4000,
+  ): Promise<{
+    success: boolean;
+    format?: string;
+    nPoints: number;
+    returnedPoints: number;
+    t0Min: number;
+    tEndMin: number;
+    dtMin?: number;
+    axisUnits: string;
+    signalUnits: string;
+    yMinPa: number;
+    yMaxPa: number;
+    timeMin: number[];
+    signalPa: number[];
+    sampleMeta?: Record<string, unknown> | null;
+  }> {
+    return request(
+      `/gc/trace?deviceId=${encodeURIComponent(deviceId)}&directoryKey=${encodeURIComponent(directoryKey)}&maxPoints=${encodeURIComponent(String(maxPoints))}`,
+    )
+  },
+
+  /** POST /api/gc/preview-integration — ephemeral in-memory peak integration preview (no writes). */
+  async previewGcIntegration(input: {
+    deviceId: string;
+    directoryKey: string;
+    areaRejectPaS?: number;
+    areaRejectPaMin?: number;
+    heightRejectPa?: number;
+    baselineCorrection?: string;
+    baselineWindowS?: number;
+    peakWidthS?: number;
+    slopeSensitivity?: number;
+    solventExclusions?: Array<{ startMin: number; endMin: number }>;
+  }): Promise<{
+    success: boolean;
+    peaks: Array<{
+      peak: number;
+      rtMin: number;
+      startMin: number;
+      endMin: number;
+      heightPa: number | null;
+      areaPaMin: number | null;
+      areaPaS: number | null;
+      areaPercent: number | null;
+      widthMin: number | null;
+      symmetry: number | null;
+      saturated: boolean;
+      flags: string[];
+    }>;
+    summary: {
+      peakCount: number;
+      totalAreaPaMin: number;
+      totalAreaPaS: number;
+    };
+    effectiveParams: {
+      areaRejectPaS: number;
+      areaRejectPaMin: number;
+      heightRejectPa: number;
+      baselineWindowS: number;
+      peakWidthS: number;
+      slopeSensitivity: number;
+      solventExclusions: Array<{ startMin: number; endMin: number }>;
+    };
+    /**
+     * Why the detector found what it found. The declared prominence floor
+     * scales with the TALLEST peak in the analysed window, so one large peak
+     * left inside the window raises the floor for every smaller peak beside
+     * it. These numbers make that reviewable instead of a silent omission.
+     */
+    diagnostics?: {
+      prominenceFloorPa: number;
+      floors: Array<{ startMin: number; endMin: number; floorPa: number; segmentMaxPa: number }>;
+      suppressedCandidates: Array<{ rtMin: number; heightPa: number }>;
+      suppressedCount: number;
+      skippedInExcludedWindow: number;
+      truncatedAtExclusionBoundary: number;
+    };
+  }> {
+    return request('/gc/preview-integration', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
   },
 
   /**
@@ -5638,14 +5769,22 @@ export const apiClient = {
    * per-candidate through getOntologyTerm above.
    */
   async getCompoundClasses(): Promise<{
-    classes: Array<{
-      id: string
-      name: string
-      description?: string
-      candidates: Array<{ compoundId: string; name: string; notes?: string }>
-    }>
+    classes: Array<GcCompoundClass>
+    diagnostics?: string[]
   }> {
     return request('/compound-classes')
+  },
+
+  /**
+   * List the GC-FID standard libraries declared in the compound-class registry
+   * (`gcLibrary: true`). The composition, fraction basis, unavailable
+   * components and elution-order assumption are ALL declared data — nothing is
+   * inferred from a filename or a line order here.
+   */
+  async getGcCompoundLibraries(): Promise<{ libraries: GcCompoundClass[]; diagnostics?: string[] }> {
+    const result = await this.getCompoundClasses()
+    const libraries = (result.classes ?? []).filter((entry) => entry.gcLibrary === true)
+    return { libraries, ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}) }
   },
 
   /**

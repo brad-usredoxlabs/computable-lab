@@ -49,6 +49,9 @@ export function RunWorkspacePage() {
   // u1resultsroute: carried across into the editor results route so ?id=<eventGraphId>
   // (and any other query) survives the navigation from the run surface.
   const [workspaceSearchParams, setWorkspaceSearchParams] = useSearchParams()
+  // The run's data door is collapsed by default (it used to mount always and
+  // consume the deck stage). ?section=acquisition is its single open control.
+  const acquisitionOpen = workspaceSearchParams.get('section') === 'acquisition'
   const [resolvedStudyId, setResolvedStudyId] = useState<string | null>(urlStudyId ?? null)
   const [resolvedEventGraphId, setResolvedEventGraphId] = useState<string | undefined>(undefined)
   const [runTitle, setRunTitle] = useState<string | null>(null)
@@ -257,13 +260,28 @@ export function RunWorkspacePage() {
                       type="button"
                       className="run-workspace-toolbar__data"
                       data-testid="run-toolbar-data"
+                      aria-pressed={acquisitionOpen}
                       onClick={() => {
                         const next = new URLSearchParams(workspaceSearchParams.toString())
+                        // Toggle: the data door is COLLAPSED by default so the
+                        // deck keeps the whole stage; the toolbar button is the
+                        // one control that opens (and closes) it.
+                        if (acquisitionOpen) {
+                          next.delete('section')
+                          setWorkspaceSearchParams(next, { replace: true })
+                          return
+                        }
                         next.set('section', 'acquisition')
                         setWorkspaceSearchParams(next, { replace: true })
-                        requestAnimationFrame(() => {
+                        // The door is MOUNTED by this state change, so the
+                        // element may not exist for a frame or two: retry a
+                        // few frames instead of silently dropping the focus.
+                        const focusDoor = (attempt = 0) => {
                           const el = document.getElementById('run-acquisition')
-                          if (!el) return
+                          if (!el) {
+                            if (attempt < 10) requestAnimationFrame(() => focusDoor(attempt + 1))
+                            return
+                          }
                           // Same-route "lands in the section": focus (works in
                           // jsdom + real browsers). scrollIntoView is guarded —
                           // jsdom does not implement it.
@@ -271,7 +289,8 @@ export function RunWorkspacePage() {
                           if (typeof el.scrollIntoView === 'function') {
                             el.scrollIntoView({ behavior: 'smooth', block: 'start' })
                           }
-                        })
+                        }
+                        requestAnimationFrame(() => focusDoor())
                       }}
                     >
                       Data
@@ -301,8 +320,16 @@ export function RunWorkspacePage() {
                     acquisition packages whose sourceRunRef names this run and offers
                     the attach affordance. It reuses the page's resolved methodEventGraphId
                     (no second probe) for the door's run-scoped attach binding. */}
-                {runKind === 'run' ? (
-                  <RunAcquisitionSection runId={runId} eventGraphId={resolvedEventGraphId} />
+                {runKind === 'run' && acquisitionOpen ? (
+                  <RunAcquisitionSection
+                    runId={runId}
+                    eventGraphId={resolvedEventGraphId}
+                    onClose={() => {
+                      const next = new URLSearchParams(workspaceSearchParams.toString())
+                      next.delete('section')
+                      setWorkspaceSearchParams(next, { replace: true })
+                    }}
+                  />
                 ) : null}
                 {/* u1acqdoor: a non-'run' record resolved at /runs/:id NAMES its kind
                     (one line) and renders NO acquisition section — no guessed kind for

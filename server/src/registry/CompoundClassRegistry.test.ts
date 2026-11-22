@@ -2,11 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { getCompoundClassRegistry } from './CompoundClassRegistry.js';
 
 describe('CompoundClassRegistry', () => {
-  it('loads all 5 seed entries and list() returns them sorted by id', () => {
+  it('loads all seed entries and list() returns them sorted by id', () => {
     const registry = getCompoundClassRegistry();
     const entries = registry.list();
-
-    expect(entries).toHaveLength(5);
 
     const ids = entries.map((e) => e.id);
     expect(ids).toEqual([
@@ -15,7 +13,27 @@ describe('CompoundClassRegistry', () => {
       'fame-medium-chain',
       'PPARa-activator',
       'PPARa-antagonist',
+      'restek-35077',
     ]);
+  });
+
+  it('exposes the Restek 35077 GC-FID standard library as declared data', () => {
+    const library = getCompoundClassRegistry().get('restek-35077');
+    expect(library).toBeDefined();
+    // gcLibrary marks it as an offerable GC standard.
+    expect(library!.gcLibrary).toBe(true);
+    expect(library!.candidates).toHaveLength(37);
+    expect(library!.standard?.fractionBasis).toBe('percent-by-weight');
+    // C4:0 is DECLARED unavailable (solvent interference) — never a zero.
+    expect(library!.unavailable).toEqual(
+      expect.arrayContaining([expect.objectContaining({ chain: 'C4:0', reason: 'solvent-interference' })]),
+    );
+    // The elution order is an explicit ASSUMPTION, not inferred from line order.
+    expect(library!.elutionOrderAssumption).toBe('certificate-line-order');
+    expect(library!.suggestedElutionOrder).toHaveLength(37);
+    // Composition carries the certificate fractions as data.
+    const butyrate = library!.candidates.find((c) => c.compoundId === 'FAME-LOCAL:methyl-butyrate-n4');
+    expect(butyrate).toMatchObject({ chain: 'C4:0', cas: '623-42-7', fractionPercent: 4 });
   });
 
   it('each entry has all required fields', () => {

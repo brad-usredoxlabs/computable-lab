@@ -38,6 +38,7 @@ vi.mock('../../shared/api/client', () => {
     apiClient: {
       getConfig: vi.fn(),
       registerAcquisitionPackage: vi.fn(),
+      browseStorage: vi.fn(),
     },
     AcquisitionPackageClientError: AcquisitionPackageClientError_,
     ACQUISITION_PACKAGE_CLIENT_ERROR_MESSAGES: {
@@ -308,5 +309,45 @@ describe('GcAttachPanel — GC-12 dirfix MINOR-FIX (defect 2): the register busy
     expect(err.textContent).toContain('ACQUISITION_PACKAGE_UNKNOWN')
     expect(err.textContent).toContain('boom')
     expect(screen.getByTestId(`gc-attach-register-${ENTRY}`).textContent).toBe('Register .D')
+  })
+})
+
+describe('GcAttachPanel — directory picker', () => {
+  it('browses storage on click, navigates into a subfolder, and selects a .D directory', async () => {
+    vi.mocked(apiClient.browseStorage)
+      .mockResolvedValueOnce({
+        success: true,
+        deviceId: 'gc-fid-nas',
+        path: '',
+        entries: [
+          { name: '2026-10-28', path: '2026-10-28', isDirectory: true },
+          { name: 'notes.txt', path: 'notes.txt', isDirectory: false },
+        ],
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        deviceId: 'gc-fid-nas',
+        path: '2026-10-28',
+        entries: [
+          { name: 'RES35077-5.D', path: '2026-10-28/RES35077-5.D', isDirectory: true },
+        ],
+      })
+
+    render(<GcAttachPanel entryId={ENTRY} onAttached={vi.fn()} />)
+    const browseBtn = await screen.findByTestId(`gc-attach-browse-${ENTRY}`)
+    expect(apiClient.browseStorage).not.toHaveBeenCalled()
+
+    fireEvent.click(browseBtn)
+    const folderBtn = await screen.findByRole('button', { name: /2026-10-28/ })
+    expect(apiClient.browseStorage).toHaveBeenCalledWith('vast', '')
+
+    fireEvent.click(folderBtn)
+    const dotDBtn = await screen.findByRole('button', { name: /RES35077-5\.D/ })
+    expect(apiClient.browseStorage).toHaveBeenCalledWith('vast', '2026-10-28')
+
+    fireEvent.click(dotDBtn)
+    const input = screen.getByTestId(`gc-attach-key-${ENTRY}`) as HTMLInputElement
+    expect(input.value).toBe('2026-10-28/RES35077-5.D')
+    expect(screen.queryByTestId(`gc-attach-browser-${ENTRY}`)).toBeNull()
   })
 })

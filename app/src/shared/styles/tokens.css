@@ -11,6 +11,7 @@
  */
 
 .cl-app {
+  color-scheme: dark;
   /* Dark-mode palette (default). The `[data-theme='light']` selector below
      overrides each entry; everything else (layout dimensions, tile/well
      shades) is theme-agnostic. */
@@ -128,6 +129,26 @@
   --color-text: var(--cl-text);
   --color-text-muted: var(--cl-text-dim);
   --color-border: var(--cl-border);
+  --color-primary: var(--cl-accent);
+  --color-error: var(--cl-danger);
+  --color-success: var(--cl-success);
+  --color-warning: var(--cl-warn);
+  --color-info: var(--cl-info);
+
+  /* Alternate short/generic token names used by newer cards & workflows. */
+  --bg-primary: var(--cl-bg);
+  --surface: var(--cl-bg-elev);
+  --surface-primary: var(--cl-bg-elev);
+  --surface-raised: var(--cl-bg-elev-2);
+  --surface-subtle: var(--cl-bg-elev);
+  --text: var(--cl-text);
+  --text-primary: var(--cl-text);
+  --text-muted: var(--cl-text-dim);
+  --border: var(--cl-border);
+  --border-color: var(--cl-border);
+  --accent: var(--cl-accent);
+  --danger: var(--cl-danger);
+  --success: var(--cl-success);
 }
 
 @layer base {
@@ -136,6 +157,10 @@
     background-color: var(--cl-bg-elev);
     border-color: var(--cl-border);
     color-scheme: inherit;
+  }
+  .cl-app :where(select option, select optgroup) {
+    color: var(--cl-text);
+    background-color: var(--cl-bg-elev);
   }
   .cl-app :where(input, textarea)::placeholder {
     color: var(--cl-text-dim);

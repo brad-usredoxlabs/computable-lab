@@ -66,12 +66,16 @@ interface AttachedPackage {
 export function RunAcquisitionSection({
   runId,
   eventGraphId,
+  onClose,
 }: {
   runId: string
   /** The run's method event-graph id (the door's run-scoped binding). Absent
    *  for a run with no method graph — the attach form then names that, it does
    *  not conjure a graph (a missing identity is never conjured). */
   eventGraphId?: string
+  /** Collapse the door (the page mounts it only while the scientist has it
+   *  open). Absent = the door is not collapsible on this surface. */
+  onClose?: () => void
 }) {
   const [packages, setPackages] = useState<AttachedPackage[] | null>(null)
   const [listError, setListError] = useState<string | null>(null)
@@ -117,8 +121,20 @@ export function RunAcquisitionSection({
     >
       <header className="run-acquisition__head">
         <h2 className="run-acquisition__title">Instrument data</h2>
-        <Link to={'/runs/'+encodeURIComponent(runId)+'/gc'}>Review GC standard in conversation</Link>
+        <Link to={'/runs/'+encodeURIComponent(runId)+'/gc'}>GC Review</Link>
+        <Link to={'/runs/'+encodeURIComponent(runId)+'/analysis'}>Analysis</Link>
         <span className="run-acquisition__subtitle">acquisition packages attached to this run</span>
+        {onClose ? (
+          <button
+            type="button"
+            className="run-acquisition__close"
+            data-testid="run-acquisition-close"
+            title="Hide instrument data"
+            onClick={onClose}
+          >
+            Hide
+          </button>
+        ) : null}
       </header>
 
       {listError && (
@@ -144,6 +160,10 @@ export function RunAcquisitionSection({
                 {p.storageDeviceId ?? '—'} · {p.directoryKey ?? '—'}
               </span>
               {p.registeredAt ? <time className="run-acquisition__created" dateTime={p.registeredAt}>{p.registeredAt}</time> : null}
+              <span style={{ display: 'inline-flex', gap: '0.5rem', marginLeft: 'auto' }}>
+                <Link to={'/runs/' + encodeURIComponent(runId) + '/gc'}>GC Review</Link>
+                <Link to={'/runs/' + encodeURIComponent(runId) + '/analysis'}>Analyze</Link>
+              </span>
             </li>
           ))}
         </ul>
@@ -217,6 +237,38 @@ function RunScopedAttachForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ token: string; message: string } | null>(null)
   const [configError, setConfigError] = useState<string | null>(null)
+  const [browseOpen, setBrowseOpen] = useState(false)
+  const [browsePath, setBrowsePath] = useState('')
+  const [browseEntries, setBrowseEntries] = useState<Array<{ name: string; path: string; isDirectory: boolean }>>([])
+  const [browseBusy, setBrowseBusy] = useState(false)
+  const [browseError, setBrowseError] = useState<string | null>(null)
+
+  const loadDirectory = async (targetPath: string) => {
+    if (!deviceId) return
+    setBrowseBusy(true)
+    setBrowseError(null)
+    try {
+      const res = await apiClient.browseStorage(deviceId, targetPath)
+      const dirs = (res.entries ?? [])
+        .filter((e) => e.isDirectory)
+        .sort((a, b) => a.name.localeCompare(b.name))
+      setBrowsePath(res.path ?? targetPath)
+      setBrowseEntries(dirs)
+    } catch (err) {
+      setBrowseError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBrowseBusy(false)
+    }
+  }
+
+  const toggleBrowse = () => {
+    if (browseOpen) {
+      setBrowseOpen(false)
+      return
+    }
+    setBrowseOpen(true)
+    void loadDirectory(browsePath)
+  }
 
   // The device dropdown is CONFIG DATA (GET /config) — the config device id,
   // never a mount path. Default to the default device (config `default: true`).
@@ -319,7 +371,13 @@ function RunScopedAttachForm({
         id="run-acquisition-device"
         data-testid="run-acquisition-attach-device"
         value={deviceId}
-        onChange={(e) => setDeviceId(e.target.value)}
+        onChange={(e) => {
+          setDeviceId(e.target.value)
+          setBrowseOpen(false)
+          setBrowsePath('')
+          setBrowseEntries([])
+          setBrowseError(null)
+        }}
       >
         {devices.map((d) => (
           <option key={d.id} value={d.id}>
@@ -330,13 +388,108 @@ function RunScopedAttachForm({
       <label className="run-acquisition__label" htmlFor="run-acquisition-directory">
         .D directory
       </label>
-      <input
-        id="run-acquisition-directory"
-        data-testid="run-acquisition-attach-directory"
-        value={directoryKey}
-        placeholder="path/relative/to/device/root.D"
-        onChange={(e) => setDirectoryKey(e.target.value)}
-      />
+      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+        <input
+          id="run-acquisition-directory"
+          data-testid="run-acquisition-attach-directory"
+          value={directoryKey}
+          placeholder="path/relative/to/device/root.D"
+          onChange={(e) => setDirectoryKey(e.target.value)}
+          style={{ flex: 1 }}
+        />
+        <button
+          type="button"
+          data-testid="run-acquisition-attach-browse"
+          onClick={toggleBrowse}
+        >
+          {browseOpen ? 'Hide folders' : 'Browse…'}
+        </button>
+      </div>
+      {browseOpen && (
+        <div
+          className="run-acquisition__browser"
+          data-testid="run-acquisition-attach-browser"
+          style={{
+            marginTop: '0.375rem',
+            marginBottom: '0.5rem',
+            padding: '0.5rem',
+            border: '1px solid var(--cl-border, #3a4150)',
+            borderRadius: '0.375rem',
+            background: 'var(--cl-bg-elev, #161b22)',
+            color: 'var(--cl-text, #e6edf3)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.375rem', fontSize: '0.85em' }}>
+            <span style={{ fontFamily: 'monospace', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              /{browsePath}
+            </span>
+            {browsePath && (
+              <button
+                type="button"
+                data-testid="run-acquisition-attach-browse-up"
+                onClick={() => {
+                  const parent = browsePath.split('/').slice(0, -1).join('/')
+                  void loadDirectory(parent)
+                }}
+              >
+                Up
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadDirectory(browsePath)}
+              disabled={browseBusy}
+            >
+              {browseBusy ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
+          {browseError && (
+            <div className="run-acquisition__form-error" role="alert" data-testid="run-acquisition-attach-browse-error">
+              {browseError}
+            </div>
+          )}
+          {!browseBusy && !browseError && browseEntries.length === 0 && (
+            <div style={{ fontSize: '0.85em', color: '#6b7280' }}>No subdirectories in this folder.</div>
+          )}
+          {browseEntries.length > 0 && (
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: '12rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              {browseEntries.map((entry) => {
+                const isDotD = entry.name.toLowerCase().endsWith('.d')
+                return (
+                  <li key={entry.path} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85em' }}>
+                    <button
+                      type="button"
+                      style={{ flex: 1, textAlign: 'left', fontFamily: 'monospace' }}
+                      onClick={() => {
+                        if (isDotD) {
+                          setDirectoryKey(entry.path)
+                          setBrowseOpen(false)
+                        } else {
+                          void loadDirectory(entry.path)
+                        }
+                      }}
+                    >
+                      {isDotD ? '📦 ' : '📁 '}
+                      {entry.name}
+                    </button>
+                    {!isDotD && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDirectoryKey(entry.path)
+                          setBrowseOpen(false)
+                        }}
+                      >
+                        Select
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
       <label className="run-acquisition__label" htmlFor="run-acquisition-assay">
         Assay
       </label>

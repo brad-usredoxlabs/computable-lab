@@ -1,0 +1,199 @@
+/**
+ * Stage 3/4 of the GC standard review — the declared contract.
+ *
+ * Pins the things that must not drift:
+ *  - the `identify-gc-standard` and `approve-gc-calibration` intents are
+ *    schema-valid, and the schema refuses an assignment without an identity
+ *    state or a calibration without a stock concentration;
+ *  - the declared adapter registry exposes both operations with resolvable
+ *    request-schema pointers (no second capability system);
+ *  - the Restek 35077 library is DATA: 37 components, C4:0 declared
+ *    unavailable (never a zero), and the elution order marked as an assumption.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parse } from 'yaml';
+import Ajv2020 from 'ajv/dist/2020.js';
+import { getCompoundClassRegistry } from '../registry/CompoundClassRegistry.js';
+
+const ROOT = resolve(__dirname, '../../..');
+
+function reviewSchema(): Record<string, unknown> {
+  return parse(readFileSync(resolve(ROOT, 'schema/workflow/gc-review.schema.yaml'), 'utf8'));
+}
+
+function compilerFor(def: string) {
+  const schema = reviewSchema();
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  return ajv.compile({ $schema: schema.$schema, $defs: schema.$defs, $ref: `#/$defs/${def}` } as object);
+}
+
+const assignment = {
+  peak: 3,
+  compoundRef: {
+    kind: 'ontology',
+    id: 'FAME-LOCAL:methyl-butyrate-n4',
+    namespace: 'FAME-LOCAL',
+    label: 'Methyl butyrate',
+  },
+  measuredRtMin: 8.1,
+  rtWindowMin: 0.15,
+  assignmentState: 'provisional',
+};
+
+describe('GC standard review — identification draft', () => {
+  it('validates a declared identification draft', () => {
+    const valid = compilerFor('identification');
+    expect(
+      valid({
+        operation: 'identify-gc-standard',
+        runId: 'RUN-1',
+        methodId: 'GCM-GC-1',
+        libraryId: 'restek-35077',
+        elutionOrderAssumption: 'certificate-line-order',
+        assignments: [assignment],
+        unavailable: [{ label: 'C4:0 Methyl butyrate', reason: 'solvent-interference' }],
+      }),
+    ).toBe(true);
+  });
+
+  it('refuses an assignment with no identity state (no silent default)', () => {
+    const valid = compilerFor('identification');
+    const { assignmentState: _omitted, ...withoutState } = assignment;
+    expect(
+      valid({
+        operation: 'identify-gc-standard',
+        methodId: 'GCM-GC-1',
+        libraryId: 'restek-35077',
+        assignments: [withoutState],
+      }),
+    ).toBe(false);
+  });
+
+  it('accepts the ONE-SAVE shape: every name plus the completion in a single intent', () => {
+    const valid = compilerFor('identification');
+    expect(
+      valid({
+        operation: 'identify-gc-standard',
+        measurementId: 'MSR-GC-1',
+        methodId: 'GCM-GC-1',
+        analysisRunId: 'ANR-GC-1',
+        assignments: [assignment],
+        complete: { unassignedReason: 'Peak 2 below the reporting threshold' },
+      }),
+    ).toBe(true);
+  });
+
+  it('accepts a save with no declared library and an empty completion object', () => {
+    const valid = compilerFor('identification');
+    expect(
+      valid({
+        operation: 'identify-gc-standard',
+        measurementId: 'MSR-GC-1',
+        methodId: 'GCM-GC-1',
+        assignments: [assignment],
+        complete: {},
+      }),
+    ).toBe(true);
+  });
+
+  it('refuses an empty assignment list', () => {
+    const valid = compilerFor('identification');
+    expect(
+      valid({
+        operation: 'identify-gc-standard',
+        methodId: 'GCM-GC-1',
+        libraryId: 'restek-35077',
+        assignments: [],
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('GC standard review — calibration approval', () => {
+  it('validates an approval carrying its identification draft and stock facts', () => {
+    const valid = compilerFor('calibrationApproval');
+    expect(
+      valid({
+        operation: 'approve-gc-calibration',
+        runId: 'RUN-1',
+        methodId: 'GCM-GC-1',
+        libraryId: 'restek-35077',
+        assignments: [assignment],
+        stock: {
+          concentration: { value: 1000, unit: 'ug/mL' },
+          fractionBasis: 'percent-by-weight',
+          dilutionFactor: 1,
+          lot: 'L1',
+          scope: 'standard review',
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it('refuses an approval without a stock concentration', () => {
+    const valid = compilerFor('calibrationApproval');
+    expect(
+      valid({
+        operation: 'approve-gc-calibration',
+        methodId: 'GCM-GC-1',
+        libraryId: 'restek-35077',
+        stock: { fractionBasis: 'percent-by-weight' },
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('GC adapter declarations expose the new operations', () => {
+  it('registers identify-gc-standard and approve-gc-calibration with resolvable request schemas', () => {
+    const manifest = parse(readFileSync(resolve(ROOT, 'config/agent/interaction-adapters.yaml'), 'utf8')) as {
+      adapters?: Record<
+        string,
+        { discovery?: { operations?: Array<{ id: string; requestSchema?: string }> } }
+      >;
+    };
+    const operations = Object.values(manifest.adapters ?? {}).flatMap(
+      (entry) => entry.discovery?.operations ?? [],
+    );
+    for (const id of ['identify-gc-standard', 'approve-gc-calibration']) {
+      const declared = operations.find((operation) => operation.id === id);
+      expect(declared, `${id} must be declared`).toBeDefined();
+      const pointer = String(declared!.requestSchema ?? '');
+      expect(pointer).toContain('gc-review.schema.yaml#/$defs/');
+      expect(pointer.split('#/$defs/')[1]).toBe(
+        id === 'identify-gc-standard' ? 'identification' : 'calibrationApproval',
+      );
+    }
+  });
+});
+
+describe('Restek 35077 library is declared data', () => {
+  it('declares 37 components, the unavailable C4:0 row and an elution-order assumption', () => {
+    const library = getCompoundClassRegistry().get('restek-35077');
+    expect(library).toBeDefined();
+    expect(library!.gcLibrary).toBe(true);
+    expect(library!.candidates).toHaveLength(37);
+    expect(library!.unavailable?.map((entry) => entry.chain)).toContain('C4:0');
+    expect(library!.elutionOrderAssumption).toBe('certificate-line-order');
+    // The assumption is explicit data, never inferred from line order.
+    expect(library!.suggestedElutionOrder).toHaveLength(37);
+  });
+
+  it('declares its STARTING threshold as data, and never declares a solvent region', () => {
+    const library = getCompoundClassRegistry().get('restek-35077');
+    // A suggestion with a reason attached — the surface must show it, not apply it.
+    expect(library!.integrationDefaults?.areaRejectPaS).toBe(100);
+    expect(library!.integrationDefaults?.note).toBeTruthy();
+    // The solvent window depends on each run's column/temperature program, so
+    // the library declares no exclusion REGION (only the C4:0 interference
+    // note). Checked structurally, so prose may still mention the solvent.
+    expect(Object.keys(library!.integrationDefaults ?? {}).sort()).toEqual(['areaRejectPaS', 'note']);
+    const raw = parse(
+      readFileSync(resolve(ROOT, 'schema/registry/compound-classes/restek-35077.yaml'), 'utf8'),
+    ) as Record<string, unknown>;
+    expect(raw).not.toHaveProperty('solventExclusions');
+    expect(raw).not.toHaveProperty('timedEvents');
+    expect(raw).not.toHaveProperty('integrationDefaults.solventExclusion');
+  });
+});

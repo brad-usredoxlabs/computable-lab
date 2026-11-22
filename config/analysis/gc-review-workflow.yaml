@@ -44,8 +44,20 @@ operations:
 - use-gc-package
 - integrate-gc
 - assign-gc-peak
+- identify-gc-standard
+- approve-gc-calibration
 - finish-gc-review
 editableFields:
+- standard.libraryId
+- standard.areaRejectPaS
+- standard.solventExclusions
+- standard.assignments
+- standard.unavailable
+- standard.stockConcentration
+- standard.stockUnit
+- standard.lot
+- standard.certificate
+- standard.dilutionFactor
 - analysis.quantity
 - analysis.compareOpen
 - comparison.selected

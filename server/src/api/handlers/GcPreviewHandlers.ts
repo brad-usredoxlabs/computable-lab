@@ -1,0 +1,216 @@
+/**
+ * GcPreviewHandlers — fast, read-only GC-FID trace decoding and ephemeral
+ * peak-integration preview (zero canonical writes, zero draft ceremony).
+ *
+ * Uses the configured StorageService provider (local-mount / NAS / S3) to
+ * read FID1A.CH (and optional SAMPLE.XML) from a .D directory, then delegates
+ * decoding and in-memory integration to `computable_lab_analysis.gc_preview`.
+ */
+import { spawn } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { FastifyRequest, FastifyReply } from 'fastify';
+import type { AppContext } from '../../server.js';
+import { StorageError, assertSafeRelativePath } from '../../storage/types.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const PYTHON_SRC_DIR = resolve(__dirname, '../../../python-executor-service/src');
+
+export interface GcTraceQuery {
+  deviceId?: string;
+  directoryKey?: string;
+  maxPoints?: string;
+}
+
+export interface GcPreviewIntegrationBody {
+  deviceId: string;
+  directoryKey: string;
+  areaRejectPaS?: number;
+  areaRejectPaMin?: number;
+  heightRejectPa?: number;
+  baselineCorrection?: string;
+  baselineWindowS?: number;
+  peakWidthS?: number;
+  slopeSensitivity?: number;
+  minWidthFactor?: number;
+  maxWidthFactor?: number;
+  solventExclusions?: Array<{ startMin: number; endMin: number }>;
+}
+
+async function readStreamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+async function runGcPreviewPython(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn('python3', ['-m', 'computable_lab_analysis.gc_preview'], {
+      env: {
+        ...process.env,
+        PYTHONPATH: process.env.PYTHONPATH
+          ? `${PYTHON_SRC_DIR}:${process.env.PYTHONPATH}`
+          : PYTHON_SRC_DIR,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    child.stdout.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
+    child.on('error', (err) => rejectPromise(err));
+    child.on('close', (code) => {
+      const stdout = Buffer.concat(stdoutChunks).toString('utf8').trim();
+      const stderr = Buffer.concat(stderrChunks).toString('utf8').trim();
+      if (!stdout) {
+        rejectPromise(new Error(stderr || `gc_preview exited with code ${code}`));
+        return;
+      }
+      try {
+        resolvePromise(JSON.parse(stdout) as Record<string, unknown>);
+      } catch {
+        rejectPromise(new Error(`Invalid JSON from gc_preview: ${stdout.slice(0, 200)}`));
+      }
+    });
+
+    child.stdin.write(JSON.stringify(payload));
+    child.stdin.end();
+  });
+}
+
+async function readAcquisitionFiles(
+  ctx: AppContext,
+  deviceId: string,
+  directoryKey: string,
+  includeSampleXml: boolean,
+): Promise<{ fid1aChBase64: string; sampleXmlBase64?: string }> {
+  assertSafeRelativePath(directoryKey);
+  const provider = ctx.storageService.getProvider(deviceId);
+  const cleanDir = directoryKey.replace(/\/+$/, '');
+  const chPath = cleanDir ? `${cleanDir}/FID1A.CH` : 'FID1A.CH';
+  const chStream = await provider.read(chPath);
+  const chBuf = await readStreamToBuffer(chStream);
+
+  let sampleXmlBase64: string | undefined;
+  if (includeSampleXml) {
+    try {
+      const xmlPath = cleanDir ? `${cleanDir}/SAMPLE.XML` : 'SAMPLE.XML';
+      const xmlStream = await provider.read(xmlPath);
+      const xmlBuf = await readStreamToBuffer(xmlStream);
+      sampleXmlBase64 = xmlBuf.toString('base64');
+    } catch {
+      // SAMPLE.XML is optional for trace preview
+    }
+  }
+
+  return {
+    fid1aChBase64: chBuf.toString('base64'),
+    ...(sampleXmlBase64 ? { sampleXmlBase64 } : {}),
+  };
+}
+
+export function createGcPreviewHandlers(ctx: AppContext) {
+  async function getTrace(
+    request: FastifyRequest<{ Querystring: GcTraceQuery }>,
+    reply: FastifyReply,
+  ) {
+    const deviceId = request.query?.deviceId?.trim() ?? '';
+    const directoryKey = request.query?.directoryKey?.trim() ?? '';
+    const maxPoints = request.query?.maxPoints ? Number(request.query.maxPoints) : 4000;
+
+    if (!deviceId || !directoryKey) {
+      return reply.status(400).send({
+        success: false,
+        error: 'deviceId and directoryKey query parameters are required',
+      });
+    }
+    if (!ctx.storageService.has(deviceId)) {
+      return reply.status(404).send({
+        success: false,
+        error: `storage device not found: ${deviceId}`,
+      });
+    }
+
+    try {
+      const files = await readAcquisitionFiles(ctx, deviceId, directoryKey, true);
+      const result = await runGcPreviewPython({
+        mode: 'trace',
+        source: `${deviceId}:${directoryKey}/FID1A.CH`,
+        maxPoints: Number.isFinite(maxPoints) && maxPoints > 0 ? maxPoints : 4000,
+        ...files,
+      });
+      if (!result.success) {
+        return reply.status(422).send(result);
+      }
+      return reply.send(result);
+    } catch (err) {
+      if (err instanceof StorageError) {
+        const status = err.code === 'NOT_FOUND' ? 404 : err.code === 'TRAVERSAL_BLOCKED' ? 400 : 500;
+        return reply.status(status).send({ success: false, code: err.code, error: err.message });
+      }
+      return reply.status(500).send({
+        success: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  async function previewIntegration(
+    request: FastifyRequest<{ Body: GcPreviewIntegrationBody }>,
+    reply: FastifyReply,
+  ) {
+    const body = request.body ?? ({} as GcPreviewIntegrationBody);
+    const deviceId = typeof body.deviceId === 'string' ? body.deviceId.trim() : '';
+    const directoryKey = typeof body.directoryKey === 'string' ? body.directoryKey.trim() : '';
+
+    if (!deviceId || !directoryKey) {
+      return reply.status(400).send({
+        success: false,
+        error: 'deviceId and directoryKey are required',
+      });
+    }
+    if (!ctx.storageService.has(deviceId)) {
+      return reply.status(404).send({
+        success: false,
+        error: `storage device not found: ${deviceId}`,
+      });
+    }
+
+    try {
+      const files = await readAcquisitionFiles(ctx, deviceId, directoryKey, false);
+      const result = await runGcPreviewPython({
+        mode: 'preview',
+        source: `${deviceId}:${directoryKey}/FID1A.CH`,
+        ...files,
+        ...(body.areaRejectPaS !== undefined ? { areaRejectPaS: body.areaRejectPaS } : {}),
+        ...(body.areaRejectPaMin !== undefined ? { areaRejectPaMin: body.areaRejectPaMin } : {}),
+        ...(body.heightRejectPa !== undefined ? { heightRejectPa: body.heightRejectPa } : {}),
+        ...(body.baselineCorrection !== undefined ? { baselineCorrection: body.baselineCorrection } : {}),
+        ...(body.baselineWindowS !== undefined ? { baselineWindowS: body.baselineWindowS } : {}),
+        ...(body.peakWidthS !== undefined ? { peakWidthS: body.peakWidthS } : {}),
+        ...(body.slopeSensitivity !== undefined ? { slopeSensitivity: body.slopeSensitivity } : {}),
+        ...(body.minWidthFactor !== undefined ? { minWidthFactor: body.minWidthFactor } : {}),
+        ...(body.maxWidthFactor !== undefined ? { maxWidthFactor: body.maxWidthFactor } : {}),
+        ...(body.solventExclusions !== undefined ? { solventExclusions: body.solventExclusions } : {}),
+      });
+      if (!result.success) {
+        return reply.status(422).send(result);
+      }
+      return reply.send(result);
+    } catch (err) {
+      if (err instanceof StorageError) {
+        const status = err.code === 'NOT_FOUND' ? 404 : err.code === 'TRAVERSAL_BLOCKED' ? 400 : 500;
+        return reply.status(status).send({ success: false, code: err.code, error: err.message });
+      }
+      return reply.status(500).send({
+        success: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  return { getTrace, previewIntegration };
+}

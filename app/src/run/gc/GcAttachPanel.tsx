@@ -32,6 +32,14 @@ interface StorageDevice {
   mountPath?: string
 }
 
+interface BrowseEntry {
+  name: string
+  path: string
+  isDirectory: boolean
+  sizeBytes?: number
+  modifiedAt?: string
+}
+
 export function GcAttachPanel({
   entryId,
   sourceRunRef,
@@ -71,6 +79,38 @@ export function GcAttachPanel({
   // was a failed config fetch. The error is tracked separately and rendered
   // as an error row (precedent: OwnershipPolicySection's loadError arm).
   const [configError, setConfigError] = useState<string | null>(null)
+  const [browseOpen, setBrowseOpen] = useState(false)
+  const [browsePath, setBrowsePath] = useState('')
+  const [browseEntries, setBrowseEntries] = useState<BrowseEntry[]>([])
+  const [browseBusy, setBrowseBusy] = useState(false)
+  const [browseError, setBrowseError] = useState<string | null>(null)
+
+  const loadDirectory = async (targetPath: string) => {
+    if (!deviceId) return
+    setBrowseBusy(true)
+    setBrowseError(null)
+    try {
+      const res = await apiClient.browseStorage(deviceId, targetPath)
+      const dirs = (res.entries ?? [])
+        .filter((e) => e.isDirectory)
+        .sort((a, b) => a.name.localeCompare(b.name))
+      setBrowsePath(res.path ?? targetPath)
+      setBrowseEntries(dirs)
+    } catch (err) {
+      setBrowseError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBrowseBusy(false)
+    }
+  }
+
+  const toggleBrowse = () => {
+    if (browseOpen) {
+      setBrowseOpen(false)
+      return
+    }
+    setBrowseOpen(true)
+    void loadDirectory(browsePath)
+  }
 
   // The device dropdown is CONFIG DATA (GET /config) — never a hardcoded
   // path (bait #7). The mount path is NEVER rendered as an input.
@@ -204,7 +244,13 @@ export function GcAttachPanel({
         id={`gc-attach-device-${entryId}`}
         data-testid={`gc-attach-device-${entryId}`}
         value={deviceId}
-        onChange={(e) => setDeviceId(e.target.value)}
+        onChange={(e) => {
+          setDeviceId(e.target.value)
+          setBrowseOpen(false)
+          setBrowsePath('')
+          setBrowseEntries([])
+          setBrowseError(null)
+        }}
       >
         {devices.map((d) => (
           <option key={d.id} value={d.id}>
@@ -224,11 +270,106 @@ export function GcAttachPanel({
       />
       <button
         type="button"
+        data-testid={`gc-attach-browse-${entryId}`}
+        onClick={toggleBrowse}
+      >
+        {browseOpen ? 'Hide folders' : 'Browse…'}
+      </button>
+      <button
+        type="button"
         data-testid={`gc-attach-register-${entryId}`}
         onClick={() => void register()}
       >
         {busy ? 'Registering…' : 'Register .D'}
       </button>
+      {browseOpen && (
+        <div
+          className="gc-attach__browser"
+          data-testid={`gc-attach-browser-${entryId}`}
+          style={{
+            marginTop: '0.5rem',
+            padding: '0.5rem',
+            border: '1px solid var(--cl-border, #3a4150)',
+            borderRadius: '0.375rem',
+            background: 'var(--cl-bg-elev, #161b22)',
+            color: 'var(--cl-text, #e6edf3)',
+            width: '100%',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.375rem', fontSize: '0.85em' }}>
+            <span style={{ fontFamily: 'monospace', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              /{browsePath}
+            </span>
+            {browsePath && (
+              <button
+                type="button"
+                data-testid={`gc-attach-browse-up-${entryId}`}
+                onClick={() => {
+                  const parent = browsePath.split('/').slice(0, -1).join('/')
+                  void loadDirectory(parent)
+                }}
+              >
+                Up
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadDirectory(browsePath)}
+              disabled={browseBusy}
+            >
+              {browseBusy ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
+          {browseError && (
+            <div className="gc-attach__error" role="alert" data-testid={`gc-attach-browse-error-${entryId}`}>
+              {browseError}
+            </div>
+          )}
+          {!browseBusy && !browseError && browseEntries.length === 0 && (
+            <div style={{ fontSize: '0.85em', color: '#6b7280' }}>No subdirectories in this folder.</div>
+          )}
+          {browseEntries.length > 0 && (
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: '12rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              {browseEntries.map((entry) => {
+                const isDotD = entry.name.toLowerCase().endsWith('.d')
+                return (
+                  <li
+                    key={entry.path}
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85em' }}
+                  >
+                    <button
+                      type="button"
+                      style={{ flex: 1, textAlign: 'left', fontFamily: 'monospace' }}
+                      onClick={() => {
+                        if (isDotD) {
+                          setDirectoryKey(entry.path)
+                          setBrowseOpen(false)
+                        } else {
+                          void loadDirectory(entry.path)
+                        }
+                      }}
+                    >
+                      {isDotD ? '📦 ' : '📁 '}
+                      {entry.name}
+                    </button>
+                    {!isDotD && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDirectoryKey(entry.path)
+                          setBrowseOpen(false)
+                        }}
+                      >
+                        Select
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
       {/* GC-12 dirfix MINOR-FIX (defect 2): the register's OWN busy note — a
           click during an in-flight register is VISIBLE here (a named note),
           never a silent swallow. Kept distinct from the `error` surface so a
