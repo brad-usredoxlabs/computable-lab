@@ -23,7 +23,7 @@ export interface ComponentContract {
 }
 export interface InteractionRegistry {
  version:1;
- discovery:{title:string;guidance:string;composition:{implemented:boolean;owner:'CC-05b';maxSteps:number;minAutoPlanRequests:number;plannerGuidance:string;origins?:Record<string,string>;sourceLinks?:Array<{contextField:string;recordPath:string}>}};
+ discovery:{title:string;guidance:string;composition:{implemented:boolean;owner:'CC-05b';maxSteps:number;minAutoPlanRequests:number;maxOutputTokens:number|null;plannerGuidance:string;origins?:Record<string,string>;sourceLinks?:Array<{contextField:string;recordPath:string}>}};
  adapters:Record<string,InteractionAdapter>;
 }
 

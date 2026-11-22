@@ -43,3 +43,7 @@ expanding or changing the selection.
 Acceptance evidence: a real MAFFT run on a disposable project, aligned ungapped
 residues equal to the selected sources, saved collection/run/artifact references,
 reload without writes, and usable phone review controls alongside persistent chat.
+
+Conversation Controller adoption is implemented by CC-10. See
+`test-prompts/conversation-controller-cc10-20261121.md` for native lifecycle,
+real-engine browser evidence, recovery, deployment scope and remaining source gaps.

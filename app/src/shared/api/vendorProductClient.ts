@@ -5,7 +5,7 @@ import type {TaskInteraction} from '../../types/agentTask'
 
 export const vendorProductApi = {
   policy: () => request<ProductIntakePolicy>('/vendor-product-intake/policy'),
-  extract: (body: { url: string; title: string; task?:TaskInteraction; documentUrl?: string; documentKind?: string; priorExtractionId?: string; upload?: {fileName: string; contentBase64: string} }, signal?: AbortSignal) => request<ProductExtraction>('/vendor-product-intake', { method: 'POST', body: JSON.stringify(body), ...(signal ? { signal } : {}) }),
+  extract: (body: { url: string; title: string; snippet?: string; task?:TaskInteraction; documentUrl?: string; documentKind?: string; priorExtractionId?: string; upload?: {fileName: string; contentBase64: string}; pastedSource?: {text: string; url?: string} }, signal?: AbortSignal) => request<ProductExtraction>('/vendor-product-intake', { method: 'POST', body: JSON.stringify(body), ...(signal ? { signal } : {}) }),
   compile: (intent: ProductReview, prior?: ProductCompiled) => request<ProductCompiled>('/drafts/compile', { method: 'POST', body: JSON.stringify({ adapter: 'vendor-product-ingestion', intent, ...(prior ? { draftId: prior.draftId, revision: prior.revision } : {}) }) }),
   accept: (draft: ProductCompiled) => request<ProductAccepted>('/drafts/accept', { method: 'POST', body: JSON.stringify({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash }) }),
   ontology: (query: string, ontologies: string[]) => request<{results: Array<{id: string; label: string; namespace: string; uri: string; description?: string}>}>(`/ontology/search?${new URLSearchParams({q: query, ontologies: ontologies.join(','), limit: '12'})}`),

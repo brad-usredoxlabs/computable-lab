@@ -7,6 +7,17 @@ use the shared PDF/text extraction and inference infrastructure. An unavailable
 PDF is reported honestly; the reviewer can supply a PDF URL or upload the file.
 Readable HTML is a labeled fallback, never described as a downloaded PDF.
 
+Save as much supported material data as the extraction recovered. A material
+concept is independent of vendor, catalog number, commercial product name,
+package size and inventory. The clean material identity is required; missing
+optional chemistry or commercial details do not block its acceptance. When
+vendor and catalog number are available, also create the linked vendor product;
+its display name may reuse the concept name when no commercial name was found.
+Otherwise save the concept alone, preserving all scraped commercial details and
+source evidence in the accepted extraction for later enrichment. Unknown fields
+stay absent. Existing concept values are retained; newly recovered facts may fill
+missing concept fields without replacing curated values.
+
 Vendor selection starts acquisition and extraction immediately. A declarative
 vendor-document registry defines vendor hosts, catalog identifiers, document
 roles, discovery links/APIs/templates, actual file formats, country/language,
@@ -17,6 +28,21 @@ catalog identity and declared official document hosts; general catalogs and a
 different product's documents are not silently ingested. Download the original
 bytes, not a search engine's summary masquerading as a document. Credentials and
 temporary signed download query strings do not belong in registry files.
+
+Preserve the selected search title and description as a separate, labeled source
+through initial intake, retry, re-extraction and restoration, for every vendor
+and ingredient role. Explicit catalog details in this source may fill missing
+document headers; chemical properties require the product documents. Retained
+reviewed values keep their meaning and never acquire a new document's evidence.
+New sources fill blanks without replacing an already chosen catalog identity.
+
+Available package sizes do not force a bottle selection. Several supported sizes
+of one catalog product remain editable package options and are saved alongside
+their evidence in product provenance; package_size remains the single explicitly
+chosen size when there is one. Products and variants link to their shared material
+concept and its ontology identity. Different grades or catalog identities remain
+distinct products even when they share that concept. A category listing with no
+catalog identity does not become an invented purchasable product.
 
 During a material clarification journey, selecting the vendor product explicitly
 authorizes its intake. If the evidence-grounded compiler returns a complete,

@@ -4,9 +4,9 @@ import { resolveAiProfile } from '../config/types.js';
 import { createInferenceClient } from '../ai/InferenceClient.js';
 import { object } from '../revisions/RecordRevisionService.js';
 import { productIntakePolicy } from './policy.js';
-import { acquireProductSources, sourceView, type ProductIntakeRequest } from './ProductSources.js';
+import { acquireProductSources, captureProductSelection, sourceView, type ProductIntakeRequest } from './ProductSources.js';
 import { extractProductCandidate } from './ProductExtraction.js';
-import { INTAKE_SCHEMA, type ProductSource, type StoredProductExtraction } from './types.js';
+import { INTAKE_SCHEMA, type ProductSource, type StoredProductExtraction, type ProductFact, type ProductReview } from './types.js';
 import { FormDraftService } from '../drafts/FormDraftService.js';
 import { MaterialTaskService, agentTaskRoot } from '../agent-runtime/MaterialTaskService.js';
 
@@ -29,10 +29,31 @@ export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: App
       const inference = ctx.appConfig?.ai ? resolveAiProfile(ctx.appConfig.ai)?.inference : undefined;
       if (!inference?.baseUrl) throw new Error('Configure AI inference before extracting a vendor product.');
       const previous: ProductSource[] = [];
+      let previousFacts: ProductFact[] = [];
+      let reviewedMappings: ProductReview['mappings'] | undefined;
+      let vendorCandidate: Record<string, unknown> = {};
+      if (request.body.task) {
+        const state = await taskService!.runtime.get(request.body.task.conversationId);
+        const action = state.tasks.find(task => task.taskId === request.body.task!.taskId)?.actions.find(action => action.actionId === request.body.task!.actionId);
+        vendorCandidate = object(action?.workingValues.vendorCandidate);
+        const heldId = action?.workingValues.extractionId;
+        if (vendorCandidate.url === request.body.url && typeof heldId === 'string' && Array.isArray(action?.workingValues.mappings)) {
+          const held = await ctx.store.get(heldId);
+          const draft = (object(held?.payload).candidates as Array<{draft: StoredProductExtraction}> | undefined)?.[0]?.draft;
+          if (held && draft?.actor === actorId && draft.productUrl === request.body.url && await ctx.authorizationService.canAccess(actorId, 'read', held)) {
+            reviewedMappings = action.workingValues.mappings as ProductReview['mappings'];
+            previousFacts = draft.candidate.facts;
+          }
+        }
+      }
       if (request.body.priorExtractionId) {
         const record = await ctx.store.get(request.body.priorExtractionId);
         const draft = (object(record?.payload).candidates as Array<{ draft: StoredProductExtraction }> | undefined)?.[0]?.draft;
         if (!record || !draft || draft.actor !== actor.userId || draft.productUrl !== request.body.url || !await ctx.authorizationService.canAccess(actor.userId, 'read', record)) throw new Error('Previous extraction is unavailable for this product');
+        if (!reviewedMappings) {
+          previousFacts = draft.candidate.facts;
+          reviewedMappings = draft.suggestedMappings;
+        }
         for (const ref of draft.sources) {
           const source = await ctx.store.get(ref.id);
           if (!source || !await ctx.authorizationService.canAccess(actor.userId, 'read', source) || (object(object(source.payload).file).sha256 ?? null) !== ref.sha256) throw new Error('An earlier source changed or is unavailable');
@@ -40,12 +61,16 @@ export function registerVendorProductIntakeRoutes(app: FastifyInstance, ctx: App
         }
       }
       const acquired = await acquireProductSources(ctx, actorId, request.body, previous);
-      const extracted = await extractProductCandidate(ctx, actorId, request.body, acquired.sources, { client: createInferenceClient(inference), inference });
+      const snippet = typeof request.body.snippet === 'string' ? request.body.snippet
+        : vendorCandidate.url === request.body.url && typeof vendorCandidate.snippet === 'string' ? vendorCandidate.snippet : undefined;
+      const selection = await captureProductSelection(ctx, actorId, {...request.body, ...(snippet !== undefined ? {snippet} : {})});
+      acquired.sources = [...new Map([...acquired.sources, selection].map(source => [`${source.id}:${source.documentKind}`, source])).values()];
+      const extracted = await extractProductCandidate(ctx, actorId, request.body, acquired.sources, { client: createInferenceClient(inference), inference }, reviewedMappings ? { mappings: reviewedMappings, facts: previousFacts } : undefined);
       const compiled = await new FormDraftService(ctx, actorId).compile({adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks}});
-      if(request.body.task)await taskService!.linkReview(request.body.task.conversationId,request.body.task.taskId,request.body.task.actionId,compiled,{extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks,vendorCandidate:{url:request.body.url,title:request.body.title,id:request.body.url,category:'catalog',source:'exa'}});
-      return { ...extracted, compiled, warnings: acquired.warnings };
+      if(request.body.task)await taskService!.linkReview(request.body.task.conversationId,request.body.task.taskId,request.body.task.actionId,compiled,{extractionId:extracted.extractionId,mappings:extracted.suggestedMappings,ontologyLinks:extracted.ontologyLinks,vendorCandidate:{...vendorCandidate,url:request.body.url,title:request.body.title,id:request.body.url,category:'catalog',source:'exa'},...(request.body.pastedSource||request.body.documentUrl||request.body.upload?{pastedSource:null,pastedDocumentKind:null}:{}),...(request.body.pastedSource?{paused:true}:{})});
+      return { ...extracted, compiled, ...(compiled.result.intakeKind === 'material' ? {requiresReview:true} : {}), warnings: acquired.warnings };
       };
-      return request.body.task?await taskService!.acquire(request.body.task.conversationId,request.body.task.taskId,request.body.task.actionId,!request.body.priorExtractionId&&!request.body.documentUrl&&!request.body.upload,perform):await perform();
+      return request.body.task?await taskService!.acquire(request.body.task.conversationId,request.body.task.taskId,request.body.task.actionId,!request.body.priorExtractionId&&!request.body.documentUrl&&!request.body.upload&&!request.body.pastedSource,perform):await perform();
     } catch (error) { return reply.code(422).send({ error: 'PRODUCT_INTAKE_FAILED', message: error instanceof Error ? error.message : 'Product intake failed' }); }
   });
   app.get<{ Params: { sourceId: string } }>('/vendor-product-intake/sources/:sourceId/content', async (request, reply) => {

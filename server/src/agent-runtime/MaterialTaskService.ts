@@ -130,6 +130,9 @@ export class MaterialTaskService {
     return this.locked(id, async () => {
       const state = await this.runtime.get(id), task = this.task(state,taskId), action = this.action(task,actionId);
       if (action.status !== 'pending') throw new AgentRuntimeError('This intake is already being saved.');
+      // A download that finishes after the scientist switched to pasted
+      // specifications must not replace that newer source choice.
+      if(action.workingValues.pastedSource&&!Object.hasOwn(values,'pastedSource'))return state;
       const expected=object(action.workingValues.vendorCandidate).url,received=object(values.vendorCandidate).url;
       if(expected&&received&&expected!==received)throw new AgentRuntimeError('A newer vendor selection replaced this extraction.');
       const reference={draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash};
@@ -212,8 +215,9 @@ export class MaterialTaskService {
         }
       }
       if(action.status==='saving'||native.payload.status==='accepted'){
-        const productId=String(object(object((await this.read(action.review.draftId)).payload.compiled).result).productId??'');
-        if(productId)await this.rememberAlias(productId,String(action.input.query??''));
+        const result=object(object((await this.read(action.review.draftId)).payload.compiled).result);
+        const selectedId=String(result.productId??result.materialId??'');
+        if(selectedId)await this.rememberAlias(selectedId,String(action.input.query??''));
         state=await this.command(id,{type:'record-result',taskId,actionId:action.actionId,result:{kind:'accepted-draft',review:action.review}},`saved-${action.actionId}-${action.review.revision}`);
         task=this.task(state,taskId);action=this.action(task,action.actionId);
       }
@@ -262,7 +266,7 @@ export class MaterialTaskService {
     if(stored.actor!==this.actor)throw new AgentRuntimeError('The stored extraction belongs to another actor.',403);
     const sources=await Promise.all(stored.sources.map(async ref=>sourceView(ref.id,object((await this.read(ref.id)).payload),ref.documentKind??'product_sheet')));
     const saveError=action.workingValues.saveError;
-    return {extractionId:extraction.recordId,candidate:stored.candidate,sources,warnings:[],policy:productIntakePolicy(),suggestedMappings:action.workingValues.mappings??intent.mappings,ontologyLinks:action.workingValues.ontologyLinks??intent.ontologyLinks,compiled:saveError?{...compiled,canAccept:false,diagnostics:[...(Array.isArray(compiled.diagnostics)?compiled.diagnostics:[]),{message:String(saveError)}]}:compiled,dirty:!action.review};
+    return {extractionId:extraction.recordId,candidate:stored.candidate,sources,warnings:[],policy:productIntakePolicy(),suggestedMappings:action.workingValues.mappings??intent.mappings,ontologyLinks:action.workingValues.ontologyLinks??intent.ontologyLinks,...(stored.requiresReview||object(compiled.result).intakeKind==='material'?{requiresReview:true}:{}),compiled:saveError?{...compiled,canAccept:false,diagnostics:[...(Array.isArray(compiled.diagnostics)?compiled.diagnostics:[]),{message:String(saveError)}]}:compiled,dirty:!action.review};
   }
   private async rememberAlias(id:string,alias:string){
     const saved=await this.read(id),policy=await this.policy(),name=String(saved.payload[policy.layers.nameField]??'');

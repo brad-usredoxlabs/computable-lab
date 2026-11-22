@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10–11 and CC-14–16 remain planned; the full CC-09 campaign and full corpus are not verified.
+Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11 and CC-14–16 remain planned; the full CC-09 campaign and full corpus are not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -417,6 +417,8 @@ Earlier receipt workarounds or a manually repaired fixture do not pass this gate
 
 ### CC-10 — DNA ingestion, collection and alignment
 
+Implemented 2026-11-21 on :5192. Native import, immutable collection review, real MAFFT execution, cold phone/API-restart recovery, dropped acknowledgements and numeric/source read-back are verified. See `test-prompts/conversation-controller-cc10-20261121.md`. The separately missing original DNA wording remains an inventory gap; no CC-11 or full-corpus certification is claimed.
+
 Adapt `DNAAlignmentPage`, existing ingestion/collection FormDraftService adapters,
 SequenceService, sequenceRuntime and the current MAFFT/result surfaces.
 The first action is DNA ingestion: paste/upload/fetch, review actual bases and
@@ -432,22 +434,64 @@ Run real MAFFT as well as deterministic failure fixtures.
 
 ### CC-11 — oligo comparison and the longer genomics vignette
 
-First migrate the shipped `oligo-placement` review and comparison viewer:
-selected oligo revisions, contextual roles, backbone, orientation, scores,
-coordinate maps and output artifacts return as typed results under the same task.
-Missing oligos can use a child sequence-ingestion interaction.
+Revised 2026-11-22 following `specifications/gc-fid-workflow-simplification.md`
+and the scientist's GC reassignment example. The next shared UI slice is the
+**Journey Map**, specified in `specifications/journey-map.md`. Integrate the GC
+and CC worktrees onto a common tested base while retaining separate branches and
+runtime data. Deliver the map before CC-11b; CC-11a can proceed independently.
 
-Then audit the longer map example separately: conservation/discriminatory regions,
-region-to-primer/assay carry and specificity with explicit comparator sets.
-MAFFT, BLASTn and virtual PCR operations exist; an oligo creation form alone is
-not a primer-design algorithm. Reconcile existing conservation work before
-reimplementation. Missing persistence/design capabilities get explicit sub-slices
-with their own source contracts and scientific acceptance criteria.
+Every CC-11 surface follows the GC simplification rules: one explicit action per
+meaningful scientific decision; compile/accept remains inside native commits;
+the scientist's own Save need not produce a second review/Accept gate. AI changes
+remain inspectable before adoption. An action that runs an engine says so and
+uses durable native execution/recovery. Keep the alignment, sequence, coordinate
+map or other scientific artifact visible while editing its decisions. Put
+secondary metadata and advanced settings in expandable sections. Show progress,
+a saved receipt and a useful next action. Reload derives completed milestones
+from saved records and restores unfinished values from controller working state.
 
-Exit: the shipped comparison passes real-engine, immutable-backbone and restart
-checks. The longer vignette passes only after its actual requested operations
-and coordinate/source carry exist. Computational matches remain distinct from
-claims of experimental binding or performance.
+- **CC-11a — capability and scientific contract audit.** Locate the canonical
+  longer vignette and map existing oligo placement, conservation, design,
+  BLASTn and virtual PCR owners, schemas and engines. Identify missing saved
+  outputs and algorithms. Define source/coordinate carry and explicit completion
+  criteria before implementing missing capabilities. Do not count a form as an
+  algorithm or an installed engine as a controller-integrated workflow.
+- **CC-11b — conversation-owned oligo comparison.** Adapt the shipped
+  `oligo-placement` review and viewer. Retain oligo revisions, contextual roles,
+  immutable backbone, orientation, scores, coordinate maps and artifacts under
+  the same task. Missing oligos open a child sequence intake and return to the
+  exact saved parent fields. Use the shared Journey Map and native Save/Run
+  actions, without duplicate review screens.
+- **CC-11c — conservation and discriminatory regions.** Reuse the audited
+  conservation work; persist selected regions with exact alignment/source
+  revisions and coordinate transforms. Region changes create revisions and mark
+  dependent designs for review without losing prior results or manual edits.
+- **CC-11d — primer/probe design.** Implement any missing native design operation
+  with declared constraints and scientific acceptance. Carry selected regions
+  and coordinate provenance into candidates; distinguish computational proposals
+  from experimental binding or performance.
+- **CC-11e — specificity.** Bind BLASTn/virtual PCR to explicit comparator sets,
+  dataset versions, parameters and saved results. Expose execution in the primary
+  action and recover the existing run after a lost acknowledgement.
+- **CC-11f — continuous workflow and revision proof.** Run the shipped comparison
+  and longer vignette with real engines, source read-backs, interruption and
+  mobile/browser proof. Revisit an earlier accepted assignment after inspecting
+  later results; preserve accepted history and later manual work, identify the
+  exact affected descendants, and explicitly update only those results. A
+  completed journey remains revisable; revisiting alone performs no write/run.
+
+Saved checkpoints are append-only revisions, not irreversible navigation gates.
+Working drafts remain editable. Derived results pin their upstream revisions;
+changing an input preserves prior results and exposes which need review or
+recomputation. Tentative assignments, unknowns and known absences remain distinct
+from confirmed findings and zero measurements. Revision conflicts are shown at
+the affected decision rather than clearing the whole downstream workspace.
+
+Exit: the shipped comparison passes real-engine, immutable-backbone, child-intake,
+revision and restart checks using the simplified UI and Journey Map. The longer
+vignette passes only after its actual requested operations and coordinate/source
+carry exist. Record partial slices independently; CC-11 is not complete until
+CC-11f supplies the full scientific and browser evidence.
 
 ### CC-12 — run data attachment and GC-FID standard review
 
@@ -582,4 +626,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. **CC-10: DNA ingestion, collection and alignment** is the next domain implementation. Per-slice receipts and the lifecycle audit distinguish implemented behavior from full corpus verification.
+The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. **CC-11: oligo comparison and the longer genomics vignette** is the next domain implementation. CC-10 is verified on :5192; its other-instance rollout is not claimed by this receipt. Per-slice receipts and the lifecycle audit distinguish implemented behavior from full corpus verification.

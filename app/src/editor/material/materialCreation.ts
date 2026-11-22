@@ -10,6 +10,25 @@ export function ontologyMaterialId(ref: OntologyRef): string {
   return `MAT-${seed}`
 }
 
+/** Reuse one verified local concept. A search hit alone, a partial name or
+ * competing identities must never silently choose a scientific ingredient. */
+export async function findSavedMaterial(query: string, ontology?: OntologyRef): Promise<RecordRef | null> {
+  if (!query.trim() && !ontology?.id) return null
+  const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
+  const result = await apiClient.searchMaterials({ q: ontology?.id ?? query.trim(), category: 'concept-only', limit: 100 })
+  const records = await Promise.all(result.items.filter(item => item.kind === 'material').map(item => apiClient.getRecord(item.recordId)))
+  const matches = records.filter(record => {
+    if (record.payload.kind !== 'material') return false
+    if (ontology) return Array.isArray(record.payload.class) && record.payload.class.some(ref =>
+      ref?.kind === 'ontology' && ref.id === ontology.id && typeof ref.namespace === 'string' && normalize(ref.namespace) === normalize(ontology.namespace))
+    const synonyms = Array.isArray(record.payload.synonyms) ? record.payload.synonyms : []
+    return [record.payload.name, ...synonyms].some(name => typeof name === 'string' && normalize(name) === normalize(query))
+  })
+  if (matches.length !== 1) return null
+  const saved = matches[0]!
+  return { kind: 'record', type: 'material', id: saved.recordId, label: String(saved.payload.name ?? saved.recordId) }
+}
+
 export async function ensureOntologyMaterial(ref: OntologyRef): Promise<RecordRef> {
   const id = ontologyMaterialId(ref)
   const existing = await apiClient.getRecord(id).catch(error => {

@@ -52,6 +52,37 @@ function renderTooltip(build: (labwareId: string) => PlateEvent) {
 }
 
 describe('WellTooltip (event-editor focus)', () => {
+  it('retains earlier declared contents after a stock addition, including after reloading the saved graph', () => {
+    const labware = createLabware('plate_96', 'journey-plate')
+    const events = [
+      { eventId: 'medium', event_type: 'add_material', details: {
+        labwareId: labware.labwareId, wells: ['A1', 'E2'],
+        mint: { label: 'DMEM', domain: 'reagent' }, volume: { value: 100, unit: 'uL' },
+      } },
+      { eventId: 'stock', event_type: 'add_material', details: {
+        labwareId: labware.labwareId, wells: ['E2'], material: 'bezafibrate',
+        volume: { value: 1, unit: 'uL' },
+        composition_snapshot: [
+          { component_ref: { kind: 'record', id: 'MAT-bezafibrate', type: 'material', label: 'Bezafibrate' }, role: 'solute', concentration: { value: 1, unit: 'mM', basis: 'molar' } },
+          { component_ref: { kind: 'record', id: 'MAT-ethanol', type: 'material', label: 'Ethanol' }, role: 'solvent' },
+        ],
+      } },
+    ] as unknown as PlateEvent[]
+    const before = JSON.stringify(events)
+    const states = computeLabwareStates(JSON.parse(before), new Map([[labware.labwareId, labware]]))
+    const untreated = states.get(labware.labwareId)!.get('A1')!
+    expect(untreated.materials.map(material => material.materialRef)).toEqual(['DMEM'])
+    expect(untreated.components[0]!.componentIdentity).toBeUndefined()
+    const state = states.get(labware.labwareId)!.get('E2')!
+    expect(state.volume_uL).toBe(101)
+    expect(state.eventHistory).toEqual(['medium', 'stock'])
+    expect(state.materials.find(material => material.materialRef === 'Bezafibrate')!.concentration!.value).toBeCloseTo(1 / 101, 6)
+    const { container } = render(<WellTooltip wellId="E2" state={state} clientX={10} clientY={10} />)
+    expect(container.querySelector('.well-tooltip__volume')).toHaveTextContent('101.0 µL')
+    expect(Array.from(container.querySelectorAll('.well-tooltip__material-name')).map(row => row.textContent).sort()).toEqual(['Bezafibrate · solute', 'DMEM', 'Ethanol · solvent'])
+    expect(JSON.stringify(events)).toBe(before)
+  })
+
   // SH-QA-4 T4 (RED): the mixture's 100.0 µL is asserted ONCE (the header).
   // No composition row may repeat it; the cells row shows count + density and
   // the fraction instead of a volume.

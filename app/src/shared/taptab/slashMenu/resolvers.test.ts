@@ -233,6 +233,8 @@ describe('resolveMaterial', () => {
   })
 
   it('keeps the ontology tier for a true ontology hit (namespace badge + the map fallback)', async () => {
+    // This case pins ontology mapping; vendor concurrency is covered below.
+    flags.exaVendorEnabled.mockResolvedValue(false)
     // L2-TERM-1 (UC-D4): true ontology hits (OAK/OLS4) keep the ontology
     // vocabulary — a namespaced hit badges its namespace, a namespace-less
     // hit falls back to the map's 'Ontology' word. The Local/Composition
@@ -452,6 +454,17 @@ describe('resolveEquipment', () => {
 })
 
 describe('SHORTHAND-CORPUS WS6 D1 — the vendor Exa tier honors the declared integration flag', () => {
+  it('streams vendor results while ontology lookups are still pending',async()=>{
+    const pending=new Promise<Response>(()=>{})
+    fetchSpy.mockImplementation(async(input:RequestInfo|URL)=>{
+      const url=String(input)
+      if(url.includes('/resolve'))return pending
+      return {ok:true,json:async()=>url.includes('/vendor/exa/search')?{configured:true,items:[{id:'vendor',title:'Vendor clofibrate',url:'https://vendor.example/clofibrate',category:'catalog',source:'exa'}]}:{items:[]}} as Response
+    })
+    const update=vi.fn()
+    await resolveMaterial('clofibrate',ctx({onUpdate:update}))
+    await vi.waitFor(()=>expect(update).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({key:'vendor-exa:https://vendor.example/clofibrate'})])))
+  })
   for (const reason of ['key_rejected', 'not_configured'] as const) {
     it(`reports ${reason} without discarding local material matches`, async () => {
       fetchSpy.mockImplementation(async (input: RequestInfo | URL) => ({

@@ -7,14 +7,16 @@ source:
   maxDocuments: 4
   maxTextCharacters: 65000
   uploadMediaTypes: {pdf: application/pdf, html: text/html, htm: text/html, txt: text/plain}
+  pasted: {title: Pasted vendor specifications, fileName: pasted-specifications.txt, documentKind: specification_sheet}
+  exaContents: {enabled: true, maxAgeHours: 24, title: Product page text from Exa, fileName: exa-page-text.txt}
   pdfLinkPattern: '\.pdf(?:$|[?#])'
   preferredDocumentPattern: 'product|data.?sheet|technical|specification'
   userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/122.0 Safari/537.36'
 materialDefaults: {domain: other, status: proposed}
-review: {acceptedStatus: promoted}
+review: {acceptedStatus: promoted, allowPartialMaterial: true}
 fields:
   material_name: {label: Material name, target: material, path: name, type: string, required: true}
-  product_name: {label: Product name, target: product, path: name, type: string, required: true}
+  product_name: {label: Product name, target: product, path: name, type: string}
   vendor: {label: Vendor, target: product, path: vendor, type: string, required: true}
   catalog_number: {label: Catalog number, target: product, path: catalog_number, type: string, required: true}
   cas_number: {label: CAS number, target: material, path: chemical_properties.cas_number, productPath: chemical_properties.cas_number, type: string, domain: chemical}

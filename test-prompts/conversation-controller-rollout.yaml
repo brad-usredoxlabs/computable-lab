@@ -517,11 +517,11 @@ cases:
   - pinned collection
   - successful run and saved alignment artifact
   verification:
-    implementation: unimplemented
-    deployment: not_verified
-    browser: not_run
-    full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    implementation: implemented
+    deployment: verified
+    browser: verified
+    full_case: verified
+    note: CC-10 native import, pinned collection, real MAFFT 7.526, source/coordinate-map read-back and original conversation return pass on :5192, including desktop/390px/320px, API restart and lost import/execution acknowledgements. Navigation is a deterministic fixture; original DNA wording remains a separate inventory gap. See test-prompts/conversation-controller-cc10-20261121.md.
 - id: dna-oligo-comparison
   source: dna_oligos
   slices:

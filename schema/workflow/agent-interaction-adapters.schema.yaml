@@ -32,6 +32,7 @@ properties:
         - owner
         - maxSteps
         - minAutoPlanRequests
+        - maxOutputTokens
         - plannerGuidance
         properties:
           implemented:
@@ -45,6 +46,10 @@ properties:
           minAutoPlanRequests:
             type: integer
             minimum: 2
+          maxOutputTokens:
+            description: Optional explicit completion cap including reasoning. Null uses the advertised model allowance, or leaves the limit to the provider when metadata is unavailable.
+            type: [integer, 'null']
+            minimum: 1
           plannerGuidance:
             type: string
             minLength: 1

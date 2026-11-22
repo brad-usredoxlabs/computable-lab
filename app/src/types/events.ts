@@ -137,6 +137,9 @@ export interface AddMaterialDetails extends BaseEventDetails {
    * LAST fallback of getAddMaterialRef (the five *_ref precedences are
    * unchanged), so tooltip/ribbon/summary name the material. */
   material?: string
+  /** Declared local material label retained by older compiler drafts. This
+   * names the contents for display; it is not a saved material reference. */
+  mint?: { label: string; domain?: string }
   formulation_kind?: FormulationKind
   material_source_requirement?: {
     status: 'unresolved' | 'provided' | 'linked'

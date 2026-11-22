@@ -9,10 +9,13 @@ import {placementOptions,reopenPlacement,executePlacement,PlacementError} from '
 import { ingestOligoOrder, aiReadOligoOrder } from './oligoOrder.js';
 import type { OligoAiReadClient } from './oligoOrderAiRead.js';
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
+import {DnaAlignmentTaskService} from '../agent-runtime/DnaAlignmentTaskService.js';
+import {taskRoot} from '../agent-runtime/WorkspaceTaskEntry.js';
+import {AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,registry:ToolRegistry,options:{ getAiDeps?:()=>{ llmClient:OligoAiReadClient; model?:string }|undefined }={}) {
  async function actor(request:FastifyRequest) { const user=await ctx.localIdentityService.resolveRequestUser(request);if(!user.userId)throw new SequenceError('Select or sign in as a user.',401);return user.userId; }
  const handle=(fn:(request:FastifyRequest)=>Promise<unknown>)=>async(request:FastifyRequest,reply:import('fastify').FastifyReply)=>{
-  try{return await fn(request);}catch(err){reply.status(err instanceof SequenceError||err instanceof PlacementError?err.status:422);return {error:'SEQUENCE_ACTION_FAILED',message:(err as Error).message,...(err instanceof SequenceError&&err.runId?{runId:err.runId,runStatus:err.runStatus}:{})};}
+  try{return await fn(request);}catch(err){reply.status(err instanceof SequenceError||err instanceof PlacementError||err instanceof AgentRuntimeError?err.status:422);return {error:'SEQUENCE_ACTION_FAILED',message:(err as Error).message,...(err instanceof SequenceError&&err.runId?{runId:err.runId,runStatus:err.runStatus}:{})};}
  };
  app.get('/sequences/oligo-placement/options',handle(async request=>{const user=await actor(request);const query=request.query as {alignment?:string};if(!query.alignment)throw new SequenceError('Choose a saved reference alignment.');return placementOptions(new SequenceService(ctx,user),ctx,query.alignment);}));
  app.get('/sequences/oligo-placement/:id',handle(async request=>{const user=await actor(request);return reopenPlacement(new SequenceService(ctx,user),ctx,(request.params as {id:string}).id);}));
@@ -22,6 +25,7 @@ export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,regist
   return alignmentCatalog(ctx,await actor(request),q.studyId,q.marker);
  }));
  app.get('/sequences/alignment/:id',handle(async request=>reopenAlignment(ctx,await actor(request),(request.params as {id:string}).id)));
+ app.get('/sequences/task-source/:id',handle(async request=>new DnaAlignmentTaskService(ctx,taskRoot(ctx),await actor(request)).source((request.params as {id:string}).id)));
  app.get('/sequences/catalog',handle(async request=>{
   const user=await actor(request);const kinds=['sequence','oligo-spec','sequence-collection','sequence-endpoint','assay-definition','readout-definition','sequence_interval','sequence-interpretation-rule','analysis-run','analysis-output-artifact','claim','context','measurement-context','assertion','evidence'];
   const records=(await Promise.all(kinds.map(kind=>ctx.store.list({kind,limit:1000})))).flat();

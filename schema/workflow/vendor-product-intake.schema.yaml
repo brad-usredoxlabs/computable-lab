@@ -36,10 +36,18 @@ $defs:
     properties:
       url: {type: string, format: uri, pattern: '^https?://'}
       title: {type: string, minLength: 1}
+      snippet: {type: string}
       documentUrl: {type: string, format: uri, pattern: '^https?://'}
       documentKind: {type: string, enum: [product_sheet, specification_sheet, certificate_of_analysis, safety_data_sheet, other]}
       task: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/interaction'}
       priorExtractionId: {type: string, pattern: '^XDR-'}
+      pastedSource:
+        type: object
+        additionalProperties: false
+        required: [text]
+        properties:
+          text: {type: string, minLength: 1, pattern: '\S'}
+          url: {type: string, format: uri, pattern: '^https?://'}
       upload:
         type: object
         additionalProperties: false
@@ -47,6 +55,9 @@ $defs:
         properties:
           fileName: {type: string, minLength: 1}
           contentBase64: {type: string, minLength: 1}
+    allOf:
+      - not: {required: [pastedSource, upload]}
+      - not: {required: [pastedSource, documentUrl]}
   review:
     type: object
     additionalProperties: false

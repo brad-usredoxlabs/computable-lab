@@ -27,6 +27,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOptionalAiPanel } from '../shared/context/AiPanelContext'
 import { getThreadTabId } from '../shared/api/threadTabIds'
 import { ChatLog } from './ChatLog'
+import { ChatSessionExport } from './ChatSessionExport'
+import { ChatNotice } from './ChatNotice'
 import { WorkstateProposalCard } from '../event-editor/right-pane/ai/WorkstateProposalCard'
 import { ChainProposalCard } from '../event-editor/right-pane/ai/ChainProposalCard'
 import { ChatPreviewCard } from './ChatPreviewCard'
@@ -197,7 +199,6 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const composition=activeTask?.composition
   const displayedTask=activeTask??task?.view?.state.tasks.at(-1)
   const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
-  const plannedRequests=new Set(composition&&['proposed','running'].includes(composition.status)?composition.steps.flatMap(step=>step.coversRequestIds??[step.requestId]):[])
   const [localPrompt, setLocalPrompt] = useState('')
   const prompt = session?.prompt ?? localPrompt
   const setPrompt = session?.setPrompt ?? setLocalPrompt
@@ -247,6 +248,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
     return (
       <aside className="harness-chat-pane" data-testid="harness-chat-pane">
         <SurfaceFocusHeader />
+        <div className="harness-chat-pane__task-notices" ref={task?.setNoticeContainer} />
         <div className="harness-chat-pane__empty" role="status">
           No surface has registered a chat with this panel.
         </div>
@@ -260,7 +262,9 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
     <div className="harness-chat-pane" data-testid="harness-chat-pane">
       <SurfaceFocusHeader />
       <ChatLog
+        promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>
+          <div className="harness-chat-pane__task-notices" ref={task?.setNoticeContainer} />
           {composition&&task&&<CompositionCard key={composition.id} plan={composition} busy={chat.isStreaming||task.loading} onStart={()=>void task.compose('start').catch(()=>{})} onReject={()=>void task.compose('reject').catch(()=>{})} onRevise={instruction=>void task.compose('compile',instruction).catch(()=>{})}/>}
           {task?.view?.projection.creationRequests?.map(request=><p key={request.creationIndex} className="chat-log-msg"><button type="button" disabled={task.loading||chat.isStreaming} onClick={()=>void task.launchCreation(request.adapterId,request.creationIndex).catch(()=>{})}>Review {request.name}</button></p>)}
           {!chat.isStreaming && pendingTurn?.phase === 'compiling' && <p role="status" className="chat-log-msg">The saved request is still pending. If it was interrupted, you can resend it.</p>}
@@ -272,9 +276,9 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
               ai-tab-honest-wall (AiTabPanel.tsx:1437); a reported failure must
               be announced loudly, not as a polite status. */}
           {chat.honestWall ? (
-            <div className="harness-chat-pane__honest-wall" data-testid="honest-wall" role="alert">
+            <ChatNotice key={JSON.stringify([chat.threadId,chat.messages.at(-1)?.id,chat.honestWall])} className="harness-chat-pane__honest-wall" data-testid="honest-wall">
               {chat.honestWall}
-            </div>
+            </ChatNotice>
           ) : null}
           {/* L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the NAMED-REASON state —
               the user-selected thread's read returned no messages in this tab.
@@ -285,13 +289,14 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
               scope); it does NOT claim the thread is empty. Clears on the next
               readable read or on switch/new/re-key. */}
           {chat.threadUnreadable ? (
-            <div
+            <ChatNotice
+              key={JSON.stringify(chat.threadUnreadable)}
               className="harness-chat-pane__thread-unreadable"
               data-testid="thread-unreadable"
               role="status"
             >
               {`This tab could not read the messages for thread ${chat.threadUnreadable.threadId} (scope ${chat.threadUnreadable.scope || 'default'}). The read of the selected thread returned no messages here — that is not a claim the thread is empty.`}
-            </div>
+            </ChatNotice>
           ) : null}
           {/* Staged deck proposal: apply/discard + per-event drop, reachable even
               when the deck itself is off screen (mobile drawer). */}
@@ -332,10 +337,11 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         </>}
         composerActions={<>
           <ThreadPicker chat={chat} />
+          <ChatSessionExport key={chat.threadId ?? 'session'} chat={chat} controller={task?.view} controllerError={task?.error} />
           {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"
             aria-label="Resume instruction" title="Resume the last instruction" onClick={() => setPrompt(lastUserMessage)}>Resume</button> : null}
         </>}
-        messages={compositionMessages(chat.messages,plannedRequests)}
+        messages={compositionMessages(chat.messages,task?.view,chat.threadId)}
         isStreaming={chat.isStreaming}
         composerDisabled={Boolean(chat.isThreadLoading || chat.isAccepting)}
         // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the drafting

@@ -4,10 +4,13 @@ import { loadVendorDocumentRegistry, type DocumentRole } from './VendorDocumentR
 
 export interface ProductIntakePolicy {
   identity: {fields: string[]};
-  source: { maxBytes: number; timeoutMs: number; maxDocuments: number; maxTextCharacters: number; uploadMediaTypes: Record<string, string>; pdfLinkPattern: string; preferredDocumentPattern: string; userAgent: string; documentRoles: DocumentRole[] };
+  source: { maxBytes: number; timeoutMs: number; maxDocuments: number; maxTextCharacters: number; uploadMediaTypes: Record<string, string>; pdfLinkPattern: string; preferredDocumentPattern: string; userAgent: string; documentRoles: DocumentRole[];
+    pasted: {title: string; fileName: string; documentKind: string};
+    exaContents: {enabled: boolean; maxAgeHours: number; title: string; fileName: string};
+  };
   journey: {selectionAuthorizesIntake: boolean};
   materialDefaults: { domain: string; status: string };
-  review: {acceptedStatus: string};
+  review: {acceptedStatus: string; allowPartialMaterial?: boolean};
   fields: Record<string, { label: string; target: 'material' | 'product'; path: string; productPath?: string; type: 'string' | 'number'; required?: boolean; unit?: string; domain?: string; sourceUnitScales?: Record<string, number> }>;
   ontologyRoles: Array<{ id: string; label: string; ontologies: string[]; prefixes: string[]; relationship?: 'identity' | 'origin' | 'classification' | 'association'; classifiesMaterial?: boolean; classOrder?: number; productOnly?: boolean }>;
 }

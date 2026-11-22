@@ -23,6 +23,87 @@ async function extraction(id: string, extractedFacts = facts, documentId = sourc
 }
 const compile = (id: string, extra = {}) => new FormDraftService(h.ctx, actor).compile({ adapter: 'vendor-product-ingestion', intent: intent(id, extra) });
 describe('reviewed vendor product intake uses staged compiler writes', () => {
+  it('accepts material facts without product name, vendor or catalog and keeps all source details for later enrichment',async()=>{
+    const selected=facts.filter(fact=>['material_name','vendor','cas_number','molecular_weight'].includes(String(fact.field)));
+    await extraction('XDR-concept-only',selected);
+    const before=await h.ctx.store.list({kind:'vendor-product'});
+    const draft=await compile('XDR-concept-only',{mappings:selected.map(fact=>({factId:fact.id,field:fact.field,value:fact.value==='Clofibrate'?'Recovered compound':fact.value}))});
+    expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+    expect(draft.result).toMatchObject({intakeKind:'material',missingProductFields:['Catalog number']});
+    expect(draft.result.productId).toBeUndefined();expect(draft.writes.some(write=>(write.payload as any).kind==='vendor-product')).toBe(false);
+    expect(await h.ctx.store.get(String(draft.result.materialId))).toBeNull();
+    const accepted=await new FormDraftService(h.ctx,actor).accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+    const material=(await h.ctx.store.get(String(accepted.materialId)))!.payload as any;
+    expect(material).toMatchObject({name:'Recovered compound',chemical_properties:{cas_number:'637-07-0'},molecular_weight:{value:242.7,unit:'g/mol'}});
+    expect(material.vendor).toBeUndefined();expect(material.catalog_number).toBeUndefined();expect(material.field_evidence).toHaveLength(3);
+    expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+    expect(((await h.ctx.store.get('XDR-concept-only'))!.payload as any).candidates[0].draft.candidate.facts).toEqual(selected);
+  });
+  it('creates the linked product with vendor and catalog, reusing the concept display name when product name is absent',async()=>{
+    const selected=facts.filter(fact=>fact.field!=='product_name');
+    await extraction('XDR-product-label',selected);
+    const draft=await compile('XDR-product-label',{mappings:selected.map(fact=>({factId:fact.id,field:fact.field,value:fact.value}))});
+    expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);expect(draft.result.intakeKind).toBe('product');
+    const product=draft.writes.find(write=>(write.payload as any).kind==='vendor-product')!.payload as any;
+    expect(product).toMatchObject({name:'Clofibrate',vendor:'Test vendor',catalog_number:'ABC-123'});
+    expect(product.field_evidence.some((entry:any)=>entry.field==='name')).toBe(false);
+  });
+  it('fills missing existing-concept chemistry while preserving curated values and keeping vendor off the molecule',async()=>{
+    // Use the same deterministic ID as native material naming.
+    const {localMaterialIdForLabel}=await import('../materials/termId.js');
+    const canonicalId=localMaterialIdForLabel('Curated compound');
+    await create(h.ctx,'material',{kind:'material',id:canonicalId,name:'Curated compound',domain:'chemical',molecular_weight:{value:999,unit:'g/mol'}});
+    const selected=facts.filter(fact=>fact.field!=='catalog_number'&&fact.field!=='product_name');
+    await extraction('XDR-enrich-concept',selected);
+    const draft=await compile('XDR-enrich-concept',{mappings:selected.map(fact=>({factId:fact.id,field:fact.field,value:fact.field==='material_name'?'Curated compound':fact.value}))});
+    expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+    await new FormDraftService(h.ctx,actor).accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+    const saved=(await h.ctx.store.get(canonicalId))!.payload as any;
+    expect(saved.molecular_weight).toEqual({value:999,unit:'g/mol'});expect(saved.chemical_properties.cas_number).toBe('637-07-0');
+    expect(saved.vendor).toBeUndefined();expect(saved.catalog_number).toBeUndefined();
+    expect(saved.field_evidence.some((entry:any)=>entry.field==='molecular_weight')).toBe(false);
+    expect(((await h.ctx.store.get('XDR-enrich-concept'))!.payload as any).candidates[0].draft.candidate.facts).toEqual(selected);
+  });
+  it('saves newly reviewed ontology identities on an existing material during concept-only enrichment',async()=>{
+    const {localMaterialIdForLabel}=await import('../materials/termId.js');
+    const name='Existing ontology-free compound',id=localMaterialIdForLabel(name);
+    await create(h.ctx,'material',{kind:'material',id,name,domain:'chemical',class:[],ontology_links:[]});
+    const selected=facts.filter(fact=>fact.field!=='catalog_number'&&fact.field!=='product_name');
+    await extraction('XDR-enrich-ontology',selected);
+    const link={role:'identity',ref:{kind:'ontology',namespace:'CHEBI',id:'CHEBI:3750',label:'clofibrate'}};
+    const draft=await compile('XDR-enrich-ontology',{mappings:selected.map(fact=>({factId:fact.id,field:fact.field,value:fact.field==='material_name'?name:fact.value})),ontologyLinks:[link]});
+    expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+    expect((await h.ctx.store.get(id))!.payload).toMatchObject({class:[],ontology_links:[]});
+    await new FormDraftService(h.ctx,actor).accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+    expect((await h.ctx.store.get(id))!.payload).toMatchObject({class:[link.ref],ontology_links:[link]});
+    expect(((await h.ctx.store.get('XDR-enrich-ontology'))!.payload as any).candidates[0].draft.ontologyLinks).toEqual([link]);
+  });
+  it('leaves a curated primary ontology identity intact when a conflicting identity is proposed',async()=>{
+    const {localMaterialIdForLabel}=await import('../materials/termId.js');
+    const name='Curated ontology compound',id=localMaterialIdForLabel(name),link={role:'identity',ref:{kind:'ontology',namespace:'CHEBI',id:'CHEBI:3750',label:'clofibrate'}};
+    await create(h.ctx,'material',{kind:'material',id,name,domain:'chemical',class:[link.ref],ontology_links:[link]});
+    const selected=facts.filter(fact=>fact.field!=='catalog_number'&&fact.field!=='product_name');await extraction('XDR-conflicting-ontology',selected);
+    const draft=await compile('XDR-conflicting-ontology',{mappings:selected.map(fact=>({factId:fact.id,field:fact.field,value:fact.field==='material_name'?name:fact.value})),ontologyLinks:[{role:'identity',ref:{kind:'ontology',namespace:'CHEBI',id:'CHEBI:47612',label:'Other compound'}}]});
+    expect(draft.canAccept).toBe(false);expect(draft.writes).toEqual([]);expect((await h.ctx.store.get(id))!.payload).toMatchObject({ontology_links:[link]});
+  });
+  it('adds the reviewed ontology identity to an existing concept when a linked product is created',async()=>{
+    const {localMaterialIdForLabel}=await import('../materials/termId.js');
+    const name='Existing product concept',id=localMaterialIdForLabel(name),link={role:'identity',ref:{kind:'ontology',namespace:'CHEBI',id:'CHEBI:3750',label:'clofibrate'}};
+    await create(h.ctx,'material',{kind:'material',id,name,domain:'chemical',class:[],ontology_links:[]});
+    await extraction('XDR-product-ontology');
+    const draft=await compile('XDR-product-ontology',{mappings:mappings.map(row=>['material_name','product_name'].includes(String(row.field))?{...row,value:name}:row),ontologyLinks:[link]});
+    expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);expect(draft.result.productId).toBeTruthy();
+    await new FormDraftService(h.ctx,actor).accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+    expect((await h.ctx.store.get(id))!.payload).toMatchObject({class:[link.ref],ontology_links:[link]});
+  });
+  it('still requires a usable material name and rejects ungrounded scientific evidence',async()=>{
+    const selected=facts.filter(fact=>fact.field!=='material_name');await extraction('XDR-missing-material',selected);
+    const draft=await compile('XDR-missing-material',{mappings:selected.map(fact=>({factId:fact.id,field:fact.field,value:fact.value}))});
+    expect(draft.canAccept).toBe(false);expect(draft.diagnostics.some(d=>d.message.includes('Material name'))).toBe(true);
+    const chemical=facts.filter(fact=>['material_name','cas_number'].includes(String(fact.field))).map(fact=>fact.field==='cas_number'?{...fact,evidence:{...fact.evidence,quote:'invented chemistry'}}:fact);
+    await extraction('XDR-bad-partial-evidence',chemical);
+    expect((await compile('XDR-bad-partial-evidence',{mappings:chemical.map(fact=>({factId:fact.id,field:fact.field,value:fact.value}))})).canAccept).toBe(false);
+  });
   it('creates no materials before acceptance and preserves reviewed chemistry, source and role links', async () => {
     await extraction('XDR-vendor-review');
     const before = await h.ctx.store.list({ kind: 'vendor-product' });
@@ -125,6 +206,8 @@ describe('reviewed vendor product intake uses staged compiler writes', () => {
     const a=await service.accept(tuple(first)),before=(await h.ctx.store.get(String(a.productId)))!.payload;
     const second=await prepare('XDR-shared-second','ABC-124');expect(second.canAccept,JSON.stringify(second.diagnostics)).toBe(true);
     const b=await service.accept(tuple(second));expect(b.productId).not.toBe(a.productId);
+    expect(b.materialId).toBe(a.materialId);
+    expect(((await h.ctx.store.get(String(b.productId)))!.payload as any).material_ref.id).toBe(a.materialId);
     expect((await h.ctx.store.get(String(a.productId)))!.payload).toEqual(before);
     expect((await h.ctx.store.get(String(b.productId)))!.payload.catalog_number).toBe('ABC-124');
     const retry=await prepare('XDR-shared-retry','ABC-123');expect(retry.canAccept,JSON.stringify(retry.diagnostics)).toBe(true);

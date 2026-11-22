@@ -1,7 +1,9 @@
 .vendor-product-review { color:var(--cl-text,#1f2328); }
 .vendor-product-review .material-acquisition__content { overflow-wrap:anywhere; }
 .vendor-product-review label { display:flex; flex-direction:column; gap:4px; margin:10px 0; }
-.vendor-product-review input,.vendor-product-review select { width:100%; min-height:44px; border:1px solid var(--cl-border-strong,#afb8c1); border-radius:6px; padding:8px; background:var(--cl-bg-elev,#f6f8fa); color:var(--cl-text,#1f2328); }
+.vendor-product-review input,.vendor-product-review select,.vendor-product-review textarea { box-sizing:border-box; width:100%; min-height:44px; border:1px solid var(--cl-border-strong,#afb8c1); border-radius:6px; padding:8px; background:var(--cl-bg-elev,#f6f8fa); color:var(--cl-text,#1f2328); }
+.vendor-product-review textarea { resize:vertical; font:inherit; }
+.vendor-product-review__paste { padding:.75rem; margin:.75rem 0; border:1px solid var(--cl-border-strong,#afb8c1); border-radius:6px; }
 .vendor-product-review h3 { margin-top:20px; font-weight:600; }
 .vendor-product-review details { padding:8px 0; }
 .vendor-product-review summary { cursor:pointer; }

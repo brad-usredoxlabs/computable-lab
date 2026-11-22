@@ -57,6 +57,17 @@ adapters:
       endpointRef: endpointRef
       oligos: oligos
     humanReviewedCreate: true
+  dna-alignment:
+    domain: sequences
+    operations: [import_sequences, save_collection]
+    projection:
+      operation: operation
+      sequences: sequences
+      studyId: studyId
+      members: members
+      links: links
+      label: label
+    humanReviewedCreate: true
   sequence-ingestion:
     domain: sequences
     operations: [import_sequences]

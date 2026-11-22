@@ -12,9 +12,11 @@ import sys
 
 args = json.loads(sys.argv[1])
 actor, service = args['actor'], args['service']
-assert re.fullmatch(r'USR-(?:CC08[ABCD]?|CC09|CC12|CC13)-[A-Z0-9]+', actor)
-assert re.fullmatch(r'computable-(5174|5193)-api\.service', service)
+assert re.fullmatch(r'USR-(?:CC08[ABCD]?|CC09|CC10|CC12|CC13)-[A-Z0-9]+', actor)
+assert re.fullmatch(r'computable-(5174|5192|5193)-api\.service', service)
 root = pathlib.Path(args['root']).resolve()
+if service == 'computable-5192-api.service':
+    assert root == pathlib.Path('/home/brad/.local/state/computable-cc-5192/data/worktrees/main')
 records, archive = root / 'records', pathlib.Path(args['archive']).resolve() / actor
 assert records.is_dir() and not archive.is_relative_to(records)
 entries = {}
@@ -51,10 +53,10 @@ for id, (_, p) in entries.items():
     if p.get('kind') == 'access-policy' and p.get('ownerUserId') == actor:
         assert p.get('visibility') == 'private' and not p.get('grants')
         owned.update([id, p['resourceRef']['id']])
-assert entries.get(actor, (None, {}))[1].get('username', '').startswith(('cc08-','cc08a-','cc08b-','cc08c-','cc08d-','cc09-','cc12-','cc13-'))
+assert entries.get(actor, (None, {}))[1].get('username', '').startswith(('cc08-','cc08a-','cc08b-','cc08c-','cc08d-','cc09-','cc10-','cc12-','cc13-'))
 # Engine artifacts inherit the owning analysis run. Follow outputs only; never
 # follow input references into shared instruments, raw acquisitions or methods.
-if actor.startswith(('USR-CC12-','USR-CC13-')):
+if actor.startswith(('USR-CC10-','USR-CC12-','USR-CC13-')):
     runs = {id for id in owned if entries.get(id, (None, {}))[1].get('kind') == 'analysis-run'}
     for id, (_, p) in entries.items():
         if p.get('kind') == 'analysis-output-artifact' and p.get('runRef', {}).get('id') in runs:
@@ -101,7 +103,7 @@ if runs and args.get('generatedStorageRoot'):
     assert storage_root == pathlib.Path('/mnt/vast/computable-lab-data')
     binary_proof = []
     for run in sorted(runs):
-        assert re.fullmatch(r'ANR-GC(?:A)?-[A-F0-9]+', run)
+        assert re.fullmatch(r'ANR-[a-f0-9]{24}' if actor.startswith('USR-CC10-') else r'ANR-GC(?:A)?-[A-F0-9]+', run)
         output = storage_root / 'analysis-artifacts' / run
         if not output.exists():
             continue
@@ -114,6 +116,32 @@ if runs and args.get('generatedStorageRoot'):
         assert not destination.exists()
         shutil.move(output, destination)
     (archive / 'generated-artifact-proof.json').write_text(json.dumps(binary_proof, indent=2))
+# Working DNA input bytes are unpublished source artifacts, separate from runs.
+# Only actor-owned data references in the dedicated hashed intake namespace are
+# admitted; never follow sequence source accessions or external reference files.
+if actor.startswith('USR-CC10-') and args.get('generatedStorageRoot'):
+    storage_root = pathlib.Path(args['generatedStorageRoot']).resolve()
+    assert storage_root == pathlib.Path('/mnt/vast/computable-lab-data')
+    source_proof = []
+    for id in sorted(owned):
+        p = entries.get(id, (None, {}))[1]
+        if p.get('kind') != 'data-reference' or not str(p.get('path', '')).startswith('sequence-intake/'):
+            continue
+        relative = p['path']
+        assert re.fullmatch(r'sequence-intake/DNA-[a-f0-9]{32}/source\.json', relative)
+        source = storage_root / relative
+        if not source.exists():
+            continue
+        assert source.is_file() and not source.is_symlink()
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        assert digest == p['contentHash']
+        destination = archive / 'working-sources' / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        assert not destination.exists()
+        shutil.move(source, destination)
+        source_proof.append({'id': id, 'path': relative, 'sha256': digest})
+    archive.mkdir(parents=True, exist_ok=True)
+    (archive / 'working-source-proof.json').write_text(json.dumps(source_proof, indent=2))
 archive.mkdir(parents=True, exist_ok=True)
 (archive / 'archive-proof.json').write_text(json.dumps(proof, indent=2))
 # A guarded bulk cleanup can archive several actors before one final restart,

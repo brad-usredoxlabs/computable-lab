@@ -204,7 +204,23 @@ export function createInferenceClient(config: InferenceConfig): InferenceClient 
     }
   }
 
+  // Cache the read-only catalogue for this configured client. A model/profile
+  // switch constructs a new client; unavailable metadata never blocks inference.
+  let modelCatalogue: Promise<Array<{ id?: string; top_provider?: { max_completion_tokens?: number }; max_completion_tokens?: number }>> | undefined;
   return {
+    async getModelOutputLimit(model: string): Promise<number | undefined> {
+      modelCatalogue ??= (async () => {
+        try {
+          const response = await fetch(`${baseUrl}/models`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+          if (!response.ok) return [];
+          const body = await response.json() as { data?: unknown };
+          return Array.isArray(body.data) ? body.data : [];
+        } catch { return []; }
+      })();
+      const entry = (await modelCatalogue).find(item => item?.id === model);
+      const limit = entry?.top_provider?.max_completion_tokens ?? entry?.max_completion_tokens;
+      return typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : undefined;
+    },
     async complete(request: CompletionRequest): Promise<CompletionResponse> {
       const maxRetries = 3;
       let lastError: Error | null = null;

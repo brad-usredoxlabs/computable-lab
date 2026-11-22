@@ -801,3 +801,22 @@ paths and checksums. Experimental actuals are pinned when verified; archived
 files without that history remain explicitly historical. GC derivation snapshots
 are scoped to the scientist, and newly generated output records/binary references
 use the configured creator ownership policy.
+
+## CC-10: DNA intake, immutable collections and MAFFT
+
+The installed `dna-alignment` workspace interaction owns one project objective
+through native DNA import, reviewed collection saving and explicit execution.
+`DnaAlignmentTaskService` retains working fields, checksum-pinned source-artifact
+references, full native reviews, receipts and execution identities. Its combined
+FormDraft adapter delegates to the existing ingestion and collection staging
+owners. Scientific writes and execution remain with SequenceService and
+AnalysisRunner. A question does not replace the task or discard its open review.
+
+Import and collection acceptance remain intermediate results. Run separately pins
+the endpoint/settings and records a durable request before submission. Restoring
+an accepted save or completed run reconciles existing facts without accepting a
+new draft or invoking an engine. Confirmed failures retain their attempt and need
+an explicit new Run. Completion checks the successful run and saved artifact
+against the exact pinned bases and coordinate maps, then returns observed typed
+references to the original conversation. See
+`test-prompts/conversation-controller-cc10-20261121.md` for evidence and limits.

@@ -7,6 +7,7 @@ import { MaterialAcquisition } from './MaterialAcquisition'
 import { ontologyMaterialId } from './materialCreation'
 import { resolveMaterial } from '../../shared/taptab/slashMenu/resolvers'
 import type { SlashSuggestion } from '../../shared/taptab/slashMenu/types'
+import {vendorProductApi} from '../../shared/api/vendorProductClient'
 
 vi.mock('../../shared/surfaces/registry', () => ({ useSurfaceRegistry: () => [{ id: 'material-acquisition', selectableKinds: ['material', 'vendor-product'] }] }))
 vi.mock('../../shared/taptab/slashMenu/resolvers', () => ({ resolveMaterial: vi.fn() }))
@@ -18,6 +19,21 @@ function mount() {
   const query = new URLSearchParams({ prefillName: 'DMEM', clarificationRequest: 'material-fact', pendingCheckpoint: JSON.stringify(checkpoint), returnTo: '/runs/RUN-test' })
   return render(<MemoryRouter initialEntries={[`/ingestion/materials?${query}`]}><MaterialAcquisition /><Location /></MemoryRouter>)
 }
+it('returns a material concept alone when a vendor scrape has no catalog identity',async()=>{
+ const resolved=vi.fn(),candidate={id:'hit',url:'https://supplier.example/ethanol',title:'Ethanol',category:'catalog' as const,source:'exa' as const};
+ vi.mocked(resolveMaterial).mockResolvedValue([{key:'vendor-exa:'+candidate.url,label:'Ethanol source',badge:'Web',vendorCandidate:candidate,mention:{type:'material',entityKind:'vendor-product',id:'',label:'Ethanol'}}]);
+ const result={materialId:'MAT-ethanol',label:'Ethanol',intakeKind:'material' as const};
+ const policy={fields:{material_name:{label:'Material name',target:'material',path:'name',type:'string'}},source:{documentRoles:[],maxBytes:10000},ontologyRoles:[]};
+ vi.spyOn(vendorProductApi,'policy').mockResolvedValue(policy);
+ vi.spyOn(vendorProductApi,'extract').mockResolvedValue({extractionId:'XDR-ethanol',candidate:{facts:[{id:'name',field:'material_name',value:'Ethanol',evidence:{sourceId:'source',page:1,quote:'Ethanol'}}],warnings:[]},sources:[],warnings:[],policy,requiresReview:true,compiled:{draftId:'DRAFT',revision:1,reviewHash:'review',canAccept:true,diagnostics:[],result}});
+ vi.spyOn(vendorProductApi,'accept').mockResolvedValue(result);
+ vi.spyOn(apiClient,'getRecord').mockResolvedValue({recordId:'MAT-ethanol',schemaId:'material',payload:{kind:'material',name:'Ethanol'},meta:{contentSha:'material-r1'}});
+ render(<MemoryRouter initialEntries={['/lab/formulations/new']}><MaterialAcquisition initialQuery="ethanol" onResolved={resolved}/><Location/></MemoryRouter>);
+ fireEvent.mouseDown(await screen.findByRole('button',{name:/Ethanol source/}));
+ fireEvent.click(await screen.findByRole('button',{name:'Save material'}));
+ await waitFor(()=>expect(resolved).toHaveBeenCalledWith({material:{kind:'record',type:'material',id:'MAT-ethanol',label:'Ethanol'}}));
+ expect(screen.getByTestId('location')).toHaveTextContent('/lab/formulations/new');
+});
 it('uses the /m resolver, stages the exact term without writes, and returns the committed concept on confirmation', async () => {
   vi.mocked(resolveMaterial).mockImplementation(async (_query, ctx) => { ctx.onUpdate?.([ontology]); return [] })
   const ref = { kind: 'ontology' as const, namespace: 'NCIT', id: 'NCIT:C185409', label: ontology.label }
@@ -46,6 +62,18 @@ it('uses a saved material without creating a duplicate', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Use material and return' }))
   await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('materialReturn='))
   expect(create).not.toHaveBeenCalled()
+})
+it('returns the saved concept and catalog product to an embedded sidequest without navigating away',async()=>{
+ const resolved=vi.fn()
+ vi.mocked(resolveMaterial).mockResolvedValue([{...ontology,key:'material:VPR-DMEM',mention:{type:'material',entityKind:'vendor-product',id:'VPR-DMEM',label:'Vendor DMEM'}}])
+ vi.spyOn(apiClient,'getRecord').mockImplementation(async id=>id==='VPR-DMEM'?{recordId:id,schemaId:'vendor-product',payload:{kind:'vendor-product',name:'Vendor DMEM',material_ref:{kind:'record',type:'material',id:'MAT-DMEM'}},meta:{contentSha:'product-r1'}}:{recordId:id,schemaId:'material',payload:{kind:'material',name:'DMEM'},meta:{contentSha:'material-r1'}})
+ const create=vi.spyOn(apiClient,'createRecord')
+ render(<MemoryRouter initialEntries={['/lab/formulations/new']}><MaterialAcquisition initialQuery="DMEM" onResolved={resolved}/><Location/></MemoryRouter>)
+ fireEvent.mouseDown(await screen.findByRole('button',{name:/Dulbecco/}))
+ fireEvent.click(screen.getByRole('button',{name:'Use material and return'}))
+ await waitFor(()=>expect(resolved).toHaveBeenCalledWith({material:{kind:'record',type:'material',id:'MAT-DMEM',label:'DMEM'},product:expect.objectContaining({id:'VPR-DMEM',type:'vendor-product'})}))
+ expect(screen.getByTestId('location')).toHaveTextContent('/lab/formulations/new')
+ expect(create).not.toHaveBeenCalled()
 })
 
 it('remembers the original clarification spelling after searching by the full ontology name, before returning its updated revision', async () => {

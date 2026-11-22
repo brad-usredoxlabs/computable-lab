@@ -18,8 +18,9 @@ export function ProductFieldChoices({ data, policy, mappings, onChange, disabled
     const group = groups.get(field) ?? []
     group.push(mapping); groups.set(field, group)
   }
-  const choices = [...groups].filter(([, rows]) => rows.length > 1)
-  if (!choices.length) return null
+  const choices = [...groups].filter(([field, rows]) => field !== 'package_size' && rows.length > 1)
+  const sizes = [...new Set((groups.get('package_size') ?? []).filter(row => row.field === 'package_size').map(row => row.value))]
+  if (!choices.length && sizes.length < 2) return null
 
   function choose(field: string, rows: ProductReview['mappings'], factId: string | null) {
     const members = new Set(rows.map(row => row.factId))
@@ -27,8 +28,8 @@ export function ProductFieldChoices({ data, policy, mappings, onChange, disabled
   }
 
   return <section className="product-field-choices" aria-label="Choose source values">
-    <h3>Choose source values</h3>
-    <p>Choose the value for this product. The other values remain in the extraction evidence.</p>
+    {sizes.length > 1 && <section aria-label="Available package sizes"><h3>Available package sizes</h3><p>{sizes.join(' · ')}</p><p>These sizes are saved as available options. No package is selected or received. Catalog products can share the same material and ontology identity.</p></section>}
+    {choices.length > 0 && <><h3>Choose source values</h3><p>Choose the value for this product. The other values remain in the extraction evidence.</p></>}
     {choices.map(([field, rows]) => {
       const selected = rows.filter(row => row.field === field)
       const label = policy.fields[field]!.label

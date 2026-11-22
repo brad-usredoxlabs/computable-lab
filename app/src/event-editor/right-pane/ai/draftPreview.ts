@@ -317,6 +317,9 @@ export function buildPreviewFromDraft({
     return false
   })
 
+  // Resolution lists noun bindings. Multiple names for the same record and
+  // destination describe one placement; explicit additions still carry count.
+  const resolvedDestinations = new Set<string>()
   const proposedLabware = [
     ...usableLabwareRequirements.map((requirement) => ({
       label: requirement.classCurie,
@@ -350,15 +353,20 @@ export function buildPreviewFromDraft({
     // (definition catalog, else fallback geometry); the title rides as the
     // name so the ghost shows the record's REAL title (conditional spread —
     // exactOptionalPropertyTypes, never name: undefined).
-    ...resolvedLabwares.map((resolved,index) => {
+    ...resolvedLabwares.flatMap((resolved, index) => {
+      const destination = JSON.stringify([resolved.recordId, normalizeDeckSlot(resolved.deckSlot)])
+      if (resolvedDestinations.has(destination)) return []
+      resolvedDestinations.add(destination)
       const payload: LabwareRecordPayload = {
         ...(labwareRecords[resolved.recordId] ?? labwarePayloadForAddition(resolved)),
         ...(resolved.title ? { name: resolved.title } : {}),
       }
       const vessel = labwareRecordToEditorLabware(payload)
       const creationRequest = vessel.productBinding?.creationRequest
+      // Keep the original index so alias removal cannot change another
+      // placement's durable identity when a held preview is retried.
       const placementRequest = creationRequest??(vessel.placementRequestId?`${vessel.placementRequestId}-${index}`:undefined)
-      return {
+      return [{
         label: resolved.recordId,
         deckSlot: resolved.deckSlot,
         // A definition offer places a NEW vessel (own placement identity);
@@ -366,7 +374,7 @@ export function buildPreviewFromDraft({
         labware: isDefinitionRecordPayload(payload)
           ? { ...vessel,...(placementRequest?{placementRequestId:placementRequest}:{}), labwareId: placementRequest ? `lbw-placed-${placementRequest}` : nextPlacementIdentity() }
           : vessel,
-      }
+      }]
     }),
   ]
 

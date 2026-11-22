@@ -44,6 +44,15 @@ export function matchesHost(url: string, hosts: string[]): boolean {
     return ['http:', 'https:'].includes(parsed.protocol) && hosts.some(host => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`));
   } catch { return false; }
 }
+/** Identity already declared by a vendor's product URL, independent of whether
+ * the downloaded specifications repeat the page's navigation/catalog header. */
+export function vendorProductUrlIdentity(url: string) {
+  const vendor = loadVendorDocumentRegistry().vendors.find(rule => matchesHost(url, rule.productHosts));
+  const id = vendor && new RegExp(vendor.identityPattern, 'iu').exec(new URL(url).pathname)?.groups?.productId;
+  if (!vendor || !id) return {};
+  const transform = vendor.transforms?.productId;
+  return { vendor: vendor.name, catalog_number: transform === 'uppercase' ? id.toUpperCase() : transform === 'lowercase' ? id.toLowerCase() : id };
+}
 export function storedSourceUrl(url: string): string {
   const parsed = new URL(url), prefixes = loadVendorDocumentRegistry().defaults.signedQueryPrefixes;
   for (const key of [...parsed.searchParams.keys()]) if (prefixes.some(prefix => key.toLowerCase().startsWith(prefix.toLowerCase()))) parsed.searchParams.delete(key);

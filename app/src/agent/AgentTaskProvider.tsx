@@ -1,5 +1,8 @@
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
+import {createPortal} from 'react-dom'
+import {ChatNotice} from './ChatNotice'
 import {useLocation,useNavigate} from 'react-router-dom'
+import {v4 as uuidv4} from 'uuid'
 import {agentTaskApi} from '../shared/api/agentTaskClient'
 import type {AgentTaskView,TaskAction,TaskInteraction,TaskReview,TaskTurn} from '../types/agentTask'
 import type {JourneyCheckpointRef} from '../types/ai'
@@ -20,6 +23,7 @@ interface TaskController {
   saveReview:(review:TaskReview)=>Promise<void>
   saveInput:(input:Record<string,unknown>)=>Promise<void>
   reportError:(message:string)=>void
+  setNoticeContainer:(container:HTMLDivElement|null)=>void
   beginEdit:()=>void
   prepareTurn:(binding:AgentTaskView['state']['binding'],purpose?:TaskTurn['purpose'])=>Promise<TaskTurn|undefined>
   compose:(operation:'start'|'compile'|'reject',instruction?:string)=>Promise<void>
@@ -37,7 +41,10 @@ const hasContinuation=(view:AgentTaskView)=>{const task=taskOf(view);return Bool
 export function AgentTaskProvider({children}:{children:ReactNode}){
   const location=useLocation(),navigate=useNavigate(),route=useRef(location);route.current=location
   const [view,setView]=useState<AgentTaskView|null>(null),current=useRef(view)
-  const [loading,setLoading]=useState(false),[error,setError]=useState('')
+  const [loading,setLoading]=useState(false)
+  const [{message:error,dismissed:errorDismissed},setFailure]=useState({message:'',dismissed:false})
+  const setError=useCallback((message:string)=>setFailure(previous=>previous.message===message?previous:{message,dismissed:false}),[])
+  const [noticeContainer,setNoticeContainer]=useState<HTMLDivElement|null>(null)
   const observed=useRef(0)
   const writes=useRef<Promise<unknown>>(Promise.resolve()),pendingWrites=useRef(0)
   const editBase=useRef<{revision:number;actionRevision:number;generation:number}|null>(null),editGeneration=useRef(0)
@@ -166,7 +173,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     if(!state||!task||!plan)throw new Error('The compiled journey is unavailable.')
     const owner=observed.current
     setLoading(true);setError('')
-    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:crypto.randomUUID(),...(operation==='start'?{reviewHash:plan.reviewHash}:{}),...(instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start')}
+    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:uuidv4(),...(operation==='start'?{reviewHash:plan.reviewHash}:{}),...(instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start')}
     catch(cause){if(owner===observed.current)setError((cause as Error).message);throw cause}
     finally{if(owner===observed.current)setLoading(false)}
   },[adopt])
@@ -180,6 +187,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const launchCreation=useCallback(async(adapterId:string,creationIndex:number)=>{await writes.current;const state=current.current,task=state&&taskOf(state);if(!state||!task)throw new Error('The original record-creation objective is unavailable.');const generation=++observed.current;setLoading(true);try{const next=await agentTaskApi.start({conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,creationIndex},adapterId);if(generation===observed.current)adopt(next,true)}catch(error){setError((error as Error).message);throw error}finally{if(generation===observed.current)setLoading(false)}},[adopt])
   const task=view&&taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
   const interaction=view&&task&&action?{conversationId:view.state.conversationId,taskId:task.taskId,actionId:action.actionId,workingValues:action.workingValues,status:action.status,...(action.review?{review:action.review}:{}),...(action.boundInputs?{boundInputs:action.boundInputs}:{})}:undefined
-  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation])
-  return <Context.Provider value={value}>{children}{error&&<div role="alert" style={{position:'fixed',bottom:'5rem',right:'1rem',maxWidth:'min(28rem,90vw)',padding:12,zIndex:10000,background:'var(--bg-secondary, #fff)',color:'var(--text-primary, #111)',border:'1px solid currentColor',borderRadius:8}}>{error} <button onClick={()=>window.location.reload()}>Reload task</button></div>}</Context.Provider>
+  const value=useMemo<TaskController>(()=>({view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,setNoticeContainer,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation])
+  const notice=error&&!errorDismissed?<ChatNotice key={error} data-testid="agent-task-notice" onDismiss={()=>setFailure(previous=>({...previous,dismissed:true}))} actions={<button type="button" onClick={()=>window.location.reload()}>Reload task</button>}>{error}</ChatNotice>:null
+  return <Context.Provider value={value}>{children}{noticeContainer?createPortal(notice,noticeContainer):notice&&<div className="agent-task-notice-fallback">{notice}</div>}</Context.Provider>
 }

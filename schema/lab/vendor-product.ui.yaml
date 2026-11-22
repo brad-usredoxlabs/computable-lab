@@ -43,6 +43,19 @@ form:
       widget: "text"
       label: "Catalog number"
       readonly: true
+    - path: "$.package_size"
+      widget: "text"
+      label: "Selected package size"
+      readonly: true
+    - path: "$.provenance.packageSizeOptions"
+      widget: "array"
+      label: "Available package sizes"
+      help: "Vendor-listed options; no package is selected or received by recording this list."
+      readonly: true
+    - path: "$.material_ref"
+      widget: "object"
+      label: "Shared material identity"
+      readonly: true
     - path: "$.grade"
       widget: "text"
       label: "Grade"

@@ -19,6 +19,65 @@ const definition = {
 }
 
 describe('chat result to run deck preview', () => {
+  it('projects two resolved names for one definition into one plate with all 48 DMEM additions', async () => {
+    vi.mocked(apiClient.getRecord).mockResolvedValue({
+      recordId: definition.recordId, payload: definition, meta: { contentSha: 'definition-r1' },
+    } as never)
+    const additions = [...'ABCDEFGH'].flatMap(row => Array.from({ length: 6 }, (_, column) => {
+      const well = `${row}${column + 1}`
+      return {
+        eventId: `dmem-${well}`, event_type: 'add_material', labwareId: definition.recordId,
+        details: { labwareId: definition.recordId, well, wells: [well], volume: { value: 100, unit: 'uL' }, material: 'DMEM' },
+      }
+    }))
+    const events = [
+      { eventId: 'create-one-plate', event_type: 'create_container', details: { slot: 'target', labwareType: '96-well-plate' } },
+      ...additions,
+    ]
+    const drafted = vi.fn((draft: AiProposalDraft) => buildPreviewFromDraft({
+      ...draft, labwareRequirements: [], existingLabwares: {}, existingPlacements: [],
+      platform: { id: 'manual', label: 'Manual', allowedVocabIds: [], defaultVariant: 'manual', toolTypeIds: [], modules: [], variants: [] },
+      variant: { id: 'manual', title: 'Manual', slots: [], surface: { kind: 'lawn', widthMm: 400, heightMm: 300 } },
+    } as Parameters<typeof buildPreviewFromDraft>[0]))
+    const { result } = renderHook(() => useAiChat({
+      aiContext: { surface: 'event-editor', summary: 'Empty run', surfaceContext: { runId: 'RUN-alias-regression' } },
+      onProposalDrafted: drafted,
+    }))
+    await act(async () => {
+      await result.current.receiveTaskContinuation!({
+        deliveryId: 'resolved-plate-reply', prompt: 'Add a plate and 100 uL DMEM in A1:H6',
+        originRecordRevisions: [{
+          record_id: 'RUN-alias-regression', revision: 'original-run',
+          placementSnapshot: { kind: 'run', recordId: 'RUN-alias-regression', status: 'planned' },
+        }],
+        result: {
+          success: true, events, resolvedLabwares: [
+            { hint: '96-well plate', recordId: definition.recordId, title: '96-well plate' },
+            { hint: 'Generic 96-Well Plate', recordId: definition.recordId, title: 'Generic 96-Well Plate' },
+          ],
+        },
+      } as never, { conversationId: 'CNV-alias', taskId: 'TASK-alias' })
+    })
+    const { preview } = drafted.mock.results[0]!.value as ReturnType<typeof buildPreviewFromDraft>
+    expect(preview.previewPlacements).toHaveLength(1)
+    const placement = preview.previewPlacements[0]!
+    const vessel = preview.previewLabwares[placement.labwareId]!
+    expect(vessel.placementRequestId).toMatch(/-0$/)
+    expect(preview.previewEvents).toHaveLength(49)
+    for (const event of preview.previewEvents) {
+      expect(event.details).toMatchObject({ labwareId: placement.labwareId })
+    }
+    const filled = preview.previewEvents.filter(event => event.event_type === 'add_material')
+    expect(filled).toHaveLength(48)
+    expect(filled).toMatchObject(additions.map(event => ({
+      ...event, labwareId: placement.labwareId,
+      details: { ...event.details, labwareId: placement.labwareId },
+    })))
+    expect(preview.resolvedLabwares).toHaveLength(2) // Keep both noun bindings for review.
+    const createRecord = vi.fn().mockResolvedValue({})
+    await mintPlacedLabwareInstances({ previewLabwares: preview.previewLabwares, materialized: [], createRecord })
+    expect(createRecord).toHaveBeenCalledTimes(1)
+  })
   it('follows the selected product to its definition and retains both identities on Apply', async () => {
     const creationRequest = '3fab0673-a9f5-51d1-a4f1-3485cfc77c5d'
     const productId = 'VPR-THERMO-A58941'

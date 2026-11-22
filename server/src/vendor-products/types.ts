@@ -10,6 +10,7 @@ export interface ProductCandidate { facts: ProductFact[]; warnings: string[] }
 export interface ProductSource {
   id: string; title: string; url?: string; documentKind: string; mediaType: string;
   sha256: string | null; dataRefId?: string;
+  engine?: string; providedBy?: string; retrievalMethod?: string;
   pages: Array<{ pageNumber: number; text: string }>;
 }
 export interface StoredProductExtraction {
@@ -17,6 +18,8 @@ export interface StoredProductExtraction {
   existingProductId?: string;
   existingProductHash?: string;
   ontologyLinks?: ProductReview['ontologyLinks'];
+  requiresReview?: boolean;
+  suggestedMappings?: ProductReview['mappings'];
   sources: Array<{ id: string; sha256: string | null; documentKind?: string }>;
   candidate: ProductCandidate;
 }

@@ -29,7 +29,27 @@ it('shows a search failure without offering an unwritten result', async () => {
   vi.mocked(resolveMaterial).mockRejectedValue(new Error('Material search unavailable'))
   render(<MaterialSearch initialQuery="DMEM" onSelect={vi.fn()} />)
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Material search unavailable')
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+it('makes vendor products discoverable separately from a long ontology list, without selecting or creating anything',async()=>{
+ let context:SlashResolverContext
+ const vendor:SlashSuggestion={...row('Vendor clofibrate'),key:'vendor-exa:https://vendor.example/clofibrate',badge:'Web',vendorCandidate:{id:'vendor',title:'Vendor clofibrate',url:'https://vendor.example/clofibrate',category:'catalog',source:'exa'}}
+ vi.mocked(resolveMaterial).mockImplementation(async(_query,ctx)=>{context=ctx;return[row('Saved clofibrate'),{...row('Ontology clofibrate'),key:'ontology:TEST:1'},row('Create clofibrate',true)]})
+ const select=vi.fn()
+ render(<MaterialSearch initialQuery="clofibrate" onSelect={select}/>)
+ await screen.findByRole('button',{name:/Saved clofibrate/})
+ fireEvent.click(screen.getByRole('button',{name:/Vendor products/}))
+ act(()=>{context.onVendorStatus?.('searching');context.onUpdate?.([vendor]);context.onVendorStatus?.('ready')})
+ expect(await screen.findByRole('button',{name:/Vendor clofibrate/})).toBeEnabled()
+ expect(screen.queryByRole('button',{name:/Ontology clofibrate/})).toBeNull()
+ expect(screen.queryByRole('button',{name:/Create clofibrate/})).toBeNull()
+ expect(select).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByRole('button',{name:/Saved locally/}))
+ expect(screen.getByRole('button',{name:/Saved clofibrate/})).toBeEnabled()
+ expect(screen.queryByRole('button',{name:/Vendor clofibrate/})).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:/Vendor products/}))
+ fireEvent.mouseDown(screen.getByRole('button',{name:/Vendor clofibrate/}))
+ expect(select).toHaveBeenCalledWith(vendor)
 })
 it('discloses a rejected vendor key while keeping ontology and local results usable',async()=>{
  let context:SlashResolverContext

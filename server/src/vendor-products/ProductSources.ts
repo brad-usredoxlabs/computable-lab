@@ -11,11 +11,13 @@ import { productIntakePolicy } from './policy.js';
 import { BASE, type ProductSource } from './types.js';
 import { discoverVendorDocuments } from './ProductDocumentDiscovery.js';
 import { storedSourceUrl, type DocumentCandidate } from './VendorDocumentRegistry.js';
+import { exaGetContents, resolveExaConfig } from '../integrations/exa.js';
 
 export interface ProductIntakeRequest {
   task?: {conversationId: string; taskId: string; actionId: string};
-  url: string; title: string; documentUrl?: string; documentKind?: string; priorExtractionId?: string;
+  url: string; title: string; snippet?: string; documentUrl?: string; documentKind?: string; priorExtractionId?: string;
   upload?: { fileName: string; contentBase64: string };
+  pastedSource?: { text: string; url?: string };
 }
 function httpUrl(value: string, base?: string) {
   const url = new URL(value.replaceAll('&amp;', '&'), base);
@@ -55,11 +57,15 @@ async function fetchDocument(url: string) {
   if (!pdf && !reported.includes('html') && !reported.startsWith('text/')) throw new Error('This source is neither a readable document page nor a PDF');
   return { bytes, mediaType: pdf ? 'application/pdf' : reported || 'text/html', url: response.url || url };
 }
-async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: { url?: string; title: string; mediaType: string; documentKind: string; fileName?: string }) {
+async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: { url?: string; title: string; mediaType: string; documentKind: string; fileName?: string; engine?: 'paste'; retrievalMethod?: 'exa-contents' | 'search-result' }) {
   if (input.url) input = {...input, url: storedSourceUrl(input.url)};
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const actorKey = createHash('sha256').update(actor).digest('hex').slice(0, 8).toUpperCase();
-  const id = `VPDF-${sha256.slice(0, 16).toUpperCase()}-${actorKey}`;
+  // A supplied/copied text capture has its own provenance even when another
+  // URL or a downloaded page happens to contain identical bytes.
+  const capture = input.engine ?? input.retrievalMethod;
+  const captureKey = capture ? '-' + createHash('sha256').update(`${capture}:${input.url ?? ''}`).digest('hex').slice(0, 8).toUpperCase() : '';
+  const id = `VPDF-${sha256.slice(0, 16).toUpperCase()}-${actorKey}${captureKey}`;
   return withRecordLock(ctx.store, id, async () => {
     const prior = await ctx.store.get(id);
     if (prior && object(object(prior.payload).file).sha256 !== sha256) throw new Error('The saved source does not match its original document bytes.');
@@ -88,7 +94,7 @@ async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: 
     }
     const envelope = { recordId: id, schemaId: BASE + 'vendor-pdf.schema.yaml', payload: {
       kind: 'vendor-pdf', recordId: id, title: input.title, state: pages.some(page => page.text.trim()) ? 'extracted' : 'ingested',
-      source: { engine: input.url ? 'exa' : 'upload', ...(input.url ? { url: input.url } : {}), ingestedAt: new Date().toISOString(), mediaKind: input.mediaType === 'application/pdf' ? 'pdf' : 'text', pageCount: pages.length },
+      source: { engine: input.engine ?? (input.url ? 'exa' : 'upload'), ...(input.url ? { url: input.url } : {}), ...(input.engine === 'paste' ? {providedBy: actor} : {}), ...(input.retrievalMethod ? {retrievalMethod: input.retrievalMethod} : {}), ingestedAt: new Date().toISOString(), mediaKind: input.mediaType === 'application/pdf' ? 'pdf' : 'text', pageCount: pages.length },
       file: { file_name: fileName, media_type: input.mediaType, ...(input.url ? { source_url: input.url } : {}), size_bytes: blob!.sizeBytes, sha256, stored_path: blob!.storedPath },
       dataReferenceRef: { kind: 'record', id: blob!.drefId, type: 'data-reference' }, extractedText: pages,
       ...(failure ? { extractionDiagnostics: [{ severity: 'warning', code: 'PRODUCT_DOCUMENT_TEXT_UNAVAILABLE', message: failure }] } : {}),
@@ -108,13 +114,36 @@ async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: 
 export function sourceView(id: string, payload: Record<string, unknown>, documentKind: string): ProductSource {
   const file = object(payload.file), origin = object(payload.source);
   return { id, title: String(payload.title), ...(origin.url ? { url: String(origin.url) } : {}), documentKind,
+    ...(typeof origin.engine === 'string' ? {engine: origin.engine} : {}),
+    ...(typeof origin.providedBy === 'string' ? {providedBy: origin.providedBy} : {}),
+    ...(typeof origin.retrievalMethod === 'string' ? {retrievalMethod: origin.retrievalMethod} : {}),
     mediaType: String(file.media_type), sha256: typeof file.sha256 === 'string' ? file.sha256 : null,
     ...(object(payload.dataReferenceRef).id ? { dataRefId: String(object(payload.dataReferenceRef).id) } : {}), pages: (payload.extractedText ?? []) as ProductSource['pages'] };
+}
+/** Preserve selected metadata separately from downloaded documents. Headers
+ * often identify the catalog item even when Exa Contents omits navigation. */
+export async function captureProductSelection(ctx: AppContext, actor: string, input: Pick<ProductIntakeRequest, 'url' | 'title' | 'snippet'>) {
+  const text = [input.title, ...(input.snippet?.trim() ? [input.snippet] : [])].join('\n\n');
+  const bytes = Buffer.from(text, 'utf8');
+  if (bytes.length > productIntakePolicy().source.maxBytes) throw new Error('Selected product metadata exceeds the configured source limit');
+  return saveSource(ctx, actor, bytes, {url: input.url, title: 'Selected search result', mediaType: 'text/plain', documentKind: 'other', fileName: 'selected-search-result.txt', retrievalMethod: 'search-result'});
 }
 export async function acquireProductSources(ctx: AppContext, actor: string, input: ProductIntakeRequest, previousSources: ProductSource[] = []) {
   // Resolve storage before any download: never silently put originals in git.
   ctx.storageService.defaultDeviceId();
   const sources: ProductSource[] = [...previousSources], warnings: string[] = [];
+  const config = productIntakePolicy().source;
+  if (input.documentKind && config.documentRoles.some(role => role.kind === input.documentKind && role.target !== 'vendor-product'))
+    throw new Error('This certificate belongs to the material instance and its actual lot, rather than the catalog product.');
+  if (input.pastedSource) {
+    const bytes = Buffer.from(input.pastedSource.text, 'utf8');
+    if (!input.pastedSource.text.trim()) throw new Error('Paste the vendor specifications before extracting.');
+    if (bytes.length > config.maxBytes) throw new Error('Pasted source exceeds the configured size limit');
+    // Keep the newly supplied table inside the extraction text budget even
+    // when an earlier HTML capture contains a long navigation/footer tail.
+    sources.unshift(await saveSource(ctx, actor, bytes, {url: httpUrl(input.pastedSource.url ?? input.url), title: config.pasted.title, fileName: config.pasted.fileName, mediaType: 'text/plain', documentKind: input.documentKind ?? config.pasted.documentKind, engine: 'paste'}));
+    return {sources: [...new Map(sources.map(source => [`${source.id}:${source.documentKind}`, source])).values()], warnings: ['Specifications were supplied as pasted text. The copied-from URL was recorded without downloading or verifying its contents.']};
+  }
   const queue: DocumentCandidate[] = [];
   let html = '';
   try {
@@ -122,9 +151,23 @@ export async function acquireProductSources(ctx: AppContext, actor: string, inpu
     sources.push(await saveSource(ctx, actor, page.bytes, { url: page.url, title: input.title, mediaType: page.mediaType, documentKind: page.mediaType === 'application/pdf' ? 'product_sheet' : 'other' }));
     if (page.mediaType.includes('html')) { html = page.bytes.toString('utf8'); queue.push(...discoverProductDocuments(html, page.url)); }
   } catch (error) { warnings.push(`Product page: ${error instanceof Error ? error.message : String(error)}`); }
+  // Full text, not search highlights or AI summaries, is an independent source
+  // when direct HTML misses rendered tables or the vendor blocks our fetch.
+  const exa = config.exaContents.enabled ? resolveExaConfig(ctx.appConfig) : null;
+  if (exa && (!sources.length || html)) {
+    try {
+      const response = object(await exaGetContents(exa, {urls: [input.url], contentMode: 'text', maxCharacters: config.maxTextCharacters, maxAgeHours: config.exaContents.maxAgeHours}));
+      const result = (Array.isArray(response.results) ? response.results : []).map(object).find(result => {
+        try { return httpUrl(String(result.url ?? result.id)) === httpUrl(input.url); } catch { return false; }
+      });
+      const text = result?.text;
+      if (typeof text !== 'string' || !text.trim()) throw new Error('No readable page text was returned');
+      const bytes = Buffer.from(text, 'utf8');
+      if (bytes.length > config.maxBytes) throw new Error('Exa page text exceeds the configured size limit');
+      sources.unshift(await saveSource(ctx, actor, bytes, {url: input.url, title: config.exaContents.title, fileName: config.exaContents.fileName, mediaType: 'text/plain', documentKind: 'other', retrievalMethod: 'exa-contents'}));
+    } catch (error) { warnings.push(`Exa page text: ${error instanceof Error ? error.message : String(error)}`); }
+  }
   const productRoles = productIntakePolicy().source.documentRoles.filter(role => role.target === 'vendor-product');
-  if (input.documentKind && productIntakePolicy().source.documentRoles.some(role => role.kind === input.documentKind && role.target !== 'vendor-product'))
-    throw new Error('This certificate belongs to the material instance and its actual lot, rather than the catalog product.');
   const registered = await discoverVendorDocuments(ctx, input, html, queue, {skipSearch:true});
   queue.unshift(...registered.documents); warnings.push(...registered.warnings);
   if (input.documentUrl) queue.unshift({ url: input.documentUrl, title: 'Attached product document', documentKind: input.documentKind ?? 'product_sheet' });
@@ -159,7 +202,7 @@ export async function acquireProductSources(ctx: AppContext, actor: string, inpu
     }
     sources.push(await saveSource(ctx, actor, bytes, { fileName: input.upload.fileName, title: input.upload.fileName, mediaType, documentKind: input.documentKind ?? 'product_sheet' }));
   }
-  if (!sources.some(source => source.pages.some(page => page.text.trim()))) throw new Error(`No readable source was acquired. Add a document URL or upload the source. ${warnings.join(' ')}`);
+  if (!sources.some(source => source.pages.some(page => page.text.trim()))) throw new Error(`No readable source was acquired. Paste the specifications, add a document URL or upload the source. ${warnings.join(' ')}`);
   if (!sources.some(source => source.mediaType === 'application/pdf')) warnings.push('No PDF was downloaded. The available HTML/text sources are preserved in their original format; you can attach a PDF.');
   if (!sources.some(source => source.documentKind === 'safety_data_sheet')) warnings.push('No SDS was acquired automatically. Add its URL or upload it before finishing if needed.');
   return { sources: [...new Map(sources.map(source => [`${source.id}:${source.documentKind}`, source])).values()], warnings };

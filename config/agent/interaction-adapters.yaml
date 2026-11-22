@@ -16,6 +16,8 @@ discovery:
     owner: CC-05b
     maxSteps: 8
     minAutoPlanRequests: 2
+    # Use the provider's advertised model allowance, including reasoning.
+    maxOutputTokens: null
     plannerGuidance: Propose a bounded sequential composition of installed components for this original instruction.
       Use only supplied requestIds and component IDs. Cover every supplied request exactly once. Choose the order
       from the scientific objective and declared prerequisites; after dependencies must precede their consumers.
@@ -716,8 +718,15 @@ adapters:
       path: inherits_from.id
       to: procedure
   dna-alignment:
-    implemented: false
+    implemented: true
     owner: CC-10
+    capability: journey.dna-alignment
+    surface: sequence-alignment
+    nativeReviewAdapter: dna-alignment
+    restoration: dna-alignment
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml
+    resultType: DnaAlignmentReference
+    selectionKinds: [analysis-run]
     discovery:
       version: 1.0.0
       title: DNA ingestion, collection and alignment
@@ -726,8 +735,93 @@ adapters:
       useWhen:
       - Ingest actual sequences, review a pinned collection and use the existing explicit alignment execution boundary.
       limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-10 owns adoption.
+      - Import, collection acceptance and MAFFT execution are separate explicit native actions.
+      - A saved collection or queued/failed run does not establish successful alignment.
+      - Oligo comparison and primer design remain CC-11.
+      workspaceEntry:
+        reviewAdapter: workstate
+        tabKind: sequence-alignment
+        scopeField: studyId
+      prerequisites:
+      - id: saved-project
+        description: The accepted workspace review identifies a readable saved project.
+        checkedBy: native-start
+      - id: pinned-inputs
+        description: Every collection member belongs to this project and retains its reviewed revision.
+        checkedBy: native-save
+      - id: verified-engine
+        description: The explicit Run action uses a configured MAFFT endpoint and frozen native inputs.
+        checkedBy: native-engine
+      inputs:
+        project:
+          schema: https://computable-lab.com/schema/computable-lab/study.schema.yaml
+          meaning: Project that owns every imported and selected reference sequence.
+          required: true
+          phase: review
+      operations:
+      - id: import-dna
+        requestSchema: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [sequenceRevision]
+      - id: save-alignment-collection
+        requestSchema: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [collectionRevision]
+      - id: execute-mafft
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml#/$defs/execution
+        effects: [domain_mutation, compute_submission]
+        acceptance: native-run
+        completion: succeeded
+        produces: [collectionRevision, alignmentRun, methodRevision, alignmentArtifact]
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: successful-run-and-artifacts
+    outputs:
+      sequenceRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: First imported sequence revision; the native receipt retains every imported member.
+        required: false
+        accepted: accepted.sequenceRevisionId
+        selection: {}
+      collectionRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Immutable collection with immutable project sequence members.
+        required: true
+        accepted: accepted.collectionRevisionId
+        selection: {analysis-run: selected.payload.inputs.queries.id}
+      alignmentRun:
+        recordKind: analysis-run
+        schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+        meaning: Verified successful MAFFT execution.
+        required: true
+        accepted: accepted.analysisRunId
+        selection: {analysis-run: selected.recordId}
+      methodRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Frozen method and endpoint revision used by MAFFT.
+        required: true
+        accepted: accepted.methodRevisionId
+        selection: {analysis-run: selected.payload.frozenRevisionRef.id}
+      alignmentArtifact:
+        recordKind: analysis-output-artifact
+        schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+        meaning: Saved alignment residues and coordinate maps, verified against the pinned input sequences.
+        required: true
+        accepted: accepted.alignmentArtifactId
+        selection: {analysis-run: selected.payload.outputManifest.artifactRefs.alignment.artifactRecordId}
+    relations:
+    - {from: alignmentArtifact, path: runRef.id, to: alignmentRun}
+    - {from: alignmentRun, path: inputs.queries.id, to: collectionRevision}
   oligo-comparison:
     implemented: false
     owner: CC-11

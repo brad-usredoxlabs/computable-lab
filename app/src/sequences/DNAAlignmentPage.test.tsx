@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { DNAAlignmentPage } from './DNAAlignmentPage'
-const mocks=vi.hoisted(()=>({api:vi.fn(),draft:vi.fn(),chat:vi.fn()}))
+const mocks=vi.hoisted(()=>({api:vi.fn(),draft:vi.fn(),chat:vi.fn(),task:null as any}))
+vi.mock('../agent/AgentTaskProvider',()=>({useAgentTask:()=>mocks.task}))
 vi.mock('./api',()=>({sequenceApi:mocks.api,draftApi:mocks.draft,requestId:()=> 'attempt-1',recordRef:(id:string,type='sequence')=>({kind:'record',type,id})}))
 vi.mock('../shared/shell',()=>({AppShell:({leftPane,rightPane}:any)=><>{leftPane}{rightPane}</>}))
 vi.mock('../agent/ChatFocusContext',()=>({ChatFocusProvider:({children}:any)=>children}))
@@ -11,8 +12,22 @@ vi.mock('../agent/useSurfaceChat',()=>({useSurfaceChat:mocks.chat}))
 const config={minimumMembers:2,parameters:{strategy:'auto',maxIterations:0}}
 const catalog={config,marker:{id:'16s-rrna',label:'16S rRNA'},projects:[],project:{recordId:'STU-x',payload:{title:'DNA project'}},endpoints:[],candidates:[{recordId:'SEQ-a',label:'16S one',alphabet:'dna',length:5,eligible:true,suggested:true},{recordId:'SEQ-b',label:'16S two',alphabet:'dna',length:6,eligible:true,suggested:true}]}
 const mount=(query='')=>render(<MemoryRouter initialEntries={['/ingestion/dna/STU-x'+query]}><Routes><Route path="/ingestion/dna/:studyId" element={<DNAAlignmentPage/>}/></Routes></MemoryRouter>)
-afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks()})
+afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks();mocks.task=null})
 describe('DNA ingestion to saved alignment',()=>{
+ it('keeps restored engine settings when a catalog request started before controller attachment finishes late',async()=>{
+  let resolveCatalog!:(value:unknown)=>void
+  const pendingCatalog=new Promise(resolve=>{resolveCatalog=resolve})
+  mocks.api.mockImplementation(async(path:string)=>path.startsWith('/alignment?')?pendingCatalog:path.startsWith('/task-source/')?{fasta:'',sourceRows:[]}:path==='/alignment/REV-set'?{studyId:'STU-x',collection:{recordId:'SET-1',label:'Saved references',revisionRef:{id:'REV-set'}},members:[],runs:[]}:catalog)
+  const page=mount('?collection=REV-set')
+  const action={actionId:'dna-action',revision:4,adapterId:'dna-alignment',status:'pending',input:{studyId:'STU-x'},workingValues:{fields:{endpoint:'EP-saved',parameters:{strategy:'globalpair',maxIterations:2}},collection:{recordId:'SET-1',revisionRef:{id:'REV-set'}}}}
+  mocks.task={view:{state:{activeTaskId:'task',tasks:[{taskId:'task',currentActionId:'dna-action',actions:[action]}]}},interaction:{conversationId:'conversation',taskId:'task',actionId:'dna-action'}}
+  page.rerender(<MemoryRouter initialEntries={['/ingestion/dna/STU-x?collection=REV-set']}><Routes><Route path="/ingestion/dna/:studyId" element={<DNAAlignmentPage/>}/></Routes></MemoryRouter>)
+  await waitFor(()=>expect(screen.getByLabelText('Refinement iterations')).toHaveValue(2))
+  await act(async()=>resolveCatalog({...catalog,endpoints:[{recordId:'EP-saved',payload:{label:'Saved engine',version:'7.526'}}]}))
+  expect(screen.getByLabelText('Refinement iterations')).toHaveValue(2)
+  expect(screen.getByLabelText('Alignment strategy')).toHaveValue('globalpair')
+  expect(mocks.draft).not.toHaveBeenCalled()
+ })
  it('offers the existing project creator when there is no project to file DNA into',async()=>{
   mocks.api.mockResolvedValue({...catalog,project:undefined,projects:[],candidates:[]})
   render(<MemoryRouter initialEntries={['/ingestion/dna']}><Routes><Route path="/ingestion/dna" element={<DNAAlignmentPage/>}/></Routes></MemoryRouter>)

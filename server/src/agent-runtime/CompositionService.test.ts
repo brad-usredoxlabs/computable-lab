@@ -41,7 +41,7 @@ it('compiles before projection without scientific writes and rejects unavailable
  const f=await setup(),before=await f.ctx.store.list({}),view=await f.propose();
  expect(view.state.tasks[0]!.composition).toMatchObject({status:'proposed',steps:[{component:'material-acquisition'},{component:'material-acquisition'}]});
  expect(view.projection.route).toContain('/runs/RUN-COMPOSITION');expect(view.state.tasks[0]!.actions).toEqual([]);expect(await f.ctx.store.list({})).toEqual(before);
- const invalid=[{steps:[{...f.proposal.steps[0]!,component:'qpcr-analysis'}]}, {steps:[{...f.proposal.steps[0]!,component:'dna-alignment'}]}, {steps:[{...f.proposal.steps[0]!,requestId:'invented'}]}, {steps:[{...f.proposal.steps[0]!,after:['step-2']},f.proposal.steps[1]!]},{steps:[f.proposal.steps[0]!,{...f.proposal.steps[1]!,inputs:{origin:{step:'step-1',output:'material'}}}]}];
+ const invalid=[{steps:[{...f.proposal.steps[0]!,component:'qpcr-analysis'}]}, {steps:[{...f.proposal.steps[0]!,component:'oligo-comparison'}]}, {steps:[{...f.proposal.steps[0]!,requestId:'invented'}]}, {steps:[{...f.proposal.steps[0]!,after:['step-2']},f.proposal.steps[1]!]},{steps:[f.proposal.steps[0]!,{...f.proposal.steps[1]!,inputs:{origin:{step:'step-1',output:'material'}}}]}];
  for(const proposal of invalid){const rejected=await f.propose(proposal as typeof f.proposal);expect(rejected.state.tasks[0]!.composition!.status).toBe('blocked');expect(rejected.state.tasks[0]!.composition!.compilation.diagnostics.length).toBeGreaterThan(0);}
  await expect(f.propose({steps:[]})).rejects.toThrow(/invalid composition request/i);
  expect(await f.ctx.store.list({})).toEqual(before);
@@ -146,6 +146,19 @@ it('keeps a failed model proposal as compiler diagnostics without starting any i
  const f=await setup(),make=()=>new CompositionService(f.ctx,f.root,f.actor,f.compile,async()=>({saved:true,steps:[]}));
  const view=await make().compile(f.id,{taskId:f.taskId,expectedRevision:(await f.runtime.get(f.id)).revision,commandId:'invalid-model',instruction:f.prompt});
  expect(view.state.tasks[0]!.composition!.status).toBe('blocked');expect(view.state.tasks[0]!.actions).toEqual([]);expect(f.compile).not.toHaveBeenCalled();
+});
+it('reports inference failure without inventing an empty proposal, and permits an explicit retry on the same task',async()=>{
+ const f=await setup(),before=await f.ctx.store.list({}),propose=vi.fn().mockRejectedValueOnce(new Error('private provider credentials')).mockResolvedValue(f.proposal);
+ const make=()=>new CompositionService(f.ctx,f.root,f.actor,f.compile,propose);
+ let view=await make().compile(f.id,{taskId:f.taskId,expectedRevision:(await f.runtime.get(f.id)).revision,commandId:'failed-inference',instruction:f.prompt});
+ const plan=view.state.tasks[0]!.composition!;
+ expect(plan.status).toBe('blocked');expect(plan.proposal).toEqual({});
+ expect(plan.compilation.diagnostics.map(d=>d.code)).toEqual(['COMPOSITION_PLANNER_UNAVAILABLE']);
+ expect(JSON.stringify(plan)).not.toContain('private provider credentials');
+ expect(view.state.tasks[0]!.actions).toEqual([]);expect(f.compile).not.toHaveBeenCalled();
+ view=await make().compile(f.id,{taskId:f.taskId,expectedRevision:view.state.revision,commandId:'retry-inference',instruction:f.prompt});
+ expect(view.state.activeTaskId).toBe(f.taskId);expect(view.state.tasks[0]!.composition!.status).toBe('proposed');
+ expect(await f.ctx.store.list({})).toEqual(before);expect(f.compile).not.toHaveBeenCalled();
 });
 it.each(['proposed','completed'] as const)('retires a %s route on an explicit original-instruction revision while preserving root history',async phase=>{
  const f=await setup();let old=await f.propose();const heldOriginal=peekHeldShorthandIntent(f.key)!;

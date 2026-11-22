@@ -9,7 +9,9 @@ import { schemaContext } from '../extract/prompts/schemaContext.js';
 import { resolveThinkingLevel } from '../ai/thinkingLevels.js';
 import { productIntakePolicy, productIdentity, type ProductIntakePolicy } from './policy.js';
 import { contentHash, object } from '../revisions/RecordRevisionService.js';
-import { BASE, INTAKE_SCHEMA, type ProductCandidate, type ProductSource, type StoredProductExtraction, type ProductReview } from './types.js';
+import { BASE, INTAKE_SCHEMA, type ProductCandidate, type ProductSource, type StoredProductExtraction, type ProductReview, type ProductFact } from './types.js';
+import { retainProductMappings } from './ProductMappings.js';
+import { vendorProductUrlIdentity } from './VendorDocumentRegistry.js';
 
 // Supplier HTML uses the mathematical minus and inconsistent degree spacing.
 // Normalize typography while retaining the sign, number and unit for evidence.
@@ -24,6 +26,7 @@ export function validateProductEvidence(candidate: ProductCandidate, sources: Pr
   for (const fact of candidate.facts) {
     if (ids.has(fact.id)) errors.push(`Duplicate fact id: ${fact.id}`);
     ids.add(fact.id);
+    if (sources.find(source => source.id === fact.evidence.sourceId)?.retrievalMethod === 'search-result' && !['product_name', 'vendor', 'catalog_number', 'package_size'].includes(fact.field)) errors.push(`${fact.id}: search metadata supports catalog details, not scientific properties`);
     const page = sources.find(source => source.id === fact.evidence.sourceId)?.pages.find(page => page.pageNumber === fact.evidence.page);
     if (!page || !normalized(page.text).includes(normalized(fact.evidence.quote))) errors.push(`${fact.id}: quotation is not on the cited source page`);
     const value = normalized(String(fact.value));
@@ -43,12 +46,14 @@ export function validateProductEvidence(candidate: ProductCandidate, sources: Pr
   }
   return errors;
 }
-export async function extractProductCandidate(ctx: AppContext, actor: string, input: { url: string; title: string }, sources: ProductSource[], ai: { client: InferenceClient; inference: InferenceConfig }) {
+export async function extractProductCandidate(ctx: AppContext, actor: string, input: { url: string; title: string }, sources: ProductSource[], ai: { client: InferenceClient; inference: InferenceConfig }, previousReview?: { mappings: ProductReview['mappings']; facts: ProductFact[] }) {
   const prompt = loadExtractionPrompt('vendor-product'), policy = productIntakePolicy();
   const thinking = resolveThinkingLevel(ai.inference.thinkingLevels, undefined, ai.inference.defaultThinkingLevel);
   if (!thinking.ok) throw new Error(thinking.error);
-  let remaining = policy.source.maxTextCharacters;
+  // Reserve selected headers before applying the document text budget.
+  let remaining = policy.source.maxTextCharacters - sources.filter(source => source.retrievalMethod === 'search-result').reduce((total, source) => total + source.pages.reduce((size, page) => size + page.text.length, 0), 0);
   const supplied = sources.map(source => ({ ...source, pages: source.pages.map(page => {
+    if (source.retrievalMethod === 'search-result') return page;
     const text = page.text.slice(0, Math.max(0, remaining)); remaining -= text.length;
     return { ...page, text };
   }) }));
@@ -76,8 +81,28 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       if (remaining <= 0) candidate.warnings.push('The extraction input reached its text limit. Review source coverage against the stored originals.');
       const recordId = `XDR-${randomUUID()}`;
       const matchingProducts = (await ctx.store.list({kind:'vendor-product'})).filter(record => (record.payload as Record<string,unknown>).product_url === input.url);
+      const savedProduct = matchingProducts.length === 1 ? matchingProducts[0] : undefined;
+      if (savedProduct && ctx.authorizationService && !await ctx.authorizationService.canAccess(actor, 'read', savedProduct)) throw new Error('The saved product is unavailable');
+      const extractedMappings = suggestedProductMappings(candidate, policy);
+      const selectedCatalogs = extractedMappings.filter(row => row.field === 'catalog_number' && row.value !== '').map(row => row.value);
+      const savedCatalog = object(savedProduct?.payload).catalog_number;
+      const sameCatalog = !selectedCatalogs.length || selectedCatalogs.every(catalog => catalog === savedCatalog);
+      const identity = { ...vendorProductUrlIdentity(input.url), ...Object.fromEntries(['vendor','catalog_number','package_size'].flatMap(field => {
+        if (field === 'package_size' && !sameCatalog) return [];
+        const value = object(savedProduct?.payload)[field];
+        return typeof value === 'string' && value.trim() ? [[field, value]] : [];
+      })) };
+      const defaults = Object.entries(identity).filter(([field]) => !extractedMappings.some(row => row.field === field && row.value !== ''))
+        .map(([field, value]) => ({ factId: `manual:${field}`, field, value }));
+      const savedOptions = object(object(savedProduct?.payload).provenance).packageSizeOptions;
+      const availableOptions = sameCatalog && Array.isArray(savedOptions) ? savedOptions.filter((value): value is string => typeof value === 'string' && value.trim() !== '') : [];
+      const withOptions = retainProductMappings([...extractedMappings, ...defaults], availableOptions.map((value, index) => ({factId:`saved-package-${index}`,field:'package_size',value})));
+      const suggestedMappings = retainProductMappings(withOptions, previousReview?.mappings ?? [], previousReview?.facts);
+      const hasSearchEvidence = candidate.facts.some(fact => sources.find(source => source.id === fact.evidence.sourceId)?.retrievalMethod === 'search-result');
+      const packageSizes = new Set(suggestedMappings.filter(row => row.field === 'package_size' && row.value !== '').map(row => row.value));
+      const requiresReview = hasSearchEvidence || packageSizes.size > 1 || defaults.length > 0 || JSON.stringify(suggestedMappings) !== JSON.stringify(extractedMappings);
       const declared=Object.fromEntries(policy.identity.fields.map(field=>{
-        const values=[...new Set(candidate.facts.filter(fact=>fact.field===field).map(fact=>String(fact.value)))];
+        const values=[...new Set(suggestedMappings.filter(mapping=>mapping.field===field&&mapping.value!=='').map(mapping=>String(mapping.value)))];
         return [field,values.length===1?values[0]:undefined];
       }));
       const existingItems=Object.values(declared).every(value=>value!==undefined)?matchingProducts.filter(record=>JSON.stringify(productIdentity(object(record.payload),policy))===JSON.stringify(productIdentity(declared,policy))):[];
@@ -86,10 +111,10 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       if (existingProduct && ctx.authorizationService && !await ctx.authorizationService.canAccess(actor, 'read', existingProduct)) throw new Error('The saved product is unavailable');
       const savedLinks = object(existingProduct?.payload).ontology_links;
       const ontologyLinks = (Array.isArray(savedLinks) ? savedLinks : []) as ProductReview['ontologyLinks'];
-      const draft: StoredProductExtraction = { actor, productUrl: input.url, title: input.title,
+      const draft: StoredProductExtraction = { actor, productUrl: input.url, title: input.title, ...(requiresReview ? { requiresReview } : {}),
         ...(existingProduct ? {existingProductId:existingProduct.recordId,existingProductHash:contentHash(existingProduct.payload)} : {}),
         ...(existingProduct?{ontologyLinks}:{}),
-        sources: sources.map(source => ({ id: source.id, sha256: source.sha256, documentKind: source.documentKind })), candidate };
+        sources: sources.map(source => ({ id: source.id, sha256: source.sha256, documentKind: source.documentKind })), candidate, suggestedMappings };
       const envelope = { recordId, schemaId: BASE + 'workflow/extraction-draft.schema.yaml', payload: {
         kind: 'extraction-draft', recordId, source_artifact: { kind: 'file', id: sources[0]!.id }, status: 'pending_review',
         candidates: [{ target_kind: 'vendor-product', confidence: 1, draft }],
@@ -97,7 +122,7 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       const saved = await ctx.store.create({ envelope });
       if (!saved.success) throw new Error(saved.error ?? 'Could not save product extraction review');
       if (ctx.authorizationService) await ctx.authorizationService.ensureOwnerPolicy(envelope, actor);
-      return { extractionId: recordId, candidate, sources, policy, ontologyLinks, suggestedMappings: suggestedProductMappings(candidate, policy) };
+      return { extractionId: recordId, candidate, sources, policy, ontologyLinks, suggestedMappings, ...(requiresReview ? { requiresReview } : {}) };
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
       request.messages.push({ role: 'assistant', content: response.content }, { role: 'user', content: `Correct the complete extraction using only the supplied source pages. Exact evidence and missing facts matter.\n${failure}` });

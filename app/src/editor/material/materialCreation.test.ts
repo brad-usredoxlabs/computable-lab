@@ -1,10 +1,29 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient } from '../../shared/api/client'
 import { ApiError } from '../../shared/api/errors'
-import { ensureOntologyMaterial, ontologyMaterialId, rememberMaterialSpelling } from './materialCreation'
+import { ensureOntologyMaterial, findSavedMaterial, ontologyMaterialId, rememberMaterialSpelling } from './materialCreation'
 
 const ontology = { kind: 'ontology' as const, namespace: 'NCIT', id: 'NCIT:C185409', label: "Dulbecco's Modified Eagle Medium" }
 afterEach(() => { vi.restoreAllMocks() })
+it('finds a saved ontology material under its actual local id without creating or changing it',async()=>{
+ vi.spyOn(apiClient,'searchMaterials').mockResolvedValue({items:[{recordId:'MAT-lab-medium',kind:'material',title:'Lab medium',category:'concept-only'}]})
+ vi.spyOn(apiClient,'getRecord').mockResolvedValue({recordId:'MAT-lab-medium',schemaId:'material',payload:{kind:'material',name:'Lab medium',class:[ontology]}})
+ const create=vi.spyOn(apiClient,'createRecord'),update=vi.spyOn(apiClient,'updateRecord')
+ await expect(findSavedMaterial(ontology.label,ontology)).resolves.toEqual({kind:'record',type:'material',id:'MAT-lab-medium',label:'Lab medium'})
+ expect(create).not.toHaveBeenCalled();expect(update).not.toHaveBeenCalled()
+})
+it('reuses an exact saved synonym but never auto-binds a partial name or a different ontology identity',async()=>{
+ vi.spyOn(apiClient,'searchMaterials').mockResolvedValue({items:[{recordId:'MAT-dmem',kind:'material',title:ontology.label,category:'concept-only'}]})
+ vi.spyOn(apiClient,'getRecord').mockResolvedValue({recordId:'MAT-dmem',schemaId:'material',payload:{kind:'material',name:ontology.label,synonyms:['DMEM'],class:[ontology]}})
+ await expect(findSavedMaterial(' dmem ')).resolves.toMatchObject({id:'MAT-dmem'})
+ await expect(findSavedMaterial('medium')).resolves.toBeNull()
+ await expect(findSavedMaterial(ontology.label,{...ontology,id:'NCIT:other'})).resolves.toBeNull()
+})
+it('keeps competing saved identities as an explicit choice instead of arbitrarily filling a form',async()=>{
+ vi.spyOn(apiClient,'searchMaterials').mockResolvedValue({items:['one','two'].map(id=>({recordId:id,kind:'material',title:'DMEM',category:'concept-only'}))})
+ vi.spyOn(apiClient,'getRecord').mockImplementation(async id=>({recordId:id,schemaId:'material',payload:{kind:'material',name:'DMEM',class:[ontology]}}))
+ await expect(findSavedMaterial('DMEM')).resolves.toBeNull()
+})
 it('creates only the selected ontology concept on explicit acceptance and reuses its identity after a lost response', async () => {
   const id = ontologyMaterialId(ontology)
   const missing = new ApiError({ status: 404, code: 'not_found', message: 'Missing' })

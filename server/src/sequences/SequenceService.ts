@@ -50,6 +50,11 @@ export class SequenceService {
     return envelope;
   }
   /** A proposal has no effects until this handler is called by Accept. Retries reuse the receipt. */
+  executionId(raw:unknown):string {
+    const request=this.validate(raw);
+    if(request.operation!=='run_mafft')throw new SequenceError('Choose a MAFFT execution request.');
+    return `ANR-${contentHash(request).slice(0,24)}`;
+  }
   async apply(raw: unknown): Promise<Record<string,unknown>> {
     const req=this.validate(raw); const hash=contentHash(req);
     const receiptId=`SEQACT-${contentHash({actor:this.actor,requestId:req.requestId}).slice(0,24)}`;
@@ -161,7 +166,7 @@ export class SequenceService {
           if(!saved.success)throw new SequenceError(saved.error ?? 'Could not freeze execution.');
         }
         let run;
-        try {run=await new AnalysisRunner(this.ctx).executeRun(recordId);}
+        try {run=await new AnalysisRunner(this.ctx,undefined,undefined,this.ctx.authorizationService?this.actor:undefined).executeRun(recordId);}
         catch(error){const failed=await this.ctx.store.get(recordId);throw new SequenceError((error as Error).message,422,recordId,object(failed?.payload).status);}
         const stored=object((await this.ctx.store.get(recordId))!.payload);
         return {...run,manifest:stored.outputManifest};

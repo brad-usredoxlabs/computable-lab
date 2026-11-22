@@ -31,8 +31,8 @@ export function StoredProductEvidence({ value }: {value: unknown}) {
   if (!entries.length) return <p>No extracted field evidence recorded.</p>
   return <details className="stored-product-evidence">
     <summary>Source evidence for {entries.length} fields</summary>
-    {entries.map(entry => <details key={`${entry.field}:${entry.source_ref.id}:${entry.page}`}>
-      <summary>{entry.field}: {entry.recorded_value} {entry.recorded_unit}</summary>
+    {entries.map((entry, index) => <details key={`${entry.field}:${entry.source_ref.id}:${entry.page}:${index}`}>
+      <summary>{entry.field === 'provenance.packageSizeOptions' ? 'Available package size' : entry.field}: {entry.recorded_value} {entry.recorded_unit}</summary>
       <p>{entry.relationship === 'reviewed_edit' ? 'Recorded after editing' : 'Supported by source'}</p>
       <p>Source value: {entry.source_value} {entry.source_unit} · page {entry.page}</p>
       <blockquote>{entry.quote}</blockquote>

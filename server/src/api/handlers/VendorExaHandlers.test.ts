@@ -253,6 +253,14 @@ describe('VendorExaHandlers.searchExa — honest capability contract (GC-17)', (
   });
 });
 
+it('preserves catalog and package details at the end of the returned search highlights',async()=>{
+  const description='Product specifications. '.repeat(30)+' Catalog M42; package size 1 L.';
+  vi.spyOn(globalThis,'fetch').mockImplementation(fetchResponding(200,JSON.stringify({results:[{url:'https://vendor.example/M42',title:'Methanol',highlights:[description]}]})));
+  const handlers=createVendorExaHandlers({getAppConfig:()=>appConfigWithKey(),store:store()});
+  const result=await handlers.searchExa(request({q:'methanol',category:'catalog'}),reply() as never);
+  expect((result as any).items[0].snippet).toBe(description);
+});
+
 describe('VendorExaHandlers.createFromExa — unchanged pins (GC-17 boundary)', () => {
   it('creates a vendor-product + material concept from an Exa catalog candidate', async () => {
     const create = vi.fn(async ({ envelope }) => ({ success: true, envelope }));

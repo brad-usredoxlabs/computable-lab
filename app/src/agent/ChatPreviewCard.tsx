@@ -17,6 +17,7 @@
  *    'rejected')`, the rest of the proposal stays staged.
  */
 import { useMemo } from 'react'
+import { ChatNotice } from './ChatNotice'
 import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
 import { proposalRowFact, recordIdsFromLastUserMessage } from './proposalRowFacts'
 import './ChatPreviewCard.css'
@@ -179,10 +180,10 @@ export function ChatPreviewCard({ chat, applyUnavailableReason }: { chat: UseAiC
           staged, so this wall sits above the still-actionable controls —
           never a silent nothing. */}
       {chat.adoptionError ? (
-        <div className="chat-preview__error" role="alert" data-testid="chat-preview-error">
+        <ChatNotice key={JSON.stringify([chat.threadId,chat.adoptionError])} className="chat-preview__error" data-testid="chat-preview-error">
           <span className="chat-preview__error-label">Apply failed</span>
           <span className="chat-preview__error-message">{chat.adoptionError}</span>
-        </div>
+        </ChatNotice>
       ) : null}
 
       {events.length > 0 ? (

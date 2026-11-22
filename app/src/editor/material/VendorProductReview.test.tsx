@@ -3,15 +3,117 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { VendorProductReview } from './VendorProductReview'
 import { vendorProductApi } from '../../shared/api/vendorProductClient'
 import { StrictMode } from 'react'
+const controllerState=vi.hoisted(()=>({current:null as any}))
+vi.mock('../../agent/AgentTaskProvider',()=>({useAgentTask:()=>controllerState.current}))
 vi.mock('../../shared/api/vendorProductClient', () => ({ vendorProductApi: { policy: vi.fn(), extract: vi.fn(), compile: vi.fn(), accept: vi.fn(), ontology: vi.fn(), download: vi.fn() } }))
 const field = (label: string, path: string, type = 'string') => ({ label, target: 'material', path, type })
-const policy = { fields: { material_name: field('Material name', 'name'), product_name: field('Product name', 'name'), vendor: field('Vendor', 'vendor'), catalog_number: field('Catalog number', 'catalog_number'), cas_number: field('CAS number', 'chemical_properties.cas_number'), molecular_weight: {...field('Molecular weight','molecular_weight','number'),unit:'g/mol'} }, ontologyRoles: [{id:'chemical',label:'Chemical identity',ontologies:['chebi'],prefixes:['CHEBI']},{id:'species',label:'Species',ontologies:['ncbitaxon'],prefixes:['NCBITaxon']}], source:{documentRoles:[{kind:'safety_data_sheet',pattern:'sds'}],maxBytes:1000000} }
+const policy = { fields: { material_name: field('Material name', 'name'), product_name: field('Product name', 'name'), vendor: field('Vendor', 'vendor'), catalog_number: field('Catalog number', 'catalog_number'), package_size:field('Package size','package_size'), cas_number: field('CAS number', 'chemical_properties.cas_number'), molecular_weight: {...field('Molecular weight','molecular_weight','number'),unit:'g/mol'} }, ontologyRoles: [{id:'chemical',label:'Chemical identity',ontologies:['chebi'],prefixes:['CHEBI']},{id:'species',label:'Species',ontologies:['ncbitaxon'],prefixes:['NCBITaxon']}], source:{documentRoles:[{kind:'safety_data_sheet',pattern:'sds'}],maxBytes:1000000} }
 const facts = [['material_name','Clofibrate'],['product_name','Clofibrate'],['vendor','Supplier'],['catalog_number','CAT-123'],['cas_number','637-07-0'],['molecular_weight',242.7]].map(([key,value],i)=>({id:`f${i}`,field:String(key),value:value!,evidence:{sourceId:'VPDF-PRODUCT',page:1,quote:`${value}`}}))
 const extraction = { extractionId:'XDR-review',candidate:{facts,warnings:[]},warnings:[],policy,sources:[{id:'VPDF-PRODUCT',title:'Product PDF',documentKind:'product_sheet',mediaType:'application/pdf',sha256:'abc',pages:[{pageNumber:1,text:'Clofibrate CAS 637-07-0. Molecular weight 242.7 g/mol.'}]},{id:'VPDF-SDS',title:'Safety data sheet',documentKind:'safety_data_sheet',mediaType:'application/pdf',sha256:'def',pages:[]}] }
 const candidate = {id:'hit',title:'Supplier full search title',url:'https://vendor.example/product',category:'catalog' as const,source:'exa' as const}
 const compiled = {draftId:'DRAFT-product',revision:1,reviewHash:'review-hash',canAccept:true,diagnostics:[],result:{materialId:'MAT-clofibrate',productId:'VPR-product',label:'Clofibrate'}}
 beforeEach(()=>{vi.mocked(vendorProductApi.policy).mockResolvedValue(policy);vi.mocked(vendorProductApi.extract).mockResolvedValue(extraction);vi.mocked(vendorProductApi.compile).mockResolvedValue(compiled);vi.mocked(vendorProductApi.accept).mockResolvedValue(compiled.result)})
-afterEach(()=>{cleanup();vi.resetAllMocks()})
+afterEach(()=>{cleanup();controllerState.current=null;vi.resetAllMocks()})
+it('offers a material-only save when the scrape has no catalog identity, retaining its recovered facts',async()=>{
+ const materialFacts=facts.filter(fact=>!['product_name','catalog_number'].includes(fact.field));
+ const partial={...compiled,result:{materialId:'MAT-clofibrate',label:'Clofibrate',intakeKind:'material' as const,missingProductFields:['Catalog number']}};
+ vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,candidate:{facts:materialFacts,warnings:[]},requiresReview:true,compiled:partial});
+ vi.mocked(vendorProductApi.accept).mockResolvedValue(partial.result);
+ const accepted=vi.fn();render(<VendorProductReview candidate={candidate} autoComplete onBack={vi.fn()} onAccepted={accepted}/>);
+ const save=await screen.findByRole('button',{name:'Save material and return'});
+ expect(screen.getByText(/material concept can be saved/)).toBeVisible();expect(save).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'CAS number'})).toHaveValue('637-07-0');
+ expect(screen.getByRole('textbox',{name:'Catalog number'})).toHaveValue('');
+ expect(vendorProductApi.accept).not.toHaveBeenCalled();fireEvent.click(save);
+ await waitFor(()=>expect(accepted).toHaveBeenCalledWith(partial.result));
+});
+it('sends selected metadata on both the initial request and retry for any vendor',async()=>{
+ const selected={...candidate,url:'https://another-supplier.example/methanol',title:'Methanol | Another supplier',snippet:'Catalog M42. Size 1 L.'}
+ vi.mocked(vendorProductApi.extract).mockRejectedValueOnce(new Error('Backend restarted')).mockResolvedValueOnce(extraction)
+ render(<VendorProductReview candidate={selected} onBack={vi.fn()} onAccepted={vi.fn()}/>)
+ fireEvent.click(await screen.findByRole('button',{name:'Try again'}))
+ await screen.findByRole('textbox',{name:'Vendor'})
+ expect(vendorProductApi.extract).toHaveBeenCalledTimes(2)
+ for(const [input] of vi.mocked(vendorProductApi.extract).mock.calls)expect(input).toMatchObject({url:selected.url,title:selected.title,snippet:selected.snippet})
+})
+it('shows several package sizes as available options without requiring one bottle to be chosen',async()=>{
+ const sizes=['500 mL','1 L'].map((value,index)=>({id:`size-${index}`,field:'package_size',value,evidence:{sourceId:'VPDF-PRODUCT',page:1,quote:value}}))
+ vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,requiresReview:true,candidate:{facts:[...facts,...sizes],warnings:[]},compiled})
+ render(<VendorProductReview candidate={candidate} autoComplete onBack={vi.fn()} onAccepted={vi.fn()}/>)
+ expect(await screen.findByRole('region',{name:'Available package sizes'})).toHaveTextContent('500 mL · 1 L')
+ expect(screen.getByText(/No package is selected or received/)).toBeVisible()
+ expect(screen.queryAllByRole('radio')).toHaveLength(0)
+ expect(screen.getByRole('button',{name:'Save product and return'})).toBeEnabled()
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+})
+it('retains catalog details after a failed initial request and requires review of restored details before saving',async()=>{
+ const suggestedMappings=[...facts.filter(fact=>!['vendor','catalog_number'].includes(fact.field)).map(fact=>({factId:fact.id,field:fact.field,value:fact.value})),{factId:'manual:vendor',field:'vendor',value:'Sigma-Aldrich'},{factId:'manual:catalog_number',field:'catalog_number',value:'B7273'},{factId:'manual:package_size',field:'package_size',value:'100 mg'}]
+ vi.mocked(vendorProductApi.extract).mockRejectedValueOnce(new Error('Backend reloaded')).mockResolvedValueOnce({...extraction,suggestedMappings,requiresReview:true,compiled,policy:{...policy,journey:{selectionAuthorizesIntake:true}}})
+ render(<VendorProductReview candidate={candidate} autoComplete onBack={vi.fn()} onAccepted={vi.fn()}/>)
+ fireEvent.click(await screen.findByRole('button',{name:'Try again'}))
+ expect(await screen.findByRole('textbox',{name:'Vendor'})).toHaveValue('Sigma-Aldrich')
+ expect(screen.getByRole('textbox',{name:'Catalog number'})).toHaveValue('B7273')
+ expect(screen.getByRole('textbox',{name:'Package size'})).toHaveValue('100 mg')
+ expect(screen.getByRole('textbox',{name:'CAS number'})).toHaveValue('637-07-0')
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+ expect(screen.getByRole('button',{name:'Save product and return'})).toBeEnabled()
+})
+it('keeps reviewed vendor, catalog and package fields when adding another source',async()=>{
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/>)
+ fireEvent.change(await screen.findByRole('textbox',{name:'Vendor'}),{target:{value:'Reviewed supplier'}})
+ fireEvent.change(screen.getByRole('textbox',{name:'Catalog number'}),{target:{value:'REVIEWED-123'}})
+ fireEvent.change(screen.getByRole('textbox',{name:'Package size'}),{target:{value:'100 mg'}})
+ fireEvent.click(screen.getByText('Add a source manually'))
+ fireEvent.change(screen.getByRole('textbox',{name:'Document URL (PDF or HTML)'}),{target:{value:'https://vendor.example/extra'}})
+ fireEvent.click(screen.getByRole('button',{name:'Add source and extract again'}))
+ await waitFor(()=>expect(vendorProductApi.extract).toHaveBeenCalledTimes(2))
+ await waitFor(()=>expect(screen.getByRole('textbox',{name:'Vendor'})).toBeEnabled())
+ expect(screen.getByRole('textbox',{name:'Vendor'})).toHaveValue('Reviewed supplier')
+ expect(screen.getByRole('textbox',{name:'Catalog number'})).toHaveValue('REVIEWED-123')
+ expect(screen.getByRole('textbox',{name:'Package size'})).toHaveValue('100 mg')
+ fireEvent.click(screen.getByRole('button',{name:'Review mapped fields'}))
+ await waitFor(()=>expect(vendorProductApi.compile).toHaveBeenCalledWith(expect.objectContaining({mappings:expect.arrayContaining([
+  expect.objectContaining({field:'vendor',value:'Reviewed supplier'}),expect.objectContaining({field:'catalog_number',value:'REVIEWED-123'}),expect.objectContaining({field:'package_size',value:'100 mg'}),
+ ])}),undefined))
+})
+it('restores an unfinished task paste without restarting downloads and persists its edited text',async()=>{
+ const update=vi.fn().mockResolvedValue(undefined)
+ controllerState.current={interaction:{conversationId:'CNV',taskId:'TASK',actionId:'ACTION',workingValues:{paused:true,pastedSource:{text:'CAS 67-68-5',url:'https://vendor.example/specifications'},pastedDocumentKind:'specification_sheet'}},beginEdit:vi.fn(),update}
+ render(<VendorProductReview candidate={candidate} autoComplete onBack={vi.fn()} onAccepted={vi.fn()}/>)
+ const input=await screen.findByRole('textbox',{name:'Pasted specifications'})
+ expect(input).toHaveValue('CAS 67-68-5');expect(input).toBeEnabled()
+ expect(vendorProductApi.extract).not.toHaveBeenCalled()
+ fireEvent.change(input,{target:{value:'CAS 67-68-5\nMolecular Formula C2H6OS'}})
+ expect(update).toHaveBeenCalledWith(expect.objectContaining({paused:true,pastedSource:{text:'CAS 67-68-5\nMolecular Formula C2H6OS',url:'https://vendor.example/specifications'}}))
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+})
+it('lets a user paste specifications while a download is stuck and ignores its late result without auto-saving',async()=>{
+ let finishDownload!:(value:typeof extraction&{compiled:typeof compiled})=>void
+ vi.mocked(vendorProductApi.extract).mockReturnValueOnce(new Promise(resolve=>{finishDownload=resolve})).mockResolvedValueOnce({...extraction,compiled})
+ render(<VendorProductReview candidate={candidate} autoComplete onBack={vi.fn()} onAccepted={vi.fn()}/>)
+ fireEvent.click(screen.getByRole('button',{name:'Paste specifications'}))
+ const text='CAS 67-68-5\nMolecular Formula C2H6OS\nMolecular Weight (g/mol) 78.13'
+ fireEvent.change(screen.getByRole('textbox',{name:'Pasted specifications'}),{target:{value:text}})
+ fireEvent.change(screen.getByRole('textbox',{name:'Copied from URL'}),{target:{value:'https://vendor.example/specifications'}})
+ fireEvent.click(screen.getByRole('button',{name:'Extract pasted specifications'}))
+ await waitFor(()=>expect(vendorProductApi.extract).toHaveBeenCalledWith(expect.objectContaining({url:candidate.url,pastedSource:{text,url:'https://vendor.example/specifications'},documentKind:'specification_sheet'}),expect.any(AbortSignal)))
+ await screen.findByRole('button',{name:'Save product and return'})
+ finishDownload({...extraction,compiled:{...compiled,canAccept:false}})
+ await waitFor(()=>expect(vi.mocked(vendorProductApi.extract).mock.calls[0]![1]!.aborted).toBe(true))
+ expect(screen.getByRole('button',{name:'Save product and return'})).toBeEnabled()
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+})
+it('keeps pasted text available for correction when its extraction fails',async()=>{
+ vi.mocked(vendorProductApi.extract).mockRejectedValueOnce(new Error('Vendor blocks downloads')).mockRejectedValueOnce(new Error('Extraction unavailable'))
+ render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/>)
+ await screen.findByText('Vendor blocks downloads')
+ fireEvent.click(screen.getByRole('button',{name:'Paste specifications'}))
+ fireEvent.change(screen.getByRole('textbox',{name:'Pasted specifications'}),{target:{value:'CAS 67-68-5'}})
+ fireEvent.click(screen.getByRole('button',{name:'Extract pasted specifications'}))
+ await screen.findByText('Extraction unavailable')
+ expect(screen.getByRole('textbox',{name:'Pasted specifications'})).toHaveValue('CAS 67-68-5')
+ expect(vendorProductApi.accept).not.toHaveBeenCalled()
+})
 it('lets a blocked review recheck the repaired stored evidence without editing a field or extracting again',async()=>{
  vi.mocked(vendorProductApi.extract).mockResolvedValue({...extraction,compiled:{...compiled,canAccept:false,diagnostics:[{message:'The stored evidence changed'}]}})
  render(<VendorProductReview candidate={candidate} onBack={vi.fn()} onAccepted={vi.fn()}/> )

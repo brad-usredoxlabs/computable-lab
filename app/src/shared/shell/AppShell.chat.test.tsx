@@ -53,3 +53,11 @@ it('reveals a delivered task reply on a phone and after reload, without undoing 
   fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }))
   expect(screen.getByRole('button', { name: 'Show panel' })).toHaveAttribute('aria-expanded', 'false')
 })
+
+it('keeps a pending native form reachable when its route is also the original conversation route', () => {
+  viewport.mobile = true
+  task.view = {projection:{taskId:'dna-task',originRoute:'/'},state:{tasks:[{taskId:'dna-task',currentActionId:'dna-action',actions:[{actionId:'dna-action',status:'pending'}],chatTurn:{delivery:{deliveryId:'old-workspace-reply'}}}]}}
+  mount({brand:'DNA ingestion',layout:'workspace',leftPane:<button>Review import</button>})
+  expect(screen.getByRole('button',{name:'Show panel'})).toHaveAttribute('aria-expanded','false')
+  expect(screen.queryByRole('button',{name:'Hide panel'})).toBeNull()
+})

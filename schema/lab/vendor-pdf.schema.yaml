@@ -81,12 +81,21 @@ properties:
     properties:
       engine:
         type: string
-        enum: [ exa, upload, lab ]
+        enum: [ exa, upload, paste, lab ]
         description: >-
           How the document arrived: exa (found by vendor search), upload (a
           file the user supplied), lab (authored in this lab — reserved,
           unused in Stage A). An upload has no Exa provenance and must not
-          claim one.
+          claim one. Paste is text the user copied from a vendor page; its
+          source URL is user-provided and was not fetched or verified.
+      providedBy:
+        type: string
+        minLength: 1
+        description: Authenticated user who supplied pasted source text.
+      retrievalMethod:
+        type: string
+        enum: [exa-contents, search-result]
+        description: Exa supplied extracted page text or selected search-result metadata, rather than original HTML or PDF bytes.
       vendor: { type: string }
       title: { type: string }
       url: { type: string, format: uri }

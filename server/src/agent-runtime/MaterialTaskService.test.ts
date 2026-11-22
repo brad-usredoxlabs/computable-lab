@@ -48,9 +48,9 @@ async function setup(reason = 'unknown-noun', unresolvedCarrier=false) {
   const graph = await h.ctx.store.get('EVG-TASK');
   return { ...h, root, key, context, checkpoint, compile, make, start, graph };
 }
-async function vendorReview(h: Awaited<ReturnType<typeof setup>>) {
+async function vendorReview(h: Awaited<ReturnType<typeof setup>>,materialOnly=false) {
   const sourceId = 'VPDF-TASK';
-  const facts = [['material_name','Reagent'],['product_name','Reagent'],['vendor','Fixture vendor'],['catalog_number','FIX-1']].map(([field,value],i)=>({id:'F'+i,field,value,evidence:{sourceId,page:1,quote:value}}));
+  const facts = (materialOnly?[['material_name','Reagent']]:[['material_name','Reagent'],['product_name','Reagent'],['vendor','Fixture vendor'],['catalog_number','FIX-1']]).map(([field,value],i)=>({id:'F'+i,field,value,evidence:{sourceId,page:1,quote:value}}));
   await create(h.ctx,'vendor-pdf',{kind:'vendor-pdf',recordId:sourceId,title:'Fixture product sheet',state:'extracted',source:{engine:'upload',url:'https://vendor.example/reagent.pdf',ingestedAt:'2026-11-19T12:00:00Z'},extractedText:[{pageNumber:1,text:facts.map(f=>f.value).join('\n')}]});
   await create(h.ctx,'workflow/extraction-draft',{kind:'extraction-draft',recordId:'XDR-TASK',status:'pending_review',source_artifact:{kind:'file',id:sourceId},candidates:[{target_kind:'vendor-product',confidence:1,draft:{actor,productUrl:'https://vendor.example/reagent',title:'Reagent',sources:[{id:sourceId,sha256:null}],candidate:{facts,warnings:[]}}}]});
   const draft=await new FormDraftService(h.ctx,actor).compile({adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:'XDR-TASK',mappings:facts.map(f=>({factId:f.id,field:f.field,value:f.value})),ontologyLinks:[]}});
@@ -59,6 +59,16 @@ async function vendorReview(h: Awaited<ReturnType<typeof setup>>) {
 }
 
 describe('conversation-owned material acquisition', () => {
+  it('saves partial material intake and resumes the original request without requiring a product output',async()=>{
+    const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!,review=await vendorReview(f,true);
+    await f.make().update(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,workingValues:{},review});
+    expect((await f.make().review(opened.state.conversationId))!.compiled.result).toMatchObject({intakeKind:'material'});
+    const continued=await f.make().save(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,review});
+    const saved=continued.state.tasks[0]!.actions[0]!;
+    expect(saved.status).toBe('consumed');expect(saved.boundResult?.references.material).toBeDefined();expect(saved.boundResult?.references.product).toBeUndefined();
+    expect(saved.continuation?.result).toMatchObject({success:true});
+    expect(await f.ctx.store.list({kind:'vendor-product'})).toHaveLength(0);expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+  });
   it('returns a refused pre-write save to editable review and continues after a real recheck',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!,review=await vendorReview(f);
     await f.make().update(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,workingValues:{},review});
@@ -95,6 +105,18 @@ describe('conversation-owned material acquisition', () => {
     const composition=object(final.events.find(event=>event.event_type==='add_material')!.details).composition_snapshot as unknown[];
     expect(composition.map(entry=>object(object(entry).component_ref).id)).toEqual(['MAT-FIRST','MAT-SECOND']);
     expect(await f.ctx.store.get('EVG-TASK')).toEqual(f.graph);
+  });
+  it('keeps an unfinished paste across restart and refuses a late download review until the pasted source is extracted',async()=>{
+    const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!,review=await vendorReview(f);
+    const pastedSource={text:'CAS 67-68-5',url:'https://vendor.example/specifications'};
+    await f.make().update(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,workingValues:{...action.workingValues,pastedSource,paused:true}});
+    await f.make().linkReview(opened.state.conversationId,task.taskId,action.actionId,review,{vendorCandidate:{url:'https://vendor.example/reagent'}});
+    const pending=(await f.make().get(opened.state.conversationId)).state.tasks[0]!.actions[0]!;
+    expect(pending.workingValues.pastedSource).toEqual(pastedSource);expect(pending.review).toBeUndefined();
+    await f.make().linkReview(opened.state.conversationId,task.taskId,action.actionId,review,{pastedSource:null,paused:true,vendorCandidate:{url:'https://vendor.example/reagent'}});
+    const ready=(await f.make().get(opened.state.conversationId)).state.tasks[0]!.actions[0]!;
+    expect(ready.workingValues.pastedSource).toBeNull();expect(ready.review).toMatchObject({draftId:review.draftId});
+    expect(await f.ctx.store.list({kind:'vendor-product'})).toHaveLength(0);
   });
   it('reuses a review when two browser requests overlap extraction and restores edited mappings without accepting',async()=>{
     const f=await setup(),opened=await f.start(),task=opened.state.tasks[0]!,action=task.actions[0]!,review=await vendorReview(f);

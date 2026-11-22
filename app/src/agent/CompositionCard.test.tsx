@@ -13,3 +13,11 @@ it('shows compiler diagnostics and refuses invocation of a blocked plan',()=>{
  render(<CompositionCard plan={{id:'plan',revision:1,reviewHash:'hash',status:'blocked',steps:[],compilation:{diagnostics:[{severity:'error',message:'qPCR is not installed.'}]}}} busy={false} onStart={vi.fn()} onReject={vi.fn()} onRevise={vi.fn()}/>);
  expect(screen.getByText('qPCR is not installed.')).toBeTruthy();expect(screen.queryByRole('button',{name:'Continue journey'})).toBeNull()
 })
+it('lets a failed planner retry the original instruction without asking for a scientific revision',()=>{
+ const revise=vi.fn()
+ render(<CompositionCard plan={{id:'plan',revision:1,reviewHash:'hash',status:'blocked',instruction:'Resolve the original mixture',steps:[],compilation:{diagnostics:[{code:'COMPOSITION_PLANNER_UNAVAILABLE',severity:'error',message:'The planner is unavailable.'}]}}} busy={false} onStart={vi.fn()} onReject={vi.fn()} onRevise={revise}/>);
+ expect(screen.queryByText('Journey · 0/0 resolved')).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Retry planning'}))
+ expect(revise).toHaveBeenCalledWith('Resolve the original mixture')
+ expect(screen.queryByRole('button',{name:'Continue journey'})).toBeNull()
+})

@@ -108,6 +108,44 @@ async function mint(previewLabwares: Record<string, Labware>) {
 }
 
 describe('place-and-mint journey: a resolved DEFINITION offer places a vessel and mints its instance (u2)', () => {
+  it('collapses aliases within one proposal and preserves other placements and their stable request identities', () => {
+    const otherId = 'LW-other-definition'
+    const result = buildPreviewFromDraft({
+      platform, variant: freeformVariant, events: [], labwareAdditions: [],
+      labwareRequirements: [], existingLabwares: {},
+      resolvedLabwares: [
+        { recordId: resolvedOffer.recordId, title: '96-well plate' },
+        { recordId: resolvedOffer.recordId, title: 'Generic 96-Well Plate' },
+        { recordId: otherId, title: 'Assay plate' },
+      ],
+      labwareRecords: {
+        [resolvedOffer.recordId]: { ...genericDefRecord, placementRequestId: 'first-request' },
+        [otherId]: { ...genericDefRecord, recordId: otherId, placementRequestId: 'other-request' },
+      },
+    })
+    expect(result.preview.previewPlacements.map(p => p.labwareId)).toEqual([
+      'lbw-placed-first-request-0', 'lbw-placed-other-request-2',
+    ])
+  })
+
+  it('keeps separate destinations for two plates of the same definition', () => {
+    const result = buildPreviewFromDraft({
+      platform, variant: { ...freeformVariant, slots: [
+        { id: 'A1', kind: 'standard', reachable: true },
+        { id: 'A2', kind: 'standard', reachable: true },
+      ] }, events: [], labwareAdditions: [],
+      labwareRequirements: [], existingLabwares: {},
+      resolvedLabwares: [
+        { ...resolvedOffer, deckSlot: 'a1' },
+        { ...resolvedOffer, title: 'plate alias', deckSlot: ' A1 ' },
+        { ...resolvedOffer, deckSlot: 'A2' },
+      ],
+      labwareRecords: { [resolvedOffer.recordId]: genericDefRecord },
+    })
+    expect(result.preview.previewPlacements.map(p => p.location)).toEqual([
+      { kind: 'slot', slotId: 'A1' }, { kind: 'slot', slotId: 'A2' },
+    ])
+  })
   it('(a) on an empty deck: NEW placement keyed by placement identity (NOT the definition record id), and mint binds an instance to it', async () => {
     const result = buildPreviewFromDraft({
       platform,

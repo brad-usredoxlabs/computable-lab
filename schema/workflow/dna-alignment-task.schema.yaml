@@ -1,0 +1,30 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml
+title: Conversation-owned DNA import, collection and alignment
+type: object
+additionalProperties: false
+required: [taskOwner, review]
+properties:
+  taskOwner: {$ref: 'https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner'}
+  review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
+$defs:
+  save:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, expectedRevision]
+    oneOf:
+    - required: [review]
+    - required: [input]
+    properties:
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      expectedRevision: {type: integer, minimum: 0}
+      review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
+      input: {$ref: '#/$defs/execution'}
+  execution:
+    type: object
+    additionalProperties: false
+    required: [operation]
+    properties:
+      operation: {const: execute-mafft}
+      newAttempt: {type: boolean}

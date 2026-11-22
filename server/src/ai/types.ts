@@ -1139,6 +1139,8 @@ export type AgentEvent =
 // ============================================================================
 
 export interface InferenceClient {
+  /** Read-only model metadata; absent when the provider does not advertise it. */
+  getModelOutputLimit?(model: string): Promise<number | undefined>;
   complete(request: CompletionRequest): Promise<CompletionResponse>;
   completeStream(request: CompletionRequest): AsyncIterable<StreamChunk>;
 }

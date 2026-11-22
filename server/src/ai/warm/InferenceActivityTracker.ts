@@ -38,6 +38,7 @@ export function withActivityTracking(
   tracker: MutableTracker,
 ): InferenceClient {
   return {
+    ...(client.getModelOutputLimit ? { getModelOutputLimit: (model: string) => client.getModelOutputLimit!(model) } : {}),
     async complete(request: CompletionRequest): Promise<CompletionResponse> {
       const end = tracker.begin();
       try {

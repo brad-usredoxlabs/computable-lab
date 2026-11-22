@@ -71,6 +71,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.chat-preview__error.chat-notice { display: block; }
+.chat-preview__error.chat-notice .chat-preview__error-label { display: block; }
+.chat-preview__error.chat-notice .chat-preview__error-message { white-space: pre-wrap; }
 
 .chat-preview__event {
   display: flex;

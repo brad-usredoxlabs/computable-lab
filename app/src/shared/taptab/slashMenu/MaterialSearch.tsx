@@ -3,6 +3,15 @@ import { useSelection } from '../../context/SelectionContext'
 import { resolveMaterial } from './resolvers'
 import { SlashSuggestionList, type SlashSuggestionListHandle } from './SlashSuggestionList'
 import type { SlashResolverContext, SlashSuggestion, VendorSearchStatus } from './types'
+import './MaterialSearch.css'
+
+type ResultSource = 'all' | 'local' | 'ontology' | 'vendor'
+const sourceLabels: Record<ResultSource, string> = { all: 'All results', local: 'Saved locally', ontology: 'Ontology terms', vendor: 'Vendor products' }
+function resultSource(item: SlashSuggestion): Exclude<ResultSource, 'all'> | null {
+  if (item.vendorCandidate) return 'vendor'
+  if (item.key.startsWith('ontology:')) return 'ontology'
+  return item.pinBottom ? null : 'local'
+}
 
 const vendorStatusText: Record<VendorSearchStatus, string> = {
   searching: 'Searching vendors…',
@@ -28,6 +37,7 @@ export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds,
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [vendorStatus, setVendorStatus] = useState<VendorSearchStatus>('ready')
+  const [source, setSource] = useState<ResultSource>('all')
   const selection = useSelection()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<SlashSuggestionListHandle>(null)
@@ -55,11 +65,18 @@ export function MaterialSearch({ initialQuery = '', materialLayer, allowedKinds,
     }, 200)
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [query, selection, materialLayer])
+  const permitted = allowedKinds ? items.filter(item => item.mention.type === 'material' && allowedKinds.includes(item.mention.entityKind)) : items
+  const visible = source === 'all' ? permitted : permitted.filter(item => resultSource(item) === source)
   return <div className="material-search-page">
     <label>Search materials<input ref={input} autoFocus disabled={disabled} value={query} placeholder="Material name or catalog number"
       onChange={event => { setQuery(event.target.value); onQueryChange?.(event.target.value) }} onKeyDown={event => { if (list.current?.onKeyDown(event.nativeEvent)) event.preventDefault() }} /></label>
+    <div className="material-search-sources" role="group" aria-label="Result sources">
+      {(Object.keys(sourceLabels) as ResultSource[]).map(value => <button type="button" key={value} aria-pressed={source === value} disabled={disabled} onClick={() => setSource(value)}>
+        {sourceLabels[value]} ({value === 'all' ? permitted.length : permitted.filter(item => resultSource(item) === value).length})
+      </button>)}
+    </div>
     {error && <p role="alert">{error}</p>}
     {vendorStatusText[vendorStatus] && <p role="status">{vendorStatusText[vendorStatus]}</p>}
-    <SlashSuggestionList ref={list} items={(allowedKinds ? items.filter(item => item.mention.type === 'material' && allowedKinds.includes(item.mention.entityKind)) : items).map(item => disabled ? { ...item, disabled: true } : item)} loading={loading} command={item => { input.current?.blur(); onSelect(item) }} emptyLabel="No matches. Try a material name, synonym or catalog number." />
+    <SlashSuggestionList ref={list} items={visible.map(item => disabled ? { ...item, disabled: true } : item)} loading={loading || source === 'vendor' && vendorStatus === 'searching'} command={item => { input.current?.blur(); onSelect(item) }} emptyLabel={source === 'vendor' ? 'No vendor products found for this search. Try a supplier name or catalog number.' : source === 'local' ? 'No saved materials match this search.' : 'No matches. Try a material name, synonym or catalog number.'} />
   </div>
 }

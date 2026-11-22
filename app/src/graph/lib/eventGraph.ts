@@ -382,7 +382,7 @@ function createLedgerEntry(
   return {
     componentKey: createComponentKey(details, materialLabel, options?.componentId),
     ...(options?.componentIdentity?{componentIdentity:options.componentIdentity}:{}),
-    sourceLabel: typeof details.material==='string'?details.material:getRefLabel(getAddMaterialRef(details)),
+    sourceLabel: (typeof details.material==='string'?details.material:getRefLabel(getAddMaterialRef(details))) || materialLabel,
     materialRef: materialLabel,
     ...(options?.role ? { role: options.role } : {}),
     ...(specRef ? { materialSpecRef: specRef } : {}),
@@ -607,6 +607,7 @@ function applyAddMaterial(state: WellComputedState, event: PlateEvent, details: 
   newState.lastEventId = event.eventId
 
   const materialLabel = getRefLabel(getAddMaterialRef(details) as string | { label?: string; id?: string } | undefined)
+    || details.mint?.label?.trim() || ''
   const snapshot = Array.isArray(details.composition_snapshot) ? details.composition_snapshot : []
   if (snapshot.length > 0) {
     // SH-QA-4: a multi-entry snapshot means the event volume is the MIXTURE's

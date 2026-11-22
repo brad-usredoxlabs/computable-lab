@@ -182,6 +182,9 @@ export const resolveMaterial: SlashResolver = async (query, ctx) => {
     // per-component records surface. Delimiter-free queries get an empty token
     // list and behave byte-identically to before.
     appendComponentHits(aggregateComponentTokens(q), seen, menuSeenLabels, ctx, policy, selPolicies)
+    // Vendor discovery must remain usable while a slow ontology service is
+    // still answering. Both streams use the same additive result list.
+    if (!scopedToConcept) appendVendorExaHits(ctx, seen, q, 'catalog')
     void (async () => {
       try {
         const localRes = await apiClient.resolve({
@@ -206,10 +209,6 @@ export const resolveMaterial: SlashResolver = async (query, ctx) => {
       } catch {
         /* remote-tail failure — silently drop, user has earlier paints */
       }
-      // Exa vendor-product tier streams in last — real web products, minted
-      // locally on select so the funnel never emits a bare ontology CURIE. Not
-      // for a concept-scoped question: a catalog item is a different layer.
-      if (!scopedToConcept) appendVendorExaHits(ctx, seen, q, 'catalog')
     })()
   }
 

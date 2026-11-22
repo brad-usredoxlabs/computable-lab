@@ -47,6 +47,8 @@ export interface ChatLogProps {
   trailingContent?: ReactNode
   /** Small history/new-thread/resume actions share the Send row. */
   composerActions?: ReactNode
+  /** Read-only tools associated with one original user prompt. */
+  promptActions?: (message: ChatMessage) => ReactNode
   messages: ChatMessage[]
   isStreaming: boolean
   composerDisabled?: boolean
@@ -253,7 +255,7 @@ export function clarificationBubbleText(content: string): string {
   return clarificationAnsweredText(content)
 }
 
-export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions }: ChatLogProps) {
+export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions }: ChatLogProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const followingRef = useRef(true)
@@ -656,6 +658,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           const bubbleIsOwnedPrompt = typedCardRendersOwnedPrompt
           return <div key={message.id} className={bubbleClass}>
           <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>
+          {message.role === 'user' && promptActions?.(message)}
           {message.shorthand !== undefined && (
             // L2-CHAT-UI-1 LEG A (A2): the scientist-intent shorthand —
             // VERBATIM in a <pre>, marked off above the content, read-only

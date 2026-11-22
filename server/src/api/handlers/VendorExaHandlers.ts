@@ -409,10 +409,10 @@ function shapeVendorExaHit(entry: Record<string, unknown>, index: number, catego
 
 function snippetValue(entry: Record<string, unknown>): string | undefined {
   const direct = stringValue(entry.summary) ?? stringValue(entry.text);
-  if (direct) return direct.slice(0, 500);
+  if (direct) return direct;
   const highlights = entry.highlights;
   if (Array.isArray(highlights)) {
-    return highlights.map((item) => stringValue(item)).filter(Boolean).join(' ').slice(0, 500) || undefined;
+    return highlights.map((item) => stringValue(item)).filter(Boolean).join(' ') || undefined;
   }
   return undefined;
 }

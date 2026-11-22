@@ -67,6 +67,22 @@ it.each([false,true])('binds a child identity to its exact ingredient row across
  if(composed){expect(restored.state.tasks[0]!.composition!.status).toBe('running');expect(restored.state.tasks[0]!.composition!.steps[0]!.status).toBe('pending');await expect(f.runtime.command(id,{expectedRevision:restored.state.revision,commandId:'skip-parent',command:{type:'consume-result',taskId:task.taskId,actionId:action}})).rejects.toThrow(/composition controller/)}
  await expect(f.service().dependency(id,{taskId:task.taskId,actionId:action,expectedRevision:restored.state.revision,slotId:'ingredient',bindingId:'component.invented-row',query:'Anything'})).rejects.toThrow(/binding|row/i);
 });
+it('returns successive compound and solvent sidequests to one formulation with its edited quantities intact',async()=>{
+ const f=await setup(),id=f.view.state.conversationId,task=f.view.state.tasks[0]!,parent=task.currentActionId!;
+ let view=await f.service().update(id,{taskId:task.taskId,actionId:parent,expectedRevision:f.view.state.revision,workingValues:{fields:{[parent+'.prep.name']:'My working stock',[parent+'.prep.concentration']:'1',[parent+'.prep.unit']:'mM',[parent+'.prep.volume']:'750',[parent+'.prep.volumeUnit']:'uL'}}});
+ for(const [bindingId,query,recordId] of [['compound','clofibrate','MAT-CLO'],['solvent','DMSO','MAT-DMSO']]){
+  view=await f.service().dependency(id,{taskId:task.taskId,actionId:parent,expectedRevision:view.state.revision,slotId:'ingredient',bindingId,query}) as typeof view;
+  expect(view.state.activeTaskId).toBe(task.taskId);expect(view.state.tasks[0]!.actions.find(a=>a.actionId===parent)!.status).toBe('suspended');
+  expect(view.projection.route).toContain('/ingestion/materials');
+  const restarted=f.controller();
+  view=await restarted.dispatch(id,'select',{taskId:task.taskId,actionId:view.state.tasks[0]!.currentActionId,expectedRevision:view.state.revision,recordId}) as typeof view;
+  view=await f.service().get(id);
+  expect(view.state.tasks[0]!.currentActionId).toBe(parent);expect(view.projection.route).toContain('/lab/formulations/new');
+ }
+ const fields=view.state.tasks[0]!.actions.find(a=>a.actionId===parent)!.workingValues.fields;
+ expect(fields).toMatchObject({[parent+'.prep.compound']:{kind:'record',id:'MAT-CLO',type:'material'},[parent+'.prep.solvent']:{kind:'record',recordId:'MAT-DMSO'},[parent+'.prep.name']:'My working stock',[parent+'.prep.concentration']:'1',[parent+'.prep.volume']:'750',[parent+'.prep.unit']:'mM'});
+ expect(f.compile).not.toHaveBeenCalled();expect(await f.ctx.store.list({kind:'material-instance'})).toHaveLength(0);
+});
 
 it.each(['plan','prepared'])('preserves the complete %s cell source and returns the original count to 32 wells',async purpose=>{
  const f=await setup(true,true),id=f.view.state.conversationId,task=f.view.state.tasks[0]!,action=task.currentActionId!;

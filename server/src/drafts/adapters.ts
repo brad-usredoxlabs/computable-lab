@@ -71,6 +71,14 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
     stage(context,actor,intent,_target,now) {return new SequenceService(context,actor,now).apply(intent);},
     project(projection) {return projection;},
   },
+  'dna-alignment': {
+    stage(context,actor,intent,_target,now) {
+      return intent.operation==='import_sequences'
+        ? stageSequenceIngestion(context,actor,intent,now)
+        : stageAlignmentCollection(context,actor,intent,now);
+    },
+    project(projection) { return projection; },
+  },
   'sequence-ingestion': {
     stage(context,actor,intent,_target,now) { return stageSequenceIngestion(context,actor,intent,now); },
     project(projection) { return projection; },

@@ -7,12 +7,21 @@ import { StorageService } from '../storage/StorageService.js';
 import { registerVendorProductIntakeRoutes } from './routes.js';
 import { registerDraftRoutes } from '../drafts/draftRoutes.js';
 import type { AppConfig } from '../config/types.js';
-const ai = vi.hoisted(() => ({ calls: 0 }));
+const ai = vi.hoisted(() => ({ calls: 0, inputs: [] as any[] }));
 vi.mock('../ai/InferenceClient.js', () => ({ createInferenceClient: () => ({
   async *completeStream(request: {messages: Array<{content: string}>}) {
     ai.calls++;
     const input = JSON.parse(request.messages[1]!.content), source = input.sources[0];
-    const values = [['material_name','Clofibrate'],['product_name','Clofibrate'],['vendor','Fixture Vendor'],['catalog_number','TEST-123'],['cas_number','637-07-0'],['molecular_weight',242.7]];
+    ai.inputs.push(input);
+    if (input.productPage.endsWith('/methanol')) {
+      const selected=input.sources.find((row:any)=>row.retrievalMethod==='search-result');
+      const header=selected.pages[0].text.includes('M-42')?[['product_name','Methanol for synthesis',selected],['vendor','Any Supplier',selected],['catalog_number','M-42',selected],['package_size','500 mL',selected],['package_size','1 L',selected]]:[['product_name','Methanol',source]];
+      const facts=[['material_name','Methanol',source],...header,['cas_number','67-56-1',source],['molecular_weight',32.04,source]].map(([field,value,evidence]:any[],index)=>({id:`fact-${index}`,field,value,...(field==='molecular_weight'?{unit:'g/mol'}:{}),evidence:{sourceId:evidence.id,page:1,quote:evidence.pages[0].text}}));
+      yield {id:'metadata-extraction',choices:[{index:0,delta:{content:JSON.stringify({facts,warnings:[]})},finish_reason:'stop'}]};return;
+    }
+    const values = input.productPage.endsWith('/sigma/b7273')
+      ? [['material_name','Bezafibrate'],['product_name','Bezafibrate'],['cas_number','41859-67-0'],['molecular_weight',361.82]]
+      : [['material_name','Clofibrate'],['product_name','Clofibrate'],['vendor','Fixture Vendor'],['catalog_number','TEST-123'],['cas_number','637-07-0'],['molecular_weight',242.7]];
     const facts = values.map(([field,value], index) => ({id:`fact-${index}`,field,value,...(field==='molecular_weight'?{unit:'g/mol'}:{}),evidence:{sourceId:source.id,page:1,quote:source.pages[0].text}}));
     yield {id:'product-extraction',choices:[{index:0,delta:{content:JSON.stringify({facts,warnings:[]})},finish_reason:'stop'}]};
   },
@@ -32,6 +41,25 @@ beforeAll(async () => {
 afterAll(async()=>{await app?.close();await h?.close();vi.unstubAllGlobals()});
 const post=(url:string,payload:unknown)=>app.inject({method:'POST',url,payload,headers:{'x-user-id':actor}});
 describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
+ it('extracts pasted specifications through the real review pipeline without a vendor download or product save',async()=>{
+  const text='Clofibrate\nFixture Vendor\nTEST-123\nCAS 637-07-0\nMolecular weight 242.70 g/mol.';
+  const before=await h.ctx.store.list({kind:'vendor-product'}),calls=vi.mocked(fetch).mock.calls.length;
+  const response=await post('/api/vendor-product-intake',{url:'https://vendor.example/pasted',title:'Pasted fixture',pastedSource:{text}});
+  expect(response.statusCode,response.payload).toBe(200);
+  expect(vi.mocked(fetch).mock.calls).toHaveLength(calls);
+  const result=response.json();expect(result.compiled.canAccept,JSON.stringify(result.compiled.diagnostics)).toBe(true);
+  expect(result.candidate.facts).toContainEqual(expect.objectContaining({field:'cas_number',value:'637-07-0'}));
+  expect(result.sources[0].engine).toBe('paste');expect(result.sources[0].pages[0].text).toBe(text);
+  const stored=await app.inject({method:'GET',url:`/api/vendor-product-intake/sources/${result.sources[0].id}/content`,headers:{'x-user-id':actor}});
+  expect(stored.statusCode).toBe(200);expect(stored.payload).toBe(text);expect(stored.headers['content-type']).toContain('text/plain');
+  expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+ });
+ it('rejects blank pasted text and ambiguous mixed source inputs at the schema boundary',async()=>{
+  for(const patch of [{pastedSource:{text:' \n '}},{pastedSource:{text:'CAS 67-68-5'},documentUrl:'https://vendor.example/spec.pdf'},{pastedSource:{text:'CAS 67-68-5'},upload:{fileName:'source.txt',contentBase64:'dGV4dA=='}}]){
+   const response=await post('/api/vendor-product-intake',{url:'https://vendor.example/pasted',title:'Invalid pasted fixture',...patch});
+   expect(response.statusCode,response.payload).toBe(400);
+  }
+ });
  it('extracts an actual uploaded vendor PDF and serves byte-identical originals from lab storage',async()=>{
   const bytes=await readFile(new URL('../../../resources/vendor_pdfs/mp10471.pdf',import.meta.url));
   const before=await h.ctx.store.list({kind:'vendor-product'});
@@ -121,4 +149,58 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   const response=await post('/api/drafts/accept',{draftId:review.compiled.draftId,revision:review.compiled.revision,reviewHash:review.compiled.reviewHash});
   expect(response.statusCode).toBe(409);expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
  });
+ it('retains saved catalog details when specifications omit the product header',async()=>{
+  const body={url:'https://www.sigmaaldrich.com/US/en/product/sigma/b7273',title:'Bezafibrate',pastedSource:{text:'Bezafibrate; CAS 41859-67-0; Molecular weight 361.82 g/mol.'}};
+  const first=await post('/api/vendor-product-intake',body);
+  expect(first.statusCode,first.payload).toBe(200);
+  const original=first.json();
+  expect(original.suggestedMappings).toEqual(expect.arrayContaining([
+   {factId:'manual:vendor',field:'vendor',value:'Sigma-Aldrich'},
+   {factId:'manual:catalog_number',field:'catalog_number',value:'B7273'},
+  ]));
+  expect(original.requiresReview).toBe(true);
+  expect(original.suggestedMappings.some((row:any)=>row.field==='package_size')).toBe(false);
+  const mappings=[...original.suggestedMappings.filter((row:any)=>row.field!=='vendor'),{factId:'manual:vendor',field:'vendor',value:'Sigma'},{factId:'manual:package_size',field:'package_size',value:'100 mg'}];
+  const compiled=await post('/api/drafts/compile',{adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:original.extractionId,mappings,ontologyLinks:[]}});
+  const draft=compiled.json();expect(draft.canAccept,compiled.payload).toBe(true);
+  const accepted=await post('/api/drafts/accept',{draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+  expect(accepted.statusCode,accepted.payload).toBe(200);
+  const before=await h.ctx.store.list({kind:'vendor-product'});
+  const retry=await post('/api/vendor-product-intake',{...body,priorExtractionId:original.extractionId});
+  expect(retry.statusCode,retry.payload).toBe(200);
+  const result=retry.json();
+  expect(result.compiled.canAccept,JSON.stringify(result.compiled.diagnostics)).toBe(true);
+  expect(result.compiled.result.updatedProduct).toBe(true);
+  expect(result.requiresReview).toBe(true);
+  expect(result.suggestedMappings).toEqual(expect.arrayContaining([
+   {factId:'manual:vendor',field:'vendor',value:'Sigma'},
+   {factId:'manual:catalog_number',field:'catalog_number',value:'B7273'},
+   {factId:'manual:package_size',field:'package_size',value:'100 mg'},
+  ]));
+  expect(result.candidate.facts.map((fact:any)=>fact.field)).not.toContain('vendor');
+  expect(result.candidate.facts).toContainEqual(expect.objectContaining({field:'cas_number',value:'41859-67-0'}));
+  expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+ });
+ it('carries selected metadata for an unregistered vendor and keeps package options separate from a selected bottle',async()=>{
+  const body={url:'https://new-supplier.example/methanol',title:'Methanol for synthesis | Any Supplier',snippet:'Catalog M-42. Available sizes: 500 mL and 1 L.',pastedSource:{text:'Methanol. CAS 67-56-1. Molecular weight 32.04 g/mol.'}};
+  const before=await h.ctx.store.list({kind:'vendor-product'});
+  const response=await post('/api/vendor-product-intake',body);expect(response.statusCode,response.payload).toBe(200);
+  const result=response.json();expect(result.compiled.canAccept,JSON.stringify(result.compiled.diagnostics)).toBe(true);expect(result.requiresReview).toBe(true);
+  expect(result.suggestedMappings).toEqual(expect.arrayContaining([expect.objectContaining({field:'vendor',value:'Any Supplier'}),expect.objectContaining({field:'catalog_number',value:'M-42'}),expect.objectContaining({field:'package_size',value:'500 mL'}),expect.objectContaining({field:'package_size',value:'1 L'})]));
+  const selected=result.sources.find((source:any)=>source.retrievalMethod==='search-result');
+  expect(selected.pages[0].text).toBe(body.title+'\n\n'+body.snippet);
+  const stored=await app.inject({method:'GET',url:`/api/vendor-product-intake/sources/${selected.id}/content`,headers:{'x-user-id':actor}});expect(stored.payload).toBe(selected.pages[0].text);
+  expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+  const accepted=await post('/api/drafts/accept',{draftId:result.compiled.draftId,revision:result.compiled.revision,reviewHash:result.compiled.reviewHash});expect(accepted.statusCode,accepted.payload).toBe(200);
+  const product=(await h.ctx.store.get(accepted.json().productId))!.payload as any;
+  expect(product.package_size).toBeUndefined();expect(product.provenance.packageSizeOptions).toEqual(['500 mL','1 L']);
+  expect(product.field_evidence.filter((row:any)=>row.field==='provenance.packageSizeOptions')).toHaveLength(2);
+  expect(product.field_evidence.find((row:any)=>row.field==='vendor').source_ref.id).toBe(selected.id);
+  const retry=await post('/api/vendor-product-intake',{...body,priorExtractionId:result.extractionId});expect(retry.statusCode,retry.payload).toBe(200);
+  expect(retry.json().compiled.result.updatedProduct).toBe(true);expect(retry.json().suggestedMappings.filter((row:any)=>row.field==='package_size')).toHaveLength(2);
+  const refreshed=await post('/api/vendor-product-intake',{url:body.url,title:'Methanol',pastedSource:body.pastedSource});expect(refreshed.statusCode,refreshed.payload).toBe(200);
+  expect(refreshed.json().compiled.canAccept,JSON.stringify(refreshed.json().compiled.diagnostics)).toBe(true);
+  expect(refreshed.json().suggestedMappings.filter((row:any)=>row.field==='package_size').map((row:any)=>row.value)).toEqual(['500 mL','1 L']);
+ });
+
 });
