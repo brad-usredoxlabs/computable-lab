@@ -86,7 +86,17 @@ Verification artifacts are private under
   including failed preliminary fixtures, outside the indexed tree. All 375
   pre-existing scientist records remain byte-for-byte unchanged. Actor task,
   transcript and session metadata were archived; shared provider blobs remain.
-- Deployment verification is recorded after local integration.
+- Code commit `ed7b338cc` is fast-forward integrated on main while the separate
+  CC coding tree remains available. Both :5192 and :5174 APIs and frontend
+  modules pass deployment checks. `primer-design` is installed and the broader
+  `genomics-design` component remains uninstalled.
+- Each instance has its own native `SEQEP-primer3-2-6-1-local` endpoint configured
+  through the existing native endpoint operation. Live version, binary digest
+  and parameter-bundle digest checks pass. This adds an endpoint to each dataset;
+  no scientist dataset is copied between instances. Private
+  `deployment-proof.json` verifies all 375 protected original records and all 18
+  unrelated modified/untracked integration files byte-for-byte, plus 404 for
+  all three disposable fixture actors after index rebuild.
 
 The disposable browser fixture supplies synthetic source sequences and a
 deterministic workspace proposal, runs actual MAFFT for the backbone, and uses

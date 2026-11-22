@@ -1,5 +1,5 @@
 /** CC-11d private disposable records, a real MAFFT backbone, and a deterministic
- * navigation proposal. Browser actions own comparison, child save and revision. */
+ * navigation proposal. Browser actions own native design, assay save and revision. */
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {dirname,join} from 'node:path'
