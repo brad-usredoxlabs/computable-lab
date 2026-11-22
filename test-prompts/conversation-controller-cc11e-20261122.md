@@ -102,7 +102,17 @@ Verification artifacts are private under
   including the interrupted layout-test run, outside the indexed data tree.
   All 378 pre-existing scientist records are byte-for-byte unchanged. Actor task,
   transcript and session metadata were archived; shared provider bytes remain.
-- Deployment verification follows local integration.
+- Code commit `4240ce08d` is fast-forward integrated on main, with the separate
+  CC coding tree preserved. Both :5192 and :5174 APIs/frontend modules are healthy;
+  `sequence-specificity` is installed and the broader `genomics-design` component
+  remains uninstalled.
+- Each dataset has its own native qualified BLASTn 2.17.0 and virtual PCR 1.0.0
+  endpoint, configured through the existing native endpoint operation. Live
+  version and executable/built-in digest checks pass. Dataset contents were not
+  copied between instances. Private `deployment-proof.json` confirms all 378
+  protected scientist records and 18 unrelated modified/untracked integration
+  files are unchanged, and both disposable fixture actors return 404 after index
+  rebuild.
 
 The browser fixture uses synthetic sequences and a deterministic workspace
 proposal. Its backbone/design use actual MAFFT/Primer3, and specificity uses
