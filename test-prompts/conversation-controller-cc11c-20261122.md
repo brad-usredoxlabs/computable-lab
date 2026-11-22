@@ -107,9 +107,12 @@ GG-03–06 and GS-04–07 are verified for the bounded CC-11c contract.
 Disposable actors, task/session metadata and 438 canonical fixture record versions
 across six actors are archived outside the indexed data tree. Cleanup
 passes verified all 375 pre-existing scientist records byte-for-byte;
-shared provider content is retained. Integration rollout targets :5192 and
-:5174 while preserving separate coding trees and existing datasets. Deployment
-read-back will be recorded in the private deployment proof.
+shared provider content is retained. Delivery is installed on :5192 and :5174 while preserving separate coding trees
+and existing datasets. The private `deployment-proof.json` verifies healthy APIs,
+loaded frontend modules, `sequence-regions` installed and `genomics-design`
+uninstalled on both instances. All six fixture actors return 404 after index
+rebuild. Integration’s 18 unrelated modified/untracked files are preserved
+byte-for-byte. No scientist dataset is copied between instances.
 GG-08/10/13 retain bounded region/search evidence but remain open for the full
 candidate/assay/specificity chain. `genomics-design` stays uninstalled. Neither
 full CC-11 nor the full corpus is certified.
