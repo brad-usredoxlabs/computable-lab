@@ -865,3 +865,20 @@ its previous results. Inspection selects the saved action separately from the
 current action; only the native Revise/Run boundaries change scientific state.
 This is comparison revision, not the broader descendant reconciliation assigned
 to CC-11c–f. See `test-prompts/conversation-controller-cc11b-20261122.md`.
+
+## CC-11c: conservation region decisions
+
+`sequence-regions` adopts the existing native sequence owner and FormDraft review.
+The task pins the successful alignment/artifact and source revisions; AI proposes
+scientific choices, while the scientist uses one Save. Server checkpoints retain
+question, groups, calculation policies, integer regions, notes and retained
+searches. Preview and historical inspection perform no scientific write.
+
+`ConservationRegionsReference` is returned only after native append-only region
+records and their exact scientific inputs are read back under the actor. Lost
+Save/search acknowledgements reconcile existing scoped native receipts without
+accepting an unfinished draft during read or advance. Explicit revision retains
+the prior result and appends a dependency review for exact readable descendants.
+The Journey Map shows question/groups, selected regions, saved regions and
+retained search branches. See `specifications/cc11-genomics-contract.md` and the
+CC-11c receipt for registered formulas, refusals and verification limits.

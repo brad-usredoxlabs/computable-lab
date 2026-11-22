@@ -10,6 +10,18 @@ dialogueInstruction: >-
   revisions and direct the scientist to the existing native controls; never
   claim that a suggestion has been applied. The objective and unsaved form remain active.
 interactionOverrides:
+  sequence-regions:
+    dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
+    dialogueInstruction: >-
+      Continue the original alignment region decision. Preserve the scientific question,
+      human-chosen groups, exact pinned artifact and source maps, search coverage and notes.
+      Requested changes use agent_intent intent=sequence_action with save_conservation_intervals
+      and the exact retained artifact revision. Use only declared registered policies.
+      Never infer taxa, invent source bases or claim universal specificity or primer suitability.
+      Proposals remain inspectable; chat never accepts a save or runs an engine.
+    nativeReview:
+      proposalField: sequenceProposal
+      readyMessage: The region proposal is ready on the alignment board for inspection and Save regions.
   oligo-comparison:
     dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
     dialogueInstruction: >-

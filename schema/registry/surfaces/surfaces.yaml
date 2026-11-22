@@ -211,3 +211,19 @@ surfaces:
     - document
     aiRole: Review attachment and selection of the saved source procedure in the original
       conversation.
+  - id: sequence-regions
+    taskAdapter: sequence-regions
+    label: Alignment regions
+    path: /sequences/regions/:alignmentRunId
+    params:
+      alignmentRunId: analysis-run
+    navigationReview:
+      scopeField: alignmentRunId
+    objectTypes:
+    - analysis-run
+    selectableKinds:
+    - sequence
+    - analysis-run
+    - conservation-region-set
+    aiRole: Review a scientific question, explicit target/outgroup membership, supported metric policies and source-mapped regions
+      on a pinned alignment. Save regions is the native commit; navigating and inspecting never save or run tools.

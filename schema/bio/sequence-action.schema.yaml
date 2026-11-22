@@ -154,7 +154,9 @@ oneOf:
   - requestId
   - oligo
 - type: object
-  description: Persist the conservation intervals computed for a pinned alignment artifact. The rows and the per-sequence coordinate mapping come ONLY from the pinned artifact's own snapshot (alignmentRef); rows are never part of the action — the request names the declaration, the pinned artifact and the selected regions.
+  description: "Persist the conservation intervals computed for a pinned alignment artifact. The rows and the per-sequence\
+    \ coordinate mapping come ONLY from the pinned artifact's own snapshot (alignmentRef); rows are never part of the action\
+    \ \u2014 the request names the declaration, the pinned artifact and the selected regions."
   additionalProperties: false
   properties:
     operation:
@@ -167,7 +169,10 @@ oneOf:
     alignmentRef:
       type: object
       additionalProperties: false
-      required: [kind, id, type]
+      required:
+      - kind
+      - id
+      - type
       properties:
         kind:
           const: record
@@ -175,14 +180,18 @@ oneOf:
           type: string
           minLength: 1
         type:
-          const: analysis-output-artifact
+          enum:
+          - analysis-output-artifact
+          - record-revision
     regions:
       type: array
       minItems: 1
       items:
         type: object
         additionalProperties: false
-        required: [start, end]
+        required:
+        - start
+        - end
         properties:
           start:
             type: integer
@@ -190,6 +199,24 @@ oneOf:
           end:
             type: integer
             minimum: 1
+    label:
+      type: string
+      minLength: 1
+    supersedes:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    searchRefs:
+      type: array
+      items:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    searchDecisions:
+      type: object
+      additionalProperties: true
+    notes:
+      type: string
+    producingRunRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    dataRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
   required:
   - operation
   - requestId
@@ -543,3 +570,17 @@ oneOf:
       minItems: 1
       maxItems: 1000
       items: *id003
+- type: object
+  additionalProperties: false
+  required:
+  - operation
+  - requestId
+  - snapshot
+  properties:
+    operation:
+      const: retain_sequence_search
+    requestId:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{1,100}$
+    snapshot:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-search-snapshot.schema.yaml

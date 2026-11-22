@@ -1462,3 +1462,88 @@ adapters:
         accepted: accepted.packageId
         selection: {}
     relations: []
+  sequence-regions:
+    implemented: true
+    owner: CC-11
+    capability: journey.sequence-regions
+    surface: sequence-regions
+    nativeReviewAdapter: conservation-regions
+    restoration: sequence-regions
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/conservation-task.schema.yaml
+    resultType: ConservationRegionsReference
+    selectionKinds:
+    - conservation-region-set
+    discovery:
+      version: 1.0.0
+      title: Conservation and alignment regions
+      purpose: Review explicit groups, supported conservation or separation calculations and source-mapped regions on a pinned
+        alignment.
+      useWhen:
+      - Review conservation or target/outgroup separation and save selected alignment regions.
+      limitations:
+      - Only registered metrics and native coordinate policies are computed; unsupported declarations are refused.
+      - Results describe supplied alignment groups and retained search coverage, not universal specificity or primer suitability.
+      - Region revisions preserve prior results and mark exact readable native dependencies for review.
+      workspaceEntry:
+        reviewAdapter: workstate
+        tabKind: sequence-regions
+        scopeField: alignmentRunId
+      prerequisites:
+      - id: native-sources
+        description: Native admission/save checks the parent, actor and immutable scientific sources.
+        checkedBy: native-start
+      inputs:
+        alignment:
+          schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+          meaning: Successful saved alignment with a readable producing artifact and pinned source bases.
+          required: true
+          phase: review
+      operations:
+      - id: save-regions
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/conservation-task.schema.yaml#/$defs/save
+        effects:
+        - domain_mutation
+        acceptance: native-save
+        completion: saved
+        produces:
+        - regionSet
+        - artifactRevision
+        - declarationRevision
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+    outputs:
+      regionSet:
+        recordKind: conservation-region-set
+        schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-region-set.schema.yaml
+        meaning: regionSet from the verified native region save.
+        required: true
+        accepted: accepted.recordId
+        selection:
+          conservation-region-set: selected.recordId
+      artifactRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: artifactRevision from the verified native region save.
+        required: true
+        accepted: accepted.artifactRef.id
+        selection:
+          conservation-region-set: selected.payload.artifactRef.id
+      declarationRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: declarationRevision from the verified native region save.
+        required: true
+        accepted: accepted.declarationRef.id
+        selection:
+          conservation-region-set: selected.payload.declarationRef.id
+    relations:
+    - from: regionSet
+      path: artifactRef.id
+      to: artifactRevision
+    - from: regionSet
+      path: declarationRef.id
+      to: declarationRevision

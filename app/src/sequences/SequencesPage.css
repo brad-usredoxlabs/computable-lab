@@ -1,6 +1,10 @@
 .sequences-page { padding: 1rem; overflow: auto; height: 100%; color: var(--cl-text, #25252a); background: var(--cl-bg, #fff); font-size: .9rem; }
 .sequences-page h1 { font-size: 1.3rem; margin: 0 0 1rem; }
 .sequences-page h2 { font-size: 1.05rem; }
+.conservation-page { min-width: 0; padding-bottom: 4rem; }
+.conservation-page mark { background: var(--cl-accent-soft, #fff1a8); color: inherit; }
+.region-member { padding: .5rem; margin: .5rem 0; border-bottom: 1px solid var(--cl-border, #ccc); }
+.region-save { margin: 1rem 0; }
 .sequences-page nav, .sequence-toolbar, .sequence-fields { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .sequences-page label, .sequence-import label { display: block; margin: .7rem 0; }
 .sequences-page input:not([type=checkbox]), .sequences-page select, .sequences-page textarea, .sequence-import input:not([type=checkbox]), .sequence-import textarea, .sequence-import select { display: block; box-sizing: border-box; width: 100%; padding: .5rem; margin-top: .25rem; border: 1px solid var(--cl-border, #aaa); border-radius: .3rem; color: var(--cl-text, #1f2328); background: var(--cl-bg-elev, #f6f8fa); }

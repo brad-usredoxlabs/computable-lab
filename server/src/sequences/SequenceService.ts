@@ -4,6 +4,7 @@ import type { RecordEnvelope } from '../store/types.js';
 import { RecordRevisionService, contentHash, object, revisionRef, withRecordLock } from '../revisions/RecordRevisionService.js';
 import { AnalysisRunner } from '../analysis/analysisRunner.js';
 import {prepareOligoPlacement} from './OligoPlacementWorkspace.js';
+import {saveConservationRegions} from './ConservationWorkspace.js';
 import { evaluatePredicate } from '../lint/PredicateEvaluator.js';
 import type { Predicate } from '../lint/types.js';
 import { normalizeSequence, type AlphabetSpec } from './sequenceEngine.js';
@@ -72,6 +73,13 @@ export class SequenceService {
   private async perform(req: Record<string,any>, hash: string): Promise<Record<string,unknown>> {
     const id=(prefix:string)=>`${prefix}-${hash.slice(0,24)}`;
     switch(req.operation) {
+      case 'save_conservation_intervals': return saveConservationRegions(this,this.ctx,this.actor,req);
+      case 'retain_sequence_search': {
+        await this.read(req.snapshot.studyId);
+        if(contentHash(req.snapshot.raw)!==req.snapshot.contentHash)throw new SequenceError('Search evidence checksum changed.');
+        const saved=await this.save(req.snapshot,common+'sequence-analysis/sequence-search-snapshot.schema.yaml');
+        return {recordId:saved.recordId,revisionRef:await this.pin({id:saved.recordId},['sequence-search-snapshot'])};
+      }
       case 'prepare_oligo_placement': return prepareOligoPlacement(this,this.ctx,this.actor,req,hash,this.now);
       case 'import_sequences': {
         const sequences=[];

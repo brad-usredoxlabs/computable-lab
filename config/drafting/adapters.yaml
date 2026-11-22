@@ -1,5 +1,16 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  conservation-regions:
+    domain: sequences
+    operations: [save_conservation_intervals]
+    humanReviewedCreate: true
+    sourceListingLimit: 10001
+    projection: {}
+  sequence-search:
+    domain: sequences
+    operations: [retain_sequence_search]
+    humanReviewedCreate: true
+    projection: {}
   run-execution:
     domain: execution
     operations: [start-execution, record-outcome, complete-execution, pause-execution, resume-execution, fail-execution, prepare-improvement]

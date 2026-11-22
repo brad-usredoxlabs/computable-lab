@@ -83,6 +83,7 @@ const GraphSearchPage = lazy(async () => import('./graph-search/GraphSearchPage'
 const SequencesPage = lazy(async () => import('./sequences/SequencesPage').then(m => ({ default: m.SequencesPage })))
 const DNAAlignmentPage = lazy(async () => import('./sequences/DNAAlignmentPage').then(m => ({ default: m.DNAAlignmentPage })))
 const OligoComparisonPage = lazy(async () => import('./sequences/OligoComparisonPage').then(m => ({ default: m.OligoComparisonPage })))
+const ConservationPage = lazy(async () => import('./sequences/ConservationPage').then(m => ({ default: m.ConservationPage })))
 const AnalysisPage = lazy(async () => import('./analysis/AnalysisPage').then((m) => ({ default: m.AnalysisPage })))
 const ChatPage = lazy(async () => import('./chat/ChatPage').then((m) => ({ default: m.ChatPage })))
 const LabMaterialNewPage = lazy(async () => import('./collections/LabMaterialNewPage').then((m) => ({ default: m.LabMaterialNewPage })))
@@ -234,6 +235,7 @@ export function App() {
               <Route path="/ingestion/dna" element={<DeferredRoute><DNAAlignmentPage /></DeferredRoute>} />
               <Route path="/ingestion/dna/:studyId" element={<DeferredRoute><DNAAlignmentPage /></DeferredRoute>} />
               <Route path="/sequences/oligo-comparison/:alignmentRunId" element={<DeferredRoute><OligoComparisonPage /></DeferredRoute>} />
+              <Route path="/sequences/regions/:alignmentRunId" element={<DeferredRoute><ConservationPage /></DeferredRoute>} />
               <Route path="/sequences/oligo-comparison/:alignmentRunId/intake" element={<DeferredRoute><OligoComparisonPage /></DeferredRoute>} />
               <Route path="/lab/sequences" element={<DeferredRoute><SequencesPage /></DeferredRoute>} />
               <Route path="/analysis" element={<DeferredRoute><AnalysisPage /></DeferredRoute>} />

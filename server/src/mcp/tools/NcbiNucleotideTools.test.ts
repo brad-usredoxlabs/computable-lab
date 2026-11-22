@@ -161,6 +161,7 @@ describe('ncbi_nucleotide_search (nuccore arm)', () => {
 
     // Canonical hit pinned first.
     expect(body.results[0].accession).toBe('NR_028961');
+    expect(body.results[0].accessionVersion).toBe('NR_028961.1');
     expect(body.results[0].canonical).toBe(true);
     expect(body.results[0].organism).toBe('Faecalibacterium prausnitzii');
     expect(body.results[0].length).toBe(1462);
@@ -197,6 +198,7 @@ describe('ncbi_nucleotide_search (nuccore arm)', () => {
     expect(searches[0]!.url.searchParams.get('term')).toContain('refseq[filter]');
     expect(body.results).toHaveLength(1);
     expect(body.results[0].accession).toBe('NR_028961');
+    expect(body.results[0].accessionVersion).toBe('NR_028961.1');
     expect(body.results[0].canonical).toBe(true);
     expect(body.total).toBe(1);
   });

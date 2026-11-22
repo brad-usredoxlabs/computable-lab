@@ -1,181 +1,81 @@
-/**
- * Pure compute for the conservation-analysis capability
- * (schema/sequence-analysis/conservation-interval.schema.yaml) — the COMPUTATION
- * half of L2-JOURNEY-CONSERVATION-1. The validated DECLARATION
- * (validateConservationAnalysisDeclaration — the single authority for whether
- * the contract is usable) is the contract this later computation reads against:
- * every policy is READ from it (nothing here defaults a denominator, treatment,
- * weighting or threshold) and an invalid declaration is refused with the
- * reader's own diagnostics, unchanged. The per-sequence source mapping is the
- * alignment artifact's own coordinateMap (shipped by sequenceRuntime.ts),
- * COPIED per row — first/last non-null value in the region — never re-derived
- * by index arithmetic. One interval per call; below the declared coverage
- * threshold metricValue is the string 'unresolved' (never a number, never
- * null); coverage AND uncertainty ship. Pure function of (declaration, rows,
- * region): no I/O, clock or randomness.
- */
-import { validateConservationAnalysisDeclaration } from './conservationAnalysisDecl.js';
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
+import {validateConservationAnalysisDeclaration} from './conservationAnalysisDecl.js';
 
-export type AlignmentRow = { sequenceId: string; revisionId?: string; taxonId?: string; aligned: string; coordinateMap: (number | null)[] };
-
-export type ConservationInterval = {
-  declarationId: string;
-  declarationVersion: string;
-  regionStart: number;
-  regionEnd: number;
-  metricId: string;
-  metricUnit: string;
-  metricValue: number | 'unresolved';
-  metricDenominator: string;
-  metricWeighting: string;
-  gapTreatment: string;
-  ambiguityTreatment: string;
-  coverage: number;
-  coverageThreshold: number;
-  uncertainty: number;
-  uncertaintyMethod: string;
-  source: string;
-  perSequence: Array<{ sequenceId: string; revisionId?: string; start: number | null; end: number | null; strand: string; convention: string }>;
-};
-
-// Canonical DNA IUPAC possibility sets — one entry per code; '-' and '.' (and
-// anything the table does not name) are gaps.
-const IUPAC_DNA: Record<string, Set<string>> = {
-  A: new Set(['A']), C: new Set(['C']), G: new Set(['G']), T: new Set(['T']), U: new Set(['T']),
-  R: new Set(['A', 'G']), Y: new Set(['C', 'T']), M: new Set(['A', 'C']), K: new Set(['G', 'T']),
-  S: new Set(['G', 'C']), W: new Set(['A', 'T']), B: new Set(['C', 'G', 'T']), D: new Set(['A', 'G', 'T']),
-  H: new Set(['A', 'C', 'T']), V: new Set(['A', 'C', 'G']), N: new Set(['A', 'C', 'G', 'T']),
-};
-const residueSet = (r: string): Set<string> | null => IUPAC_DNA[r.toUpperCase()] ?? null;
-
-export function computeConservationIntervals(
-  declaration: unknown,
-  rows: AlignmentRow[],
-  region: { start: number; end: number },
-): { ok: true; intervals: ConservationInterval[] } | { ok: false; diagnostics: string[] } {
-  const verdict = validateConservationAnalysisDeclaration(declaration);
-  if (!verdict.ok) return { ok: false, diagnostics: verdict.diagnostics }; // the reader's own, unchanged
-  if (!Array.isArray(rows) || rows.length === 0) {
-    return { ok: false, diagnostics: ['conservation_alignment_inconsistent: 0 rows — an alignment artifact must carry at least one row'] };
+export type AlignmentRow={sequenceId:string;revisionId?:string;taxonId?:string;strand?:'forward'|'reverse_complement';aligned:string;coordinateMap:Array<number|null>};
+export type Region={start:number;end:number};
+export type ConservationInterval=Record<string,any>&{metricValue:number|'unresolved';perSequence:Array<Record<string,any>>};
+export const conservationPolicy=()=>parse(readFileSync(new URL('../../../config/sequence-analysis/conservation.yaml',import.meta.url),'utf8')) as Record<string,any>;
+const symbols:Record<string,string>={A:'A',C:'C',G:'G',T:'T',U:'T',R:'AG',Y:'CT',M:'AC',K:'GT',S:'CG',W:'AT',B:'CGT',D:'AGT',H:'ACT',V:'ACG',N:'ACGT'};
+const bases=['A','C','G','T'];
+export function alignmentDiagnostics(rows:AlignmentRow[]):string[]{
+ if(!Array.isArray(rows)||!rows.length)return ['conservation_alignment_inconsistent: an alignment needs rows'];
+ const width=rows[0]?.aligned?.length,ids=new Set<string>();
+ for(const row of rows){
+  if(!row||typeof row!=='object')return ['conservation_alignment_inconsistent: each row must be an object'];
+  if(!row.sequenceId||ids.has(row.sequenceId)||!width||typeof row.aligned!=='string'||row.aligned.length!==width||row.coordinateMap?.length!==width)return ['conservation_alignment_inconsistent: unique rows, equal nonempty widths and complete maps are required'];
+  ids.add(row.sequenceId);let previous:number|undefined;
+  if(row.strand&&!['forward','reverse_complement'].includes(row.strand))return ['conservation_coordinate_invalid: unsupported row strand'];
+  for(let i=0;i<width;i++){
+   const c=row.aligned[i]!.toUpperCase(),position=row.coordinateMap[i];
+   if(c==='-'||c==='.') {if(position!==null)return ['conservation_coordinate_invalid: a gap must map to null'];continue}
+   if(!symbols[c]||!Number.isInteger(position)||position!<=0)return ['conservation_coordinate_invalid: nucleotide positions must be positive integers'];
+   if(previous!==undefined&&(row.strand==='reverse_complement'?position!>=previous:position!<=previous))return ['conservation_coordinate_invalid: source positions must follow the declared row strand'];
+   previous=position!;
   }
-  const length = rows[0]!.aligned.length;
-  if (rows.some((row) => row.aligned.length !== length)) {
-    return { ok: false, diagnostics: [`conservation_alignment_inconsistent: rows differ in aligned.length (${length})`] };
-  }
-  if (region.start < 1 || region.end > length || region.start > region.end) {
-    return { ok: false, diagnostics: [`conservation_region_out_of_range: [${region.start}, ${region.end}] is outside the 1-based alignment coordinates of length ${length}`] };
-  }
-  // The reader proved every load-bearing statement present and enum-conformant;
-  // each access below is on declared structure — this file adds no policy.
-  const decl = declaration as Record<string, any>;
-  const { metric, gap_policy: gapPolicy, ambiguity_policy: ambiguityPolicy, coverage, coordinate_mapping: coordinateMapping, uncertainty } = decl;
-  const weight = metric.weighting;
-  const ambiguityCodes: string[] = ambiguityPolicy.codes ?? [];
-  const threshold: number = coverage.threshold;
+ }
+ return [];
+}
 
-  // Weights: none / sequence_count = 1 per row; unique_taxa = 1 / (rows sharing
-  // that taxonId) so each taxon contributes 1 in total. EVERY row must carry a
-  // taxonId — a named refusal, never a silent unweighted fallback.
-  const weights: number[] = rows.map(() => 1);
-  if (weight === 'unique_taxa') {
-    const unresolved = rows.filter((row) => typeof row.taxonId !== 'string' || row.taxonId.length === 0);
-    if (unresolved.length > 0) {
-      return { ok: false, diagnostics: [`conservation_taxa_unresolved: ${unresolved.map((row) => row.sequenceId).join(', ')} — weighting.unique_taxa requires a taxonId on every row; no unweighted fallback is taken`] };
-    }
-    const counts = new Map<string, number>();
-    for (const row of rows) counts.set(row.taxonId!, (counts.get(row.taxonId!) ?? 0) + 1);
-    for (let i = 0; i < rows.length; i++) weights[i] = 1 / (counts.get(rows[i]!.taxonId!) ?? 1);
-  }
-
-  // definedColumns: region columns carrying ≥1 non-gap residue — the coverage
-  // denominator for the declaration's defined_bases choice.
-  let definedColumns = 0;
-  for (let col = region.start; col <= region.end; col++) {
-    if (rows.some((row) => residueSet(row.aligned[col - 1] ?? '') !== null)) definedColumns++;
-  }
-  const regionColumns = region.end - region.start + 1;
-
-  // Modal possibility set under the declared weighting: most frequent (first on
-  // a tie) among the defined rows.
-  const modalSet = (defined: { set: Set<string>; weight: number }[]): Set<string> => {
-    const tally = new Map<Set<string>, number>();
-    for (const e of defined) tally.set(e.set, (tally.get(e.set) ?? 0) + (weight === 'unique_taxa' ? e.weight : 1));
-    let best: Set<string> | undefined, bestWeight = -Infinity;
-    for (const [set, w] of tally) if (w > bestWeight) (best = set), (bestWeight = w);
-    return best!;
-  };
-
-  let counted = 0, matchedWeight = 0, denominatorWeight = 0;
-  for (let col = region.start; col <= region.end; col++) {
-    const i = col - 1;
-    const entries = rows.map((row, rowIndex) => ({
-      set: residueSet(row.aligned[i] ?? ''),
-      ambiguous: ambiguityCodes.some((c) => c.toUpperCase() === (row.aligned[i] ?? '').toUpperCase()),
-      weight: weights[rowIndex]!,
-    }));
-    const hasGap = entries.some((e) => e.set === null);
-    const hasAmbiguous = entries.some((e) => e.set !== null && e.ambiguous);
-    // gap policy: exclude_column drops the column from numerator AND
-    // denominator; count_as_mismatch keeps it (counted, contributes no matches).
-    // ambiguity policy (only rows whose residue is in the declared codes):
-    // exclude_column drops the column; count_as_partial_match counts a match
-    // when a row's possibility set intersects the modal possibility set.
-    if (hasGap && gapPolicy.treatment === 'exclude_column') continue;
-    if (!hasGap && hasAmbiguous && ambiguityPolicy.treatment === 'exclude_column') continue;
-    for (const e of entries) denominatorWeight += e.weight; // a counted column's full weight
-    counted++;
-    const defined = entries.filter((e) => e.set !== null).map((e) => ({ set: e.set as Set<string>, weight: e.weight }));
-    if (defined.length > 0) {
-      const modal = modalSet(defined);
-      for (const e of defined) if (e.set === modal || [...e.set].some((b) => modal.has(b))) matchedWeight += e.weight;
-    }
-  }
-
-  // coverage: counted columns over the region's columns under the declared
-  // coverage.denominator (defined_bases → the region's non-gap columns); the
-  // clamp keeps the reported quantity a fraction.
-  const coverageValue = Math.min(1, counted / (coverage.denominator === 'defined_bases' && definedColumns > 0 ? definedColumns : regionColumns));
-  const belowThreshold = coverageValue < threshold;
-  const metricValue: number | 'unresolved' = denominatorWeight === 0 || belowThreshold ? 'unresolved' : matchedWeight / denominatorWeight;
-  // p (the reported fraction) and n (the weighted denominator); the estimate is
-  // still reported when the metric is unresolved (0 with no denominator).
-  const p = denominatorWeight === 0 ? 0 : matchedWeight / denominatorWeight;
-  const uncertaintyValue = denominatorWeight === 0 ? 0 : Math.sqrt((p * (1 - p)) / denominatorWeight);
-
-  // perSequence: the row's OWN shipped coordinateMap, copied — first/last
-  // non-null value within the region span (null when entirely gapped there);
-  // strand and convention are the declaration's coordinate_mapping.
-  const perSequence = rows.map((row) => {
-    let start: number | null = null, end: number | null = null;
-    for (let col = region.start; col <= region.end; col++) {
-      const coordinate = row.coordinateMap[col - 1] ?? null;
-      if (coordinate === null) continue;
-      if (start === null) start = coordinate;
-      end = coordinate;
-    }
-    return { sequenceId: row.sequenceId, ...(row.revisionId !== undefined ? { revisionId: row.revisionId } : {}), start, end, strand: coordinateMapping.strand, convention: coordinateMapping.convention };
-  });
-
-  return {
-    ok: true,
-    intervals: [{
-      declarationId: decl.id,
-      declarationVersion: decl.version,
-      regionStart: region.start,
-      regionEnd: region.end,
-      metricId: metric.id,
-      metricUnit: metric.unit,
-      metricValue,
-      metricDenominator: metric.denominator,
-      metricWeighting: metric.weighting,
-      gapTreatment: gapPolicy.treatment,
-      ambiguityTreatment: ambiguityPolicy.treatment,
-      coverage: coverageValue,
-      coverageThreshold: threshold,
-      uncertainty: uncertaintyValue,
-      uncertaintyMethod: uncertainty.method,
-      source: coordinateMapping.source,
-      perSequence,
-    }],
-  };
+/** Versioned algorithms. Shape validation never licenses an unimplemented policy. */
+export function computeConservationIntervals(declaration:unknown,rows:AlignmentRow[],region:Region):{ok:true;intervals:ConservationInterval[];columns:Array<{column:number;value:number|'unresolved';included:boolean}>}|{ok:false;diagnostics:string[]}{
+ const verdict=validateConservationAnalysisDeclaration(declaration);if(!verdict.ok)return verdict;
+ const diagnostics=alignmentDiagnostics(rows);if(diagnostics.length)return {ok:false,diagnostics};
+ const refuse=(message:string):{ok:false;diagnostics:string[]}=>({ok:false,diagnostics:['conservation_policy_unsupported: '+message]});
+ const d=declaration as Record<string,any>,config=conservationPolicy(),method=config.metrics[d.metric.id];
+ if(!Number.isInteger(region.start)||!Number.isInteger(region.end)||region.start<1||region.end>rows[0]!.aligned.length||region.start>region.end)return {ok:false,diagnostics:['conservation_region_out_of_range: use integer 1-based inclusive alignment columns']};
+ if(!method||d.objective.kind!==method.objective||d.metric.numerator!==method.numerator)return refuse('Choose a registered metric and its actual numerator/objective.');
+ if(!method.denominators.includes(d.metric.denominator)||!method.weightings.includes(d.metric.weighting))return refuse('This metric does not implement the requested denominator or weighting.');
+ if(!config.gapEffects[d.gap_policy.treatment]||d.gap_policy.denominator_effect!==config.gapEffects[d.gap_policy.treatment])return refuse('Gap imputation and unimplemented denominator descriptions are refused.');
+ if(!method.ambiguity.includes(d.ambiguity_policy.treatment)||[...d.ambiguity_policy.codes].sort().join()!==[...config.ambiguityCodes].sort().join())return refuse('Use the declared complete IUPAC ambiguity policy; imputation is not implemented.');
+ if(d.metric.denominator==='non_gap_columns'&&d.gap_policy.treatment!=='exclude_column'||d.metric.denominator==='all_columns'&&d.gap_policy.treatment!=='count_as_mismatch')return refuse('non_gap_columns requires exclusion; all_columns requires gaps to retain the denominator.');
+ if(d.uncertainty.method!==config.uncertainty.id)return refuse('Only '+config.uncertainty.id+' is implemented; no jackknife or confidence interval is inferred.');
+ if(d.coordinate_mapping.convention!=='one_based'||!['as_aligned','forward'].includes(d.coordinate_mapping.strand))return refuse('Only native 1-based source coordinates are supported; reverse or zero-based relabelling is refused.');
+ if(d.coordinate_mapping.strand==='forward'&&rows.some(r=>r.strand==='reverse_complement'))return refuse('A reverse-aligned row cannot be relabelled forward.');
+ const groups=d.groups??{},target=new Set<string>(groups.target??rows.map(r=>r.sequenceId)),outgroup=new Set<string>(groups.outgroup??[]),excluded=new Set<string>((groups.excluded??[]).map((r:any)=>r.sequenceId)),all=new Set(rows.map(r=>r.sequenceId));
+ if((groups.target&&groups.target.length!==target.size)||(groups.outgroup&&groups.outgroup.length!==outgroup.size)||(groups.excluded&&groups.excluded.length!==excluded.size))return refuse('A source row can appear only once in each group.');
+ if(!target.size||[...target,...outgroup,...excluded].some(id=>!all.has(id))||[...target].some(id=>outgroup.has(id)||excluded.has(id))||[...outgroup].some(id=>excluded.has(id))||target.size+outgroup.size+excluded.size!==all.size)return refuse('Choose disjoint target/outgroup/excluded membership for every pinned row.');
+ if(method.objective==='taxon_discrimination'&&!outgroup.size||method.objective==='broadly_conserved'&&outgroup.size)return refuse('Separation needs an explicit outgroup; pooled conservation has no outgroup.');
+ const included=rows.filter(r=>target.has(r.sequenceId)||outgroup.has(r.sequenceId));
+ const weights=(group:Set<string>)=>{
+  const counts=new Map<string,number>();
+  for(const row of included.filter(r=>group.has(r.sequenceId))){const taxon=groups.taxa?.[row.sequenceId]??row.taxonId;if(d.metric.weighting==='unique_taxa'&&!/^NCBITaxon:[0-9]+$/.test(taxon??''))throw new Error('conservation_taxa_unresolved: unique_taxa needs an explicit NCBITaxon assignment on every included row');counts.set(taxon,(counts.get(taxon)??0)+1)}
+  return included.filter(r=>group.has(r.sequenceId)).map(row=>({row,weight:d.metric.weighting==='unique_taxa'?1/counts.get(groups.taxa?.[row.sequenceId]??row.taxonId)!:1}));
+ };
+ let t:ReturnType<typeof weights>,o:ReturnType<typeof weights>;try{t=weights(target);o=weights(outgroup)}catch(error){return {ok:false,diagnostics:[(error as Error).message]}}
+ const frequency=(entries:ReturnType<typeof weights>,index:number)=>{const total=entries.reduce((n,e)=>n+e.weight,0);return bases.map(base=>entries.reduce((n,e)=>{const set=symbols[e.row.aligned[index]!.toUpperCase()];return n+(set?.includes(base)?e.weight/set.length:0)},0)/total)};
+ const columns:Array<{column:number;value:number|'unresolved';included:boolean}>=[];let defined=0,covered=0,numerator=0,denominator=0;
+ for(let col=region.start;col<=region.end;col++){
+  const chars=included.map(r=>r.aligned[col-1]!.toUpperCase()),hasData=chars.some(c=>symbols[c]),hasGap=chars.some(c=>!symbols[c]),hasAmbiguity=chars.some(c=>(symbols[c]?.length??0)>1);
+  if(hasData)defined++;
+  const eligible=!(hasGap&&d.gap_policy.treatment==='exclude_column'||hasAmbiguity&&d.ambiguity_policy.treatment==='exclude_column');
+  if(!eligible){columns.push({column:col,value:'unresolved',included:false});continue}
+  const scorable=hasData&&(method.objective!=='taxon_discrimination'||t.some(e=>symbols[e.row.aligned[col-1]!.toUpperCase()])&&o.some(e=>symbols[e.row.aligned[col-1]!.toUpperCase()]));
+  if(scorable)covered++;
+  let score=0;
+  if(d.metric.id==='identical_columns_v1')score=!hasGap&&!hasAmbiguity&&new Set(chars.map(c=>symbols[c])).size===1?1:0;
+  else if(scorable){const tf=frequency(t,col-1);score=d.metric.id==='modal_agreement_v1'?Math.max(...tf):Math.max(...tf.map((p,i)=>p*(1-frequency(o,col-1)[i]!)))}
+  const weight=d.metric.denominator==='weighted_bases'?t.reduce((n,e)=>n+e.weight,0):1;
+  numerator+=score*weight;denominator+=weight;columns.push({column:col,value:scorable?score:'unresolved',included:true});
+ }
+ const coverageDenominator=d.coverage.denominator==='defined_bases'?defined:region.end-region.start+1,coverage=coverageDenominator?covered/coverageDenominator:0;
+ const values=columns.filter(c=>typeof c.value==='number').map(c=>c.value as number),mean=values.reduce((a,b)=>a+b,0)/(values.length||1);
+ const uncertainty=values.length<2?'unresolved':Math.sqrt(values.reduce((n,v)=>n+(v-mean)**2,0)/(values.length-1)/values.length);
+ const perSequence=rows.map(row=>{
+  const positions=row.coordinateMap.slice(region.start-1,region.end),mapped=positions.filter((p):p is number=>p!==null),direction=row.strand==='reverse_complement'?-1:1;
+  const segments:Array<{start:number;end:number}>=[];
+  for(const p of mapped){const prior=segments.at(-1);if(prior&&p===prior.end+direction)prior.end=p;else segments.push({start:p,end:p})}
+  return {sequenceId:row.sequenceId,...(row.revisionId?{revisionId:row.revisionId}:{}),start:mapped[0]??null,end:mapped.at(-1)??null,strand:row.strand??'forward',convention:'one_based',positions,segments,discontinuous:segments.length>1};
+ });
+ return {ok:true,columns,intervals:[{declarationId:d.id,declarationVersion:d.version,regionStart:region.start,regionEnd:region.end,metricId:d.metric.id,metricUnit:d.metric.unit,metricValue:!covered||!denominator||coverage<d.coverage.threshold?'unresolved':numerator/denominator,metricDenominator:d.metric.denominator,metricWeighting:d.metric.weighting,gapTreatment:d.gap_policy.treatment,ambiguityTreatment:d.ambiguity_policy.treatment,coverage,coverageThreshold:d.coverage.threshold,uncertainty,uncertaintyMethod:d.uncertainty.method,source:d.coordinate_mapping.source,perSequence,numerator,denominator,algorithm:config.algorithm}]};
 }

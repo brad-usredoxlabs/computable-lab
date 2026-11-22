@@ -1,0 +1,42 @@
+version: 1.0.0
+algorithm: conservation-regions-v1
+adapter: sequence-regions
+surface: sequence-regions
+reviewAdapter: conservation-regions
+maxRegions: 100
+maxAlignmentCells: 2000000
+maxDependencyRecords: 10000
+searchLimit: 20
+maxSearchBytes: 1000000
+searchSource: ncbi_nucleotide
+searchTool: ncbi_nucleotide_search
+dependentKinds: [sequence, oligo-spec, assay-definition, analysis-revision, analysis-run, sequence_interval]
+ambiguityCodes: [R, Y, M, K, S, W, B, D, H, V, N]
+uncertainty:
+  id: column_standard_error_v1
+  description: Sample standard deviation of observed scorable column scores divided by sqrt(column count); unresolved with fewer than two columns. Descriptive column variation, not biological replication or experimental confidence.
+metrics:
+  identical_columns_v1:
+    label: Identical columns
+    objective: broadly_conserved
+    numerator: Columns where every selected residue is the same unambiguous base
+    denominators: [non_gap_columns, all_columns]
+    weightings: [none, sequence_count]
+    ambiguity: [exclude_column]
+  modal_agreement_v1:
+    label: Modal base agreement
+    objective: broadly_conserved
+    numerator: Per-column maximum weighted base mass, with uniform mass across each IUPAC possibility set
+    denominators: [weighted_bases]
+    weightings: [none, sequence_count, unique_taxa]
+    ambiguity: [exclude_column, count_as_partial_match]
+  target_outgroup_separation_v1:
+    label: Target versus outgroup separation
+    objective: taxon_discrimination
+    numerator: Per-column maximum over bases of target base frequency times one minus outgroup base frequency
+    denominators: [non_gap_columns, all_columns]
+    weightings: [none, sequence_count, unique_taxa]
+    ambiguity: [exclude_column, count_as_partial_match]
+gapEffects:
+  exclude_column: A column containing a gap in any included row leaves the metric denominator
+  count_as_mismatch: Gaps contribute zero matching mass while retaining the full column denominator

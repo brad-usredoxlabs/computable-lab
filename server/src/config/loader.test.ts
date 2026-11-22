@@ -405,6 +405,11 @@ describe('config loader', () => {
         'signature',
         'attestation',
         'material-receiving',
+        'conservation-analysis-declaration',
+        'conservation-interval',
+        'conservation-region-set',
+        'sequence-search-snapshot',
+        'scientific-dependency-review',
       ]);
       expect(config.server.appendOnlyKinds).toContain('material-receiving');
     });
@@ -428,6 +433,11 @@ describe('config loader', () => {
         'signature',
         'attestation',
         'material-receiving',
+        'conservation-analysis-declaration',
+        'conservation-interval',
+        'conservation-region-set',
+        'sequence-search-snapshot',
+        'scientific-dependency-review',
         'custom-guard',
       ]);
       expect(

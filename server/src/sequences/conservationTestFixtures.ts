@@ -1,0 +1,6 @@
+import {conservationPolicy} from './conservationCompute.js';
+export const declaration=(id='identical_columns_v1',overrides:Record<string,any>={})=>{
+ const c=conservationPolicy(),m=c.metrics[id];
+ return {kind:'conservation-analysis-declaration',id:'TEST-DECLARATION',version:'1.0.0',objective:{kind:m.objective,question:'Compare the explicitly selected source rows',decided_by:'USR-CONTRACT',decision_ref:'test-explicit-human-decision'},metric:{id,unit:'per_column',numerator:m.numerator,denominator:m.denominators[0],weighting:'sequence_count'},gap_policy:{treatment:'exclude_column',denominator_effect:c.gapEffects.exclude_column},ambiguity_policy:{treatment:m.ambiguity[0],codes:c.ambiguityCodes},coverage:{threshold:0,denominator:'all_columns',below_threshold:'unresolved'},coordinate_mapping:{source:'alignment.coordinateMap',strand:'as_aligned',convention:'one_based'},uncertainty:{method:'column_standard_error_v1',reported_per_interval:true},primer_suitability:{claimed:false,note:'No performance claim'},...overrides};
+};
+export const alignmentRows=(strings:string[])=>strings.map((aligned,i)=>{let position=0;return {sequenceId:'sequence-'+i,revisionId:'revision-'+i,aligned,coordinateMap:[...aligned].map(c=>c==='-'?null:++position)}});

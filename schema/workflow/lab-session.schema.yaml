@@ -61,6 +61,7 @@ properties:
           - gc-analysis
           - sequence-alignment
           - oligo-comparison
+          - sequence-regions
           - collection
           - splash
         title:

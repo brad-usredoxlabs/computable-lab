@@ -202,6 +202,8 @@ export function tabPath(tab: WorkspaceTab): string | null {
       return `/runs/${encodeURIComponent(tab.runId)}/gc`
     case 'protocol-workbench':
       return `/runs/${encodeURIComponent(tab.runId)}/protocol`
+    case 'sequence-regions':
+      return '/sequences/regions/'+encodeURIComponent(tab.alignmentRunId)
     case 'oligo-comparison':
       return `/sequences/oligo-comparison/${encodeURIComponent(tab.alignmentRunId)}`
     case 'sequence-alignment': {

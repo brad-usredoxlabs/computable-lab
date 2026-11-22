@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a is audited and CC-11b is implemented with native/browser evidence; CC-11c–f and CC-14–16 remain planned. The full CC-09 campaign and full corpus are not verified.
+Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a is audited and CC-11b/c are implemented with native/browser evidence; CC-11d–f and CC-14–16 remain planned. The full CC-09 campaign and full corpus are not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -440,7 +440,7 @@ implemented, specified in `specifications/journey-map.md`, with evidence in
 `test-prompts/journey-map-integration-20261122.md`. GC simplification and CC-10
 share a merged base while retaining separate coding branches and runtime data.
 This delivers the navigation prerequisite before CC-11b. CC-11a is audited and
-CC-11b is implemented; CC-11c–f remain the domain implementation sequence below.
+CC-11b/c are implemented; CC-11d–f remain the domain implementation sequence below.
 Shared navigation and the audit do not complete CC-11. Scientific requirements S1–S8, gaps GG-01–13 and
 acceptance scenarios GS-01–14 are defined in
 `specifications/cc11-genomics-contract.md` and
@@ -479,7 +479,7 @@ from saved records and restores unfinished values from controller working state.
   GS-12/13 have bounded comparison evidence, while their broader descendant and
   full-workflow requirements remain open. Receipt:
   `test-prompts/conversation-controller-cc11b-20261122.md`.
-- **CC-11c — conservation and discriminatory regions.** Reuse the audited
+- **CC-11c — conservation and discriminatory regions. Complete 2026-11-22.** Reuse the audited
   conservation work; persist selected regions with exact alignment/source
   revisions and coordinate transforms. Region changes create revisions and mark
   dependent designs for review without losing prior results or manual edits.
@@ -489,6 +489,15 @@ from saved records and restores unfinished values from controller working state.
   and convention policies; validate integer maps against pinned source bases.
   Pooled conservation is not target/outgroup discrimination. Save actual native
   region records with immutable artifact/declaration/group lineage.
+  Delivered registered formulas and explicit unsupported-policy refusals, pinned
+  artifact/source map validation, native append-only region decisions, exact
+  readable descendant review, retained bounded search evidence and one native
+  Save with Journey Map restoration/revision. GG-03–06 and GS-04–07 are verified;
+  GG-08/10/13 retain bounded region/search evidence while design/specificity and
+  full workflow requirements remain open. Real MAFFT backbone and native records
+  pass desktop/390px/320px, API restart, lost acknowledgements and keyboard Save.
+  Navigation/search providers and the manual descendant are explicit fixtures.
+  Receipt: `test-prompts/conversation-controller-cc11c-20261122.md`.
 - **CC-11d — primer/probe design.** Implement any missing native design operation
   with declared constraints and scientific acceptance. Carry selected regions
   and coordinate provenance into candidates; distinguish computational proposals
@@ -658,4 +667,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. CC-11a's audit and CC-11b's conversation-owned comparison are complete; **CC-11c: conservation and discriminatory regions** is the next domain implementation. CC-10 is verified on :5192; its other-instance rollout is not claimed by this receipt. Per-slice receipts and the lifecycle/genomics audits distinguish implemented behavior from full corpus verification.
+The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. CC-11a's audit, CC-11b's comparison and CC-11c's native regions are complete; **CC-11d: primer/probe design** is the next domain implementation. CC-10 is verified on :5192; its other-instance rollout is not claimed by this receipt. Per-slice receipts and the lifecycle/genomics audits distinguish implemented behavior from full corpus verification.

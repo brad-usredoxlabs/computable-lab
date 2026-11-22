@@ -59,6 +59,7 @@ export function Viewer({ tab, onSendSelection }: ViewerProps) {
     case 'gc-analysis':
     case 'gc-review':
     case 'protocol-workbench':
+    case 'sequence-regions':
     case 'oligo-comparison':
     case 'sequence-alignment':
       // ProjectWorkspacePage's LeftPane renders these kinds directly

@@ -8,13 +8,13 @@
 # source coordinates. The per-sequence source mapping is the alignment
 # artifact's own coordinateMap field (source: alignment.coordinateMap,
 # produced by server/src/sequences/sequenceRuntime.ts), copied per row —
-# first/last non-null coordinateMap value within the region span, null when the
-# row is entirely gapped there — and is never recomputed here. strand and
-# convention are the declaration's coordinate_mapping values, recorded.
+# all source positions (including null gaps), contiguous source segments and
+# true per-row orientation, checked against pinned source bases. Source
+# coordinates remain 1-based; unsupported relabelling is refused.
 # metricValue is the declared below-threshold behaviour verbatim: 'unresolved'
 # when coverage fell below the declared threshold or the weighted denominator
 # was empty — never a number, never null. coverage and uncertainty are
-# reported alongside the number: an interval is a measured quantity with its
+# reported alongside the number: an interval is a computed statistic with its
 # own denominator, its gap/ambiguity treatment and its uncertainty, not just a
 # colour — and it claims no primer suitability (primer_suitability.claimed:
 # false is the declaration's; a coloured column is never a primer
@@ -93,8 +93,10 @@ properties:
     minimum: 0
     maximum: 1
   uncertainty:
-    type: number
-    minimum: 0
+    oneOf:
+      - type: number
+        minimum: 0
+      - const: unresolved
   uncertaintyMethod:
     type: string
     minLength: 1
@@ -115,12 +117,105 @@ properties:
           type: string
           minLength: 1
         start:
-          type: [ "number", "null" ]
+          type: [ "integer", "null" ]
+          minimum: 1
         end:
-          type: [ "number", "null" ]
+          type: [ "integer", "null" ]
+          minimum: 1
         strand:
           type: string
           enum: [ forward, reverse_complement, as_aligned ]
         convention:
           type: string
           enum: [ one_based, zero_based ]
+        positions:
+          type: array
+          items:
+            type:
+            - integer
+            - 'null'
+            minimum: 1
+        segments:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - start
+            - end
+            properties:
+              start:
+                type: integer
+                minimum: 1
+              end:
+                type: integer
+                minimum: 1
+        discontinuous:
+          type: boolean
+  numerator:
+    type: number
+    minimum: 0
+  denominator:
+    type: number
+    minimum: 0
+  algorithm:
+    type: string
+    minLength: 1
+  provenance:
+    type: object
+    additionalProperties: false
+    required:
+    - alignmentRunRef
+    - artifactRef
+    - artifactContentHash
+    - declarationRef
+    - rowRevisions
+    - groupsHash
+    properties:
+      alignmentRunRef:
+        $ref: '#/$defs/revisionRef'
+      artifactRef:
+        $ref: '#/$defs/revisionRef'
+      artifactContentHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+      declarationRef:
+        $ref: '#/$defs/revisionRef'
+      rowRevisions:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/revisionRef'
+      groupsHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+  createdBy:
+    type: string
+  createdAt:
+    type: string
+  updatedAt:
+    type: string
+allOf:
+- if:
+    required:
+    - kind
+  then:
+    required:
+    - id
+    - provenance
+$defs:
+  revisionRef:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - type
+    - id
+    properties:
+      kind:
+        const: record
+      type:
+        const: record-revision
+      id:
+        type: string
+        pattern: ^REV-[A-F0-9]+$

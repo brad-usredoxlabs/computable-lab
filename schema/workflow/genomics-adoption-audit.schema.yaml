@@ -194,8 +194,21 @@ allOf:
 - if:
     properties: {workflow_verified: {const: true}}
   then:
+    required: [adoptions]
     properties:
       status: {const: workflow_verified}
+      adoptions:
+        allOf:
+        - type: array
+          contains: {type: object, properties: {slice: {const: CC-11b}}, required: [slice]}
+        - type: array
+          contains: {type: object, properties: {slice: {const: CC-11c}}, required: [slice]}
+        - type: array
+          contains: {type: object, properties: {slice: {const: CC-11d}}, required: [slice]}
+        - type: array
+          contains: {type: object, properties: {slice: {const: CC-11e}}, required: [slice]}
+        - type: array
+          contains: {type: object, properties: {slice: {const: CC-11f}}, required: [slice]}
       operations:
         type: array
         items:

@@ -106,3 +106,8 @@ their input pins and stale-source checks; this UI slice does not add a universal
 cross-domain recomputation scheduler or reopen arbitrary consumed interactions.
 CC-11c–f must implement and verify their own revision/dependency semantics under
 the shared contract before claiming those operations work through the map.
+
+CC-11c projects native region decisions through `regionJourneyMap`: scientific
+question/groups, selected alignment regions and verified saved regions. Retained
+source searches appear as a branch. Historical links inspect the exact saved
+action; explicit revision appends a new decision under the original task.

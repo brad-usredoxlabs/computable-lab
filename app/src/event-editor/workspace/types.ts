@@ -133,6 +133,12 @@ export type WorkspaceTab =
     }
   | {
       id: string
+      kind: 'sequence-regions'
+      alignmentRunId: string
+      title: string
+    }
+  | {
+      id: string
       kind: 'protocol-review'
       /** The vendor-PDF record (VPDF-*) under review. */
       recordId: string
@@ -261,6 +267,7 @@ export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
     case 'record-edit':
       return 'lab'
     case 'pdf':
+    case 'sequence-regions':
     case 'oligo-comparison':
     case 'document':
     case 'protocol-review':

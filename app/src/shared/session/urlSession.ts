@@ -172,6 +172,10 @@ export function tabFromStableId(id: string): WorkspaceTab | null {
       if (!runId) return null
       return { id: trimmed, kind: head, runId, title: `${head==='gc-review'?'GC':head==='gc-analysis'?'GC analysis':'Protocol'} · ${runId}` }
     }
+    case 'sequence-regions': {
+      const alignmentRunId = rest[0]
+      return alignmentRunId ? {id: trimmed, kind: 'sequence-regions', alignmentRunId, title: `Regions · ${alignmentRunId}`} : null
+    }
     case 'oligo-comparison': {
       const alignmentRunId = rest[0]
       return alignmentRunId ? {id: trimmed, kind: 'oligo-comparison', alignmentRunId, title: `Oligos · ${alignmentRunId}`} : null

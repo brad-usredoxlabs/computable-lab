@@ -63,15 +63,28 @@ layers:
 - id: conservation-declaration
   kind: conservation-analysis-declaration
   schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-analysis.schema.yaml
-  ownership: Validated declaration; shape validation alone does not implement scientific methods
+  ownership: CC-11c native append-only scientist declaration; exact registered calculations enforce semantic policies.
 - id: conservation-region
   kind: conservation-interval
   schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-interval.schema.yaml
-  ownership: Pure planner output schema; native save handler and immutable artifact lineage missing
+  ownership: SequenceService native append-only interval; exact artifact/run/declaration/group/source revision and full map
+    provenance.
 - id: assay
   kind: assay-definition
   schema: https://computable-lab.com/schema/computable-lab/assay-definition.schema.yaml
   ownership: Native assay pins oligos, contextual forward/reverse/probe roles and reference collection
+- id: region-set
+  kind: conservation-region-set
+  schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-region-set.schema.yaml
+  ownership: Reviewed append-only decision, source search scope, interval revision refs and supersession.
+- id: region-search
+  kind: sequence-search-snapshot
+  schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-search-snapshot.schema.yaml
+  ownership: Native retained actual query/provider response, digest, accession versions and coverage limits.
+- id: dependency-review
+  kind: scientific-dependency-review
+  schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/scientific-dependency-review.schema.yaml
+  ownership: Append-only affected readable structured dependencies; prior results and manual work are preserved.
 components:
 - id: upstream-intake-alignment
   state: present
@@ -128,41 +141,51 @@ components:
   - app/src/sequences/useOligoTask.test.tsx
   - app/e2e/oligo-comparison-task.spec.ts
 - id: conservation-declaration-and-compute
-  state: partial
-  disposition: complete
-  finding: Shape validation and pure pooled modal-agreement computation exist; method names, imputation and coordinate conventions
-    are not fully implemented. No target/outgroup discrimination algorithm.
+  state: present
+  disposition: keep
+  finding: CC-11c registers exact identical-column, pooled modal mass and target/outgroup separation algorithms. Explicit
+    groups, IUPAC mass, taxon weighting, gap/coverage and descriptive column standard error are enforced; unimplemented methods/conventions/imputation
+    are refused.
   sources:
-  - path: server/src/sequences/conservationCompute.ts
+  - &id001
+    path: server/src/sequences/conservationCompute.ts
     contains:
-    - matchedWeight / denominatorWeight
-    - 'uncertaintyMethod: uncertainty.method'
-  - path: schema/sequence-analysis/conservation-analysis.schema.yaml
+    - frequency(o,col-1)
+    - conservation_policy_unsupported
+    - positions,segments
+    - scorable
+  - path: config/sequence-analysis/conservation.yaml
     contains:
-    - taxon_discrimination
-    - impute
+    - conservation-regions-v1
+    - column_standard_error_v1
   tests:
   - server/src/sequences/conservationAnalysisDecl.test.ts
   - server/src/sequences/conservationCompute.test.ts
 - id: conservation-native-persistence
-  state: unwired
-  disposition: complete
-  finding: save_conservation_intervals is schema-declared but has no native dispatch. Pure planner has no store/route and
-    omits artifact revision and coordinate map from identity. Historical u3wire/u4envelope commits named by the architecture
-    map are unavailable in this checkout; reconcile before reimplementing.
+  state: present
+  disposition: keep
+  finding: CC-11c reuses pure helpers, recovers earlier service acceptance tests and wires actual SequenceService/FormDraft
+    persistence. Historical named commit objects remain unavailable. IDs include exact scientific inputs; native read-back
+    rechecks source bases, maps, artifact/declaration/group lineage and append-only records.
   sources:
-  - path: schema/bio/sequence-action.schema.yaml
+  - &id002
+    path: server/src/sequences/ConservationWorkspace.ts
     contains:
-    - 'const: save_conservation_intervals'
-  - path: server/src/sequences/SequenceService.ts
-    contains:
-    - Unsupported sequence action.
+    - saveConservationRegions
+    - readConservationSet
+    - affectedDependencies
   - path: server/src/sequences/conservationPersist.ts
     contains:
     - No store, no ctx, no route
-    - coordinateMap is
+    - artifactRevisionId
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - 'case ''save_conservation_intervals'':'
   tests:
   - server/src/sequences/conservationPersist.test.ts
+  - server/src/sequences/ConservationWorkspace.test.ts
+  - server/src/agent-runtime/ConservationTaskService.test.ts
+  - app/e2e/conservation-task.spec.ts
 - id: source-intervals
   state: partial
   disposition: adapt
@@ -246,7 +269,7 @@ operations:
 - id: save_conservation_intervals
   schema: schema/bio/sequence-action.schema.yaml
   owner: server/src/sequences/SequenceService.ts
-  state: schema_only
+  state: native_dispatch
 - id: create_oligo
   schema: schema/bio/sequence-action.schema.yaml
   owner: server/src/sequences/SequenceService.ts
@@ -268,6 +291,10 @@ operations:
   owner: server/src/sequences/SequenceService.ts
   state: native_dispatch
 - id: interpret
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: retain_sequence_search
   schema: schema/bio/sequence-action.schema.yaml
   owner: server/src/sequences/SequenceService.ts
   state: native_dispatch
@@ -333,78 +360,76 @@ gaps:
   - S4
   owners:
   - CC-11c
-  status: open
-  finding: Conservation persistence is schema-only. Historical service/envelope work referenced by the architecture map is
-    not locally available.
-  resolution: Reconcile prior work; complete native validated writer/receipt and artifact read-back using existing store/revision/lock
-    owners, not a second store.
+  status: verified
+  finding: Native declaration/interval/region-set persistence and authorized recomputed read-back now exist. Both historical
+    referenced objects were checked and absent; earlier service RED acceptance tests were recovered, existing helpers reused,
+    missing wiring supplied through current owners.
+  resolution: Implemented in the bounded CC-11c region contract; see native, numeric, recovery and browser evidence and stated
+    limits.
   sources:
-  - path: schema/bio/sequence-action.schema.yaml
+  - *id001
+  - *id002
+  - &id003
+    path: server/src/agent-runtime/ConservationTaskService.ts
     contains:
-    - 'const: save_conservation_intervals'
-  - path: server/src/sequences/conservationPersist.ts
-    contains:
-    - No store, no ctx, no route
-  - path: server/src/sequences/SequenceService.ts
-    contains:
-    - Unsupported sequence action.
+    - class ConservationTaskService
+    - recoverSearch
+    - reviseNativeTask
+  receipts:
+  - test-prompts/conversation-controller-cc11c-20261122.md
 - id: GG-04
   requirements:
   - S3
   owners:
   - CC-11c
-  status: open
-  finding: Metric descriptions/denominator and uncertainty method can be copied without matching computation; impute is accepted
-    without implementation. Synthetic all-identical-column fraction 0.75 is reported as modal agreement 0.875.
-  resolution: Implement versioned supported algorithms and independent numeric fixtures, or refuse unsupported declarations
-    explicitly. Never publish a statistic under an unimplemented method name.
+  status: verified
+  finding: Registered formulas now compute distinct identical-column, modal weighted mass and target/outgroup separation statistics
+    with actual numerator/denominator and explicit unresolved states. Unsupported labels, policies and imputation are refused;
+    descriptive column uncertainty is named accurately.
+  resolution: Implemented in the bounded CC-11c region contract; see native, numeric, recovery and browser evidence and stated
+    limits.
   sources:
-  - path: server/src/sequences/conservationCompute.ts
-    contains:
-    - 'metricDenominator: metric.denominator'
-    - Math.sqrt((p * (1 - p)) / denominatorWeight)
-  - path: schema/sequence-analysis/conservation-analysis.schema.yaml
-    contains:
-    - impute
+  - *id001
+  - *id002
+  - *id003
+  receipts:
+  - test-prompts/conversation-controller-cc11c-20261122.md
 - id: GG-05
   requirements:
   - S1
   - S4
   owners:
   - CC-11c
-  status: open
-  finding: Snapshot map validation permits short/fractional maps; compute accepts fractional regions and relabels convention/strand.
-    Planner identity omits artifact revision/maps.
-  resolution: Validate integer alignment/source coordinates against pinned bases/artifact; convert or refuse conventions/strands;
-    retain exact map including gaps and immutable producing artifact, and reconcile identity/revisions.
+  status: verified
+  finding: Equal-width complete integer maps are validated against exact pinned source bases and row orientation; regions
+    retain null gaps, reverse positions and discontinuous segments. Identity pins artifact revision/hash and declaration/groups;
+    forged request rows and unsupported conventions are refused.
+  resolution: Implemented in the bounded CC-11c region contract; see native, numeric, recovery and browser evidence and stated
+    limits.
   sources:
-  - path: server/src/sequences/conservationPersist.ts
-    contains:
-    - typeof v === 'number' || v === null
-    - coordinateMap is
-  - path: server/src/sequences/conservationCompute.ts
-    contains:
-    - region.start < 1
-    - 'convention: coordinateMapping.convention'
+  - *id001
+  - *id002
+  - *id003
+  receipts:
+  - test-prompts/conversation-controller-cc11c-20261122.md
 - id: GG-06
   requirements:
   - S3
   - S4
   owners:
   - CC-11c
-  status: open
-  finding: taxon_discrimination objective names no explicit target/outgroup sets in the compute inputs; pooled conservation
-    does not establish discrimination.
-  resolution: Bind human-selected groups and an actual supported group-comparison algorithm with coverage/ambiguity/sampling
-    policies and unresolved outcomes.
+  status: verified
+  finding: A human question and full disjoint target/outgroup/excluded membership are required. Actual group separation uses
+    explicit weighted target/outgroup frequencies; missing outgroup observations stay unresolved. Saved source searches retain
+    query/selection/rejection/unknown/truncated coverage linked to the decision.
+  resolution: Implemented in the bounded CC-11c region contract; see native, numeric, recovery and browser evidence and stated
+    limits.
   sources:
-  - path: schema/sequence-analysis/conservation-analysis.schema.yaml
-    contains:
-    - taxon_discrimination
-  - path: server/src/sequences/conservationCompute.ts
-    contains:
-    - 'rows: AlignmentRow[]'
-    - matchedWeight / denominatorWeight
+  - *id001
+  - *id002
+  - *id003
+  receipts:
+  - test-prompts/conversation-controller-cc11c-20261122.md
 - id: GG-07
   requirements:
   - S4
@@ -435,7 +460,8 @@ gaps:
   - CC-11e
   status: open
   finding: Source intervals, oligos and assays can be saved, but do not provide an explicit saved alignment-region → design
-    → candidate → assay evidence chain.
+    → candidate → assay evidence chain. CC-11c now supplies the native alignment/artifact/declaration/group/region chain;
+    actual algorithm-designed candidates, assays and specificity carry remain for CC-11d/e.
   resolution: Retain immutable region/source/design lineage, chemistry and contextual roles through native saves and specificity
     input bindings.
   sources:
@@ -446,6 +472,8 @@ gaps:
     contains:
     - forward_primer
     - referenceCollectionRef
+  receipts:
+  - test-prompts/conversation-controller-cc11c-20261122.md
 - id: GG-09
   requirements:
   - S1
@@ -481,7 +509,8 @@ gaps:
   status: open
   finding: Journey Map inspection/navigation is not a native revision command or a universal descendant invalidation scheduler.
     CC-11b supplies explicit comparison revision and saved-action inspection; region/design/assay/comparator descendants and
-    broader manual-work reconciliation remain open.
+    broader manual-work reconciliation remain open. CC-11c adds append-only region revision with exact readable structured
+    descendant review, preserving old outputs and manual chemistry; full design/specificity revision remains open.
   resolution: Connect native revisions to exact consumed dependencies, preserve prior accepted results/later manual work,
     and expose review/recompute decisions without execution on inspection.
   sources:
@@ -491,6 +520,8 @@ gaps:
   - path: config/agent/interaction-adapters.yaml
     contains:
     - '  genomics-design:'
+  receipts:
+  - test-prompts/conversation-controller-cc11c-20261122.md
 - id: GG-11
   requirements:
   - S1
@@ -536,8 +567,9 @@ gaps:
   - CC-11c
   - CC-11e
   status: open
-  finding: Accession retrieval and upstream import exist; the longer search workflow still needs retained query/selection/retrieval
-    coverage tied to the biological objective.
+  finding: CC-11c retains actual source query/filter/raw response/hash, selected/rejected/unreviewed accession versions and
+    reported/unknown/truncated coverage linked to the objective. Full specificity comparator scope and live public search
+    qualification remain open for CC-11e.
   resolution: Reuse source/NCBI tools; persist selected/rejected candidates, accession/version and search coverage/truncation
     evidence. Do not claim accession import exhausts a public search.
   sources:
@@ -547,6 +579,9 @@ gaps:
   - path: specifications/project-sequence-alignment.md
     contains:
     - accession
+  - *id003
+  receipts:
+  - test-prompts/conversation-controller-cc11c-20261122.md
 scenarios:
 - id: GS-01
   requirements:
@@ -633,10 +668,14 @@ scenarios:
   - Unsupported declarations are refused explicitly; labels never stand in for computation
   - Below-threshold/unresolved evidence stays distinct from zero
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11c-20261122.md
+    note: CC-11c native, numeric and real-MAFFT-backbone browser proof passes at desktop/390px/320px, with API restarts, lost
+      search/Save responses, read-only inspection and explicit revision preserving native descendants/manual work. Navigation/search
+      providers are explicit fixtures; live NCBI and model planning are not qualified.
 - id: GS-05
   requirements:
   - S1
@@ -654,10 +693,14 @@ scenarios:
   - Preserve null/unmapped/discontinuous positions; convert a supported convention/strand or refuse it
   - Reject non-integer regions and forged request rows before native write
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11c-20261122.md
+    note: CC-11c native, numeric and real-MAFFT-backbone browser proof passes at desktop/390px/320px, with API restarts, lost
+      search/Save responses, read-only inspection and explicit revision preserving native descendants/manual work. Navigation/search
+      providers are explicit fixtures; live NCBI and model planning are not qualified.
 - id: GS-06
   requirements:
   - S3
@@ -675,10 +718,14 @@ scenarios:
   - Save group membership/version, implemented group metric and numeric/unresolved evidence
   - A pooled conserved region is never presented as discriminatory without the actual group comparison
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11c-20261122.md
+    note: CC-11c native, numeric and real-MAFFT-backbone browser proof passes at desktop/390px/320px, with API restarts, lost
+      search/Save responses, read-only inspection and explicit revision preserving native descendants/manual work. Navigation/search
+      providers are explicit fixtures; live NCBI and model planning are not qualified.
 - id: GS-07
   requirements:
   - S1
@@ -699,10 +746,14 @@ scenarios:
   - Changed scientific input creates a distinguishable revision; previous results survive
   - Expose selected regions on the alignment
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11c-20261122.md
+    note: CC-11c native, numeric and real-MAFFT-backbone browser proof passes at desktop/390px/320px, with API restarts, lost
+      search/Save responses, read-only inspection and explicit revision preserving native descendants/manual work. Navigation/search
+      providers are explicit fixtures; live NCBI and model planning are not qualified.
 - id: GS-08
   requirements:
   - S4
@@ -820,9 +871,11 @@ scenarios:
     status: planned
     receipts:
     - test-prompts/conversation-controller-cc11b-20261122.md
+    - test-prompts/conversation-controller-cc11c-20261122.md
     note: CC-11b comparison/child boundaries, read-only saved inspection, explicit comparison revision, desktop/390px/320px,
       restart/lost acknowledgements and native refusal fixtures are delivered. Cross-region/design/assay/specificity descendant
-      reconciliation and the longer workflow remain assigned to CC-11c–f.
+      reconciliation and the longer workflow remain assigned to CC-11c–f. CC-11c adds retained region/search choices, native
+      revision and exact readable descendant review; the full design/specificity chain remains open.
 - id: GS-13
   requirements:
   - S1
@@ -850,9 +903,11 @@ scenarios:
     status: planned
     receipts:
     - test-prompts/conversation-controller-cc11b-20261122.md
+    - test-prompts/conversation-controller-cc11c-20261122.md
     note: CC-11b comparison/child boundaries, read-only saved inspection, explicit comparison revision, desktop/390px/320px,
       restart/lost acknowledgements and native refusal fixtures are delivered. Cross-region/design/assay/specificity descendant
-      reconciliation and the longer workflow remain assigned to CC-11c–f.
+      reconciliation and the longer workflow remain assigned to CC-11c–f. CC-11c adds retained region/search choices, native
+      revision and exact readable descendant review; the full design/specificity chain remains open.
 - id: GS-14
   requirements:
   - S1
@@ -964,8 +1019,43 @@ checks:
   - app/e2e/fixtures/seed-oligo-comparison-task.mts
   result: passed
   receipt: test-prompts/conversation-controller-cc11b-20261122.md
+- id: cc11c-native-science-and-recovery
+  scope: adoption_invariants
+  command: npm --workspace server run test:run -- src/sequences/conservationCompute.test.ts src/sequences/conservationPersist.test.ts
+    src/sequences/ConservationWorkspace.test.ts src/agent-runtime/ConservationTaskService.test.ts
+  suites:
+  - server/src/sequences/conservationCompute.test.ts
+  - server/src/sequences/conservationPersist.test.ts
+  - server/src/sequences/ConservationWorkspace.test.ts
+  - server/src/agent-runtime/ConservationTaskService.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11c-20261122.md
+- id: cc11c-native-ui-and-map
+  scope: adoption_invariants
+  command: npm --workspace app test -- src/sequences/ConservationPage.test.tsx src/sequences/useRegionTask.test.tsx src/journeys/regionJourneyMap.test.ts
+  suites:
+  - app/src/sequences/ConservationPage.test.tsx
+  - app/src/sequences/useRegionTask.test.tsx
+  - app/src/journeys/regionJourneyMap.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11c-20261122.md
+- id: cc11c-real-backbone-browser
+  scope: adoption_invariants
+  command: CC11C_FIXTURE=<private-fixture> CC11C_RESTART_SERVICE=computable-5192-api.service PLAYWRIGHT_BASE_URL=http://computable:5192
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test e2e/conservation-task.spec.ts --project=chromium
+    --workers=1
+  suites:
+  - app/e2e/conservation-task.spec.ts
+  - app/e2e/fixtures/seed-conservation-task.mts
+  - app/e2e/fixtures/retained-region-search.mts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11c-20261122.md
 adoptions:
 - slice: CC-11b
   scope: Conversation-owned fixed-backbone comparison, supplied oligo child intake, native execution recovery and explicit
     comparison revision. The longer genomics workflow remains open.
   receipt: test-prompts/conversation-controller-cc11b-20261122.md
+- slice: CC-11c
+  scope: Native versioned conservation/group separation, exact saved region maps and append-only decision revision, bounded
+    retained source searches and dependency review. Full design/specificity remains open.
+  receipt: test-prompts/conversation-controller-cc11c-20261122.md

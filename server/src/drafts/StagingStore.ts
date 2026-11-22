@@ -6,6 +6,8 @@ export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set
   allowUpdates?: boolean;
   baselines?: Map<string, RecordEnvelope>;
   canWrite?: (record: RecordEnvelope) => Promise<boolean>;
+  sourceListingLimit?: number;
+  canReadSource?: (record: RecordEnvelope) => Promise<boolean>;
 } = {}) {
   const writes = new Map<string, RecordEnvelope>();
   const updates = new Map<string, RecordEnvelope>();
@@ -20,7 +22,16 @@ export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set
   const prohibited = async (): Promise<never> => { throw new Error('This operation is unavailable during draft compilation.'); };
   const store: RecordStore = {
     get, exists: async id => !!await get(id),
-    getByPath: prohibited, getWithValidation: prohibited, list: prohibited,
+    getByPath: prohibited, getWithValidation: prohibited,
+    // Explicit, bounded discovery of readable canonical sources. Staged creates
+    // are not discovery inputs; get() records the source versions for acceptance.
+    list: async filter => {
+      if(!options.sourceListingLimit||!options.canReadSource||!filter?.limit||filter.limit>options.sourceListingLimit)return prohibited();
+      const records=await backing.list(filter),visible:RecordEnvelope[]=[];
+      if(records.length===filter.limit)throw new Error('Source discovery reached its declared limit; a complete dependency review cannot be established.');
+      for(const record of records){if(hidden.has(record.recordId)||!await options.canReadSource(record))continue;const source=await get(record.recordId);if(source)visible.push(structuredClone(source))}
+      return visible;
+    },
     getVerifiedCommit: async (id, sha) => writes.has(id) ? undefined : backing.getVerifiedCommit?.(id, sha),
     validate: envelope => backing.validate(envelope), lint: envelope => backing.lint(envelope),
     update: async ({ envelope, expectedSha }) => {

@@ -23,7 +23,7 @@ export class DraftError extends Error {constructor(message:string,public status=
 
 const schemaId = 'https://computable-lab.com/schema/computable-lab/form-draft.schema.yaml';
 const pipelinePath = fileURLToPath(new URL('../../../schema/registry/compile-pipelines/form-draft-compile.yaml', import.meta.url));
-interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean; allowUpdates?: boolean }
+interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean; allowUpdates?: boolean; sourceListingLimit?: number }
 interface DraftInput { adapter: string; intent: Record<string,unknown>; taskOwner?:{conversationId:string;taskId:string}; userRequest?: string; target?: { recordId: string; contentHash?: string } }
 interface DraftRecord {
   kind: 'form-draft'; id: string; actor: string; revision: number; createdAt: string;
@@ -48,8 +48,14 @@ export class FormDraftService {
   private async authorizedRead(id:string) {
     const record=await this.ctx.store.get(id);
     if(!record)throw new DraftError(`Source ${id} changed or was removed.`,409);
-    if(this.ctx.authorizationService && !await this.ctx.authorizationService.canAccess(this.actor,'read',record))throw new DraftError('Record access denied.',403);
+    if(!await this.canReadSource(record))throw new DraftError('Record access denied.',403);
     return record;
+  }
+  private async canReadSource(record:RecordEnvelope) {
+    // Immutable snapshots inherit their canonical source's read authority,
+    // matching the native sequence owner at compile and acceptance alike.
+    const source=object(record.payload).kind==='record-revision'?await this.ctx.store.get(String(object(record.payload).sourceRecordId)):record;
+    return Boolean(source)&&(!this.ctx.authorizationService||await this.ctx.authorizationService.canAccess(this.actor,'read',source!));
   }
   private async read(id: string) {
     const env = await this.ctx.store.get(id);
@@ -105,6 +111,8 @@ export class FormDraftService {
   }
   private async evaluate(draft: Omit<DraftRecord,'compiled'>, adapter: AdapterSpec, hidden: Set<string> = new Set(), baselines = new Map<string, RecordEnvelope>()): Promise<CompiledDraft> {
     const stage = stagingStore(this.ctx.store,hidden, { allowUpdates: adapter.allowUpdates === true, baselines,
+      ...(adapter.sourceListingLimit === undefined ? {} : { sourceListingLimit: adapter.sourceListingLimit }),
+      canReadSource: record => this.canReadSource(record),
       canWrite: record => this.ctx.authorizationService ? this.ctx.authorizationService.canAccess(this.actor, 'write', record) : Promise.resolve(false),
     });
     // Authoring stages validated writes; updates require an explicit adapter capability.

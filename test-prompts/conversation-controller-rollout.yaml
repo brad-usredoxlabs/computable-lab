@@ -570,6 +570,7 @@ cases:
     carry.
   owner: CC-11
   adapters:
+  - sequence-regions
   - genomics-design
   native_operations:
   - conservation policies, native persistence and group discrimination (CC-11c)
@@ -580,11 +581,11 @@ cases:
   - designed primer/assay records with evaluated constraints and region lineage
   - specificity run / artifact with comparator scope
   verification:
-    implementation: unimplemented
+    implementation: partial
     deployment: not_verified
-    browser: not_run
+    browser: partial
     full_case: blocked_source
-    note: CC-11a audited scientific contracts and owners; conservation save is schema-only, policy enforcement/group discrimination and actual design remain gaps. GS-04–14 govern CC-11c–f; native specificity is reusable. Original wording remains a separate blocked source gap; audit completion is not workflow completion. See specifications/cc11-genomics-audit.yaml.
+    note: CC-11c implements native saved conservation/group-separation regions, exact artifact/source maps, retained search scope and append-only region revision with precise readable dependency review. Actual algorithm-designed candidates, assay/specificity carry and the full continuous workflow remain CC-11d–f. Original wording remains a separate blocked source gap. See test-prompts/conversation-controller-cc11c-20261122.md and specifications/cc11-genomics-audit.yaml.
 - id: gc-standard-review
   source: gc_review
   request_source: Scientist's attaching data / naming peaks on 35077 request in this conversation
@@ -782,6 +783,8 @@ cases:
       lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
 corpus_complete: false
 file_inventory:
+- path: test-prompts/conversation-controller-cc11c-20261122.md
+  classification: historic_receipt
 - path: test-prompts/conversation-controller-cc11b-20261122.md
   classification: historic_receipt
 - path: specifications/cc11-genomics-contract.md

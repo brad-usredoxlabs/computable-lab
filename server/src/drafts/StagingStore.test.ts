@@ -24,3 +24,9 @@ it('refuses a compile-time version race rather than replacing the concurrent cha
   expect(stage.writes.size).toBe(0);
   expect(object((await h.ctx.store.get('RUN-STAGE'))!.payload).title).toBe('Concurrent');
 });
+it('requires declared bounded readable source discovery and tracks versions without publishing writes',async()=>{
+ await expect(stagingStore(h.ctx.store).store.list({limit:10})).rejects.toThrow('unavailable');
+ const stage=stagingStore(h.ctx.store,new Set(),{sourceListingLimit:10,canReadSource:async r=>r.recordId==='RUN-STAGE'});
+ await expect(stage.store.list({limit:11})).rejects.toThrow('unavailable');await expect(stage.store.list()).rejects.toThrow('unavailable');
+ expect((await stage.store.list({kind:'run',limit:10})).map(r=>r.recordId)).toEqual(['RUN-STAGE']);expect([...stage.reads.keys()]).toEqual(['RUN-STAGE']);expect(stage.writes.size).toBe(0);
+});

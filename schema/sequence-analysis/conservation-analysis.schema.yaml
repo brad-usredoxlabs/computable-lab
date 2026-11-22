@@ -22,7 +22,7 @@ properties:
   version:
     type: string
     minLength: 1
-    description: "A changed gap/ambiguity/denominator policy must be a changed version: the computation receipt names the declaration version it read."
+    description: "The authored declaration version; changed scientific choices receive a distinct immutable identity. Results separately name the registered computation algorithm."
   objective:
     type: object
     additionalProperties: false
@@ -32,6 +32,7 @@ properties:
       kind: { type: string, enum: [ broadly_conserved, taxon_discrimination, other ] }
       decided_by: { type: string, minLength: 1, description: "The human who made the objective decision." }
       decision_ref: { type: string, minLength: 1, description: "Where the decision is recorded (journey step, note, conversation)." }
+      question: { type: string, minLength: 1 }
   metric:
     type: object
     additionalProperties: false
@@ -88,3 +89,49 @@ properties:
     properties:
       claimed: { const: false, description: "A declared column set is never a primer recommendation; primer suitability is paired and contextual and stays a human decision." }
       note: { type: string, minLength: 1 }
+  groups:
+    type: object
+    additionalProperties: false
+    required:
+    - target
+    - outgroup
+    - excluded
+    properties:
+      target:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+          minLength: 1
+      outgroup:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+          minLength: 1
+      excluded:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - sequenceId
+          - reason
+          properties:
+            sequenceId:
+              type: string
+              minLength: 1
+            reason:
+              type: string
+              minLength: 1
+      taxa:
+        type: object
+        additionalProperties:
+          type: string
+          pattern: ^NCBITaxon:[0-9]+$
+  createdBy:
+    type: string
+  createdAt:
+    type: string
+  updatedAt:
+    type: string

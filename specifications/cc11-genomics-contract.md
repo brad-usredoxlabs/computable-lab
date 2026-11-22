@@ -1,7 +1,7 @@
 # CC-11 genomics adoption contract
 
 Date: 2026-11-22. Baseline: `5e851ccd13217324237104fc732f6af986c613e9`.
-Status: CC-11a contract audit and CC-11b fixed-backbone comparison adoption.
+Status: CC-11a audit, CC-11b comparison adoption, and CC-11c native region adoption. Full design/specificity workflow remains open.
 The longer workflow remains assigned to CC-11c–f. The machine-readable inventory is
 [cc11-genomics-audit.yaml](cc11-genomics-audit.yaml).
 
@@ -42,7 +42,7 @@ located contracts, and this audit does not recover or paraphrase missing wording
 | --- | --- | --- |
 | Source intake/alignment | `DnaAlignmentTaskService`, `AlignmentWorkspace`, `sequenceSources`, native ingestion/collection adapters, `SequenceService`, `AnalysisRunner`. CC-10 owns its delivered scope. | Consume verified alignment/result pins. The longer search vignette must also retain query, selected/rejected candidates and retrieval coverage; an accession import alone is not that search workflow. |
 | Oligo placement | `OligoPlacementWorkspace`, `oligoPlacement`, `sequenceRuntime`, native `oligo-placement` FormDraft adapter and `OligoComparison`. Compile stages a queued run; explicit execution runs MAFFT fragments. | CC-11b adds task ownership, durable unfinished values/child intake, typed verified result and safe revision/recovery. Reuse the existing runner and viewer. |
-| Conservation | Declaration/schema reader, `computeConservationIntervals`, `alignmentRowsFromSnapshot`, `planConservationIntervals`. These are pure helpers. `save_conservation_intervals` is in the action schema but has no `SequenceService` dispatch case. | CC-11c must reconcile the scientific policies, wire native validated persistence and expose regions on the alignment. Existing tests do not prove every advertised policy is implemented. |
+| Conservation | Declaration/schema reader, `computeConservationIntervals`, `alignmentRowsFromSnapshot`, `planConservationIntervals`. These are pure helpers. CC-11c now wires `save_conservation_intervals` through `SequenceService` and native FormDraft review. | Registered calculations enforce their actual policies, pin artifact/run/declaration/source revisions, expose selected columns and retain exact source maps. Unsupported methods are refused. |
 | Source intervals | `save_interval` saves a `sequence_interval` on a pinned source sequence with 1-based inclusive bounds. | It does not retain a selected alignment artifact/declaration or compare target/outgroup populations. CC-11c must supply that lineage and mapping validation. |
 | Primer/oligo authoring | `create_oligo`, `save_oligo`, native `sequence-authoring`; `save_assay` pins oligos and a reference collection. | CC-11d needs an actual design computation and a region-to-candidate-to-assay evidence chain. No installed primer-design algorithm was located in the inspected sequence owners/configuration. |
 | Specificity | `run_blastn`, `run_virtual_pcr`, `sequenceRuntime`, `sequenceEngine`, `AnalysisRunner`. Frozen inputs and endpoint revisions already exist. | CC-11e binds assay roles, explicit comparator scope, source coordinates and saved findings to the same task. BLAST currently builds a temporary database from the supplied references; it does not search every public database. |
@@ -62,13 +62,13 @@ A schema variant, helper, native screen, configured executable and controller
 component are separate availability facts. CC-11a's baseline findings remain
 historical; current adoption evidence is tracked separately in the audit.
 
-## Scientific gaps that must be resolved before adoption
+## Historical CC-11a findings and CC-11c resolution
 
-The conservation code currently computes pooled modal base agreement using a
-weighted row denominator. It accepts arbitrary metric/numerator descriptions
-and copies their labels into results. A synthetic alignment of `AAAA` and `AATA`
+At the CC-11a baseline, the conservation code computed pooled modal base agreement using a
+weighted row denominator. It accepted arbitrary metric/numerator descriptions
+and copied their labels into results. A synthetic alignment of `AAAA` and `AATA`
 has three all-identical columns out of four (0.75), but a declaration naming that
-metric returns 0.875. The existing fixture also labels an uncertainty method as
+metric returned 0.875. The existing fixture also labels an uncertainty method as
 jackknife while asserting the implemented `sqrt(p*(1-p)/n)` expression.
 
 Other observed gaps: metric denominator alternatives are not dispatched;
@@ -80,7 +80,7 @@ These are audit findings, not approved scientific behavior. CC-11c must restrict
 unsupported declarations or implement and independently verify them before
 publishing results. Preserve the useful supported-policy and mapping tests.
 
-The declaration can name `taxon_discrimination`, but the current helper has no
+At that baseline the declaration could name `taxon_discrimination`, but the helper had no
 explicit target/outgroup binding and computes the same pooled statistic. A
 conservation score cannot establish discrimination. Define and record the actual
 group comparison and its denominator, ambiguity, sampling and coverage policies.
@@ -95,8 +95,7 @@ interval store or silently overwrite a conflicting result.
 The architecture map references historical conservation wiring commits
 `eaeb112d09a790ad80e15c905b8e55ded7646c16` and
 `7453abef4a8a4beb836da2191d5ec42695ea86b5`. Neither object nor its referenced
-lane report is available in this checkout/session. CC-11c must reconcile that
-work before replacing it; the historical reports are not proof of local wiring.
+lane report is available in this checkout/session. CC-11c checked both objects and all-ref history, recovered the earlier service acceptance tests from `6c975ffaf`, and reused the present declaration, compute, snapshot and persistence helpers. No unavailable implementation was assumed or cherry-picked.
 
 ## Scientific handoffs and completion criteria
 
@@ -138,6 +137,44 @@ Selected regions additionally retain source-sequence revisions, strand/conventio
 exact mapped positions and the reviewed decision. An all-gap row has unresolved
 source positions. A bounding interval must not conceal unmapped/discontinuous
 bases. Conservation alone makes no primer-suitability claim.
+
+CC-11c implements `conservation-regions-v1` through `sequence-regions`, using
+one native Save and the shared Journey Map. An accepted workstate proposal opens
+the pinned alignment; the scientist chooses groups, calculation, coverage and
+columns. Unfinished values, notes and searches live in the original server task.
+Saved inspection is read-only; explicit revision appends another decision.
+
+The registered methods are `identical_columns_v1` (exact identical unambiguous
+columns), `modal_agreement_v1` (maximum weighted base mass, distributing each
+IUPAC symbol uniformly over its possibilities), and
+`target_outgroup_separation_v1` (`max_b p_target(b) * (1-p_outgroup(b))`). These
+are distinct statistics. Gaps either exclude a column or contribute zero mass
+while retaining its denominator. Unique-taxon weighting requires explicit
+NCBITaxon assignments; it is not inferred from labels. No observed outgroup
+bases means unresolved separation, never evidence of absence. All-gap or
+below-threshold regions remain unresolved. `column_standard_error_v1` is the
+sample standard deviation of observed scorable column scores divided by the
+square root of their count, unresolved with fewer than two columns. It describes
+column variation, not biological replication or experimental confidence.
+Arbitrary numerator/denominator labels, imputation, jackknife and coordinate
+relabelling are refused.
+
+Native append-only declaration, interval and region-set records retain exact
+artifact revision/content hash, producing run, row revisions, group assignment,
+full per-base source positions, null gaps, strand and discontinuous segments.
+Each mapped nucleotide is checked against its pinned source. A revised region
+set records supersession and an immutable dependency review of readable native
+records reachable through exact structured revision references. It neither
+rewrites descendants nor discards manual chemistry. Label-only changes reuse
+scientific intervals and produce no scientific dependency review.
+
+Source search uses the existing nucleotide tool and native `sequence-search`
+review. It freezes the query, filters, raw response/hash, accession versions,
+provider total or unknown total and truncation. Reviewed selections/rejections
+belong to the saved objective; unreviewed candidates stay unreviewed. A selected
+accession must already be in the alignment. New sources require intake and a new
+alignment. This evidence is bounded source acquisition, not specificity against
+all public sequences. Receipt: `test-prompts/conversation-controller-cc11c-20261122.md`.
 
 ### CC-11d: design and region-to-assay carry
 
