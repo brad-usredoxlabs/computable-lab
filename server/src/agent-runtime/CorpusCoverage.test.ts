@@ -31,6 +31,11 @@ it('accounts for every prompt document and canonical scenario without turning hi
  expect(auditValidation.valid,JSON.stringify(auditValidation.errors)).toBe(true);
  expect(protocolAudit.contract).toBe(ledger.protocol_lifecycle.contract);
  if(ledger.corpus_complete)expect(protocolAudit.lifecycle_verified).toBe(true);
+ const genomicsAudit=parse(await readFile(join(base,ledger.genomics_contract.audit),'utf8'));
+ const genomicsValidation=h.ctx.validator.validate(genomicsAudit,'https://computable-lab.com/schema/computable-lab/workflow/genomics-adoption-audit.schema.yaml');
+ expect(genomicsValidation.valid,JSON.stringify(genomicsValidation.errors)).toBe(true);
+ expect(genomicsAudit.contract).toBe(ledger.genomics_contract.contract);
+ if(ledger.corpus_complete)expect(genomicsAudit.workflow_verified).toBe(true);
  expect(ledger.inventory_gaps.find((gap:any)=>gap.id==='original-dna-prompt').status).toBe('blocked');
  expect(ledger.gc_evidence.files.some((item:any)=>item.path==='machine1/RES35077-5.D/FID1A.CH')).toBe(true);
  expect(ledger.gc_evidence.files.some((item:any)=>item.path==='machine1/20201023-COUNTRYSIDE-BUTTER.D/FID1A.CH')).toBe(true);

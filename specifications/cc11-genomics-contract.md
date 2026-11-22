@@ -1,0 +1,223 @@
+# CC-11 genomics adoption contract
+
+Date: 2026-11-22. Baseline: `5e851ccd13217324237104fc732f6af986c613e9`.
+Status: CC-11a contract and capability audit. Domain implementation and full
+workflow verification belong to CC-11b–f. The machine-readable inventory is
+[cc11-genomics-audit.yaml](cc11-genomics-audit.yaml).
+
+## Acceptance sources and scope
+
+The located oligo acceptance contract is [oligo-placement.md](oligo-placement.md).
+The longer vignette is section 6, “Sequences → alignment → discriminatory regions
+→ primers → specificity”, of the November 16 architecture map at
+`/mnt/vast/home/brad/git/computable-lab/.hermes/plans/2026-11-16-journey-architecture-map-and-integration-next-steps.md`.
+Source fingerprints are in the audit. CC-10's located upstream contract remains
+[project-sequence-alignment.md](project-sequence-alignment.md).
+
+These sources establish the known work: retain retrieved sequences, select a
+comparison set, align it, inspect conservation/differences, select source regions,
+design and review primers/probes, and assess specificity against an explicit
+comparison set. The separately mentioned original DNA utterance or
+`journey-architect.md` remains unlocated after tracked-path checks in the six
+known checkouts and a bounded source-directory inventory. Preserve the existing
+`original-dna-prompt` corpus gap. Its absence does not prevent auditing these
+located contracts, and this audit does not recover or paraphrase missing wording.
+
+## Requirements
+
+| ID | Required behavior |
+| --- | --- |
+| S1 | Use successful saved alignments and immutable sequence, oligo, endpoint, method and artifact revisions. |
+| S2 | Compare readable oligos/project DNA on a fixed backbone, preserving modifications, contextual roles, orientations, scores and all base mappings. |
+| S3 | Record the human biological objective, target/comparator membership and the exact supported conservation/discrimination computation. |
+| S4 | Save selected regions with alignment columns, per-source coordinates, strand, convention and source revision provenance. |
+| S5 | A real design algorithm evaluates declared primer/probe constraints; saving supplied bases is a separate authoring operation. |
+| S6 | Specificity findings name explicit comparator revisions, parameters, engines, output limits and the scope of any negative result. |
+| S7 | Accepted scientific decisions are revisable through native owners; preserve history and manual work, and identify affected descendants precisely. |
+| S8 | One action per scientific decision, visible artifacts, Journey Map navigation, durable parent/child state, typed native results and interruption recovery. |
+
+## Existing owners and reuse decisions
+
+| Work | Existing owner and boundary | Required adoption |
+| --- | --- | --- |
+| Source intake/alignment | `DnaAlignmentTaskService`, `AlignmentWorkspace`, `sequenceSources`, native ingestion/collection adapters, `SequenceService`, `AnalysisRunner`. CC-10 owns its delivered scope. | Consume verified alignment/result pins. The longer search vignette must also retain query, selected/rejected candidates and retrieval coverage; an accession import alone is not that search workflow. |
+| Oligo placement | `OligoPlacementWorkspace`, `oligoPlacement`, `sequenceRuntime`, native `oligo-placement` FormDraft adapter and `OligoComparison`. Compile stages a queued run; explicit execution runs MAFFT fragments. | CC-11b adds task ownership, durable unfinished values/child intake, typed verified result and safe revision/recovery. Reuse the existing runner and viewer. |
+| Conservation | Declaration/schema reader, `computeConservationIntervals`, `alignmentRowsFromSnapshot`, `planConservationIntervals`. These are pure helpers. `save_conservation_intervals` is in the action schema but has no `SequenceService` dispatch case. | CC-11c must reconcile the scientific policies, wire native validated persistence and expose regions on the alignment. Existing tests do not prove every advertised policy is implemented. |
+| Source intervals | `save_interval` saves a `sequence_interval` on a pinned source sequence with 1-based inclusive bounds. | It does not retain a selected alignment artifact/declaration or compare target/outgroup populations. CC-11c must supply that lineage and mapping validation. |
+| Primer/oligo authoring | `create_oligo`, `save_oligo`, native `sequence-authoring`; `save_assay` pins oligos and a reference collection. | CC-11d needs an actual design computation and a region-to-candidate-to-assay evidence chain. No installed primer-design algorithm was located in the inspected sequence owners/configuration. |
+| Specificity | `run_blastn`, `run_virtual_pcr`, `sequenceRuntime`, `sequenceEngine`, `AnalysisRunner`. Frozen inputs and endpoint revisions already exist. | CC-11e binds assay roles, explicit comparator scope, source coordinates and saved findings to the same task. BLAST currently builds a temporary database from the supplied references; it does not search every public database. |
+| Interpretation | `SequenceService.interpret` rejects using a sequence prediction as an observed measurement. | Retain this layer distinction. Successful computation is not evidence of experimental binding, amplification or assay performance. |
+
+Both controller declarations `oligo-comparison` and `genomics-design` remain
+`implemented: false`. CC-11a installs neither. A schema variant, helper, native
+screen, configured executable and controller component are separate availability
+facts. No live endpoint health or new real-engine qualification is claimed here.
+
+## Scientific gaps that must be resolved before adoption
+
+The conservation code currently computes pooled modal base agreement using a
+weighted row denominator. It accepts arbitrary metric/numerator descriptions
+and copies their labels into results. A synthetic alignment of `AAAA` and `AATA`
+has three all-identical columns out of four (0.75), but a declaration naming that
+metric returns 0.875. The existing fixture also labels an uncertainty method as
+jackknife while asserting the implemented `sqrt(p*(1-p)/n)` expression.
+
+Other observed gaps: metric denominator alternatives are not dispatched;
+`impute` is schema-valid without an imputation implementation; changing the
+uncertainty method label does not change its computation; `zero_based` relabels
+the existing 1-based coordinate values; the snapshot reader accepts a fractional,
+short coordinate map; and the pure compute accepts non-integer region bounds.
+These are audit findings, not approved scientific behavior. CC-11c must restrict
+unsupported declarations or implement and independently verify them before
+publishing results. Preserve the useful supported-policy and mapping tests.
+
+The declaration can name `taxon_discrimination`, but the current helper has no
+explicit target/outgroup binding and computes the same pooled statistic. A
+conservation score cannot establish discrimination. Define and record the actual
+group comparison and its denominator, ambiguity, sampling and coverage policies.
+
+The pure interval output identifies a declaration and the string
+`alignment.coordinateMap`, but not an immutable producing alignment artifact.
+Its deterministic ID excludes the artifact revision and coordinate map. The
+native owner must reconcile record identity and provenance, including how a
+changed artifact/policy creates a new scientific revision. Do not add a second
+interval store or silently overwrite a conflicting result.
+
+The architecture map references historical conservation wiring commits
+`eaeb112d09a790ad80e15c905b8e55ded7646c16` and
+`7453abef4a8a4beb836da2191d5ec42695ea86b5`. Neither object nor its referenced
+lane report is available in this checkout/session. CC-11c must reconcile that
+work before replacing it; the historical reports are not proof of local wiring.
+
+## Scientific handoffs and completion criteria
+
+### CC-11b: fixed-backbone oligo comparison
+
+Inputs are the original study/objective, a successful saved MAFFT alignment,
+its immutable backbone artifact (including a storage-backed data pin), readable
+oligo/sequence revisions, explicit `primer` or `probe` roles, and the selected
+endpoint/scoring policy. Plain sequence candidates retain the existing project
+scope; reusable oligo specifications retain their readable-library scope.
+Chemical modifications remain attached to the oligo and are displayed; the
+placement scorer evaluates sequence bases, not modification thermodynamics.
+
+The native MAFFT path uses both supplied and reverse-complement orientations,
+`--addfragments --keeplength --mapout`, and the frozen scoring policy. Verify every
+backbone row/column, every original query base including unmapped bases, both
+orientation scores, explicit ties and no-placement results. A placement role
+`primer` is not an assay's `forward_primer` or `reverse_primer` assignment.
+
+Completion requires a succeeded native run, verified comparison artifact, frozen
+method/endpoint/algorithm identity, pinned oligo and backbone inputs, score/base
+maps and a result returned to the original task. A queued run or browser success
+flag cannot complete the step. Restore an existing accepted/queued/running attempt
+after interruption; do not blindly rerun it. Missing oligos open a child intake
+that retains parent selection, roles, label, parameters and pending review.
+
+### CC-11c: conservation, discrimination and saved regions
+
+Inputs are the verified alignment artifact and row revisions, explicit human
+objective and group memberships, supported versioned metric/gap/ambiguity/coverage/
+uncertainty policies, and integer 1-based inclusive alignment regions. Accept
+rows only from the pinned artifact; validate maps against each pinned sequence.
+Refuse unsupported metrics or policies with a specific explanation.
+
+Completion requires readable saved outputs naming the producing alignment/run,
+artifact revision/content identity, declaration version, group memberships,
+numeric result or explicit unresolved state, denominator, coverage and uncertainty.
+Selected regions additionally retain source-sequence revisions, strand/convention,
+exact mapped positions and the reviewed decision. An all-gap row has unresolved
+source positions. A bounding interval must not conceal unmapped/discontinuous
+bases. Conservation alone makes no primer-suitability claim.
+
+### CC-11d: design and region-to-assay carry
+
+Inputs include saved region/source references, intended target/comparator scope,
+explicit forward/reverse/probe roles, algorithm/version and supported constraints.
+Declare which length, product size, thermodynamic/chemistry, degeneracy,
+secondary-structure and exclusion constraints the algorithm actually evaluates.
+Missing or unsupported consequential criteria remain visible. Constraint values
+and acceptance thresholds are supplied/reviewed in the native design step; this
+audit supplies no numerical defaults or invented suitable pair.
+
+Completion requires actual generated candidates and their evaluated criteria,
+failed/unresolved criteria, source mappings and algorithm provenance. Saving
+chosen candidates and an assay creates native sequence/oligo/assay records with
+an inspectable design lineage. Preserve manually supplied candidates as authored
+inputs; never relabel them algorithm-designed. Keep chemical modifications and
+readout roles, and do not infer experimental performance from design rank.
+
+### CC-11e: bounded specificity evidence
+
+Inputs are pinned candidate/assay sequences, explicit forward/reverse/probe
+bindings, and a human-selected comparator collection/database snapshot including
+membership/version, coverage and exclusions. Retain the relationship to the
+target/outgroup objective; a background comparator set need not equal the
+discrimination groups. Queries, subjects, alphabet/topology and endpoint/binary
+identities remain pinned.
+
+BLAST declares task, e-value and maximum hits and records query/subject endpoints,
+orientation and hit coverage. Virtual PCR declares minimum/maximum product size,
+mismatch tolerance, exact 3-prime rule and maximum products; the existing engine
+reports strand, circular-origin wrapping, oriented binding sites and optional
+exact internal probe sites. Its current product-limit behavior is an explicit
+refusal rather than silent truncation. Preserve raw hit and product coordinates.
+
+Completion requires succeeded selected native runs and readable result artifacts
+with their exact scope/parameters, per-target outcomes and hit/product limits.
+An empty hit list means no reported hits in that searched scope under those
+settings, not universal specificity. Unsearched/missing members and capped or
+failed searches remain unresolved. Assay interpretation stays computational.
+
+## Coordinate and revision rules
+
+Alignment columns, source-sequence positions and original oligo positions are
+different coordinate spaces. Current alignment maps and native intervals use
+1-based inclusive coordinates. Null alignment-map entries represent gaps, and
+unmapped query bases remain explicit. Reverse-complement oligo positions refer
+back to the original supplied 5′→3′ sequence. Carry orientation and both 5′/3′
+endpoints; never infer a source coordinate from a displayed column number.
+Retain descending BLAST subject endpoints and circular PCR wrapping with their
+strand/topology rather than sorting away their meaning. A different declared
+convention requires validated conversion or refusal, not a changed label.
+
+| Revision | Preserve | Needs review or a new computation |
+| --- | --- | --- |
+| Display name or non-scientific note | Existing scientific results and pins | Display/provenance update; do not rerun engines merely for a label. |
+| Oligo bases, modifications or contextual role | Prior comparison/assay versions, other selections and manual notes | Actual affected placement/design/specificity dependencies; do not change the backbone. |
+| Alignment rows, mapping or producing algorithm | Old alignment and all derived results | Coordinate-dependent comparisons/regions/designs; restore annotations where still valid and expose conflicts. |
+| Biological groups, metric policy or selected region | Previous region decisions, candidates and manual edits | Dependent region/design decisions; retain results until explicit review establishes reuse or recomputation. |
+| Assay pair/probe or design constraints | Old designs and independent results | Linked candidates and specificity jobs that used those inputs. |
+| Specificity comparator membership or search settings | Alignment, regions and unchanged candidate sequences | The affected specificity searches/interpretations. |
+
+Persist working drafts independently from append-only scientific checkpoints.
+Completion does not permanently close scientific decisions. Inspection never
+changes task current position, accepts a draft or executes an engine. Native
+revision commands must reopen/branch a completed decision under the original
+objective, with concurrency/source checks and durable identities. The shared
+Journey Map currently provides inspection/navigation and is not that revision
+command or a universal invalidation scheduler. CC-11b–f own those connections.
+
+## UI and final proof
+
+Apply [the GC simplification memo](gc-fid-workflow-simplification.md) and
+[Journey Map](journey-map.md). Keep the alignment and base/coordinate evidence
+visible while selecting oligos/regions. Use short scientific milestone names:
+choose oligos → run comparison → inspect results; select question/regions → save
+regions; set design criteria → design → save selected assay; choose comparators →
+run the named specificity tools → inspect findings. Intake appears as a retained
+child branch. The actual current and viewed milestones stay independent.
+
+A scientist-authored Save compiles/accepts through the native owner in the same
+gesture. A Run action states which engine(s) it invokes and records durable
+execution intent; AI-authored changes remain inspectable before adoption. Show
+progress, the saved receipt and the next useful action. Collapse secondary
+metadata/advanced settings. No extra screen exists only to repeat acceptance of
+the same decision. Support keyboard, 320px/390px, reload and device changes.
+
+CC-11f must demonstrate the continuous workflow, scientific read-backs and native
+engine evidence, child intake/return, stale/forbidden sources, lost save/execution
+acknowledgements, failed/uncertain runs, competing edits, and revising earlier
+accepted work after inspecting later samples/results. Preserve original context,
+all saved history and unrelated manual work. A static audit or helper test does
+not satisfy those workflow scenarios.

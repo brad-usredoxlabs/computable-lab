@@ -820,3 +820,20 @@ an explicit new Run. Completion checks the successful run and saved artifact
 against the exact pinned bases and coordinate maps, then returns observed typed
 references to the original conversation. See
 `test-prompts/conversation-controller-cc10-20261121.md` for evidence and limits.
+
+## CC-11a: genomics capability and scientific contract audit
+
+The [genomics contract](cc11-genomics-contract.md) and checked inventory
+`specifications/cc11-genomics-audit.yaml` define S1–S8 and the remaining
+CC-11b–f acceptance scenarios. Existing native oligo comparison, authoring and
+specificity owners are reused. Conservation has pure helpers and a declared save
+action without native dispatch; its metric/uncertainty/convention policies need
+scientific reconciliation. Primer/probe authoring is not an implemented design
+algorithm. Historical conservation wiring mentioned by the architecture map is
+not present locally and must be reconciled before replacement.
+
+This slice changes audit contracts and coverage metadata only. It does not install
+`oligo-comparison` or `genomics-design`, execute engines, or certify the longer
+workflow. Native source/artifact read-backs, durable child/revision recovery and
+the simplified UI/Journey Map remain the owning implementation slices' gates.
+See `test-prompts/conversation-controller-cc11a-20261122.md` for verification.

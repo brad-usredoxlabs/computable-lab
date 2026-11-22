@@ -392,8 +392,9 @@ gaps:
   - CC-13
   status: open
   finding: CC-08d declares independent Planned/Executed/Analyzed projections and verifies actual completion evidence
-    while preserving legacy status compatibility. Analyzed remains explicitly unavailable until CC-12/13 prove accepted
-    inputs, results and reanalysis.
+    while preserving legacy status compatibility. CC-13 now verifies Analyzed from an accepted source-pinned result
+    independently of experimental Executed. Full PS-10 contextual claims and PS-11 actual-run browser coverage
+    remain partial; this lifecycle gap stays open.
   resolution: Declare scientist-facing milestone projections over separate execution and analysis facts; require
     actual execution/result evidence, retaining retry/reanalysis history.
   sources:
@@ -406,9 +407,10 @@ gaps:
   - path: config/drafting/run-execution.yaml
     contains:
     - accepted-completion-evidence
-    - Analysis completion needs
+    - accepted-source-pinned-analysis
   receipts:
   - test-prompts/conversation-controller-cc08d-20261120.md
+  - test-prompts/conversation-controller-cc13-20261121.md
 - id: PG-09
   requirements:
   - P7

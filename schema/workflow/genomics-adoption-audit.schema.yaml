@@ -1,0 +1,208 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/genomics-adoption-audit.schema.yaml
+title: Genomics adoption capability and scientific contract audit
+type: object
+additionalProperties: false
+required: [version, slice, baseline_commit, contract, plan, status, runtime_changes, workflow_verified, sources, requirements, layers, components, operations, gaps, scenarios, checks]
+properties:
+  version: {const: 1}
+  slice: {const: CC-11a}
+  baseline_commit: {type: string, pattern: '^[a-f0-9]{40}$'}
+  contract: {$ref: '#/$defs/path'}
+  plan: {$ref: '#/$defs/path'}
+  status: {enum: [audited, workflow_verified]}
+  runtime_changes: {const: none}
+  workflow_verified: {type: boolean}
+  sources:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, path, scope, availability]
+      properties:
+        id: {$ref: '#/$defs/text'}
+        path: {$ref: '#/$defs/text'}
+        scope: {$ref: '#/$defs/text'}
+        availability: {enum: [located_local, located_external, missing]}
+        sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+      allOf:
+      - if:
+          properties: {availability: {enum: [located_local, located_external]}}
+        then:
+          required: [sha256]
+      - if:
+          properties: {availability: {const: located_local}}
+        then:
+          properties:
+            path: {$ref: '#/$defs/path'}
+  requirements:
+    type: array
+    minItems: 8
+    maxItems: 8
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, title]
+      properties:
+        id: {$ref: '#/$defs/requirement'}
+        title: {$ref: '#/$defs/text'}
+  layers:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, kind, schema, ownership]
+      properties:
+        id: {$ref: '#/$defs/text'}
+        kind: {$ref: '#/$defs/text'}
+        schema: {$ref: '#/$defs/text'}
+        ownership: {$ref: '#/$defs/text'}
+  components:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, state, disposition, finding, sources, tests]
+      properties:
+        id: {$ref: '#/$defs/text'}
+        state: {enum: [present, partial, unwired, absent]}
+        disposition: {enum: [keep, adapt, complete, implement]}
+        finding: {$ref: '#/$defs/text'}
+        sources: {$ref: '#/$defs/anchors'}
+        tests:
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/$defs/path'}
+  operations:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, schema, owner, state]
+      properties:
+        id: {$ref: '#/$defs/text'}
+        schema: {$ref: '#/$defs/path'}
+        owner: {$ref: '#/$defs/path'}
+        state: {enum: [native_dispatch, schema_only]}
+  gaps:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, requirements, owners, status, finding, resolution, sources]
+      properties:
+        id: {type: string, pattern: '^GG-[0-9]{2}$'}
+        requirements: {$ref: '#/$defs/requirements'}
+        owners: {$ref: '#/$defs/owners'}
+        status: {enum: [open, verified]}
+        finding: {$ref: '#/$defs/text'}
+        resolution: {$ref: '#/$defs/text'}
+        sources: {$ref: '#/$defs/anchors'}
+        receipts: {$ref: '#/$defs/list'}
+      allOf:
+      - if:
+          properties: {status: {const: verified}}
+        then:
+          required: [receipts]
+  scenarios:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, requirements, gaps, owners, given, when, then, verification]
+      properties:
+        id: {type: string, pattern: '^GS-[0-9]{2}$'}
+        requirements: {$ref: '#/$defs/requirements'}
+        gaps: {$ref: '#/$defs/list'}
+        owners: {$ref: '#/$defs/owners'}
+        given: {$ref: '#/$defs/list'}
+        when: {$ref: '#/$defs/list'}
+        then: {$ref: '#/$defs/list'}
+        verification:
+          type: object
+          additionalProperties: false
+          required: [implementation, browser, status, receipts]
+          properties:
+            implementation: {enum: [unimplemented, partial, implemented]}
+            browser: {enum: [not_run, partial, verified]}
+            status: {enum: [planned, verified]}
+            receipts:
+              type: array
+              uniqueItems: true
+              items: {$ref: '#/$defs/text'}
+          allOf:
+          - if:
+              properties: {status: {const: verified}}
+            then:
+              properties:
+                implementation: {const: implemented}
+                browser: {const: verified}
+                receipts: {type: array, minItems: 1}
+  checks:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, scope, command, suites, result, receipt]
+      properties:
+        id: {$ref: '#/$defs/text'}
+        scope: {enum: [audit_conformance_only, existing_invariants_only]}
+        command: {$ref: '#/$defs/text'}
+        suites:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {$ref: '#/$defs/path'}
+        result: {enum: [not_run, passed, known_failure]}
+        receipt: {$ref: '#/$defs/path'}
+$defs:
+  text: {type: string, minLength: 1}
+  path: {type: string, pattern: '^(?!/)(?!.*\.\.).+$'}
+  list: {type: array, minItems: 1, uniqueItems: true, items: {$ref: '#/$defs/text'}}
+  requirement: {enum: [S1, S2, S3, S4, S5, S6, S7, S8]}
+  requirements: {type: array, minItems: 1, uniqueItems: true, items: {$ref: '#/$defs/requirement'}}
+  owners: {type: array, minItems: 1, uniqueItems: true, items: {type: string, pattern: '^CC-[0-9]+[a-z]?$'}}
+  anchors:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [path, contains]
+      properties:
+        path: {$ref: '#/$defs/path'}
+        contains: {$ref: '#/$defs/list'}
+allOf:
+- if:
+    properties: {workflow_verified: {const: true}}
+  then:
+    properties:
+      status: {const: workflow_verified}
+      operations:
+        type: array
+        items:
+          type: object
+          properties: {state: {const: native_dispatch}}
+      gaps:
+        type: array
+        items:
+          type: object
+          properties: {status: {const: verified}}
+      scenarios:
+        type: array
+        items:
+          type: object
+          properties:
+            verification:
+              type: object
+              properties: {status: {const: verified}}
+- if:
+    properties: {status: {const: workflow_verified}}
+  then:
+    properties: {workflow_verified: {const: true}}

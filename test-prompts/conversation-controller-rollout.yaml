@@ -10,6 +10,10 @@ protocol_lifecycle:
   contract: specifications/protocol-lifecycle-contract.md
   audit: specifications/protocol-lifecycle-audit.yaml
   required_for_completion: true
+genomics_contract:
+  contract: specifications/cc11-genomics-contract.md
+  audit: specifications/cc11-genomics-audit.yaml
+  required_for_completion: true
 sources:
   corpus: test-prompts/AI-Chat-Corpus2.md
   manifest: test-prompts/corpus-manifest.yaml
@@ -526,8 +530,12 @@ cases:
   source: dna_oligos
   slices:
   - CC-11
+  - CC-11a
+  - CC-11b
+  - CC-11f
   - CC-16
   continues_from: dna-ingest-align
+  acceptance_state: scientific_contract_audited
   proof: Fixed backbone, oligo revisions, contextual roles, both orientations, scores and coordinates remain inspectable.
   owner: CC-11
   adapters:
@@ -544,34 +552,39 @@ cases:
     deployment: not_verified
     browser: not_run
     full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-11a audited native placement, immutable backbone, mapping and execution owners. GG-01/02/10 and GS-01–03/12/13 define controller adoption and recovery gates; no workflow proof is claimed. See specifications/cc11-genomics-audit.yaml.
 - id: dna-regions-primers-specificity
   source: architecture_map
   source_section: Section 6 / Sequences to specificity
   slices:
   - CC-11
+  - CC-11a
+  - CC-11c
+  - CC-11d
+  - CC-11e
+  - CC-11f
   - CC-16
   continues_from: dna-ingest-align
-  acceptance_state: capability_audit_needed
+  acceptance_state: scientific_contract_audited
   proof: Actual requested region/design/specificity operations with explicit comparator scope and immutable coordinate/source
     carry.
   owner: CC-11
   adapters:
   - genomics-design
   native_operations:
-  - conservation compute/persistence audit
-  - create_oligo / save_assay
+  - conservation policies, native persistence and group discrimination (CC-11c)
+  - actual design computation and create_oligo / save_assay lineage (CC-11d)
   - run_blastn / run_virtual_pcr
   required_outputs:
   - selected intervals and source coordinates
-  - designed primer/assay records, capability audit needed
+  - designed primer/assay records with evaluated constraints and region lineage
   - specificity run / artifact with comparator scope
   verification:
     implementation: unimplemented
     deployment: not_verified
     browser: not_run
     full_case: blocked_source
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-11a audited scientific contracts and owners; conservation save is schema-only, policy enforcement/group discrimination and actual design remain gaps. GS-04–14 govern CC-11c–f; native specificity is reusable. Original wording remains a separate blocked source gap; audit completion is not workflow completion. See specifications/cc11-genomics-audit.yaml.
 - id: gc-standard-review
   source: gc_review
   request_source: Scientist's attaching data / naming peaks on 35077 request in this conversation
@@ -769,6 +782,16 @@ cases:
       lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
 corpus_complete: false
 file_inventory:
+- path: specifications/cc11-genomics-contract.md
+  classification: canonical
+- path: specifications/cc11-genomics-audit.yaml
+  classification: coverage_ledger
+- path: test-prompts/conversation-controller-cc11a-20261122.md
+  classification: historic_receipt
+- path: test-prompts/conversation-controller-cc10-20261121.md
+  classification: historic_receipt
+- path: test-prompts/journey-map-integration-20261122.md
+  classification: historic_receipt
 - path: specifications/protocol-lifecycle-contract.md
   classification: canonical
 - path: test-prompts/AI-Chat-Corpus2.md

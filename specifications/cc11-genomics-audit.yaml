@@ -1,0 +1,894 @@
+version: 1
+slice: CC-11a
+baseline_commit: 5e851ccd13217324237104fc732f6af986c613e9
+contract: specifications/cc11-genomics-contract.md
+plan: .hermes/plans/2026-11-20-conversation-controller-corpus-rollout.md
+status: audited
+runtime_changes: none
+workflow_verified: false
+sources:
+- id: upstream-dna
+  path: specifications/project-sequence-alignment.md
+  scope: Located CC-10 intake/alignment contract
+  availability: located_local
+  sha256: 8522d552e2f204b38d46814b088196121dfbbe2db4811ea6facaaa8f1cd52f52
+- id: oligo-placement
+  path: specifications/oligo-placement.md
+  scope: Located shipped fixed-backbone comparison acceptance contract
+  availability: located_local
+  sha256: 4abef949b16ee36333e520c4980c0d225ff97c39eb15dcd9470dc2ae6d9e941e
+- id: longer-vignette
+  path: /mnt/vast/home/brad/git/computable-lab/.hermes/plans/2026-11-16-journey-architecture-map-and-integration-next-steps.md
+  scope: 'Section 6: Sequences → alignment → discriminatory regions → primers → specificity'
+  availability: located_external
+  sha256: c8bcafeae5070c1aa547441937162898355743388bfed2a7ae8826c8930e889b
+- id: original-dna-prompt
+  path: journey-architect.md
+  scope: Separately mentioned original DNA utterance; existing corpus inventory gap remains blocked
+  availability: missing
+requirements:
+- id: S1
+  title: Immutable alignment, sequence, oligo, endpoint, method and artifact sources
+- id: S2
+  title: Fixed-backbone placements with roles, modifications, orientations, scores and full base maps
+- id: S3
+  title: Human objective, target/comparator membership and implemented scientific policies
+- id: S4
+  title: Saved regions with exact coordinate spaces, strand, convention and lineage
+- id: S5
+  title: Actual design algorithm, evaluated constraints and native candidate/assay provenance
+- id: S6
+  title: Explicit bounded specificity scope, comparator versions, parameters and engines
+- id: S7
+  title: Revisable scientific decisions, append-only checkpoints and precise dependency review
+- id: S8
+  title: Simplified UI, Journey Map, durable native parent/child state and interruption recovery
+layers:
+- id: sequence
+  kind: sequence
+  schema: https://computable-lab.com/schema/bio/sequence.schema.yaml
+  ownership: SequenceService saves supplied/imported bases; revisions freeze computational inputs
+- id: collection
+  kind: sequence-collection
+  schema: https://computable-lab.com/schema/bio/sequence-collection.schema.yaml
+  ownership: Native collection pins selected sequence revisions
+- id: oligo
+  kind: oligo-spec
+  schema: https://computable-lab.com/schema/bio/oligo-spec.schema.yaml
+  ownership: Native authoring retains chemistry; role is contextual, not a global sequence identity
+- id: source-interval
+  kind: sequence_interval
+  schema: https://computable-lab.com/schema/bio/sequence-interval.schema.yaml
+  ownership: save_interval owns source coordinates; no alignment/declaration lineage yet
+- id: conservation-declaration
+  kind: conservation-analysis-declaration
+  schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-analysis.schema.yaml
+  ownership: Validated declaration; shape validation alone does not implement scientific methods
+- id: conservation-region
+  kind: conservation-interval
+  schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-interval.schema.yaml
+  ownership: Pure planner output schema; native save handler and immutable artifact lineage missing
+- id: assay
+  kind: assay-definition
+  schema: https://computable-lab.com/schema/computable-lab/assay-definition.schema.yaml
+  ownership: Native assay pins oligos, contextual forward/reverse/probe roles and reference collection
+components:
+- id: upstream-intake-alignment
+  state: present
+  disposition: keep
+  finding: CC-10 owns delivered intake/collection/alignment task adoption. Reuse saved alignment and source pins; broader
+    retained search coverage remains a separate gap.
+  sources:
+  - path: server/src/agent-runtime/DnaAlignmentTaskService.ts
+    contains:
+    - DnaAlignmentTaskService
+  - path: server/src/sequences/AlignmentWorkspace.ts
+    contains:
+    - hydrateSequenceManifest
+  tests:
+  - server/src/sequences/AlignmentWorkspace.test.ts
+- id: fixed-backbone-oligo-placement
+  state: partial
+  disposition: adapt
+  finding: Native FormDraft acceptance, queued run, MAFFT fragments, both orientations and verified artifacts exist.
+    Controller adoption remains uninstalled; UI working checkpoint is sessionStorage.
+  sources:
+  - path: server/src/sequences/OligoPlacementWorkspace.ts
+    contains:
+    - prepareOligoPlacement
+    - reopenPlacement
+  - path: server/src/sequences/sequenceRuntime.ts
+    contains:
+    - --addfragments
+  - path: config/sequence-analysis/oligo-placement.yaml
+    contains:
+    - --mapout
+  - path: app/src/sequences/OligoComparison.tsx
+    contains:
+    - sessionStorage
+  - path: config/agent/interaction-adapters.yaml
+    contains:
+    - '  oligo-comparison:'
+  tests:
+  - server/src/sequences/OligoPlacementWorkspace.test.ts
+  - server/src/sequences/oligoPlacement.test.ts
+  - app/src/sequences/OligoComparison.test.tsx
+  - app/src/sequences/nativeDraft.test.ts
+- id: conservation-declaration-and-compute
+  state: partial
+  disposition: complete
+  finding: Shape validation and pure pooled modal-agreement computation exist; method names, imputation and coordinate
+    conventions are not fully implemented. No target/outgroup discrimination algorithm.
+  sources:
+  - path: server/src/sequences/conservationCompute.ts
+    contains:
+    - matchedWeight / denominatorWeight
+    - 'uncertaintyMethod: uncertainty.method'
+  - path: schema/sequence-analysis/conservation-analysis.schema.yaml
+    contains:
+    - taxon_discrimination
+    - impute
+  tests:
+  - server/src/sequences/conservationAnalysisDecl.test.ts
+  - server/src/sequences/conservationCompute.test.ts
+- id: conservation-native-persistence
+  state: unwired
+  disposition: complete
+  finding: save_conservation_intervals is schema-declared but has no native dispatch. Pure planner has no store/route
+    and omits artifact revision and coordinate map from identity. Historical u3wire/u4envelope commits named by the architecture
+    map are unavailable in this checkout; reconcile before reimplementing.
+  sources:
+  - path: schema/bio/sequence-action.schema.yaml
+    contains:
+    - 'const: save_conservation_intervals'
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - Unsupported sequence action.
+  - path: server/src/sequences/conservationPersist.ts
+    contains:
+    - No store, no ctx, no route
+    - coordinateMap is
+  tests:
+  - server/src/sequences/conservationPersist.test.ts
+- id: source-intervals
+  state: partial
+  disposition: adapt
+  finding: save_interval persists pinned source bounds in sequence_interval, distinct from conservation-interval; alignment
+    region lineage is not represented by that operation.
+  sources:
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - 'case ''save_interval'':'
+  - path: schema/bio/sequence-interval.schema.yaml
+    contains:
+    - 1-based-inclusive
+  tests:
+  - server/src/sequences/SequenceService.test.ts
+- id: primer-probe-design
+  state: absent
+  disposition: implement
+  finding: Inspected sequence owners/configuration expose supplied-base oligo/assay authoring, not a native candidate
+    design algorithm. Select and qualify an actual design computation in CC-11d.
+  sources:
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - 'case ''create_oligo'':'
+    - 'case ''save_assay'':'
+  - path: config/sequence-analysis/capabilities.yaml
+    contains:
+    - blastn
+    - virtual-pcr
+  tests:
+  - server/src/sequences/SequenceService.test.ts
+- id: specificity-engines
+  state: partial
+  disposition: adapt
+  finding: Native BLASTn uses supplied references and a temporary database; virtual PCR has explicit comparator/strand/topology/3-prime/probe
+    rules. Engine configuration does not prove live health or controller adoption.
+  sources:
+  - path: server/src/sequences/sequenceRuntime.ts
+    contains:
+    - makeblastdb
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - 'case ''run_virtual_pcr'': case ''run_mafft'': case ''run_blastn'':'
+  - path: server/src/sequences/sequenceEngine.ts
+    contains:
+    - maxProducts
+  tests:
+  - server/src/sequences/sequenceEngine.test.ts
+  - server/src/sequences/SequenceService.test.ts
+- id: computational-interpretation
+  state: present
+  disposition: keep
+  finding: Native interpretation separates prediction from observed measurement; successful design/placement/specificity
+    cannot establish wet-lab performance.
+  sources:
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - observed
+  tests:
+  - server/src/sequences/SequenceService.test.ts
+operations:
+- id: import_sequences
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: save_collection
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: run_mafft
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: prepare_oligo_placement
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: save_interval
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: save_conservation_intervals
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: schema_only
+- id: create_oligo
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: save_oligo
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: save_assay
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: run_blastn
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: run_virtual_pcr
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+- id: interpret
+  schema: schema/bio/sequence-action.schema.yaml
+  owner: server/src/sequences/SequenceService.ts
+  state: native_dispatch
+gaps:
+- id: GG-01
+  requirements:
+  - S1
+  - S2
+  - S8
+  owners:
+  - CC-11b
+  status: open
+  finding: Oligo comparison native form exists but controller declaration is uninstalled; parent values and child intake
+    are not durable task-owned state.
+  resolution: Adopt native comparison review/viewer; retain roles/selections/parameters and return missing-oligo child
+    results to the same task and dirty parent.
+  sources:
+  - path: config/agent/interaction-adapters.yaml
+    contains:
+    - '  oligo-comparison:'
+  - path: app/src/sequences/OligoComparison.tsx
+    contains:
+    - sessionStorage
+- id: GG-02
+  requirements:
+  - S1
+  - S2
+  - S8
+  owners:
+  - CC-11b
+  - CC-11f
+  status: open
+  finding: Native run preparation/execution exists; controller must reconcile lost acknowledgement, ownership, output
+    authorization and typed result before reporting completion.
+  resolution: Use one durable execution identity; verify succeeded run and artifact under actor access, recover existing
+    attempts and refuse stale/forbidden sources without duplicate execution.
+  sources:
+  - path: server/src/sequences/OligoPlacementWorkspace.ts
+    contains:
+    - executePlacement
+    - AnalysisRunner
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - 'case ''prepare_oligo_placement'':'
+- id: GG-03
+  requirements:
+  - S1
+  - S3
+  - S4
+  owners:
+  - CC-11c
+  status: open
+  finding: Conservation persistence is schema-only. Historical service/envelope work referenced by the architecture map
+    is not locally available.
+  resolution: Reconcile prior work; complete native validated writer/receipt and artifact read-back using existing store/revision/lock
+    owners, not a second store.
+  sources:
+  - path: schema/bio/sequence-action.schema.yaml
+    contains:
+    - 'const: save_conservation_intervals'
+  - path: server/src/sequences/conservationPersist.ts
+    contains:
+    - No store, no ctx, no route
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - Unsupported sequence action.
+- id: GG-04
+  requirements:
+  - S3
+  owners:
+  - CC-11c
+  status: open
+  finding: Metric descriptions/denominator and uncertainty method can be copied without matching computation; impute
+    is accepted without implementation. Synthetic all-identical-column fraction 0.75 is reported as modal agreement 0.875.
+  resolution: Implement versioned supported algorithms and independent numeric fixtures, or refuse unsupported declarations
+    explicitly. Never publish a statistic under an unimplemented method name.
+  sources:
+  - path: server/src/sequences/conservationCompute.ts
+    contains:
+    - 'metricDenominator: metric.denominator'
+    - Math.sqrt((p * (1 - p)) / denominatorWeight)
+  - path: schema/sequence-analysis/conservation-analysis.schema.yaml
+    contains:
+    - impute
+- id: GG-05
+  requirements:
+  - S1
+  - S4
+  owners:
+  - CC-11c
+  status: open
+  finding: Snapshot map validation permits short/fractional maps; compute accepts fractional regions and relabels convention/strand.
+    Planner identity omits artifact revision/maps.
+  resolution: Validate integer alignment/source coordinates against pinned bases/artifact; convert or refuse conventions/strands;
+    retain exact map including gaps and immutable producing artifact, and reconcile identity/revisions.
+  sources:
+  - path: server/src/sequences/conservationPersist.ts
+    contains:
+    - typeof v === 'number' || v === null
+    - coordinateMap is
+  - path: server/src/sequences/conservationCompute.ts
+    contains:
+    - region.start < 1
+    - 'convention: coordinateMapping.convention'
+- id: GG-06
+  requirements:
+  - S3
+  - S4
+  owners:
+  - CC-11c
+  status: open
+  finding: taxon_discrimination objective names no explicit target/outgroup sets in the compute inputs; pooled conservation
+    does not establish discrimination.
+  resolution: Bind human-selected groups and an actual supported group-comparison algorithm with coverage/ambiguity/sampling
+    policies and unresolved outcomes.
+  sources:
+  - path: schema/sequence-analysis/conservation-analysis.schema.yaml
+    contains:
+    - taxon_discrimination
+  - path: server/src/sequences/conservationCompute.ts
+    contains:
+    - 'rows: AlignmentRow[]'
+    - matchedWeight / denominatorWeight
+- id: GG-07
+  requirements:
+  - S4
+  - S5
+  owners:
+  - CC-11d
+  status: open
+  finding: Provided-base create_oligo/save_assay are not primer/probe design. No native algorithm found in inspected
+    owners/configuration.
+  resolution: Select and implement a versioned design operation; generate candidates, report evaluated/failed/unresolved
+    constraints and distinguish manual authoring.
+  sources:
+  - path: server/src/sequences/SequenceService.ts
+    contains:
+    - 'case ''create_oligo'':'
+    - 'case ''save_assay'':'
+  - path: config/sequence-analysis/capabilities.yaml
+    contains:
+    - virtual-pcr
+- id: GG-08
+  requirements:
+  - S1
+  - S4
+  - S5
+  - S6
+  owners:
+  - CC-11c
+  - CC-11d
+  - CC-11e
+  status: open
+  finding: Source intervals, oligos and assays can be saved, but do not provide an explicit saved alignment-region →
+    design → candidate → assay evidence chain.
+  resolution: Retain immutable region/source/design lineage, chemistry and contextual roles through native saves and
+    specificity input bindings.
+  sources:
+  - path: schema/bio/oligo-spec.schema.yaml
+    contains:
+    - sequenceRef
+  - path: schema/lab/assay-definition.schema.yaml
+    contains:
+    - forward_primer
+    - referenceCollectionRef
+- id: GG-09
+  requirements:
+  - S1
+  - S6
+  - S8
+  owners:
+  - CC-11e
+  status: open
+  finding: Specificity engines are native, but bounded comparator coverage, search limits and saved findings are not
+    adopted by a controller component.
+  resolution: Bind explicit pinned comparator membership/version; expose selected engine actions and negative-result
+    scope, limits/refusals and recover existing runs.
+  sources:
+  - path: server/src/sequences/sequenceRuntime.ts
+    contains:
+    - makeblastdb
+  - path: server/src/sequences/sequenceEngine.ts
+    contains:
+    - maxProducts
+  - path: config/agent/interaction-adapters.yaml
+    contains:
+    - '  genomics-design:'
+- id: GG-10
+  requirements:
+  - S7
+  - S8
+  owners:
+  - CC-11b
+  - CC-11c
+  - CC-11d
+  - CC-11e
+  - CC-11f
+  status: open
+  finding: Journey Map inspection/navigation is not a native revision command or a universal descendant invalidation
+    scheduler.
+  resolution: Connect native revisions to exact consumed dependencies, preserve prior accepted results/later manual work,
+    and expose review/recompute decisions without execution on inspection.
+  sources:
+  - path: specifications/journey-map.md
+    contains:
+    - revision
+  - path: config/agent/interaction-adapters.yaml
+    contains:
+    - '  genomics-design:'
+- id: GG-11
+  requirements:
+  - S1
+  - S2
+  - S3
+  - S4
+  - S5
+  - S6
+  - S7
+  - S8
+  owners:
+  - CC-11f
+  status: open
+  finding: No continuous controller/scientific/browser proof covers the longer vignette or shipped comparison adoption.
+  resolution: Run GS-01–14 with native read-backs, real engines and phone/restart/fault/revision evidence; do not promote
+    helpers or this audit to full workflow proof.
+  sources:
+  - path: test-prompts/conversation-controller-rollout.yaml
+    contains:
+    - 'id: dna-oligo-comparison'
+    - 'id: dna-regions-primers-specificity'
+- id: GG-12
+  requirements:
+  - S8
+  owners:
+  - CC-16
+  status: open
+  finding: Separately referenced original DNA utterance/journey-architect.md remains unlocated; known vignette is located
+    in architecture map section 6.
+  resolution: Keep existing original-dna-prompt inventory gap blocked until original wording is recovered or explicitly
+    resolved; do not invent missing acceptance wording.
+  sources:
+  - path: test-prompts/conversation-controller-rollout.yaml
+    contains:
+    - 'id: original-dna-prompt'
+    - 'status: blocked'
+- id: GG-13
+  requirements:
+  - S1
+  - S3
+  - S6
+  owners:
+  - CC-11c
+  - CC-11e
+  status: open
+  finding: Accession retrieval and upstream import exist; the longer search workflow still needs retained query/selection/retrieval
+    coverage tied to the biological objective.
+  resolution: Reuse source/NCBI tools; persist selected/rejected candidates, accession/version and search coverage/truncation
+    evidence. Do not claim accession import exhausts a public search.
+  sources:
+  - path: server/src/sequences/sequenceSources.ts
+    contains:
+    - ncbi_gene
+  - path: specifications/project-sequence-alignment.md
+    contains:
+    - accession
+scenarios:
+- id: GS-01
+  requirements:
+  - S1
+  - S2
+  - S8
+  gaps:
+  - GG-01
+  - GG-02
+  owners:
+  - CC-11b
+  given:
+  - A successful saved alignment, modified oligos and a plain project sequence
+  when:
+  - Select primer/probe roles and run comparison through the task
+  then:
+  - Every backbone row and column is unchanged
+  - Both orientations, explicit ties/no-placement, all original bases including unmapped bases, scores and source/oligo
+    coordinates read back from verified artifacts
+  - Chemistry and contextual roles survive native save and reopen
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-02
+  requirements:
+  - S2
+  - S8
+  gaps:
+  - GG-01
+  owners:
+  - CC-11b
+  given:
+  - An unfinished comparison with edited selections, roles and parameters
+  when:
+  - Acquire a missing oligo in a child intake; reload or switch devices before returning
+  then:
+  - Child completion returns a typed native reference to the original task
+  - Exact unfinished parent values and review position survive; no duplicate save/run
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-03
+  requirements:
+  - S1
+  - S2
+  - S8
+  gaps:
+  - GG-02
+  owners:
+  - CC-11b
+  - CC-11f
+  given:
+  - An accepted queued/running/succeeded comparison with acknowledgement lost
+  when:
+  - Restart/reopen and retry the original action
+  then:
+  - Reconcile the same native run and frozen inputs; do not rerun blindly
+  - Verify actor-authorized succeeded run and artifacts before completion
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-04
+  requirements:
+  - S3
+  gaps:
+  - GG-04
+  owners:
+  - CC-11c
+  given:
+  - Independent fixtures for all supported metric, gap, ambiguity, weighting, coverage and uncertainty policies
+  when:
+  - Compute named methods including unsupported imputation/metric/uncertainty requests
+  then:
+  - Reported numbers match independently defined algorithms and denominators
+  - Unsupported declarations are refused explicitly; labels never stand in for computation
+  - Below-threshold/unresolved evidence stays distinct from zero
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-05
+  requirements:
+  - S1
+  - S4
+  gaps:
+  - GG-05
+  owners:
+  - CC-11c
+  given:
+  - Pinned rows with gaps, reverse orientation, all-gap spans and malformed/fractional/short/out-of-bounds maps
+  when:
+  - Review/save integer regions and request a different coordinate convention
+  then:
+  - Validate maps against exact source bases and producing artifact
+  - Preserve null/unmapped/discontinuous positions; convert a supported convention/strand or refuse it
+  - Reject non-integer regions and forged request rows before native write
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-06
+  requirements:
+  - S3
+  - S4
+  gaps:
+  - GG-06
+  - GG-13
+  owners:
+  - CC-11c
+  given:
+  - A biological question and human-selected target/outgroup membership with explicit coverage
+  when:
+  - Inspect conservation and request discriminatory regions
+  then:
+  - Save group membership/version, implemented group metric and numeric/unresolved evidence
+  - A pooled conserved region is never presented as discriminatory without the actual group comparison
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-07
+  requirements:
+  - S1
+  - S4
+  - S7
+  gaps:
+  - GG-03
+  - GG-05
+  - GG-08
+  owners:
+  - CC-11c
+  given:
+  - Reviewed regions on one frozen alignment artifact/declaration
+  when:
+  - Save, read back, then change artifact mapping or declaration
+  then:
+  - Persist actual native interval records and receipts with exact artifact/source/declaration revisions
+  - Changed scientific input creates a distinguishable revision; previous results survive
+  - Expose selected regions on the alignment
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-08
+  requirements:
+  - S4
+  - S5
+  gaps:
+  - GG-07
+  - GG-08
+  owners:
+  - CC-11d
+  given:
+  - Saved source regions and reviewed consequential design constraints
+  when:
+  - Run a qualified native design operation and also author a supplied-base oligo
+  then:
+  - Generated candidates report algorithm/version, evaluated/failed/unresolved criteria and coordinates
+  - Authored bases remain authored, never relabelled algorithm-designed
+  - No design suitability or wet-lab performance inferred from a save
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-09
+  requirements:
+  - S1
+  - S4
+  - S5
+  - S6
+  gaps:
+  - GG-08
+  owners:
+  - CC-11d
+  - CC-11e
+  given:
+  - Chosen design candidates including probe modifications
+  when:
+  - Save oligos/assay and prepare specificity inputs
+  then:
+  - Pin region → design → candidate → assay lineage
+  - Forward/reverse/probe roles, chemistry, readouts and target/comparator intent survive native read-back
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-10
+  requirements:
+  - S1
+  - S6
+  - S8
+  gaps:
+  - GG-09
+  - GG-13
+  owners:
+  - CC-11e
+  given:
+  - Pinned query candidates and explicit comparator set/database snapshot
+  when:
+  - Run BLASTn with reviewed task, e-value and hit limit
+  then:
+  - Retain comparator membership/version, coverage/exclusions, endpoint/binary identity and full hit coordinates including
+    descending subject positions
+  - Empty/capped/failed results state searched scope and unresolved coverage; never universal specificity
+  - Return readable saved artifact under the same task
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-11
+  requirements:
+  - S1
+  - S6
+  - S8
+  gaps:
+  - GG-09
+  owners:
+  - CC-11e
+  given:
+  - Pinned forward/reverse/probe roles and linear/circular comparator fixtures
+  when:
+  - Run virtual PCR with product lengths, mismatch tolerance, exact 3-prime rule and maximum products
+  then:
+  - Verify strand, wrapped origin, original binding coordinates and internal exact probe sites
+  - A product-limit refusal remains explicit; no silent truncation or experimental-performance claim
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-12
+  requirements:
+  - S1
+  - S7
+  - S8
+  gaps:
+  - GG-10
+  owners:
+  - CC-11b
+  - CC-11c
+  - CC-11d
+  - CC-11e
+  - CC-11f
+  given:
+  - Later results/manual annotations exist after an earlier accepted scientific decision
+  when:
+  - Inspect then explicitly revise an earlier oligo/region/group/assay/comparator decision
+  then:
+  - Inspection alone writes/runs nothing
+  - Append a native revision; preserve accepted history, unrelated results and later manual work
+  - Identify exact affected descendants, conflicts and reuse/recompute choices; name-only edits do not rerun engines
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-13
+  requirements:
+  - S1
+  - S7
+  - S8
+  gaps:
+  - GG-01
+  - GG-02
+  - GG-10
+  - GG-11
+  owners:
+  - CC-11b
+  - CC-11f
+  given:
+  - A task with dirty child/parent state and native actions on desktop/390px/320px
+  when:
+  - Use keyboard, cold device/reload, competing edits, stale/forbidden sources, failed runs and lost save/execution acknowledgements
+  then:
+  - One primary scientific action, visible artifacts and Journey Map keep viewed/current milestones separate
+  - Durable owner state and source/actor checks prevent duplicate execution or unauthorized completion
+  - Progress, receipt, specific error and next action remain usable without duplicate review gates
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+- id: GS-14
+  requirements:
+  - S1
+  - S2
+  - S3
+  - S4
+  - S5
+  - S6
+  - S7
+  - S8
+  gaps:
+  - GG-01
+  - GG-02
+  - GG-03
+  - GG-04
+  - GG-05
+  - GG-06
+  - GG-07
+  - GG-08
+  - GG-09
+  - GG-10
+  - GG-11
+  - GG-12
+  - GG-13
+  owners:
+  - CC-11f
+  - CC-16
+  given:
+  - Located oligo contract and longer architecture vignette; original wording gap separately tracked
+  when:
+  - Complete retained search → selected collection → alignment → comparison/regions → design → assay → specificity, revise
+    an earlier decision and reopen
+  then:
+  - Read back all native sources, coordinates, algorithms and results with real-engine/browser/fault evidence
+  - Keep original objective/task, child returns, saved history and manual work
+  - Audit completion alone never certifies the workflow or full corpus; original wording gap still blocks full-corpus
+    certification
+  verification:
+    implementation: unimplemented
+    browser: not_run
+    status: planned
+    receipts: []
+checks:
+- id: server-native-baseline
+  scope: existing_invariants_only
+  command: cd server && npm run test:run -- src/sequences/{sequenceEngine,oligoPlacement,OligoPlacementWorkspace,conservationAnalysisDecl,conservationCompute,conservationPersist,SequenceService,AlignmentWorkspace,sequenceRoutes}.test.ts
+    --poolOptions.threads.maxThreads=2 --poolOptions.threads.minThreads=1
+  suites:
+  - server/src/sequences/sequenceEngine.test.ts
+  - server/src/sequences/oligoPlacement.test.ts
+  - server/src/sequences/OligoPlacementWorkspace.test.ts
+  - server/src/sequences/conservationAnalysisDecl.test.ts
+  - server/src/sequences/conservationCompute.test.ts
+  - server/src/sequences/conservationPersist.test.ts
+  - server/src/sequences/SequenceService.test.ts
+  - server/src/sequences/AlignmentWorkspace.test.ts
+  - server/src/sequences/sequenceRoutes.test.ts
+  result: known_failure
+  receipt: test-prompts/conversation-controller-cc11a-20261122.md
+- id: ui-native-baseline
+  scope: existing_invariants_only
+  command: cd app && npm test -- src/sequences/OligoComparison.test.tsx src/sequences/nativeDraft.test.ts
+  suites:
+  - app/src/sequences/OligoComparison.test.tsx
+  - app/src/sequences/nativeDraft.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11a-20261122.md
+- id: audit-conformance-and-coverage
+  scope: audit_conformance_only
+  command: cd server && npm run test:run -- src/sequences/GenomicsAdoptionAudit.test.ts src/agent-runtime/CorpusCoverage.test.ts
+    src/protocol/ProtocolLifecycleAudit.test.ts --poolOptions.threads.maxThreads=2 --poolOptions.threads.minThreads=1
+  suites:
+  - server/src/sequences/GenomicsAdoptionAudit.test.ts
+  - server/src/agent-runtime/CorpusCoverage.test.ts
+  - server/src/protocol/ProtocolLifecycleAudit.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11a-20261122.md
