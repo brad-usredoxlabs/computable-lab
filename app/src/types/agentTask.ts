@@ -9,6 +9,8 @@ export interface TaskChatTurn {messageId:string;phase:'compiling'|'responded'|'f
 export interface DnaAlignmentSelection {studyId:string;alignmentRunId:string;alignmentArtifactId:string;collection:{recordId:string;label:string;revisionRef:{id:string}};url:string}
 export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarificationAnswer;result:AiAgentResult;nativeSelection?:{runId:string;protocolId:string;revisionRef:{id:string}}|DnaAlignmentSelection;labwareBinding?:import('./labware').LabwareProductBinding;originRecordRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>}
 export interface TaskAction {
+  surfaceId?:string;compositionStep?:string;compositionId?:string
+  boundResult?:{type:string;references:Record<string,{recordId:string;recordKind:string;revision:string}>}
   parent?:{actionId:string;slotId:string;bindingId:string}
   actionId:string;revision?:number;adapterId?:string;status:'pending'|'saving'|'result-ready'|'consumed'|'cancelled'|'suspended'
   input:Record<string,unknown>;workingValues:Record<string,unknown>;review?:TaskReview;continuation?:TaskDelivery
@@ -16,7 +18,7 @@ export interface TaskAction {
   boundInputs?:Record<string,{type:string;stage:'selected'|'saved';references:Record<string,{recordId:string;recordKind:string;revision:string}>}>
 }
 export interface AgentTaskView {
-  state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];composition?:TaskComposition;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
+  state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;prompt?:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];composition?:TaskComposition;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
   projection:{creationRequests?:Array<{adapterId:string;creationIndex:number;name:string}>;route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
 }
 

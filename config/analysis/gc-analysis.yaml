@@ -85,6 +85,7 @@ resultNumericFields:
   quantify-gc: vial_concentration_ng_ul
 sourceOperations:
 - integrate-gc
+- identify-gc-standard
 - assign-gc-peak
 - finish-gc-review
 sourceScopes:

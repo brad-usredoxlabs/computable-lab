@@ -10,6 +10,7 @@ import { SurfaceIndicator } from './SurfaceIndicator'
 import { HarnessChatPane } from '../../agent/HarnessChatPane'
 import { useSurfaceChatSession } from '../../agent/SurfaceChatSessionContext'
 import { useAgentTask } from '../../agent/AgentTaskProvider'
+import { TaskJourneyMap } from '../../journeys/TaskJourneyMap'
 import './AppShell.css'
 
 /**
@@ -58,6 +59,7 @@ import './AppShell.css'
  * standalone routes like `/event-editor/fixit` that fill the viewport.
  */
 export interface AppShellProps {
+  journeyMap?:ReactNode|false
   brand: ReactNode
   topbarMiddle?: ReactNode
   topbarRight?: ReactNode
@@ -108,6 +110,7 @@ export function AppShell({
   workspaceControls,
   navPane,
   leftPane,
+  journeyMap,
   rightPane,
   rightPaneHasChat,
   dock,
@@ -172,7 +175,7 @@ export function AppShell({
           {...(mainPaneDefaultSize !== undefined ? { mainPaneDefaultSize } : {})}
           viewerToolbar={viewerToolbar}
           navPane={navPane}
-          leftPane={leftPane ?? children}
+          leftPane={<>{journeyMap===false?null:journeyMap??<TaskJourneyMap/>}{leftPane ?? children}</>}
           rightPane={chatPane}
           panelAutoSaveId={panelAutoSaveId}
         />

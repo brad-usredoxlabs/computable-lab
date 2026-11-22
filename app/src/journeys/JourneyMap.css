@@ -1,0 +1,34 @@
+.journey-map {margin:12px; padding:14px; border:1px solid var(--cl-border); border-radius:8px; background:var(--cl-bg-elev); color:var(--cl-text); min-width:0;}
+.journey-map__header {display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap; margin-bottom:12px;}
+.journey-map__header h2,.journey-map__detail h3 {margin:0; font-size:.95rem; font-weight:600;}
+.journey-map__header p {margin:3px 0 0; overflow-wrap:anywhere;}
+.journey-map__header>span,.journey-map__state,.journey-map__branch-label {font-size:.78rem; color:var(--cl-text-dim);}
+.journey-map__lane {min-width:0;}
+.journey-map__lane--branch {position:relative; margin-left:var(--journey-indent); padding-top:10px; border-left:1px solid var(--cl-border);}
+.journey-map__branch-label {display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:0 8px 4px; overflow-wrap:anywhere;}
+.journey-map__steps {display:grid; grid-template-columns:repeat(var(--journey-steps),minmax(0,1fr)); list-style:none; margin:0; padding:0;}
+.journey-map__steps li {position:relative; min-width:0;}
+.journey-map__steps li:not(:last-child)::after {content:''; position:absolute; height:1px; background:var(--cl-border); left:50%; right:-50%; top:23px; pointer-events:none;}
+.journey-map__steps button {position:relative; display:flex; flex-direction:column; align-items:center; gap:5px; width:100%; min-height:88px; padding:10px 3px; background:transparent; border:0; color:inherit; border-radius:6px; font:inherit; cursor:pointer;}
+.journey-map__steps button:hover {background:var(--cl-bg-hover);}
+.journey-map__dot {position:relative; z-index:1; display:flex; align-items:center; justify-content:center; width:26px; height:26px; flex-shrink:0; border:2px solid var(--cl-border-strong,var(--cl-border)); border-radius:50%; background:var(--cl-bg-elev); font-size:.8rem;}
+.journey-map__steps button[aria-pressed=true] .journey-map__dot {outline:2px solid var(--cl-accent); outline-offset:3px;}
+.journey-map__steps button[aria-current=step] .journey-map__dot {background:var(--cl-accent); border-color:var(--cl-accent); color:var(--cl-on-accent);}
+.journey-map__steps [data-status=completed] .journey-map__dot {background:var(--cl-success-soft,var(--cl-bg)); color:var(--cl-success); border-color:var(--cl-success);}
+.journey-map__steps [data-status=attention] .journey-map__dot {color:var(--cl-warn); border-color:var(--cl-warn);}
+.journey-map__label {font-size:.82rem; text-align:center; overflow-wrap:anywhere; line-height:1.35;}
+.journey-map__state {text-align:center; overflow-wrap:anywhere;}
+.journey-map__detail {border-top:1px solid var(--cl-border); padding-top:10px; margin-top:10px; font-size:.86rem; overflow-wrap:anywhere;}
+.journey-map__detail-heading {display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;}
+.journey-map__detail p {margin:6px 0;}
+.journey-map__detail ul {padding-left:20px;}
+.journey-map__detail code {white-space:normal; overflow-wrap:anywhere;}
+.journey-map__attention {color:var(--cl-warn); font-size:.82rem;}
+@media(max-width:600px) {
+ .journey-map {margin:8px; padding:10px;}
+ .journey-map__steps {display:flex; flex-wrap:wrap; gap:8px 0;}
+ .journey-map__steps li {flex:1 1 64px;}
+ .journey-map__steps li:not(:last-child)::after {display:none;}
+ .journey-map__lane--branch {margin-left:min(var(--journey-indent),12%);}
+ .journey-map button {min-height:44px;}
+}

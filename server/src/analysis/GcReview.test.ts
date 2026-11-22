@@ -64,6 +64,26 @@ it('saves and revises a provisional identity with the measured RT and producing 
  expect(assignments).toHaveLength(2);expect(assignments.find((a:any)=>a.provenance.source_peak_label==='1')).toMatchObject({label:'Revised test identity',expected_rt_min:10.25,assignment_state:'provisional',provenance:{source_run_ref:{id:runId},source_peak_artifact_ref:{id:artifactId}}});
  const blocked=await service.compile({adapter:'gc-review',intent:{operation:'assign-gc-peak',entryId,analysisRunId:runId,peak:99,rtWindowMin:0.15,compoundRef:{kind:'ontology',namespace:'CHEBI',id:'CHEBI:87432',label:'Test'}}});expect(blocked.canAccept).toBe(false);
 });
+it('revises a saved standard mapping append-only and explicitly clears a mistaken identity',async()=>{
+ const {result,service}=await acceptedIntegration(),runId=String(result.analysisRunId),run=(await h.ctx.store.get(runId))!;
+ await owned('analysis-output-artifact',{kind:'analysis-output-artifact',id:'AOUT-REVISION-PEAKS',title:'Synthetic revision fixture',name:'peak_table',runRef:{kind:'record',type:'analysis-run',id:runId},dataKind:'table',inlineValue:{rows:[{peak:1,rt_min:10.25,area_pa_min:12},{peak:2,rt_min:12.5,area_pa_min:18}]}});
+ await h.ctx.store.update({envelope:{...run,payload:{...run.payload,status:'succeeded',outputManifest:{artifactRefs:{peak_table:{artifactRecordId:'AOUT-REVISION-PEAKS'}}}}}});
+ const assignment=(peak:number,id:string,label:string)=>({peak,compoundRef:{kind:'ontology',namespace:'CHEBI',id,label},assignmentState:'provisional',rtWindowMin:0.15});
+ const commit=async(assignments:unknown[],unassignedPeaks?:number[])=>{const draft=await service.compile({adapter:'gc-review',intent:{operation:'identify-gc-standard',methodId:'GCM-GC-REVIEW',analysisRunId:runId,assignments,...(unassignedPeaks?{unassignedPeaks}:{})}});expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);return service.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})};
+ const first=await commit([assignment(1,'CHEBI:87432','Earlier decision'),assignment(2,'CHEBI:77322','Mistaken match')]);
+ const originalSnapshot=(await h.ctx.store.get(String(first.methodRevisionId)))!;
+ const second=await commit([assignment(1,'CHEBI:143577','Revised decision')],[2]);
+ expect(second.methodRevisionId).not.toBe(first.methodRevisionId);
+ expect((await h.ctx.store.get(originalSnapshot.recordId))!.payload).toEqual(originalSnapshot.payload);
+ const old=(originalSnapshot.payload.snapshot as any).analysis.compound_assignments.filter((a:any)=>a.provenance.source_run_ref.id===runId);
+ expect(old.map((a:any)=>a.label)).toEqual(['Earlier decision','Mistaken match']);
+ const latest=((await h.ctx.store.get('GCM-GC-REVIEW'))!.payload.analysis as any).compound_assignments;
+ expect(latest.filter((a:any)=>a.provenance.source_run_ref.id===runId)).toMatchObject([{label:'Revised decision',expected_rt_min:10.25}]);
+ // Another integration's assignments remain intact even when peak numbers overlap.
+ expect(latest.some((a:any)=>a.provenance.source_run_ref.id!==runId&&a.provenance.source_peak_label==='2')).toBe(true);
+ const invalid=await service.compile({adapter:'gc-review',intent:{operation:'identify-gc-standard',methodId:'GCM-GC-REVIEW',analysisRunId:runId,assignments:[assignment(1,'CHEBI:143577','Revised decision')],unassignedPeaks:[99]}});
+ expect(invalid.canAccept).toBe(false);
+},30000);
 it('refuses changed peak-table bytes even when their parsed values have not changed',async()=>{
  const {result}=await acceptedIntegration(),runId=String(result.analysisRunId),run=(await h.ctx.store.get(runId))!;
  const bytes=Buffer.from(JSON.stringify({rows:[{peak:1,rt_min:10.25,area_pa_min:12}]})),path='peak-table.json';

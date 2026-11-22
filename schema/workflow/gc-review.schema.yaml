@@ -326,6 +326,13 @@ $defs:
         minItems: 1
         items:
           $ref: '#/$defs/identityAssignment'
+      unassignedPeaks:
+        description: Explicitly clear identities for these measured peaks in the named integration. Other integrations are retained.
+        type: array
+        uniqueItems: true
+        items:
+          type: integer
+          minimum: 1
       # Components of the declared standard that cannot be determined in this
       # analysis. An absent component is unknown; an unavailable one is
       # DECLARED unavailable with its reason (never a zero concentration).

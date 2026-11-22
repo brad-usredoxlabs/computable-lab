@@ -67,6 +67,22 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 
 describe('GcSampleComparison — stacked view', () => {
+  it('preserves the previous comparison and sample choice when standard assignments are revised',async()=>{
+    const props={deviceId:'gc-fid-nas',timedEvents:[],assignments:[assignment as never]}
+    const {rerender}=render(<GcSampleComparison {...props}/>)
+    fireEvent.click(screen.getByRole('button',{name:'Browse'}))
+    fireEvent.click(await screen.findByRole('button',{name:/KERRYGOLD\.D/}))
+    fireEvent.click(screen.getByRole('button',{name:/Compare/}))
+    await screen.findByTestId('gc-compare-summary')
+    const calls=vi.mocked(apiClient.previewGcIntegration).mock.calls.length
+    rerender(<GcSampleComparison {...props} assignments={[{...assignment,label:'Revised compound',compound_ref:{...assignment.compound_ref,id:'FAME-LOCAL:revised'}} as never]}/>)
+    expect(screen.getByTestId('gc-comparison-needs-review')).toBeVisible()
+    expect(screen.getByText('Methyl decanoate')).toBeVisible()
+    expect(apiClient.previewGcIntegration).toHaveBeenCalledTimes(calls)
+    fireEvent.click(screen.getByRole('button',{name:/Compare.*KERRYGOLD/}))
+    await waitFor(()=>expect(screen.queryByTestId('gc-comparison-needs-review')).toBeNull())
+    expect(screen.getByText('Revised compound')).toBeVisible()
+  })
   it('draws the standard and the sample on the same time axis', async () => {
     render(
       <GcSampleComparison

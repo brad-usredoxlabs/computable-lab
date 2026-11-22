@@ -1187,6 +1187,13 @@ adapters:
         completion: saved
         produces:
         - methodRevision
+      - id: identify-gc-standard
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
+        phase: review
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [methodRevision]
       - id: finish-gc-review
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
         phase: review

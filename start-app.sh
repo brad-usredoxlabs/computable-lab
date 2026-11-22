@@ -10,13 +10,16 @@ ALL_FRONTEND_PORTS=(5174 5192 5193)
 ALL_BACKEND_PORTS=(3001 3192 3093)
 
 TARGET_PORT=""
-while getopts ":p:h" opt; do
+STOP_ALL=0
+while getopts ":p:ah" opt; do
   case "$opt" in
     p) TARGET_PORT="$OPTARG" ;;
+    a) STOP_ALL=1 ;;
     h)
-      echo "Usage: $0 [-p <frontend-port>]"
-      echo "  (no args)   Stop all CL frontends/backends (5174/3001, 5192/3192, 5193/3093) and start 5174/3001."
+      echo "Usage: $0 [-p <frontend-port>] [-a]"
+      echo "  (no args)   Restart only this checkout's configured frontend/backend (default 5174/3001)."
       echo "  -p <port>   Stop and restart only the specified frontend port and its paired backend."
+      echo "  -a          Explicitly stop all known CL stacks before starting the selected pair."
       exit 0
       ;;
     :)
@@ -94,7 +97,7 @@ kill_by_pattern() {
   fi
 }
 
-if [[ -n "$TARGET_PORT" ]]; then
+if [[ "$STOP_ALL" != 1 ]]; then
   echo "Stopping CL stack on frontend :$FRONTEND_PORT / backend :$BACKEND_PORT..."
   kill_by_port "$BACKEND_PORT"
   kill_by_port "$FRONTEND_PORT"

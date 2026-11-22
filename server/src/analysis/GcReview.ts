@@ -106,6 +106,12 @@ function draftAssignments(actor:string,now:()=>string,intent:Record<string,unkno
  const peaks=new Set<number>();
  const drafted:Array<Record<string,unknown>>=[];
  const replacedPeakLabels=new Set<string>();
+ const sameRun=(candidate:Record<string,unknown>)=>!intent.analysisRunId||object(object(candidate.provenance).source_run_ref).id===intent.analysisRunId;
+ for(const peak of (Array.isArray(intent.unassignedPeaks)?intent.unassignedPeaks:[]) as number[]){
+  if(!intent.analysisRunId||!measuredRt.has(String(peak)))throw new Error('Clearing an identity requires a measured peak in the selected integration.');
+  if(declared.some(raw=>Number(object(raw).peak)===peak))throw new Error('A peak cannot be assigned and cleared in the same review.');
+  replacedPeakLabels.add(String(peak));
+ }
  for(const raw of declared){
   const entry=object(raw),ref=object(entry.compoundRef) as unknown as RefLike,peak=Number(entry.peak);
   if(!Number.isInteger(peak)||peak<1)throw new Error('Each assignment needs its measured peak number.');
@@ -116,7 +122,7 @@ function draftAssignments(actor:string,now:()=>string,intent:Record<string,unkno
   if(!['verified','provisional'].includes(state))throw new Error(`Unknown assignment state: ${state}`);
   const peakLabel=String(peak);
   replacedPeakLabels.add(peakLabel);
-  const prior=existing.find(candidate=>String(object(object(candidate).provenance).source_peak_label)===peakLabel);
+  const prior=existing.find(candidate=>sameRun(candidate)&&String(object(object(candidate).provenance).source_peak_label)===peakLabel);
   const measuredRow=measuredRt.has(peakLabel)
   const measured=measuredRow?Number(measuredRt.get(peakLabel)):entry.measuredRtMin!==undefined?Number(entry.measuredRtMin):Number(object(prior).expected_rt_min);
   const window=entry.rtWindowMin!==undefined?Number(entry.rtWindowMin):Number(object(prior).rt_window_min);
@@ -138,7 +144,7 @@ function draftAssignments(actor:string,now:()=>string,intent:Record<string,unkno
  }
  void assignments;
  // Retain every pre-existing assignment this draft did not re-declare.
- const retained=existing.filter(candidate=>!replacedPeakLabels.has(String(object(object(candidate).provenance).source_peak_label)));
+ const retained=existing.filter(candidate=>!sameRun(candidate)||!replacedPeakLabels.has(String(object(object(candidate).provenance).source_peak_label)));
  return [...retained,...drafted];
 }
 

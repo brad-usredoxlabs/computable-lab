@@ -16,6 +16,9 @@ import {ChromatogramCanvas,type ChromatogramPeak,type SolventExclusion} from './
 import {PeakTable} from './PeakTable'
 import type {UnavailableComponent} from './CompoundAssignmentPanel'
 import type {GcCompoundClass} from '../../shared/api/client'
+import {useTaskDecision} from '../../journeys/useTaskDecision'
+import {RoutedJourneyMap} from '../../journeys/RoutedJourneyMap'
+import {gcJourneyMap} from '../../journeys/gcJourneyMap'
 import './GcReviewPage.css'
 type RecordView={recordId:string;payload:Record<string,any>}
 export interface GcRunView {run:RecordView;measurements:RecordView[];methods:RecordView[];packages:RecordView[];entries:RecordView[];policy:{sourceDocumentRoles:string[]}}
@@ -23,7 +26,7 @@ interface ReferenceFile {deviceId:string;path:string;role:string}
 const obj=(value:unknown):Record<string,any>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,any>:{}
 export function GcReviewPage(){
  const task=useAgentTask(),[params]=useSearchParams(),{runId=''}=useParams(),current=task?.view?.state.tasks.find(item=>item.taskId===task.view?.state.activeTaskId),action=current?.actions.find(action=>action.actionId===current.currentActionId),owned=action?.adapterId==='gc-review'&&action.input.runId===runId;
- if(params.has('agentConversation')&&!owned)return <AppShell brand="GC standard review" layout="workspace" topbarTabs={<WorkspaceTabStrip/>} rightPaneHasChat rightPane={<HarnessChatPane/>} leftPane={<p role="status">Restoring GC review…</p>}/>;
+ if(params.has('agentConversation')&&!owned)return <AppShell brand="GC standard review" layout="workspace" journeyMap={false} topbarTabs={<WorkspaceTabStrip/>} rightPaneHasChat rightPane={<HarnessChatPane/>} leftPane={<p role="status">Restoring GC review…</p>}/>;
  return <GcReviewContent key={owned?action.actionId:runId} runId={runId} owned={owned}/>
 }
 function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
@@ -55,14 +58,8 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
   if(existing.length>0)setLocalMeasurementId(existing[existing.length-1]!.recordId);
  },[view?.measurements,localMeasurementId,measurementId]);
  const refresh=useCallback(async()=>{try{const next=await request<GcRunView>(`/runs/${encodeURIComponent(runId)}/gc-review`);setView(next);setError('');return next}catch(cause){setError((cause as Error).message);return null}},[runId]);
- const flow=useWorkstateProposalFlow({...(owned&&task?{transport:task.draftTransport}:{}),onAccepted: async (receipt) => {
-  // Accepting the integration intent IS the explicit "run the integrator"
-  // action: the button that opens it says so. Run the queued analysis here so
-  // the scientist never meets a second, unexplained Run button.
-  const queuedRun=String((receipt as {analysisRunId?:unknown}).analysisRunId??'')
-  if(queuedRun){
-   try{await apiClient.executeAnalysisRun(queuedRun)}catch(cause){setError((cause as Error).message)}
-  }
+ const nativeDecision=useTaskDecision('gc-review');
+ const afterAccepted=async (receipt:Record<string,unknown>)=>{
   // The accept receipt is authoritative: it names the measurement the save
   // minted. Fall back to the newest measurement in the run view only when the
   // receipt carries none.
@@ -70,20 +67,25 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
   attachAnotherRef.current=false;
   if(fromReceipt)setLocalMeasurementId(fromReceipt);
   const next=await refresh();
-  if(!fromReceipt&&next&&next.measurements.length>0){
+  if(!fromReceipt&&!measurementId&&next&&next.measurements.length>0){
    setLocalMeasurementId(next.measurements[next.measurements.length-1]!.recordId);
   }
- }});
+ };
+ const flow=useWorkstateProposalFlow({...(owned&&task?{transport:task.draftTransport}:{}),onAccepted:afterAccepted});
+ const commit=async(intent:Record<string,unknown>)=>{const receipt=await nativeDecision(intent);await afterAccepted(receipt);return receipt};
  const changed=String(obj(last.review).draftId??'')+':'+String(execution.phase??'');
  useEffect(()=>{void refresh()},[refresh,changed]);
  useEffect(()=>{if(view)tabs?.openTab({id:'gc-review:'+runId,kind:'gc-review',runId,title:'GC · '+String(view.run.payload.title??runId)},true)},[view?.run.recordId,tabs?.openTab,runId]);
  const review=async(intent:Record<string,unknown>)=>{if(!owned)throw new Error('Start this review from the conversation.');setError('');await flow.proposeWorkstate('gc-review',intent)};
  const session=useSurfaceChat({endpoint:task?.view?.state.binding.endpoint??'event-editor',scope:task?.view?.state.binding.scope??runId,aiContext:{surface:'analysis',summary:'GC standard review for '+runId,surfaceContext:{runId,gcReview:{fields,lastAccepted:last,execution,measurementId,review:interaction?.review,availableMethods:view?.methods.map(record=>({id:record.recordId,name:record.payload.name})),availableAcquisitions:view?.packages.map(record=>({id:record.recordId,deviceId:record.payload.storageDeviceId,directoryKey:record.payload.directoryKey}))}}},onGcReviewProposal:async(intent,deliveryId)=>{if(deliveryId&&obj(interaction?.workingValues.proposalReviews)[deliveryId])return;await review({...intent,...(deliveryId?{proposalDeliveryId:deliveryId}:{})})}},2);
  const change=async(key:string,value:unknown)=>{if(!task)return;flow.invalidateWorkstate();task.beginEdit();await task.update(values=>({fields:{...obj(values.fields),[key]:value}}))};
+ useEffect(()=>{if(typeof fields['standard.libraryId']==='string')setLibraryId(fields['standard.libraryId'])},[fields['standard.libraryId']]);
+ const selectLibrary=(id:string)=>{setLibraryId(id);if(owned)void change('standard.libraryId',id).catch(()=>{})};
+ const saveAttachment=async(intent:Record<string,unknown>)=>{setAccepting(true);setError('');try{await commit(intent)}catch(cause){setError((cause as Error).message)}finally{setAccepting(false)}};
  // ONE accept path: the card's control, with visible progress. The save re-runs
  // the stage (file hashing), so silence for ~30 s reads as a broken app.
  const acceptReviewed=async()=>{setAccepting(true);setError('');try{await flow.acceptWorkstate()}catch(cause){setError((cause as Error).message)}finally{setAccepting(false)}};
- const controller=useMemo(()=>owned&&task&&interaction?{actionId:interaction.actionId,changed,review,execute:async(analysisRunId:string)=>{await task.saveInput({operation:'execute-integration',analysisRunId});await refresh()}}:undefined,[owned,interaction?.actionId,changed,task,refresh]);
+ const controller=useMemo(()=>owned&&task&&interaction?{actionId:interaction.actionId,changed,review,commit,execute:async(analysisRunId:string)=>{await task.saveInput({operation:'execute-integration',analysisRunId});await refresh()}}:undefined,[owned,interaction?.actionId,changed,task,refresh]);
  const disabled=busy||accepting||task?.loading||flow.card?.phase==='compiling'||flow.card?.phase==='incomplete'||interaction?.status==='saving'||execution.phase==='running';
  const content=<main className="gc-workflow" data-testid="gc-review-page">
   <header><h1>GC standard review</h1><p>{String(view?.run.payload.title??runId)}</p>{owned?<button type="button" onClick={()=>task?.defer()}>Return to conversation</button>:<Link to={'/runs/'+encodeURIComponent(runId)}>Return to run</Link>}</header>
@@ -91,7 +93,7 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
   {!owned?<><p>Start a conversation-owned review to attach data, integrate the trace and name peaks.</p><button type="button" disabled={session.chat.isStreaming||session.chat.isThreadLoading} onClick={()=>session.chat.sendPrompt('Open the GC standard review for this run so I can attach and analyze its acquisition data.')}>Start GC review in conversation</button></>:<>
    <p>Original files stay on their storage device. Integration and peak names remain separate from calibrated sample quantities.</p>
    {view&&<>
-    {!measurementId?<GcAttachment disabled={!!disabled} view={view} review={review} onRefresh={refresh} onLiveContext={setLiveContext} libraries={libraries} libraryId={libraryId} onSelectLibrary={setLibraryId} unavailable={unavailable}/>:<>
+    {!measurementId?<><RoutedJourneyMap model={gcJourneyMap({id:'gc:'+runId,attached:false})}/><GcAttachment disabled={!!disabled} view={view} review={saveAttachment} onRefresh={refresh} onLiveContext={setLiveContext} libraries={libraries} libraryId={libraryId} onSelectLibrary={selectLibrary} unavailable={unavailable}/></>:<>
      <div className="gc-workflow__review-bar">
       {view.measurements.length>1&&<label>Attached GC acquisition<select aria-label="Attached GC acquisition" value={measurementId} disabled={!!disabled} onChange={event=>{setLocalMeasurementId(event.target.value);void change('measurementId',event.target.value)}}>{view.measurements.map(record=><option key={record.recordId} value={record.recordId}>{String(record.payload.title??record.recordId)}</option>)}</select></label>}
       <button type="button" disabled={!!disabled} onClick={()=>{attachAnotherRef.current=true;setLocalMeasurementId('');void change('measurementId','')}}>Attach a different acquisition</button>
@@ -106,7 +108,7 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
       libraries={libraries}
       {...(library?{library}:{})}
       unavailable={unavailable}
-      onSelectLibrary={setLibraryId}
+      onSelectLibrary={selectLibrary}
       {...(liveContext?.traceData?{liveTrace:{
        timeMin:liveContext.traceData.timeMin,
        signalPa:liveContext.traceData.signalPa,
@@ -139,7 +141,7 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
    </footer>
   </>}
  </main>;
- return <CreationFieldsProvider values={fields} change={change}><AppShell brand="GC standard review" layout="workspace" topbarTabs={<WorkspaceTabStrip/>} rightPaneHasChat rightPane={<HarnessChatPane/>} leftPane={content}/></CreationFieldsProvider>;
+ return <CreationFieldsProvider values={fields} change={change}><AppShell brand="GC standard review" layout="workspace" journeyMap={false} topbarTabs={<WorkspaceTabStrip/>} rightPaneHasChat rightPane={<HarnessChatPane/>} leftPane={content}/></CreationFieldsProvider>;
 }
 export function GcAttachment({view,disabled,review,onRefresh,onLiveContext,libraries=[],libraryId='',onSelectLibrary=()=>{},unavailable=[]}:{view:GcRunView;disabled:boolean;review:(intent:Record<string,unknown>)=>Promise<void>;onRefresh?:()=>Promise<unknown>;onLiveContext?:(value:{traceData:{timeMin:number[];signalPa:number[];t0Min:number;tEndMin:number}|null;peaks:ChromatogramPeak[];solventExclusions:SolventExclusion[];addExclusion:(region:SolventExclusion)=>void;libraryId:string;areaRejectPaS:number;deviceId:string})=>void;libraries?:GcCompoundClass[];libraryId?:string;onSelectLibrary?:(id:string)=>void;unavailable?:UnavailableComponent[]}){
  const [devices,setDevices]=useState<Array<{id:string;label:string;default:boolean}>>([]),[error,setError]=useState('');
@@ -543,7 +545,7 @@ export function GcAttachment({view,disabled,review,onRefresh,onLiveContext,libra
   </details>
 
   <div className="gc-workflow__submit">
-   <button type="button" className="gc-workflow__primary" disabled={!canReview} onClick={()=>void review({operation:packageId?'use-gc-package':'attach-gc-package',runId,methodId,...(packageId?{packageId}:{deviceId,directoryKey}),sourceDocuments:documents,...(note?{note}:{})})}>Review GC attachment</button>
+   <button type="button" className="gc-workflow__primary" disabled={!canReview} onClick={()=>void review({operation:packageId?'use-gc-package':'attach-gc-package',runId,methodId,...(packageId?{packageId}:{deviceId,directoryKey}),sourceDocuments:documents,...(note?{note}:{})})}>Attach acquisition and continue</button>
    {!canReview&&!disabled&&<span className="gc-workflow__hint">Choose both the standard&rsquo;s .D folder and a method to continue.</span>}
   </div>
  </section>;

@@ -100,6 +100,10 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
   // The sample's own minimum peak area: a standard of every-peak-is-a-fatty-acid
   // can run at 100 pA*s, while a sample is screened for faint minor constituents.
   const [sampleAreaRejectPaS, setSampleAreaRejectPaS] = useState<string>(() => (areaRejectPaMin !== undefined ? (areaRejectPaMin * 60).toFixed(2) : '0'))
+  const basis=JSON.stringify({assignments,timedEvents,areaRejectPaMin,standardAcquisition,selectedDevice,sampleKey,sampleAreaRejectPaS,windowMin})
+  const [resultBasis,setResultBasis]=useState('')
+  const [resultSampleKey,setResultSampleKey]=useState('')
+  const stale=!!rows&&resultBasis!==basis
   // The table must fit the pane: compact by default, with a size control.
   const [tableRem, setTableRem] = useState(0.72)
 
@@ -218,6 +222,8 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
       }
       setPeakLabels({ standard: standardLabels, sample: sampleLabels })
       setRows(matched)
+      setResultBasis(basis)
+      setResultSampleKey(sampleKey)
       setUnmatched(samplePeaks.filter((peak) => !used.has(peak.peak)).map((peak) => ({ rtMin: peak.rtMin, areaPaS: peak.areaPaS })))
     } catch (cause) {
       setError((cause as Error).message)
@@ -229,8 +235,9 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
   const matchedCount = rows?.filter((row) => row.state === 'matched').length ?? 0
 
   return (
-    <section className="gc-compare" aria-label="Compare the standard with a sample" data-testid="gc-sample-comparison">
+    <section id="gc-sample-comparison" tabIndex={-1} className="gc-compare" aria-label="Compare the standard with a sample" data-testid="gc-sample-comparison">
       <h3>Compare this standard with a sample</h3>
+      {stale&&<p role="status" className="gc-review__warn" data-testid="gc-comparison-needs-review">Comparison needs review: the standard assignments, selected source or comparison settings changed. The results below retain their previous inputs. Compare again to use the revised inputs.</p>}
       <p className="gc-workflow__hint">
         Read-only comparison: the sample is integrated with the SAME solvent exclusions and area reject as the standard
         ({timedEvents.filter((event) => event.integration === 'off').length} exclusion region(s)). Nothing is saved and no
@@ -315,7 +322,7 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
             peakLabels: peakLabels.standard,
           }}
           sample={{
-            label: sampleKey,
+            label: resultSampleKey,
             timeMin: sampleTrace?.timeMin ?? [],
             signalPa: sampleTrace?.signalPa ?? [],
             t0Min: sampleTrace?.t0Min ?? 0,

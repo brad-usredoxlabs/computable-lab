@@ -3,6 +3,11 @@
 Date: 2026-11-22. Shared navigation and revision contract, agreed alongside the
 CC-11 rollout update. Reference: `gc-fid-workflow-simplification.md`.
 
+Status: shared component/controller projection and GC navigation implemented.
+The shared map replaces the unused GC-only rail. Native owner-level revisions
+remain explicit: GC assignments support re-saving and clearing a mistaken match;
+the common map itself cannot rewrite arbitrary scientific records.
+
 ## Purpose
 
 Show the scientist the expected scientific milestones, completed decisions,
@@ -72,3 +77,25 @@ clear measured peaks does not justify manufacturing a complete mapping or a zero
 5. Exercise both a sequential GC workflow and a branching material/stock workflow
    in the browser, including narrow layouts. Verify saved outputs independently
    of the display. Do not claim full CC-11 completion from this shared UI slice.
+
+## Implementation boundaries
+
+The app shell shows the controller's actual composition, native interactions,
+ingredient branches, typed saved results and current action. A view-only URL
+position survives reload and never changes task ownership. Completed results
+remain inspectable. Opening the current native action uses its existing route.
+
+GC supplies its measured acquisition/integration/assignment milestones to the
+same component. Opening integration settings or peak identification focuses that
+board while keeping the chromatogram and sample comparison mounted. Unsaved peak
+names and explicit cleared-name decisions use controller working values. The
+scientist's Save uses the native task compiler/acceptance; Integrate additionally
+uses the controller's durable execution operation. AI proposals retain review.
+
+Revised standard inputs mark an existing sample preview as needing review and
+preserve its previous results/sample choice until explicit comparison. A preview
+is not a saved calibrated analysis. The existing saved GC analysis owners retain
+their input pins and stale-source checks; this UI slice does not add a universal
+cross-domain recomputation scheduler or reopen arbitrary consumed interactions.
+CC-11c–f must implement and verify their own revision/dependency semantics under
+the shared contract before claiming those operations work through the map.

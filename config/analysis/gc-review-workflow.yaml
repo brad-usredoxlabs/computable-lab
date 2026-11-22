@@ -90,6 +90,8 @@ editableFields:
 - browsePath
 - browseQuery
 - gc.areaReject
+- gc.draftNames
+- gc.clearedNames
 - analysis.standardMeasurementId
 - analysis.standardRunId
 - analysis.sampleMeasurementId
@@ -117,6 +119,8 @@ editableFields:
 - standardGc.windowMin
 - standardGc.identityQuery
 - standardGc.areaReject
+- standardGc.draftNames
+- standardGc.clearedNames
 - sampleGc.parameters
 - sampleGc.selectedRunId
 - sampleGc.selected
@@ -125,6 +129,8 @@ editableFields:
 - sampleGc.windowMin
 - sampleGc.identityQuery
 - sampleGc.areaReject
+- sampleGc.draftNames
+- sampleGc.clearedNames
 preservedFields:
 - measurements
 - lastAccepted

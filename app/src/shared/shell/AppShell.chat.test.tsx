@@ -61,3 +61,4 @@ it('keeps a pending native form reachable when its route is also the original co
   expect(screen.getByRole('button',{name:'Show panel'})).toHaveAttribute('aria-expanded','false')
   expect(screen.queryByRole('button',{name:'Hide panel'})).toBeNull()
 })
+vi.mock('../../journeys/TaskJourneyMap',()=>({TaskJourneyMap:()=>null}))
