@@ -8,6 +8,7 @@ required:
 - contextSchema
 - title
 - steps
+- factSchema
 properties:
   version:
     const: 1
@@ -80,6 +81,8 @@ properties:
               items: *id001
             owner: *id001
             annotationReuse: *id002
+  factSchema:
+    const: https://computable-lab.com/schema/computable-lab/workflow/journey-facts.schema.yaml
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/workflow/journey-presentation.schema.yaml
 $defs:

@@ -21,3 +21,7 @@ it('separates accepted evidence, latest failure, freshness and current position 
  const d=definitions().find(d=>d.id==='gc-review')!,f={...fact('integrate','integrate'),verified:true,execution:'failed' as const,freshness:'needs-review' as const,current:false},facts={id:'test',title:'Question',completed:false,cancelled:false,lanes:[{id:'main',label:'main',steps:[f,{...fact('identify','identify'),current:true,pendingChanges:3}]}]},before=structuredClone(facts),view=projectJourney(d,facts);
  expect(view.lanes[0]!.steps[0]).toMatchObject({completion:'saved',status:'completed',execution:'failed',freshness:'needs-review'});expect(view.currentStepId).toBe('identify');expect(view.lanes[0]!.steps[1]).toMatchObject({completion:'draft',status:'current'});expect(facts).toEqual(before);
 });
+
+it('never promotes current position or a declarative rule into saved scientific evidence',()=>{
+ const d=structuredClone(definitions().find(d=>d.id==='gc-review')!);d.steps.integrate!.completion={op:'equals',path:'current',value:true};const facts={id:'test',title:'Question',completed:false,cancelled:false,lanes:[{id:'main',label:'main',steps:[{...fact('integrate','integrate'),current:true}]}]};expect(projectJourney(d,facts).lanes[0]!.steps[0]!.completion).toBe('absent');
+});

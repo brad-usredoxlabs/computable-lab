@@ -1,0 +1,110 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/journey-facts.schema.yaml
+type: object
+additionalProperties: false
+required:
+- id
+- title
+- completed
+- cancelled
+- lanes
+properties:
+  id:
+    type: string
+    minLength: 1
+  title:
+    type: string
+    minLength: 1
+  completed:
+    type: boolean
+  cancelled:
+    type: boolean
+  lanes:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - label
+      - steps
+      properties:
+        id:
+          type: string
+          minLength: 1
+        label:
+          type: string
+          minLength: 1
+        parentStepId:
+          type: string
+          minLength: 1
+        steps:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - component
+            - verified
+            - current
+            - waiting
+            - cancelled
+            - execution
+            - freshness
+            - pendingChanges
+            - sources
+            - canOpen
+            properties:
+              id: &id001
+                type: string
+                minLength: 1
+              execution:
+                enum:
+                - idle
+                - queued
+                - running
+                - succeeded
+                - failed
+                - uncertain
+                - interrupted
+              freshness:
+                enum:
+                - current
+                - needs-review
+                - unresolved
+              pendingChanges:
+                type:
+                - integer
+                - 'null'
+                minimum: 0
+              sources:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - recordId
+                  - label
+                  properties:
+                    recordId: *id001
+                    label: *id001
+                    revision: *id001
+              canOpen:
+                type: boolean
+              detail: *id001
+              attention: *id001
+              href:
+                type: string
+                pattern: ^/(?!/)
+              verified:
+                type: boolean
+              current:
+                type: boolean
+              waiting:
+                type: boolean
+              cancelled:
+                type: boolean
+              component:
+                type: string
+                minLength: 1

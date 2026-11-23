@@ -16,8 +16,8 @@ steps:
       path: verified
       value: true
     claims:
-    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
-      claim.
+    - The original question is retained in durable controller state; this is not scientific
+      completion.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:
@@ -32,7 +32,7 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - task.prompt
       owner: dna-alignment
       annotationReuse: true
   dna-alignment:
@@ -65,7 +65,9 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - collectionRef
+      - alignmentRef
+      - artifactRef
       owner: dna-alignment
       annotationReuse: true
   oligo-comparison:
@@ -96,7 +98,7 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - alignmentRef
       owner: oligo-comparison
       annotationReuse: true
   sequence-regions:
@@ -127,7 +129,9 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - alignmentRef
+      - producingRunRef
+      - searchRefs
       owner: sequence-regions
       annotationReuse: true
   primer-design:
@@ -159,7 +163,10 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - regionSetRef
+      - referenceRef
+      - regionRef
+      - readoutRef
       owner: primer-design
       annotationReuse: true
   sequence-specificity:
@@ -191,7 +198,9 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - designRef
+      - comparatorRef
+      - scopeRef
       owner: sequence-specificity
       annotationReuse: true
   oligo-intake:
@@ -222,6 +231,8 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - parent.actionId
+      - supplied sequence and chemistry
       owner: oligo-intake
       annotationReuse: true
+factSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-facts.schema.yaml

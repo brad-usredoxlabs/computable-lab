@@ -4,10 +4,10 @@ import {object,token} from '../revisions/RecordRevisionService.js';
 import {AgentTaskRuntime,AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 import {verifyInteractionReferences} from '../agent-runtime/InteractionAdapters.js';
 import {GenomicsContinuationService} from '../agent-runtime/GenomicsContinuationService.js';
-import {gcReviewContext,gcMeasuredResult,readGcRunReview,readGcRecord} from '../analysis/GcWorkflow.js';
+import {gcReviewContext,gcMeasuredResult,gcHistoricalResult,readGcRunReview,readGcRecord} from '../analysis/GcWorkflow.js';
 import {readGcReview} from '../analysis/GcReview.js';
 import type {Execution,FactSet,FactStep,JourneyContext} from './types.js';
-export const fact=(id:string,component:string):FactStep=>({id,component,verified:false,current:false,waiting:false,cancelled:false,execution:'idle',freshness:'current',pendingChanges:0,sources:[],canOpen:false});
+export const fact=(id:string,component:string):FactStep=>({id,component,verified:false,current:false,waiting:false,cancelled:false,execution:'idle',freshness:'current',pendingChanges:null,sources:[],canOpen:false});
 const phase=(value:unknown):Execution=>['queued','running','succeeded','failed','uncertain','interrupted'].includes(String(value))?value as Execution:'idle';
 export async function genomicFacts(ctx:AppContext,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
  const state=await new AgentTaskRuntime(ctx,root,actor).get(input.conversationId!),task=state.tasks.find(t=>t.taskId===input.taskId);if(!task)throw new AgentRuntimeError('Journey task is unavailable.',404);
@@ -39,7 +39,8 @@ export async function gcFacts(ctx:AppContext,_root:string,actor:string,input:Jou
  if(latest){const attempt=await readGcRecord(ctx,actor,latest.recordId);integrate.sources.push({recordId:attempt.recordId,label:'Latest integration attempt',revision:token(attempt)??contentHash(attempt.payload)});}
  if(chosen?.status==='succeeded'){
   try{
-   const measured=await gcMeasuredResult(ctx,actor,{...input,analysisRunId:chosen.recordId}),artifact=measured.artifacts[measured.recipe.outputs.peaks]!,assignments=(object(context.method.payload).analysis as any)?.compound_assignments??[],matching=assignments.filter((a:any)=>a.provenance?.source_run_ref?.id===chosen.recordId&&a.provenance?.source_peak_artifact_ref?.id===artifact.recordId);
+   let measured;try{measured=await gcMeasuredResult(ctx,actor,{...input,analysisRunId:chosen.recordId})}catch{measured=await gcHistoricalResult(ctx,actor,{...input,analysisRunId:chosen.recordId});integrate.freshness=identify.freshness=compare.freshness='needs-review';integrate.attention='Saved evidence retains its original input revisions. Current source settings or bytes need review before a new save or run.'}
+   const artifact=measured.artifacts[measured.recipe.outputs.peaks]!,assignments=(object(context.method.payload).analysis as any)?.compound_assignments??[],matching=assignments.filter((a:any)=>a.provenance?.source_run_ref?.id===chosen.recordId&&a.provenance?.source_peak_artifact_ref?.id===artifact.recordId);
    integrate.verified=true;integrate.sources.push({recordId:chosen.recordId,label:'Selected successful integration',revision:token(measured.analysisRun)??contentHash(measured.analysisRun.payload)});integrate.detail=`Selected integration: ${chosen.recordId} · ${measured.rows.length} measured peaks. Latest attempt: ${latest?.status??'none'}.`;
    identify.verified=matching.length>0;identify.canOpen=true;identify.sources=[{recordId:artifact.recordId,label:'Measured peaks',revision:token(artifact)??contentHash(artifact.payload)},{recordId:context.method.recordId,label:'Recorded identities',revision:token(context.method)??contentHash(context.method.payload)}];identify.detail=`${matching.length} saved identities tied to this integration and peak artifact. Unmatched peaks remain unresolved.`;
    // A provisional preview can be opened, but viewing it does not certify a saved analysis.

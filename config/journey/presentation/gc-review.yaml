@@ -33,7 +33,9 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - sourceRunRef
+      - acquisitionPackageRef
+      - gcMethodRef
       owner: gc-review
       annotationReuse: true
   integrate:
@@ -65,7 +67,9 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - frozenExecutionRef
+      - frozenRevisionRef
+      - frozenInputRefs
       owner: gc-review
       annotationReuse: true
   identify:
@@ -98,7 +102,9 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - provenance.source_run_ref
+      - provenance.source_peak_artifact_ref
+      - gcMethodRef
       owner: gc-review
       annotationReuse: true
   compare:
@@ -128,6 +134,8 @@ steps:
       inapplicable: {}
     revision:
       consumes:
-      - native input and output revisions
+      - selected integration
+      - saved identity revisions
       owner: gc-review
       annotationReuse: true
+factSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-facts.schema.yaml
