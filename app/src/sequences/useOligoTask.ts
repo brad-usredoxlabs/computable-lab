@@ -79,7 +79,7 @@ export function useOligoTask(alignmentRunId:string,inspection=false,sourceAction
   const add=useCallback(async(role:string)=>{await flush();await current.current.task?.dependency(role,'New oligo','oligo')},[flush])
   const completed=task?.view?.state.tasks.find(item=>item.taskId===task.view?.projection.taskId)
   const previous=completed?.actions.filter(item=>item.adapterId==='oligo-comparison'&&item.status==='consumed'&&item.input.alignmentRunId===alignmentRunId&&(!sourceActionId||item.actionId===sourceActionId)).at(-1)
-  const canRevise=!task?.view?.state.activeTaskId&&completed?.status==='completed'&&Boolean(previous)
+  const canRevise=Boolean(previous)&&(!task?.view?.state.activeTaskId&&completed?.status==='completed'||task?.view?.state.activeTaskId===completed?.taskId&&action?.status==='pending'&&!action?.parent&&!action?.revisionReturnTo&&!['queued','running','uncertain'].includes(String((action?.workingValues.execution as Fields|undefined)?.phase)))
   const revise=async()=>{
     if(!canRevise||!task?.view||!completed||!previous)throw new Error('Open the saved comparison in its original conversation to revise it.')
     const next=await agentTaskApi.revise(task.view.state.conversationId,{taskId:completed.taskId,actionId:previous.actionId,expectedRevision:task.view.state.revision})

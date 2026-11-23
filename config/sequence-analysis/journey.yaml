@@ -1,0 +1,14 @@
+# Contextual next decisions. Native adapters retain ownership of every write/run.
+version: 1
+transitions:
+  dna-alignment: [oligo-comparison, sequence-regions]
+  oligo-comparison: [sequence-regions]
+  sequence-regions: [primer-design]
+  primer-design: [sequence-specificity]
+  sequence-specificity: []
+labels:
+  oligo-comparison: Compare oligos
+  sequence-regions: Review alignment regions
+  primer-design: Design primers and probes
+  sequence-specificity: Check assay specificity
+maxRevisionRecords: 10000

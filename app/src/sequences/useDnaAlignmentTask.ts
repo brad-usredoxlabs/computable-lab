@@ -77,5 +77,6 @@ export function useDnaAlignmentTask(studyId:string){
     owner.task.observe(result)
   },[flush])
   const run=useCallback(async(newAttempt:boolean)=>{await flush();if(!current.current.task)throw new Error('The DNA task is unavailable.');await current.current.task.saveInput({operation:'execute-mafft',...(newAttempt?{newAttempt:true}:{})})},[flush])
-  return {owned,ready:!owned||Boolean(snapshot),snapshot,fields:{...(action?.workingValues.fields as Fields??{}),...pendingFields},collection:action?.workingValues.collection as Fields|undefined,execution:action?.workingValues.execution as Fields|undefined,error,patch,flush,compile,accept,reject,run,studyId}
+  const search=useCallback(async(query:string)=>{await flush();const owner=current.current;if(!owner.task||!owner.interaction)throw new Error('The original DNA task is unavailable.');const view=await owner.task.refresh();if(!view)return;owner.task.observe(await sequenceApi('/alignment/task/'+encodeURIComponent(owner.interaction.conversationId)+'/search',{taskId:owner.interaction.taskId,actionId:owner.interaction.actionId,expectedRevision:view.state.revision,query,filters:{}}))},[flush])
+  return {owned,ready:!owned||Boolean(snapshot),snapshot,fields:{...(action?.workingValues.fields as Fields??{}),...pendingFields},collection:action?.workingValues.collection as Fields|undefined,execution:action?.workingValues.execution as Fields|undefined,error,patch,flush,compile,accept,reject,run,search,searchRefs:action?.workingValues.searches??[],conversationId:task?.view?.state.conversationId,studyId}
 }

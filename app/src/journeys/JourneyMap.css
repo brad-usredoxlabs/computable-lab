@@ -32,3 +32,5 @@
  .journey-map__lane--branch {margin-left:min(var(--journey-indent),12%);}
  .journey-map button {min-height:44px;}
 }
+
+.journey-map-group{max-height:45vh;max-height:45dvh;overflow:auto;flex-shrink:0;min-width:0}.journey-map-group>.journey-map{max-height:none;overflow:visible}

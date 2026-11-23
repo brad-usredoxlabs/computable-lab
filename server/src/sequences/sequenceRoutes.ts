@@ -1,3 +1,4 @@
+import {GenomicsContinuationService} from '../agent-runtime/GenomicsContinuationService.js';
 import {SpecificityTaskService} from '../agent-runtime/SpecificityTaskService.js';
 import {SpecificityError} from './specificityEvidence.js';
 import {readSpecificityDecision} from './SpecificityWorkspace.js';
@@ -26,6 +27,10 @@ export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,regist
  const handle=(fn:(request:FastifyRequest)=>Promise<unknown>)=>async(request:FastifyRequest,reply:import('fastify').FastifyReply)=>{
   try{return await fn(request);}catch(err){reply.status(err instanceof SequenceError||err instanceof PlacementError||err instanceof PrimerDesignError||err instanceof SpecificityError||err instanceof ConservationError||err instanceof AgentRuntimeError?err.status:422);return {error:'SEQUENCE_ACTION_FAILED',message:(err as Error).message,...(err instanceof SequenceError&&err.runId?{runId:err.runId,runStatus:err.runStatus}:{})};}
  };
+ app.post('/sequences/alignment/task/:id/search',handle(async request=>new DnaAlignmentTaskService(ctx,taskRoot(ctx),await actor(request)).searches().search((request.params as {id:string}).id,request.body,registry)));
+ app.get('/sequences/alignment/task/:id/searches',handle(async request=>new DnaAlignmentTaskService(ctx,taskRoot(ctx),await actor(request)).searches().searchEvidence((request.params as {id:string}).id,(request.query as {action?:string}).action)));
+ app.get('/sequences/journey/:id',handle(async request=>new GenomicsContinuationService(ctx,taskRoot(ctx),await actor(request)).inspect((request.params as {id:string}).id,(request.query as {task:string}).task)));
+ app.post('/sequences/journey/:id/continue',handle(async request=>new GenomicsContinuationService(ctx,taskRoot(ctx),await actor(request)).continue((request.params as {id:string}).id,request.body)));
  app.get('/sequences/specificity/task/:id/source',handle(async request=>new SpecificityTaskService(ctx,taskRoot(ctx),await actor(request)).source((request.params as {id:string}).id,(request.query as {action?:string}).action)));
  app.get('/sequences/specificity/task/:id/result',handle(async request=>new SpecificityTaskService(ctx,taskRoot(ctx),await actor(request)).result((request.params as {id:string}).id,(request.query as {action?:string}).action)));
  app.get('/sequences/specificity/task/:id/collection',handle(async request=>new SpecificityTaskService(ctx,taskRoot(ctx),await actor(request)).collection((request.params as {id:string}).id,(request.query as {record:string}).record)));

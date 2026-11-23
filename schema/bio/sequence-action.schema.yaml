@@ -419,6 +419,14 @@ oneOf:
           minLength: 1
       required:
       - studyId
+    searchRefs:
+      type: array
+      uniqueItems: true
+      items:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    searchDecisions:
+      type: object
+      additionalProperties: true
     requestId:
       type: string
       pattern: ^[A-Za-z0-9_-]{1,100}$

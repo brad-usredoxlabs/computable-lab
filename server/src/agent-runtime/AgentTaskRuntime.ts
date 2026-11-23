@@ -91,7 +91,7 @@ export class AgentTaskRuntime {
       for(const action of task.actions){
         const seen=new Set([action.actionId]);let parent=action.parent;
         while(parent){const next=actions.get(parent.actionId);if(!next||seen.has(next.actionId))throw new AgentRuntimeError('The saved interaction dependency chain is inconsistent.',503);seen.add(next.actionId);parent=next.parent}
-        if(action.status==='suspended'&&!task.actions.some(child=>child.parent?.actionId===action.actionId&&['pending','suspended','saving','result-ready'].includes(child.status)))throw new AgentRuntimeError('A suspended interaction has no pending dependency.',503);
+        if(action.status==='suspended'&&!task.actions.some(child=>(child.parent?.actionId===action.actionId||child.revisionReturnTo===action.actionId)&&['pending','suspended','saving','result-ready'].includes(child.status)))throw new AgentRuntimeError('A suspended interaction has no pending dependency.',503);
       }
     }
     return stored;
@@ -381,22 +381,42 @@ export class AgentTaskRuntime {
 
   /** These operations are server-only metadata transitions. Public commands
    * cannot submit compiled plans, native return contexts or completed steps. */
-  /** Explicit native revision branches a completed decision, retaining accepted history. */
+  /** Explicit native continuation or revision retains accepted history. A revision
+   * can temporarily suspend later pending work, which retains all of its fields. */
   async reviseNativeTask(id:string,taskId:string,sourceActionId:string,expectedRevision:number,next:Extract<RuntimeCommand,{type:'request-action'}>,workingValues:Record<string,unknown>){
     return this.locked(id,async()=>{
       const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
       const task=stored.state.tasks.find(t=>t.taskId===taskId),source=task?.actions.find(a=>a.actionId===sourceActionId),previous=task?.actions.find(a=>a.actionId===next.actionId);
       if(previous){if(task?.currentActionId!==previous.actionId)throw new AgentRuntimeError('That revision has already finished.');return stored.state}
-      if(stored.state.revision!==expectedRevision||stored.state.activeTaskId||!task||task.status!=='completed'||source?.status!=='consumed'||!source.boundResult||!source.continuation||next.taskId!==taskId||next.parent)throw new AgentRuntimeError('The completed decision changed or another task is active. Reload before revising.');
+      const pending=task?.actions.find(a=>a.actionId===task.currentActionId);
+      const duringWork=stored.state.activeTaskId===taskId&&pending?.status==='pending'&&!pending.parent&&!pending.revisionReturnTo&&next.input.revisesActionId===sourceActionId&&!['queued','running','uncertain'].includes(String(object(pending.workingValues.execution).phase))&&!object(pending.workingValues.pendingSave).key;
+      if(stored.state.revision!==expectedRevision||!task||!(duringWork||!stored.state.activeTaskId&&task.status==='completed')||source?.status!=='consumed'||!source.boundResult||!source.continuation||next.taskId!==taskId||next.parent||task.composition?.status==='running')throw new AgentRuntimeError('The saved decision changed or another native operation is unfinished. Reload before revising.');
       for(const reference of Object.values(source.boundResult.references))if(token(await this.readable(reference.recordId))!==reference.revision)throw new AgentRuntimeError('A saved result changed. Inspect its native evidence before revising.');
+      if(duringWork){pending!.status='suspended';delete task.currentActionId;}
       stored.state.activeTaskId=taskId;task.status='active';
       await this.apply(stored.state,next,await this.lifecycle());
       task.actions.at(-1)!.workingValues=structuredClone(workingValues);
+      if(duringWork)task.actions.at(-1)!.revisionReturnTo=pending!.actionId;
       stored.state.revision++;task.updatedAt=stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;
     });
   }
+  /** Explicitly update one unfinished descendant; keep its old form and runs in
+   * history, and never accept a stale review or execute during this transition. */
+  async replacePendingNativeAction(id:string,taskId:string,sourceActionId:string,expectedRevision:number,previousActionId:string,next:Extract<RuntimeCommand,{type:'request-action'}>,workingValues:Record<string,unknown>){
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
+      const task=stored.state.tasks.find(t=>t.taskId===taskId),source=task?.actions.find(a=>a.actionId===sourceActionId),previous=task?.actions.find(a=>a.actionId===previousActionId);
+      if(task?.actions.some(a=>a.actionId===next.actionId))return stored.state;
+      if(stored.state.revision!==expectedRevision||stored.state.activeTaskId!==taskId||task?.currentActionId!==previousActionId||previous?.status!=='pending'||previous.parent||previous.revisionReturnTo||task.composition?.status==='running'||source?.status!=='consumed'||!source.boundResult||next.taskId!==taskId||next.parent||previous.capabilityId!==next.capabilityId||['queued','running','uncertain'].includes(String(object(previous.workingValues.execution).phase))||object(previous.workingValues.pendingSave).key)throw new AgentRuntimeError('The unfinished descendant changed or has a native operation in progress.');
+      if(previous.review&&(await this.readReview(previous.review)).draft.status!=='review')throw new AgentRuntimeError('Finish the original native save before changing its source.');
+      for(const ref of Object.values(source.boundResult.references))if(token(await this.readable(ref.recordId))!==ref.revision)throw new AgentRuntimeError('The revised upstream source changed.');
+      previous.status='cancelled';previous.updatedAt=new Date().toISOString();previous.revision=(previous.revision??0)+1;delete task.currentActionId;
+      await this.apply(stored.state,next,await this.lifecycle());task.actions.at(-1)!.workingValues=structuredClone(workingValues);
+      stored.state.revision++;stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;
+    });
+  }
   async finishNativeTask(id:string,taskId:string,actionId:string,summary='The native record creation completed the original authoring objective.'){
-    return this.locked(id,async()=>{const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);const task=stored.state.tasks.find(t=>t.taskId===taskId),action=task?.actions.find(a=>a.actionId===actionId);if(task?.status==='completed'&&action?.continuation)return stored.state;if(!task||stored.state.activeTaskId!==taskId||task.currentActionId!==actionId||action?.status!=='result-ready'||!action.boundResult||!action.continuation)throw new AgentRuntimeError('A completed native result is required.');for(const ref of Object.values(action.boundResult.references))if(token(await this.readable(ref.recordId))!==ref.revision)throw new AgentRuntimeError('A native result changed before completion.');const lifecycle=await this.lifecycle();await this.apply(stored.state,{type:'consume-result',taskId,actionId},lifecycle);await this.apply(stored.state,{type:'complete-task',taskId,summary},lifecycle);stored.state.revision++;stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;});
+    return this.locked(id,async()=>{const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);const task=stored.state.tasks.find(t=>t.taskId===taskId),action=task?.actions.find(a=>a.actionId===actionId);if(action?.status==='consumed'&&action?.continuation)return stored.state;if(!task||stored.state.activeTaskId!==taskId||task.currentActionId!==actionId||action?.status!=='result-ready'||!action.boundResult||!action.continuation)throw new AgentRuntimeError('A completed native result is required.');for(const ref of Object.values(action.boundResult.references))if(token(await this.readable(ref.recordId))!==ref.revision)throw new AgentRuntimeError('A native result changed before completion.');const lifecycle=await this.lifecycle();await this.apply(stored.state,{type:'consume-result',taskId,actionId},lifecycle);if(action.revisionReturnTo){const returning=task.actions.find(a=>a.actionId===action.revisionReturnTo);if(returning?.status!=='suspended')throw new AgentRuntimeError('The retained later decision is unavailable.');returning.status='pending';task.currentActionId=returning.actionId;task.status='waiting';}else await this.apply(stored.state,{type:'complete-task',taskId,summary},lifecycle);stored.state.revision++;stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;});
   }
   async compositionReceipt(id:string,key:string,payload:unknown){
     const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);

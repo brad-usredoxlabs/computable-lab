@@ -94,3 +94,20 @@ it('keeps a saved inspection open while loading or refreshing a completed task',
  fireEvent.click(screen.getByRole('button',{name:'Refresh saved evidence'}));await waitFor(()=>expect(agentTaskApi.get).toHaveBeenCalledTimes(2));expect(screen.getByTestId('inspected-route').textContent).toBe(inspect)
  expect(agentTaskApi.advance).not.toHaveBeenCalled();expect(agentTaskApi.save).not.toHaveBeenCalled()
 })
+
+it('coalesces overlapping task refreshes and starts a fresh read after completion',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValueOnce(view)
+ const hook=renderHook(()=>useAgentTask(),{wrapper:({children})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>})
+ await waitFor(()=>expect(hook.result.current?.view?.state.revision).toBe(2))
+ let finish!:(value:typeof view)=>void
+ vi.mocked(agentTaskApi.get).mockReturnValueOnce(new Promise(resolve=>{finish=resolve}))
+ const before=vi.mocked(agentTaskApi.get).mock.calls.length
+ let first!:ReturnType<NonNullable<typeof hook.result.current>['refresh']>,second!:typeof first
+ act(()=>{first=hook.result.current!.refresh();second=hook.result.current!.refresh()})
+ expect(agentTaskApi.get).toHaveBeenCalledTimes(before+1)
+ const updated={...view,state:{...view.state,revision:3}}
+ await act(async()=>{finish(updated);const replies=await Promise.all([first,second]);expect(replies.map(v=>v?.state.revision)).toEqual([3,3])})
+ vi.mocked(agentTaskApi.get).mockResolvedValueOnce(updated)
+ await act(async()=>{await hook.result.current!.refresh()})
+ expect(agentTaskApi.get).toHaveBeenCalledTimes(before+2)
+})

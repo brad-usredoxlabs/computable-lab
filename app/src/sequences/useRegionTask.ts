@@ -87,7 +87,7 @@ export function useRegionTask(alignmentRunId:string,inspection=false,sourceActio
   const search=useCallback((query:string,filters:Record<string,unknown>)=>request('search',{query,filters}),[request])
   const completed=task?.view?.state.tasks.find(item=>item.taskId===task.view?.projection.taskId)
   const previous=completed?.actions.filter(item=>item.adapterId==='sequence-regions'&&item.status==='consumed'&&item.input.alignmentRunId===alignmentRunId&&(!sourceActionId||item.actionId===sourceActionId)).at(-1)
-  const canRevise=!task?.view?.state.activeTaskId&&completed?.status==='completed'&&Boolean(previous)
+  const canRevise=Boolean(previous)&&(!task?.view?.state.activeTaskId&&completed?.status==='completed'||task?.view?.state.activeTaskId===completed?.taskId&&action?.status==='pending'&&!action?.parent&&!action?.revisionReturnTo&&!['queued','running','uncertain'].includes(String((action?.workingValues.execution as Fields|undefined)?.phase)))
   const revise=async()=>{
     if(!canRevise||!task?.view||!completed||!previous)throw new Error('Open the saved region decision in its original conversation to revise it.')
     const next=await agentTaskApi.revise(task.view.state.conversationId,{taskId:completed.taskId,actionId:previous.actionId,expectedRevision:task.view.state.revision})

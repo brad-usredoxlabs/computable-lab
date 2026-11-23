@@ -132,3 +132,11 @@ it('keeps owner-policy failures incomplete and recovers them on retry',async()=>
  spy.mockRestore();const result=await secured.accept(request);expect(result.recordId).toBeTruthy();
  expect(await authorizationService.canAccess('USR-OTHER','read',(await ctx.store.get(String(result.recordId)))!)).toBe(false);
 });
+
+it('refreshes source authority between compilation and acceptance on the same service',async()=>{
+ const {AuthorizationService}=await import('../security/AuthorizationService.js');
+ const creator=new FormDraftService(ctx,'USR-SNAPSHOT'),sourceDraft=await creator.compile(input({operation:'save_sequence',sequence:{...action.sequence,label:'Authority snapshot source'}})),saved=await creator.accept({draftId:sourceDraft.draftId,revision:sourceDraft.revision,reviewHash:sourceDraft.reviewHash}),source=(await ctx.store.get(String(saved.recordId)))!,authorizationService=new AuthorizationService(ctx.store),policy=await authorizationService.ensureOwnerPolicy(source,'USR-SNAPSHOT');expect(policy).toBeTruthy();
+ const secured=new FormDraftService({...ctx,authorizationService},'USR-SNAPSHOT'),draft=await secured.compile({...input({operation:'save_sequence',sequence:{...action.sequence,label:'Reviewed authority edit'}}),target:{recordId:source.recordId}});expect(draft.canAccept).toBe(true);
+ const changed=await ctx.store.update({envelope:{...policy!,payload:{...object(policy!.payload),ownerUserId:'USR-REVOKED',visibility:'private',grants:[]}}});expect(changed.success).toBe(true);
+ await expect(secured.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})).rejects.toThrow(/access denied/i);expect(await ctx.store.get(source.recordId)).toEqual(source);
+});

@@ -19,6 +19,7 @@ export async function conservationSnapshot(service:SequenceService,ctx:AppContex
 }
 /** Read-only. Source rows are never accepted from an HTTP request. */
 export async function readConservationAlignment(service:SequenceService,ctx:AppContext,id:string,pins:{producingRunRef?:{id:string};dataRef?:{id:string}}={}){
+ service=service.forReading();
  let source=await conservationSnapshot(service,ctx,id);
  if(source.payload.kind==='analysis-run'){
   if(source.payload.status!=='succeeded')fail('Choose a successful saved alignment.');
@@ -91,10 +92,10 @@ function referencePaths(value:unknown,prefix=''):Array<{id:string;path:string}>{
  if(!value||typeof value!=='object')return [];
  if(Array.isArray(value))return value.flatMap((v,i)=>referencePaths(v,prefix+'['+i+']'));
  const obj=value as Record<string,unknown>,own=typeof obj.id==='string'&&(obj.kind==='record'||typeof obj.type==='string')?[{id:obj.id,path:prefix+'.id'}]:[];
- return [...own,...Object.entries(obj).flatMap(([k,v])=>referencePaths(v,prefix?prefix+'.'+k:k))];
+ return [...own,...Object.entries(obj).filter(([k])=>k!=='supersedes').flatMap(([k,v])=>referencePaths(v,prefix?prefix+'.'+k:k))];
 }
 /** Exact structured references and frozen revision snapshots, never free-text matching. */
-async function affectedDependencies(service:SequenceService,ctx:AppContext,roots:Set<string>){
+export async function affectedDependencies(service:SequenceService,ctx:AppContext,roots:Set<string>){
  const kinds=new Set(conservationPolicy().dependentKinds),nodes:Array<{id:string;recordId:string;payload:Record<string,unknown>;revisionId?:string}>=[];
  const limit=conservationPolicy().maxDependencyRecords,all=[];
  for(const kind of new Set<string>([...kinds as Set<string>,'record-revision']))all.push(...await ctx.store.list({kind,limit:limit+1}));
@@ -111,7 +112,7 @@ async function affectedDependencies(service:SequenceService,ctx:AppContext,roots
  const result=[];
  for(const {node,paths} of affected.values()){
   const ref=node.revisionId?revisionRef(node.revisionId):await service.pin({id:node.recordId});
-  result.push({recordId:node.recordId,revisionRef:ref,paths,reason:'A pinned upstream region or scientific policy was replaced. Retain this result and manual work until explicitly reviewed.'});
+  result.push({recordId:node.recordId,revisionRef:ref,paths,reason:'A pinned upstream scientific decision was replaced. Retain this result and manual work until explicitly reviewed.'});
  }
  const merged=new Map<string,typeof result[number]>();
  for(const entry of result){const key=entry.recordId+':'+entry.revisionRef.id,previous=merged.get(key);merged.set(key,{...entry,paths:[...new Set([...(previous?.paths??[]),...entry.paths])].sort()})}
@@ -146,6 +147,7 @@ export async function saveConservationRegions(service:SequenceService,ctx:AppCon
  return {recordId:saved.recordId,revisionRef:await service.pin({id:saved.recordId},['conservation-region-set']),declarationRef,artifactRef:pins.artifactRef,intervalIds:records.map(r=>r.id),regions,...(dependencyReviewRef?{dependencyReviewRef}:{}),preview:results.map(r=>r.intervals[0])};
 }
 export async function readConservationSet(service:SequenceService,ctx:AppContext,id:string){
+ service=service.forReading();
  const set=await conservationSnapshot(service,ctx,id),p=set.payload;
  if(p.kind!=='conservation-region-set')fail('Choose a saved region decision.');
  const d=await conservationSnapshot(service,ctx,String(object(p.declarationRef).id)),source=await readConservationAlignment(service,ctx,String(object(p.artifactRef).id),{producingRunRef:p.alignmentRunRef as {id:string},...(p.dataRef?{dataRef:p.dataRef as {id:string}}:{})});

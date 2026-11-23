@@ -44,6 +44,8 @@ export interface RuntimeAction {
   compositionReturn?:CompositionReturn;
   boundResult?: BoundResult;
   parent?: ParentBinding;
+  /** Server-owned return point for revising a saved decision during later work. */
+  revisionReturnTo?: string;
   boundInputs?: Record<string,BoundResult>;
   result?: ActionResult;
   resolvedResult?: Record<string, unknown>;

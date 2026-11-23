@@ -1,0 +1,15 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/genomics-continuation.schema.yaml
+title: Explicit contextual genomics continuation
+additionalProperties: false
+type: object
+required: [taskId, actionId, expectedRevision, adapterId]
+properties:
+  taskId: {type: string, minLength: 1}
+  actionId: {type: string, minLength: 1}
+  expectedRevision: {type: integer, minimum: 0}
+  adapterId:
+    enum: [oligo-comparison, sequence-regions, primer-design, sequence-specificity]
+  reuseActionId:
+    type: string
+    minLength: 1

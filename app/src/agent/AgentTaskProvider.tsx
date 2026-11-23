@@ -46,6 +46,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const setError=useCallback((message:string)=>setFailure(previous=>previous.message===message?previous:{message,dismissed:false}),[])
   const [noticeContainer,setNoticeContainer]=useState<HTMLDivElement|null>(null)
   const observed=useRef(0)
+  const refreshFlight=useRef<{conversationId:string;promise:Promise<AgentTaskView|null>}|null>(null)
   const writes=useRef<Promise<unknown>>(Promise.resolve()),pendingWrites=useRef(0)
   const editBase=useRef<{revision:number;actionRevision:number;generation:number}|null>(null),editGeneration=useRef(0)
   const id=new URLSearchParams(location.search).get('agentConversation')
@@ -96,10 +97,15 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const refresh=useCallback(async()=>{
     const conversation=new URLSearchParams(route.current.search).get('agentConversation')
     if(!conversation||pendingWrites.current||editBase.current)return current.current
-    const next=await agentTaskApi.get(conversation)
-    if(new URLSearchParams(route.current.search).get('agentConversation')!==conversation)return current.current
-    const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');setError('');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId)))
-    return next
+    if(refreshFlight.current?.conversationId===conversation)return refreshFlight.current.promise
+    const promise=(async()=>{
+      const next=await agentTaskApi.get(conversation)
+      if(new URLSearchParams(route.current.search).get('agentConversation')!==conversation)return current.current
+      const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');setError('');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId)))
+      return next
+    })()
+    refreshFlight.current={conversationId:conversation,promise}
+    try{return await promise}finally{if(refreshFlight.current?.promise===promise)refreshFlight.current=null}
   },[adopt])
   useEffect(()=>{
     if(!id)return

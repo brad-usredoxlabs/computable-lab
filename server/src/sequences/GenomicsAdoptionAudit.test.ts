@@ -13,7 +13,7 @@ const read = (path: string) => readFile(join(base, path), 'utf8');
 type Anchor = { path: string; contains: string[] };
 type Verification = { implementation: string; browser: string; status: string; receipts: string[] };
 type Audit = {
-  contract: string; plan: string; status: string; workflow_verified: boolean;
+  contract: string; plan: string; status: string; workflow_verified: boolean; located_workflow_verified?: boolean;
   sources: Array<{ id: string; path: string; availability: string; sha256?: string }>;
   requirements: Array<{ id: string }>;
   layers: Array<{ id: string; kind: string; schema: string }>;
@@ -46,7 +46,7 @@ it('cannot certify a workflow by closing audit metadata without scientific and b
   expect(audit.workflow_verified).toBe(false);
   expect(h.ctx.validator.validate({ ...audit, status: 'workflow_verified', workflow_verified: true }, schemaId).valid).toBe(false);
   const scenario = structuredClone(audit);
-  scenario.scenarios.find(item => item.verification.status === 'planned')!.verification.status = 'verified';
+  scenario.scenarios[0]!.verification.browser = 'not_run';
   expect(h.ctx.validator.validate(scenario, schemaId).valid).toBe(false);
   const gap = structuredClone(audit);
   gap.gaps.find(item => item.status === 'open' && !item.receipts?.length)!.status = 'verified';
@@ -130,9 +130,18 @@ it('keeps audit completion separate from controller/full-corpus completion', asy
   for (const id of ['dna-oligo-comparison', 'dna-regions-primers-specificity']) {
     const item = ledger.cases.find((entry: { id: string }) => entry.id === id);
     expect(item.acceptance_state).toBe('scientific_contract_audited');
-    expect(item.verification.implementation).toBe(id === 'dna-oligo-comparison' ? 'implemented' : 'partial');
-    expect(item.verification.browser).toBe(id === 'dna-oligo-comparison' ? 'verified' : 'partial');
+    expect(item.verification.implementation).toBe('implemented');
+    expect(item.verification.browser).toBe('verified');
     expect(item.verification.full_case).toBe(id === 'dna-oligo-comparison' ? 'verified' : 'blocked_source');
   }
   expect(ledger.inventory_gaps.find((item: { id: string }) => item.id === 'original-dna-prompt').status).toBe('blocked');
+});
+
+
+it('qualifies the located workflow only with every native/browser adoption while retaining the CC-16 wording gap',()=>{
+ expect(audit.located_workflow_verified).toBe(true);expect(audit.workflow_verified).toBe(false);expect(audit.gaps.find(g=>g.id==='GG-12')?.status).toBe('open');
+ const missing=structuredClone(audit) as Audit & {adoptions:Array<{slice:string}>};missing.adoptions=missing.adoptions.filter(a=>a.slice!=='CC-11f');expect(h.ctx.validator.validate(missing,schemaId).valid).toBe(false);
+ const failed=structuredClone(audit);failed.checks.find(c=>c.id==='cc11f-continuous-native-browser')!.result='known_failure';expect(h.ctx.validator.validate(failed,schemaId).valid).toBe(false);
+ const unfinished=structuredClone(audit);unfinished.gaps.find(g=>g.id==='GG-11')!.status='open';expect(h.ctx.validator.validate(unfinished,schemaId).valid).toBe(false);
+ const source=structuredClone(audit);source.gaps.find(g=>g.id==='GG-12')!.status='verified';expect(h.ctx.validator.validate(source,schemaId).valid).toBe(false);
 });

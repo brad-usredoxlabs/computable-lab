@@ -122,3 +122,6 @@ objective, explicit comparator scope, selected native checks, evidence review an
 saved findings. Attempts retain individual native run references as a branch.
 Completed milestones link to precise read-only saved actions; explicit Revise
 appends a decision under the original task and preserves earlier results.
+
+
+CC-11f connects the located genomics stages under one original task. Saved stage links open exact native receipts; viewing them preserves the current pending form. Explicit earlier revision can pause and restore later unfinished work. Exact native dependency inspection offers selective assay/specificity updates, keeps old accepted evidence and manual chemistry, and shows completed updates. Contextual continuation and update actions change controller metadata only; scientific Save and Run remain owned by existing native tools.

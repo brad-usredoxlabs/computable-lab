@@ -16,7 +16,8 @@ export interface TaskAction {
   surfaceId?:string;compositionStep?:string;compositionId?:string
   boundResult?:{type:string;references:Record<string,{recordId:string;recordKind:string;revision:string}>}
   parent?:{actionId:string;slotId:string;bindingId:string}
-  actionId:string;revision?:number;adapterId?:string;status:'pending'|'saving'|'result-ready'|'consumed'|'cancelled'|'suspended'
+  revisionReturnTo?:string
+  actionId:string;updatedAt?:string;revision?:number;adapterId?:string;status:'pending'|'saving'|'result-ready'|'consumed'|'cancelled'|'suspended'
   input:Record<string,unknown>;workingValues:Record<string,unknown>;review?:TaskReview;continuation?:TaskDelivery
   resolvedResult?:Record<string,unknown>
   boundInputs?:Record<string,{type:string;stage:'selected'|'saved';references:Record<string,{recordId:string;recordKind:string;revision:string}>}>

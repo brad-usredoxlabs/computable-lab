@@ -27,6 +27,7 @@ export async function specificityAdapterHash(){
  hash.update(readFileSyncPolicy());hash.update(await readFile(new URL('../../../config/sequence-analysis/alphabets.yaml',import.meta.url)));return hash.digest('hex');
 }
 export async function comparatorCollection(service:SequenceService,ctx:AppContext,id:string){
+ service=service.forReading();
  const collection=await conservationSnapshot(service,ctx,id);if(collection.payload.kind!=='sequence-collection')fail('Choose a saved sequence collection for the comparator scope.');
  const refs=collection.payload.members as {id:string}[],members:Record<string,any>[]=[],seen=new Set<string>(),alphabets=await sequenceConfig('alphabets'),limits=(await sequenceConfig('capabilities')).limits;
  if(!refs.length||refs.length>limits.maxSequenceCount)fail('Choose a nonempty comparator collection within the configured sequence workload limit.');
@@ -62,6 +63,7 @@ export async function prepareSpecificity(service:SequenceService,ctx:AppContext,
  return {recordId:scope.recordId,scopeRef,runs,status:'queued',review:{scope:payload,checks}};
 }
 export async function readSpecificityScope(service:SequenceService,ctx:AppContext,id:string){
+ service=service.forReading();
  const entry=await conservationSnapshot(service,ctx,id),p=entry.payload as Record<string,any>;if(p.kind!=='specificity-scope'||p.contentHash!==scopeHash(p))fail('The saved comparator scope changed.');
  const design=await readPrimerDecision(service,ctx,p.designRef.id),collection=await comparatorCollection(service,ctx,p.comparatorSourceRef.id),exclusions=Object.fromEntries(p.members.filter((m:any)=>!m.included).map((m:any)=>[m.revisionRef.id,m.reason])),expected=scopeMembers(design,collection.members,exclusions),included=(await conservationSnapshot(service,ctx,p.includedCollectionRef.id)).payload;
  if(!equal(expected,p.members)||!equal(included.members,expected.filter(m=>m.included).map(m=>m.revisionRef))||!equal(missingObjective(design,p.members),p.coverage.missingObjectiveMembers)||p.studyId!==design.source.studyId||!['assayRef','candidateRef','regionSetRef'].every(k=>equal(p[k],design.payload[k]))||p.coverage.kind!=='selected-collection-only'||p.coverage.externalDatabases!=='not-searched'||p.coverage.completeness!=='not-exhaustive')fail('The comparator/assay lineage disagrees with its exact saved sources.');
@@ -86,6 +88,7 @@ export async function executeSpecificityMethod(ctx:AppContext,method:Record<stri
  manifest.artifacts.push({name:'specificity-report',dataKind:'sequence-hits',value:report});manifest.views.push({name:'Specificity evidence',artifact:'specificity-report',renderer:'table'});return manifest;
 }
 export async function reopenSpecificityRun(service:SequenceService,ctx:AppContext,id:string,pins:{artifactRef?:{id:string};dataRef?:{id:string}}={},checkedScope?:Awaited<ReturnType<typeof readSpecificityScope>>){
+ service=service.forReading();
  const entry=await conservationSnapshot(service,ctx,id),run=entry.payload;if(run.kind!=='analysis-run')fail('Choose a native specificity run.');
  const plan=(await conservationSnapshot(service,ctx,String(object(run.frozenExecutionRef).id))).payload;for(const k of ['inputs','parameters','frozenRevisionRef'])if(!equal(run[k],plan[k]))fail('A frozen specificity input changed.');
  const method=(await conservationSnapshot(service,ctx,String(object(plan.frozenRevisionRef).id))).payload,checked=await validateMethodSources(service,ctx,object(method.sequenceMethod),object(plan.inputs),object(plan.parameters),checkedScope),endpoint=(await conservationSnapshot(service,ctx,String(object(object(method.sequenceMethod).endpointRevisionRef).id))).payload;
@@ -113,6 +116,7 @@ export async function saveSpecificityFindings(service:SequenceService,ctx:AppCon
  const saved=await service.save({kind:'specificity-decision',id:'SPSD-'+hash.slice(0,24),label:req.label,studyId:scope.payload.studyId,designRef:scope.payload.designRef,assayRef:scope.payload.assayRef,candidateRef:scope.payload.candidateRef,regionSetRef:scope.payload.regionSetRef,scopeRef,checks,...(req.notes?{notes:req.notes}:{}),...(req.supersedes?{supersedes:req.supersedes}:{})},common+'sequence-analysis/specificity-decision.schema.yaml');return {recordId:saved.recordId,revisionRef:await service.pin({id:saved.recordId},['specificity-decision']),scopeRef,designRef:scope.payload.designRef,assayRef:scope.payload.assayRef,status:'saved'};
 }
 export async function readSpecificityDecision(service:SequenceService,ctx:AppContext,id:string){
+ service=service.forReading();
  const entry=await conservationSnapshot(service,ctx,id),p=entry.payload as Record<string,any>;if(p.kind!=='specificity-decision')fail('Choose a saved specificity decision.');const scope=await readSpecificityScope(service,ctx,p.scopeRef.id);if(!equal(keys(p.checks),keys(scope.payload.checks))||!['designRef','assayRef','candidateRef','regionSetRef','studyId'].every(k=>equal(p[k],scope.payload[k])))fail('Saved specificity lineage changed.');const runs:Record<string,any>={};
  for(const [kind,pin] of Object.entries(p.checks) as [string,any][]){const run=await reopenSpecificityRun(service,ctx,pin.runRef.id,pin,scope);if(run.status!=='succeeded'||run.kind!==kind||!equal(object(run.plan.inputs).scope,p.scopeRef)||contentHash(run.report)!==pin.reportHash)fail('Saved findings do not match their native runs.');runs[kind]=run;}
  return {recordId:entry.sourceId,payload:p,scope:scope.payload,design:scope.design,runs};

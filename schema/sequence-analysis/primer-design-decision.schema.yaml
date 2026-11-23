@@ -46,3 +46,4 @@ properties:
   notes:
     type: string
   supersedes: *id001
+  dependencyReviewRef: *id001

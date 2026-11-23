@@ -27,7 +27,9 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const task=state.tasks.find(task=>task.taskId===state.activeTaskId)??state.tasks.at(-1);
  if(!task)throw new AgentRuntimeError('This conversation has no task.',404);
  const action=task.actions.find(action=>action.actionId===task.currentActionId);
+ const latestSaved=task.actions.filter(a=>a.status==='consumed'&&a.continuation).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)).at(-1),genomics=object(parse(readFileSync(new URL('../../../config/sequence-analysis/journey.yaml',import.meta.url),'utf8')).transitions);
  let route=String(task.context.originRoute??'');
+ if(!action&&task.status==='completed'&&latestSaved?.adapterId&&Object.hasOwn(genomics,latestSaved.adapterId)){const savedUrl=object(latestSaved.continuation?.nativeSelection).url;if(typeof savedUrl==='string')route=savedUrl;}
  if(action&&['pending','saving'].includes(action.status)){
   const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(action.surfaceId);
   if(!surface)throw new AgentRuntimeError('The interaction surface is no longer registered.',422);
@@ -37,7 +39,7 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const url=new URL(route,'http://task.invalid');
  // Selection comes from the verified native completion, never a page callback.
  if(!action){
-  const selection=object(task.actions.filter(item=>item.status==='consumed'&&item.continuation).at(-1)?.continuation?.nativeSelection);
+  const selection=object(latestSaved?.continuation?.nativeSelection);
   if(typeof selection.protocolId==='string'&&selection.runId===(object(task.context.editorContext).runId??state.binding.scope))url.searchParams.set('protocol',selection.protocolId);
  }
  url.searchParams.delete('agentAction');

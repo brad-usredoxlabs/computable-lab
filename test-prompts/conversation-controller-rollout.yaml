@@ -525,7 +525,9 @@ cases:
     deployment: verified
     browser: verified
     full_case: verified
-    note: CC-10 native import, pinned collection, real MAFFT 7.526, source/coordinate-map read-back and original conversation return pass on :5192, including desktop/390px/320px, API restart and lost import/execution acknowledgements. Navigation is a deterministic fixture; original DNA wording remains a separate inventory gap. See test-prompts/conversation-controller-cc10-20261121.md.
+    note: CC-10 native import, pinned collection, real MAFFT 7.526, source/coordinate-map read-back and original
+      conversation return pass on :5192, including desktop/390px/320px, API restart and lost import/execution acknowledgements.
+      Navigation is a deterministic fixture; original DNA wording remains a separate inventory gap. See test-prompts/conversation-controller-cc10-20261121.md.
 - id: dna-oligo-comparison
   source: dna_oligos
   slices:
@@ -552,7 +554,11 @@ cases:
     deployment: verified
     browser: verified
     full_case: verified
-    note: CC-11b retains one task through supplied oligo intake and real MAFFT comparison, including both orientations, chemistry, frozen backbone, full base maps, actor-authorized artifacts, explicit comparison revision, cold desktop/390px/320px, API restart and lost save/execution responses. Navigation is a deterministic fixture. Broader genomics and descendant reconciliation remain open. See test-prompts/conversation-controller-cc11b-20261122.md.
+    note: CC-11b–f native and browser receipts qualify the located contracts, including one continuous original
+      task, actual engines, exact scientific read-backs and selective cross-stage revision. Both local instances
+      have the implementation; see test-prompts/conversation-controller-cc11f-20261122.md. Original DNA utterance
+      recovery remains a separate CC-16 gate; live public-search availability and unrestricted model planning are
+      not certified.
 - id: dna-regions-primers-specificity
   source: architecture_map
   source_section: Section 6 / Sequences to specificity
@@ -573,7 +579,6 @@ cases:
   - sequence-regions
   - primer-design
   - sequence-specificity
-  - genomics-design
   native_operations:
   - conservation policies, native persistence and group discrimination (CC-11c)
   - actual design computation and create_oligo / save_assay lineage (CC-11d)
@@ -583,11 +588,15 @@ cases:
   - designed primer/assay records with evaluated constraints and region lineage
   - specificity run / artifact with comparator scope
   verification:
-    implementation: partial
-    deployment: not_verified
-    browser: partial
+    implementation: implemented
+    deployment: verified
+    browser: verified
     full_case: blocked_source
-    note: CC-11c/d/e implement native saved regions, qualified actual Primer3 design and bounded native BLAST/PCR specificity with exact source/comparator revisions, chemistry/readout lineage, explicit limits and append-only saved decisions. Real-engine browser evidence covers each bounded slice. The full continuous workflow and cross-stage revision proof remain CC-11f. Original wording remains a separate blocked source gap. See test-prompts/conversation-controller-cc11e-20261122.md and specifications/cc11-genomics-audit.yaml.
+    note: CC-11b–f native and browser receipts qualify the located contracts, including one continuous original
+      task, actual engines, exact scientific read-backs and selective cross-stage revision. Both local instances
+      have the implementation; see test-prompts/conversation-controller-cc11f-20261122.md. Original DNA utterance
+      recovery remains a separate CC-16 gate; live public-search availability and unrestricted model planning are
+      not certified.
 - id: gc-standard-review
   source: gc_review
   request_source: Scientist's attaching data / naming peaks on 35077 request in this conversation
@@ -740,7 +749,7 @@ cases:
     note: CC-04 shared material conformance is separate from executing this entire source scenario.
 - id: protocol-lifecycle
   source: protocol_lifecycle
-  source_section: "P1\u2013P7 / PS-13"
+  source_section: P1–P7 / PS-13
   slices:
   - CC-06a
   - CC-07
@@ -927,6 +936,8 @@ file_inventory:
 - path: test-prompts/conversation-controller-cc09-20261121.md
   classification: historic_receipt
   sha256: 4877af5cb421bebbce63f93b3a377832913f42fd35e6a36f94ba2e722f68950d
+- path: test-prompts/conversation-controller-cc11f-20261122.md
+  classification: historic_receipt
 gc_evidence:
   root: /mnt/vast/gc-fid
   provider_binding: gc-fid-nas

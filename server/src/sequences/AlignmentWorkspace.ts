@@ -15,7 +15,7 @@ async function accessible(ctx: AppContext, actor: string, kind: string, limit: n
 }
 export async function alignmentCatalog(ctx: AppContext, actor: string, studyId?: string, markerId?: string) {
  const config=await sequenceConfig('alignment');
- const service=new SequenceService(ctx,actor);
+ const service=new SequenceService(ctx,actor).forReading();
  const marker=config.markers.find((m: {id:string})=>m.id===(markerId??config.defaultMarker));
  if(!marker)throw new SequenceError('Select a declared alignment marker.');
  const projects=await accessible(ctx,actor,config.projectKind,config.catalogLimit);
@@ -70,7 +70,7 @@ export async function stageSequenceIngestion(ctx:AppContext,actor:string,intent:
 
 /** Reopen pinned records, never current sequence content or a client-supplied manifest. */
 export async function reopenAlignment(ctx: AppContext, actor: string, id: string) {
- const service=new SequenceService(ctx,actor);const revisions=new RecordRevisionService(ctx.store);
+ const service=new SequenceService(ctx,actor).forReading();const revisions=new RecordRevisionService(ctx.store);
  const record=await service.read(id);let collection=record;let run:RecordEnvelope|undefined;
  if(object(record.payload).kind==='analysis-run') {
   run=record;

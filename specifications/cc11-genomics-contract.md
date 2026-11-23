@@ -1,8 +1,7 @@
 # CC-11 genomics adoption contract
 
 Date: 2026-11-22. Baseline: `5e851ccd13217324237104fc732f6af986c613e9`.
-Status: CC-11a audit, CC-11b comparison adoption, and CC-11c native region adoption. Full design/specificity workflow remains open.
-The longer workflow remains assigned to CC-11c–f. The machine-readable inventory is
+Status: CC-11a audit and CC-11b–f native adoption are implemented and verified for the located acceptance sources. The original DNA wording gap remains assigned to CC-16. The machine-readable inventory is
 [cc11-genomics-audit.yaml](cc11-genomics-audit.yaml).
 
 ## Acceptance sources and scope
@@ -343,3 +342,14 @@ acknowledgements, failed/uncertain runs, competing edits, and revising earlier
 accepted work after inspecting later samples/results. Preserve original context,
 all saved history and unrelated manual work. A static audit or helper test does
 not satisfy those workflow scenarios.
+
+
+## CC-11f implementation and qualification
+
+The original task now continues from its accepted native alignment through oligo comparison, regions, primer/probe design and bounded specificity. Contextual next decisions use the installed adapters, writers and AnalysisRunner. There is no separate monolithic `genomics-design` interaction. The combined Journey Map retains all scientific milestones, child intake, historical inspection and the separate current position. Native completion opens the most recently saved scientific receipt, including after an earlier revision finishes during later work.
+
+Intake shares the retained-search owner with region review. The selected collection pins captured provider responses, query/coverage and explicit accession-version dispositions. Native admission refuses invented selections, unretained searches and rejected candidates without reasons. The pinned alignment collection carries that evidence into region and specificity decisions.
+
+An explicit revision may pause a later pending form and restore its exact fields, chemistry and original pins afterward. Accepted decisions remain append-only. Exact structured consumed references determine affected descendants; explicit updates preserve manual fields, retain old runs in history, clear incompatible execution and require an explicit native Run. One unfinished descendant may also be updated explicitly. Name/annotation edits retain scientific execution. Read-only dependency inspection reports which later decisions have been updated; the immutable dependency review records what was affected at the earlier save.
+
+The [CC-11f receipt](../test-prompts/conversation-controller-cc11f-20261122.md) qualifies the located workflow with actual MAFFT, Primer3, BLAST and native PCR, source/artifact read-backs, desktop/390px/320px, keyboard, cold contexts, restarts and lost responses. Source-provider inputs and the initial workspace proposal are deterministic fixtures. Public database availability and unrestricted model planning are not claimed. `located_workflow_verified` is separate from the unchanged audit baseline and full `workflow_verified`; GG-12 and full-corpus certification remain blocked under CC-16.

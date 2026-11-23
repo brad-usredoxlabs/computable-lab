@@ -1,3 +1,4 @@
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,17 +46,17 @@ export class FormDraftService {
   // preserves today's behavior byte-for-byte for every adapter WITHOUT the
   // hook (no adapter without onAccept ever reads this clock).
   constructor(private ctx: AppContext, private actor: string, private clock: () => string = () => new Date().toISOString()) {}
-  private async authorizedRead(id:string) {
+  private async authorizedRead(id:string,snapshot?:AclSnapshot) {
     const record=await this.ctx.store.get(id);
     if(!record)throw new DraftError(`Source ${id} changed or was removed.`,409);
-    if(!await this.canReadSource(record))throw new DraftError('Record access denied.',403);
+    if(!await this.canReadSource(record,snapshot))throw new DraftError('Record access denied.',403);
     return record;
   }
-  private async canReadSource(record:RecordEnvelope) {
+  private async canReadSource(record:RecordEnvelope,snapshot?:AclSnapshot) {
     // Immutable snapshots inherit their canonical source's read authority,
     // matching the native sequence owner at compile and acceptance alike.
     const source=object(record.payload).kind==='record-revision'?await this.ctx.store.get(String(object(record.payload).sourceRecordId)):record;
-    return Boolean(source)&&(!this.ctx.authorizationService||await this.ctx.authorizationService.canAccess(this.actor,'read',source!));
+    return Boolean(source)&&(!this.ctx.authorizationService||await this.ctx.authorizationService.canAccess(this.actor,'read',source!,snapshot));
   }
   private async read(id: string) {
     const env = await this.ctx.store.get(id);
@@ -110,10 +111,13 @@ export class FormDraftService {
     });
   }
   private async evaluate(draft: Omit<DraftRecord,'compiled'>, adapter: AdapterSpec, hidden: Set<string> = new Set(), baselines = new Map<string, RecordEnvelope>()): Promise<CompiledDraft> {
+    // One fresh authority snapshot per evaluation, including acceptance re-evaluation.
+    // Native source discovery must not reparse the entire ACL collection for every reference.
+    const aclSnapshot=await this.ctx.authorizationService?.buildAclSnapshot?.();
     const stage = stagingStore(this.ctx.store,hidden, { allowUpdates: adapter.allowUpdates === true, baselines,
       ...(adapter.sourceListingLimit === undefined ? {} : { sourceListingLimit: adapter.sourceListingLimit }),
-      canReadSource: record => this.canReadSource(record),
-      canWrite: record => this.ctx.authorizationService ? this.ctx.authorizationService.canAccess(this.actor, 'write', record) : Promise.resolve(false),
+      canReadSource: record => this.canReadSource(record,aclSnapshot),
+      canWrite: record => this.ctx.authorizationService ? this.ctx.authorizationService.canAccess(this.actor, 'write', record,aclSnapshot) : Promise.resolve(false),
     });
     // Authoring stages validated writes; updates require an explicit adapter capability.
     // Only staged records get owner access; canonical reads use the ordinary authorization service.
@@ -124,7 +128,8 @@ export class FormDraftService {
       },
     }),...(this.ctx.authorizationService?{authorizationService:new Proxy(this.ctx.authorizationService,{
       get:(_target,key)=>{
-        if(key==='canAccess')return async(actor:string,action:Parameters<AppContext['authorizationService']['canAccess']>[1],record:RecordEnvelope)=>stage.owns(record)||this.ctx.authorizationService.canAccess(actor,action,record);
+        if(key==='buildAclSnapshot')return async()=>aclSnapshot;
+        if(key==='canAccess')return async(actor:string,action:Parameters<AppContext['authorizationService']['canAccess']>[1],record:RecordEnvelope)=>stage.owns(record)||this.ctx.authorizationService.canAccess(actor,action,record,aclSnapshot);
         if(key==='ensureOwnerPolicy')return async()=>null;
         throw new Error(`Authorization capability ${String(key)} is unavailable during compilation.`);
       },
@@ -155,7 +160,7 @@ export class FormDraftService {
         const fidelity = authoring.checkRequest?.(intent, draft.input.userRequest) ?? [];
         if(fidelity.length)throw new DraftError(fidelity.map(d=>`${d.path}: ${d.message}`).join('; '));
         if(draft.input.target){
-          const target = await this.authorizedRead(draft.input.target.recordId);
+          const target = await this.authorizedRead(draft.input.target.recordId,aclSnapshot);
           if(draft.input.target.contentHash && contentHash(target.payload)!==draft.input.target.contentHash) throw new DraftError('Source changed. Reload and review the draft.',409);
         }
         result = await authoring.stage(context,this.actor,intent,draft.input.target?.recordId,()=>draft.createdAt);
@@ -204,8 +209,9 @@ export class FormDraftService {
       return lockSources(Object.keys(draft.compiled.reads).sort(),async()=>{
       if(!draft.compiled.canAccept) throw new DraftError('Draft is blocked. Correct the validation or policy diagnostics.');
       const baselines = new Map((draft.compiled.updates ?? []).map(before => [before.recordId, before]));
+      const sourceAuthority=await this.ctx.authorizationService?.buildAclSnapshot?.();
       for(const [source,hash] of Object.entries(draft.compiled.reads)){
-        const record=await this.authorizedRead(source);
+        const record=await this.authorizedRead(source,sourceAuthority);
         const written = draft.status === 'incomplete' && baselines.has(source) && draft.compiled.writes.find(write => write.recordId === source);
         if(contentHash(record.payload)!==hash && (!written || record.schemaId !== written.schemaId || contentHash(record.payload) !== contentHash(written.payload))) throw new DraftError('Source changed. Reload and review the draft.',409);
       }

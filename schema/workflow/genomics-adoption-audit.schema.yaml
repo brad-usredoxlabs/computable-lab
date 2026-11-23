@@ -24,6 +24,9 @@ properties:
         scope: {$ref: '#/$defs/text'}
         receipt: {$ref: '#/$defs/path'}
   workflow_verified: {type: boolean}
+  located_workflow_verified:
+    description: Qualification of located acceptance sources; the separate original-wording gap still blocks full corpus certification.
+    type: boolean
   sources:
     type: array
     minItems: 1
@@ -197,7 +200,14 @@ allOf:
     required: [adoptions]
     properties:
       status: {const: workflow_verified}
+      sources:
+        type: array
+        items:
+          type: object
+          properties:
+            availability: {enum: [located_local, located_external]}
       adoptions:
+        type: array
         allOf:
         - type: array
           contains: {type: object, properties: {slice: {const: CC-11b}}, required: [slice]}
@@ -231,3 +241,49 @@ allOf:
     properties: {status: {const: workflow_verified}}
   then:
     properties: {workflow_verified: {const: true}}
+
+- if:
+    required: [located_workflow_verified]
+    properties: {located_workflow_verified: {const: true}}
+  then:
+    required: [adoptions]
+    properties:
+      adoptions:
+        type: array
+        allOf:
+        - contains: {type: object, properties: {slice: {const: CC-11b}}, required: [slice]}
+        - contains: {type: object, properties: {slice: {const: CC-11c}}, required: [slice]}
+        - contains: {type: object, properties: {slice: {const: CC-11d}}, required: [slice]}
+        - contains: {type: object, properties: {slice: {const: CC-11e}}, required: [slice]}
+        - contains: {type: object, properties: {slice: {const: CC-11f}}, required: [slice]}
+      operations:
+        type: array
+        items:
+          type: object
+          properties: {state: {const: native_dispatch}}
+      gaps:
+        type: array
+        items:
+          type: object
+          if:
+            properties: {id: {const: GG-12}}
+          then:
+            properties:
+              status: {const: open}
+              owners: {const: [CC-16]}
+          else:
+            properties: {status: {const: verified}}
+      scenarios:
+        type: array
+        items:
+          type: object
+          properties:
+            verification:
+              type: object
+              properties: {status: {const: verified}, implementation: {const: implemented}, browser: {const: verified}}
+      checks:
+        type: array
+        contains:
+          type: object
+          required: [id, result]
+          properties: {id: {const: cc11f-continuous-native-browser}, result: {const: passed}}

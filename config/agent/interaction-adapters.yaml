@@ -986,8 +986,8 @@ adapters:
       useWhen:
       - Preserve sequence coordinates, selected regions and specificity evidence in a composed design workflow.
       limitations:
-      - Conversation Controller adoption is not installed. Existing standalone native features do not make this
-        interaction available; CC-11 owns adoption.
+      - The reserved monolithic genomics-design interaction is not installed. Continuous genomics now uses the installed
+        dna-alignment, oligo-comparison, sequence-regions, primer-design and sequence-specificity owners with explicit contextual continuations (CC-11f).
   gc-review:
     implemented: true
     owner: CC-12

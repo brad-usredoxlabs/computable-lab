@@ -287,6 +287,22 @@ components:
     - observed
   tests:
   - server/src/sequences/SequenceService.test.ts
+- id: continuous-native-genomics
+  state: present
+  disposition: keep
+  finding: Contextual native continuations use the same task and existing scientific writers/runner. Exact dependency
+    inspection and explicit revisions preserve accepted history and later manual decisions; no monolithic genomics-design
+    adapter is invented.
+  sources:
+  - path: server/src/sequences/sequenceRoutes.ts
+    contains:
+    - GenomicsContinuationService
+  - path: server/src/agent-runtime/InteractionController.ts
+    contains:
+    - const fresh=await this.runtime.get(id)
+  tests:
+  - server/src/agent-runtime/GenomicsContinuationService.test.ts
+  - app/e2e/genomics-journey.spec.ts
 operations:
 - id: import_sequences
   schema: schema/bio/sequence-action.schema.yaml
@@ -555,14 +571,13 @@ gaps:
   - CC-11d
   - CC-11e
   - CC-11f
-  status: open
-  finding: Journey Map inspection/navigation is not a native revision command or a universal descendant invalidation
-    scheduler. CC-11b supplies explicit comparison revision and saved-action inspection; region/design/assay/comparator
-    descendants and broader manual-work reconciliation remain open. CC-11c adds append-only region revision with
-    exact readable structured descendant review, preserving old outputs and manual chemistry; full design/specificity
-    revision remains open.
-  resolution: Connect native revisions to exact consumed dependencies, preserve prior accepted results/later manual
-    work, and expose review/recompute decisions without execution on inspection.
+  status: verified
+  finding: The installed native owners now continue under the original task, retain exact source/search/coordinate
+    lineage and append-only accepted history, and support explicit revision during later manual work or after completion.
+  resolution: Verified with real MAFFT, Primer3, BLAST and native PCR, desktop/390px/320px, cold contexts, backend
+    restarts, lost execution/save responses, earlier group reassignment and selective assay/specificity updates.
+    Inspection is read-only. Superseded evidence and unrelated work are retained; metadata edits reuse scientific
+    runs.
   sources:
   - path: specifications/journey-map.md
     contains:
@@ -570,8 +585,14 @@ gaps:
   - path: config/agent/interaction-adapters.yaml
     contains:
     - '  genomics-design:'
+  - path: server/src/agent-runtime/GenomicsContinuationService.ts
+    contains:
+    - class GenomicsContinuationService
+    - async inspect
+    - async continue
   receipts:
   - test-prompts/conversation-controller-cc11c-20261122.md
+  - test-prompts/conversation-controller-cc11f-20261122.md
 - id: GG-11
   requirements:
   - S1
@@ -584,15 +605,25 @@ gaps:
   - S8
   owners:
   - CC-11f
-  status: open
-  finding: No continuous controller/scientific/browser proof covers the longer vignette or shipped comparison adoption.
-  resolution: Run GS-01–14 with native read-backs, real engines and phone/restart/fault/revision evidence; do not
-    promote helpers or this audit to full workflow proof.
+  status: verified
+  finding: The installed native owners now continue under the original task, retain exact source/search/coordinate
+    lineage and append-only accepted history, and support explicit revision during later manual work or after completion.
+  resolution: Verified with real MAFFT, Primer3, BLAST and native PCR, desktop/390px/320px, cold contexts, backend
+    restarts, lost execution/save responses, earlier group reassignment and selective assay/specificity updates.
+    Inspection is read-only. Superseded evidence and unrelated work are retained; metadata edits reuse scientific
+    runs.
   sources:
   - path: test-prompts/conversation-controller-rollout.yaml
     contains:
     - 'id: dna-oligo-comparison'
     - 'id: dna-regions-primers-specificity'
+  - path: server/src/agent-runtime/GenomicsContinuationService.ts
+    contains:
+    - class GenomicsContinuationService
+    - async inspect
+    - async continue
+  receipts:
+  - test-prompts/conversation-controller-cc11f-20261122.md
 - id: GG-12
   requirements:
   - S8
@@ -931,16 +962,20 @@ scenarios:
   - Append a native revision; preserve accepted history, unrelated results and later manual work
   - Identify exact affected descendants, conflicts and reuse/recompute choices; name-only edits do not rerun engines
   verification:
-    implementation: partial
-    browser: partial
-    status: planned
+    implementation: implemented
+    browser: verified
+    status: verified
     receipts:
     - test-prompts/conversation-controller-cc11b-20261122.md
     - test-prompts/conversation-controller-cc11c-20261122.md
-    note: CC-11b comparison/child boundaries, read-only saved inspection, explicit comparison revision, desktop/390px/320px,
-      restart/lost acknowledgements and native refusal fixtures are delivered. Cross-region/design/assay/specificity
-      descendant reconciliation and the longer workflow remain assigned to CC-11c–f. CC-11c adds retained region/search
-      choices, native revision and exact readable descendant review; the full design/specificity chain remains open.
+    - test-prompts/conversation-controller-cc11f-20261122.md
+    note: 'Located acceptance workflow verified in one original task: retained provider evidence and selected collection,
+      real MAFFT alignment/comparison, saved group/region choices, real Primer3 assay and bounded native BLAST/PCR.
+      Earlier revision preserves an unfinished later form; completed group reassignment identifies affected descendants
+      and updates only explicitly selected assay/findings. Prior slice receipts supply child intake, stale/forbidden,
+      competing-edit and failed/uncertain-run boundaries. Provider inputs and workspace proposal are deterministic
+      fixtures; live public availability/model planning are not qualified. GG-12 remains a separate CC-16 source-wording
+      gap.'
 - id: GS-13
   requirements:
   - S1
@@ -964,16 +999,20 @@ scenarios:
   - Durable owner state and source/actor checks prevent duplicate execution or unauthorized completion
   - Progress, receipt, specific error and next action remain usable without duplicate review gates
   verification:
-    implementation: partial
-    browser: partial
-    status: planned
+    implementation: implemented
+    browser: verified
+    status: verified
     receipts:
     - test-prompts/conversation-controller-cc11b-20261122.md
     - test-prompts/conversation-controller-cc11c-20261122.md
-    note: CC-11b comparison/child boundaries, read-only saved inspection, explicit comparison revision, desktop/390px/320px,
-      restart/lost acknowledgements and native refusal fixtures are delivered. Cross-region/design/assay/specificity
-      descendant reconciliation and the longer workflow remain assigned to CC-11c–f. CC-11c adds retained region/search
-      choices, native revision and exact readable descendant review; the full design/specificity chain remains open.
+    - test-prompts/conversation-controller-cc11f-20261122.md
+    note: 'Located acceptance workflow verified in one original task: retained provider evidence and selected collection,
+      real MAFFT alignment/comparison, saved group/region choices, real Primer3 assay and bounded native BLAST/PCR.
+      Earlier revision preserves an unfinished later form; completed group reassignment identifies affected descendants
+      and updates only explicitly selected assay/findings. Prior slice receipts supply child intake, stale/forbidden,
+      competing-edit and failed/uncertain-run boundaries. Provider inputs and workspace proposal are deterministic
+      fixtures; live public availability/model planning are not qualified. GG-12 remains a separate CC-16 source-wording
+      gap.'
 - id: GS-14
   requirements:
   - S1
@@ -1012,10 +1051,18 @@ scenarios:
   - Audit completion alone never certifies the workflow or full corpus; original wording gap still blocks full-corpus
     certification
   verification:
-    implementation: unimplemented
-    browser: not_run
-    status: planned
-    receipts: []
+    implementation: implemented
+    browser: verified
+    status: verified
+    receipts:
+    - test-prompts/conversation-controller-cc11f-20261122.md
+    note: 'Located acceptance workflow verified in one original task: retained provider evidence and selected collection,
+      real MAFFT alignment/comparison, saved group/region choices, real Primer3 assay and bounded native BLAST/PCR.
+      Earlier revision preserves an unfinished later form; completed group reassignment identifies affected descendants
+      and updates only explicitly selected assay/findings. Prior slice receipts supply child intake, stale/forbidden,
+      competing-edit and failed/uncertain-run boundaries. Provider inputs and workspace proposal are deterministic
+      fixtures; live public availability/model planning are not qualified. GG-12 remains a separate CC-16 source-wording
+      gap.'
 checks:
 - id: server-native-baseline
   scope: existing_invariants_only
@@ -1181,6 +1228,21 @@ checks:
   - app/e2e/fixtures/seed-specificity-task.mts
   result: passed
   receipt: test-prompts/conversation-controller-cc11e-20261122.md
+- id: cc11f-continuous-native-browser
+  scope: adoption_invariants
+  command: CC11F_FIXTURE=<private-fixture> CC11F_RESTART_SERVICE=computable-5192-api.service PLAYWRIGHT_BASE_URL=http://computable:5192
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test e2e/genomics-journey.spec.ts --project=chromium
+    --workers=1
+  suites:
+  - app/e2e/genomics-journey.spec.ts
+  - app/e2e/fixtures/seed-genomics-journey.mts
+  - app/e2e/fixtures/retained-genomics-search.mts
+  - server/src/agent-runtime/GenomicsContinuationService.test.ts
+  - server/src/sequences/RetainedCollectionSelection.test.ts
+  - app/src/journeys/GenomicsContinuation.test.tsx
+  - app/src/journeys/genomicsJourneyMap.test.ts
+  result: passed
+  receipt: test-prompts/conversation-controller-cc11f-20261122.md
 adoptions:
 - slice: CC-11b
   scope: Conversation-owned fixed-backbone comparison, supplied oligo child intake, native execution recovery and
@@ -1200,3 +1262,9 @@ adoptions:
     capped/ambiguous/unsearched outcomes, interruption recovery and append-only findings. Full continuous workflow
     remains CC-11f.
   receipt: test-prompts/conversation-controller-cc11e-20261122.md
+- slice: CC-11f
+  scope: Continuous located genomics workflow and exact native revision/reconciliation, retained intake selection
+    provenance, saved-stage navigation, real-engine browser/mobile/restart/lost-response proof. The original DNA
+    wording gap remains CC-16; full corpus certification is blocked.
+  receipt: test-prompts/conversation-controller-cc11f-20261122.md
+located_workflow_verified: true

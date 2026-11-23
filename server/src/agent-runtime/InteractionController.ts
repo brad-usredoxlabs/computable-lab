@@ -37,10 +37,16 @@ export class InteractionController {
   return handler;
  }
  async chatContext(id:string){const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);if(!action?.adapterId)return null;const handler=await this.handler(action.adapterId);return handler.chatContext?{component:action.adapterId,...await handler.chatContext(id)}:null}
- async get(id:string){
+ async get(id:string):Promise<Awaited<ReturnType<typeof readAgentTask>>>{
   const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);
   if(task?.composition?.status==='running'){const {CompositionService}=await import('./CompositionService.js');return new CompositionService(this.ctx,this.root,this.actor,this.compile).get(id);}
-  const action=task?.actions.find(action=>action.actionId===task.currentActionId);if(action?.adapterId){const spec=await interactionAdapter(this.ctx,action.adapterId),handler=this.handlers[spec.restoration];if(handler?.restoreRead)return handler.restoreRead(id)}
+  const action=task?.actions.find(action=>action.actionId===task.currentActionId);if(action?.adapterId){const spec=await interactionAdapter(this.ctx,action.adapterId),handler=this.handlers[spec.restoration];if(handler?.restoreRead){try{return await handler.restoreRead(id) as Awaited<ReturnType<typeof readAgentTask>>}catch(error){
+    // A save can finish while this reader waits for the owner's flow lock.
+    // Restore the new current owner, rather than report the old owner's scope error.
+    const fresh=await this.runtime.get(id),current=fresh.tasks.find(t=>t.taskId===fresh.activeTaskId);
+    if(fresh.activeTaskId!==state.activeTaskId||current?.currentActionId!==task?.currentActionId)return this.get(id);
+    throw error;
+   }}}
   return readAgentTask(this.ctx,this.root,this.actor,id);
  }
  async start(raw:unknown){

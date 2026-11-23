@@ -18,6 +18,7 @@ async function snapshot(service:SequenceService,ctx:AppContext,id:string) {
  return {record,payload:object(revision.payload.snapshot),sourceId:revision.payload.sourceRecordId};
 }
 export async function placementBackbone(service:SequenceService,ctx:AppContext,id:string,dataRevision?:{id:string}) {
+ service=service.forReading();
  const config=await sequenceConfig('oligo-placement');const run=await snapshot(service,ctx,id);
  if(run.payload.kind!=='analysis-run'||run.payload.status!=='succeeded')fail('Choose a successful saved alignment before comparing oligos.');
  const executed=object(run.payload.frozenExecutionRef).id;
@@ -59,6 +60,7 @@ async function oligoSource(service:SequenceService,ctx:AppContext,id:string) {
  return {entry,sequence,residues,label:String(p.label??entry.sourceId),modifications:p.kind==='oligo-spec'?p.modifications??[]:[]};
 }
 export async function placementOptions(service:SequenceService,ctx:AppContext,alignmentId:string) {
+ service=service.forReading();
  const config=await sequenceConfig('oligo-placement');const backbone=await placementBackbone(service,ctx,alignmentId);
  const limit=(await sequenceConfig('alignment')).catalogLimit;const candidates=[];const warnings:string[]=[];
  const referenceIds=new Set(backbone.rows.map(row=>row.sequenceId));
@@ -116,6 +118,7 @@ export async function prepareOligoPlacement(service:SequenceService,ctx:AppConte
 }
 
 export async function reopenPlacement(service:SequenceService,ctx:AppContext,id:string) {
+ service=service.forReading();
  const run=await service.read(id);const p=object(run.payload);
  if(p.kind!=='analysis-run')fail('Select a saved oligo comparison.');
  const execution=await snapshot(service,ctx,String(object(p.frozenExecutionRef).id));

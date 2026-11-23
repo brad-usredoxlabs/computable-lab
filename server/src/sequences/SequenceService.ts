@@ -1,3 +1,4 @@
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 import {prepareSpecificity,saveSpecificityFindings} from './SpecificityWorkspace.js';
 import {preparePrimerDesign,savePrimerAssay} from './PrimerDesignWorkspace.js';
 import { createHash } from 'node:crypto';
@@ -6,7 +7,7 @@ import type { RecordEnvelope } from '../store/types.js';
 import { RecordRevisionService, contentHash, object, revisionRef, withRecordLock } from '../revisions/RecordRevisionService.js';
 import { AnalysisRunner } from '../analysis/analysisRunner.js';
 import {prepareOligoPlacement} from './OligoPlacementWorkspace.js';
-import {saveConservationRegions} from './ConservationWorkspace.js';
+import {conservationSnapshot,saveConservationRegions} from './ConservationWorkspace.js';
 import { evaluatePredicate } from '../lint/PredicateEvaluator.js';
 import type { Predicate } from '../lint/types.js';
 import { normalizeSequence, type AlphabetSpec } from './sequenceEngine.js';
@@ -15,19 +16,25 @@ const common = 'https://computable-lab.com/schema/computable-lab/';
 export class SequenceError extends Error { constructor(message: string, public status = 422, public runId?:string, public runStatus?:unknown) { super(message); } }
 export class SequenceService {
   constructor(private ctx: AppContext, private actor: string, private now: () => string = () => new Date().toISOString()) {}
+  private readFrame?:{authority?:Promise<AclSnapshot|undefined>};
+  /** One fresh authority snapshot for a read tree. Never retain across requests. */
+  forReading():SequenceService{if(this.readFrame)return this;const reader=new SequenceService(this.ctx,this.actor,this.now);reader.readFrame={};return reader;}
+  private writable(){if(this.readFrame)throw new SequenceError('A scientific read scope cannot write records or capture revisions.');}
   validate(request: unknown): Record<string, any> {
     const validation = this.ctx.validator.validate(request, SEQUENCE_SCHEMA+'sequence-action.schema.yaml');
     if (!validation.valid) throw new SequenceError(validation.errors?.map(e=>`${e.path}: ${e.message}`).join('; ') ?? 'Invalid sequence action');
     return request as Record<string, any>;
   }
-  async read(id: string): Promise<RecordEnvelope> {
+  async read(id: string, authority?:AclSnapshot): Promise<RecordEnvelope> {
+    if(this.readFrame&&authority===undefined)authority=await(this.readFrame.authority??=this.ctx.authorizationService?.buildAclSnapshot?.()??Promise.resolve(undefined));
     const env = await this.ctx.store.get(id);
     if (!env) throw new SequenceError(`Record not found: ${id}`,404);
     const source = object(env.payload).kind === 'record-revision' ? await this.ctx.store.get(String(object(env.payload).sourceRecordId)) : env;
-    if (!source || (this.ctx.authorizationService && !await this.ctx.authorizationService.canAccess(this.actor,'read',source))) throw new SequenceError('Record access denied.',403);
+    if (!source || (this.ctx.authorizationService && !await this.ctx.authorizationService.canAccess(this.actor,'read',source,authority))) throw new SequenceError('Record access denied.',403);
     return env;
   }
   async pin(ref: {id:string}, allowed?: string[]): Promise<{kind:'record';type:'record-revision';id:string}> {
+    this.writable();
     const env = await this.read(ref.id);
     const service = new RecordRevisionService(this.ctx.store, this.now);
     const revision = object(env.payload).kind === 'record-revision' ? await service.read(ref) : await service.capture(env,this.actor,'research-use');
@@ -38,6 +45,7 @@ export class SequenceService {
     return revisionRef(revision.recordId);
   }
   async save(payload: Record<string,unknown>, schemaId: string): Promise<RecordEnvelope> {
+    this.writable();
     const id = String(payload.id); const prior = await this.ctx.store.get(id);
     if (prior) {
       await this.read(id);
@@ -59,6 +67,7 @@ export class SequenceService {
     return `ANR-${contentHash(request).slice(0,24)}`;
   }
   async apply(raw: unknown): Promise<Record<string,unknown>> {
+    this.writable();
     const req=this.validate(raw); const hash=contentHash(req);
     const receiptId=`SEQACT-${contentHash({actor:this.actor,requestId:req.requestId}).slice(0,24)}`;
     return withRecordLock(this.ctx.store,receiptId,async()=>{
@@ -128,7 +137,11 @@ export class SequenceService {
       }
       case 'save_collection': {
         const members=[];for(const ref of req.members) members.push(await this.pin(ref,['sequence']));
-        const record=await this.save({kind:'sequence-collection',id:id('SEQSET'),label:req.label,members,...(req.links?{links:req.links}:{})},SEQUENCE_SCHEMA+'sequence-collection.schema.yaml');
+        const searchRefs=req.searchRefs??[],decisions=object(req.searchDecisions),accessions=new Set<string>();
+        for(const member of members){const row=await conservationSnapshot(this,this.ctx,member.id);const accession=object(row.payload.source).accession;if(typeof accession==='string')accessions.add(accession)}
+        if(Object.keys(decisions).some(key=>!searchRefs.some((ref:{id:string})=>ref.id===key)))throw new SequenceError('A collection decision names an unretained search.');
+        for(const ref of searchRefs){const snapshot=(await conservationSnapshot(this,this.ctx,ref.id)).payload;if(snapshot.kind!=='sequence-search-snapshot'||snapshot.studyId!==req.links?.studyId)throw new SequenceError('Retained search evidence must belong to this collection project.');for(const [accession,value] of Object.entries(object(decisions[ref.id]))){const choice=object(value);if(!(snapshot.candidates as Array<{accession:string}>).some(c=>c.accession===accession)||!['selected','rejected','unreviewed'].includes(String(choice.status))||choice.status==='rejected'&&!String(choice.reason??'').trim()||choice.status==='selected'&&!accessions.has(accession))throw new SequenceError('Review each search disposition against imported accession versions; rejected candidates need reasons.');}}
+        const record=await this.save({kind:'sequence-collection',id:id('SEQSET'),label:req.label,members,...(req.links?{links:req.links}:{}),...(searchRefs.length?{searchRefs,searchDecisions:decisions}:{})},SEQUENCE_SCHEMA+'sequence-collection.schema.yaml');
         return {recordId:record.recordId,revisionRef:await this.pin({id:record.recordId},['sequence-collection'])};
       }
       case 'create_oligo': {

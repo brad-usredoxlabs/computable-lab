@@ -1,3 +1,4 @@
+import {affectedDependencies} from './ConservationWorkspace.js';
 import {readFile,readdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {isAbsolute,join} from 'node:path';
@@ -19,6 +20,7 @@ export async function thermodynamicHash(path:string){
 }
 export async function primerAdapterHash(){const hash=createHash('sha256');for(const name of ['primerDesign','PrimerDesignWorkspace','sequenceRuntime','sequenceArtifacts']){try{hash.update(await readFile(new URL('./'+name+'.js',import.meta.url)))}catch{hash.update(await readFile(new URL('./'+name+'.ts',import.meta.url)))}}hash.update(await readFile(new URL('../../../config/sequence-analysis/primer-design.yaml',import.meta.url)));return hash.digest('hex')}
 export async function designSource(service:SequenceService,ctx:AppContext,regionSetId:string,referenceId:string,regionId:string):Promise<DesignSource>{
+ service=service.forReading();
  const saved=await readConservationSet(service,ctx,regionSetId),reference=saved.source.rows.find(r=>r.sequenceId===referenceId),region=saved.intervals.find(r=>r.recordId===regionId||r.revisionRef.id===regionId),groups=saved.declaration.groups as DesignSource['groups'];
  if(!reference||!groups.target.includes(referenceId))fail('Choose an explicit target reference from the saved region decision.');if(!region)fail('Choose a region in the exact saved region decision.');
  const seq=await conservationSnapshot(service,ctx,reference!.revisionId!);if((await sequenceConfig('alphabets'))[String(seq.payload.alphabet)]?.family!=='dna')fail('Primer3 design supports DNA; explicitly convert other alphabets before this step.');
@@ -44,6 +46,7 @@ export async function executePrimerMethod(ctx:AppContext,method:Record<string,an
  const raw=await command([...primerPolicy().engineArguments,path]);return interpretPrimerOutput(source,parameters.settings,raw,ep.thermodynamicParametersPath);
 }
 export async function reopenPrimerDesign(service:SequenceService,ctx:AppContext,id:string,pins:{artifactRef?:{id:string};dataRef?:{id:string}}={}){
+ service=service.forReading();
  const entry=await conservationSnapshot(service,ctx,id);if(entry.payload.kind!=='analysis-run')fail('Choose a saved native design run.');const run=entry.payload,plan=(await conservationSnapshot(service,ctx,String(object(run.frozenExecutionRef).id))).payload;
  for(const key of ['inputs','parameters','frozenRevisionRef'])if(contentHash(run[key])!==contentHash(plan[key]))fail('A frozen native design field changed.');
  const method=(await conservationSnapshot(service,ctx,String(object(plan.frozenRevisionRef).id))).payload,m=object(method.sequenceMethod);
@@ -84,11 +87,21 @@ export async function savePrimerAssay(service:SequenceService,ctx:AppContext,req
  }
  const collection=await service.apply({operation:'save_collection',requestId:'references-'+hash.slice(0,24),label:req.label+' · supplied comparator scope',links:{studyId:source.studyId},members:source.rows.filter(r=>source.groups.target.includes(r.sequenceId)||source.groups.outgroup.includes(r.sequenceId)).map(r=>revisionRef(r.revisionId!))});
  const assay=await service.apply({operation:'save_assay',requestId:'assay-'+hash.slice(0,24),assay:{kind:'assay-definition',id:'ASSAY-'+hash.slice(0,24),name:req.label,assay_type:'PCR primer/probe computational design',instrument_type:readout.instrument_type,derivedFromRevisionRef:candidateRef,readout_def_refs:[readoutRef],oligos:Object.entries(oligoRefs).map(([role,oligoRef])=>({role,oligoRef,...(role==='probe'?{readoutRef}:{})})),expectedProductLength:candidate.pair.productLength,referenceCollectionRef:collection.revisionRef,...(req.notes?{notes:req.notes}:{})}}),assayRef=await service.pin({id:String(assay.recordId)},['assay-definition']);
- if(req.supersedes){const previous=await readPrimerDecision(service,ctx,req.supersedes.id);if(previous.source.studyId!==source.studyId)fail('Revise a saved design in this project.');}
- const decision=await service.save({kind:'primer-design-decision',id:'PDD-'+hash.slice(0,24),label:req.label,studyId:source.studyId,candidateRef,assayRef,collectionRef:collection.revisionRef,regionSetRef:inputs.regions,analysisRunRef:runRef,oligoRefs,...(req.notes?{notes:req.notes}:{}),...(req.supersedes?{supersedes:req.supersedes}:{})},common+'sequence-analysis/primer-design-decision.schema.yaml');
+ let dependencyReviewRef;
+ if(req.supersedes){
+  const previous=await readPrimerDecision(service,ctx,req.supersedes.id);if(previous.source.studyId!==source.studyId)fail('Revise a saved design in this project.');
+  const mods=(oligos:Record<string,any>,values:Record<string,any>)=>Object.fromEntries(Object.keys(oligos).sort().map(role=>[role,values[role]??[]]));
+  const before={oligos:previous.candidate.candidate.oligos,regionSetRef:previous.payload.regionSetRef,readoutRef:(previous.assay.readout_def_refs as unknown[])[0],modifications:mods(previous.candidate.candidate.oligos,Object.fromEntries(Object.entries(previous.oligos).map(([role,oligo])=>[role,object(oligo).modifications??[]])))},after={oligos:candidate.oligos,regionSetRef:inputs.regions,readoutRef,modifications:mods(candidate.oligos,req.modifications)};
+  if(contentHash(before)!==contentHash(after)){
+   const affected=await affectedDependencies(service,ctx,new Set([req.supersedes.id,previous.recordId]));
+   if(affected.length){const review=await service.save({kind:'scientific-dependency-review',id:'SREV-'+contentHash({previous:req.supersedes,target:'PDD-'+hash.slice(0,24),affected}).slice(0,24),upstreamFrom:req.supersedes,upstreamToId:'PDD-'+hash.slice(0,24),status:'needs-review',affected},common+'sequence-analysis/scientific-dependency-review.schema.yaml');dependencyReviewRef=await service.pin({id:review.recordId},['scientific-dependency-review'])}
+  }
+ }
+ const decision=await service.save({kind:'primer-design-decision',id:'PDD-'+hash.slice(0,24),label:req.label,studyId:source.studyId,candidateRef,assayRef,collectionRef:collection.revisionRef,regionSetRef:inputs.regions,analysisRunRef:runRef,oligoRefs,...(dependencyReviewRef?{dependencyReviewRef}:{}),...(req.notes?{notes:req.notes}:{}),...(req.supersedes?{supersedes:req.supersedes}:{})},common+'sequence-analysis/primer-design-decision.schema.yaml');
  return {recordId:decision.recordId,assayId:assay.recordId,candidateId:p.recordId,revisionRef:await service.pin({id:decision.recordId},['primer-design-decision']),assayRef,candidateRef,analysisRunRef:runRef,artifactRef,regionSetRef:inputs.regions,specificityInputs:{references:collection.revisionRef,...oligoRefs},status:'saved'};
 }
 export async function readPrimerDecision(service:SequenceService,ctx:AppContext,id:string){
+ service=service.forReading();
  const entry=await conservationSnapshot(service,ctx,id),p=entry.payload as Record<string,any>;if(p.kind!=='primer-design-decision')fail('Choose a saved design decision.');
  const c=(await conservationSnapshot(service,ctx,String(object(p.candidateRef).id))).payload as Record<string,any>,saved=await reopenPrimerDesign(service,ctx,String(object(p.analysisRunRef).id),{artifactRef:c.artifactRef,...(c.dataRef?{dataRef:c.dataRef}:{})}),assay=(await conservationSnapshot(service,ctx,String(object(p.assayRef).id))).payload;
  if(!saved.result||c.kind!=='primer-design-candidate'||contentHash(c.candidate)!==contentHash(saved.result.candidates[c.candidate.index])||c.algorithm!==saved.result.algorithm||c.origin!==c.candidate.origin||contentHash(c.sourceRef)!==contentHash(object(saved.plan.inputs).reference)||contentHash(c.regionRef)!==contentHash(object(saved.plan.inputs).region)||contentHash(c.regionSetRef)!==contentHash(object(saved.plan.inputs).regions)||c.inputHash!==saved.result.inputHash||contentHash(c.regionSetRef)!==contentHash(p.regionSetRef)||contentHash(c.analysisRunRef)!==contentHash(p.analysisRunRef)||c.artifactContentHash!==contentHash(saved.result)||contentHash(assay.derivedFromRevisionRef)!==contentHash(p.candidateRef)||p.studyId!==saved.source.studyId)fail('The saved design lineage disagrees with its native evidence.');
@@ -99,5 +112,6 @@ export async function readPrimerDecision(service:SequenceService,ctx:AppContext,
  }
  const collection=(await conservationSnapshot(service,ctx,String(object(p.collectionRef).id))).payload,expectedRefs=saved.source.rows.filter(r=>saved.source.groups.target.includes(r.sequenceId)||saved.source.groups.outgroup.includes(r.sequenceId)).map(r=>revisionRef(r.revisionId!));if(contentHash(collection.members)!==contentHash(expectedRefs)||contentHash(assay.referenceCollectionRef)!==contentHash(p.collectionRef))fail('The explicit comparator scope changed.');
  for(const r of assay.readout_def_refs as {id:string}[])if((await conservationSnapshot(service,ctx,r.id)).payload.kind!=='readout-definition')fail('The saved readout is unavailable.');
+ if(p.dependencyReviewRef){const review=(await conservationSnapshot(service,ctx,p.dependencyReviewRef.id)).payload;if(review.kind!=='scientific-dependency-review'||review.upstreamToId!==entry.sourceId)fail('The dependency review belongs to a different assay decision.');}
  return {recordId:entry.sourceId,payload:p,source:saved.source,candidate:c,assay,oligos,specificityInputs:{references:p.collectionRef,...p.oligoRefs as Record<string,unknown>},run:saved};
 }

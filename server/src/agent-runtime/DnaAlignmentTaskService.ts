@@ -1,3 +1,4 @@
+import {RetainedSequenceSearch} from './RetainedSequenceSearch.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -63,6 +64,7 @@ export class DnaAlignmentTaskService {
       return projectAgentTask(this.ctx,state);
     });
   }
+  searches(){return new RetainedSequenceSearch(this.ctx,this.root,this.actor,dnaTaskPolicy().adapter)}
   get(id:string){return this.restoreRead(id)}
   async source(id:string){
     const state=await this.runtime.get(id),action=this.action(this.task(state)),ref=object(action.workingValues.sourceRef);
@@ -109,6 +111,7 @@ export class DnaAlignmentTaskService {
       const adapter=dnaTaskPolicy().nativeAdapters[String(intent.operation)];
       if(!adapter)throw new AgentRuntimeError('Review a DNA import or collection here. MAFFT requires its explicit Run action.',422);
       if(intent.operation==='import_sequences'&&intent.studyId===undefined)intent.studyId=action.input.studyId;
+      if(intent.operation==='save_collection'){intent.searchRefs=action.workingValues.searches??[];intent.searchDecisions=object(action.workingValues.fields).searchDecisions??{};}
       if(intent.operation==='save_collection'&&object(intent.links).studyId===undefined)intent.links={...object(intent.links),studyId:action.input.studyId};
       if((intent.operation==='import_sequences'?intent.studyId:object(intent.links).studyId)!==action.input.studyId)throw new AgentRuntimeError('This DNA review belongs to another project.');
       const prior=await this.native(action,id,task.taskId),fingerprint=contentHash(intent),pending=object(action.workingValues.pendingCompile);
@@ -157,7 +160,7 @@ export class DnaAlignmentTaskService {
   }
   async chatContext(id:string){const state=await this.runtime.get(id),task=this.task(state),action=this.action(task);return {studyId:action.input.studyId,fields:action.workingValues.fields??{},collection:action.workingValues.collection??null,review:action.review??null,execution:action.workingValues.execution??null}}
   async restoreRead(id:string){return this.locked(id,async()=>{
-    let state=await this.runtime.get(id);if(!state.activeTaskId)return projectAgentTask(this.ctx,state);
+    let state=await this.runtime.get(id);if(state.activeTaskId)state=await this.searches().recoverSearch(id,state);if(!state.activeTaskId)return projectAgentTask(this.ctx,state);
     const task=this.task(state),action=this.action(task),draft=await this.native(action,id,task.taskId);
     if(draft?.status==='accepted')return this.advanceLocked(id,false);
     const execution=object(action.workingValues.execution);
@@ -225,10 +228,11 @@ export class DnaAlignmentTaskService {
     const method=object((await revisions.read(object(payload.frozenRevisionRef) as {id:string})).payload.snapshot),sequenceMethod=object(method.sequenceMethod),endpointRef=object(sequenceMethod.endpointRevisionRef),request=object(execution.request);
     const endpoint=object((await revisions.read(endpointRef as {id:string})).payload.snapshot);
     if(sequenceMethod.operation!=='mafft'||endpoint.engine!=='mafft'||endpointRef.id!==object(request.endpointRef).id||contentHash(payload.parameters)!==contentHash(request.parameters)||!endpoint.version||!endpoint.executableSha256)throw new AgentRuntimeError('The saved alignment engine or parameters disagree with the pinned execution.');
+    if(action.status==='pending'&&execution.phase!=='succeeded')state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId:action.actionId,...(action.review?{review:action.review}:{}),workingValues:{...action.workingValues,execution:{...execution,phase:'succeeded',runExists:true}}});
     if(action.status!=='result-ready')state=await this.command(id,{type:'record-result',taskId:task.taskId,actionId:action.actionId,result:{kind:'selection',records:[{recordId:runId,revision:token(run)!}]}});
     task=this.task(state);action=this.action(task);if(!action.boundResult)throw new AgentRuntimeError('The alignment has no verified typed result.');
     await verifyInteractionReferences(this.ctx,this.actor,action.boundResult);
-    const url=`/ingestion/dna/${encodeURIComponent(String(action.input.studyId))}?alignment=${encodeURIComponent(runId)}`;
+    const url=`/ingestion/dna/${encodeURIComponent(String(action.input.studyId))}?${new URLSearchParams({alignment:runId,agentConversation:id,agentTask:task.taskId,agentInspect:action.actionId})}`;
     const summary=`Aligned ${reopened.members.length} pinned sequences with MAFFT. [Open the saved alignment](${url}).`;
     const delivery=action.continuation??{deliveryId:'dna-result-'+action.actionId,prompt:task.prompt,result:{success:true,notes:[summary]},nativeSelection:{studyId:action.input.studyId,alignmentRunId:runId,collection:reopened.collection,alignmentArtifactId:artifact.recordId,url}};
     if(!action.continuation)await this.runtime.recordContinuation(id,task.taskId,action.actionId,delivery);

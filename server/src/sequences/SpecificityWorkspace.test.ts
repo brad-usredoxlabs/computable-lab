@@ -3,6 +3,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {specificityFixture} from './specificityNativeFixture.js';
 import {closeRegionFixtures} from './conservationNativeFixture.js';
 import {executeSpecificityRun,reopenSpecificityRun,readSpecificityDecision,readSpecificityScope} from './SpecificityWorkspace.js';
+import {readPrimerDecision} from './PrimerDesignWorkspace.js';
 import {contentHash,object,RecordRevisionService} from '../revisions/RecordRevisionService.js';
 const tuple=(c:any)=>({draftId:c.draftId,revision:c.revision,reviewHash:c.reviewHash});
 afterEach(async()=>{vi.restoreAllMocks();await closeRegionFixtures()});
@@ -16,6 +17,12 @@ describe.skipIf(!process.env.CL_TEST_BLAST||!process.env.CL_TEST_PRIMER3)('actua
   const negative=String(f.extras[2]!.recordId);expect(blast.report.summary.rows.filter((r:any)=>r.sequenceId===negative).every((r:any)=>r.status==='no-hit-reported-under-settings')).toBe(true);expect(pcr.report.summary.rows.find((r:any)=>r.sequenceId===negative).status).toBe('no-product-reported-under-settings');expect(pcr.report.summary.rows.find((r:any)=>r.sequenceId===f.extras[3]!.recordId).status).toBe('unresolved-ambiguous-reference');
   const scan=vi.spyOn(engine,'virtualPcr'),before=contentHash(await f.ctx.store.list({}));await reopenSpecificityRun(f.service,f.ctx,runs.blastn.recordId);expect(contentHash(await f.ctx.store.list({}))).toBe(before);expect(scan).not.toHaveBeenCalled();
   const save=await f.native.compile({adapter:'sequence-specificity',intent:{operation:'save_specificity_findings',label:'Saved bounded findings',scopeRef:prepared.scopeRef,runRefs:Object.fromEntries(Object.entries(runs).map(([k,r]:[string,any])=>[k,{kind:'record',type:'analysis-run',id:r.recordId}])),notes:'Keep the scientist interpretation bounded'}});expect(save.canAccept,JSON.stringify(save.diagnostics)).toBe(true);const accepted=await f.native.accept(tuple(save)),decision=await readSpecificityDecision(f.service,f.ctx,String(accepted.recordId));expect(object(decision.design.oligos.probe).modifications).toHaveLength(2);expect(decision.scope.coverage.externalDatabases).toBe('not-searched');expect(decision.payload.notes).toContain('scientist');expect(await f.native.accept(tuple(save))).toMatchObject({recordId:accepted.recordId});
+  // A later assay chemistry revision must stage its exact downstream dependency
+  // review through the real draft boundary, without overwriting or rerunning it.
+  const scientificRecords=async()=>contentHash((await f.ctx.store.list({})).filter(r=>!['form-draft','access-policy'].includes(String(object(r.payload).kind)))),beforeRevision=await scientificRecords(),revision=await f.native.compile({adapter:'primer-design',intent:{operation:'save_primer_design_assay',label:'Reviewed assay chemistry',designRunRef:f.design.analysisRunRef,candidateIndex:0,readoutRef:{kind:'record',type:'readout-definition',id:f.readout.recordId},modifications:{probe:[{position:'5-prime',label:'6-FAM',role:'reporter'},{position:'3-prime',label:'BHQ1',role:'quencher'}]},notes:'Preserve the later specificity interpretation',supersedes:f.design.revisionRef}});
+  expect(revision.canAccept,JSON.stringify(revision.diagnostics)).toBe(true);expect(await scientificRecords()).toBe(beforeRevision);
+  const revised=await f.native.accept(tuple(revision)),assay=await readPrimerDecision(f.service,f.ctx,String(revised.recordId)),review=object((await f.service.read(String(object(assay.payload.dependencyReviewRef).id))).payload).snapshot as any;
+  expect(review.affected.some((row:any)=>row.recordId===accepted.recordId)).toBe(true);expect(await readSpecificityDecision(f.service,f.ctx,String(accepted.recordId))).toEqual(decision);expect(scan).not.toHaveBeenCalled();
  },180000);
  it('keeps hit-limit, excluded/missing comparators, ambiguous bases and PCR product-limit failures distinct',async()=>{
   const f=await specificityFixture(),one=object(f.collection.revisionRef),collection=(await f.service.read(String(one.id))).payload as any,excluded=collection.snapshot.members[1].id;

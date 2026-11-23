@@ -9,6 +9,7 @@ adapters:
     domain: sequences
     operations: [prepare_primer_design, save_primer_design_assay]
     humanReviewedCreate: true
+    sourceListingLimit: 10001
     projection: {}
   conservation-regions:
     domain: sequences

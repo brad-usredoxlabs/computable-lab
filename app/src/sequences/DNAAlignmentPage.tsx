@@ -1,3 +1,4 @@
+import {IntakeSearch} from './IntakeSearch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell'
@@ -142,11 +143,11 @@ export function DNAAlignmentPage() {
    }
   }catch(e){setError((e as Error).message)}
  }
- async function fetchAccessions() {
+ async function fetchAccessions(selectedAccessions?:string[]) {
   setBusy(true);setError('')
   try {
    const rows:SourceSequence[]=[]
-   for(const accession of accessions.split(/[\s,;]+/).filter(Boolean)) {
+   for(const accession of selectedAccessions??accessions.split(/[\s,;]+/).filter(Boolean)) {
     const data=await sequenceApi(`/source?source=ncbi&db=nucleotide&accession=${encodeURIComponent(accession)}`)
     if(!data.sequences?.length)throw new Error(`No nucleotide sequences returned for ${accession}.`)
     for(const row of data.sequences)rows.push({...row,alphabet:/U/i.test(row.residues)?'iupac_rna':'iupac_dna'})
@@ -199,6 +200,7 @@ export function DNAAlignmentPage() {
     <label>DNA FASTA<textarea aria-label="DNA FASTA" rows={10} spellCheck={false} value={fasta} onChange={e=>{setFasta(e.target.value);task.patch({}, {fasta:e.target.value,sourceRows:sourceRows.current});if(draft.active)controller.current?.reject()}}/></label>
     <button disabled={!fasta.trim()} onClick={reviewImport}>Review import</button>
    </fieldset>
+   {task.owned&&task.conversationId&&<IntakeSearch conversationId={task.conversationId} searchRefs={task.searchRefs} decisions={task.fields.searchDecisions??{}} disabled={locked} search={task.search} patch={task.patch} fetchSelected={fetchAccessions}/>}
    <details><summary>Fetch sequences by NCBI accession</summary><label>Accessions<textarea aria-label="NCBI accessions" rows={2} value={accessions} disabled={locked} onChange={e=>{setAccessions(e.target.value);task.patch({accessions:e.target.value})}}/></label><button disabled={locked||!accessions.trim()} onClick={()=>void fetchAccessions()}>Fetch for review</button></details>
    {(catalog?.candidates.length??0)>0&&<button disabled={locked} onClick={()=>{task.patch({stage:'review',selection,label,endpoint});setSearch(prev=>{const next=new URLSearchParams(prev);next.set('stage','review');return next})}}>Review existing project sequences</button>}
   </>:stage==='review'?<>
