@@ -4,8 +4,9 @@ required_cases: all
 controller: Conversation Controller
 plan: .hermes/plans/2026-11-20-conversation-controller-corpus-rollout.md
 baseline_commit: a808e01c336dec157976f99dddd671e418896b5d
-completion_rule: Every required case needs controller browser evidence and scientific read-back; missing or blocked
-  cases prevent full completion.
+completion_rule: Every required case needs controller browser evidence, scientific read-back and Journey Component
+  Contract conformance on the served revision. Earlier scientific receipts retain their scope and do not certify
+  every family's component adoption; missing or blocked cases prevent full completion.
 protocol_lifecycle:
   contract: specifications/protocol-lifecycle-contract.md
   audit: specifications/protocol-lifecycle-audit.yaml
@@ -28,6 +29,9 @@ sources:
   gc_chemstation_manual: /mnt/vast/gc-fid/manual/ChemStation-FAME-Manual.md
   original_corpus: /mnt/vast/home/brad/git/computable-lab/test-prompts/corpus2.md
   protocol_lifecycle: specifications/protocol-lifecycle-contract.md
+  journey_component_contract: specifications/journey-component-contract.md
+  journey_component_authoring: specifications/journey-component-authoring.md
+  journey_component_implementation: specifications/journey-component-implementation-20261123.md
 inventory_gaps:
 - id: manifest-drift
   resolve_in: CC-04
@@ -35,7 +39,7 @@ inventory_gaps:
     + 10 uL of each stock), 3.2 mL delivered, 6.8 mL remaining.
   status: resolved
 - id: original-dna-prompt
-  resolve_in: CC-04
+  resolve_in: CC-16
   finding: Original separately mentioned DNA prompt/journey-architect.md not found in local checkout, Git tracked
     paths, or bounded NAS test-prompts inventory. Section 6 of the architecture map and shipped sequence specifications
     cover the known vignette; original wording remains unavailable. Full-corpus certification remains blocked.
@@ -62,6 +66,17 @@ shared_requirements:
 - native_acceptance_and_execution_boundaries
 - desktop_phone_recovery
 - actor_and_source_revision_checks
+- declared_native_component_completion_and_typed_evidence
+- bounded_authorized_read_only_server_facts
+- shared_projection_for_chat_native_boards_and_journey_map
+- independent_completion_execution_freshness_and_current_viewed_position
+- unknown_facts_remain_unknown
+- registered_presentations_and_accessible_board_open_focus
+- installation_distinct_from_readiness_and_authorization
+- native_revision_ownership_consumed_revisions_and_annotation_reuse
+- retain_accepted_history_pending_work_and_selective_descendant_review
+- component_conformance_with_native_fault_evidence_and_inapplicability_reasons
+- contextual_refusals_and_explicit_native_recovery
 faults:
 - reload_before_acceptance
 - server_restart_after_native_save_before_receipt
@@ -367,14 +382,18 @@ cases:
   - configured provider file linking
   - 'image analysis / Napari integration boundary: unimplemented, outcome undefined'
   required_outputs:
-  - run-linked data references
-  - agreed analysis artifact, operation still undefined
+  - run-linked data references with reviewed channel/dimension and well/run mappings
+  - agreed analysis artifact and verified source/result revisions, operation still undefined
+  - shared projection separating attachment, reviewed inputs, attempts, saved evidence and freshness
+  - original task and selections retained across declared desktop/phone handoff and recovery
   verification:
     implementation: unimplemented
     deployment: not_verified
     browser: not_run
     full_case: blocked_scope
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-14 must first agree the real fixture, operation and device boundary, then qualify native analysis and
+      Journey Component Contract admission together. File linking, process launch or a generic Napari link cannot
+      certify analysis completion. No image outcome or component adoption is claimed yet.
 - id: creation-vendor
   source: creation
   source_section: Button 1 / vendor result
@@ -528,6 +547,11 @@ cases:
     note: CC-10 native import, pinned collection, real MAFFT 7.526, source/coordinate-map read-back and original
       conversation return pass on :5192, including desktop/390px/320px, API restart and lost import/execution acknowledgements.
       Navigation is a deterministic fixture; original DNA wording remains a separate inventory gap. See test-prompts/conversation-controller-cc10-20261121.md.
+      JCC-01–05 subsequently qualify the shared genomics projection/boards and original-task recovery on :5174/:5192
+      within the implementation receipt's scope; no additional CC-11 adoption phase is required.
+    receipts:
+    - test-prompts/conversation-controller-cc10-20261121.md
+    - specifications/journey-component-implementation-20261123.md
 - id: dna-oligo-comparison
   source: dna_oligos
   slices:
@@ -559,6 +583,11 @@ cases:
       have the implementation; see test-prompts/conversation-controller-cc11f-20261122.md. Original DNA utterance
       recovery remains a separate CC-16 gate; live public-search availability and unrestricted model planning are
       not certified.
+      JCC-01–05 complete component adoption for the located genomics workflow, retaining native revision ownership
+      and later unfinished work; they do not recover the original wording or broaden the scientific claims.
+    receipts:
+    - test-prompts/conversation-controller-cc11f-20261122.md
+    - specifications/journey-component-implementation-20261123.md
 - id: dna-regions-primers-specificity
   source: architecture_map
   source_section: Section 6 / Sequences to specificity
@@ -597,6 +626,11 @@ cases:
       have the implementation; see test-prompts/conversation-controller-cc11f-20261122.md. Original DNA utterance
       recovery remains a separate CC-16 gate; live public-search availability and unrestricted model planning are
       not certified.
+      JCC-01–05 complete component adoption for the located genomics workflow, retaining native revision ownership
+      and later unfinished work; they do not recover the original wording or broaden the scientific claims.
+    receipts:
+    - test-prompts/conversation-controller-cc11f-20261122.md
+    - specifications/journey-component-implementation-20261123.md
 - id: gc-standard-review
   source: gc_review
   request_source: Scientist's attaching data / naming peaks on 35077 request in this conversation
@@ -628,9 +662,12 @@ cases:
       CC-13. CC-13 reconciles area units and versions bounded plateau detection; the correct matched manual pair
       gives 34/43 standard/sample candidates and two explicit provisional correspondences. Complete 36-peak qualification
       remains unresolved.
+      JCC-01–05 qualify the shared GC projection/boards, selected successful evidence alongside a failed later
+      attempt and read-only historical inspection. This does not qualify the full standard or calibration.
     receipts:
     - test-prompts/conversation-controller-cc12-20261120.md
     - test-prompts/conversation-controller-cc13-20261121.md
+    - specifications/journey-component-implementation-20261123.md
 - id: gc-sample-quantification
   source: gc_review
   request_source: Scientist's comparing a sample against 35077 to quantify its peaks request in this conversation
@@ -661,8 +698,10 @@ cases:
       correction, exact source pins, phone/restart/dropped-ack recovery, independent numeric read-back and accepted
       Analyzed. Absolute lot/vial/sample preparation and complete standard identification remain unresolved; no
       full-profile or original-butter quantity is certified.
+      The JCC receipt adds shared GC presentation/recovery proof only, without extending quantitative acceptance.
     receipts:
     - test-prompts/conversation-controller-cc13-20261121.md
+    - specifications/journey-component-implementation-20261123.md
 - id: readout-scoped-controls
   source: architecture_map
   source_section: Section 6 / Plate decoration and readout-scoped controls
@@ -683,12 +722,16 @@ cases:
   - stable well-group
   - two readout-scoped role assignments
   - inspectable context / intended expectation distinct from observed evidence
+  - verified well-group, readout and measurement-context bindings with source revisions
+  - shared projection with native evidence, freshness and explicit descendant review after revision
   verification:
     implementation: unimplemented
     deployment: not_verified
     browser: not_run
     full_case: not_run
-    note: Native feature may exist; Conversation Controller adoption/full-case proof remains with the owning slice.
+    note: CC-15 reuses native semantics/evidence owners and admits the capability through the Journey Component
+      Contract. Qualify scoped scientific read-back, shared projection, revision carry and desktop/phone recovery;
+      a saved role, expectation or prediction is not observed evidence. No implementation or adoption is claimed yet.
 - id: repeat-material-alias
   source: creation
   request_source: Repeated DMEM and bezafibrate/clofibrate requests in this conversation
@@ -782,6 +825,8 @@ cases:
   - published reusable version and pinned run bindings
   - persisted actual execution and dispositions
   - stored input files, analysis revision/results and assertion/evidence lineage
+  - component adoption map and native conformance receipts for every participating family
+  - shared projection retaining accepted evidence, unfinished work and exact revision dependencies across the chain
   verification:
     implementation: partial
     deployment: not_verified
@@ -791,9 +836,17 @@ cases:
       CC-08a verifies local ownership/effective steps (PS-03) on :5193. CC-08b implements saved-graph inspection;
       CC-08c verifies native publication and fresh-run instantiation (PS-07/08). CC-08d verifies durable execution
       and actual-deviation promotion (PS-09/12), including native phone recovery. Analysis, reanalysis and full
-      lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml.
+      lifecycle gaps remain explicit in specifications/protocol-lifecycle-audit.yaml. CC-16 must adopt remaining
+      participating families through the component contract and prove the continuous chain on the served revision;
+      isolated scientific receipts and completed GC/genomics adoption do not certify this full lifecycle.
 corpus_complete: false
 file_inventory:
+- path: specifications/journey-component-contract.md
+  classification: canonical
+- path: specifications/journey-component-authoring.md
+  classification: canonical
+- path: specifications/journey-component-implementation-20261123.md
+  classification: historic_receipt
 - path: test-prompts/conversation-controller-cc11e-20261122.md
   classification: historic_receipt
 - path: test-prompts/conversation-controller-cc11d-20261122.md

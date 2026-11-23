@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a is audited and CC-11b/c/d/e/f are implemented with native/browser evidence for located sources; CC-14–16 remain planned. The original DNA wording gap remains CC-16. The full CC-09 campaign and full corpus are not verified.
+Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a–f are complete for located sources, including their Journey Component Contract adoption through JCC-01–05. CC-14–16 remain planned under that implemented contract. The original DNA wording gap remains CC-16. The full CC-09 campaign and full corpus are not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -43,8 +43,8 @@ The architecture map is available at
 `/mnt/vast/home/brad/git/computable-lab/.hermes/plans/2026-11-16-journey-architecture-map-and-integration-next-steps.md`.
 It is an older inventory, not evidence that a capability is currently implemented.
 The separately mentioned original DNA prompt/`journey-architect.md` has not been
-located in this checkout. CC-04 must resolve its identity or record an explicit
-source gap; full-corpus completion cannot silently omit it.
+located in this checkout. CC-04 recorded the source gap; recovery and qualification
+of that wording remain in CC-16. Full-corpus completion cannot silently omit it.
 
 Two concrete source issues need resolution before running the campaign:
 
@@ -116,6 +116,39 @@ editing; suspend/resume for a missing dependency; reject/revise; reload before
 acceptance; restart after a write/run before delivery; duplicate submission; stale
 or unauthorized sources; competing device edits; return to the correct thread
 and original context; and no extra scientific action on reattachment.
+
+## Component contract for the remaining implementation
+
+JCC-01–05 implement the shared component system. Use
+[`specifications/journey-component-contract.md`](../../specifications/journey-component-contract.md),
+the [authoring manual](../../specifications/journey-component-authoring.md) and
+the [implementation receipt](../../specifications/journey-component-implementation-20261123.md)
+as the admission boundary for every new or substantially revised capability.
+GC and genomics already use it; CC-11 needs no additional implementation phase.
+The original DNA wording gap and wider scientific qualification remain separate.
+
+Each remaining delivery must declare its native operations, source pins, typed
+outputs, scientific completion criteria, recovery and revision ownership in the
+existing registries. Add a bounded, actor-authorized, read-only fact reader,
+versioned presentation declaration and registered native board. Native tools,
+chat and Journey Map consume the same server projection; a page must not maintain
+its own competing completion model. Keep scientific completion, latest execution,
+input freshness and current/viewed position independent. Unknown facts remain
+unknown. Installed, ready and authorized are distinct states.
+
+Retain native acceptance, execution and revision authority. Explicitly declare
+consumed revisions, annotation reuse and which descendants need review after a
+change. Earlier accepted evidence remains inspectable while later unfinished work
+is retained; revision offers explicit native review/update choices. Opening a
+board, polling facts or restoring a task never saves science or starts an engine.
+Show the current scientific decision and its native action, with contextual
+refusals, explicit recovery and expandable technical details.
+
+Existing scientific receipts retain their dates, scope and limitations. They do
+not certify component adoption for every older family. CC-14 and CC-15 implement
+their native capability and component admission together; CC-16 inventories and
+adopts the remaining families incrementally before the full corpus campaign.
+No second writer, executor, permission system or generic rollback layer is needed.
 
 ## Implementation sequence
 
@@ -606,15 +639,35 @@ and update its manifest status explicitly. File linking and a working image
 analysis are separate deliverables in this slice.
 
 Reuse configured NAS/S3 storage and data-reference/analysis ownership. Build any
-missing viewer/worker capability as a declared native operation, then attach its
-reviews and results to the controller. A desktop-only Napari process needs an
-honest device handoff and reachable saved results; a phone must retain its task
-and conversation. Do not present a placeholder or generic external link as a
-working image-analysis surface.
+missing viewer/worker capability as a declared native operation. Admit file
+linking and the agreed analysis operation through the component contract, with
+their own verified completion evidence. Pin source files, channel/dimension and
+well/run mappings, parameters and engine/version as required by that operation.
+The server fact reader must distinguish attached files, reviewed inputs, execution
+attempts and verified saved results. A later failure must not erase an earlier
+saved result; stale inputs require explicit native review before another run.
+
+Register the native boards and presentation rules and attach their reviews and
+typed results to the original controller task. Declare consumed revisions and
+downstream review requirements rather than assuming every mapping change can
+reuse an analysis. Qualify the shared projection and applicable recovery faults
+alongside the actual image operation.
+
+A desktop-only Napari process needs an honest device handoff and reachable saved
+results. Declare its admission, launch, acknowledgement and result verification
+boundary; launching a process is not verified analysis completion. A phone must
+retain the task, conversation and pending selections, explain the device
+requirement and inspect saved results where supported. Do not present a placeholder
+or generic external link as a working image-analysis surface.
 
 Exit: real files linked to this run and pinned protocol; the agreed actual image
-operation produces an inspectable saved artifact; task/selection/results survive
-reconnection. No filename-derived biological/channel claims or automatic reruns.
+operation produces an inspectable saved artifact with verified source and result
+references; task/selection/results survive reconnection and device handoff.
+Installed boards open and focus at desktop, 390px and 320px, including keyboard
+navigation. Missing mappings, unavailable workers, stale/forbidden files and
+failed/uncertain attempts remain explicit. Inspection performs no scientific
+write or rerun. No filename-derived biological/channel claims. Prompt 8 remains
+blocked until its scientific acceptance and these component checks pass.
 
 ### CC-15 — readout-scoped plate/control example
 
@@ -625,16 +678,56 @@ Cover the second architecture-map vignette so it is not lost from the inventory.
 Reuse well-group, measurement-context, context-role, assertion and evidence
 records and ordinary semantics handlers. Read the canonical knowledge example.
 
+Admit this capability through the same component contract. Keep assignments,
+assertions and evidence with their existing native owners; derive completion
+from readable saved records and observed revisions. Declare the well-group,
+readout and measurement-context bindings and verify them when returning typed
+results to the controller. An expectation, prediction or role assignment cannot
+stand in for an observed measurement or its evidence.
+
+Register the native decision boards and shared server projection for chat and
+Journey Map. Declare consumed group/context/readout revisions and native review
+requirements when membership, scope or evidence changes. Preserve accepted prior
+interpretations and pending later work while the scientist reviews affected
+descendants. Qualify stale/unauthorized context, missing evidence, conflicting
+edits and duplicate acceptance, plus reload/restart and desktop/phone recovery.
+
 Exit: the same well group retains membership while two selected readouts expose
 their respective roles and justifications. Expectations and derived predictions
 remain distinct from observed evidence. Reload restores the intended scope;
-roles/biological specificity are not inferred from a channel's colour or ID.
+chat, native boards and Journey Map agree on verified facts and required review.
+All available boards open/focus on desktop, 390px and 320px with keyboard access.
+Inspection changes no scientific records. Roles/biological specificity are not
+inferred from a channel's colour or ID.
 
-### CC-16 — full corpus campaign and retirement of migrated return paths
+### CC-16 — remaining component adoption, full corpus campaign and return-path retirement
 
 Include PS-13 from the CC-06a audit: the complete source PDF → local method →
 step graphs → published version → planned/actual run → analysis/evidence chain.
 Contract/audit completion and isolated native tests cannot certify this gate.
+
+Complete these implementation layers before declaring the campaign passed:
+
+1. **Inventory remaining adoption.** Map each ledger case and its reused adapters
+   to native owners, fact readers, presentation declarations, boards and conformance
+   receipts. Record installed/optional-unavailable status and unresolved native
+   gaps. Carry forward completed GC/genomics adoption; do not reopen CC-11a–f.
+   Earlier case-level scientific proof alone does not certify the new contract.
+2. **Adopt remaining families.** Add the missing declarations, authorized readers
+   and boards for material acquisition, labware, formulation/preparation,
+   protocol authoring/handoff/execution and other ledger capabilities as needed.
+   Reuse the same component across journeys and retain native scientific owners.
+   Qualify revision/dependency behavior, unknown facts, native refusals and
+   applicable recovery faults per family before replacing its task-facing path.
+3. **Close scientific and source gaps.** Recover the exact easy1 aliquot and the
+   original DNA wording; qualify the still-unresolved GC standard/quantification,
+   image outcome and protocol lifecycle requirements. A component wrapper cannot
+   close these gaps. Preserve blocked cases and their owners until real evidence
+   satisfies the existing scientific acceptance; never substitute easier fixtures.
+4. **Run the integrated campaign and retire qualified paths.** Use the common
+   projection and admitted components throughout each case, with the continuous
+   native read-backs and fault evidence below. Retire task-facing legacy return
+   behavior only after its replacement and compatibility/recovery are verified.
 
 Run every ledger case through the Conversation Controller on the served revision.
 Exercise normal paths and each named fault; retain continuous-run state where
@@ -647,10 +740,17 @@ conversation/task IDs, interaction sequence, scientist decisions, native review
 identity, saved record/run/artifact IDs and revisions, screenshot, read-back and
 recovery outcome. Label fixture extraction/AI responses separately from live
 provider/engine verification. A replayed model response alone is not live proof.
+Record the component declarations/boards used, native completion references,
+source freshness, execution attempts, current/viewed position and revision carry.
+Prove chat, native tools and Journey Map agree after recovery, including an earlier
+revision while later work is unfinished. Run installation and shared component
+conformance checks alongside domain-specific scientific checks. Document a reason
+for every inapplicable fault; a generic helper test cannot replace native proof.
 
-Exit: no required case is missing, deferred or blocked while the corpus is called
-complete. Every substantive detour persists the same root task, retains the
-conversation and resumes the correct remaining work. Only then remove migrated
+Exit: every required case has both scientific proof and component conformance on
+the served revision; none is missing, deferred or blocked while the corpus is
+called complete. Every substantive detour persists the same root task, retains
+the conversation and resumes the correct remaining work. Only then remove migrated
 page-owned returnTo/materialReturn/journeyReturn behavior from task paths.
 Keep explicit compatibility/recovery for old bookmarks and standalone tools.
 
@@ -658,9 +758,10 @@ Keep explicit compatibility/recovery for old bookmarks and standalone tools.
 
 Order: CC-04 → CC-05 → CC-05a → CC-05b → CC-06 → CC-06a → CC-07 → CC-08
 → CC-08a → CC-08b → CC-08c → CC-08d → CC-09, then CC-10 → CC-11,
-CC-12 → CC-13, CC-14, CC-15, finally CC-16. Source/acceptance discovery for
-CC-11's longer vignette and CC-14 can start while earlier adapters are built.
-This ordering does not require parallel agents.
+CC-12 → CC-13, CC-14, CC-15, finally CC-16. JCC-01–05 and CC-11a–f are delivered;
+the next new capability is CC-14 after its scientific acceptance is defined.
+CC-14 acceptance discovery and the CC-16 adoption/source-gap inventory can proceed
+independently. This ordering does not require parallel agents.
 
 Each slice is a reviewable delivery with schema/config changes first, meaningful
 failing lifecycle/adapter tests, existing native-service checks and browser proof.
@@ -672,12 +773,25 @@ fixtures rather than multiplying all expensive browser cases indiscriminately.
 Maintain separate statuses for implemented, deployed and browser-verified.
 An unavailable source/engine blocks that case; it does not turn into a pass.
 
+For remaining component deliveries, use the authoring manual and existing
+`scaffold:journey-component` command where a new component is needed. Complete
+native ownership/qualification before admitting it. Run
+`npm run check:journey-installation` and `npm run test:journey-components`, extend
+their native conformance bindings for each adopted family and qualify every
+available board's rendered anchor/open/focus, including keyboard and phone use.
+Required installation failures block startup; optional unavailable capabilities
+retain explicit diagnostics. Installation success never grants request readiness,
+authorization or scientific completion. Preserve native evidence and pending work
+when later attempts fail or input revisions need review.
+
 Start with the local integration checkout. Use disposable actor/project/run
 records for accepts and analysis execution; verify existing scientist records
 remain unchanged and remove test scientific fixtures before their actor.
 Deploy verified changes consistently to :5174, :5192, :5193 and :5396, checking
 served revisions and health. Record existing unrelated test/typecheck failures
 against baseline rather than weakening their assertions.
+The JCC implementation receipt verifies :5174 and :5192 only; it does not satisfy
+the other-instance deployment gates for the remaining CC campaign.
 
 Adopt adapters individually through declared availability. Preserve standalone
 native paths until their replacement is verified. Introduce compatible readers
@@ -685,4 +799,4 @@ for any new durable state before enabling writers, and keep accepted records
 and receipts intact through rollback. Neither rollback nor cleanup discards
 the scientist's task or rewrites their scientific records.
 
-The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. CC-11a's audit, CC-11b's comparison, CC-11c's native regions and CC-11d's qualified primer/probe design and CC-11e's bounded specificity are complete; **CC-11f: continuous workflow and revision proof** is complete for located sources. CC-14–16 remain, including recovery of original DNA wording in CC-16. CC-10 is verified on :5192; its other-instance rollout is not claimed by this receipt. Per-slice receipts and the lifecycle/genomics audits distinguish implemented behavior from full corpus verification.
+The remaining CC-09 gate is recovery of the original `ALQ-PR9-TEST-CLO-001` source and a complete independent easy1 retest. CC-11a–f and their JCC adoption are complete for located sources; there is no CC-11g. CC-14 implements the agreed image capability through the component contract; CC-15 does the same for readout-scoped controls. CC-16 completes adoption of the remaining families, closes the existing scientific/source gaps (including original DNA wording), runs the full corpus campaign and conditionally retires migrated return paths. CC-10's original receipt verifies :5192; the later JCC receipt records GC/genomics deployment on :5174/:5192 within its stated scope. Per-slice receipts and the lifecycle/genomics audits distinguish implemented behavior, component adoption, deployment and full corpus verification.
