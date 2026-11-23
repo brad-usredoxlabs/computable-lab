@@ -52,9 +52,11 @@ properties:
         claims:
           type: array
           items: *id001
+          minItems: 1
         recovery:
           type: array
           items: *id001
+          minItems: 1
         faults:
           type: object
           additionalProperties: false

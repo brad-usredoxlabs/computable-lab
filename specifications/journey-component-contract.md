@@ -1,7 +1,7 @@
 # Journey Component Contract — proposal for plug-in journey steps
 
 **Date:** 2026-11-22
-**Status:** implemented in JCC-01–05; GC and genomics are the initial adoptions. Qualification details are recorded in the implementation receipt.
+**Status:** implemented in JCC-01–05; GC and genomics are the initial adoptions. Qualification details are recorded in [the implementation receipt](journey-component-implementation-20261123.md).
 **Author:** design discussion following the GC-FID standard review
 **Read with:** `computable-lab-principles.md` (§12, declarative page invocation), `ai-drafting-and-ui-projection.md`,
 `architecture-of-record.md`, `gc-fid-workflow-simplification.md`

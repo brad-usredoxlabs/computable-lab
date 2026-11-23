@@ -15,7 +15,7 @@ import {scaffoldJourneyComponent} from '../../../scripts/scaffold-journey-compon
 it('generates an unavailable component, refuses overwrite, proves initial red acceptance and qualifies a real native writer in isolation',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'jcc-scaffold-')),out=join(dir,'component'),h=await recordHarness();
  try{
-  const files=await scaffoldJourneyComponent({id:'test-native',out});expect(files).toHaveLength(12);await expect(scaffoldJourneyComponent({id:'test-native',out})).rejects.toThrow(/exists/);
+  const files=await scaffoldJourneyComponent({id:'test-native',out});expect(files).toHaveLength(13);await expect(scaffoldJourneyComponent({id:'test-native',out})).rejects.toThrow(/exists/);
   const declaration=parse(await readFile(join(out,'journey.yaml'),'utf8'));expect((await validateJourneyInstallation(h.ctx,[declaration]))[0]).toMatchObject({required:false,installed:false});
   const red=spawnSync(process.execPath,['--test',join(out,'acceptance.test.mjs')],{encoding:'utf8'});expect(red.status).not.toBe(0);expect(red.stdout+red.stderr).toContain('Implement the native owner');
   const owner=new FormDraftService(h.ctx,'USR-CONTRACT'),draft=await owner.compile({adapter:'sequence-authoring',intent:{operation:'save_sequence',sequence:{label:'Scaffold native qualification',alphabet:'iupac_dna',topology:'linear',residues:'ACGT'}}});expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);

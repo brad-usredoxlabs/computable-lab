@@ -19,7 +19,8 @@
     "vitest:server": "pnpm --filter server exec vitest",
     "download:ontology": "tsx scripts/download-ontology.ts",
     "scaffold:journey-component": "node scripts/scaffold-journey-component.mjs",
-    "check:journey-installation": "npm --workspace server run test:run -- src/journeys/Installation.test.ts"
+    "check:journey-installation": "npm --workspace server run test:run -- src/journeys/Installation.test.ts",
+    "test:journey-components": "node scripts/test-journey-components.mjs"
   },
   "devDependencies": {
     "vitest": "^1.6.1"

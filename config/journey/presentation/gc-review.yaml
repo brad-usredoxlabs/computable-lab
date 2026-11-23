@@ -86,8 +86,9 @@ steps:
       path: verified
       value: true
     claims:
-    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
-      claim.
+    - Saved identities are tied to the selected peak artifact and method revision.
+    - Partial provisional naming does not certify all peaks, standard qualification
+      or calibration.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:
