@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {parse} from 'yaml';
 import type {RecordStore} from '../store/types.js';
+import {object} from '../revisions/RecordRevisionService.js';
 
 const ID='STU-scratch';
 const SCHEMA='https://computable-lab.com/schema/computable-lab/study.schema.yaml';
@@ -12,7 +13,7 @@ const SCHEMA='https://computable-lab.com/schema/computable-lab/study.schema.yaml
 export async function ensureScratchStudy(store:RecordStore,seedDir:string):Promise<'created'|'reused'> {
  const existing=await store.get(ID);
  if(existing){
-  if(existing.payload.kind!=='study')throw new Error(`${ID} is occupied by a non-study record.`);
+  if(object(existing.payload).kind!=='study')throw new Error(`${ID} is occupied by a non-study record.`);
   if(existing.meta?.commitSha!=='seed')return 'reused';
  }
  const {$schema,...payload}=parse(await readFile(join(seedDir,'study',ID+'__scratch.yaml'),'utf8'));
