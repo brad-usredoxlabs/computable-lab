@@ -1,0 +1,7 @@
+$schema: https://computable-lab.com/schema/computable-lab/study.schema.yaml
+kind: study
+recordId: STU-scratch
+title: Scratch
+shortSlug: scratch
+state: in_progress
+description: Default workspace for runs and records created outside a specific project.

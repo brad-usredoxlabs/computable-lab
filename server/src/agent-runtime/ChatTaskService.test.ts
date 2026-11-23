@@ -9,6 +9,9 @@ import {nounCreateJourneyForCandidate} from '../compiler/journey/journeyDeclarat
 import {ChatTaskService} from './ChatTaskService.js';
 import {AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {MaterialTaskService} from './MaterialTaskService.js';
+import {ensureScratchStudy} from '../workspace/ensureScratchStudy.js';
+import {fileURLToPath} from 'node:url';
+import {token} from '../revisions/RecordRevisionService.js';
 import type {AgentResult,EditorContext} from '../ai/types.js';
 
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[],keys:string[]=[];
@@ -33,6 +36,25 @@ it('owns the original request before execution, persists delivery and reuses it 
  const attached=await f.make().attach(f.actor,f.binding);expect(attached!.state.tasks).toHaveLength(1);expect(attached!.state.tasks[0]!.chatTurn!.delivery!.result).toEqual(f.result);
  const thread=await new AiThreadStore({rootDir:f.root}).getThread(f.actor,'event-editor',f.binding.scope,f.binding.threadId);expect(thread.messages.map(m=>m.content)).toEqual(['Original instruction','Original response']);
  expect(await f.ctx.store.get('EVG-CHAT-TASK')).toEqual(before);
+});
+it('recovers scratch-scoped chat after workspace initialization and pins its real study revision',async()=>{
+ const f=await setup(),context={...f.context,studyId:'STU-scratch'},execute=vi.fn(async()=>({...f.result,events:[{eventId:'scratch-preview',event_type:'add_material',details:{material:'DMEM',volumeUl:100}}]})),before=await f.ctx.store.get('RUN-CHAT-TASK');
+ await expect(f.make().run(f.actor,'add 100 uL of DMEM','run-workspace',context,execute,vi.fn())).rejects.toThrow('The original working record STU-scratch is unavailable.');
+ expect(execute).not.toHaveBeenCalled();
+ await ensureScratchStudy(f.ctx.store,fileURLToPath(new URL('../../../records/seed',import.meta.url)));
+ expect((await f.make().run(f.actor,'add 100 uL of DMEM','run-workspace',context,execute,vi.fn())).events).toHaveLength(1);
+ expect(execute).toHaveBeenCalledTimes(1);
+ const study=(await f.ctx.store.get('STU-scratch'))!,view=(await f.make().attach(f.actor,f.binding))!;
+ expect(view.state.tasks[0]!.chatTurn!.sources).toContainEqual({recordId:study.recordId,revision:token(study)});
+ expect(await f.ctx.store.get('RUN-CHAT-TASK')).toEqual(before);
+ const replay=vi.fn();await f.make().run(f.actor,'add 100 uL of DMEM','run-workspace',context,replay,vi.fn());expect(replay).not.toHaveBeenCalled();
+ await f.ctx.store.update({envelope:{...study,payload:{...study.payload,description:'Changed after the preview'}}});
+ await expect(f.make().attach(f.actor,f.binding)).rejects.toThrow(/changed/i);
+});
+it('continues to reject genuinely missing original study records before calling the model',async()=>{
+ const f=await setup(),execute=vi.fn();
+ await expect(f.make().run(f.actor,'Original instruction','run-workspace',{...f.context,studyId:'STU-MISSING'},execute,vi.fn())).rejects.toThrow('The original working record STU-MISSING is unavailable.');
+ expect(execute).not.toHaveBeenCalled();
 });
 it('serializes duplicate input and refuses a reused identity with different input',async()=>{
  const f=await setup();let release:()=>void=()=>{};const gate=new Promise<void>(resolve=>{release=resolve});

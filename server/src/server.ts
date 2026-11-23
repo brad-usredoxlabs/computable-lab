@@ -120,6 +120,7 @@ import { createGraphSearchHandlers } from './api/handlers/GraphSearchHandlers.js
 import { createGraphQueryService, type GraphQueryService } from './graph-query/service.js';
 import { seedBiologicalTerms } from './terms/seedBiologicalTerms.js';
 import { ensureSeedProtocols } from './protocols/seedProtocols.js';
+import { ensureScratchStudy } from './workspace/ensureScratchStudy.js';
 import { IndexManager, createIndexManager } from './index/index.js';
 import { createUISpecLoader, loadAllUISpecs, type UISpecLoader } from './ui/UISpecLoader.js';
 import { reloadSchemaSurface } from './config/reloadSchemaSurface.js';
@@ -565,6 +566,18 @@ export async function initializeApp(
     // the real engine.
     contentLockedStates: (id) => lifecycleEngine.contentLockedStates(id),
   });
+
+  // Home/registry/standalone runs use this real parent study. Materialize its
+  // declared seed before indexing and source revision capture, without changing
+  // any existing study, run or workspace state.
+  if (seedDir) {
+    try {
+      const scratch = await ensureScratchStudy(store, seedDir);
+      if (scratch === 'created') console.log('Initialized the shared scratch workspace study');
+    } catch (err) {
+      console.warn('Scratch workspace initialization failed:', err);
+    }
+  }
 
   // Local credential/session stores live under server.dataDir/auth (non-git):
   // identity records sync; the secret verifier does not.
