@@ -28,4 +28,10 @@ Private evidence is retained under `/home/brad/.local/state/computable-jcc-20261
 
 The integration worktree's unrelated edits remain uncommitted. The two overlapping GC files were merged explicitly to retain their preexisting behavior plus the JCC changes; all other preexisting edits remain byte-for-byte unchanged. The existing memo became the adopted contract through the requested update. Separate coding worktrees remain available.
 
-Deployment verification and the final conformance-command counts follow after rollout.
+## Deployment and final conformance
+
+Implementation commit `93ad877d6` is fast-forwarded into integration `main`, with the separate coding branches retained. Both `:5174` and `:5192` restarted successfully and serve the shared projection, NativeJourneyMap, guarded read hook and GC recovery UI. Component discovery reports the enrolled GC and genomics components installed. All four configured sequence engines inspected ready on both instances.
+
+`npm run test:journey-components` passed **69 server tests** and **142 UI tests**, including real MAFFT/Primer3/BLAST/PCR when configured. `conformance-command.log` records the complete command. Installation validation also passes independently and is wired into the app prebuild check.
+
+`deployment-proof.json` verifies unchanged hashes for **995 preexisting :5174 records** and **391 preexisting :5192 records**, all four disposable actors absent from the live catalogue, 16 non-overlapping preexisting GC files byte-for-byte preserved, and the two explicitly combined GC files unchanged through deployment. The GC changes remain uncommitted in the integration tree. The original memo is now the tracked adopted contract. Source artifacts and original acquisition bytes remain retained; there is no record migration or full-corpus certification claim. The CC-16 wording gap remains separate.
