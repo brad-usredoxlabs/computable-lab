@@ -1,7 +1,7 @@
 # Conversation Controller rollout across the prompt corpus
 
 Date: 2026-11-20. Planning baseline: `a808e01c336dec157976f99dddd671e418896b5d`.
-Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a–f are complete for located sources, including their Journey Component Contract adoption through JCC-01–05. CC-14–16 remain planned under that implemented contract. The original DNA wording gap remains CC-16. The full CC-09 campaign and full corpus are not verified.
+Status: CC-04 through CC-08d, including CC-05a/b, CC-06a and CC-08a–c, are implemented. CC-12 and CC-13 native controller adoption are implemented; complete standard qualification and real absolute quantities remain open for missing preparation facts and unresolved peaks. At the scientist's request, CC-12 then CC-13 take priority over CC-09–11. CC-09’s continuous main experiment and separate Prompt 1b are implemented and browser/read-back verified; its independent easy1 gate is blocked by missing aliquot ALQ-PR9-TEST-CLO-001. CC-10 is implemented and browser/read-back verified on :5192 for the located DNA acceptance contract. CC-11a–f are complete for located sources, including their Journey Component Contract adoption through JCC-01–05. CC-14 and CC-15 remain planned; CC-16 adoption of available families is in progress under that implemented contract. The original DNA wording gap remains CC-16. The full CC-09 campaign and full corpus are not verified.
 
 The Conversation Controller owns the scientist's objective, original context,
 interactions and results. Screens expose the existing native tools and report
@@ -701,6 +701,16 @@ Inspection changes no scientific records. Roles/biological specificity are not
 inferred from a channel's colour or ID.
 
 ### CC-16 — remaining component adoption, full corpus campaign and return-path retirement
+
+Implementation in progress, 2026-11-23. Material acquisition, labware creation,
+formulation/preparation, local records, local equipment, protocol source review
+and protocol handoff now use declared native boards and the shared server facts
+projection. The per-family implementation/qualification inventory is
+`specifications/cc16-component-adoption-audit.yaml`; its completion gate is
+required by the coverage ledger. Native and browser qualification for this pass
+is recorded in `specifications/cc16-component-adoption-20261123.md`. This does not
+complete CC-14, CC-15, the full
+protocol lifecycle, the independent easy1/DNA source gates or full GC quantities.
 
 Include PS-13 from the CC-06a audit: the complete source PDF → local method →
 step graphs → published version → planned/actual run → analysis/evidence chain.

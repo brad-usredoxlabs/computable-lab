@@ -1,3 +1,4 @@
+import {expectControllerJourney} from '../contracts/journeyAdoptionHarness.js';
 import {expect,it,vi} from 'vitest';
 import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
@@ -14,6 +15,6 @@ it('owns an AI-proposed local equipment creation until the actual native record 
   expect(await f.ctx.store.get(recordId)).toBeNull();expect(view.projection.route).toContain('/record/new/equipment');
   const input={taskId,actionId:action.actionId,expectedRevision:view.state.revision,input:{phase:'create',payload:{kind:'equipment',id:recordId,name:'MVP'},attested:true}};
   await expect(new EquipmentCreationTaskService(f.ctx,root,'USR-OTHER').save(state.conversationId,input)).rejects.toThrow();
-  view=await service().save(state.conversationId,input);expect((await f.ctx.store.get(recordId))!.payload).toMatchObject({kind:'equipment',name:'MVP'});expect(view.state.activeTaskId).toBeNull();expect(view.state.tasks[0]!.taskId).toBe(taskId);expect((await service().get(state.conversationId)).state).toEqual(view.state);expect(await f.ctx.store.list({kind:'equipment'})).toHaveLength(1);expect((await service().save(state.conversationId,input)).state).toEqual(view.state);
+  view=await service().save(state.conversationId,input);await expectControllerJourney(f.ctx,root,actor,view,'local-equipment-creation');expect((await f.ctx.store.get(recordId))!.payload).toMatchObject({kind:'equipment',name:'MVP'});expect(view.state.activeTaskId).toBeNull();expect(view.state.tasks[0]!.taskId).toBe(taskId);expect((await service().get(state.conversationId)).state).toEqual(view.state);expect(await f.ctx.store.list({kind:'equipment'})).toHaveLength(1);expect((await service().save(state.conversationId,input)).state).toEqual(view.state);
  }finally{await f.close()}
 });

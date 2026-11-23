@@ -142,7 +142,7 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
   }
   const materialOnly=compiled?.result?.intakeKind==='material'
   const savedEntity=materialOnly?'material':'product'
-  return <section className="material-acquisition vendor-product-review" aria-label="Review recovered material">
+  return <section className="material-acquisition vendor-product-review" aria-label="Review recovered material" data-journey-board="material-acquisition" tabIndex={-1}>
     <TaskSurfaceContext summary={`Review ${candidate.title}`} fields={{productUrl:candidate.url,extractionId:data?.extractionId,mappings,ontologyLinks,diagnostics:compiled?.diagnostics}}/>
     <div className="material-acquisition__content">
       <button type="button" disabled={busy.startsWith('Saving')} onClick={onBack}>Back to search</button>

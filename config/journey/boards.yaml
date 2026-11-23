@@ -30,3 +30,24 @@ boards:
 - id: oligo-intake
   surface: oligo-intake
   adapter: oligo-intake
+- id: material-acquisition
+  surface: material-acquisition
+  adapter: material-acquisition
+- id: labware-creation
+  surface: labware-create
+  adapter: labware-creation
+- id: formulation-preparation
+  surface: formulation-create
+  adapter: formulation-preparation
+- id: local-record-creation
+  surface: record-create
+  adapter: local-record-creation
+- id: local-equipment-creation
+  surface: equipment-create
+  adapter: local-equipment-creation
+- id: protocol-workbench
+  surface: protocol-workbench
+  adapter: protocol-workbench
+- id: protocol-handoff
+  surface: protocol-handoff
+  adapter: protocol-handoff

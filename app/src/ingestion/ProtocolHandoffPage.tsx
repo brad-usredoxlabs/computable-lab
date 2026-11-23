@@ -19,7 +19,7 @@ export function ProtocolHandoffPage(){
  const [snapshot,setSnapshot]=useState<ProtocolBranchDraft|null>(null),[error,setError]=useState('')
  useEffect(()=>{let active=true;setSnapshot(null);setLocalMethod(undefined);setError('');if(revisionId&&methodId)apiClient.getProtocolMethod(methodId,revisionId).then(view=>{if(active){setSnapshot(view.protocol.payload);setLocalMethod(view.localMethod)}}).catch(reason=>{if(active)setError((reason as Error).message)});return()=>{active=false}},[revisionId,methodId])
 
- return <AppShell brand="Protocol handoff" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPaneHasChat rightPane={<HarnessChatPane />} leftPane={<main className="protocol-workbench">
+ return <AppShell brand="Protocol handoff" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPaneHasChat rightPane={<HarnessChatPane />} leftPane={<main className="protocol-workbench" data-journey-board="protocol-handoff" tabIndex={-1}>
   {ready?<><TaskSurfaceContext summary="Review attachment of the saved method to its original run. Execution requires a separate native review." fields={{runId,savedSource:plan}} />
    <h1>{plan?.localProtocolId?'Attach the saved local method':'Attach the saved procedure'}</h1><p>The source family and selected branch are saved. Attach the reviewed revision to return to your run.</p>
    <p><strong>{String(plan?.localProtocolTitle??plan?.procedureTitle??'Reviewed source procedure')}</strong> · {String(plan?.localProtocolStepCount??plan?.procedureStepCount??'')} reviewed steps</p>

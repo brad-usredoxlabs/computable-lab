@@ -3,11 +3,11 @@ import {recordHarness} from '../contracts/recordHarness.js';
 import {assertRequiredJourneys,validateJourneyInstallation,definitions,boardManifest,projectJourney} from './PresentationRegistry.js';
 import {readFile} from 'node:fs/promises';
 import {fact} from './JourneyFacts.js';
-it('admits both native exemplars and checks client board registration and actual source anchors',async()=>{
+it('admits native exemplars and controller families with registered source anchors',async()=>{
  const h=await recordHarness();try{
   await assertRequiredJourneys(h.ctx);expect((await validateJourneyInstallation(h.ctx)).every(d=>d.installed)).toBe(true);
-  const client=await readFile(new URL('../../../app/src/journeys/JourneyBoard.tsx',import.meta.url),'utf8'),paths=['run/gc/GcReviewPage.tsx','run/gc/GcIntegrationReview.tsx','sequences/DNAAlignmentPage.tsx','sequences/OligoComparison.tsx','sequences/ConservationPage.tsx','sequences/PrimerDesignPage.tsx','sequences/SpecificityPage.tsx','sequences/OligoComparisonPage.tsx'],sources=await Promise.all(paths.map(p=>readFile(new URL('../../../app/src/'+p,import.meta.url),'utf8')));
-  for(const b of boardManifest().boards){expect(client).toContain("'"+b.id+"'");expect(sources.some(s=>s.includes('data-journey-board="'+b.id+'"')||b.id==='oligo-intake'&&s.includes('task.child?"oligo-intake"')),b.id).toBe(true)}
+  const client=await readFile(new URL('../../../app/src/journeys/JourneyBoard.tsx',import.meta.url),'utf8'),paths=['run/gc/GcReviewPage.tsx','run/gc/GcIntegrationReview.tsx','sequences/DNAAlignmentPage.tsx','sequences/OligoComparison.tsx','sequences/ConservationPage.tsx','sequences/PrimerDesignPage.tsx','sequences/SpecificityPage.tsx','sequences/OligoComparisonPage.tsx','editor/material/MaterialAcquisition.tsx','editor/material/FormulationJourneyPage.tsx','collections/LabLabwareNewPage.tsx','ingestion/ProtocolWorkbenchPage.tsx','ingestion/ProtocolHandoffPage.tsx','shared/shell/RecordHostPage.tsx'],sources=await Promise.all(paths.map(p=>readFile(new URL('../../../app/src/'+p,import.meta.url),'utf8')));
+  for(const b of boardManifest().boards){expect(client).toContain("'"+b.id+"'");expect(sources.some(s=>s.includes('data-journey-board="'+b.id+'"')||b.id==='oligo-intake'&&s.includes('task.child?"oligo-intake"')||['local-record-creation','local-equipment-creation'].includes(b.id)&&s.includes('data-journey-board={board}')&&s.includes("'"+b.id+"'")),b.id).toBe(true)}
  }finally{await h.close()}
 });
 it('refuses invalid predicates, unknown readers, operation and board mismatches while optional components stay explicitly unavailable',async()=>{

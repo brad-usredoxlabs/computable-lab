@@ -15,6 +15,10 @@ genomics_contract:
   contract: specifications/cc11-genomics-contract.md
   audit: specifications/cc11-genomics-audit.yaml
   required_for_completion: true
+component_contract:
+  contract: specifications/journey-component-contract.md
+  audit: specifications/cc16-component-adoption-audit.yaml
+  required_for_completion: true
 sources:
   corpus: test-prompts/AI-Chat-Corpus2.md
   manifest: test-prompts/corpus-manifest.yaml
@@ -841,6 +845,10 @@ cases:
       isolated scientific receipts and completed GC/genomics adoption do not certify this full lifecycle.
 corpus_complete: false
 file_inventory:
+- path: specifications/cc16-component-adoption-20261123.md
+  classification: historic_receipt
+- path: specifications/cc16-component-adoption-audit.yaml
+  classification: coverage_ledger
 - path: specifications/journey-component-contract.md
   classification: canonical
 - path: specifications/journey-component-authoring.md

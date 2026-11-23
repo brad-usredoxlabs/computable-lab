@@ -8,6 +8,7 @@ export interface JourneyStep {
   detail?:string;sources?:JourneySource[];attention?:string;canOpen?:boolean
   completion?:'absent'|'draft'|'saved';execution?:string;freshness?:'current'|'needs-review'|'unresolved';pendingChanges?:number|null
   href?:string
+  board?:string
 }
 export interface JourneyLane {id:string;label:string;parentStepId?:string;steps:JourneyStep[]}
 export interface JourneyMapModel {id:string;title:string;lanes:JourneyLane[];currentStepId?:string;status?:'active'|'completed'|'cancelled'}
@@ -35,7 +36,7 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:Journey
     return Math.max(0,Math.min(60,100*(point-firstCenter)/(1-firstCenter)))
   }
   return <section className="journey-map" aria-label="Journey Map" data-testid="journey-map">
-    <header className="journey-map__header"><div><h2>Journey Map</h2><p>{model.title}</p></div><span>{current?`Current: ${current.label}`:model.status==='completed'||steps.every(step=>step.status==='completed')?'Journey complete':model.status==='cancelled'?'Journey cancelled':'Saved journey'}</span></header>
+    <header className="journey-map__header"><div><h2>Journey Map</h2><p>{model.title}</p></div><span>{current?`Current: ${current.label}`:model.status==='completed'||!model.status&&steps.every(step=>step.status==='completed')?'Journey complete':model.status==='cancelled'?'Journey cancelled':model.status==='active'&&steps.every(step=>step.status==='completed')?'Steps saved · original request pending':'Saved journey'}</span></header>
     <nav aria-label="Journey steps">
       {model.lanes.map(lane=>{
         const active=lane.steps.some(step=>step.id===current?.id||step.id===selected?.id||step.attention||step.status==='attention')

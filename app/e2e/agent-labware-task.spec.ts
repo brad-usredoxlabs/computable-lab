@@ -1,3 +1,4 @@
+import {inspectControllerJourney} from './helpers/controllerJourney'
 import {expect,test,type BrowserContext} from '@playwright/test'
 import {creationJourneyForContract} from '../../server/src/compiler/journey/journeyDeclarationDoors'
 import {factRequestId} from '../../server/src/ai/clarificationIdentity'
@@ -43,6 +44,7 @@ for(const specimen of ['A58941','reservoir','generic','A58941-live'])test(`labwa
    await laptop.getByTestId('chat-clarification-door-author-new-definition').click()
    await laptop.waitForURL(url=>url.pathname==='/lab/labware/new'&&url.searchParams.has('agentConversation'))
    conversationId=new URL(laptop.url()).searchParams.get('agentConversation')!
+   await inspectControllerJourney(laptop,request,conversationId,headers)
    await expect(laptop.getByTestId('harness-chat-pane')).toBeAttached()
    await laptop.getByTestId('lab-labware-name-input').fill(label)
    await laptop.getByTestId('lab-labware-geometry-addressing').selectOption(specimen==='reservoir'?'single':'grid')
@@ -60,7 +62,9 @@ for(const specimen of ['A58941','reservoir','generic','A58941-live'])test(`labwa
     const anchor=laptop.getByTestId('lab-labware-ontology-candidate').filter({hasText:'LWO:0000132'});await expect(anchor).toBeVisible({timeout:30000});await anchor.click()
     await expect.poll(async()=>JSON.stringify((await view()).state.tasks[0].actions[0].workingValues)).toContain('LWO:0000132')
    }
+   const small=await device(320,844);await small.goto(laptop.url());await inspectControllerJourney(small,request,conversationId,headers);await small.context().close()
    const phone=await device(specimen==='reservoir'?320:390,844);await phone.goto(laptop.url())
+   await inspectControllerJourney(phone,request,conversationId,headers)
    await expect(phone.getByTestId('lab-labware-name-input')).toHaveValue(label)
    await expect(phone.getByTestId('lab-labware-geometry-addressing')).toHaveValue(specimen==='reservoir'?'single':'grid')
    if(live)await expect(phone.getByTestId('lab-labware-ontology-anchor')).toContainText('LWO:0000132')
@@ -78,6 +82,8 @@ for(const specimen of ['A58941','reservoir','generic','A58941-live'])test(`labwa
     await expect.poll(async()=>{try{return(await request.get('/api/agent/chat-tasks/'+conversationId,{headers})).status()}catch{return 0}},{timeout:60000}).toBe(200)
     await phone.reload();await expect(phone.getByTestId('vendor-product-vendor-input')).toBeVisible()
    }
+   await inspectControllerJourney(phone,request,conversationId,headers)
+   for(const width of [1440,320]){const check=await device(width,900);await check.goto(phone.url());await inspectControllerJourney(check,request,conversationId,headers);await check.context().close()}
    await phone.getByTestId('vendor-product-vendor-input').fill(specimen==='reservoir'?'Fixture supplier':'Thermo Scientific')
    await phone.getByTestId('vendor-product-catalog-input').fill(specimen==='reservoir'?'DECLARED-25ML':'A58941')
    await expect.poll(async()=>{const current=(await view()).state.tasks[0].actions.at(-1);return current.workingValues.fields[current.input.ids.product+'.catalogNumber']}).toBe(specimen==='reservoir'?'DECLARED-25ML':'A58941')
@@ -110,6 +116,7 @@ for(const specimen of ['A58941','reservoir','generic','A58941-live'])test(`labwa
    if(await genericChoice.first().isVisible())await genericChoice.first().click()
    await expect(laptop.getByTestId('chat-preview')).toBeVisible({timeout:30000})
    conversationId=new URL(laptop.url()).searchParams.get('agentConversation')!
+   await inspectControllerJourney(laptop,request,conversationId,headers)
    await laptop.reload();await expect(laptop.getByTestId('chat-preview')).toBeVisible({timeout:30000})
    let interrupted=false
    await laptop.route('**/api/records/'+graphId,async route=>{if(route.request().method()==='PUT'&&!interrupted){interrupted=true;return route.abort('failed')}return route.continue()})

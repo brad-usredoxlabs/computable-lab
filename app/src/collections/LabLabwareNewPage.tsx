@@ -355,7 +355,7 @@ function TaskLabwareCreation(){
   const values=(interaction.workingValues.fields??{}) as Record<string,unknown>
   const fields=<CreationFieldsProvider values={values} change={(key,value)=>{controller.beginEdit();return controller.update(working=>({fields:{...((working.fields??{}) as Record<string,unknown>),[key]:value}}))}}>
     {phase==='definition'?<LabwareDefinitionForm key={interaction.actionId} recordId={ids.definition} onSave={payload=>controller.saveInput({phase,payload})}/>:<AppShell brand="Labware product review">
-      <div className="labware-task-product" style={{padding:'1rem'}}>
+      <div className="labware-task-product" data-journey-board="labware-creation" tabIndex={-1} style={{padding:'1rem'}}>
         <h2>Definition saved. Add its vendor product.</h2>
         {error?<p role="alert">{error}</p>:definition?<>
           <p>{String(definition.payload.display_name)} · {definition.recordId}</p>
@@ -564,7 +564,7 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
 
   return (
     <AppShell brand="Add a labware definition">
-      <div style={{ padding: '1rem' }} data-testid="lab-labware-new-page">
+      <div style={{ padding: '1rem' }} data-testid="lab-labware-new-page" data-journey-board="labware-creation" tabIndex={-1}>
         <h2>Add a labware definition</h2>
         <p>
           Enter a name and a spec-sheet URL, then propose fields from the sheet. Without a sheet,

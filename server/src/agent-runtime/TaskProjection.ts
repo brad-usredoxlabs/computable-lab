@@ -20,6 +20,7 @@ import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {hasNativeTaskProposal,publishChatTurn} from './ChatTaskDelivery.js';
 import {verifyInteractionReferences} from './InteractionAdapters.js';
 import type {AgentTaskState} from './types.js';
+import {taskJourneyDefinition} from '../journeys/TaskJourneyDefinition.js';
 const placementReferencePaths=(parse(readFileSync(new URL('../../../config/drafting/labware-operations.yaml',import.meta.url),'utf8')) as {placementReferencePaths:string[]}).placementReferencePaths;
 
 /** Projection is a controller decision, independent of a page's save callback. */
@@ -57,10 +58,10 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
   const sources=[...(task.chatTurn?[task.chatTurn]:[]),...(task.turns??[])].find(turn=>turn.delivery?.deliveryId===payload?.deliveryId)?.sources;
   return payload?{...payload,...(sources?{originRecordRevisions:sources.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))}:{})}:undefined;
  };
- const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal);
+ const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal),journeyDefinition=taskJourneyDefinition(task);
  const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
  const turnPurpose=action||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
- return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
+ return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
 }
 
 /** Shared restoration for chat and surface adapters. This reconciles metadata

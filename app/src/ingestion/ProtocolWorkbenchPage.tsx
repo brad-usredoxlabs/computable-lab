@@ -187,7 +187,7 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
   return <>
     {owned?<TaskSurfaceContext summary={context.summary} fields={context.surfaceContext} />:<SurfaceChatBridge host="protocol-workbench" base={{ context, scope: runId }} />}
     <AppShell brand="Protocol workbench" layout="workspace" topbarTabs={<WorkspaceTabStrip />} rightPaneHasChat rightPane={<HarnessChatPane />} leftPane={
-      <main className="protocol-workbench" data-testid="protocol-workbench">
+      <main className="protocol-workbench" data-testid="protocol-workbench" data-journey-board="protocol-workbench" tabIndex={-1}>
         <header>
           {owned?<button type="button" onClick={()=>task?.defer()}>Return to conversation</button>:<Link to={`/runs/${encodeURIComponent(runId)}`} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
             if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {

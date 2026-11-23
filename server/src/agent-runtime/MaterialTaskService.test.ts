@@ -1,3 +1,4 @@
+import {expectControllerJourney} from '../contracts/journeyAdoptionHarness.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { recordHarness, create } from '../contracts/recordHarness.js';
@@ -64,6 +65,7 @@ describe('conversation-owned material acquisition', () => {
     await f.make().update(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,workingValues:{},review});
     expect((await f.make().review(opened.state.conversationId))!.compiled.result).toMatchObject({intakeKind:'material'});
     const continued=await f.make().save(opened.state.conversationId,{taskId:task.taskId,actionId:action.actionId,review});
+    await expectControllerJourney(f.ctx,f.root,actor,continued,'material-acquisition');
     const saved=continued.state.tasks[0]!.actions[0]!;
     expect(saved.status).toBe('consumed');expect(saved.boundResult?.references.material).toBeDefined();expect(saved.boundResult?.references.product).toBeUndefined();
     expect(saved.continuation?.result).toMatchObject({success:true});

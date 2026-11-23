@@ -1,4 +1,5 @@
 import {readJourneyView} from '../journeys/JourneyViewService.js';
+import {taskJourneyDefinition} from '../journeys/TaskJourneyDefinition.js';
 import type {AppContext} from '../server.js';
 import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {interactionAdapter,adapterForAction} from './InteractionAdapters.js';
@@ -37,7 +38,13 @@ export class InteractionController {
   if(!handler)throw new AgentRuntimeError('The declared interaction has no installed native handler.',503);
   return handler;
  }
- async chatContext(id:string){const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);if(!action?.adapterId)return null;const handler=await this.handler(action.adapterId);return handler.chatContext?{component:action.adapterId,...await handler.chatContext(id),...(['dna-alignment','oligo-comparison','sequence-regions','primer-design','sequence-specificity'].includes(action.adapterId)?{journey:await readJourneyView(this.ctx,this.root,this.actor,'genomics',{conversationId:id,taskId:task!.taskId})}:{})}:null}
+ async chatContext(id:string){
+  const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
+  if(!action?.adapterId)return null;
+  const handler=await this.handler(action.adapterId),definition=taskJourneyDefinition(task!);
+  const native=handler.chatContext?await handler.chatContext(id):null;
+  return native||definition?{component:action.adapterId,...native,...(definition?{journey:await readJourneyView(this.ctx,this.root,this.actor,definition,{conversationId:id,taskId:task!.taskId})}:{})}:null;
+ }
  async get(id:string):Promise<Awaited<ReturnType<typeof readAgentTask>>>{
   const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);
   if(task?.composition?.status==='running'){const {CompositionService}=await import('./CompositionService.js');return new CompositionService(this.ctx,this.root,this.actor,this.compile).get(id);}

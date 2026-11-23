@@ -7,6 +7,7 @@ import {GenomicsContinuationService} from '../agent-runtime/GenomicsContinuation
 import {gcReviewContext,gcMeasuredResult,gcHistoricalResult,readGcRunReview,readGcRecord} from '../analysis/GcWorkflow.js';
 import {readGcReview} from '../analysis/GcReview.js';
 import type {Execution,FactSet,FactStep,JourneyContext} from './types.js';
+import {taskFacts} from './TaskJourneyFacts.js';
 export const fact=(id:string,component:string):FactStep=>({id,component,verified:false,current:false,waiting:false,cancelled:false,execution:'idle',freshness:'current',pendingChanges:null,sources:[],canOpen:false});
 const phase=(value:unknown):Execution=>['queued','running','succeeded','failed','uncertain','interrupted'].includes(String(value))?value as Execution:'idle';
 export async function genomicFacts(ctx:AppContext,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
@@ -52,4 +53,4 @@ export async function gcFacts(ctx:AppContext,_root:string,actor:string,input:Jou
  return {id:'gc:'+context.target.recordId,title:'GC standard and sample comparison',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};
 }
 
-export const factReaders:Record<string,(ctx:AppContext,root:string,actor:string,input:JourneyContext)=>Promise<FactSet>>={'gc-review':gcFacts,genomics:genomicFacts};
+export const factReaders:Record<string,(ctx:AppContext,root:string,actor:string,input:JourneyContext)=>Promise<FactSet>>={'gc-review':gcFacts,genomics:genomicFacts,controller:taskFacts};

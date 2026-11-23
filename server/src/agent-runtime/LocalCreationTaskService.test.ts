@@ -1,3 +1,4 @@
+import {expectControllerJourney} from '../contracts/journeyAdoptionHarness.js';
 import {afterEach,expect,it,vi} from 'vitest';
 import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
@@ -23,6 +24,7 @@ it.each(['material','vendor-product','material-instance'])('creates a local %s t
  if(kind==='material-instance')await expect(service().save(view.state.conversationId,{...input,input:{phase:'create',payload}})).rejects.toThrow(/attest/i);
  const latest=await service().get(view.state.conversationId);input.expectedRevision=latest.state.revision;
  view=await service().save(view.state.conversationId,input);
+ await expectControllerJourney(f.ctx,root,actor,view,'local-record-creation');
  expect((await f.ctx.store.get(String(payload.id)))!.payload.kind).toBe(kind);expect(view.state.activeTaskId).toBe(task.taskId);expect(view.projection.route).toContain('/runs/RUN-LOCAL');expect(compiler).toHaveBeenCalledTimes(1);
  expect(await f.ctx.store.list({kind:'material-instance'})).toHaveLength(kind==='material-instance'?1:0);expect((await service().get(view.state.conversationId)).state).toEqual(view.state);
 });

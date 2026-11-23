@@ -5,6 +5,10 @@ import {JourneyMap,type JourneyMapModel} from './JourneyMap'
 import {RoutedJourneyMap} from './RoutedJourneyMap'
 
 afterEach(cleanup)
+it('does not call an active original request complete merely because its native intake steps were saved',()=>{
+ render(<JourneyMap model={{id:'TASK',title:'Add material to the plate',status:'active',lanes:[{id:'main',label:'Intake',steps:[{id:'material',label:'Choose material',description:'Saved identity; Apply remains explicit.',status:'completed',completion:'saved'}]}]}}/>)
+ expect(screen.getByText('Steps saved · original request pending')).toBeVisible();expect(screen.queryByText('Journey complete')).toBeNull()
+})
 const model:JourneyMapModel={id:'TASK-1',title:'Add a stock',currentStepId:'solvent',lanes:[
  {id:'main',label:'Main journey',steps:[{id:'select',label:'Select wells',description:'E2:H7 at 1 µL per well',status:'completed'},{id:'stock',label:'Choose stock',description:'Parent stock fields retained',status:'waiting'},{id:'apply',label:'Apply addition',description:'An explicit Apply is still required',status:'expected'}]},
  {id:'ingredients',label:'Create stock',parentStepId:'stock',steps:[{id:'compound',label:'Identify compound',description:'Saved Bezafibrate identity',status:'completed',sources:[{recordId:'MAT-1',label:'Compound',revision:'rev-1'}]},{id:'solvent',label:'Acquire solvent',description:'Find ethanol',status:'current'}]},

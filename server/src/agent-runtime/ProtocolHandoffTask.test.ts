@@ -1,3 +1,4 @@
+import {expectControllerJourney} from '../contracts/journeyAdoptionHarness.js';
 import {afterEach,expect,it,vi} from 'vitest';
 import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
@@ -38,6 +39,8 @@ it('saves typed immutable source outputs, restores its handoff, then attaches an
  const attachment=await f.service().compileReview(view.state.conversationId,{taskId:task.taskId,actionId:handoff.actionId,expectedRevision:view.state.revision,intent:{}});
  expect(attachment.compiled.canAccept,JSON.stringify(attachment.compiled.diagnostics)).toBe(true);expect((await f.ctx.store.get(f.runId))!.payload).toEqual(before);
  view=await f.save(attachment.view,tuple(attachment.compiled));
+ await expectControllerJourney(f.ctx,f.root,f.actor,view,'protocol-workbench');
+ await expectControllerJourney(f.ctx,f.root,f.actor,view,'protocol-handoff');
  expect(view.state.activeTaskId).toBeNull();expect(view.state.tasks[0]!.status).toBe('completed');
  expect(view.projection.route).toContain('/runs/RUN-HANDOFF?focus=deck');expect(new URL(view.projection.route,'http://test').searchParams.get('protocol')).toBe(saved.boundResult!.references.procedure!.recordId);
  const after=object((await f.ctx.store.get(f.runId))!.payload);expect(after.localProtocolRefs).toMatchObject([{id:'PRT-lead'},{id:saved.boundResult!.references.procedure!.recordId,revisionRef:{id:saved.boundResult!.references.procedureRevision!.recordId}}]);

@@ -1,3 +1,4 @@
+import {inspectControllerJourney} from './helpers/controllerJourney'
 import {expect,test,type BrowserContext} from '@playwright/test'
 import {productIntakePolicy} from '../../server/src/vendor-products/policy'
 import {nounCreateJourneyForCandidate} from '../../server/src/compiler/journey/journeyDeclarationDoors'
@@ -66,6 +67,7 @@ for(const reason of ['unknown-noun','ambiguous-noun'])test(`conversation-owned i
   const laptop=await device(1440,1000);await setupRoutes(laptop);await laptop.goto('/runs/'+runId)
   const door=laptop.getByTestId('chat-clarification-door-add-from-vendor-or-ontology');await expect(door).toBeVisible({timeout:30000});await door.click()
   await laptop.waitForURL(url=>url.pathname==='/ingestion/materials'&&url.searchParams.has('agentConversation'))
+  await inspectControllerJourney(laptop,request,new URL(laptop.url()).searchParams.get('agentConversation')!,headers)
   await laptop.getByRole('button').filter({hasText:reagent+' vendor fixture'}).click()
   const higher=laptop.getByRole('radio',{name:/98%/});await expect(higher).toBeVisible();await higher.check()
   await expect.poll(async()=>{const view=await(await request.get('/api/agent/material-tasks/'+conversationId,{headers})).json();return view.state.tasks[0].actions[0].workingValues.mappings?.find((row:any)=>row.factId==='F5')?.field}).toBe('grade')
@@ -96,7 +98,9 @@ for(const reason of ['unknown-noun','ambiguous-noun'])test(`conversation-owned i
   }
   await laptop.reload();await expect(laptop.getByRole('radio',{name:/98%/})).toBeChecked();expect(extractions).toBe(1)
   if(discussion)await expect(laptop.getByTestId('harness-chat-pane').getByText(discussion,{exact:true})).toHaveCount(1)
+  const small=await device(320,844);await setupRoutes(small);await small.goto(laptop.url());await inspectControllerJourney(small,request,conversationId,headers);await small.screenshot({path:test.info().outputPath('intake-320.png')});await small.context().close()
   const phone=await device(390,844);await setupRoutes(phone);await phone.goto(laptop.url())
+  await inspectControllerJourney(phone,request,conversationId,headers)
   await expect(phone.getByTestId('harness-chat-pane')).toBeAttached();await expect(phone.getByRole('radio',{name:/98%/})).toBeChecked();expect(extractions).toBe(1)
   if(discussion){await expect(phone.getByTestId('harness-chat-pane').getByText(discussion,{exact:true})).toBeVisible();expect(questionRequests).toBe(1)}
   const hide=phone.getByRole('button',{name:'Hide panel',exact:true});if(await hide.isVisible())await hide.click()

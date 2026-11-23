@@ -1,6 +1,6 @@
 # Authoring a journey-aware component
 
-Status: implemented contract and scaffold. GC and genomics are the production exemplars.
+Status: implemented contract and scaffold. GC and genomics are the initial production exemplars; CC-16 adds controller-owned intake, preparation and protocol source/handoff components. Per-family qualification remains explicit in `cc16-component-adoption-audit.yaml`.
 
 ## Start with the scientific owner
 
@@ -23,7 +23,7 @@ Run `npm run check:journey-installation`. This check also runs before the app bu
 
 ## Read and display
 
-`GET /api/journey/views/:definition` accepts that definition's strict context query and returns a no-store, actor-authorized projection. GC accepts run/measurement/entry context and an optional selected integration. Genomics accepts conversation and task identities. Unknown context fields are refused. `GET /api/agent/chat-tasks/:id?journey=1` optionally embeds the same genomics projection; native genomic chat context also includes it. Metadata polling remains lightweight.
+`GET /api/journey/views/:definition` accepts that definition's strict context query and returns a no-store, actor-authorized projection. GC accepts run/measurement/entry context and an optional selected integration. Genomics and controller-owned intake/preparation/protocol components accept conversation and task identities. Unknown context fields are refused. `GET /api/agent/chat-tasks/:id?journey=1` optionally embeds the same selected server projection; task metadata declares `journeyDefinition` without loading evidence. Native interaction chat context also consumes that projection. Metadata polling remains lightweight.
 
 Scientific completion, latest execution, input freshness and current/viewed position are independent. A saved integration can coexist with a failed later attempt. A historical assay remains saved while its revised inputs need review. Historical GC inspection verifies pinned snapshots and output ownership; current source verification remains mandatory for every native save and run. Pending edits belong to durable controller state or explicitly labelled local drafts, and do not certify scientific completion. Navigation selects a view without changing the current action, accepting a review or executing work.
 
@@ -35,4 +35,4 @@ Use the shared installation, projection, HTTP and scaffold tests, plus native do
 
 GC is the exemplar for attempts versus selected evidence, measured identities and provisional comparison. Genomics is the exemplar for retained searches, child intake, real engines, original-task carry, historical inspection, paused later forms and selective descendant updates. Reuse their native fault receipts; new scientific behavior still needs its own qualification.
 
-No existing records or bookmarked routes require migration. Other journey families and legacy route retirement remain separate work. Retain the CC-16 original DNA wording gap and limits on public-database coverage, calibration and experimental performance.
+No existing records or bookmarked routes require migration. Remaining protocol lifecycle layers, readout controls, image analysis and legacy route retirement retain their own implementation and qualification gates in the CC-16 adoption audit. Retain the CC-16 original DNA wording gap and limits on public-database coverage, calibration and experimental performance.

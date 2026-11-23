@@ -1,3 +1,4 @@
+import {inspectControllerJourney} from './helpers/controllerJourney'
 import {expect,test,type BrowserContext} from '@playwright/test'
 import {parse as parseYaml} from 'yaml'
 import {factRequestId} from '../../server/src/ai/clarificationIdentity'
@@ -39,13 +40,16 @@ for(const specimen of ['plan','prepared','mixture','cell','local','product','sam
    const kind=specimen==='local'?'material':specimen==='product'?'vendor-product':'material-instance',nativeId=initial.state.tasks[0].actions[0].input.ids[kind],payload={kind,id:nativeId,name:'Local '+specimen+' '+suffix,...(kind==='material'?{domain:'other'}:{material_ref:{kind:'record',type:'material',id:compound,label}}),...(kind==='vendor-product'?{vendor:'Local supplier',catalog_number:'DECLARED-'+suffix}:{})}
    initial=await post(conversationId+'/update',{taskId,actionId,expectedRevision:initial.state.revision,workingValues:{kindChoice:kind,fields:{[actionId+'.record.fields']:payload}}})
    const laptop=await device(1440);await laptop.goto(initial.projection.route);await expect(laptop.getByTestId('record-create-panel')).toContainText(payload.name,{timeout:45000});await expect(laptop.getByTestId('harness-chat-pane')).toBeAttached()
-   const phone=await device(390);await phone.goto(laptop.url());await expect(phone.getByTestId('record-create-panel')).toContainText(payload.name,{timeout:30000});const hide=phone.getByRole('button',{name:'Hide panel',exact:true});if(await hide.isVisible())await hide.click()
+   await inspectControllerJourney(laptop,request,conversationId,headers)
+   const small=await device(320);await small.goto(laptop.url());await inspectControllerJourney(small,request,conversationId,headers);await small.context().close()
+   const phone=await device(390);await phone.goto(laptop.url());await inspectControllerJourney(phone,request,conversationId,headers);await expect(phone.getByTestId('record-create-panel')).toContainText(payload.name,{timeout:30000});const hide=phone.getByRole('button',{name:'Hide panel',exact:true});if(await hide.isVisible())await hide.click()
    if(specimen==='sample')await phone.getByRole('checkbox',{name:'I attest that this physical sample or equipment exists.'}).check()
    const save=phone.getByTestId('record-create-submit');await save.scrollIntoViewIfNeeded();await expect(save).toBeInViewport({ratio:1});await phone.screenshot({path:test.info().outputPath(specimen+'-phone-native.png')});await save.click();await phone.waitForURL(url=>url.pathname==='/runs/'+runId,{timeout:45000})
    await expect(phone.getByTestId('chat-preview')).toBeVisible({timeout:30000});expect((await record(nativeId)).payload).toMatchObject(payload);expect((await record(graphId)).payload.events).toEqual([]);await test.info().attach('native-local-result',{body:JSON.stringify(await view(),null,2),contentType:'application/json'})
    await phone.getByRole('button',{name:'Apply',exact:true}).click();await expect.poll(async()=>(await record(graphId)).payload.events.length,{timeout:45000}).toBe(16);return
   }
   const laptop=await device(1440);await laptop.goto(initial.projection.route);await expect(laptop.getByRole('heading',{name:'Prepare a local formulation'})).toBeVisible({timeout:45000});await expect(laptop.getByTestId('harness-chat-pane')).toBeAttached()
+  await inspectControllerJourney(laptop,request,conversationId,headers)
   const mixed=specimen==='mixture'||specimen==='cell'
   if(mixed){
    await laptop.getByLabel('Formulation type',{exact:true}).selectOption(specimen==='cell'?'cell':'mixture')
@@ -58,12 +62,16 @@ for(const specimen of ['plan','prepared','mixture','cell','local','product','sam
   // Exercise a real child slot. Search selection itself uses the native API,
   // avoiding ontology/vendor network availability in this lifecycle gate.
   const bind=async(bindingId:string,query:string,id:string)=>{
-   if(bindingId==='compound'){await laptop.getByLabel(specimen==='cell'?'Find cell line':'Find compound',{exact:true}).fill(query);await laptop.getByRole('button',{name:specimen==='cell'?'Acquire cell line':'Acquire compound',exact:true}).click()}
-   else if(bindingId==='solvent'){await laptop.getByLabel('Missing solvent',{exact:true}).fill(query);await laptop.getByRole('button',{name:'Acquire solvent',exact:true}).click()}
-   else{const rows=(await view()).state.tasks[0].actions[0].workingValues.fields[actionId+'.prep.components'],index=rows.findIndex((row:any)=>'component.'+row.id===bindingId)+1;await laptop.getByLabel('Missing component '+index,{exact:true}).fill(query);await laptop.getByRole('button',{name:'Acquire component '+index,exact:true}).click()}
-   await laptop.waitForURL(url=>url.pathname==='/ingestion/materials');await expect(laptop.getByTestId('harness-chat-pane')).toBeAttached();let v=await view();v=await post(conversationId+'/select',{taskId,actionId:v.state.tasks[0].currentActionId,expectedRevision:v.state.revision,recordId:id});await laptop.goto(v.projection.route);await expect(laptop.getByLabel('Stock name',{exact:true})).toHaveValue('Reviewed '+specimen+' '+suffix)
+   // Request the native detour explicitly: the UI may correctly reuse an exact
+   // existing name instead of opening intake for an already available identity.
+   let v=await view()
+   v=await post(conversationId+'/dependency',{taskId,actionId,expectedRevision:v.state.revision,slotId:'ingredient',bindingId,query})
+   await laptop.goto(v.projection.route);await inspectControllerJourney(laptop,request,conversationId,headers)
+   v=await post(conversationId+'/select',{taskId,actionId:v.state.tasks[0].currentActionId,expectedRevision:(await view()).state.revision,recordId:id})
+   await laptop.goto(v.projection.route);await expect(laptop.getByLabel('Stock name',{exact:true})).toHaveValue('Reviewed '+specimen+' '+suffix)
   }
   await expect.poll(async()=>JSON.stringify((await view()).state.tasks[0].actions[0].workingValues)).toContain('Reviewed '+specimen)
+  await expect.poll(async()=>(await view()).state.tasks[0].actions[0].workingValues.fields[actionId+'.prep.volumeUnit']).toBe('mL')
   if(mixed){
    let v=await view();const rows=v.state.tasks[0].actions[0].workingValues.fields[actionId+'.prep.components'];await bind('component.'+rows[0].id,specimen==='cell'?'Trypsin-EDTA':'DMSO',specimen==='cell'?cellProducts[0]!:solvent);await bind('component.'+rows[1].id,'DMEM',specimen==='cell'?cellProducts[1]!:third);if(specimen==='cell')await bind('component.'+rows[2].id,'FBS',cellProducts[2]!)
    if(specimen==='cell')await bind('compound','HepG2',compound)
@@ -77,7 +85,8 @@ for(const specimen of ['plan','prepared','mixture','cell','local','product','sam
   const reviewLabel=specimen==='prepared'?'Review prepared stock':'Review formulation';await expect(laptop.getByRole('button',{name:reviewLabel,exact:true})).toBeEnabled();await laptop.getByRole('button',{name:reviewLabel,exact:true}).click()
   const saveLabel=specimen==='prepared'?'Accept prepared stock':'Save formulation and return';await expect(laptop.getByRole('button',{name:saveLabel,exact:true})).toBeVisible({timeout:45000})
   const before=await view();const draft=before.state.tasks[0].actions[0].review;expect(draft).toBeTruthy();expect((await record(graphId)).payload.events).toEqual([])
-  const phone=await device(390);await phone.goto(laptop.url());await expect(phone.getByRole('button',{name:saveLabel,exact:true})).toBeVisible({timeout:30000});expect((await view()).state.tasks[0].actions[0].review).toEqual(draft)
+  const small=await device(320);await small.goto(laptop.url());await inspectControllerJourney(small,request,conversationId,headers);await small.context().close()
+  const phone=await device(390);await phone.goto(laptop.url());await inspectControllerJourney(phone,request,conversationId,headers);await expect(phone.getByRole('button',{name:saveLabel,exact:true})).toBeVisible({timeout:30000});expect((await view()).state.tasks[0].actions[0].review).toEqual(draft)
   const hide=phone.getByRole('button',{name:'Hide panel',exact:true});if(await hide.isVisible())await hide.click()
   const save=phone.getByRole('button',{name:saveLabel,exact:true});await save.scrollIntoViewIfNeeded();await expect(save).toBeInViewport({ratio:1});await phone.screenshot({path:test.info().outputPath(specimen+'-phone-review.png')})
   await phone.route('**/api/agent/interactions/*/save',async route=>{await route.fetch();await route.abort('failed')},{times:1});await save.click()

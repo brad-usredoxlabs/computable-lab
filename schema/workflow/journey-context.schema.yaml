@@ -1,6 +1,8 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/workflow/journey-context.schema.yaml
 $defs:
+  controller:
+    $ref: "#/$defs/genomics"
   genomics:
     type: object
     additionalProperties: false

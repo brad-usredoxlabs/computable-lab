@@ -1,0 +1,286 @@
+version: 1
+contract: specifications/journey-component-contract.md
+implementation_receipt: specifications/journey-component-implementation-20261123.md
+adoption_complete: false
+families:
+  - id: material-acquisition
+    required: true
+    owner: CC-04
+    definition: controller
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: Actual native acceptance and read-only projection are verified by the
+      owner conformance fixture. Desktop, 390px and 320px board
+      navigation/recovery are qualified within the explicitly labelled
+      source/provider fixtures; this does not certify the full corpus.
+    evidence:
+      - server/src/agent-runtime/MaterialTaskService.test.ts
+      - server/src/journeys/TaskJourneyFacts.test.ts
+      - specifications/cc16-component-adoption-20261123.md
+  - id: labware-creation
+    required: true
+    owner: CC-05
+    definition: controller
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: Actual native acceptance and read-only projection are verified by the
+      owner conformance fixture. Desktop, 390px and 320px board
+      navigation/recovery are qualified within the explicitly labelled
+      source/provider fixtures; this does not certify the full corpus.
+    evidence:
+      - server/src/agent-runtime/LabwareTaskService.test.ts
+      - server/src/journeys/TaskJourneyFacts.test.ts
+      - specifications/cc16-component-adoption-20261123.md
+  - id: formulation-preparation
+    required: true
+    owner: CC-06
+    definition: controller
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: Actual native acceptance and read-only projection are verified by the
+      owner conformance fixture. Desktop, 390px and 320px board
+      navigation/recovery are qualified within the explicitly labelled
+      source/provider fixtures; this does not certify the full corpus.
+    evidence:
+      - server/src/agent-runtime/PreparationTaskService.test.ts
+      - server/src/journeys/TaskJourneyFacts.test.ts
+      - specifications/cc16-component-adoption-20261123.md
+  - id: local-record-creation
+    required: true
+    owner: CC-06
+    definition: controller
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: Actual native acceptance and read-only projection are verified by the
+      owner conformance fixture. Desktop, 390px and 320px board
+      navigation/recovery are qualified within the explicitly labelled
+      source/provider fixtures; this does not certify the full corpus.
+    evidence:
+      - server/src/agent-runtime/LocalCreationTaskService.test.ts
+      - server/src/journeys/TaskJourneyFacts.test.ts
+      - specifications/cc16-component-adoption-20261123.md
+  - id: protocol-workbench
+    required: true
+    owner: CC-08
+    definition: controller
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: Actual native acceptance and read-only projection are verified by the
+      owner conformance fixture. Desktop, 390px and 320px board
+      navigation/recovery are qualified within the explicitly labelled
+      source/provider fixtures; this does not certify the full corpus.
+    evidence:
+      - server/src/agent-runtime/ProtocolHandoffTask.test.ts
+      - server/src/journeys/TaskJourneyFacts.test.ts
+      - specifications/cc16-component-adoption-20261123.md
+  - id: protocol-handoff
+    required: true
+    owner: CC-08
+    definition: controller
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: Actual native acceptance and read-only projection are verified by the
+      owner conformance fixture. Desktop, 390px and 320px board
+      navigation/recovery are qualified within the explicitly labelled
+      source/provider fixtures; this does not certify the full corpus.
+    evidence:
+      - server/src/agent-runtime/ProtocolHandoffTask.test.ts
+      - server/src/journeys/TaskJourneyFacts.test.ts
+      - specifications/cc16-component-adoption-20261123.md
+  - id: dna-alignment
+    required: true
+    owner: CC-10
+    definition: genomics
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: JCC-01–05 qualification retains its original fixture, engine and
+      scientific limitations.
+    evidence:
+      - specifications/journey-component-implementation-20261123.md
+  - id: oligo-comparison
+    required: true
+    owner: CC-11
+    definition: genomics
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: JCC-01–05 qualification retains its original fixture, engine and
+      scientific limitations.
+    evidence:
+      - specifications/journey-component-implementation-20261123.md
+  - id: oligo-intake
+    required: true
+    owner: CC-11
+    definition: genomics
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: JCC-01–05 qualification retains its original fixture, engine and
+      scientific limitations.
+    evidence:
+      - specifications/journey-component-implementation-20261123.md
+  - id: genomics-design
+    required: false
+    owner: CC-11
+    implementation: unimplemented
+    native: not_run
+    projection: not_run
+    browser: not_run
+    note: Superseded placeholder; the required region, primer-design and specificity
+      components implement the located CC-11 contract.
+    evidence: []
+  - id: gc-review
+    required: true
+    owner: CC-12
+    definition: gc-review
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: JCC-01–05 qualification retains its original fixture, engine and
+      scientific limitations.
+    evidence:
+      - specifications/journey-component-implementation-20261123.md
+  - id: image-analysis
+    required: true
+    owner: CC-14
+    implementation: unimplemented
+    native: not_run
+    projection: not_run
+    browser: not_run
+    note: No image fixtures are available and the intended operation is still
+      undefined.
+    evidence: []
+  - id: readout-controls
+    required: true
+    owner: CC-15
+    implementation: unimplemented
+    native: not_run
+    projection: not_run
+    browser: not_run
+    note: Roles need native controller/component adoption and a representative
+      two-readout fixture; images are not inherently required.
+    evidence: []
+  - id: local-equipment-creation
+    required: true
+    owner: CC-06
+    definition: controller
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: Actual native acceptance and read-only projection are verified by the
+      owner conformance fixture. Desktop, 390px and 320px board
+      navigation/recovery are qualified within the explicitly labelled
+      source/provider fixtures; this does not certify the full corpus.
+    evidence:
+      - server/src/agent-runtime/EquipmentCreationTaskService.test.ts
+      - server/src/journeys/TaskJourneyFacts.test.ts
+      - specifications/cc16-component-adoption-20261123.md
+  - id: gc-analysis
+    required: true
+    owner: CC-13
+    definition: gc-review
+    implementation: partial
+    native: verified
+    projection: not_run
+    browser: not_run
+    note: Shared GC inspection is adopted; the controller analysis path and complete
+      scientific quantification remain distinct pending gates.
+    evidence: []
+  - id: sequence-regions
+    required: true
+    owner: CC-11
+    definition: genomics
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: JCC-01–05 qualification retains its original fixture, engine and
+      scientific limitations.
+    evidence:
+      - specifications/journey-component-implementation-20261123.md
+  - id: primer-design
+    required: true
+    owner: CC-11
+    definition: genomics
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: JCC-01–05 qualification retains its original fixture, engine and
+      scientific limitations.
+    evidence:
+      - specifications/journey-component-implementation-20261123.md
+  - id: sequence-specificity
+    required: true
+    owner: CC-11
+    definition: genomics
+    implementation: implemented
+    native: verified
+    projection: verified
+    browser: verified
+    note: JCC-01–05 qualification retains its original fixture, engine and
+      scientific limitations.
+    evidence:
+      - specifications/journey-component-implementation-20261123.md
+gaps:
+  - id: image-input-and-operation
+    owner: CC-14
+    status: blocked
+    detail: Image files are unavailable; agree and qualify a real image operation
+      before completion.
+  - id: readout-controls
+    owner: CC-15
+    status: pending
+    detail: Adopt the native scoped-role/evidence capability using an explicit
+      two-readout fixture; a role or prediction is not an observation.
+  - id: protocol-lifecycle
+    owner: CC-16
+    status: pending
+    detail: Step-graph inspection, publication, actual execution and contextual
+      analysis need remaining component adoption and continuous PS-13 proof;
+      source/handoff adoption alone is insufficient.
+  - id: original-dna-prompt
+    owner: CC-16
+    status: blocked
+    detail: Original separately mentioned DNA wording remains unavailable; located
+      CC-11 sources and adoption are already qualified.
+  - id: easy1-original-aliquot
+    owner: CC-09
+    status: blocked
+    detail: Recover ALQ-PR9-TEST-CLO-001 and verify the exact original transfer; do
+      not fabricate a substitute.
+  - id: gc-complete-qualification
+    owner: CC-13
+    status: blocked
+    detail: Complete standard identities and actual preparation/calibration remain
+      unresolved; provisional relative response is not absolute quantification.
+  - id: available-family-browser-campaign
+    owner: CC-16
+    status: resolved
+    detail: Seven newly adopted families have native conformance and
+      desktop/390px/320px board, read-back and recovery evidence.
+      Source/provider fixtures and scientific limits remain explicit in the
+      dated receipt.
+  - id: legacy-return-retirement
+    owner: CC-16
+    status: pending
+    detail: Retain task/standalone and bookmark recovery until replacement proof and
+      full corpus gates permit retirement.

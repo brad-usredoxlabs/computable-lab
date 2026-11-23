@@ -199,7 +199,7 @@ function PreparationForm() {
     <button type="button" disabled={!search.query.trim()} onClick={()=>void acquireIngredient('compound',search.query.trim())}>Acquire {cell?'cell line':'compound'}</button>
     </>}
   </>
-  return <div ref={editor} className="preparation-page" role="region" aria-label="Formulation editor" tabIndex={0}>
+  return <div ref={editor} className="preparation-page" data-journey-board="formulation-preparation" role="region" aria-label="Formulation editor" tabIndex={0}>
     <h1>Prepare a local formulation</h1>
     <p>Review the formulation and recipe. Physical stock requires a separate preparation attestation.</p>
     {openingSidequest&&<p role="status">Checking saved materials…</p>}

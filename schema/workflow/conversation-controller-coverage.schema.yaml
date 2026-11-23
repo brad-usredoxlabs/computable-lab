@@ -2,8 +2,16 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/workflow/conversation-controller-coverage.schema.yaml
 title: Conversation Controller coverage inventory
 type: object
-required: [version, status, corpus_complete, cases, file_inventory, inventory_gaps, gc_evidence, protocol_lifecycle, genomics_contract]
+required: [version, status, corpus_complete, cases, file_inventory, inventory_gaps, gc_evidence, protocol_lifecycle, genomics_contract, component_contract]
 properties:
+  component_contract:
+    type: object
+    additionalProperties: false
+    required: [contract, audit, required_for_completion]
+    properties:
+      contract: {type: string, minLength: 1}
+      audit: {type: string, minLength: 1}
+      required_for_completion: {const: true}
   genomics_contract:
     type: object
     additionalProperties: false

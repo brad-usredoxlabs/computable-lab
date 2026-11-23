@@ -1,3 +1,4 @@
+import {expectControllerJourney} from '../contracts/journeyAdoptionHarness.js';
 import {afterEach,expect,it,vi} from 'vitest';
 import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
@@ -51,6 +52,7 @@ it('saves definition and product separately and returns one exact product-backed
  expect(await f.ctx.store.list({kind:'vendor-product'})).toHaveLength(0);expect(f.compile).not.toHaveBeenCalled();
  clearHeldShorthandIntent(f.key);
  const finished=await save(f,defined,'product',product),action=finished.state.tasks[0]!.actions.at(-1)!;
+ await expectControllerJourney(f.ctx,f.root,actor,finished,'labware-creation');
  expect(finished.projection.route).toContain('/runs/RUN-LABWARE-TASK');expect(finished.state.activeTaskId).toBe(taskId);expect(action.boundResult).toMatchObject({stage:'saved',references:{definition:{recordKind:'labware-definition'},product:{recordKind:'vendor-product'}}});
  expect((action.continuation!.result as AgentResult).events).toHaveLength(1);expect(action.continuation!.labwareBinding).toMatchObject({productId:action.boundResult!.references.product!.recordId,definitionId:action.boundResult!.references.definition!.recordId});
  expect(await f.ctx.store.list({kind:'labware-instance'})).toHaveLength(0);expect(await f.ctx.store.get(f.context.eventGraphId!)).toEqual(f.graph);

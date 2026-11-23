@@ -1,0 +1,310 @@
+version: 1
+id: controller
+required: true
+factReader: controller
+contextSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-context.schema.yaml#/$defs/controller
+factSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-facts.schema.yaml
+title: Scientific journey
+steps:
+  material-acquisition:
+    label: Choose material
+    description: Review an existing material identity or native intake evidence.
+    board: material-acquisition
+    adapter: material-acquisition
+    operations:
+      - select-existing
+      - save-vendor-intake
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Saved material concept identity; not prepared stock or an aliquot.
+      - Saved vendor product identity; not a received lot or physical instance.
+      - Completion verifies only this action's native outputs. Optional products
+        or physical instances are not inferred; remaining event Apply, execution
+        and observed evidence keep their own native boundaries.
+    recovery:
+      - Inspect readable saved references; continue or re-review through the
+        current native owner.
+      - Retain parent fields and accepted siblings while resolving dependencies.
+        Never reopen a saved creation as a new save.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable:
+        engine-interruption: This component saves or selects native records; it does not
+          submit a scientific analysis engine.
+    revision:
+      consumes:
+        - origin checkpoint
+        - native review
+        - accepted material and optional product
+      owner: material-acquisition
+      annotationReuse: false
+  labware-creation:
+    label: Labware review
+    description: Review geometry and product identity before the original placement Apply.
+    board: labware-creation
+    adapter: labware-creation
+    operations:
+      - save-definition
+      - save-product
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Saved geometry-bearing labware definition; not a physical vessel.
+      - Saved vendor product identity; not a received lot or physical instance.
+      - Completion verifies only this action's native outputs. Optional products
+        or physical instances are not inferred; remaining event Apply, execution
+        and observed evidence keep their own native boundaries.
+    recovery:
+      - Inspect readable saved references; continue or re-review through the
+        current native owner.
+      - Retain parent fields and accepted siblings while resolving dependencies.
+        Never reopen a saved creation as a new save.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable:
+        engine-interruption: This component saves or selects native records; it does not
+          submit a scientific analysis engine.
+    revision:
+      consumes:
+        - origin checkpoint
+        - geometry revision
+        - definition and product
+      owner: labware-creation
+      annotationReuse: false
+  formulation-preparation:
+    label: Formulation review
+    description: Review a specification and recipe; physical preparation requires
+      its own attestation.
+    board: formulation-preparation
+    adapter: formulation-preparation
+    operations:
+      - save-formulation-preparation
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Reusable focal concept, never an alias for the complete stock.
+      - Reviewed formulation; does not attest physical preparation.
+      - Reviewed recipe with quantities and biological source assumptions.
+      - Physical stock only after explicit preparation attestation.
+      - Scientist attestation supporting the prepared instance.
+      - Completion verifies only this action's native outputs. Optional products
+        or physical instances are not inferred; remaining event Apply, execution
+        and observed evidence keep their own native boundaries.
+    recovery:
+      - Inspect readable saved references; continue or re-review through the
+        current native owner.
+      - Retain parent fields and accepted siblings while resolving dependencies.
+        Never reopen a saved creation as a new save.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable:
+        engine-interruption: This component saves or selects native records; it does not
+          submit a scientific analysis engine.
+    revision:
+      consumes:
+        - origin checkpoint
+        - ingredient bindings
+        - specification and recipe
+        - preparation attestation
+      owner: formulation-preparation
+      annotationReuse: false
+  local-record-creation:
+    label: Local identity
+    description: Review the local identity and explicitly attest physical existence
+      where required.
+    board: local-record-creation
+    adapter: local-record-creation
+    operations:
+      - create-local-record
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Reusable focal concept, never an alias for the complete stock.
+      - Saved local product linked to its material concept.
+      - Physical sample, only after explicit existence attestation.
+      - Completion verifies only this action's native outputs. Optional products
+        or physical instances are not inferred; remaining event Apply, execution
+        and observed evidence keep their own native boundaries.
+    recovery:
+      - Inspect readable saved references; continue or re-review through the
+        current native owner.
+      - Retain parent fields and accepted siblings while resolving dependencies.
+        Never reopen a saved creation as a new save.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable:
+        engine-interruption: This component saves or selects native records; it does not
+          submit a scientific analysis engine.
+    revision:
+      consumes:
+        - origin checkpoint
+        - concept binding
+        - local record review
+      owner: local-record-creation
+      annotationReuse: false
+  local-equipment-creation:
+    label: Local equipment
+    description: Review a local equipment identity and explicit existence attestation.
+    board: local-equipment-creation
+    adapter: local-equipment-creation
+    operations:
+      - create-local-equipment
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Physical equipment identity after explicit scientist attestation.
+      - Completion verifies only this action's native outputs. Optional products
+        or physical instances are not inferred; remaining event Apply, execution
+        and observed evidence keep their own native boundaries.
+    recovery:
+      - Inspect readable saved references; continue or re-review through the
+        current native owner.
+      - Retain parent fields and accepted siblings while resolving dependencies.
+        Never reopen a saved creation as a new save.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable:
+        engine-interruption: This component saves or selects native records; it does not
+          submit a scientific analysis engine.
+    revision:
+      consumes:
+        - origin checkpoint
+        - equipment review
+        - physical existence attestation
+      owner: local-equipment-creation
+      annotationReuse: false
+  protocol-workbench:
+    label: Protocol source review
+    description: Review the actual source and local method through the native workbench.
+    board: protocol-workbench
+    adapter: protocol-workbench
+    operations:
+      - review-source
+      - draft-source
+      - save-source
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Actual stored source document used by the native workbench.
+      - Saved source output at its observed revision.
+      - Saved source output at its observed revision.
+      - Saved source output at its observed revision.
+      - Saved source output at its observed revision.
+      - Reviewed local method, separate from its immutable global source.
+      - Reviewed local method, separate from its immutable global source.
+      - Completion verifies only this action's native outputs. Optional products
+        or physical instances are not inferred; remaining event Apply, execution
+        and observed evidence keep their own native boundaries.
+    recovery:
+      - Inspect readable saved references; continue or re-review through the
+        current native owner.
+      - Retain parent fields and accepted siblings while resolving dependencies.
+        Never reopen a saved creation as a new save.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable:
+        engine-interruption: This component saves or selects native records; it does not
+          submit a scientific analysis engine.
+    revision:
+      consumes:
+        - stored source
+        - global and local revisions
+        - native workbench review
+      owner: protocol-workbench
+      annotationReuse: false
+  protocol-handoff:
+    label: Attach reviewed protocol
+    description: Attach the reviewed procedure or local method to the original run.
+    board: protocol-handoff
+    adapter: protocol-handoff
+    operations:
+      - attach-source
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Saved source output at its observed revision.
+      - Reviewed local method, separate from its immutable global source.
+      - Completion verifies only this action's native outputs. Optional products
+        or physical instances are not inferred; remaining event Apply, execution
+        and observed evidence keep their own native boundaries.
+    recovery:
+      - Inspect readable saved references; continue or re-review through the
+        current native owner.
+      - Retain parent fields and accepted siblings while resolving dependencies.
+        Never reopen a saved creation as a new save.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable:
+        engine-interruption: This component saves or selects native records; it does not
+          submit a scientific analysis engine.
+    revision:
+      consumes:
+        - procedure revision
+        - local method revision
+        - original run
+      owner: protocol-handoff
+      annotationReuse: false
