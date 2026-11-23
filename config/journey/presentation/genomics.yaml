@@ -1,0 +1,227 @@
+version: 1
+id: genomics
+required: true
+factReader: genomics
+contextSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-context.schema.yaml#/$defs/genomics
+title: Genomics journey
+steps:
+  objective:
+    label: Original question
+    description: The original scientific objective.
+    board: dna-alignment
+    adapter: dna-alignment
+    operations: []
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: dna-alignment
+      annotationReuse: true
+  dna-alignment:
+    label: Selected collection and alignment
+    description: Inspect the selected sources and saved alignment.
+    board: dna-alignment
+    adapter: dna-alignment
+    operations:
+    - import-dna
+    - save-alignment-collection
+    - execute-mafft
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: dna-alignment
+      annotationReuse: true
+  oligo-comparison:
+    label: Compare oligos
+    description: Compare supplied oligos against the fixed alignment.
+    board: oligo-comparison
+    adapter: oligo-comparison
+    operations:
+    - run-comparison
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: oligo-comparison
+      annotationReuse: true
+  sequence-regions:
+    label: Alignment regions
+    description: Review biological groups and source-mapped regions.
+    board: sequence-regions
+    adapter: sequence-regions
+    operations:
+    - save-regions
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: sequence-regions
+      annotationReuse: true
+  primer-design:
+    label: Primer/probe assay
+    description: Run design explicitly and save a reviewed assay.
+    board: primer-design
+    adapter: primer-design
+    operations:
+    - run-design
+    - save-assay
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: primer-design
+      annotationReuse: true
+  sequence-specificity:
+    label: Specificity findings
+    description: Run bounded checks against declared comparators.
+    board: sequence-specificity
+    adapter: sequence-specificity
+    operations:
+    - run-checks
+    - save-findings
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: sequence-specificity
+      annotationReuse: true
+  oligo-intake:
+    label: Add oligo
+    description: Resolve a missing supplied oligo and return to the parent decision.
+    board: oligo-intake
+    adapter: oligo-intake
+    operations:
+    - save-oligo
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: oligo-intake
+      annotationReuse: true

@@ -37,7 +37,7 @@ export function ConservationPage(){
  const selectMetric=(metric:string)=>{const m=config.metrics[metric];task.patch({metric,denominator:m.denominators[0],weighting:m.weightings.includes('sequence_count')?'sequence_count':m.weightings[0],gap:m.denominators[0]==='all_columns'?'count_as_mismatch':'exclude_column',ambiguity:m.ambiguity[0],coverageDenominator:'all_columns'})}
  const act=async(work:()=>Promise<unknown>)=>{setBusy(true);setError('');try{await work()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  const values=readOnly?saved?.intervals:preview?.key===inputKey?preview.results.map((r:any)=>r.intervals[0]):[],columns=!readOnly&&preview?.key===inputKey?preview.results.flatMap((r:any)=>r.columns):[]
- return <ChatFocusProvider focus={{surface:'sequences',label:'Alignment regions'}}><AppShell brand="Alignment regions" layout="workspace" rightPaneHasChat rightPane={<HarnessChatPane onReviewProposal={proposal}/>} leftPane={<main className="sequences-page conservation-page">
+ return <ChatFocusProvider focus={{surface:'sequences',label:'Alignment regions'}}><AppShell brand="Alignment regions" layout="workspace" rightPaneHasChat rightPane={<HarnessChatPane onReviewProposal={proposal}/>} leftPane={<main data-journey-board="sequence-regions" tabIndex={-1} className="sequences-page conservation-page">
   <h1>Review alignment regions</h1>
   {!source&&!error&&<p role="status">Loading the pinned alignment…</p>}
   {(error||task.error)&&<p role="alert">{error||task.error}</p>}

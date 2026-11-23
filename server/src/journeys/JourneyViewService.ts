@@ -1,0 +1,13 @@
+import {readOnlyJourneyContext} from './readOnlyContext.js';
+import type {AppContext} from '../server.js';
+import {AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
+import {definitions,projectJourney,validateJourneyInstallation} from './PresentationRegistry.js';
+import {factReaders} from './JourneyFacts.js';
+import type {JourneyContext} from './types.js';
+export async function readJourneyView(ctx:AppContext,root:string,actor:string,id:string,input:unknown){
+ const definition=definitions().find(d=>d.id===id);if(!definition)throw new AgentRuntimeError('Journey is not registered.',404);
+ if(!ctx.validator.validate(input,definition.contextSchema).valid)throw new AgentRuntimeError('Invalid journey context.',400);
+ const installed=(await validateJourneyInstallation(ctx,[definition]))[0]!;if(!installed.installed)throw new AgentRuntimeError('Journey is unavailable: '+installed.reasons.join(' '),503);
+ const facts=await factReaders[definition.factReader]!(readOnlyJourneyContext(ctx),root,actor,input as JourneyContext),view=projectJourney(definition,facts);
+ const valid=ctx.validator.validate(view,'https://computable-lab.com/schema/computable-lab/workflow/journey-view.schema.yaml');if(!valid.valid)throw new AgentRuntimeError('Journey projection is invalid: '+JSON.stringify(valid.errors),503);return view;
+}

@@ -1,0 +1,133 @@
+version: 1
+id: gc-review
+required: true
+factReader: gc-review
+contextSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-context.schema.yaml#/$defs/gc-review
+title: GC standard and sample comparison
+steps:
+  attach:
+    label: Attach acquisition
+    description: Select the original acquisition and method.
+    board: gc-attach
+    adapter: gc-review
+    operations:
+    - attach-gc-package
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: gc-review
+      annotationReuse: true
+  integrate:
+    label: Integrate trace
+    description: Inspect the trace and explicitly run the integrator.
+    board: gc-integrate
+    adapter: gc-review
+    operations:
+    - integrate-gc
+    - execute-integration
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: gc-review
+      annotationReuse: true
+  identify:
+    label: Identify peaks
+    description: Review measured peaks and save supported identities.
+    board: gc-identify
+    adapter: gc-review
+    operations:
+    - assign-gc-peak
+    - identify-gc-standard
+    - finish-gc-review
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: gc-review
+      annotationReuse: true
+  compare:
+    label: Compare a sample
+    description: Inspect a provisional comparison against the selected saved integration.
+    board: gc-compare
+    adapter: gc-review
+    operations: []
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
+      claim.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - native input and output revisions
+      owner: gc-review
+      annotationReuse: true

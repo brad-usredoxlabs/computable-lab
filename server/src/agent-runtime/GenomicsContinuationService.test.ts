@@ -1,3 +1,4 @@
+import {readJourneyView} from '../journeys/JourneyViewService.js';
 import {InteractionController} from './InteractionController.js';
 import {AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {afterEach,expect,it,vi} from 'vitest';
@@ -23,7 +24,7 @@ async function fixture(){
 }
 it('continues a completed native decision in the original task, rejects stale/foreign requests and makes retries idempotent',async()=>{
  const f=await fixture(),c=await f.current(),request={...c.scope,adapterId:'primer-design'},before=contentHash(await f.ctx.store.list({}));
- await f.journey.inspect(f.id,f.taskId);expect(contentHash(await f.ctx.store.list({}))).toBe(before);
+ await f.journey.inspect(f.id,f.taskId);const projection=await readJourneyView(f.ctx,f.root,actor,'genomics',{conversationId:f.id,taskId:f.taskId});expect(projection.lanes[0]!.steps.find(s=>s.id==='genomics:'+f.originalActionId)?.completion).toBe('saved');expect(contentHash(await f.ctx.store.list({}))).toBe(before);
  await expect(f.journey.continue(f.id,{...request,expectedRevision:c.state.revision-1})).rejects.toThrow(/changed/);expect(contentHash(await f.ctx.store.list({}))).toBe(before);
  await expect(new GenomicsContinuationService(f.ctx,f.root,'USR-OTHER').continue(f.id,request)).rejects.toThrow();
  const next=await f.journey.continue(f.id,request),retry=await f.journey.continue(f.id,request);expect(retry.state).toEqual(next.state);expect(next.state.tasks).toHaveLength(1);expect(next.state.tasks[0]!.prompt).toBe(f.prompt);expect(next.state.tasks[0]!.actions).toHaveLength(2);expect(next.state.activeTaskId).toBe(f.taskId);expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(1);

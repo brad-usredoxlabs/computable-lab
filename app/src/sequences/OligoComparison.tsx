@@ -146,7 +146,7 @@ export const OligoComparison=forwardRef<OligoComparisonHandle,Props>(function Ol
  const displayedRows=workingReview?.oligos??saved?.review.oligos??[]
  const displayedPolicy=workingReview?.policy??saved?.review.policy??options?.config.policy
  const authoritativeCandidates=candidates.map(row=>displayedRows.find(saved=>saved.recordId===row.recordId)??row)
- return <section className="oligo-comparison" aria-label="Primer and probe comparison">
+ return <section data-journey-board="oligo-comparison" tabIndex={-1} className="oligo-comparison" aria-label="Primer and probe comparison">
   <h2>Primers and probes</h2><p>Compare both orientations while keeping the saved reference alignment fixed.</p>
   {!options&&!error&&<p role="status">Loading eligible oligos…</p>}
   {saved&&<p role="status">Saved comparison · {saved.status}</p>}

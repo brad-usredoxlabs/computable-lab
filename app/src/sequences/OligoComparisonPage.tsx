@@ -26,7 +26,7 @@ export function OligoComparisonPage(){
  const aiContext=useMemo(()=>({surface:'sequences' as const,summary:task.child?'Add supplied oligo':'Fixed-backbone oligo comparison',surfaceContext:{studyId:source?.studyId,alignmentRunId,...context}}),[task.child,source?.studyId,alignmentRunId,context])
  const proposal=useCallback((intent:Record<string,unknown>,request?:string)=>{if(task.child)editor.current?.propose(intent,request);else comparison.current?.propose(intent,request)},[task.child])
  useSurfaceChat({aiContext,endpoint:'sequences',...(source?{scope:source.studyId}:{}),onSequenceProposal:proposal,proposalScopeKey:`oligo:${alignmentRunId}:${task.child?'intake':'comparison'}`})
- return <ChatFocusProvider focus={{surface:'sequences',label:task.child?'Add oligo':'Oligo comparison'}}><AppShell brand="Oligo comparison" layout="workspace" rightPaneHasChat rightPane={<HarnessChatPane onReviewProposal={proposal}/>} leftPane={<main className="sequences-page oligo-comparison-page">
+ return <ChatFocusProvider focus={{surface:'sequences',label:task.child?'Add oligo':'Oligo comparison'}}><AppShell brand="Oligo comparison" layout="workspace" rightPaneHasChat rightPane={<HarnessChatPane onReviewProposal={proposal}/>} leftPane={<main data-journey-board={task.child?"oligo-intake":undefined} tabIndex={-1} className="sequences-page oligo-comparison-page">
   <h1>{task.child?'Add an oligo':'Compare primers and probes'}</h1>
   {error&&<p role="alert">{error}</p>}
   {!source&&!error&&<p role="status">Loading the saved alignment…</p>}

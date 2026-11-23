@@ -1,6 +1,5 @@
 import {expect,it} from 'vitest'
 import {taskJourneyMap} from './taskJourneyMap'
-import {gcJourneyMap} from './gcJourneyMap'
 import type {AgentTaskView,TaskAction} from '../types/agentTask'
 const action=(id:string,rest:Partial<TaskAction>={}):TaskAction=>({actionId:id,surfaceId:id==='parent'?'formulation-create':'material-acquisition',status:'pending',input:{query:id},workingValues:{},...rest})
 const surfaces=[{id:'formulation-create',label:'Choose stock'},{id:'material-acquisition',label:'Identify ingredient'}]
@@ -30,10 +29,4 @@ it('preserves cancelled history without offering an invented next current step',
  const saved=view([action('parent',{status:'cancelled'})]);saved.state.activeTaskId=null;saved.state.tasks[0]!.status='cancelled';delete saved.state.tasks[0]!.currentActionId
  const map=taskJourneyMap(saved,surfaces)!
  expect(map.status).toBe('cancelled');expect(map.currentStepId).toBeUndefined();expect(map.lanes[0]!.steps.at(-1)!.status).toBe('cancelled')
-})
-it('GC milestones use measured saved facts and mark comparison attention for revised names',()=>{
- const map=gcJourneyMap({id:'gc:MSR',attached:true,runId:'ANR',runStatus:'succeeded',detected:34,named:33,pendingNames:1,methodId:'GCM'})
- expect(map.currentStepId).toBe('compare');expect(map.lanes[0]!.steps[1]!.detail).toContain('34 detected peaks')
- expect(map.lanes[0]!.steps[3]!.attention).toContain('last saved names')
- expect(gcJourneyMap({id:'gc:MSR',attached:true,runStatus:'failed'}).lanes[0]!.steps[1]!.status).toBe('attention')
 })

@@ -1,0 +1,32 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/journey-context.schema.yaml
+$defs:
+  genomics:
+    type: object
+    additionalProperties: false
+    required:
+    - conversationId
+    - taskId
+    properties:
+      conversationId: &id001
+        type: string
+        minLength: 1
+      taskId: *id001
+  gc-review:
+    type: object
+    additionalProperties: false
+    required: []
+    properties:
+      runId: *id001
+      measurementId: *id001
+      entryId: *id001
+      selectedRunId: *id001
+      conversationId: *id001
+      taskId: *id001
+    anyOf:
+    - required:
+      - runId
+    - required:
+      - measurementId
+    - required:
+      - entryId

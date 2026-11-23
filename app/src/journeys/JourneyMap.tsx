@@ -6,6 +6,7 @@ export interface JourneySource {recordId:string;label:string;revision?:string}
 export interface JourneyStep {
   id:string;label:string;description:string;status:JourneyStepStatus
   detail?:string;sources?:JourneySource[];attention?:string;canOpen?:boolean
+  completion?:'absent'|'draft'|'saved';execution?:string;freshness?:'current'|'needs-review'|'unresolved';pendingChanges?:number
   href?:string
 }
 export interface JourneyLane {id:string;label:string;parentStepId?:string;steps:JourneyStep[]}
@@ -54,7 +55,7 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:Journey
     </nav>
     {selected&&<section className="journey-map__detail" aria-labelledby={uid} aria-live="polite">
       <div className="journey-map__detail-heading"><h3 id={uid}>{inspecting?'Viewing: ':''}{selected.label}</h3>{inspecting&&current&&<button type="button" onClick={()=>select(null)}>Return to current</button>}</div>
-      <p>{selected.description}</p>{selected.detail&&<p>{selected.detail}</p>}
+      <p>{selected.description}</p>{selected.completion==='saved'&&selected.freshness&&selected.freshness!=='current'&&<p>Saved evidence retained · {selected.freshness==='needs-review'?'Inputs need review':'Evidence verification unresolved'}</p>}{selected.detail&&<p>{selected.detail}</p>}
       {selected.attention&&<p className="journey-map__attention">{selected.attention}</p>}
       {selected.sources?.length? <details><summary>Saved records and revisions ({selected.sources.length})</summary><ul>{selected.sources.map(source=><li key={source.recordId+':'+source.revision}><a href={'/record/'+encodeURIComponent(source.recordId)} target="_blank" rel="noreferrer">{source.label} · {source.recordId}</a>{source.revision&&<span> · revision <code>{source.revision}</code></span>}</li>)}</ul></details>:null}
       {selected.canOpen&&onOpenStep&&<button type="button" onClick={()=>onOpenStep(selected)}>Open {selected.label}</button>}

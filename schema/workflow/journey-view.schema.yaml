@@ -1,0 +1,110 @@
+type: object
+additionalProperties: false
+required:
+- id
+- definitionId
+- definitionVersion
+- title
+- status
+- lanes
+properties:
+  id: &id001
+    type: string
+    minLength: 1
+  definitionId: *id001
+  definitionVersion:
+    type: integer
+    minimum: 1
+  title: *id001
+  status:
+    enum:
+    - active
+    - completed
+    - cancelled
+  currentStepId: *id001
+  lanes:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - label
+      - steps
+      properties:
+        id: *id001
+        label: *id001
+        parentStepId: *id001
+        steps:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - label
+            - description
+            - status
+            - completion
+            - execution
+            - freshness
+            - pendingChanges
+            - sources
+            - canOpen
+            - board
+            properties:
+              id: *id001
+              label: *id001
+              description: *id001
+              status:
+                enum:
+                - completed
+                - current
+                - waiting
+                - attention
+                - expected
+                - cancelled
+              completion:
+                enum:
+                - absent
+                - draft
+                - saved
+              execution:
+                enum:
+                - idle
+                - queued
+                - running
+                - succeeded
+                - failed
+                - uncertain
+                - interrupted
+              freshness:
+                enum:
+                - current
+                - needs-review
+                - unresolved
+              pendingChanges:
+                type: integer
+                minimum: 0
+              sources:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - recordId
+                  - label
+                  properties:
+                    recordId: *id001
+                    label: *id001
+                    revision: *id001
+              canOpen:
+                type: boolean
+              board: *id001
+              detail: *id001
+              attention: *id001
+              href:
+                type: string
+                pattern: ^/(?!/)
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/journey-view.schema.yaml

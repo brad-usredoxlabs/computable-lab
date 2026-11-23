@@ -1,0 +1,32 @@
+version: 1
+boards:
+- id: gc-attach
+  surface: gc-review
+  adapter: gc-review
+- id: gc-integrate
+  surface: gc-review
+  adapter: gc-review
+- id: gc-identify
+  surface: gc-review
+  adapter: gc-review
+- id: gc-compare
+  surface: gc-review
+  adapter: gc-review
+- id: dna-alignment
+  surface: sequence-alignment
+  adapter: dna-alignment
+- id: oligo-comparison
+  surface: oligo-comparison
+  adapter: oligo-comparison
+- id: sequence-regions
+  surface: sequence-regions
+  adapter: sequence-regions
+- id: primer-design
+  surface: primer-design
+  adapter: primer-design
+- id: sequence-specificity
+  surface: sequence-specificity
+  adapter: sequence-specificity
+- id: oligo-intake
+  surface: oligo-intake
+  adapter: oligo-intake

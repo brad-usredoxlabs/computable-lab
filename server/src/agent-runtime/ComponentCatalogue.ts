@@ -1,3 +1,4 @@
+import {definitions,validateJourneyInstallation} from '../journeys/PresentationRegistry.js';
 import {nativeHandlerType} from './InteractionHandlers.js';
 import type {AppContext} from '../server.js';
 import {AgentRuntimeError} from './AgentTaskRuntime.js';
@@ -11,8 +12,10 @@ export async function discoverComponents(ctx:Pick<AppContext,'validator'|'schema
  const query=raw as {query?:string;componentId?:string;availability?:'all'|'installed'};
  const registry=await loadInteractionAdapters(ctx,options.registryPath);
  const installation=await interactionInstallation(ctx,registry);
+ const journeyDefinitions=definitions(),journeyInstallation=await validateJourneyInstallation(ctx,journeyDefinitions);
  const components=installation.components.map(({id,spec,reasons,capability,surface,review})=>({
   id,owner:spec.owner,
+  journeys:journeyDefinitions.filter(d=>Object.values(d.steps).some(s=>s.adapter===id)).map(d=>journeyInstallation.find(j=>j.id===d.id)!),
   availability:{scope:'installation' as const,declared:true,implemented:spec.implemented,installed:reasons.length===0,context:'not-evaluated' as const,executionAuthorized:false as const,reasons},
   contract:spec.discovery??null,
   ...(spec.implemented?{

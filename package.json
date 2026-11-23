@@ -17,7 +17,9 @@
     "test:spec-029": "pnpm --filter app exec vitest run src/extraction/ExtractionReviewPage.test.tsx",
     "vitest": "npx vitest",
     "vitest:server": "pnpm --filter server exec vitest",
-    "download:ontology": "tsx scripts/download-ontology.ts"
+    "download:ontology": "tsx scripts/download-ontology.ts",
+    "scaffold:journey-component": "node scripts/scaffold-journey-component.mjs",
+    "check:journey-installation": "npm --workspace server run test:run -- src/journeys/Installation.test.ts"
   },
   "devDependencies": {
     "vitest": "^1.6.1"

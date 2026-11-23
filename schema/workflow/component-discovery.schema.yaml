@@ -143,6 +143,27 @@ $defs:
               type:
               - string
               - 'null'
+            journeys:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                - id
+                - required
+                - installed
+                - reasons
+                properties:
+                  id:
+                    type: string
+                  required:
+                    type: boolean
+                  installed:
+                    type: boolean
+                  reasons:
+                    type: array
+                    items:
+                      type: string
       diagnostics:
         type: array
         items:

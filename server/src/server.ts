@@ -1892,6 +1892,10 @@ export async function createServer(
       registerAgentRuntimeRoutes(instance, ctx, { rootDir: aiThreadsRoot });
       const {registerComponentDiscoveryRoutes} = await import('./api/routes/component-discovery.js');
       registerComponentDiscoveryRoutes(instance,ctx);
+      const {assertRequiredJourneys}=await import('./journeys/PresentationRegistry.js');
+      await assertRequiredJourneys(ctx);
+      const {registerJourneyViewRoutes}=await import('./api/routes/journey-views.js');
+      registerJourneyViewRoutes(instance,ctx,aiThreadsRoot);
       const { registerMaterialTaskRoutes } = await import('./api/routes/material-tasks.js');
       registerMaterialTaskRoutes(instance, ctx, aiThreadsRoot, () => materialTaskCompile,()=>compositionProposer);
     }

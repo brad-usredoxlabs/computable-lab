@@ -1,0 +1,128 @@
+type: object
+additionalProperties: false
+required:
+- version
+- id
+- required
+- factReader
+- contextSchema
+- title
+- steps
+properties:
+  version:
+    const: 1
+  id: &id001
+    type: string
+    minLength: 1
+  required: &id002
+    type: boolean
+  factReader:
+    type: string
+    minLength: 1
+  contextSchema: *id001
+  title: *id001
+  steps:
+    type: object
+    minProperties: 1
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required:
+      - label
+      - description
+      - board
+      - adapter
+      - operations
+      - completion
+      - claims
+      - recovery
+      - faults
+      - revision
+      properties:
+        label: *id001
+        description: *id001
+        board: *id001
+        adapter: *id001
+        operations:
+          type: array
+          items: *id001
+        completion:
+          $ref: '#/$defs/predicate'
+        claims:
+          type: array
+          items: *id001
+        recovery:
+          type: array
+          items: *id001
+        faults:
+          type: object
+          additionalProperties: false
+          required:
+          - applicable
+          - inapplicable
+          properties:
+            applicable:
+              type: array
+              items: *id001
+            inapplicable:
+              type: object
+              additionalProperties: *id001
+        revision:
+          type: object
+          additionalProperties: false
+          required:
+          - consumes
+          - owner
+          - annotationReuse
+          properties:
+            consumes:
+              type: array
+              items: *id001
+            owner: *id001
+            annotationReuse: *id002
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/journey-presentation.schema.yaml
+$defs:
+  predicate:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - op
+      - path
+      - value
+      properties:
+        op:
+          const: equals
+        path: *id001
+        value:
+          type:
+          - string
+          - number
+          - boolean
+          - 'null'
+    - type: object
+      additionalProperties: false
+      required:
+      - op
+      - predicates
+      properties:
+        op:
+          enum:
+          - all
+          - any
+        predicates:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/$defs/predicate'
+    - type: object
+      additionalProperties: false
+      required:
+      - op
+      - predicate
+      properties:
+        op:
+          const: not
+        predicate:
+          $ref: '#/$defs/predicate'

@@ -1,3 +1,4 @@
+import {readJourneyView} from '../../journeys/JourneyViewService.js';
 import {CompositionService} from '../../agent-runtime/CompositionService.js';
 import type {CompositionProposer} from '../../agent-runtime/compositionTypes.js';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -40,7 +41,13 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
     }catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'CHAT_TASK',message:(error as Error).message})}
   });
   app.get<{Params:{id:string}}>('/agent/material-tasks/:id', async (request, reply) => interaction(request, reply, controller => controller.get(request.params.id)));
-  app.get<{Params:{id:string}}>('/agent/chat-tasks/:id', async (request, reply) => interaction(request, reply, controller => controller.get(request.params.id)));
+  app.get<{Params:{id:string}}>('/agent/chat-tasks/:id', async (request, reply) => interaction(request, reply, async controller => {
+    const view=await controller.get(request.params.id),task=view.state.tasks.find(t=>t.taskId===view.projection.taskId);
+    if(!(request.query as {journey?:string}).journey)return view;
+    const actor=await ctx.localIdentityService.resolveRequestUser(request);
+    if(task?.actions.some(a=>['dna-alignment','oligo-comparison','sequence-regions','primer-design','sequence-specificity'].includes(a.adapterId??'')))return {...view,projection:{...view.projection,journey:await readJourneyView(ctx,root,actor.userId!,'genomics',{conversationId:request.params.id,taskId:task.taskId})}};
+    return view;
+  }));
   app.get<{Params:{id:string}}>('/agent/material-tasks/:id/review', async (request, reply) => run(request, reply, service => service.review(request.params.id)));
   for (const action of ['update','select','save','advance'] as const) {
     app.post<{Params:{id:string}}>(`/agent/material-tasks/:id/${action}`, async (request, reply) => interaction(request, reply, controller => controller.dispatch(request.params.id,action,request.body)));

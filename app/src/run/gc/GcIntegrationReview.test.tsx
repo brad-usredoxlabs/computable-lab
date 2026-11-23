@@ -2,16 +2,17 @@ import {render,screen,fireEvent,waitFor,cleanup} from '@testing-library/react'
 import {it,expect,vi,afterEach,beforeEach} from 'vitest'
 import {GcIntegrationReview} from './GcIntegrationReview'
 import {gcReviewApi} from './gcReviewClient'
-import {apiClient} from '../../shared/api/client'
+import {apiClient,request} from '../../shared/api/client'
 import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
 vi.mock('./gcReviewClient',()=>({gcReviewApi:{load:vi.fn(),compile:vi.fn(),accept:vi.fn()}}))
-vi.mock('../../shared/api/client',()=>({apiClient:{getAnalysisRun:vi.fn(),executeAnalysisRun:vi.fn(),getRecord:vi.fn(),getAnalysisArtifactContent:vi.fn()}}))
+vi.mock('../../shared/api/client',()=>({request:vi.fn().mockResolvedValue({id:'gc:test',definitionId:'gc-review',definitionVersion:1,title:'GC',status:'active',currentStepId:'identify',lanes:[{id:'main',label:'GC',steps:[{id:'identify',label:'Identify peaks',description:'Review measured identities',status:'current',sources:[],canOpen:true,board:'gc-identify'}]}]}),apiClient:{getAnalysisRun:vi.fn(),executeAnalysisRun:vi.fn(),getRecord:vi.fn(),getAnalysisArtifactContent:vi.fn()}}))
 vi.mock('../../editor/taptab/RefCombobox',()=>({RefCombobox:({onSelect}:any)=><button onClick={()=>onSelect('CHEBI:77322','ontology',{label:'Methyl hexanoate',oboId:'CHEBI:77322',iri:'http://purl.obolibrary.org/obo/CHEBI_77322'})}>Choose methyl hexanoate</button>}))
 const policy={title:'Chromatogram review',methodNotes:'Uncalibrated integration',parameterSchema:{type:'object',properties:{backend:{type:'string',enum:['stdlib'],default:'stdlib'}}},assignmentSchema:{properties:{rtWindowMin:{default:0.15}}},identitySearch:{sources:['ols'],ontologies:['chebi'],searchField:'keywords',isRef:true,isCombobox:true,valueShape:'ontology-ref'},outputs:{signal:'signal_plus_baseline',peaks:'peak_table'},peakFields:{id:'peak',rt:'rt_min',area:'area_pa_min',height:'height_pa',flags:'flags',saturated:'saturated'},peakColumns:[{field:'peak',label:'Peak'},{field:'rt_min',label:'Retention time'},{field:'area_pa_min',label:'Area'}]}
 const state={entry:{recordId:'ISEN-1',payload:{sampleName:'Standard'}},method:{recordId:'GCM-1',payload:{analysis:{compound_assignments:[]}}},package:{recordId:'ACQP-1',payload:{title:'Standard source'}},runs:[{recordId:'ANR-1',status:'succeeded',title:'Prior integration'}],policy}
 const peaks={recordId:'AOUT-PEAK',payload:{name:'peak_table',dataKind:'table',inlineValue:{columns:[{name:'peak'},{name:'rt_min',units:'min'},{name:'area_pa_min',units:'pA*min'}],rows:[{peak:1,rt_min:10.25,area_pa_min:12,flags:[]}]}}}
 const signal={recordId:'AOUT-SIGNAL',payload:{name:'signal_plus_baseline',dataKind:'signal',inlineValue:{axis:[0,10,20],values:[0,2,0],axis_units:'min',value_units:'pA'}}}
 beforeEach(()=>{
+ vi.mocked(request).mockResolvedValue({id:'gc:test',definitionId:'gc-review',definitionVersion:1,title:'GC',status:'active',currentStepId:'identify',lanes:[{id:'main',label:'GC',steps:[{id:'identify',label:'Identify peaks',description:'Review measured identities',status:'current',sources:[],canOpen:true,board:'gc-identify'}]}]})
  vi.mocked(gcReviewApi.load).mockResolvedValue(state as any)
  vi.mocked(apiClient.getAnalysisRun).mockResolvedValue({record:{recordId:'ANR-1',payload:{status:'succeeded',outputManifest:{artifactRefs:{peak_table:{artifactRecordId:'AOUT-PEAK'},signal_plus_baseline:{artifactRecordId:'AOUT-SIGNAL'}}}}}} as any)
  vi.mocked(apiClient.getRecord).mockImplementation(async id=>(id==='AOUT-PEAK'?peaks:signal) as any)
@@ -69,7 +70,7 @@ it('does not mix a previous integration’s names into the selected measured res
  render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()}/>)
  await screen.findByTestId('chromatogram-svg')
  expect(screen.queryByTestId('gc-sample-comparison')).toBeNull()
- expect(screen.getByRole('button',{name:'Identify peaks You are here'})).toHaveAttribute('aria-current','step')
+ expect(await screen.findByRole('button',{name:'Identify peaks You are here'})).toHaveAttribute('aria-current','step')
  expect(gcReviewApi.compile).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled()
 })
 

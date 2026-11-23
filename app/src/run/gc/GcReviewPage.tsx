@@ -17,8 +17,7 @@ import {PeakTable} from './PeakTable'
 import type {UnavailableComponent} from './CompoundAssignmentPanel'
 import type {GcCompoundClass} from '../../shared/api/client'
 import {useTaskDecision} from '../../journeys/useTaskDecision'
-import {RoutedJourneyMap} from '../../journeys/RoutedJourneyMap'
-import {gcJourneyMap} from '../../journeys/gcJourneyMap'
+import {NativeJourneyMap} from '../../journeys/NativeJourneyMap'
 import './GcReviewPage.css'
 type RecordView={recordId:string;payload:Record<string,any>}
 export interface GcRunView {run:RecordView;measurements:RecordView[];methods:RecordView[];packages:RecordView[];entries:RecordView[];policy:{sourceDocumentRoles:string[]}}
@@ -93,12 +92,12 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
   {!owned?<><p>Start a conversation-owned review to attach data, integrate the trace and name peaks.</p><button type="button" disabled={session.chat.isStreaming||session.chat.isThreadLoading} onClick={()=>session.chat.sendPrompt('Open the GC standard review for this run so I can attach and analyze its acquisition data.')}>Start GC review in conversation</button></>:<>
    <p>Original files stay on their storage device. Integration and peak names remain separate from calibrated sample quantities.</p>
    {view&&<>
-    {!measurementId?<><RoutedJourneyMap model={gcJourneyMap({id:'gc:'+runId,attached:false})}/><GcAttachment disabled={!!disabled} view={view} review={saveAttachment} onRefresh={refresh} onLiveContext={setLiveContext} libraries={libraries} libraryId={libraryId} onSelectLibrary={selectLibrary} unavailable={unavailable}/></>:<>
+    {!measurementId?<><NativeJourneyMap definition="gc-review" context={{runId}} revision={changed}/><div data-journey-board="gc-attach" tabIndex={-1}><GcAttachment disabled={!!disabled} view={view} review={saveAttachment} onRefresh={refresh} onLiveContext={setLiveContext} libraries={libraries} libraryId={libraryId} onSelectLibrary={selectLibrary} unavailable={unavailable}/></div></>:<>
      <div className="gc-workflow__review-bar">
       {view.measurements.length>1&&<label>Attached GC acquisition<select aria-label="Attached GC acquisition" value={measurementId} disabled={!!disabled} onChange={event=>{setLocalMeasurementId(event.target.value);void change('measurementId',event.target.value)}}>{view.measurements.map(record=><option key={record.recordId} value={record.recordId}>{String(record.payload.title??record.recordId)}</option>)}</select></label>}
       <button type="button" disabled={!!disabled} onClick={()=>{attachAnotherRef.current=true;setLocalMeasurementId('');void change('measurementId','')}}>Attach a different acquisition</button>
      </div>
-     <GcSourceDetails measurement={view.measurements.find(record=>record.recordId===measurementId)} />
+     <div data-journey-board="gc-attach" tabIndex={-1}><GcSourceDetails measurement={view.measurements.find(record=>record.recordId===measurementId)} /></div>
      <GcIntegrationReview
       measurementId={measurementId}
       onClose={()=>{setLocalMeasurementId('');void change('measurementId','')}}

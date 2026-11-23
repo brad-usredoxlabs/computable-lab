@@ -1,3 +1,4 @@
+import {GcIntegrationFailure,integrationFailure} from './GcIntegrationFailure'
 import {useEffect,useRef,useState} from 'react'
 import {gcReviewApi,type GcReviewState,type GcAssignment} from './gcReviewClient'
 import {apiClient} from '../../shared/api/client'
@@ -12,8 +13,7 @@ import type {GcCompoundClass} from '../../shared/api/client'
 import {GcSampleComparison} from './GcSampleComparison'
 import './GcIntegrationReview.css'
 import {useCreationField} from '../../collections/useCreationField'
-import {RoutedJourneyMap} from '../../journeys/RoutedJourneyMap'
-import {gcJourneyMap} from '../../journeys/gcJourneyMap'
+import {NativeJourneyMap} from '../../journeys/NativeJourneyMap'
 
 type Peak=Record<string,unknown>
 interface Result {runId:string;signal:RenderableArtifact;peaks:RenderableArtifact;rows:Peak[];columns:Array<{name:string;units?:string}>}
@@ -109,11 +109,11 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   return gcReviewApi.accept(draft)
  }
  /** ONE explicit action: integrate (compile+accept+run). The button says it runs. */
- async function integrate(){
+ async function integrate(override:Record<string,unknown>|null=parameters){
   if(!data||!parameters||busy)return
   setBusy('Integrating the attached signal…');setError('');setNotice('')
   try{
-   const normalized={...parameters};if(areaReject&&data.policy.areaRejectField)delete normalized[data.policy.areaRejectField];
+   const normalized={...override};if(areaReject&&data.policy.areaRejectField)delete normalized[data.policy.areaRejectField];
    const accepted=await acceptIntent({operation:'integrate-gc',...context,parameters:normalized,...(areaReject?{areaReject}:{})})
    if(!accepted?.analysisRunId||!mounted.current)return
    if(controller)await controller.execute(String(accepted.analysisRunId))
@@ -247,19 +247,15 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
 
  const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${draftFor(row)?.compoundRef.label??saved(row)?.label??''}`}))??[]
  return <section ref={mapContainer} className="gc-review" aria-label="GC chromatogram review">
-  <RoutedJourneyMap model={gcJourneyMap({id:'gc:'+(measurementId||entryId),attached:true,runId:result?.runId??data?.runs.at(-1)?.recordId,runStatus:result?'succeeded':data?.runs.at(-1)?.status,detected:result?.rows.length,named:namedPeaks.length,pendingNames:pendingCount,methodId:data?.method.recordId,peakArtifactId:result?.peaks.id})} onOpenStep={step=>{
-   const selector=step.id==='integrate'?'[data-journey-board="integrate"]':step.id==='identify'?'[data-journey-board="identify"]':'#gc-sample-comparison'
-   const board=mapContainer.current?.querySelector<HTMLElement>(selector)
-   if(board instanceof HTMLDetailsElement)board.open=true
-   board?.scrollIntoView?.({block:'start',behavior:'smooth'});board?.focus({preventScroll:true})
-  }}/>
+  <NativeJourneyMap definition="gc-review" context={{...context,...(selectedRunId?{selectedRunId}: {})}} revision={JSON.stringify(data?.runs)+':'+JSON.stringify(data?.method.payload.analysis?.compound_assignments)} pendingChanges={pendingCount}/>
+
   <header><div><h3>{data?.entry.payload.sampleName??'Chromatogram review'}</h3><p>{data?.package.payload.title}</p></div>
    <div className="gc-review__header-actions">
     {namedPeaks.length>0&&<a href="#gc-sample-comparison" className="gc-review__jump" data-testid="gc-compare-jump">Compare a sample →</a>}
     <button type="button" onClick={onClose}>Close review</button>
    </div>
   </header>
-  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{busy&&<p role="status">{busy}</p>}
+  {error&&(error.includes('SPLIT_OUTSIDE_PEAK')||error.includes('analysis script exited')?<GcIntegrationFailure error={error} onAdjust={()=>{const board=mapContainer.current?.querySelector<HTMLDetailsElement>('[data-journey-board="gc-integrate"]');if(board){board.open=true;board.scrollIntoView?.({block:'start'});board.focus()}}} {...(Array.isArray(parameters?.manual_splits)&&integrationFailure(error).times.length?{onRemove:()=>{const refused=integrationFailure(error).times,next={...parameters,manual_splits:(parameters!.manual_splits as Array<{at_min:number}>).filter(s=>!refused.includes(s.at_min))};setParameters(next);void integrate(next)}}:{})} {...([...data?.runs??[]].reverse().find(r=>r.status==='succeeded')?{onPrevious:()=>{const previous=[...data!.runs].reverse().find(r=>r.status==='succeeded')!;setSelectedRunId(previous.recordId);setError('');void showRun(previous.recordId,data!.policy)}}:{})}/>:<p role="alert">{error}</p>)}{notice&&<p role="status">{notice}</p>}{busy&&<p role="status">{busy}</p>}
   {/* The plot is NEVER hidden behind the settings: before the first successful
       integration the live preview trace is shown; after it, the measured one. */}
   {!result&&liveTrace&&liveTrace.timeMin.length>0&&<div className="gc-review__live">
@@ -269,7 +265,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   {data&&parameters&&<>
    <p>Integration is uncalibrated. Saved peak names are provisional identities.</p>
    {(()=>{const events=Array.isArray((parameters as Record<string,unknown>).timed_events)?(parameters as Record<string,unknown>).timed_events as Array<Record<string,unknown>>:[];const offs=events.filter(e=>e.integration==='off');return offs.length===0?<p className="gc-review__warn" data-testid="gc-no-solvent-carried">No solvent region is excluded in this integration — the solvent front will be integrated.</p>:<p className="gc-review__hint" data-testid="gc-solvent-carried">Solvent exclusions carried into this integration: {offs.map(e=>String(e.at_min)).join(', ')} min.</p>})()}
-   <details data-journey-board="integrate" tabIndex={-1}><summary>Integration settings</summary><p>{data.policy.methodNotes}</p>{data.policy.areaUnits&&data.policy.areaRejectField&&<fieldset><legend>Area reject threshold</legend><label>Value<input aria-label="Area reject value" type="number" min="0" value={areaReject?.value??Number(parameters[data.policy.areaRejectField]??0)} onChange={event=>setAreaReject({value:Number(event.target.value),unit:areaReject?.unit??'pA*min'})}/></label><label>Unit<select aria-label="Area reject unit" value={areaReject?.unit??'pA*min'} onChange={event=>setAreaReject({value:areaReject?.value??Number(parameters[data.policy.areaRejectField!]??0),unit:event.target.value})}>{Object.keys(data.policy.areaUnits).map(unit=><option key={unit}>{unit}</option>)}</select></label><p>Changing the unit declares how this value is interpreted. Old saved thresholds remain pA*min.</p></fieldset>}<ParameterForm schema={{...data.policy.parameterSchema,...(data.policy.areaRejectField?{properties:Object.fromEntries(Object.entries(object(data.policy.parameterSchema.properties)).filter(([key])=>key!==data.policy.areaRejectField))}:{})}} value={parameters} onChange={setParameters} disabled={!!busy} testIdPrefix="gc-params"/></details>
+   <details data-journey-board="gc-integrate" tabIndex={-1}><summary>Integration settings</summary><p>{data.policy.methodNotes}</p>{data.policy.areaUnits&&data.policy.areaRejectField&&<fieldset><legend>Area reject threshold</legend><label>Value<input aria-label="Area reject value" type="number" min="0" value={areaReject?.value??Number(parameters[data.policy.areaRejectField]??0)} onChange={event=>setAreaReject({value:Number(event.target.value),unit:areaReject?.unit??'pA*min'})}/></label><label>Unit<select aria-label="Area reject unit" value={areaReject?.unit??'pA*min'} onChange={event=>setAreaReject({value:areaReject?.value??Number(parameters[data.policy.areaRejectField!]??0),unit:event.target.value})}>{Object.keys(data.policy.areaUnits).map(unit=><option key={unit}>{unit}</option>)}</select></label><p>Changing the unit declares how this value is interpreted. Old saved thresholds remain pA*min.</p></fieldset>}<ParameterForm schema={{...data.policy.parameterSchema,...(data.policy.areaRejectField?{properties:Object.fromEntries(Object.entries(object(data.policy.parameterSchema.properties)).filter(([key])=>key!==data.policy.areaRejectField))}:{})}} value={parameters} onChange={setParameters} disabled={!!busy} testIdPrefix="gc-params"/></details>
    {!result&&!busy&&(
     <p className="gc-review__hint" data-testid="gc-integration-state">
      {(()=>{const latest=[...data.runs].reverse()[0];if(!latest)return 'No integration has been run for this acquisition yet. Integrate it to get measured peaks, then match and save them.';return `Latest integration ${latest.recordId} — ${latest.status}. ${latest.status==='failed'?'It produced no peak table; run it again or check the integration settings.':latest.status==='queued'?'Accepting the settings queued it; it has not run yet.':''}`})()}
@@ -282,7 +278,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   {result&&fields&&<>
    <p>{result.rows.length} detected peaks · {assignments.filter(a=>a.provenance.source_run_ref.id===result.runId).length} saved names · {pendingCount} name(s) pending in this review</p>
    <ChromatogramView artifact={result.signal} markerArtifact={{...result.peaks,inlineValue:{rows:displayRows}}} bindings={{markerRtField:fields.rt,markerLabelField:'displayLabel',markerSaturatedField:fields.saturated,markerFlagsField:fields.flags}} selectedPeakId={selected} onSelectPeak={select} showMarkerTable={false}/>
-   <div data-journey-board="identify" tabIndex={-1}><CompoundAssignmentPanel
+   <div data-journey-board="gc-identify" tabIndex={-1}><CompoundAssignmentPanel
     library={library}
     libraries={libraries}
     onSelectLibrary={id=>onSelectLibrary?.(id)}
@@ -322,7 +318,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
       named peaks — it is derived from recorded state, not from a save receipt
       that a reload would forget. */}
   {namedPeaks.length>0&&comparisonDeviceId?(
-   <GcSampleComparison
+   <div data-journey-board="gc-compare" tabIndex={-1}><GcSampleComparison
     deviceId={comparisonDeviceId}
     {...(data?.package.payload.storageDeviceId&&data.package.payload.directoryKey?{standardAcquisition:{deviceId:String(data.package.payload.storageDeviceId),directoryKey:String(data.package.payload.directoryKey)}}:{})}
     timedEvents={comparisonTimedEvents}
@@ -330,7 +326,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     assignments={namedPeaks}
     {...(library?{library}:{})}
     disabled={!!busy}
-   />
+   /></div>
   ):null}
  </section>
 }
