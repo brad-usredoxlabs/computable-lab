@@ -98,3 +98,20 @@ fixture, remaining protocol graph/publication/execution and continuous PS-13
 proof, the original DNA wording, the exact easy1 aliquot, complete GC scientific
 qualification and conditional legacy-path retirement. Images are not inherently
 required for CC-15. CC-11a–f and their existing JCC adoption are not reopened.
+
+## Integration and local deployment
+
+Implementation commit `dd589fd353f23fdbe3f7921ddc347095e84087e4` was
+fast-forwarded from `cc/conversation-controller` into the integration tree's
+`main`. Both API services were restarted; :5192 and :5174 returned healthy and
+their discovery endpoints reported 18 registered / 15 installed components,
+including all seven adopted families, with no discovery diagnostics. Both
+frontends serve the updated projection, navigation and source-refresh modules.
+
+After startup, all 391 preexisting :5192 records and 995 preexisting :5174
+records matched their original hashes. The five archived disposable actors
+returned 404 after cache reload. All 18 preexisting integration GC edits remained
+byte-for-byte unchanged. Deployment evidence is retained as
+`deployment-final.json` and `deployment-frontend.json` beside the qualification
+logs. This verifies the local instances; the broader release/corpus gates remain
+open as recorded in the audit.
