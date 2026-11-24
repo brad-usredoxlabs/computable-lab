@@ -23,6 +23,18 @@ function identityHeaders():Record<string,string>{
   return headers
 }
 
+function streamConnectionError(error: unknown, signal?: AbortSignal): unknown {
+  if (error instanceof TypeError && !signal?.aborted) {
+    return new Error(`The chat connection failed (${error.message}). Your message is kept. Reload the conversation to check its status before retrying.`)
+  }
+  return error
+}
+
+async function fetchAiStream(url: string, options: RequestInit): Promise<Response> {
+  try { return await fetch(url, options) }
+  catch (error) { throw streamConnectionError(error, options.signal ?? undefined) }
+}
+
 // =============================================================================
 // SSE Streaming
 // =============================================================================
@@ -40,7 +52,7 @@ export async function* streamDraftEvents(
   signal?: AbortSignal,
   options?: { deterministicOnly?: boolean; enableThinking?: boolean; clarificationAnswers?: AiClarificationAnswer[] },
 ): AsyncGenerator<AiStreamEvent> {
-  const response = await fetch(`${API_BASE}/ai/draft-events/stream`, {
+  const response = await fetchAiStream(`${API_BASE}/ai/draft-events/stream`, {
     method: 'POST',
     headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -196,7 +208,7 @@ export async function* streamAssist(
   const foundryProtocolId = typeof foundryReview?.protocolId === 'string' ? foundryReview.protocolId : null
   const foundryVariant = typeof foundryReview?.variant === 'string' ? foundryReview.variant : null
   if (surface === 'protocol-ide' && foundryProtocolId && foundryVariant && (!files || files.length === 0)) {
-    const response = await fetch(
+    const response = await fetchAiStream(
       `${API_BASE}/protocol-ide/foundry/${encodeURIComponent(foundryProtocolId)}/${encodeURIComponent(foundryVariant)}/chat`,
       {
         method: 'POST',
@@ -272,7 +284,7 @@ export async function* streamAssist(
     for (const file of files) {
       formData.append('files[]', file)
     }
-    response = await fetch(endpoint, {
+    response = await fetchAiStream(endpoint, {
       method: 'POST',
       headers: identityHeaders(),
       body: formData,
@@ -294,7 +306,7 @@ export async function* streamAssist(
     // byte-identical to before.
     const body = { prompt, surface, context, history, ...(enableThinking !== undefined ? { enableThinking } : {}), ...answerField }
 
-    response = await fetch(endpoint, {
+    response = await fetchAiStream(endpoint, {
       method: 'POST',
       headers: { ...identityHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -339,6 +351,8 @@ export async function* streamAssist(
       const event = parseSSEBlock(buffer)
       if (event) yield event
     }
+  } catch (error) {
+    throw streamConnectionError(error, signal)
   } finally {
     reader.releaseLock()
   }

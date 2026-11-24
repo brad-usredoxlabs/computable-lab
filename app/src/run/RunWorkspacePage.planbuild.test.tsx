@@ -16,6 +16,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+vi.mock('./ProtocolInspectionSession', () => ({ ProtocolInspectionSession: () => null }))
+vi.mock('./RunDeckPersistence', () => ({ RunDeckPersistence: () => null }))
 
 const { mocks } = vi.hoisted(() => ({
   mocks: { getRecordWithUI: vi.fn(), buildPlanGraph: vi.fn() },
@@ -41,9 +43,9 @@ vi.mock('../shared/api/client', () => ({
 // Deck/chat/nav stack is out of scope: inert stubs only. The mode toggle and
 // RunPlanGraphBuild stay REAL (the surface under test).
 vi.mock('./RunWorkspaceShell', () => ({
-  RunWorkspaceShell: ({ children, viewerToolbar }: { children: React.ReactNode; viewerToolbar?: React.ReactNode }) => (
+  RunWorkspaceShell: ({ children, viewerToolbar, controls }: { children: React.ReactNode; viewerToolbar?: React.ReactNode; controls?: React.ReactNode }) => (
     <div data-testid="rwp-shell">
-      <div data-testid="rwp-toolbar">{viewerToolbar}</div>
+      <div data-testid="rwp-toolbar">{controls}{viewerToolbar}</div>
       {children}
     </div>
   ),
@@ -155,9 +157,8 @@ describe('RunWorkspacePage — plan-graph build door on the ROUTED Plan surface 
 
     renderRoutedPage()
     expect(await screen.findByTestId('rwp-deck-viewer')).toBeTruthy()
-    // Three mount reads: page studyId resolution, page planned-run resolution,
-    // and RunPlanGraphBuild's own resolution — wait for all to settle.
-    await waitFor(() => expect(mocks.getRecordWithUI.mock.calls.length).toBeGreaterThanOrEqual(3))
+    // One page snapshot plus the independent native build control's read.
+    await waitFor(() => expect(mocks.getRecordWithUI).toHaveBeenCalledTimes(2))
     expect(screen.queryByTestId('run-build-plan-graph')).toBeNull()
   })
 })

@@ -535,7 +535,7 @@ describe('u1acqdoor — the run-owned acquisition section + the toolbar Data aff
     expect(screen.queryByTestId('run-toolbar-data')).toBeNull()
   })
 
-  it('(f) an unresolvable id (404) preserves current not-found behaviour: shell renders, NO section, NO guessed kind label', async () => {
+  it('(f) an unresolvable id (404) shows the load failure without mounting a working run', async () => {
     mockUseParams.mockReturnValue({ runId: 'RUN-GONE-1' })
     mocks.getRecordWithUI.mockRejectedValue(new Error('404: not found'))
     mocks.listRecordsByKind.mockResolvedValue({ records: [], total: 0 })
@@ -546,9 +546,8 @@ describe('u1acqdoor — the run-owned acquisition section + the toolbar Data aff
         </Routes>
       </MemoryRouter>,
     )
-    // The page falls back to the scratch study and renders the shell
-    // (the current not-found behaviour — unchanged by this unit).
-    await screen.findByTestId('rwp-shell')
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load this run')
+    expect(screen.queryByTestId('rwp-shell')).toBeNull()
     // The kind is UNRESOLVED (null) — no section, and no guessed kind label.
     expect(screen.queryByTestId('run-acquisition-section')).toBeNull()
     expect(screen.queryByTestId('run-acquisition-attach')).toBeNull()

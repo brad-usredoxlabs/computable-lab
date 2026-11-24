@@ -4,7 +4,7 @@
  * not the raw run id.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { flushSync } from 'react-dom'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ApiError } from '../shared/api/errors'
@@ -162,6 +162,20 @@ function renderPage(runId: string) {
 }
 
 describe('RunWorkspacePage — role-binding proposals panel (f4plr)', () => {
+  it('keeps a failed run load out of the editor and chat, then retries the same run', async () => {
+    mocks.getRecordWithUI.mockRejectedValue(new Error('404: record not found'))
+    renderPage('RUN-GONE')
+    expect((await screen.findByRole('alert')).textContent).toContain('RUN-GONE')
+    expect(screen.queryByRole('textbox', { name: /^Message$/ })).toBeNull()
+    expect(mocks.getRoleBindingProposals).not.toHaveBeenCalled()
+    expect(mocks.getRecordWithUI).toHaveBeenCalledTimes(1)
+    mocks.getRecordWithUI.mockResolvedValue({ record: { recordId: 'RUN-GONE', payload: { kind: 'run', title: 'Recovered run' } } })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading run' }))
+    await waitFor(() => expect(screen.queryByText('Loading run…')).toBeNull())
+    expect(screen.queryByText('Could not load this run')).toBeNull()
+    expect(mocks.getRecordWithUI).toHaveBeenLastCalledWith('RUN-GONE')
+  })
+
   it('(1) run with plannedRunRef → panel called with PLR-1, renders proposals', async () => {
     mocks.getRecordWithUI.mockResolvedValue({
       record: { recordId: 'RUN-1', schemaId: 'run', payload: { kind: 'run', studyId: 'STU-1', methodEventGraphId: 'EG-1', title: 'Test Run', plannedRunRef: { id: 'PLR-1' } } },

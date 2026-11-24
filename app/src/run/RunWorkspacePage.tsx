@@ -32,7 +32,6 @@ import { RunProtocolStepsLoader } from './RunProtocolStepsLoader'
 import { RoleBindingProposalsPanel } from './RoleBindingProposalsPanel'
 import { RunProtocolList } from './RunProtocolList'
 import { RunPlanGraphBuild } from './RunPlanGraphBuild'
-import { resolvePlannedRunId } from './plannedRunId'
 import { GcRunSheetSection } from './gc/GcRunSheetSection'
 import { RunAcquisitionSection } from './acquisition/RunAcquisitionSection'
 import { apiClient } from '../shared/api/client'
@@ -64,26 +63,29 @@ export function RunWorkspacePage() {
   const [runKind, setRunKind] = useState<string | null>(null)
   const [hasPlannedRunRef, setHasPlannedRunRef] = useState(false)
   const [plannedRunId, setPlannedRunId] = useState<string | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const loadKey = `${runId ?? ''}:${urlStudyId ?? ''}`
+  const [runLoad, setRunLoad] = useState<{ key: string; ready?: boolean; error?: string }>({ key: '' })
   const openTabs = useOptionalOpenTabs()
   const savedRunTab = openTabs?.state.tabs.find(entry => entry.tab.kind === 'run' && entry.tab.runId === runId)?.tab
   const activeProtocolId = workspaceSearchParams.get('protocol') ?? (savedRunTab?.kind === 'run' ? savedRunTab.activeProtocolId : undefined)
 
   // When studyId is not in the URL (route /runs/:runId), fetch it from
   // the run record's payload. Also fetch the methodEventGraphId so the
-  // EventEditorProvider can load the run's method deck. Fall back to
-  // scratch study if not found.
+  // EventEditorProvider can load the run's method deck. A loaded run without
+  // a parent uses scratch; a failed load must never mount an empty editable run.
   useEffect(() => {
-    if (urlStudyId) {
-      setResolvedStudyId(urlStudyId)
-      return
-    }
     if (!runId) return
     let cancelled = false
-    apiClient.getRecordWithUI(runId)
+    setRunLoad({ key: loadKey })
+    setPlannedRunId(null)
+    Promise.resolve().then(() => apiClient.getRecordWithUI(runId))
       .then((env) => {
-        const payload = (env.record?.payload ?? {}) as Record<string, unknown>
+        if (cancelled) return
+        if (!env.record?.payload) throw new Error('The server did not return the run record.')
+        const payload = env.record.payload as Record<string, unknown>
         const sid = typeof payload.studyId === 'string' ? payload.studyId : null
-        if (!cancelled) setResolvedStudyId(sid ?? SCRATCH_STUDY_ID)
+        if (!cancelled) setResolvedStudyId(urlStudyId ?? sid ?? SCRATCH_STUDY_ID)
         const egId = typeof payload.methodEventGraphId === 'string' ? payload.methodEventGraphId : undefined
         if (!cancelled) setResolvedEventGraphId(egId)
         const t = typeof payload.title === 'string' && payload.title.trim() ? payload.title : null
@@ -92,15 +94,17 @@ export function RunWorkspacePage() {
         if (!cancelled) setRunKind(k)
         const prr = payload.plannedRunRef as { id?: string } | undefined
         if (!cancelled) setHasPlannedRunRef(typeof prr?.id === 'string')
+        setPlannedRunId(payload.kind === 'planned-run' ? runId : typeof prr?.id === 'string' && prr.id ? prr.id : null)
+        setRunLoad({ key: loadKey, ready: true })
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!cancelled) {
-          setResolvedStudyId(SCRATCH_STUDY_ID)
           setHasPlannedRunRef(false)
+          setRunLoad({ key: loadKey, error: error instanceof Error ? error.message : 'The server could not load the run.' })
         }
       })
     return () => { cancelled = true }
-  }, [urlStudyId, runId])
+  }, [urlStudyId, runId, loadKey, loadAttempt])
 
   // Open a run tab on mount (deep-links, direct navigation, refresh) — but
   // IN THE CURRENT TAB (browser model), not a separate/duplicate top-level tab.
@@ -127,26 +131,6 @@ export function RunWorkspacePage() {
     }
     window.addEventListener('cl:run-renamed', onRenamed)
     return () => window.removeEventListener('cl:run-renamed', onRenamed)
-  }, [runId])
-
-  // Resolve the planned-run id for the role-binding proposals panel.
-  // Same shape as RunPlanGraphBuild: fetch the record and apply the
-  // resolver (kind === 'planned-run' → self, else plannedRunRef.id, else null).
-  useEffect(() => {
-    if (!runId) return
-    // Clear stale plannedRunId on run swap so the proposals panel disappears immediately
-    setPlannedRunId(null)
-    let cancelled = false
-    const load = async () => {
-      try {
-        const id = await resolvePlannedRunId(runId)
-        if (!cancelled) setPlannedRunId(id)
-      } catch {
-        if (!cancelled) setPlannedRunId(null)
-      }
-    }
-    void load()
-    return () => { cancelled = true }
   }, [runId])
 
   const aiContext = useMemo((): AiContext => ({
@@ -179,7 +163,18 @@ export function RunWorkspacePage() {
     )
   }
 
-  if (!resolvedStudyId) {
+  if (runLoad.key === loadKey && runLoad.error) {
+    return (
+      <div className="run-workspace-page__error" role="alert">
+        <h1>Could not load this run</h1>
+        <p>Run {runId} is unavailable from this app. Check the app address or retry loading it.</p>
+        <p>{runLoad.error}</p>
+        <button type="button" onClick={() => { setRunLoad({ key: loadKey }); setLoadAttempt(value => value + 1) }}>Retry loading run</button>
+      </div>
+    )
+  }
+
+  if (runLoad.key !== loadKey || !runLoad.ready || !resolvedStudyId) {
     return (
       <div className="run-workspace-page__error">
         <p>Loading run…</p>
