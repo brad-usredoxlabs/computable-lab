@@ -1,3 +1,5 @@
+import {gcReferenceTable,gcAssignmentsFromFields} from '../analysis/GcFormProposal.js';
+import {projectFormProposal,reviseFormProposal,proposalFields} from '../drafts/FormProposal.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import type {AppContext} from '../server.js';
@@ -48,10 +50,10 @@ export class GcTaskService {
  get(id:string){return readAgentTask(this.ctx,this.root,this.actor,id)}
  async chatContext(id:string){
   const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),fields=object(action.workingValues.fields),result:Record<string,unknown>={runId:action.input.runId,fields,review:action.review??null,execution:action.workingValues.execution??null};
-  if(fields.measurementId||fields.entryId){const context=await gcReviewContext(this.ctx,this.actor,{runId:action.input.runId,...(fields.entryId?{entryId:fields.entryId}:{measurementId:fields.measurementId})});result.method={id:context.method.recordId,...object(context.method.payload)};result.acquisition={id:context.pkg.recordId,...object(context.pkg.payload)};result.experimentalContext=context.sourceContext;
+  if(fields.measurementId||fields.entryId){const context=await gcReviewContext(this.ctx,this.actor,{runId:action.input.runId,...(fields.entryId?{entryId:fields.entryId}:{measurementId:fields.measurementId})});result.formProposal={editableFields:gcWorkflowPolicy().editableFields,revision:contentHash(fields),parameterSchema:(await import('../analysis/GcReview.js')).gcReviewPolicy().schema.$defs.parameters};const libraryId=fields['standard.libraryId']??object(object(object(context.method.payload).analysis).standard).libraryId;if(typeof libraryId==='string')result.referenceTable=gcReferenceTable(libraryId);result.method={id:context.method.recordId,...object(context.method.payload)};result.acquisition={id:context.pkg.recordId,...object(context.pkg.payload)};result.experimentalContext=context.sourceContext;
    const id=fields['gc.selectedRunId'];if(typeof id==='string'&&((object(context.target.payload)[context.runList]??[]) as Array<{id:string}>).some(ref=>ref.id===id)){
     const run=await readGcRecord(this.ctx,this.actor,id,'analysis-run'),payload=object(run.payload);result.integration={id,...payload};
-    if(payload.status==='succeeded'){const revision=await readGcRecord(this.ctx,this.actor,object(payload.revisionRef).id,'analysis-revision'),output=object(object(payload.outputManifest).artifactRefs),{gcReviewPolicy}=await import('../analysis/GcReview.js'),policy=gcReviewPolicy().recipe,artifact=await readGcRecord(this.ctx,this.actor,object(output[policy.outputs.peaks]).artifactRecordId,'analysis-output-artifact'),data=object(object(artifact.payload).inlineValue??(await getAnalysisArtifactContent(this.ctx,artifact.recordId)).content),rows=Array.isArray(data.rows)?data.rows:[];result.measuredPeaks={artifactId:artifact.recordId,rows:rows.slice(0,gcWorkflowPolicy().chatPeakLimit),total:rows.length,truncated:rows.length>gcWorkflowPolicy().chatPeakLimit,methodRevision:object(revision.payload).gcReview};}
+    if(payload.status==='succeeded'){const revision=await readGcRecord(this.ctx,this.actor,object(payload.revisionRef).id,'analysis-revision'),output=object(object(payload.outputManifest).artifactRefs),{gcReviewPolicy}=await import('../analysis/GcReview.js'),policy=gcReviewPolicy().recipe,artifact=await readGcRecord(this.ctx,this.actor,object(output[policy.outputs.peaks]).artifactRecordId,'analysis-output-artifact'),data=object(object(artifact.payload).inlineValue??(await getAnalysisArtifactContent(this.ctx,artifact.recordId)).content),rows=Array.isArray(data.rows)?data.rows:[];result.measuredPeaks={artifactId:artifact.recordId,revision:token(artifact),rows,total:rows.length,truncated:false,methodRevision:object(revision.payload).gcReview};}
    }
   }
   return result;
@@ -73,7 +75,17 @@ export class GcTaskService {
    const draft=await this.native(action,id,task.taskId);if(draft&&draft.status!=='review'||object(action.workingValues.execution).phase==='running')throw new AgentRuntimeError('Finish the native save or integration before editing.');
    const policy=gcWorkflowPolicy(),fields=object(input.workingValues.fields);for(const name of Object.keys(fields))if(!policy.editableFields.includes(name))throw new AgentRuntimeError('This GC field is not editable: '+name);
    const changed=Object.keys({...object(action.workingValues.fields),...fields}).filter(key=>contentHash(object(action.workingValues.fields)[key])!==contentHash(fields[key])),presentationOnly=changed.every(key=>policy.presentationFields.includes(key));
-   return projectAgentTask(this.ctx,await this.command(id,{type:'update-action',taskId:task.taskId,actionId:action.actionId,...(presentationOnly&&action.review?{review:action.review}:{}),workingValues:{...action.workingValues,fields,...(!presentationOnly?{nativeReview:null}:{}),saveError:null}}));
+   let review=presentationOnly?action.review:undefined, pendingCompile=action.workingValues.pendingCompile, reviewBaseline=action.workingValues.reviewBaseline;
+   if(!presentationOnly&&draft?.status==='review'){
+    const intent=object(object(draft.input).intent),prefix=this.formFieldPrefix(action,intent),paths=Object.fromEntries(Object.entries(gcWorkflowPolicy().reviewFields[String(intent.operation)]??{}).map(([key,path])=>[key,String(path).startsWith('gc.')?prefix+String(path).slice(2):String(path)])),before=object(action.workingValues.fields);
+    let revised=reviseFormProposal(intent,before,fields,paths);
+    if(intent.operation==='identify-gc-standard'&&changed.every(key=>[prefix+'.draftNames',prefix+'.clearedNames','standard.libraryId','standard.unavailable'].includes(key))){
+     const {mapping,...base}=intent,referenceRevision=object(mapping).libraryRevision??intent.referenceRevision,assumption=object(object(draft.compiled).result).formAssumption;revised={...base,...(referenceRevision?{referenceRevision}:{}),assignments:gcAssignmentsFromFields({'gc.draftNames':fields[prefix+'.draftNames']},intent.analysisRunId),unassignedPeaks:Object.keys(object(fields[prefix+'.clearedNames'])).filter(key=>object(fields[prefix+'.clearedNames'])[key]).map(Number),...(fields['standard.libraryId']?{libraryId:fields['standard.libraryId']}:{}),...(fields['standard.unavailable']?{unavailable:fields['standard.unavailable']}:{}),...(assumption?{elutionOrderAssumption:assumption}:{})};
+    }
+    if(revised){const compiled=await new FormDraftService(this.ctx,this.actor).compile({adapter:'gc-review',intent:revised,...(object(draft.input).userRequest?{userRequest:String(object(draft.input).userRequest)}:{}),taskOwner:{conversationId:id,taskId:task.taskId},draftId:action.review!.draftId,revision:action.review!.revision});review={draftId:compiled.draftId,revision:compiled.revision,reviewHash:compiled.reviewHash};pendingCompile={intent:revised,fingerprint:contentHash(revised),baseRevision:state.revision};}
+    else {await new FormDraftService(this.ctx,this.actor).reject(action.review!);pendingCompile=null;reviewBaseline=null;}
+   }
+   return projectAgentTask(this.ctx,await this.command(id,{type:'update-action',taskId:task.taskId,actionId:action.actionId,...(review?{review}:{}),workingValues:{...action.workingValues,fields,pendingCompile,reviewBaseline,nativeReview:review??null,saveError:null}}));
   });
  }
  async review(id:string){const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),draft=await this.native(action,id,task.taskId);return draft&&['review','incomplete'].includes(String(draft.status))?{...object(draft.compiled),status:draft.status} as unknown as CompiledDraft:null}
@@ -94,10 +106,18 @@ export class GcTaskService {
    const fingerprint=contentHash(intent),pending=object(action.workingValues.pendingCompile);
    if(state.revision!==input.expectedRevision){if(prior?.status==='review'&&pending.fingerprint===fingerprint)return {view:projectAgentTask(this.ctx,state),compiled:object(prior.compiled) as unknown as CompiledDraft};throw new AgentRuntimeError('Another device changed this GC review. Reload before reviewing.');}
    if(prior&&prior.status!=='review')throw new AgentRuntimeError('Finish the incomplete native save before compiling another proposal.');
-   const native=new FormDraftService(this.ctx,this.actor),compiled=await native.compile({adapter:'gc-review',intent,taskOwner:{conversationId:id,taskId:task.taskId},...(action.review?{draftId:action.review.draftId,revision:action.review.revision}:{})},id+':'+action.actionId+':'+state.revision+':'+fingerprint),review={draftId:compiled.draftId,revision:compiled.revision,reviewHash:compiled.reviewHash};
-   const projection=gcWorkflowPolicy().reviewFields[String(intent.operation)]??{},mapped=Object.fromEntries(Object.entries(projection).filter(([key])=>intent[key]!==undefined).map(([key,field])=>[String(field),intent[key]]));
-   const projected=this.projectFields(action,intent,{...fields,...mapped,...Object.fromEntries(Object.entries(intent).filter(([key])=>gcWorkflowPolicy().editableFields.includes(key))),...(intent.parameters?{'gc.parameters':intent.parameters}:{}),...(intent.compoundRef?{'gc.compound':intent.compoundRef,'gc.picking':false,'gc.selected':String(compiled.result.peakIndex??fields['gc.selected']??'')}:{}),...(intent.rtWindowMin?{'gc.windowMin':intent.rtWindowMin}:{})});
-   state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId:action.actionId,workingValues:{...action.workingValues,fields:projected,reviewBaseline:action.workingValues.reviewBaseline??fields,pendingCompile:{fingerprint,baseRevision:input.expectedRevision},...(proposalDeliveryId?{proposalReviews:{...object(action.workingValues.proposalReviews),[String(proposalDeliveryId)]:review}}:{}),nativeReview:review},review});return {view:projectAgentTask(this.ctx,state),compiled};
+   if(intent.operation==='integrate-gc'&&intent.parameterChanges){
+    intent.parameters={...object(fields[this.formFieldPrefix(action,intent)+'.parameters']),...object(intent.parameterChanges)};delete intent.parameterChanges;
+   }
+   if(intent.operation==='identify-gc-standard'){
+    const manual=gcAssignmentsFromFields({'gc.draftNames':fields[this.formFieldPrefix(action,intent)+'.draftNames']},intent.analysisRunId),proposed=Array.isArray(intent.assignments)?intent.assignments as Record<string,unknown>[]:[];
+    if(manual.length)intent.assignments=[...manual.filter(item=>!proposed.some(next=>next.peak===item.peak)),...proposed];
+   }
+   const turn=task.turns?.at(-1),userRequest=turn?.actionId===action.actionId&&turn.phase==='compiling'?turn.prompt:undefined;
+   const native=new FormDraftService(this.ctx,this.actor),compiled=await native.compile({adapter:'gc-review',intent,...(userRequest?{userRequest}:{}),taskOwner:{conversationId:id,taskId:task.taskId},...(action.review?{draftId:action.review.draftId,revision:action.review.revision}:{})},id+':'+action.actionId+':'+state.revision+':'+fingerprint),review={draftId:compiled.draftId,revision:compiled.revision,reviewHash:compiled.reviewHash};
+   const projection=gcWorkflowPolicy().reviewFields[String(intent.operation)]??{};
+   const projected=this.projectFields(action,intent,{...projectFormProposal(fields,intent,projection,proposalFields(compiled.result.formValues,gcWorkflowPolicy().editableFields)),...Object.fromEntries(Object.entries(intent).filter(([key])=>gcWorkflowPolicy().editableFields.includes(key))),...(intent.parameters?{'gc.parameters':intent.parameters}:{}),...(intent.compoundRef?{'gc.compound':intent.compoundRef,'gc.picking':false,'gc.selected':String(compiled.result.peakIndex??fields['gc.selected']??'')}:{}),...(intent.rtWindowMin?{'gc.windowMin':intent.rtWindowMin}:{})});
+   state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId:action.actionId,workingValues:{...action.workingValues,fields:projected,reviewBaseline:action.workingValues.reviewBaseline??fields,pendingCompile:{fingerprint,baseRevision:input.expectedRevision,intent},...(proposalDeliveryId?{proposalReviews:{...object(action.workingValues.proposalReviews),[String(proposalDeliveryId)]:review}}:{}),nativeReview:review},review});return {view:projectAgentTask(this.ctx,state),compiled};
   });
  }
  async reject(id:string,raw:unknown){
@@ -129,7 +149,7 @@ export class GcTaskService {
     return projectAgentTask(this.ctx,await this.runtime.finishNativeTask(id,task.taskId,action.actionId,summary));
    }
    const acceptedFields=Object.fromEntries(Object.entries(gcWorkflowPolicy().acceptedFields?.[String(operation)]??{}).filter(([key])=>result[key]!==undefined).map(([key,value])=>[String(value),result[key]]));
-   const fields=this.acceptedFields(action,object(object(draft.input).intent),result,{...object(action.workingValues.fields),...acceptedFields,...(result.measurementId?{measurementId:result.measurementId}:{}),...(result.packageId?{packageId:result.packageId}:{}),...(result.methodId?{methodId:result.methodId}:{}),...(operation==='integrate-gc'?{'gc.selectedRunId':result.analysisRunId,'gc.selected':null,'gc.compound':null}:{})}),lastAccepted={review:action.review,result,operation};
+   const fields=this.acceptedFields(action,object(object(draft.input).intent),result,{...object(action.workingValues.fields),...acceptedFields,...(result.measurementId?{measurementId:result.measurementId}:{}),...(result.packageId?{packageId:result.packageId}:{}),...(result.methodId?{methodId:result.methodId}:{}),...(operation==='identify-gc-standard'?{'gc.draftNames':{},'gc.clearedNames':{}}:{}),...(operation==='integrate-gc'?{'gc.selectedRunId':result.analysisRunId,'gc.selected':null,'gc.compound':null,'gc.draftNames':{},'gc.clearedNames':{}}:{})}),lastAccepted={review:action.review,result,operation};
    state=await this.command(id,{type:'continue-review',taskId:task.taskId,actionId:action.actionId,workingValues:{...action.workingValues,fields,lastAccepted,receipts:[...(action.workingValues.receipts as unknown[]??[]),lastAccepted],nativeReview:null,reviewBaseline:null,pendingCompile:null,saveError:null}});
   }
   return projectAgentTask(this.ctx,state);
@@ -150,6 +170,7 @@ export class GcTaskService {
   });
  }
  protected async reviewScope(action:RuntimeAction,_intent:Record<string,unknown>){return String(action.input.runId)}
+ protected formFieldPrefix(_action:RuntimeAction,_intent:Record<string,unknown>){return 'gc'}
  protected projectFields(_action:RuntimeAction,_intent:Record<string,unknown>,fields:Record<string,unknown>){return fields}
  protected acceptedFields(_action:RuntimeAction,_intent:Record<string,unknown>,_result:Record<string,unknown>,fields:Record<string,unknown>){return fields}
  protected async verifyExecutionContext(intent:Record<string,unknown>,runId:string,_analysisRunId:string){const context=await gcReviewContext(this.ctx,this.actor,intent);if(context.run.recordId!==runId)throw new AgentRuntimeError('This integration belongs to another run.');}
@@ -167,6 +188,7 @@ export class GcAnalysisTaskService extends GcTaskService {
    const source=await gcReviewContext(this.ctx,this.actor,{measurementId:intent.measurementId});return source.run.recordId;
   }return String(action.input.runId);
  }
+ protected override formFieldPrefix(action:RuntimeAction,intent:Record<string,unknown>){return (Object.values(gcAnalysisPolicy().sourceScopes).find((scope:any)=>object(action.workingValues.fields)[scope.field]===intent.measurementId) as {prefix:string}|undefined)?.prefix??'gc'}
  protected override projectFields(action:RuntimeAction,intent:Record<string,unknown>,fields:Record<string,unknown>){
   const policy=gcAnalysisPolicy(),original=object(action.workingValues.fields),scope=Object.values(policy.sourceScopes).find((value:any)=>original[value.field]===intent.measurementId) as {prefix:string}|undefined;
   if(scope&&policy.sourceOperations.includes(intent.operation)){for(const key of Object.keys(fields))if(key.startsWith('gc.')){fields[scope.prefix+key.slice(2)]=fields[key];delete fields[key]}}
@@ -178,6 +200,7 @@ export class GcAnalysisTaskService extends GcTaskService {
  protected override acceptedFields(action:RuntimeAction,intent:Record<string,unknown>,result:Record<string,unknown>,fields:Record<string,unknown>){
   const policy=gcAnalysisPolicy(),original=object(action.workingValues.fields),role=Object.keys(policy.sourceScopes).find(role=>original[policy.sourceScopes[role].field]===intent.measurementId)??String(original['analysis.sourceEditor']??'standard'),scope=policy.sourceScopes[role];
   if(['attach-gc-package','use-gc-package'].includes(String(intent.operation))&&scope)fields[scope.field]=result.measurementId;
+  if(intent.operation==='identify-gc-standard'&&scope){fields[scope.prefix+'.draftNames']={};fields[scope.prefix+'.clearedNames']={}}
   if(intent.operation==='integrate-gc'&&scope){fields['analysis.matches']=[];fields['analysis.calibrationRunId']='';fields[scope.runField]=result.analysisRunId;fields[scope.prefix+'.selectedRunId']=result.analysisRunId;fields[scope.prefix+'.selected']=null;fields[scope.prefix+'.compound']=null}
   return fields;
  }

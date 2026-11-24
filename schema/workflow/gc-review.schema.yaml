@@ -283,7 +283,9 @@ $defs:
     required:
     - operation
     - methodId
-    - assignments
+    anyOf:
+    - required: [assignments]
+    - required: [mapping]
     properties:
       operation:
         const: identify-gc-standard
@@ -306,6 +308,9 @@ $defs:
         minLength: 1
       # Provenance of the component list. Absent when the scientist named peaks
       # against reference material directly (no declared library was used).
+      referenceRevision:
+        type: string
+        minLength: 1
       libraryId:
         type: string
         minLength: 1
@@ -321,6 +326,8 @@ $defs:
       elutionOrderAssumption:
         type: string
         minLength: 1
+      mapping:
+        $ref: "#/$defs/peakMapping"
       assignments:
         type: array
         minItems: 1
@@ -517,3 +524,19 @@ $defs:
       unassignedReason:
         type: string
         minLength: 1
+
+  peakMapping:
+    type: object
+    additionalProperties: false
+    required: [order, libraryRevision, peakArtifactId, peakArtifactRevision, firstPeak, firstComponent, count, instruction]
+    properties:
+      order: {enum: [table, declared-elution]}
+      libraryRevision: {type: string, minLength: 1}
+      peakArtifactId: {type: string, minLength: 1}
+      peakArtifactRevision: {type: string, minLength: 1}
+      firstPeak: {type: integer, minimum: 1}
+      firstComponent: {type: integer, minimum: 1}
+      count: {type: integer, minimum: 1}
+      instruction: {type: string, minLength: 1}
+      unavailableBeforeFirst: {type: string, minLength: 1}
+      rtWindowMin: {type: number, exclusiveMinimum: 0}

@@ -1,5 +1,7 @@
-import {afterEach,expect,it} from 'vitest';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {parse} from 'yaml';
+import {gcReviewPolicy} from '../analysis/GcReview.js';
+import {afterEach,expect,it,vi} from 'vitest';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
 import {StorageService} from '../storage/StorageService.js';
@@ -32,11 +34,46 @@ it('rejects a native proposal without scientific mutation and refuses stale cros
  await f.service.reject(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:compiled.view.state.revision,workingValues:{}});expect((await f.native.get(compiled.compiled.draftId)).status).toBe('rejected');expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);expect(contentHash((await f.ctx.store.get('RUN-GC-TASK'))!.payload)).toBe(before);
  const current=await f.service.get(f.owner.conversationId);await expect(f.service.compileReview(f.owner.conversationId,{...request,expectedRevision:current.state.revision,intent:{...request.intent,runId:'RUN-OTHER'}})).rejects.toThrow(/different run|another run/i);
 },30000);
-it('binds an AI field proposal to one stored delivery and preserves later scientist edits when that delivery is replayed',async()=>{
- const f=await setup();let view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;const proposal={operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'};
- await new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Review these GC inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'GC source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-fields',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>({success:true,gcReviewProposal:proposal}),()=>{});
- view=await f.service.get(f.owner.conversationId);const input={taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{...proposal,proposalDeliveryId:'gc-fields-reply'}},compiled=await f.service.compileReview(f.owner.conversationId,input);action=compiled.view.state.tasks[0]!.actions[0]!;
- const edited=await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision,workingValues:{fields:{...action.workingValues.fields,'intake.note':'Scientist edit after AI response'}}}),count=(await f.ctx.store.list({kind:'form-draft'})).length,replayed=await f.service.compileReview(f.owner.conversationId,input);expect(replayed.compiled.draftId).toBe(compiled.compiled.draftId);expect(replayed.view.state.revision).toBe(edited.state.revision);expect(replayed.view.state.tasks[0]!.actions[0]!.workingValues.fields['intake.note']).toBe('Scientist edit after AI response');expect(await f.ctx.store.list({kind:'form-draft'})).toHaveLength(count);
+it('projects an AI proposal once, deterministically recompiles manual edits and rejects to the original dirty baseline',async()=>{
+ const f=await setup();let view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
+ view=await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision??0,workingValues:{fields:{'intake.note':'My unsaved note','gc.identityQuery':'manual query'}}});
+ const baseline=view.state.tasks[0]!.actions[0]!.workingValues.fields;
+ const proposal={operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'};
+ const chat=new ChatTaskService(f.ctx,taskRoot(f.ctx));
+ await chat.run(actor,'Review these GC inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'GC source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-fields',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>({success:true,gcReviewProposal:proposal}),()=>{});
+ view=await f.service.get(f.owner.conversationId);action=view.state.tasks[0]!.actions[0]!;
+ expect(action.review).toBeDefined();expect(action.workingValues.fields).toMatchObject({'intake.directoryKey':'standard.D','intake.note':'My unsaved note','gc.identityQuery':'manual query'});
+ expect(action.workingValues.reviewBaseline).toEqual(baseline);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
+ const original=action.review!;
+ view=await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision,workingValues:{fields:{...action.workingValues.fields,'intake.note':'Edited after AI'}}});
+ action=view.state.tasks[0]!.actions[0]!;expect(action.review!.draftId).toBe(original.draftId);expect(action.review!.revision).toBeGreaterThan(original.revision);
+ const draft=await f.native.get(action.review!.draftId);expect((draft.input as any).intent.note).toBe('Edited after AI');expect((draft.input as any).userRequest).toBe('Review these GC inputs');
+ await expect(f.service.save(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,review:original})).rejects.toThrow(/changed/);
+ view=await f.service.reject(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,workingValues:{}});
+ expect(view.state.tasks[0]!.actions[0]!.workingValues.fields).toEqual(baseline);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
 },30000);
 
 it('accepts the explicit execution command envelope without treating it as a native save review',async()=>{const f=await setup(),v=await f.service.get(f.owner.conversationId),t=v.state.tasks[0]!,a=t.actions[0]!;await expect(f.service.save(f.owner.conversationId,{taskId:t.taskId,actionId:a.actionId,expectedRevision:v.state.revision,input:{operation:'execute-integration',analysisRunId:'ANR-NOT-ACCEPTED'}})).rejects.toThrow(/Accept this integration/);},30000);
+
+it('preserves manual integration settings in a small AI patch, saves one reviewed run and never executes on proposal or acceptance',async()=>{
+ const f=await setup(),engine=parse(await readFile(new URL('../../../records/seed/analysis-engine/ENG-PEAKINTEG-2.yaml',import.meta.url),'utf8'));delete engine.$schema;const record=await create(f.ctx,'analysis-engine',engine);await f.ctx.authorizationService.ensureOwnerPolicy(record,actor);
+ let view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
+ const attached=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}});
+ view=await f.service.save(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:attached.view.state.revision,review:tuple(attached.compiled)});action=view.state.tasks[0]!.actions[0]!;
+ const parameters={...Object.fromEntries(Object.entries(gcReviewPolicy().schema.$defs.parameters.properties).filter(([,value])=>(value as any).default!==undefined).map(([key,value])=>[key,(value as any).default])),timed_events:[{at_min:2,integration:'off'},{at_min:6,integration:'on'}]};
+ view=await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision,workingValues:{fields:{...action.workingValues.fields,'gc.parameters':parameters}}});
+ const proposal=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'integrate-gc',parameterChanges:{peak_width_s:18}}});
+ expect(proposal.compiled.canAccept,JSON.stringify(proposal.compiled.diagnostics)).toBe(true);
+ expect(proposal.compiled.result.parameters).toMatchObject({...parameters,peak_width_s:18});expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);
+ view=await f.service.save(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:proposal.view.state.revision,review:tuple(proposal.compiled)});
+ const runs=await f.ctx.store.list({kind:'analysis-run'});expect(runs).toHaveLength(1);expect(runs[0]!.payload.status).toBe('queued');expect(view.state.tasks[0]!.actions[0]!.workingValues.execution).toBeUndefined();
+},30000);
+it('refuses an AI response prepared before a manual field edit',async()=>{
+ const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
+ let release:()=>void=()=>{},started=false;const gate=new Promise<void>(resolve=>{release=resolve});
+ const pending=new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Review inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'Source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-late',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>{started=true;await gate;return {success:true,gcReviewProposal:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}}},()=>{});
+ const refused=expect(pending).rejects.toThrow(/changed/);await vi.waitFor(()=>expect(started).toBe(true));
+ const fresh=await f.service.get(f.owner.conversationId),current=fresh.state.tasks[0]!.actions[0]!;
+ await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:current.revision??0,workingValues:{fields:{'intake.note':'New scientist edit'}}});release();await refused;
+ const saved=await f.service.get(f.owner.conversationId);expect(saved.state.tasks[0]!.actions[0]!.workingValues.fields['intake.note']).toBe('New scientist edit');expect(saved.state.tasks[0]!.actions[0]!.review).toBeUndefined();expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
+},30000);

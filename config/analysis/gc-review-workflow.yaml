@@ -152,6 +152,9 @@ reviewFields:
   integrate-gc:
     parameters: gc.parameters
     areaReject: gc.areaReject
+  identify-gc-standard:
+    libraryId: standard.libraryId
+    unavailable: standard.unavailable
   assign-gc-peak:
     compoundRef: gc.compound
     rtWindowMin: gc.windowMin
@@ -229,6 +232,7 @@ acceptedFields:
   quantify-gc:
     analysisRunId: analysis.selectedRunId
 operationSchemas:
+  identify-gc-standard: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
   attach-gc-package: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
   use-gc-package: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
   integrate-gc: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
@@ -239,4 +243,4 @@ operationSchemas:
   quantify-gc: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/quantification
   finish-gc-analysis: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/finish
 
-presentationFields: [analysis.compareOpen, analysis.sourceEditor, comparison.selected, comparison.hidden, comparison.conversions]
+presentationFields: [gc.selected, gc.identityQuery, gc.picking, standardGc.selected, standardGc.identityQuery, standardGc.picking, sampleGc.selected, sampleGc.identityQuery, sampleGc.picking, analysis.compareOpen, analysis.sourceEditor, comparison.selected, comparison.hidden, comparison.conversions]

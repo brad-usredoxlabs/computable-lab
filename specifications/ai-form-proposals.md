@@ -1,0 +1,27 @@
+# AI assistance in native forms
+
+Implemented first for GC standard peak assignments and integration settings. Other components can use the same projection and review primitives with their native draft adapter; they do not need another writer or approval service.
+
+## Component boundary
+
+- The native owner supplies its working fields, including unsaved edits, editable schema, source identities and revisions. GC supplies the complete measured peak table and the selected reference table. Table order is explicitly distinguished from a declared elution order.
+- The agent proposes an intent. A small `parameterChanges` object preserves other working settings. A bulk mapping declares the first measured peak, first reference component, count, exact source revisions and scientist instruction. The compiler expands the mapping using stable peak IDs. It never infers chemical identity from order alone.
+- `FormProposal` provides shared field projection and deterministic revision of proposed values. `FormProposalProvider`, `FormProposalField` and `FormProposalActions` decorate existing controls. `ParameterForm.proposalPath` adds the same decorations to schema-driven settings forms. Proposed values remain readable and show their earlier values on demand.
+- `nativeReview` in the chat policy compiles through the installed component owner. Late responses cannot overwrite newer edits. Manual changes to projected fields recompile the same draft without inference. Changing the source invalidates the pending review.
+- Reject restores the original dirty working baseline, including fields that were absent before projection. Reload restores the server-owned review identity and projected values.
+
+## Saving and running
+
+Accept uses the existing actor-bound draft ID, revision and review hash. The existing native compiler rechecks sources, policy and the reviewed writes. Mapping source checks include the reference-library revision and producing peak-artifact revision. The native method revision records the exact assignments, measured retention times, source run/artifact, actor, evidence and explicit ordering assumption. Repeated acceptance is idempotent.
+
+The scientist can accept all peak assignments with one save. Acceptance does not automatically verify chemical identity, approve calibration or constitute a regulated signature. AI-directed mappings start as provisional. Components declared unavailable retain an explicit reason; they are never recorded as zero concentration.
+
+The integration proposal's explicit action is **Integrate with these settings**. That action accepts the reviewed settings and then invokes the existing native execution command. Proposing, inspecting, editing, rejecting and reloading never run an engine. Previous saved integrations and their identities remain available. Proposed names carry their source integration and cannot be displayed against another integration with coincident peak numbers.
+
+## Extending another component
+
+Keep its current schema, compiler adapter, writer, permissions and execution command. Declare the intent-to-field paths, publish its working values and source context, project compiled values into its native controls, and use the shared review identity for acceptance. Add a component-specific deterministic expansion only when the scientific operation requires it. Cross-field validity remains the native compiler's responsibility.
+
+## Validation
+
+Tests cover the real 37-component Restek reference mapped onto 35 synthetic measured peaks; explicit unavailable components; source changes and range errors; native batch acceptance and duplicate submission; manual edits and exact rejection recovery; late AI responses; preservation of integration settings; and no execution during proposal or acceptance of queued settings. Browser fixtures exercise the actual native assignment and parameter controls at desktop and phone widths without writing scientific records or creating chat messages.

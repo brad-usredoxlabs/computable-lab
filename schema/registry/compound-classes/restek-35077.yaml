@@ -63,8 +63,8 @@ suggestedElutionOrder:
   - FAME-LOCAL:methyl-arachidate-n20
   - FAME-LOCAL:methyl-eicosenoate-n20
   - FAME-LOCAL:methyl-eicosadienoate-n20
-  - FAME-LOCAL:methyl-eicosatrienoate-n20
-  - FAME-LOCAL:methyl-eicosatrienoate-n20
+  - FAME-LOCAL:methyl-eicosatrienoate-n20-8-11-14
+  - FAME-LOCAL:methyl-eicosatrienoate-n20-11-14-17
   - FAME-LOCAL:methyl-arachidonate-n20
   - FAME-LOCAL:methyl-eicosapentaenoate-n20
   - FAME-LOCAL:methyl-heneicosanoate-n21
@@ -201,12 +201,12 @@ candidates:
     chain: C20:2 (all-cis-11,14,)
     cas: 2463-02-7
     fractionPercent: 2.0
-  - compoundId: FAME-LOCAL:methyl-eicosatrienoate-n20
+  - compoundId: FAME-LOCAL:methyl-eicosatrienoate-n20-8-11-14
     name: "Methyl eicosatrienoate (all-cis-8,11,14)"
     chain: C20:3 (all-cis-8,11,14)
     cas: 21061-10-9
     fractionPercent: 2.0
-  - compoundId: FAME-LOCAL:methyl-eicosatrienoate-n20
+  - compoundId: FAME-LOCAL:methyl-eicosatrienoate-n20-11-14-17
     name: "Methyl eicosatrienoate (all-cis-11,14,17)"
     chain: C20:3 (all-cis-11,14,17)
     cas: 55682-88-7

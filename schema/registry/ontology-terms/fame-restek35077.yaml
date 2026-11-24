@@ -261,7 +261,7 @@ terms:
       species: methyl-ester
       standard_fraction_percent: 2.0
   - kind: ontology-term
-    id: FAME-LOCAL:methyl-eicosatrienoate-n20
+    id: FAME-LOCAL:methyl-eicosatrienoate-n20-8-11-14
     source: manual
     label: "Methyl eicosatrienoate (all-cis-8,11,14)"
     definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:3 (all-cis-8,11,14) methyl ester."
@@ -271,7 +271,7 @@ terms:
       species: methyl-ester
       standard_fraction_percent: 2.0
   - kind: ontology-term
-    id: FAME-LOCAL:methyl-eicosatrienoate-n20
+    id: FAME-LOCAL:methyl-eicosatrienoate-n20-11-14-17
     source: manual
     label: "Methyl eicosatrienoate (all-cis-11,14,17)"
     definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:3 (all-cis-11,14,17) methyl ester."

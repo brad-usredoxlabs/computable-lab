@@ -1,3 +1,4 @@
+import {verifyGcReference} from '../analysis/GcFormProposal.js';
 import {stageRunExecution} from '../execution/RunExecution.js';
 import {stageLocalMethodIntent} from '../protocol/LocalMethodIntent.js';
 import {stageProtocolPublication} from '../protocol/ProtocolLibrary.js';
@@ -64,6 +65,7 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
     project(projection){return projection},
   },
   'gc-review': {
+    async onAccept(writes,_now,_store,input){verifyGcReference(input?.intent??{});return {writes};},
     stage(context,actor,intent,_target,now) { return stageGcReview(context,actor,intent,now); },
     project(projection) { return projection; },
   },

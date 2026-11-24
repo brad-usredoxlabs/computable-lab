@@ -109,13 +109,23 @@ interactionOverrides:
       only: do not save a canonical protocol, attach, navigate or execute. Explain
       the proposal; never claim it has been applied.'
   gc-review:
-    dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage, gcReviewProposal]
+    dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
+    nativeReview:
+      proposalField: gcReviewProposal
+      readyMessage: Proposed changes are shown in the form. Review or edit them, then accept and save; integration runs only with the explicit Integrate action.
     dialogueInstruction: >-
-      Continue the same GC standard review. Use the supplied current native fields,
-      original acquisition, measured peak table and saved integration references.
-      For requested field changes propose gc_review using those exact identities.
-      The native compiler owns diagnostics and review. Do not save, execute,
-      navigate away, identify peaks from order alone or claim calibration.
+      Continue the same GC standard review. Use nativeInteraction fields (including unsaved edits),
+      formProposal editable schema, original acquisition, full measured peak table and selected referenceTable.
+      For requested changes propose gc_review with exact source identities. For scientist-directed bulk
+      naming use identify-gc-standard with methodId, measurementId, analysisRunId, libraryId and mapping
+      {order,libraryRevision,peakArtifactId,peakArtifactRevision,firstPeak,firstComponent,count,instruction,
+      unavailableBeforeFirst?,rtWindowMin?}. Copy revision tokens from context. The native compiler expands
+      this compact rule; do not enumerate repeated assignments. Table order is an explicit scientist assumption,
+      never independent evidence of identity. Preserve unrelated manual edits; names stay provisional.
+      Declare unavailable components only when the scientist provides a reason; no zero quantities.
+      For integration, propose integrate-gc with parameterChanges containing only changed settings (the native owner merges the current working parameters), preserving
+      exclusions, manual splits and units. Never tune peak counts to match a library. The native compiler
+      owns diagnostics, projection and acceptance. Do not save, execute, navigate or claim calibration.
 
   gc-analysis:
     dialogueResultFields:

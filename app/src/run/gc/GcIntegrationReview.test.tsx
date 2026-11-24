@@ -1,3 +1,4 @@
+import {FormProposalProvider} from '../../shared/ai/FormProposal'
 import {render,screen,fireEvent,waitFor,cleanup} from '@testing-library/react'
 import {it,expect,vi,afterEach,beforeEach} from 'vitest'
 import {GcIntegrationReview} from './GcIntegrationReview'
@@ -141,3 +142,23 @@ it('compiles AND accepts the scientist-initiated integration in one gesture, wit
  await waitFor(()=>expect(execute).toHaveBeenCalledWith('ANR-2'));
  expect(review).not.toHaveBeenCalled();expect(gcReviewApi.compile).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
 })
+
+it('projects proposed names into the native table, keeps edits possible and prevents a parallel save or integration',async()=>{
+ const change=vi.fn().mockResolvedValue(undefined),fields={'gc.selectedRunId':'ANR-1','gc.parameters':{backend:'stdlib'},'gc.draftNames':{'1':{peak:1,compoundRef:{kind:'ontology',id:'CHEBI:77322',namespace:'CHEBI',label:'Methyl hexanoate'},state:'suggested',rtWindowMin:0.15}}};
+ const library={id:'fixture',name:'Reference table',gcLibrary:true,candidates:[{compoundId:'CHEBI:77322',name:'Methyl hexanoate'},{compoundId:'CHEBI:2',name:'Another identity'}]};
+ const controller={actionId:'ACTION',changed:'proposal',review:vi.fn(),execute:vi.fn(),commit:vi.fn()};
+ render(<CreationFieldsProvider values={fields} change={change}><FormProposalProvider baseline={{'gc.draftNames':{}}} active operation="identify-gc-standard"><GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} controller={controller} library={library as any} libraries={[library] as any}/></FormProposalProvider></CreationFieldsProvider>);
+ await screen.findByTestId('gc-assignment-panel');expect(screen.getAllByText('Proposed · not saved').length).toBeGreaterThan(0);
+ const select=screen.getAllByRole('combobox').find(element=>(element as HTMLSelectElement).value==='CHEBI:77322')!;
+ expect(select).not.toBeDisabled();fireEvent.change(select,{target:{value:'CHEBI:2'}});
+ await waitFor(()=>expect(change).toHaveBeenCalledWith('gc.draftNames',expect.objectContaining({'1':expect.objectContaining({compoundRef:expect.objectContaining({id:'CHEBI:2'})})})));
+ expect(screen.getByRole('button',{name:/Save names & finish standard/})).toBeDisabled();
+ expect(screen.getByRole('button',{name:/Re-integrate this standard/})).toBeDisabled();
+ expect(controller.commit).not.toHaveBeenCalled();expect(controller.execute).not.toHaveBeenCalled();expect(gcReviewApi.accept).not.toHaveBeenCalled();
+});
+
+it('does not project a proposed name onto a different integration with the same peak number',async()=>{
+ const fields={'gc.selectedRunId':'ANR-1','gc.parameters':{backend:'stdlib'},'gc.draftNames':{'1':{peak:1,sourceRunId:'ANR-OTHER',compoundRef:{kind:'ontology',id:'CHEBI:77322',namespace:'CHEBI',label:'Other integration proposal'},state:'suggested',rtWindowMin:.15}}};
+ render(<CreationFieldsProvider values={fields} change={vi.fn().mockResolvedValue(undefined)}><GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} controller={{actionId:'ACTION',changed:'different-source',review:vi.fn(),execute:vi.fn()}}/></CreationFieldsProvider>);
+ await screen.findByTestId('gc-assignment-panel');expect(screen.queryByText('Other integration proposal')).not.toBeInTheDocument();
+});

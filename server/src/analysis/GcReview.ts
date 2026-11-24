@@ -1,3 +1,4 @@
+import {resolveGcFormIntent,gcIdentificationFields,verifyGcReference} from './GcFormProposal.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {FastifyInstance} from 'fastify';
@@ -30,9 +31,11 @@ async function save(ctx:AppContext,envelope:RecordEnvelope,before?:RecordEnvelop
 }
 export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
  const valid=ctx.validator.validate(intent,gcWorkflowPolicy().operationSchemas[String(intent.operation)]??SCHEMA);if(!valid.valid)throw new Error(`GC review: ${JSON.stringify(valid.errors)}`);
+ verifyGcReference(intent);
+ intent=await resolveGcFormIntent(ctx,actor,intent);
  if(['attach-gc-package','use-gc-package'].includes(String(intent.operation)))return stageGcAttachment(ctx,actor,intent,now);
  if(intent.operation==='finish-gc-review')return stageGcCompletion(ctx,actor,intent,now);
- if(intent.operation==='identify-gc-standard'||intent.operation==='approve-gc-calibration')return stageGcStandardIdentities(ctx,actor,intent,now);
+ if(intent.operation==='identify-gc-standard'||intent.operation==='approve-gc-calibration'){const result=await stageGcStandardIdentities(ctx,actor,intent,now);return {...result,...(intent.operation==='identify-gc-standard'?{formValues:gcIdentificationFields(intent),formAssumption:intent.elutionOrderAssumption??null}:{})};}
  intent=normalizeGcThreshold(intent);
  if(gcAnalysisPolicy().operations.includes(String(intent.operation)))return stageGcAnalysis(ctx,actor,intent,now);
  const {recipe,schema}=gcReviewPolicy(),{target:entry,run,method,pkg,contextKey,runList,sourceContext}=await gcReviewContext(ctx,actor,intent);

@@ -1,3 +1,4 @@
+import {FormProposalField} from '../../shared/ai/FormProposal'
 /**
  * CompoundAssignmentPanel — Stage 3 of the standard review: confirm compound
  * identities against the DECLARED standard library.
@@ -45,6 +46,8 @@ interface CompoundAssignmentPanelProps {
   unavailable: UnavailableComponent[]
   disabled?: boolean
   /** Concentration the row would carry once a calibration is approved. */
+  proposalPath?:string
+  previousNames?:Record<string,string>
   concentrationFor?: (compoundId: string) => string | null
 }
 
@@ -71,6 +74,8 @@ export function CompoundAssignmentPanel({
   unavailable,
   disabled = false,
   concentrationFor,
+  proposalPath="gc",
+  previousNames={},
 }: CompoundAssignmentPanelProps) {
   const byPeak = new Map(assignments.map((a) => [a.peak, a]))
 
@@ -231,6 +236,7 @@ export function CompoundAssignmentPanel({
                       <td>{peak.peak}</td>
                       <td>{peak.rtMin.toFixed(3)}</td>
                       <td>
+                        <FormProposalField path={proposalPath+'.draftNames.'+peak.peak+'.compoundRef.label'} value={assignment?.label??''} previous={previousNames[String(peak.peak)]??''}>
                         <select
                           value={assignment?.compoundId ?? ''}
                           disabled={disabled}
@@ -264,6 +270,7 @@ export function CompoundAssignmentPanel({
                           }}
                         >
                           <option value="">— unassigned —</option>
+                          {assignment?.compoundId&&!options.some(item=>item.compoundId===assignment.compoundId)&&<option value={assignment.compoundId}>{assignment.label} · outside the declared library</option>}
                           {options.map((c) => (
                             <option
                               key={c.compoundId}
@@ -275,6 +282,7 @@ export function CompoundAssignmentPanel({
                             </option>
                           ))}
                         </select>
+                        </FormProposalField>
                       </td>
                       <td className="gc-assign__evidence">{assignment?.evidence ?? '—'}</td>
                       <td>
