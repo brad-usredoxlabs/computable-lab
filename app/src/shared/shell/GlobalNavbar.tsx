@@ -120,6 +120,7 @@ export function GlobalNavbar({ controls }: { controls?: ReactNode } = {}) {
               // overlay, rendered INSIDE this menu subtree. Closing the menu on
               // the click that opened the overlay unmounted it immediately, so
               // Settings / Theme / About were unreachable on a phone.
+              if (target.closest('[data-menu-dismiss]')) { setMenuOpen(false); return }
               if (target.closest('[data-menu-keep-open]')) return
               if (target.closest('a, button')) setMenuOpen(false)
             }}

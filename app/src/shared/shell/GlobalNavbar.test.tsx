@@ -121,6 +121,16 @@ describe('GlobalNavbar', () => {
     restore()
   })
 
+  it('dismisses the mobile menu when a workspace control opens content in the main pane', () => {
+    const restore = installMobileViewport()
+    render(<MemoryRouter><GlobalNavbar controls={<button data-menu-dismiss="true">Role bindings</button>} /></MemoryRouter>)
+    fireEvent.click(screen.getByLabelText('Open menu'))
+    fireEvent.click(screen.getByRole('button', { name: 'Role bindings' }))
+    expect(screen.queryByRole('button', { name: 'Role bindings' })).toBeNull()
+    expect(screen.getByLabelText('Open menu')).toBeDefined()
+    restore()
+  })
+
   it('still closes the mobile menu when a destination navigates', () => {
     const restore = installMobileViewport()
     render(

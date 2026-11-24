@@ -301,7 +301,7 @@ export function RunWorkspacePage() {
                     }} />
                     <RunPlanGraphBuild runId={runId} />
                     <DeckToolbar tab={deckTab} breadcrumb={runBreadcrumb} />
-                    {plannedRunId ? <button ref={bindingsControl} type="button" aria-expanded={bindingsOpen} aria-controls="run-role-bindings" onClick={() => {
+                    {plannedRunId ? <button ref={bindingsControl} type="button" data-menu-dismiss="true" aria-expanded={bindingsOpen} aria-controls="run-role-bindings" onClick={() => {
                       const next = new URLSearchParams(workspaceSearchParams)
                       if (bindingsOpen) next.delete('section')
                       else next.set('section', 'bindings')
