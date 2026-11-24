@@ -106,8 +106,13 @@ export class GcTaskService {
    const fingerprint=contentHash(intent),pending=object(action.workingValues.pendingCompile);
    if(state.revision!==input.expectedRevision){if(prior?.status==='review'&&pending.fingerprint===fingerprint)return {view:projectAgentTask(this.ctx,state),compiled:object(prior.compiled) as unknown as CompiledDraft};throw new AgentRuntimeError('Another device changed this GC review. Reload before reviewing.');}
    if(prior&&prior.status!=='review')throw new AgentRuntimeError('Finish the incomplete native save before compiling another proposal.');
-   if(intent.operation==='integrate-gc'&&intent.parameterChanges){
-    intent.parameters={...object(fields[this.formFieldPrefix(action,intent)+'.parameters']),...object(intent.parameterChanges)};delete intent.parameterChanges;
+   if(intent.operation==='integrate-gc'){
+    const prefix=this.formFieldPrefix(action,intent),base=object(fields[prefix+'.parameters']),patch=object(intent.parameterChanges),usesPatch=intent.parameterChanges!==undefined,parameters=usesPatch?{...base,...patch}:{...object(intent.parameters)},policy=gcAnalysisPolicy(),areaField=String(policy.areaRejectField),thresholdChanged=Object.hasOwn(parameters,areaField)&&contentHash(parameters[areaField])!==contentHash(base[areaField]);
+    if(intent.areaReject===undefined){
+     if(thresholdChanged){const unit=Object.entries(policy.areaUnits).find(([,factor])=>factor===1)?.[0];if(!unit)throw new AgentRuntimeError('The native GC area unit is not declared.');intent.areaReject={value:parameters[areaField],unit};}
+     else if(fields[prefix+'.areaReject']){intent.areaReject=fields[prefix+'.areaReject'];delete parameters[areaField];}
+    }else if(usesPatch&&!Object.hasOwn(patch,areaField))delete parameters[areaField];
+    intent.parameters=parameters;delete intent.parameterChanges;
    }
    if(intent.operation==='identify-gc-standard'){
     if(intent.unavailable===undefined&&Array.isArray(fields['standard.unavailable']))intent.unavailable=fields['standard.unavailable'];
