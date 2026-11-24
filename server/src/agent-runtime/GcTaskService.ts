@@ -110,6 +110,7 @@ export class GcTaskService {
     intent.parameters={...object(fields[this.formFieldPrefix(action,intent)+'.parameters']),...object(intent.parameterChanges)};delete intent.parameterChanges;
    }
    if(intent.operation==='identify-gc-standard'){
+    if(intent.unavailable===undefined&&Array.isArray(fields['standard.unavailable']))intent.unavailable=fields['standard.unavailable'];
     const manual=gcAssignmentsFromFields({'gc.draftNames':fields[this.formFieldPrefix(action,intent)+'.draftNames']},intent.analysisRunId),proposed=Array.isArray(intent.assignments)?intent.assignments as Record<string,unknown>[]:[];
     if(manual.length)intent.assignments=[...manual.filter(item=>!proposed.some(next=>next.peak===item.peak)),...proposed];
    }

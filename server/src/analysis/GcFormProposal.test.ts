@@ -1,3 +1,4 @@
+import {getOntologyTermRegistry} from '../registry/OntologyTermRegistry.js';
 import {gcAnalysisHarness,gcTuple} from '../contracts/gcAnalysisHarness.js';
 import {contentHash,token,object} from '../revisions/RecordRevisionService.js';
 import {it,expect} from 'vitest';
@@ -43,6 +44,9 @@ it('compiles and accepts a 35-name native batch once, pins sources and rejects a
   expect(saved.compound_assignments).toHaveLength(35);expect(saved.standard.unavailable).toHaveLength(2);
   expect(saved.compound_assignments.every((item:any)=>item.assignment_state==='provisional'&&item.provenance.entered_by.id==='USR-CONTRACT'&&item.provenance.source_peak_artifact_ref.id===peaks.recordId)).toBe(true);
   expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(runCount);
+  const {unavailableBeforeFirst:_omission,...withoutOmission}=proposal.mapping;
+  const cleared=await f.native.compile({adapter:'gc-review',intent:{...proposal,mapping:withoutOmission,unavailable:[]}});expect(cleared.canAccept,JSON.stringify(cleared.diagnostics)).toBe(true);
+  expect(object(object(cleared.writes.find(write=>write.recordId===method.recordId)!.payload).analysis).standard.unavailable).toEqual([]);
   const next=await f.native.compile({adapter:'gc-review',intent:proposal});expect(next.canAccept,JSON.stringify(next.diagnostics)).toBe(true);
   await f.ctx.store.update({envelope:{...peaks,payload:{...object(peaks.payload),title:'A changed artifact'}}});
   await expect(f.native.accept(gcTuple(next))).rejects.toThrow(/Source changed|changed/);
@@ -54,4 +58,16 @@ it('retains native co-eluting group drafts and filters names from other integrat
  const fields=gcIdentificationFields({analysisRunId:'ANR-1',assignments:[{peak:1,group,assignmentState:'provisional',rtWindowMin:.15}]});
  expect(gcAssignmentsFromFields(fields,'ANR-1')).toMatchObject([{peak:1,group,assignmentState:'provisional'}]);
  expect(gcAssignmentsFromFields(fields,'ANR-OTHER')).toEqual([]);
+});
+
+it('keeps historical isomer-unspecified references resolvable without silently choosing either specific isomer',()=>{
+ const registry=getOntologyTermRegistry();registry.reload();
+ expect(registry.get('FAME-LOCAL:methyl-eicosatrienoate-n20')?.label).toBe('Methyl eicosatrienoate (isomer unspecified)');
+ expect(registry.get('FAME-LOCAL:methyl-eicosatrienoate-n20-8-11-14')?.meta?.cas).toBe('21061-10-9');
+ expect(registry.get('FAME-LOCAL:methyl-eicosatrienoate-n20-11-14-17')?.meta?.cas).toBe('55682-88-7');
+});
+
+it('preserves unrelated unavailable facts when adding explicit solvent-front omissions',()=>{
+ const next=expandPeakMapping({...intent,unavailable:[{label:'A different compound',reason:'Not determined independently'}]},reference,rows,'peak','rt_min',artifact) as Record<string,any>;
+ expect(next.unavailable).toHaveLength(3);expect(next.unavailable[0]).toEqual({label:'A different compound',reason:'Not determined independently'});
 });

@@ -1,0 +1,11 @@
+# Preserve historical references without choosing an isomer for the scientist.
+source: manual
+terms:
+  - kind: ontology-term
+    id: FAME-LOCAL:methyl-eicosatrienoate-n20
+    source: manual
+    label: Methyl eicosatrienoate (isomer unspecified)
+    definition: >-
+      Historical identifier previously shared by the all-cis-8,11,14 and
+      all-cis-11,14,17 C20:3 methyl esters. Retained for existing references;
+      use the distinct isomer identifiers for new specific assignments.

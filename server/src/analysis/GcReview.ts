@@ -181,7 +181,7 @@ export async function stageGcStandardIdentities(ctx:AppContext,actor:string,inte
  const merged=merging?draftAssignments(actor,now,intent,assignments,assignments,measuredRt,peakArtifactId):assignments;
  const unavailable=Array.isArray(intent.unavailable)?intent.unavailable:[];
  const standard:Record<string,unknown>={...(object(analysis.standard)),...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),...(intent.elutionOrderAssumption?{elutionOrderAssumption:String(intent.elutionOrderAssumption)}:{})};
- if(unavailable.length>0)standard.unavailable=unavailable;
+ if(intent.unavailable!==undefined)standard.unavailable=unavailable;
  if(intent.operation==='identify-gc-standard'){
   await save(ctx,{...method,payload:{...prior,analysis:{...analysis,compound_assignments:merged,standard}}},method);
   const revision=await gcRevisions(ctx,actor,now).capture((await ctx.store.get(method.recordId))!,actor,'derivation');

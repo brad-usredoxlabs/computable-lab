@@ -22,6 +22,8 @@ The integration proposal's explicit action is **Integrate with these settings**.
 
 Keep its current schema, compiler adapter, writer, permissions and execution command. Declare the intent-to-field paths, publish its working values and source context, project compiled values into its native controls, and use the shared review identity for acceptance. Add a component-specific deterministic expansion only when the scientific operation requires it. Cross-field validity remains the native compiler's responsibility.
 
+The two explicitly named Restek C20:3 isomers now have distinct reference IDs. The historical shared ID remains resolvable as isomer-unspecified; saved assignments are not rewritten to choose an isomer.
+
 ## Validation
 
 Tests cover the real 37-component Restek reference mapped onto 35 synthetic measured peaks; explicit unavailable components; source changes and range errors; native batch acceptance and duplicate submission; manual edits and exact rejection recovery; late AI responses; preservation of integration settings; and no execution during proposal or acceptance of queued settings. Browser fixtures exercise the actual native assignment and parameter controls at desktop and phone widths without writing scientific records or creating chat messages.
