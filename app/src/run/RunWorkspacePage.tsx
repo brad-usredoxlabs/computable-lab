@@ -9,7 +9,7 @@ import {ProtocolInspectionSession} from './ProtocolInspectionSession'
  * - Right rail adapts: Plan → AI tab; Execute → Chat tab with run conversation
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { EventEditorProvider } from '../event-editor/EventEditorContext'
 import { WorkspaceProvider } from '../event-editor/workspace/WorkspaceContext'
@@ -51,6 +51,8 @@ export function RunWorkspacePage() {
   // The run's data door is collapsed by default (it used to mount always and
   // consume the deck stage). ?section=acquisition is its single open control.
   const acquisitionOpen = workspaceSearchParams.get('section') === 'acquisition'
+  const bindingsOpen = workspaceSearchParams.get('section') === 'bindings'
+  const bindingsControl = useRef<HTMLButtonElement>(null)
   const [resolvedStudyId, setResolvedStudyId] = useState<string | null>(urlStudyId ?? null)
   const [resolvedEventGraphId, setResolvedEventGraphId] = useState<string | undefined>(undefined)
   const [runTitle, setRunTitle] = useState<string | null>(null)
@@ -61,7 +63,6 @@ export function RunWorkspacePage() {
   // stays byte-identical (bait #2). No SECOND getRecord is fired here; this
   // reuses the page's single mount fetch.
   const [runKind, setRunKind] = useState<string | null>(null)
-  const [hasPlannedRunRef, setHasPlannedRunRef] = useState(false)
   const [plannedRunId, setPlannedRunId] = useState<string | null>(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const loadKey = `${runId ?? ''}:${urlStudyId ?? ''}`
@@ -93,18 +94,20 @@ export function RunWorkspacePage() {
         const k = typeof payload.kind === 'string' ? payload.kind : null
         if (!cancelled) setRunKind(k)
         const prr = payload.plannedRunRef as { id?: string } | undefined
-        if (!cancelled) setHasPlannedRunRef(typeof prr?.id === 'string')
         setPlannedRunId(payload.kind === 'planned-run' ? runId : typeof prr?.id === 'string' && prr.id ? prr.id : null)
         setRunLoad({ key: loadKey, ready: true })
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setHasPlannedRunRef(false)
           setRunLoad({ key: loadKey, error: error instanceof Error ? error.message : 'The server could not load the run.' })
         }
       })
     return () => { cancelled = true }
   }, [urlStudyId, runId, loadKey, loadAttempt])
+
+  useEffect(() => {
+    if (bindingsOpen && plannedRunId) document.getElementById('run-role-bindings')?.focus({ preventScroll: true })
+  }, [bindingsOpen, plannedRunId])
 
   // Open a run tab on mount (deep-links, direct navigation, refresh) — but
   // IN THE CURRENT TAB (browser model), not a separate/duplicate top-level tab.
@@ -298,7 +301,14 @@ export function RunWorkspacePage() {
                     }} />
                     <RunPlanGraphBuild runId={runId} />
                     <DeckToolbar tab={deckTab} breadcrumb={runBreadcrumb} />
-                    {hasPlannedRunRef ? <a className="run-bindings-link" href={`/runs/${runId}/bindings`}>Role bindings</a> : null}
+                    {plannedRunId ? <button ref={bindingsControl} type="button" aria-expanded={bindingsOpen} aria-controls="run-role-bindings" onClick={() => {
+                      const next = new URLSearchParams(workspaceSearchParams)
+                      if (bindingsOpen) next.delete('section')
+                      else next.set('section', 'bindings')
+                      setWorkspaceSearchParams(next, { replace: true })
+                      const menu = bindingsControl.current?.closest('details')
+                      if (menu) menu.open = false
+                    }}>Role bindings</button> : null}
                   </div>
                 }
               >
@@ -335,7 +345,19 @@ export function RunWorkspacePage() {
                     This record is a {runKind}, not a run.
                   </p>
                 ) : null}
-                {plannedRunId ? <RoleBindingProposalsPanel runId={plannedRunId} /> : null}
+                {plannedRunId && bindingsOpen ? (
+                  <section id="run-role-bindings" className="run-role-bindings" aria-label="Role bindings" tabIndex={-1}>
+                    <div className="run-role-bindings__controls">
+                      <button type="button" onClick={() => {
+                        const next = new URLSearchParams(workspaceSearchParams)
+                        next.delete('section')
+                        setWorkspaceSearchParams(next, { replace: true })
+                        bindingsControl.current?.closest('details')?.querySelector('summary')?.focus()
+                      }}>Close role bindings</button>
+                    </div>
+                    <div className="run-role-bindings__body"><RoleBindingProposalsPanel runId={plannedRunId} /></div>
+                  </section>
+                ) : null}
                 <RunWorkspaceContent runId={runId} mode={mode} />
               </RunWorkspaceShell>
             </ChatFocusProvider>

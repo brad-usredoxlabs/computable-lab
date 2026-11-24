@@ -24,6 +24,27 @@
   display: contents;
 }
 
+.run-role-bindings {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(35vh, 22rem);
+  border-bottom: 1px solid var(--cl-border);
+}
+
+.run-role-bindings__controls {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  padding: 4px 12px;
+}
+
+.run-role-bindings__body {
+  min-height: 0;
+  overflow: auto;
+}
+
 /* Three-mode toggle (Protocol Planning / Design / Execute). */
 .mode-toggle {
   display: inline-flex;

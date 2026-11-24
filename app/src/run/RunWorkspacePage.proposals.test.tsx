@@ -144,10 +144,10 @@ function notPlannedRunError() {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 beforeEach(() => { mocks.getRecordWithUI.mockReset(); mocks.getRoleBindingProposals.mockReset(); mockUseParams.mockReset() })
 
-function renderPage(runId: string) {
+function renderPage(runId: string, bindingsOpen = true) {
   mockUseParams.mockReturnValue({ studyId: 'STU-1', runId })
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[`/runs/${runId}${bindingsOpen ? '?section=bindings' : ''}`]}>
       <OpenTabsProvider>
         <ThemeProvider>
           <AiPanelProvider>
@@ -162,6 +162,21 @@ function renderPage(runId: string) {
 }
 
 describe('RunWorkspacePage — role-binding proposals panel (f4plr)', () => {
+  it('keeps role bindings closed until explicitly opened and closes them without changing the plan', async () => {
+    mocks.getRecordWithUI.mockResolvedValue({ record: { recordId: 'RUN-1', payload: { kind: 'run', plannedRunRef: { id: 'PLR-1' } } } })
+    mocks.getRoleBindingProposals.mockResolvedValue(fourRoleProjection)
+    renderPage('RUN-1', false)
+    await waitFor(() => expect(screen.queryByText('Loading run…')).toBeNull())
+    expect(screen.queryByTestId('role-binding-proposals')).toBeNull()
+    expect(mocks.getRoleBindingProposals).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Run controls', { selector: 'summary' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Role bindings$/ }))
+    await screen.findByTestId('role-binding-proposals')
+    expect(mocks.getRoleBindingProposals).toHaveBeenCalledWith('PLR-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Close role bindings' }))
+    expect(screen.queryByTestId('role-binding-proposals')).toBeNull()
+  })
+
   it('keeps a failed run load out of the editor and chat, then retries the same run', async () => {
     mocks.getRecordWithUI.mockRejectedValue(new Error('404: record not found'))
     renderPage('RUN-GONE')
@@ -271,7 +286,7 @@ describe('RunWorkspacePage — role-binding proposals panel (f4plr)', () => {
     mockUseParams.mockReturnValue({ studyId: 'STU-1', runId: 'RUN-B' })
     flushSync(() => {
       rerender(
-        <MemoryRouter>
+        <MemoryRouter initialEntries={['/runs/RUN-B?section=bindings']}>
           <OpenTabsProvider>
             <ThemeProvider>
               <AiPanelProvider>
