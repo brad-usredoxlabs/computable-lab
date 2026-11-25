@@ -1,10 +1,12 @@
 # Scientific component contract
 
-**Version:** 1.0 · **Date:** 2026-11-24
+**Version:** 1.1 · **Date:** 2026-11-25
 
-**Status:** normative contract for new AI-enabled components. The shared runtime and GC evidence-inspection adoption are implemented at `76d741d41`; existing components require explicit adoption and qualification.
+**Status:** normative contract for new AI-enabled components. Shared evidence inspection was introduced at `76d741d41`; producing-engine semantics and GC decision inspection are included at `18ca8cbcc`. Existing components require explicit adoption and qualification.
 
 This is the consolidated specification for a component that participates in native forms, the AI loop and composed journeys. The [original journey proposal](journey-component-contract.md) records the rationale; the [authoring manual](journey-component-authoring.md) describes installation. Existing schemas and native owners remain the executable authorities. A documentation requirement does not certify an unqualified implementation.
+
+For the complete runtime walkthrough, including surface invocation, journey planning/navigation and task continuation, start with [How the AI works with components, journeys and surfaces](ai-component-journey-surface-runtime.md).
 
 ## 1. Scope and guarantee
 
