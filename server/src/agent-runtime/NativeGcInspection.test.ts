@@ -36,6 +36,8 @@ it('binds native chat to the displayed artifacts, reads an unaccepted signal fea
  await expect(reads.execute('inspect_gc_trace',{startMin:1,endMin:2,artifactId:'OTHER'})).rejects.toThrow(/arguments/);
  await expect(reads.execute('inspect_gc_trace',{startMin:1,endMin:2,source:'other'})).rejects.toThrow(/arguments/);
  await expect(inspectGcTrace(f.ctx,'USR-STRANGER',{analysisRunId:f.standard.analysisRunId,peakArtifactId:f.standard.peakId,signalArtifactId:'AOUT-STANDARD-SIGNAL'},1,2)).rejects.toThrow(/unavailable/);
+ const canAccess=f.ctx.authorizationService.canAccess.bind(f.ctx.authorizationService),authorization=vi.spyOn(f.ctx.authorizationService,'canAccess').mockImplementation(async(actor,operation,record)=>record.recordId===f.standard.methodId?false:canAccess(actor,operation,record));
+ await expect(reads.verifyCurrent()).rejects.toThrow(/source is unavailable/);authorization.mockRestore();
  view=await service.get(owner.conversationId);action=view.state.tasks[0]!.actions[0]!;
  await expect(chat.run(gcTestActor,'Explain this selected result.','analysis',{runId:'RUN-GCA-TEST',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{...binding,messageId:'inspection-stale-answer',originRoute:'/runs/RUN-GCA-TEST/gc'}},async()=>{
   const fresh=await service.get(owner.conversationId),current=fresh.state.tasks[0]!.actions[0]!;

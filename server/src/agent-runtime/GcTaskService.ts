@@ -97,12 +97,23 @@ export class GcTaskService {
   const scopeKeys=['measurementId','entryId','gc.selectedRunId',...Object.values(gcAnalysisPolicy().sourceScopes).flatMap(value=>{const scope=object(value);return [String(scope.field),String(scope.runField)]})];
   const scope=(fields:Record<string,unknown>)=>Object.fromEntries(scopeKeys.map(key=>[key,fields[key]]));
   const expectedScope=contentHash(scope(object(context.fields))),initial=await this.runtime.get(id),initialTask=this.task(initial),initialAction=this.action(initialTask);
+  // Keep the source-context authorization checks without rebuilding measured
+  // tables. A source record edit or revoked access must also invalidate reads.
+  const fields=object(context.fields),inputs:Array<{measurementId?:unknown;entryId?:unknown}>=[];
+  if(fields.measurementId||fields.entryId)inputs.push({measurementId:fields.measurementId,entryId:fields.entryId});
+  for(const value of Object.values(gcAnalysisPolicy().sourceScopes)){const key=String(object(value).field);if(fields[key])inputs.push({measurementId:fields[key]})}
+  const sourceRecords=new Map<string,string>();
+  for(const input of inputs){
+   const selected=await gcReviewContext(this.ctx,this.actor,input);
+   for(const record of [selected.target,selected.run,selected.method,selected.pkg]){const revision=token(record);if(!revision)throw new Error('The GC source has no observed revision: '+record.recordId);sourceRecords.set(record.recordId,revision)}
+  }
   const definitions=[...(sources.length?['gc-graph-inspection','gc-peak-explanation','gc-trace-inspection']:[]),'gc-context-inspection'].map(file=>parse(readFileSync(new URL('../../../config/agent/'+file+'.yaml',import.meta.url),'utf8')) as NativeReadTools['definitions'][number]);
   for(const definition of definitions){if(definition.function.name==='inspect_gc_context')continue;const parameters=definition.function.parameters as any;parameters.properties.source.enum=sources;if(sources.length>1)parameters.required=[...(parameters.required??[]),'source']}
   const verifyCurrent=async()=>{
    const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);
    const stale=()=>new Error('The displayed integration changed during this response. Resend the question against the current view.');
    if(task?.taskId!==initialTask.taskId||action?.actionId!==initialAction.actionId||contentHash(scope(object(action?.workingValues.fields)))!==expectedScope)throw stale();
+   for(const [recordId,revision] of sourceRecords)if(token(await readGcRecord(this.ctx,this.actor,recordId))!==revision)throw stale();
    for(const pin of Object.values(pins)){
     const run=await readGcRecord(this.ctx,this.actor,pin.analysisRunId,'analysis-run');if(token(run)!==pin.analysisRunRevision)throw stale();
     for(const [recordId,revision] of [[pin.peakArtifactId,pin.peakRevision],[pin.signalArtifactId,pin.signalRevision],...(pin.decisionArtifactId?[[pin.decisionArtifactId,pin.decisionRevision]]:[])])if(token(await readGcRecord(this.ctx,this.actor,recordId,'analysis-output-artifact'))!==revision)throw stale();
