@@ -2,7 +2,7 @@ import {getOntologyTermRegistry} from '../registry/OntologyTermRegistry.js';
 import {gcAnalysisHarness,gcTuple} from '../contracts/gcAnalysisHarness.js';
 import {contentHash,token,object} from '../revisions/RecordRevisionService.js';
 import {it,expect} from 'vitest';
-import {gcReferenceTable,expandPeakMapping,gcIdentificationFields,gcAssignmentsFromFields} from './GcFormProposal.js';
+import {gcReferenceTable,referenceTable,expandPeakMapping,gcIdentificationFields,gcAssignmentsFromFields} from './GcFormProposal.js';
 const reference=gcReferenceTable('restek-35077');
 const rows=Array.from({length:35},(_,index)=>({peak:index+1,rt_min:7+index}));
 const artifact={id:'PEAKS-35',revision:'peak-revision'};
@@ -29,19 +29,24 @@ it('uses measured row IDs, preserves unrelated manual names, and never infers un
  expect(next.assignments.map((item:any)=>item.peak)).toEqual([90,7,12]);expect(next.unavailable).toBeUndefined();
 });
 
-it('compiles and accepts a 35-name native batch once, pins sources and rejects a later changed artifact',async()=>{
+it('compiles and accepts 36 formatted names from caproate once, pins sources and rejects a later changed artifact',async()=>{
  const f=await gcAnalysisHarness();
  try{
   const artifact=(await f.ctx.store.get(f.sample.peakId))!;
-  await f.ctx.store.update({envelope:{...artifact,payload:{...object(artifact.payload),inlineValue:{rows}}}});
+  const namedRows=[...rows,{peak:36,rt_min:42}];
+  await f.ctx.store.update({envelope:{...artifact,payload:{...object(artifact.payload),inlineValue:{rows:namedRows}}}});
   const peaks=(await f.ctx.store.get(f.sample.peakId))!,method=(await f.ctx.store.get(String(f.sample.methodId)))!,before=contentHash(method.payload),runCount=(await f.ctx.store.list({kind:'analysis-run'})).length;
-  const proposal={...intent,methodId:f.sample.methodId,measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId,mapping:{...intent.mapping,peakArtifactId:peaks.recordId,peakArtifactRevision:token(peaks)},complete:{}};
+  const proposal={...intent,methodId:f.sample.methodId,measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId,mapping:{...intent.mapping,firstComponent:2,count:36,labelFormat:'structure-name-without-methyl',instruction:'Peak 1 is caproate; follow the declared component order.',peakArtifactId:peaks.recordId,peakArtifactRevision:token(peaks)},complete:{}};
   const draft=await f.native.compile({adapter:'gc-review',intent:proposal});expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
   expect(contentHash((await f.ctx.store.get(method.recordId))!.payload)).toBe(before);
-  expect(Object.keys(draft.result.formValues['gc.draftNames'])).toHaveLength(35);
+  expect(Object.keys(draft.result.formValues['gc.draftNames'])).toHaveLength(36);
+  expect(draft.result.formValues['gc.draftNames']['1'].compoundRef).toMatchObject({id:reference.components[1]!.compoundId,label:'C6:0 caproate'});
   const accepted=await f.native.accept(gcTuple(draft));expect(await f.native.accept(gcTuple(draft))).toEqual(accepted);
   const saved=object(object((await f.ctx.store.get(method.recordId))!.payload).analysis);
-  expect(saved.compound_assignments).toHaveLength(35);expect(saved.standard.unavailable).toHaveLength(2);
+  expect(saved.compound_assignments).toHaveLength(36);expect(saved.standard.unavailable).toHaveLength(1);
+  expect(saved.compound_assignments[0]).toMatchObject({label:'C6:0 caproate',compound_ref:{id:reference.components[1]!.compoundId,label:'C6:0 caproate'}});
+  expect(saved.compound_assignments.every((item:any)=>!item.label.includes('Methyl')&&!item.reporting_basis_ref.label.includes(proposal.mapping.instruction))).toBe(true);
+  expect(saved.standard.elutionOrderAssumption).toContain(proposal.mapping.instruction);
   expect(saved.compound_assignments.every((item:any)=>item.assignment_state==='provisional'&&item.provenance.entered_by.id==='USR-CONTRACT'&&item.provenance.source_peak_artifact_ref.id===peaks.recordId)).toBe(true);
   expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(runCount);
   const {unavailableBeforeFirst:_omission,...withoutOmission}=proposal.mapping;
@@ -58,6 +63,38 @@ it('retains native co-eluting group drafts and filters names from other integrat
  const fields=gcIdentificationFields({analysisRunId:'ANR-1',assignments:[{peak:1,group,assignmentState:'provisional',rtWindowMin:.15}]});
  expect(gcAssignmentsFromFields(fields,'ANR-1')).toMatchObject([{peak:1,group,assignmentState:'provisional'}]);
  expect(gcAssignmentsFromFields(fields,'ANR-OTHER')).toEqual([]);
+});
+
+it.each([
+ [undefined,'Methyl caproate','Methyl oleate'],
+ ['library-name','Methyl caproate','Methyl oleate'],
+ ['structure-name','C6:0 Methyl caproate','C18:1 (c9) Methyl oleate'],
+ ['structure-name-without-methyl','C6:0 caproate','C18:1 (c9) oleate'],
+])('generates %s display labels from declared structure while keeping library IDs', (labelFormat,first,last)=>{
+ const ref=referenceTable({id:'test',name:'Test standard',gcLibrary:true,candidates:[
+  {compoundId:'FAME-LOCAL:caproate',name:'Methyl caproate',chain:'C6:0'},
+  {compoundId:'FAME-LOCAL:oleate',name:'Methyl oleate',chain:'C18:1',structuralNomenclature:'C18:1 (c9)'},
+ ]});
+ const expanded=expandPeakMapping({...intent,mapping:{...intent.mapping,libraryRevision:ref.revision,firstComponent:1,count:2,labelFormat,instruction:'Start with caproate; follow the scientist-declared order.'}},ref,rows,'peak','rt_min',artifact) as Record<string,any>;
+ expect(expanded.assignments.map((a:any)=>a.compoundRef.label)).toEqual([first,last]);
+ expect(expanded.assignments.map((a:any)=>a.compoundRef.id)).toEqual(ref.components.map(c=>c.compoundId));
+ expect(expanded.assignments.every((a:any)=>a.assignmentState==='provisional'&&!a.evidence.includes('Start with caproate'))).toBe(true);
+ expect(expanded.elutionOrderAssumption).toContain('Start with caproate');
+});
+
+it('refuses an unknown format or missing declared structure instead of silently ignoring formatting',()=>{
+ expect(()=>expandPeakMapping({...intent,mapping:{...intent.mapping,labelFormat:'invented'}},reference,rows,'peak','rt_min',artifact)).toThrow(/declared GC mapping label format/);
+ const missing={...reference,components:reference.components.map(c=>({...c,chain:undefined,structuralNomenclature:undefined}))};
+ expect(()=>expandPeakMapping({...intent,mapping:{...intent.mapping,labelFormat:'structure-name-without-methyl'}},missing,rows,'peak','rt_min',artifact)).toThrow(/no declared structural nomenclature/);
+ expect(()=>expandPeakMapping(intent,missing,rows,'peak','rt_min',artifact)).not.toThrow();
+});
+
+it('moves an existing structural suffix to the front without duplicating it or editing the library',()=>{
+ const ref=referenceTable({id:'decorated',name:'Decorated standard',candidates:[{compoundId:'FAME-LOCAL:oleate',name:'Methyl oleate — C18:1 (c9)',structuralNomenclature:'C18:1 (c9)'}]});
+ const proposal={...intent,mapping:{...intent.mapping,libraryRevision:ref.revision,firstComponent:1,count:1,labelFormat:'structure-name-without-methyl'}};
+ const result=expandPeakMapping(proposal,ref,rows,'peak','rt_min',artifact) as Record<string,any>;
+ expect(result.assignments[0].compoundRef).toMatchObject({id:'FAME-LOCAL:oleate',label:'C18:1 (c9) oleate'});
+ expect(ref.components[0]!.name).toBe('Methyl oleate — C18:1 (c9)');
 });
 
 it('keeps historical isomer-unspecified references resolvable without silently choosing either specific isomer',()=>{

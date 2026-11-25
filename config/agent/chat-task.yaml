@@ -129,7 +129,12 @@ interactionOverrides:
       For requested changes propose gc_review with exact source identities. For scientist-directed bulk
       naming use identify-gc-standard with methodId, measurementId, analysisRunId, libraryId and mapping
       {order,libraryRevision,peakArtifactId,peakArtifactRevision,firstPeak,firstComponent,count,instruction,
-      unavailableBeforeFirst?,rtWindowMin?}. Copy revision tokens from context. The native compiler expands
+      unavailableBeforeFirst?,rtWindowMin?,labelFormat?}. Follow formProposal.propertySchemas.mapping:
+      order is table or declared-elution, firstComponent is a one-based integer position, and
+      unavailableBeforeFirst is the scientist's reason string. For labels such as 'C6:0 caproate', use
+      labelFormat: structure-name-without-methyl; structure-name retains Methyl and library-name is the default.
+      Keep instruction about the scientist-directed mapping assumption, not display formatting;
+      instruction is provenance text, not an executable formatting command. Copy revision tokens from context. The native compiler expands
       this compact rule; do not enumerate repeated assignments. Table order is an explicit scientist assumption,
       never independent evidence of identity. Preserve unrelated manual edits; names stay provisional.
       Declare unavailable components only when the scientist provides a reason; no zero quantities.

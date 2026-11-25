@@ -14,6 +14,8 @@ const Candidate = z.object({
   chain: z.string().optional(),
   cas: z.string().optional(),
   fractionPercent: z.number().optional(),
+  /** The structural (fatty-acid) nomenclature, e.g. "C18:2 (c9,c12)". */
+  structuralNomenclature: z.string().optional(),
 });
 
 export const CompoundClassSchema = z.object({

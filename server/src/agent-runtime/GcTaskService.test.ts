@@ -63,6 +63,8 @@ it('preserves manual integration settings in a small AI patch, saves one reviewe
  let view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
  const attached=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}});
  view=await f.service.save(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:attached.view.state.revision,review:tuple(attached.compiled)});action=view.state.tasks[0]!.actions[0]!;
+ const evidence=await f.service.chatContext(f.owner.conversationId);
+ expect((evidence.formProposal as any).propertySchemas.mapping).toEqual(gcReviewPolicy().schema.$defs.peakMapping);
  const parameters={...Object.fromEntries(Object.entries(gcReviewPolicy().schema.$defs.parameters.properties).filter(([,value])=>(value as any).default!==undefined).map(([key,value])=>[key,(value as any).default])),timed_events:[{at_min:2,integration:'off'},{at_min:6,integration:'on'}]};
  view=await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision,workingValues:{fields:{...action.workingValues.fields,'gc.parameters':parameters,'gc.areaReject':{value:120,unit:'pA*s'}}}});
  const proposal=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'integrate-gc',parameterChanges:{peak_width_s:18}}});

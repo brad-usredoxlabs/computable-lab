@@ -534,13 +534,27 @@ $defs:
     additionalProperties: false
     required: [order, libraryRevision, peakArtifactId, peakArtifactRevision, firstPeak, firstComponent, count, instruction]
     properties:
-      order: {enum: [table, declared-elution]}
+      order:
+        description: Use the reference table order or the library's declared elution order, as explicitly directed by the scientist.
+        enum: [table, declared-elution]
       libraryRevision: {type: string, minLength: 1}
       peakArtifactId: {type: string, minLength: 1}
       peakArtifactRevision: {type: string, minLength: 1}
       firstPeak: {type: integer, minimum: 1}
-      firstComponent: {type: integer, minimum: 1}
+      firstComponent:
+        description: One-based component position in the selected reference order, not a compound ID.
+        type: integer
+        minimum: 1
       count: {type: integer, minimum: 1}
-      instruction: {type: string, minLength: 1}
-      unavailableBeforeFirst: {type: string, minLength: 1}
+      instruction:
+        description: Scientific instruction establishing the starting component and ordering assumption. Retained as provenance; use labelFormat for executable label formatting.
+        type: string
+        minLength: 1
+      labelFormat:
+        description: Display label format. library-name preserves the library name; structure-name prefixes its declared structural nomenclature; structure-name-without-methyl also removes the leading Methyl prefix, e.g. C6:0 caproate. Compound IDs remain the library identities. Omission preserves library-name.
+        enum: [library-name, structure-name, structure-name-without-methyl]
+      unavailableBeforeFirst:
+        description: Scientist-provided reason why preceding components are unavailable, not a boolean.
+        type: string
+        minLength: 1
       rtWindowMin: {type: number, exclusiveMinimum: 0}

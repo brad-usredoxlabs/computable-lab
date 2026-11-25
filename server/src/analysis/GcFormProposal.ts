@@ -12,6 +12,20 @@ export function referenceTable(library:CompoundClass,order:'table'|'declared-elu
  if(!candidates?.length||candidates.some(item=>!item))throw new Error('This library has no complete declared order.');
  return {libraryId:library.id,revision:contentHash(library),order,assumption:library.elutionOrderAssumption??'Reference table order; not an established elution order',components:candidates.map((item,index)=>({position:index+1,...item}))};
 }
+function mappingLabel(component:CompoundClass['candidates'][number],format:unknown):string {
+ if(format===undefined||format==='library-name')return component.name;
+ if(format!=='structure-name'&&format!=='structure-name-without-methyl')throw new Error('Choose a declared GC mapping label format.');
+ const structure=component.structuralNomenclature?.trim()||component.chain?.trim();
+ if(!structure)throw new Error(`Component ${component.compoundId} has no declared structural nomenclature for the requested label format.`);
+ // Some reference libraries already decorate names with this exact structure.
+ // Move that declared suffix to the front instead of duplicating it.
+ const suffix=` — ${structure}`;
+ let name=component.name.trim();
+ if(name.endsWith(suffix))name=name.slice(0,-suffix.length).trimEnd();
+ if(format==='structure-name-without-methyl')name=name.replace(/^methyl\s+/i,'');
+ if(!name)throw new Error(`Component ${component.compoundId} has no compound name for the requested label format.`);
+ return `${structure} ${name}`;
+}
 /** Expand a scientist-declared rule using stable measured IDs and the pinned
  * reference order. No inference of chemical identity or quantitative absence. */
 export function expandPeakMapping(intent:Record<string,unknown>, reference:ReturnType<typeof referenceTable>, rows:Record<string,unknown>[], idField:string,rtField:string,artifact:{id:string;revision:string}) {
@@ -22,7 +36,7 @@ export function expandPeakMapping(intent:Record<string,unknown>, reference:Retur
  if(typeof mapping.instruction!=='string'||!mapping.instruction.trim())throw new Error('State the scientist’s mapping instruction for review.');
  const selected=reference.components.slice(start,start+count);
  if(new Set(selected.map(item=>item.compoundId)).size!==selected.length)throw new Error('The reference table contains duplicate compound identities. Resolve its distinct components before applying this order.');
- const assignments=rows.slice(first,first+count).map((row,index)=>{const component=selected[index]!;return {peak:Number(row[idField]),compoundRef:{kind:'ontology',id:component.compoundId,namespace:component.compoundId.split(':')[0],label:component.name},assignmentState:'provisional',measuredRtMin:Number(row[rtField]),rtWindowMin:Number(mapping.rtWindowMin??0.15),evidence:`Scientist-directed mapping: ${mapping.instruction}. Reference ${reference.libraryId} ${reference.revision}, ${reference.order}, component ${component.position}; peak artifact ${artifact.id} ${artifact.revision}.`}});
+ const assignments=rows.slice(first,first+count).map((row,index)=>{const component=selected[index]!;return {peak:Number(row[idField]),compoundRef:{kind:'ontology',id:component.compoundId,namespace:component.compoundId.split(':')[0],label:mappingLabel(component,mapping.labelFormat)},assignmentState:'provisional',measuredRtMin:Number(row[rtField]),rtWindowMin:Number(mapping.rtWindowMin??0.15),evidence:`Scientist-directed mapping: ${reference.order}, component ${component.position}. Reference ${reference.libraryId} ${reference.revision}; peak artifact ${artifact.id} ${artifact.revision}.`}});
  const unavailable=mapping.unavailableBeforeFirst?reference.components.slice(0,start).map(component=>({label:component.name,reason:String(mapping.unavailableBeforeFirst),note:`Scientist-declared; reference component ${component.position}. No zero quantity inferred.`})):[];
  const {mapping:_mapping,...native}=intent;
  return {...native,assignments:[...(Array.isArray(intent.assignments)?intent.assignments as Record<string,unknown>[]:[]).filter(item=>!assignments.some(next=>next.peak===item.peak)),...assignments],elutionOrderAssumption:`${mapping.instruction} (${reference.order}; ${reference.assumption}; revision ${reference.revision})`,...(unavailable.length?{unavailable:[...(Array.isArray(intent.unavailable)?intent.unavailable as Record<string,unknown>[]:[]).filter(item=>!unavailable.some(next=>String(item.label).includes(next.label))),...unavailable]}:{})};

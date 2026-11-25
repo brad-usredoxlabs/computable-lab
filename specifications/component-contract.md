@@ -1,6 +1,6 @@
 # Scientific component contract
 
-**Version:** 1.1 · **Date:** 2026-11-25
+**Version:** 1.2 · **Date:** 2026-11-25
 
 **Status:** normative contract for new AI-enabled components. Shared evidence inspection was introduced at `76d741d41`; producing-engine semantics and GC decision inspection are included at `18ca8cbcc`. Existing components require explicit adoption and qualification.
 
@@ -149,6 +149,10 @@ An unavailable snapshot/tool, invalid argument, missing artifact or provider int
 ## 7. Proposals, native review and execution
 
 An AI edit is a typed intent compiled into the native form. The owner MUST preserve unrelated working values, expose the actual scope of each change, and validate cross-field and scientific constraints. A regional threshold change MUST identify the affected region; a global change MUST be presented as global.
+
+The native owner MAY publish self-contained input property schemas in `formProposal.propertySchemas`. The shared dialogue tool overlays those properties onto its native proposal envelope, so the model receives the owner's actual types, enum values and field descriptions. The native compiler remains the validation authority. The GC owner currently publishes its complete `mapping` property schema this way; this does not claim that every legacy operation has adopted complete input-schema transport.
+
+Executable formatting MUST have a typed option and a deterministic implementation. Free-text instructions and evidence are provenance, not executable commands. Scientific identity, display labels and evidence MUST retain their separate meanings. For example, GC bulk mapping uses `mapping.labelFormat: structure-name-without-methyl` to produce `C6:0 caproate` from the library's declared structure and name, while retaining its methyl-ester compound ID. Unsupported formats or missing structural data are explicit errors. The original mapping instruction remains in the review and saved ordering assumption; per-peak evidence records the mapping position and pinned sources rather than repeating display instructions.
 
 The shared review identity is actor-bound draft ID, revision and review hash. Acceptance MUST recheck sources, policy and reviewed values. Manual field changes recompile the pending draft deterministically without another model request. A late AI response MUST NOT overwrite newer edits. Rejection restores the prior dirty baseline, including absent fields; reload restores the pending review and projected values.
 

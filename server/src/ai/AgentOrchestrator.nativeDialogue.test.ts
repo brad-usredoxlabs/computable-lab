@@ -2,6 +2,8 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {createAgentOrchestrator} from './AgentOrchestrator.js';
 import type {AgentEvent,CompletionRequest,EditorContext,InferenceClient,StreamChunk} from './types.js';
 import * as compiler from './runChatbotCompile.js';
+import {gcReviewPolicy} from '../analysis/GcReview.js';
+import Ajv2020 from 'ajv/dist/2020.js';
 
 afterEach(()=>vi.restoreAllMocks());
 const instruction='Continue the GC review. Answer observations using measured peaks; requested changes use gc_review. Never accept or execute.';
@@ -14,6 +16,20 @@ function setup(chunks:StreamChunk[],options:{limit?:number;configured?:number}={
  return {orchestrator,client,preflight,write,execute,requests,events,run:(extra:Partial<Parameters<typeof orchestrator.run>[0]>={})=>orchestrator.run({surface:'analysis',prompt:'There is an unmatched peak at 42.81 minutes on the standard.',context,onEvent:event=>events.push(event),...extra})};
 }
 const prose:StreamChunk={id:'answer',choices:[{index:0,delta:{role:'assistant',content:'The measured peak at 42.81 min is unmatched. Retention time alone does not establish its identity.'},finish_reason:'stop'}]};
+
+it('offers native mapping types and executable label formats from the owner schema to the model',async()=>{
+ const mappingSchema=gcReviewPolicy().schema.$defs.peakMapping;
+ const f=setup([prose]);
+ await f.run({context:{...context,nativeInteraction:{...context.nativeInteraction,formProposal:{propertySchemas:{mapping:mappingSchema}}}}});
+ const input=(f.requests[0]!.tools![0]!.function.parameters as any).properties.gcReview;
+ expect(input.properties.mapping).toEqual(mappingSchema);
+ const validate=new Ajv2020({strict:false,allErrors:true}).compile(input);
+ const mapping={order:'declared-elution',firstPeak:1,firstComponent:2,count:36,libraryRevision:'library',peakArtifactId:'peaks',peakArtifactRevision:'revision',instruction:'Start with caproate',labelFormat:'structure-name-without-methyl',unavailableBeforeFirst:'Solvent front'};
+ expect(validate({operation:'identify-gc-standard',mapping})).toBe(true);
+ expect(validate({mapping:{...mapping,order:'rt',firstComponent:'FAME-LOCAL:caproate',unavailableBeforeFirst:true}})).toBe(false);
+ expect(validate.errors?.map(error=>error.instancePath)).toEqual(expect.arrayContaining(['/mapping/order','/mapping/firstComponent','/mapping/unavailableBeforeFirst']));
+ expect(validate({mapping:{...mapping,labelFormat:'unsupported'}})).toBe(false);
+});
 it('answers the reported observation under the shipped forced-tool default without drafting, coercion or writes',async()=>{
  const f=setup([prose,{id:'usage',choices:[],usage:{prompt_tokens:123,completion_tokens:20,total_tokens:143}}],{limit:131072});
  const prefix=await f.orchestrator.buildPrefixRequest!({surface:'analysis',context});const result=await f.run();
