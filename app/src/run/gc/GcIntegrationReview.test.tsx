@@ -175,3 +175,33 @@ it('does not project a proposed name onto a different integration with the same 
  render(<CreationFieldsProvider values={fields} change={vi.fn().mockResolvedValue(undefined)}><GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} controller={{actionId:'ACTION',changed:'different-source',review:vi.fn(),execute:vi.fn()}}/></CreationFieldsProvider>);
  await screen.findByTestId('gc-assignment-panel');expect(screen.queryByText('Other integration proposal')).not.toBeInTheDocument();
 });
+
+it('clears an unsaved AI naming proposal into explicit measured unassignments without accepting it',async()=>{
+ const change=vi.fn().mockResolvedValue(undefined),fields={'gc.selectedRunId':'ANR-1','gc.parameters':{backend:'stdlib'},'gc.draftNames':{'1':{peak:1,sourceRunId:'ANR-1',compoundRef:{kind:'ontology',id:'CHEBI:77322',namespace:'CHEBI',label:'Methyl hexanoate'},state:'suggested',rtWindowMin:.15}}};
+ render(<CreationFieldsProvider values={fields} change={change}><FormProposalProvider baseline={{'gc.draftNames':{}}} active operation="identify-gc-standard"><GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} controller={{actionId:'ACTION',changed:'proposal',review:vi.fn(),execute:vi.fn()}}/></FormProposalProvider></CreationFieldsProvider>);
+ fireEvent.click(await screen.findByRole('button',{name:'Clear all assignments'}));
+ await waitFor(()=>expect(change).toHaveBeenCalledWith('gc.clearedNames',{'1':true}));
+ expect(change).toHaveBeenCalledWith('gc.draftNames',{});expect(gcReviewApi.accept).not.toHaveBeenCalled();
+});
+
+it('clears saved and draft assignments together, then saves only the selected integration without finishing or running it',async()=>{
+ const assignment={label:'C6:0 caproate',compound_ref:{kind:'ontology',id:'CHEBI:77322',namespace:'CHEBI',label:'C6:0 caproate'},expected_rt_min:10.25,rt_window_min:.15,assignment_state:'provisional',provenance:{source_run_ref:{id:'ANR-1'},source_peak_label:'1'}};
+ vi.mocked(gcReviewApi.load).mockResolvedValue({...state,method:{...state.method,payload:{analysis:{compound_assignments:[assignment]}}}} as any);
+ const library={id:'fixture',name:'Test library',candidates:[{compoundId:'CHEBI:77322',name:'Methyl hexanoate'}]};
+ render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} library={library as any} libraries={[library] as any}/>);
+ const clear=await screen.findByRole('button',{name:'Clear all assignments'});
+ expect(clear).not.toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'Select peak 1'}));
+ fireEvent.click(screen.getByRole('button',{name:'Choose methyl hexanoate'}));
+ fireEvent.click(screen.getByRole('button',{name:'Add this name to the review'}));
+ fireEvent.click(clear);
+ expect(screen.getByRole('button',{name:'Clear all assignments'})).toBeDisabled();
+ expect(screen.queryByText('Methyl hexanoate (not saved)')).toBeNull();
+ expect(gcReviewApi.compile).not.toHaveBeenCalled();expect(gcReviewApi.accept).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Save name changes'}));
+ await waitFor(()=>expect(gcReviewApi.compile).toHaveBeenCalledOnce());
+ const intent=vi.mocked(gcReviewApi.compile).mock.calls[0]![0] as any;
+ expect(intent).toMatchObject({operation:'identify-gc-standard',analysisRunId:'ANR-1',unassignedPeaks:[1]});
+ expect(intent).not.toHaveProperty('assignments');expect(intent).not.toHaveProperty('complete');
+ expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
+});

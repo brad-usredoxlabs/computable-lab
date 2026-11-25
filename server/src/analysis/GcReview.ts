@@ -176,8 +176,8 @@ export async function stageGcStandardIdentities(ctx:AppContext,actor:string,inte
  const prior=object(method.payload),analysis=object(prior.analysis);
  const assignments=(Array.isArray(analysis.compound_assignments)?analysis.compound_assignments:[]) as Array<Record<string,unknown>>;
  const declared=Array.isArray(intent.assignments)?intent.assignments:[];
- const merging=declared.length>0;
- if(intent.operation==='identify-gc-standard'&&!merging)throw new Error('An identification draft needs at least one assignment.');
+ const merging=declared.length>0||(Array.isArray(intent.unassignedPeaks)&&intent.unassignedPeaks.length>0);
+ if(intent.operation==='identify-gc-standard'&&!merging)throw new Error('An identification draft needs at least one assignment or explicit measured peak to clear.');
  const merged=merging?draftAssignments(actor,now,intent,assignments,assignments,measuredRt,peakArtifactId):assignments;
  const unavailable=Array.isArray(intent.unavailable)?intent.unavailable:[];
  const standard:Record<string,unknown>={...(object(analysis.standard)),...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),...(intent.elutionOrderAssumption?{elutionOrderAssumption:String(intent.elutionOrderAssumption)}:{})};

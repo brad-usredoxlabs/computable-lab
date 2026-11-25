@@ -290,6 +290,9 @@ $defs:
     anyOf:
     - required: [assignments]
     - required: [mapping]
+    - required: [unassignedPeaks]
+      properties:
+        unassignedPeaks: {type: array, minItems: 1}
     properties:
       operation:
         const: identify-gc-standard

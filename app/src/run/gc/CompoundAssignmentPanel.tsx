@@ -152,6 +152,10 @@ export function CompoundAssignmentPanel({
         </div>
       </div>
 
+      <button type="button" disabled={disabled || assignments.length === 0} onClick={() => onAssignmentsChange([])} title="Clear assignments for these peaks; save the changes to persist them.">
+        Clear all assignments
+      </button>
+
       {!library ? (
         <p className="gc-workflow__hint">
           Choose a declared standard library. Its composition is data — the peak count is never

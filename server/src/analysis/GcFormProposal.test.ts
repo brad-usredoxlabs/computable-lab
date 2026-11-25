@@ -108,3 +108,25 @@ it('preserves unrelated unavailable facts when adding explicit solvent-front omi
  const next=expandPeakMapping({...intent,unavailable:[{label:'A different compound',reason:'Not determined independently'}]},reference,rows,'peak','rt_min',artifact) as Record<string,any>;
  expect(next.unavailable).toHaveLength(3);expect(next.unavailable[0]).toEqual({label:'A different compound',reason:'Not determined independently'});
 });
+
+it('reviews and accepts clearing every measured assignment while retaining another integration and unavailable facts',async()=>{
+ const f=await gcAnalysisHarness();
+ try{
+  const source={operation:'identify-gc-standard',methodId:f.sample.methodId,measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId};
+  const named=await f.native.compile({adapter:'gc-review',intent:{...source,assignments:[1,2].map(peak=>({peak,compoundRef:{kind:'ontology',id:'FAME-LOCAL:synthetic-'+peak,namespace:'FAME-LOCAL',label:'Synthetic '+peak},assignmentState:'provisional',rtWindowMin:.15})),unavailable:[{label:'Butyrate',reason:'Solvent interference'}]}});
+  expect(named.canAccept,JSON.stringify(named.diagnostics)).toBe(true);await f.native.accept(gcTuple(named));
+  const method=(await f.ctx.store.get(String(f.sample.methodId)))!,payload=object(method.payload),analysis=object(payload.analysis);
+  const historical={...analysis.compound_assignments[0],provenance:{...analysis.compound_assignments[0].provenance,source_run_ref:{kind:'record',type:'analysis-run',id:f.standard.analysisRunId}}};
+  await f.ctx.store.update({envelope:{...method,payload:{...payload,analysis:{...analysis,compound_assignments:[...analysis.compound_assignments,historical]}}}});
+  const before=contentHash((await f.ctx.store.get(method.recordId))!.payload);
+  const cleared=await f.native.compile({adapter:'gc-review',intent:{...source,unassignedPeaks:[1,2]}});
+  expect(cleared.canAccept,JSON.stringify(cleared.diagnostics)).toBe(true);
+  expect(cleared.result.formValues['gc.draftNames']).toEqual({});expect(cleared.result.formValues['gc.clearedNames']).toEqual({'1':true,'2':true});
+  expect(contentHash((await f.ctx.store.get(method.recordId))!.payload)).toBe(before);
+  const receipt=await f.native.accept(gcTuple(cleared));expect(await f.native.accept(gcTuple(cleared))).toEqual(receipt);
+  const saved=object(object((await f.ctx.store.get(method.recordId))!.payload).analysis);
+  expect(saved.compound_assignments).toEqual([historical]);expect(saved.standard.unavailable).toEqual([{label:'Butyrate',reason:'Solvent interference'}]);
+  expect((await f.native.compile({adapter:'gc-review',intent:{...source,unassignedPeaks:[999]}})).canAccept).toBe(false);
+  expect((await f.native.compile({adapter:'gc-review',intent:{...source,unassignedPeaks:[]}})).canAccept).toBe(false);
+ }finally{await f.close()}
+},30000);

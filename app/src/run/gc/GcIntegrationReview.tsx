@@ -178,7 +178,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
  }
  const pendingCount=Object.keys(draftNames).length+Object.keys(clearedNames).length
  /** ONE accepted save for every name in this review, plus the completion. */
- async function saveNamesAndFinish(){
+ async function saveNamesAndFinish(finish=true){
   if(!data||!result||!fields||busy)return
   const collected:Array<Record<string,unknown>>=[]
   for(const row of result.rows){
@@ -190,8 +190,8 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     collected.push({peak:Number(label),compoundRef:{kind:'ontology',id:existing.compound_ref.id,namespace:String(existing.compound_ref.id).split(':')[0],label:existing.compound_ref.label,...(existing.compound_ref.uri?{uri:existing.compound_ref.uri}:{})},assignmentState:existing.assignment_state==='verified'?'verified':'provisional',measuredRtMin:existing.expected_rt_min,...(existing.rt_window_min>0?{rtWindowMin:existing.rt_window_min}:{})})
    }
   }
-  if(collected.length===0){setError('Name at least one peak before saving this review.');return}
-  setBusy('Saving the named peaks and finishing the standard…');setError('');setNotice('')
+  if(collected.length===0&&Object.keys(clearedNames).length===0){setError('Assign or clear at least one peak before saving this review.');return}
+  setBusy(finish?'Saving the named peaks and finishing the standard…':'Saving the name changes…');setError('');setNotice('')
   try{
    const accepted=await acceptIntent({
     operation:'identify-gc-standard',
@@ -199,9 +199,9 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     methodId:data.method.recordId,
     analysisRunId:result.runId,
     ...(libraryId?{libraryId}:{}),
-    assignments:collected,
+    ...(collected.length?{assignments:collected}:{}),
     ...(Object.keys(clearedNames).length?{unassignedPeaks:Object.keys(clearedNames).map(Number)}:{}),
-    complete:{...(unassignedReason.trim()?{unassignedReason:unassignedReason.trim()}:{})},
+    ...(finish?{complete:{...(unassignedReason.trim()?{unassignedReason:unassignedReason.trim()}:{})}}:{}),
    })
    if(accepted&&mounted.current){
     const receipt=accepted as Record<string,unknown>
@@ -230,8 +230,10 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   return [{peak:peak.peak,compoundId:ref.id,label:ref.label,state:draft?.state??(savedName?.assignment_state==='verified'?'confirmed':'suggested'),evidence:draft?.evidence??(draft?'Selected identity':'Saved in this method'),rtWindowMin:draft?.rtWindowMin??savedName?.rt_window_min??0.15}]
  })
  const applyPanelAssignments=(next:DraftAssignment[])=>{
+  if(next.length===0){setCompound(null);setPicking(false);setNotice('All assignments for this integration are cleared in the working review. Save name changes to persist them.')}
   const byPeak=new Map(next.map(item=>[item.peak,item]))
-  setClearedNames(Object.fromEntries(assignments.filter(item=>item.provenance.source_run_ref.id===result?.runId&&(!byPeak.has(Number(item.provenance.source_peak_label))||byPeak.get(Number(item.provenance.source_peak_label))?.state==='unidentified')).map(item=>[item.provenance.source_peak_label,true])))
+  const affected=new Set([...Object.keys(clearedNames),...assignments.filter(item=>item.provenance.source_run_ref.id===result?.runId).map(item=>item.provenance.source_peak_label),...panelAssignments.map(item=>String(item.peak))])
+  setClearedNames(Object.fromEntries([...affected].filter(label=>!byPeak.has(Number(label))||byPeak.get(Number(label))?.state==='unidentified').map(label=>[label,true])))
   setDraftNames(()=>{
    const rebuilt:Record<string,DraftName>={}
    for(const peak of measuredPeaks){
@@ -321,6 +323,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
    )}
    <section className="gc-review__finish" aria-label="Save this standard review">
     <label>Unassigned peaks explanation<input aria-label="Unassigned peaks explanation" value={unassignedReason} disabled={!!busy||!!formProposal?.saving} placeholder="Which peaks remain unassigned, and why" onChange={event=>setUnassignedReason(event.target.value)}/></label>
+    <button type="button" disabled={!!busy||proposalPending||!!formProposal?.saving} onClick={()=>void saveNamesAndFinish(false)}>Save name changes</button>
     <button type="button" disabled={!!busy||proposalPending} onClick={()=>void saveNamesAndFinish()}>Save names &amp; finish standard — one save</button>
    </section>
   </>}
