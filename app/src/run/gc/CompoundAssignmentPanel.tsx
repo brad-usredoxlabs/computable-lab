@@ -281,7 +281,7 @@ export function CompoundAssignmentPanel({
                               value={c.compoundId}
                               disabled={alreadyAssigned.has(c.compoundId) && assignment?.compoundId !== c.compoundId}
                             >
-                              {c.name}
+                              {assignment?.compoundId === c.compoundId ? assignment.label : c.name}
                               {typeof c.fractionPercent === 'number' ? ` · ${c.fractionPercent}%` : ''}
                             </option>
                           ))}

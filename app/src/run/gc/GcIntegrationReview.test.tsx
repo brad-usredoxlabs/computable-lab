@@ -176,6 +176,20 @@ it('does not project a proposed name onto a different integration with the same 
  await screen.findByTestId('gc-assignment-panel');expect(screen.queryByText('Other integration proposal')).not.toBeInTheDocument();
 });
 
+it('displays the formatted assignment label in the selected identity option and preserves it when saving',async()=>{
+ const label='C6:0 caproate',id='FAME-LOCAL:methyl-caproate-n6',commit=vi.fn().mockResolvedValue(null);
+ const library={id:'fixture',name:'Reference table',candidates:[{compoundId:id,name:'Methyl caproate — C6:0'},{compoundId:'FAME-LOCAL:methyl-oleate-n18',name:'Methyl oleate — C18:1 (c9)'}]};
+ const fields={'gc.selectedRunId':'ANR-1','gc.parameters':{backend:'stdlib'},'gc.draftNames':{'1':{peak:1,sourceRunId:'ANR-1',compoundRef:{kind:'ontology',id,namespace:'FAME-LOCAL',label},state:'suggested',rtWindowMin:.15}}};
+ render(<CreationFieldsProvider values={fields} change={vi.fn().mockResolvedValue(undefined)}><GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} controller={{actionId:'ACTION',changed:'formatted',review:vi.fn(),execute:vi.fn(),commit}} library={library as any} libraries={[library] as any}/></CreationFieldsProvider>);
+ await screen.findByTestId('gc-assignment-panel');
+ const select=screen.getAllByRole('combobox').find(element=>(element as HTMLSelectElement).value===id) as HTMLSelectElement;
+ expect(select.selectedOptions[0]!.textContent).toBe(label);
+ expect(Array.from(select.options).find(option=>option.value==='FAME-LOCAL:methyl-oleate-n18')!.textContent).toBe('Methyl oleate — C18:1 (c9)');
+ fireEvent.click(screen.getByRole('button',{name:'Save name changes'}));
+ await waitFor(()=>expect(commit).toHaveBeenCalledOnce());
+ expect(commit.mock.calls[0]![0]).toMatchObject({assignments:[{compoundRef:{id,label}}]});
+});
+
 it('clears an unsaved AI naming proposal into explicit measured unassignments without accepting it',async()=>{
  const change=vi.fn().mockResolvedValue(undefined),fields={'gc.selectedRunId':'ANR-1','gc.parameters':{backend:'stdlib'},'gc.draftNames':{'1':{peak:1,sourceRunId:'ANR-1',compoundRef:{kind:'ontology',id:'CHEBI:77322',namespace:'CHEBI',label:'Methyl hexanoate'},state:'suggested',rtWindowMin:.15}}};
  render(<CreationFieldsProvider values={fields} change={change}><FormProposalProvider baseline={{'gc.draftNames':{}}} active operation="identify-gc-standard"><GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()} controller={{actionId:'ACTION',changed:'proposal',review:vi.fn(),execute:vi.fn()}}/></FormProposalProvider></CreationFieldsProvider>);
