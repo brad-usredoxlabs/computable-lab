@@ -8,6 +8,7 @@ import {object} from '../revisions/RecordRevisionService.js';
 import {interactionHandlers} from './InteractionHandlers.js';
 import {readAgentTask} from './TaskProjection.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
+import {nativeProposalContract,validateNativeProposalRequest,NATIVE_AI_PROFILE,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
 
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
@@ -39,11 +40,16 @@ export class InteractionController {
   if(!handler)throw new AgentRuntimeError('The declared interaction has no installed native handler.',503);
   return handler;
  }
+ async nativeProposalContract(id:string){
+  const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);
+  return action?.adapterId?nativeProposalContract(this.ctx,action.adapterId,await interactionAdapter(this.ctx,action.adapterId)):null;
+ }
  async chatContext(id:string){
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
   if(!action?.adapterId)return null;
   const handler=await this.handler(action.adapterId),spec=await interactionAdapter(this.ctx,action.adapterId),definition=taskJourneyDefinition(task!);
   const native=handler.chatContext?await handler.chatContext(id):{fields:object(action.workingValues.fields),review:action.review??null};
+  if(spec.discovery?.conformanceProfile===NATIVE_AI_PROFILE&&!this.ctx.validator.validate(native,NATIVE_CONTEXT_SCHEMA).valid)throw new AgentRuntimeError('The component is missing required native evidence fields.',503);
   if(spec.discovery?.aiContext&&!this.ctx.validator.validate(native,spec.discovery.aiContext.schema).valid)throw new AgentRuntimeError('The component AI evidence snapshot does not match its declared contract.',503);
   return native||definition?{component:action.adapterId,...native,...(definition?{journey:await readJourneyView(this.ctx,this.root,this.actor,definition,{conversationId:id,taskId:task!.taskId})}:{})}:null;
  }
@@ -51,9 +57,12 @@ export class InteractionController {
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
   if(!action?.adapterId)return null;
   const spec=await interactionAdapter(this.ctx,action.adapterId),declared=spec.discovery?.aiContext?.readTools??[];
-  if(!declared.length)return null;
+  const strict=spec.discovery?.conformanceProfile===NATIVE_AI_PROFILE;
+  if(!declared.length&&!strict)return null;
   const tools=await (await this.handler(action.adapterId)).chatReadTools?.(id,snapshot)??null;
+  if(strict&&!tools)throw new AgentRuntimeError('The component has no current-source verifier.',503);
   if(tools&&typeof tools.verifyCurrent!=='function')throw new AgentRuntimeError('The component has no native inspection source verifier.',503);
+  if(tools&&(new Set(tools.definitions.map(tool=>tool.function.name)).size!==tools.definitions.length||tools.definitions.some(tool=>tool.function.name==='agent_intent')))throw new AgentRuntimeError('The component inspection tool names conflict with native proposal transport.',503);
   if(tools?.definitions.some(tool=>!declared.some(item=>item.name===tool.function.name)))throw new AgentRuntimeError('The component offered an undeclared AI inspection tool.',503);
   return tools?{definitions:tools.definitions,verifyCurrent:()=>tools.verifyCurrent(),execute:async(name:string,args:Record<string,unknown>)=>{
    const definition=tools.definitions.find(tool=>tool.function.name===name);
@@ -117,6 +126,10 @@ export class InteractionController {
   const adapterId=action.adapterId??await adapterForAction(this.ctx,action.capabilityId,action.surfaceId);
   if(!adapterId)throw new AgentRuntimeError('This interaction has no installed adapter.',422);
   const handler=await this.handler(adapterId);
+  if(operation==='compileReview'){
+   const spec=await interactionAdapter(this.ctx,adapterId);
+   if(spec.discovery?.nativeProposal)validateNativeProposalRequest(this.ctx,spec,state,task,action,input);
+  }
   const method=handler[operation];if(!method)throw new AgentRuntimeError('This operation is not owned by the native interaction.',422);return method.call(handler,id,input);
  }
 }

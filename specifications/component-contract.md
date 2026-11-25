@@ -1,6 +1,6 @@
 # Scientific component contract
 
-**Version:** 1.3 · **Date:** 2026-11-25
+**Version:** 1.4 · **Date:** 2026-11-25
 
 **Status:** normative contract for new AI-enabled components. Shared evidence inspection was introduced at `76d741d41`; producing-engine semantics and GC decision inspection are included at `18ca8cbcc`. Existing components require explicit adoption and qualification.
 
@@ -56,6 +56,26 @@ Tool names are package-specific; the selection, effect and scope values above ar
 Installation MUST resolve declared schemas and native handlers, typed outputs and relevant capability/surface registrations. Declaring inspection without its context schema or handlers makes that installation unavailable. Required journey installations fail their installation gate; optional unavailable components retain discovery diagnostics. Installed, ready for this request and authorized to execute are independent states.
 
 `GET /api/agent/components` supplies the shared discovery catalogue. Discovery MUST NOT construct scientific results, run engines or certify request readiness. Registration does not imply dynamic loading of arbitrary package code: the native owner and client surface still require installation through existing registries.
+
+New implemented owners must enroll in **`native-ai-v1`**. The explicit baseline compatibility list is `config/agent/component-admission.yaml`; absence of a profile is supported only for those existing owners and does not establish conformance. Discovery reports each owner's profile with qualification **not evaluated**. Unimplemented placeholders gain no exemption when implemented.
+
+An enrolled component declares `discovery.conformanceProfile`, `aiContext`, `nativeProposal`, `qualification`, operations and recovery. `nativeProposal` supplies component-local guidance, a ready message and the IDs of reviewable operations. Each allowed operation must have a registered `payloadSchema` and `acceptance: native-save`. The runtime derives the model's proposal schema from those operation schemas; a new operation needs no central intent enumeration or domain branch. Explicit Run operations remain outside this proposal tool.
+
+```yaml
+conformanceProfile: native-ai-v1
+nativeProposal:
+  operations: [review-example]
+  instruction: Answer from the current evidence; propose requested changes for native review.
+  readyMessage: Review the proposed fields before saving.
+  contextSources: []
+qualification:
+  server: [src/components/example/qualification.test.ts]
+  app: [src/components/example/qualification.test.tsx]
+```
+
+Native handler admission requires context, a source-verification bundle, compilation, review, update, rejection, save and read-only restoration methods. The shared evidence schema is checked in addition to any domain schema. `chatReadTools` must supply `verifyCurrent` even when no detailed read tools are offered. Installation checks methods and declarations; domain behavior still needs qualification.
+
+The generic envelope is `agent_intent` with `{intent: native_proposal, proposal: {operation: ..., ...domainFields}, text?: ...}` or a direct answer. Actor, component, task, action and revision binding come from the server. The registered payload schema and allowed operation are validated again before the native compiler is called. Generic proposals do not emit a domain-specific browser proposal event: the compiled native review and projected fields arrive through the existing task transport. Stale or invalid results cannot authorize a review, save or execution. Answer text for this profile is held until current-source and active-task checks pass.
 
 ## 4. Current evidence snapshot
 
@@ -219,6 +239,8 @@ A new package MUST supply evidence for the following before claiming full confor
 | Scientific limits | Unknown and unavailable cases, reference/observation distinction, and each claimed domain operation |
 
 Use `npm run check:journey-installation` and the shared `npm run test:journey-components` suites alongside native domain and inspection tests. Shared checks are necessary but do not qualify every scientific claim. Include a fixture expressed in the scientist's language, with evidence read back from the real native owner.
+
+`npm run qualify:component -- --list` reports registered profiles. `npm run qualify:component -- --id <component>` refuses legacy or unavailable owners, then runs the mandatory shared suites plus that component's declared server/app suites. Test entries must be existing files inside their respective workspaces; shell arguments, globs and escaping paths are refused. The output binds the automated result to the declared contract hash and names its scope. It does not certify domain scientific claims or substitute for browser qualification. The shared journey-component command also includes these AI transport, inspection and review checks.
 
 The authoring scaffold supplies a starting point, not automatic conformance or installation. A package author must implement the domain snapshot, any inspection adapter, native operations, facts and fault qualification. Once those are registered, the shared AI loop discovers them without bespoke discussion routing.
 

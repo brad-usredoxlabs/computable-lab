@@ -12,6 +12,7 @@ import {registerComponentDiscoveryRoutes} from '../api/routes/component-discover
 import {registerComponentCatalogueTool} from '../mcp/tools/componentCatalogueTool.js';
 import {ToolRegistry} from '../ai/ToolRegistry.js';
 import {componentContractHash} from './CompositionCompiler.js';
+import {contentHash} from '../revisions/RecordRevisionService.js';
 import {createToolBridge} from '../ai/ToolBridge.js';
 
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
@@ -42,6 +43,17 @@ it('filters declarations, rejects execution/identity arguments, and does not inv
  expect((await discoverComponents(ctx,{componentId:'material-acquisition'})).components).toHaveLength(1);
  expect((await discoverComponents(ctx,{query:'qPCR'})).components).toEqual([]);
  for(const query of [{execute:true},{actor:'USR-SPOOF'},{availability:'ready'},{query:'x'.repeat(201)}])await expect(discoverComponents(ctx,query)).rejects.toThrow(/invalid.*discovery/i);
+});
+it('keeps existing composition contract hashes stable when admission metadata is added',async()=>{
+ const {ctx}=await setup(),catalogue=await discoverComponents(ctx);
+ for(const component of catalogue.components.filter(c=>c.availability.installed)){
+  const {conformance:_new,...legacy}=component,{aiContext:_inspection,...writeContract}=component.contract!;
+  const refs=[component.startInputSchema,component.nativeInputSchema,...Object.values(component.contract?.inputs??{}).map(p=>p.schema),...Object.values(component.outputs??{}).map(p=>p.schema),...(component.contract?.operations??[]).flatMap(p=>[p.requestSchema,p.payloadSchema])].filter((id):id is string=>typeof id==='string');
+  const before=contentHash({component:{...legacy,contract:writeContract},composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
+  expect(componentContractHash(ctx,catalogue,component)).toBe(before);
+ }
+ expect(catalogue.components.find(c=>c.id==='gc-analysis')!.conformance).toEqual({profile:'legacy',qualification:'not-evaluated'});
+ expect(catalogue.components.find(c=>c.id==='image-analysis')!.conformance).toEqual({profile:'unenrolled',qualification:'not-evaluated'});
 });
 it('publishes and checks the universal native evidence and read-only inspection contract without reading scientific records',async()=>{
  const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(),reads=vi.spyOn(ctx.store,'get');

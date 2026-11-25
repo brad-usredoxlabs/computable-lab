@@ -147,7 +147,12 @@ it('fills an already saved ontology term directly and never starts a sidequest',
 it('fills a saved ingredient named in an acquire field without opening intake or losing quantities',async()=>{
  vi.mocked(apiClient.searchMaterials).mockResolvedValue({items:[{kind:'material',recordId:'MAT-dmso',title:'Dimethyl sulfoxide',category:'concept-only'}]})
  vi.spyOn(apiClient,'getRecord').mockResolvedValue({recordId:'MAT-dmso',schemaId:'material',payload:{kind:'material',name:'Dimethyl sulfoxide',synonyms:['DMSO']}})
- const dependency=vi.fn(),update=vi.fn().mockResolvedValue(undefined)
+ // Mirror acknowledged fields so the durable-field hook observes the same
+ // successful update that the real task provider would publish.
+ const dependency=vi.fn(),update=vi.fn(async(change:any)=>{
+  const working=taskState.current.interaction.workingValues,next=typeof change==='function'?change(working):change
+  Object.assign(working.fields,next.fields??{})
+ })
  taskState.current={interaction:{conversationId:'CNV',taskId:'TASK',actionId:'prep',workingValues:{fields:{}}},view:{state:{binding:{scope:'RUN'},tasks:[{taskId:'TASK',actions:[{actionId:'prep',input:{}}]}]}},beginEdit:vi.fn(),update,dependency}
  render(<MemoryRouter initialEntries={['/lab/formulations/new?agentConversation=CNV']}><FormulationJourneyPage/></MemoryRouter>)
  fireEvent.change(screen.getByLabelText('Stock concentration'),{target:{value:'2'}})
@@ -155,6 +160,7 @@ it('fills a saved ingredient named in an acquire field without opening intake or
  fireEvent.click(screen.getByRole('button',{name:'Acquire solvent'}))
  await waitFor(()=>expect(update.mock.calls.map(([change])=>typeof change==='function'?change({fields:{}}):change)).toEqual(expect.arrayContaining([expect.objectContaining({fields:expect.objectContaining({'prep.prep.solvent':expect.objectContaining({recordId:'MAT-dmso'})})})])))
  expect(dependency).not.toHaveBeenCalled()
+ expect(taskState.current.interaction.workingValues.fields['prep.prep.concentration']).toBe('2')
  expect(screen.getByLabelText('Stock concentration')).toHaveValue(2)
 })
 

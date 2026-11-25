@@ -15,7 +15,12 @@ import {scaffoldJourneyComponent} from '../../../scripts/scaffold-journey-compon
 it('generates an unavailable component, refuses overwrite, proves initial red acceptance and qualifies a real native writer in isolation',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'jcc-scaffold-')),out=join(dir,'component'),h=await recordHarness();
  try{
-  const files=await scaffoldJourneyComponent({id:'test-native',out});expect(files).toHaveLength(13);await expect(scaffoldJourneyComponent({id:'test-native',out})).rejects.toThrow(/exists/);
+  const files=await scaffoldJourneyComponent({id:'test-native',out});expect(files).toHaveLength(17);await expect(scaffoldJourneyComponent({id:'test-native',out})).rejects.toThrow(/exists/);
+  const adapter=parse(await readFile(join(out,'adapter.fragment.yaml'),'utf8'))['test-native'];
+  expect(adapter.discovery.conformanceProfile).toBe('native-ai-v1');
+  expect(adapter.discovery.nativeProposal.operations).toEqual(['review-test-native']);
+  expect(h.ctx.validator.validate(adapter,'https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml#/$defs/adapter').valid).toBe(true);
+  const ownerSource=await readFile(join(out,'native-owner.ts'),'utf8');expect(ownerSource).toContain('chatContext');expect(ownerSource).toContain('chatReadTools');expect(ownerSource).toContain('verifyCurrent');
   const declaration=parse(await readFile(join(out,'journey.yaml'),'utf8'));expect((await validateJourneyInstallation(h.ctx,[declaration]))[0]).toMatchObject({required:false,installed:false});
   const red=spawnSync(process.execPath,['--test',join(out,'acceptance.test.mjs')],{encoding:'utf8'});expect(red.status).not.toBe(0);expect(red.stdout+red.stderr).toContain('Implement the native owner');
   const owner=new FormDraftService(h.ctx,'USR-CONTRACT'),draft=await owner.compile({adapter:'sequence-authoring',intent:{operation:'save_sequence',sequence:{label:'Scaffold native qualification',alphabet:'iupac_dna',topology:'linear',residues:'ACGT'}}});expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);

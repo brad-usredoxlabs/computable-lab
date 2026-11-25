@@ -13,8 +13,9 @@ export async function discoverComponents(ctx:Pick<AppContext,'validator'|'schema
  const registry=await loadInteractionAdapters(ctx,options.registryPath);
  const installation=await interactionInstallation(ctx,registry);
  const journeyDefinitions=definitions(),journeyInstallation=await validateJourneyInstallation(ctx,journeyDefinitions);
- const components=installation.components.map(({id,spec,reasons,capability,surface,review})=>({
+ const components=installation.components.map(({id,spec,reasons,capability,surface,review,profile})=>({
   id,owner:spec.owner,
+  conformance:{profile,qualification:'not-evaluated' as const},
   journeys:journeyDefinitions.filter(d=>Object.values(d.steps).some(s=>s.adapter===id)).map(d=>journeyInstallation.find(j=>j.id===d.id)!),
   availability:{scope:'installation' as const,declared:true,implemented:spec.implemented,installed:reasons.length===0,context:'not-evaluated' as const,executionAuthorized:false as const,reasons},
   contract:spec.discovery??null,

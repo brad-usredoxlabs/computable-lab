@@ -1,0 +1,15 @@
+version: 1
+server:
+- src/schema/portableSchema.test.ts
+- src/agent-runtime/NativeProposal.test.ts
+- src/agent-runtime/ComponentQualification.test.ts
+- src/agent-runtime/ComponentCatalogue.test.ts
+- src/agent-runtime/GcTaskService.test.ts
+- src/agent-runtime/NativeGcInspection.test.ts
+- src/ai/AgentOrchestrator.nativeDialogue.test.ts
+- src/analysis/GcDialogueContext.test.ts
+app:
+- src/agent/AgentTaskProvider.test.tsx
+- src/agent/ChatActivity.test.tsx
+- src/shared/ai/assistantContent.test.ts
+- src/shared/hooks/useAiChat.gcProposal.test.tsx

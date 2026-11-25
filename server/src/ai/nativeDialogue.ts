@@ -31,6 +31,11 @@ export function nativeDialogueContext(context:EditorContext):string {
 }
 export function nativeDialogueTool(base:ToolDefinition,context:EditorContext,sequenceSchema?:Record<string,any>):ToolDefinition {
  const policy=context.agentDiscussionTool;
+ if(policy?.intent==='native_proposal'){
+  const schema=policy.schema;if(!schema)throw new Error('The native component proposal schema is unavailable.');
+  const {$defs,...payload}=schema;
+  return {type:'function',function:{name:base.function.name,description:'Answer the scientist or propose an operation on the active native component. The server compiles a proposal for review; this tool never accepts, saves or executes.',parameters:{type:'object',additionalProperties:false,required:['intent'],$defs,properties:{intent:{enum:['answer','native_proposal']},text:{type:'string',minLength:1},proposal:payload},oneOf:[{properties:{intent:{const:'answer'}},required:['text'],not:{required:['proposal']}},{properties:{intent:{const:'native_proposal'}},required:['proposal']}]}}};
+ }
  const definition=policy?.intent==='sequence_action'&&sequenceSchema?sequenceIntentTool(base,sequenceSchema):base;
  const parameters=definition.function.parameters as Record<string,any>,properties=parameters.properties as Record<string,any>;
  if(policy&&(!properties.intent.enum.includes(policy.intent)||!properties[policy.inputField]))throw new Error('The native dialogue tool is not declared by the agent intent schema.');

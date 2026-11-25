@@ -89,3 +89,18 @@ it('refuses a client-only inspection declaration without a server executor',asyn
  const f=setup([{id:'bad',choices:[{index:0,delta:{tool_calls:[{id:'read',type:'function',function:{name:'inspect_native_evidence',arguments:'{}'}}]},finish_reason:'tool_calls'}]}]);
  const result=await f.run({context:{...context,agentDiscussionReadTools:[{type:'function',function:{name:'inspect_native_evidence',description:'Unbound read',parameters:{}}}]}});expect(result.success).toBe(false);expect(f.execute).not.toHaveBeenCalled();
 });
+
+const genericContext={...context,agentDiscussionTool:{intent:'native_proposal',inputField:'proposal',schema:{type:'object',additionalProperties:false,required:['operation','note'],properties:{operation:{const:'fixture-previously-unknown-operation'},note:{type:'string'}}}}};
+const genericChunk=(args:unknown):StreamChunk=>({id:'generic',choices:[{index:0,delta:{tool_calls:[{id:'generic-call',type:'function',function:{name:'agent_intent',arguments:typeof args==='string'?args:JSON.stringify(args)}}]},finish_reason:'tool_calls'}]});
+it('returns a novel native proposal without an entry in the central intent enum or a domain dispatch branch',async()=>{
+ const proposal={operation:'fixture-previously-unknown-operation',note:'Original note'},f=setup([genericChunk({intent:'native_proposal',proposal,text:'Review this note.'})]);
+ expect(await f.run({context:genericContext})).toMatchObject({success:true,nativeProposal:proposal,notes:['Review this note.'],usage:{turns:1,toolCalls:0}});
+ expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();expect(f.preflight).not.toHaveBeenCalled();
+});
+it.each(['{broken',null,[],{intent:'delete_record',proposal:{}},{intent:'native_proposal',proposal:[],text:'Wrong shape'},{intent:'native_proposal',proposal:{},actor:'OTHER'},{intent:'answer',text:'   '}])('refuses a malformed generic envelope without compilation or general tool execution: %j',async args=>{
+ const f=setup([genericChunk(args)]);expect((await f.run({context:genericContext})).success).toBe(false);expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();expect(f.client.complete).not.toHaveBeenCalled();
+});
+it('answers a generic native question directly, without a proposal or write',async()=>{
+ const f=setup([genericChunk({intent:'answer',text:'The selected evidence is saved.'})]);
+ expect(await f.run({context:genericContext})).toMatchObject({success:true,proseDeliverable:true,notes:['The selected evidence is saved.']});expect(f.execute).not.toHaveBeenCalled();
+});

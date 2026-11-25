@@ -49,6 +49,13 @@ $defs:
               type: string
             owner:
               type: string
+            conformance:
+              type: object
+              additionalProperties: false
+              required: [profile, qualification]
+              properties:
+                profile: {enum: [legacy, unenrolled, native-ai-v1]}
+                qualification: {const: not-evaluated}
             contract:
               anyOf:
               - $ref: agent-interaction-adapters.schema.yaml#/$defs/component

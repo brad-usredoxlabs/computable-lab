@@ -2699,6 +2699,15 @@ export function createAgentOrchestrator(
             continue;
           }
           if(nativeMessage.tool_calls.some(call=>call.function.name!==AGENT_INTENT_TOOL_NAME))return finishNative({success:false,error:'This native discussion can answer or propose changes through its current form only. No changes were saved.',usage:nativeUsage});
+          if(context.agentDiscussionTool?.intent==='native_proposal'){
+            if(nativeMessage.tool_calls.length!==1)return finishNative({success:false,error:'Return one native answer or proposal at a time. No changes were saved.',usage:nativeUsage});
+            let args:Record<string,unknown>;try{args=JSON.parse(nativeMessage.tool_calls[0]!.function.arguments)}catch{return finishNative({success:false,error:'The native response was not valid JSON. No changes were saved.',usage:nativeUsage})}
+            if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).some(key=>!['intent','proposal','text'].includes(key)))return finishNative({success:false,error:'Invalid native response envelope. No changes were saved.',usage:nativeUsage});
+            const text=typeof args.text==='string'?args.text.trim():'';
+            if(args.intent==='answer'&&text&&args.proposal===undefined){onEvent?.({type:'text_delta',delta:text});return finishNative({success:true,notes:[text],proseDeliverable:true,usage:nativeUsage});}
+            if(args.intent==='native_proposal'&&args.proposal&&typeof args.proposal==='object'&&!Array.isArray(args.proposal)&&(args.text===undefined||text))return finishNative({success:true,nativeProposal:args.proposal as Record<string,unknown>,notes:text?[text]:[],usage:nativeUsage});
+            return finishNative({success:false,error:'Return a native proposal or a nonempty answer. No changes were saved.',usage:nativeUsage});
+          }
           for(const call of nativeMessage.tool_calls){let args:Record<string,unknown>;try{const value:unknown=JSON.parse(call.function.arguments);if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Expected an intent object');args=value as Record<string,unknown>}catch{return finishNative({success:false,error:'The native form proposal was not valid JSON. No changes were saved.',usage:nativeUsage});}if(args.intent!=='answer'&&(!context.agentDiscussionTool||args.intent!==context.agentDiscussionTool.intent))return finishNative({success:false,error:'The proposed intent is not declared for this native discussion. No changes were saved.',usage:nativeUsage});}
         }
 

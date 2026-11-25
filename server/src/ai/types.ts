@@ -399,7 +399,7 @@ export interface MaterialJourneyReturn {
 export interface EditorContext {
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
-  agentDiscussionTool?:{intent:string;inputField:string};
+  agentDiscussionTool?:{intent:string;inputField:string;schema?:Record<string,any>};
   agentDiscussionReadTools?:ToolDefinition[];
   nativeInteraction?:Record<string,unknown>
   runExecution?:Record<string,unknown>
@@ -795,6 +795,9 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  /** Unaccepted proposal for the server-bound native component. The task
+   * controller validates/compiles it; no client action is authorized by it. */
+  nativeProposal?: Record<string,unknown>;
   workstateProposal?: Record<string,unknown>;
   gcReviewProposal?: Record<string,unknown>;
   runExecutionProposal?: Record<string,unknown>;

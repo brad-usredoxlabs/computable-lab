@@ -71,9 +71,13 @@ export class ChatTaskService {
     try{
      const effectiveContext={...context};
      delete effectiveContext.agentDiscussionReadTools;
+     delete effectiveContext.agentDiscussionTool;
      let nativeReads:NativeReadTools|null=null;
      let nativeProposalBasis:unknown;
      const interaction=current.actions.find(action=>action.actionId===currentTurn.actionId),override=interaction?.adapterId?policy.interactionOverrides?.[interaction.adapterId]:undefined,effectivePolicy={...policy,...override};
+     const {InteractionController}=await import('./InteractionController.js'),controller=new InteractionController(this.ctx,this.root,actor);
+     const nativeContract=currentTurn.mode==='dialogue'&&interaction?await controller.nativeProposalContract(state.conversationId):null;
+     if(nativeContract)Object.assign(effectivePolicy,{dialogueInstruction:nativeContract.instruction,dialogueTool:{intent:'native_proposal',inputField:'proposal'},contextSources:nativeContract.contextSources,nativeReview:{proposalField:'nativeProposal',readyMessage:nativeContract.readyMessage}});
      const contextSources=effectivePolicy.contextSources??['protocolLibrary','runExecution'];
      if(!contextSources.includes('protocolLibrary'))delete effectiveContext.protocolLibrary;
      if(!contextSources.includes('runExecution'))delete effectiveContext.runExecution;
@@ -81,11 +85,11 @@ export class ChatTaskService {
       try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
      }
      if(contextSources.includes('runExecution')&&context.runId){try{const {readRunExecution}=await import('../execution/RunExecution.js');const execution=await readRunExecution(this.ctx,actor,context.runId);effectiveContext.runExecution=execution as unknown as Record<string,unknown>}catch(error){effectiveContext.runExecution={unavailable:(error as Error).message}}}
-     if(current.currentActionId){try{const {InteractionController}=await import('./InteractionController.js');const controller=new InteractionController(this.ctx,this.root,actor),native=await controller.chatContext(state.conversationId);if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
+     if(current.currentActionId){try{const native=await controller.chatContext(state.conversationId);if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){if(nativeContract)throw error;effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
      if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
-     if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool=effectivePolicy.dialogueTool;
+     if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
      let streamedAnswer='';
-     result=await execute(event=>{if(event.type==='text_delta')streamedAnswer+=event.delta;if(currentTurn.mode!=='dialogue'||policy.dialogueEvents.includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     result=await execute(event=>{if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract)return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
      if(nativeReads)await nativeReads.verifyCurrent();
      // Some answer drivers return only success after streaming their prose.
      // Persist that actual answer before publication so cold recovery has the
@@ -93,10 +97,22 @@ export class ChatTaskService {
      if(result.success&&streamedAnswer.trim()&&!result.notes?.some(note=>note.trim())&&!result.clarificationNeeded?.trim())result={...result,notes:[streamedAnswer.trim()]};
      if(followup&&currentTurn.mode==='preview'&&!hasNativeTaskProposal(result)&&!result.clarificationRequests?.length&&!result.sequenceProposal)currentTurn={...currentTurn,mode:'dialogue'};
      const reviewPolicy=effectivePolicy.nativeReview,proposal=reviewPolicy?object(result)[reviewPolicy.proposalField]:undefined;
+     if(nativeContract&&result.success){
+      await this.checkSources(actor,current,currentTurn);
+      const fresh=await runtime.get(state.conversationId),owner=fresh.tasks.find(t=>t.taskId===fresh.activeTaskId),action=owner?.actions.find(a=>a.actionId===owner.currentActionId);
+      if(!interaction||owner?.taskId!==current.taskId||action?.actionId!==interaction.actionId||action?.status!=='pending')throw new AgentRuntimeError('The native response belongs to a different active task.');
+      const latest=await controller.nativeProposalContract(state.conversationId);
+      if(latest?.component!==nativeContract.component||latest.fingerprint!==nativeContract.fingerprint)throw new AgentRuntimeError('The native component contract changed during this response. Review its current state.');
+      if(action.revision!==interaction.revision){const snapshot=await controller.chatContext(state.conversationId);if(typeof nativeProposalBasis!=='string'||nativeProposalBasis!==object(snapshot).proposalBasis)throw new AgentRuntimeError('The native review changed while this request was being prepared. Review its current state.');}
+     }
      if(currentTurn.mode==='dialogue'&&result.success&&interaction&&reviewPolicy&&proposal){
       await this.checkSources(actor,current,currentTurn);
       const fresh=await runtime.get(state.conversationId),pending=fresh.tasks.find(t=>t.taskId===current.taskId)?.actions.find(a=>a.actionId===interaction.actionId);
       if(!pending||pending.status!=='pending')throw new AgentRuntimeError('The native review changed while this request was being prepared. Review its current state.');
+      if(nativeContract){
+       const shape=this.ctx.validator.validateWithSchema(proposal,nativeContract.schema);
+       if(!shape.valid)throw new AgentRuntimeError('Invalid native proposal: '+shape.errors.map(error=>error.path+' '+error.message).join('; '),422);
+      }
       const {InteractionController}=await import('./InteractionController.js');
       if(pending.revision!==interaction.revision){
        const latest=await new InteractionController(this.ctx,this.root,actor).chatContext(state.conversationId);
@@ -110,6 +126,7 @@ export class ChatTaskService {
      }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
+     if(nativeContract&&result.success&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;

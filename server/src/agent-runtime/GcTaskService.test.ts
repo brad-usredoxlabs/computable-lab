@@ -1,3 +1,6 @@
+import {fixtureSchema,fixtureOperation,enrollFixture,fixturePayloadSchema} from '../contracts/nativeProposalFixture.js';
+import {nativeProposalContract} from './NativeProposal.js';
+import {InteractionController} from './InteractionController.js';
 import {createAgentOrchestrator} from '../ai/AgentOrchestrator.js';
 import {parse} from 'yaml';
 import {gcReviewPolicy} from '../analysis/GcReview.js';
@@ -12,7 +15,7 @@ import {GcTaskService} from './GcTaskService.js';
 import {taskRoot} from './WorkspaceTaskEntry.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
 const actor='USR-CONTRACT',fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
-afterEach(async()=>{await Promise.all(fixtures.splice(0).map(f=>f.close()))});
+afterEach(async()=>{vi.restoreAllMocks();await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 const tuple=(d:{draftId:string;revision:number;reviewHash:string})=>({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash});
 async function setup(){
  const f=await recordHarness();fixtures.push(f);for(const [schema,payload] of [['run',{kind:'run',recordId:'RUN-GC-TASK',title:'GC task contract',createdBy:actor,status:'planned'}],['gc-method',{kind:'gc-method',id:'GCM-GC-TASK',name:'Contract GC method',method_version:1}]] as const){const record=await create(f.ctx,schema,payload);await f.ctx.authorizationService.ensureOwnerPolicy(record,actor)}
@@ -119,4 +122,65 @@ it('carries a GC observation through the real task and default orchestrator as p
  const result=await chat.run(actor,'There is an unmatched peak at 42.81 minutes on the standard.','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-observation',originRoute:'/runs/RUN-GC-TASK/gc'}},async(forward,instruction,context)=>{expect(context?.nativeInteraction?.component).toBe('gc-review');expect(context?.agentDiscussionTool).toEqual({intent:'gc_review',inputField:'gcReview'});expect(context).not.toHaveProperty('runExecution');expect(context).not.toHaveProperty('protocolLibrary');return orchestrator.run({surface:'analysis',prompt:'There is an unmatched peak at 42.81 minutes on the standard.',context:{...context!,agentDiscussionInstruction:instruction!},...(forward?{onEvent:forward}:{})})},()=>{});
  expect(result).toMatchObject({success:true,proseDeliverable:true});expect(captured.tool_choice).toBe('auto');expect(complete).not.toHaveBeenCalled();expect(executeTool).not.toHaveBeenCalled();expect(contentHash((await f.ctx.store.get('GCM-GC-TASK'))!.payload)).toBe(before);expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);
  const restored=await f.service.get(f.owner.conversationId);expect(restored.state.tasks[0]!.currentActionId).toBe(action.actionId);expect(restored.state.tasks[0]!.turns!.at(-1)!.phase).toBe('responded');
+},30000);
+
+
+it('carries a novel schema-defined proposal through the shared AI path and real native compile/accept without a new intent branch',async()=>{
+ const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
+ f.ctx.validator.addSchema(fixturePayloadSchema,fixtureSchema);
+ try{
+  const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+  const contract=nativeProposalContract(f.ctx,'gc-review',enrollFixture(registry.adapters['gc-review']))!;
+  vi.spyOn(InteractionController.prototype,'nativeProposalContract').mockResolvedValue(contract);
+  // This is fixture-owned domain adaptation. The shared orchestrator and
+  // controller know neither this operation nor its field mapping.
+  const compile=GcTaskService.prototype.compileReview;
+  const native=vi.spyOn(GcTaskService.prototype,'compileReview').mockImplementation(function(this:GcTaskService,id,raw){
+   const request=raw as any;return compile.call(this,id,{...request,intent:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:request.intent.directory,note:request.intent.note}});
+  });
+  const executeTool=vi.fn(()=>{throw new Error('No execution from a proposal')}),requests:any[]=[],events:any[]=[];
+  const intent={operation:fixtureOperation,note:'Fixture-only original scientist note',directory:'standard.D'};
+  const orchestrator=createAgentOrchestrator({complete:vi.fn(()=>{throw new Error('No fallback')}),completeStream:async function*(request){requests.push(request);yield {id:'new-operation',choices:[{index:0,delta:{tool_calls:[{id:'proposal',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'native_proposal',proposal:intent,text:'Review the supplied fixture acquisition note.'})}}]},finish_reason:'tool_calls'}]}}},{getToolDefinitions:()=>[],executeTool},{model:'fixture'},{},{});
+  const result=await new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Keep my fixture note','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'generic-native-proposal',originRoute:'/runs/RUN-GC-TASK/gc'}},async(forward,instruction,context,reads)=>orchestrator.run({surface:'analysis',prompt:'Keep my fixture note',context:{...context!,agentDiscussionInstruction:instruction},nativeReadTool:reads,onEvent:forward}),event=>events.push(event));
+  expect(result).toMatchObject({success:true,usage:{turns:1}});expect(result).not.toHaveProperty('nativeProposal');expect(result.notes).toContain(contract.readyMessage);
+  expect(requests).toHaveLength(1);expect(JSON.stringify(requests[0].tools)).toContain(fixtureOperation);expect(native).toHaveBeenCalledOnce();expect(executeTool).not.toHaveBeenCalled();
+  expect(events.some(event=>event.type==='gc_review_proposal')).toBe(false);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
+  const current=await f.service.get(f.owner.conversationId),review=current.state.tasks[0]!.actions[0]!.review!;
+  const saved=await f.service.save(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:current.state.revision,review});
+  expect(saved.state.activeTaskId).toBe(task.taskId);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(1);
+  expect(await f.native.accept(review)).toMatchObject({packageId:expect.any(String)});expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(1);
+ }finally{f.ctx.validator.removeSchema(fixtureSchema)}
+},30000);
+
+it('refuses an invalid generic payload before native compilation and does not trust browser proposal declarations',async()=>{
+ const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
+ f.ctx.validator.addSchema(fixturePayloadSchema,fixtureSchema);
+ try{
+  const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+  const contract=nativeProposalContract(f.ctx,'gc-review',enrollFixture(registry.adapters['gc-review']))!;
+  vi.spyOn(InteractionController.prototype,'nativeProposalContract').mockResolvedValue(contract);
+  const compile=vi.spyOn(GcTaskService.prototype,'compileReview');
+  await expect(new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Review the note','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'',agentDiscussionTool:{intent:'execute_everything',inputField:'unsafe'},agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'generic-invalid',originRoute:'/runs/RUN-GC-TASK/gc'}},async(_forward,_instruction,context)=>{
+   expect(context!.agentDiscussionTool!.intent).toBe('native_proposal');
+   return {success:true,nativeProposal:{operation:fixtureOperation,note:42}};
+  },()=>{})).rejects.toThrow(/Invalid native proposal/);
+  expect(compile).not.toHaveBeenCalled();expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
+ }finally{f.ctx.validator.removeSchema(fixtureSchema)}
+},30000);
+
+
+it('withholds generic answer text when native fields change during inference',async()=>{
+ const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!,events:any[]=[];
+ f.ctx.validator.addSchema(fixturePayloadSchema,fixtureSchema);
+ try{
+  const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+  vi.spyOn(InteractionController.prototype,'nativeProposalContract').mockResolvedValue(nativeProposalContract(f.ctx,'gc-review',enrollFixture(registry.adapters['gc-review']))!);
+  await expect(new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Explain the current fields','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'generic-stale-prose',originRoute:'/runs/RUN-GC-TASK/gc'}},async(forward)=>{
+   forward!({type:'text_delta',delta:'Outdated answer which must not be published.'});
+   const fresh=await f.service.get(f.owner.conversationId),current=fresh.state.tasks[0]!.actions[0]!;
+   await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:current.revision,workingValues:{fields:{...current.workingValues.fields,'intake.note':'New scientist edit'}}});
+   return {success:true};
+  },event=>events.push(event))).rejects.toThrow(/changed while this request/);
+  expect(events.some(event=>event.type==='text_delta')).toBe(false);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
+ }finally{f.ctx.validator.removeSchema(fixtureSchema)}
 },30000);

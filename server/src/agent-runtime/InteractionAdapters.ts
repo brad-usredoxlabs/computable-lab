@@ -9,8 +9,12 @@ import {object,token} from '../revisions/RecordRevisionService.js';
 import {AgentRuntimeError} from './AgentTaskRuntime.js';
 import type {ActionResult,BoundResult} from './types.js';
 import {interactionHandlers,nativeHandlerType} from './InteractionHandlers.js';
+import {nativeProposalContract,nativeProfileReasons,type NativeProposalDeclaration} from './NativeProposal.js';
 
 export interface ComponentContract {
+ conformanceProfile?:'native-ai-v1';
+ qualification?:{server:string[];app:string[]};
+ nativeProposal?:NativeProposalDeclaration;
  aiContext?:{schema:string;selection:'displayed-sources-at-observed-revisions';readTools:Array<{name:string;effect:'read-only';scope:'displayed-sources'}>};
  workspaceEntry?:{reviewAdapter:string;tabKind:string;scopeField:string};
  continuationEntry?:{adapter:string};
@@ -46,6 +50,8 @@ export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path
 /** Join the existing authorities once for both discovery and dispatch admission.
  * This inspects installation only: it never reads records or grants authority. */
 export async function interactionInstallation(ctx:Pick<Context,'validator'|'schemaDir'>,registry:InteractionRegistry){
+ const admission=parse(await readFile(new URL('../../../config/agent/component-admission.yaml',import.meta.url),'utf8')) as {requiredProfile:string;legacyComponents:string[]};
+ if(!ctx.validator.validate(admission,'https://computable-lab.com/schema/computable-lab/workflow/component-admission.schema.yaml').valid)throw new AgentRuntimeError('The component admission policy is unavailable.',503);
  const surfaces=loadDefaultSurfacesRegistry(ctx.schemaDir);
  const catalogue=await loadCapabilityCatalogueDir(new URL('../../../config/journey/capabilities',import.meta.url).pathname,new Set<string>(AGENT_ALLOWED_TOOLS));
  const reviews=object(parse(await readFile(new URL('../../../config/drafting/adapters.yaml',import.meta.url),'utf8'))).adapters;
@@ -53,12 +59,15 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
   const reasons:string[]=[],capability=catalogue.capabilities.find(cap=>cap.capability_id===spec.capability),surface=surfaces.get(spec.surface),review=object(object(reviews)[spec.nativeReviewAdapter]);
   if(!spec.implemented)reasons.push(`Not implemented; owner ${spec.owner}.`);
   else{
+   if(!admission.legacyComponents.includes(id)&&spec.discovery?.conformanceProfile!==admission.requiredProfile)reasons.push('New components must enroll in '+admission.requiredProfile+'.');
    if(!capability)reasons.push('Capability is not admitted.');
    if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface))reasons.push('Surface does not match the admitted capability/interaction.');
    if(!Object.hasOwn(draftAdapters,spec.nativeReviewAdapter)||!Array.isArray(review.operations)||!review.domain)reasons.push('Native review contract or implementation is not installed.');
    if(!Object.hasOwn(interactionHandlers,spec.restoration))reasons.push('Native restoration handler is not installed.');
    if(spec.discovery?.composition&&typeof nativeHandlerType(spec.restoration)?.prototype.startPorts!=='function')reasons.push('Native composition input owner is not installed.');
    const aiContext=spec.discovery?.aiContext,handler=nativeHandlerType(spec.restoration)?.prototype;
+   reasons.push(...nativeProfileReasons(ctx,spec.discovery,handler as unknown as Record<string,unknown>));
+   if(spec.discovery?.nativeProposal){try{nativeProposalContract(ctx,id,spec)}catch(error){reasons.push((error as Error).message)}}
    if(aiContext){
     if(!ctx.validator.hasSchema(aiContext.schema))reasons.push('Native AI context schema is not registered.');
     if(typeof handler?.chatContext!=='function')reasons.push('Native AI context owner is not installed.');
@@ -78,7 +87,7 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    for(const relation of spec.relations??[])if(!Object.hasOwn(spec.outputs,relation.from)||!Object.hasOwn(spec.outputs,relation.to))reasons.push('Output relation names an undeclared binding.');
    for(const dependency of Object.values(spec.dependencies??{}))if(registry.adapters[dependency.adapter]?.resultType!==dependency.resultType)reasons.push('Dependency does not match a declared result type.');
   }
-  return {id,spec,reasons,capability,surface,review};
+  return {id,spec,reasons,capability,surface,review,profile:spec.discovery?.conformanceProfile??(admission.legacyComponents.includes(id)?'legacy' as const:'unenrolled' as const)};
  });
  return {components,diagnostics:catalogue.ok?[]:catalogue.diagnostics};
 }

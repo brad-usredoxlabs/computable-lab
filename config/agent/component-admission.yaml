@@ -1,0 +1,21 @@
+version: 1
+requiredProfile: native-ai-v1
+# Existing implemented owners at the Stage A baseline. This compatibility list
+# does not qualify them. New owners enroll in the required profile; migration
+# removes an owner from this list after its component qualification passes.
+legacyComponents:
+- dna-alignment
+- formulation-preparation
+- gc-analysis
+- gc-review
+- labware-creation
+- local-equipment-creation
+- local-record-creation
+- material-acquisition
+- oligo-comparison
+- oligo-intake
+- primer-design
+- protocol-handoff
+- protocol-workbench
+- sequence-regions
+- sequence-specificity
