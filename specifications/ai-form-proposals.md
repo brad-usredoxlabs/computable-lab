@@ -10,6 +10,14 @@ Implemented first for GC standard peak assignments and integration settings. Oth
 - `nativeReview` in the chat policy compiles through the installed component owner. Late responses cannot overwrite newer edits. Manual changes to projected fields recompile the same draft without inference. Changing the source invalidates the pending review.
 - Reject restores the original dirty working baseline, including fields that were absent before projection. Reload restores the server-owned review identity and projected values.
 
+## Native dialogue
+
+A pending native task uses its own discussion mode even when the surrounding editor defaults to forced event-graph drafting. Questions and observations can return prose. Requested edits use only the intent declared by the current native owner in `chat-task.yaml`; compiler fallback and unrelated execution tools are unavailable in this mode. The existing native compiler still prepares every proposed edit for scientist review.
+
+The prompt includes the active component contract, server-owned working fields, pinned source identities and complete measured and reference tables. GC excludes unrelated protocol/execution context and projects its producing analysis run to settings, metrics, artifact references and failures instead of repeating engine logs and inline signal arrays. Saved records remain intact.
+
+An unset agent output budget uses the configured provider’s advertised model output allowance, when available; otherwise it stays unspecified. Explicit operator limits are respected. Streaming usage is retained, and a response cut off by a provider is reported without coercing it into an event-graph draft or accepting an incomplete native proposal.
+
 ## Saving and running
 
 Accept uses the existing actor-bound draft ID, revision and review hash. The existing native compiler rechecks sources, policy and the reviewed writes. Mapping source checks include the reference-library revision and producing peak-artifact revision. The native method revision records the exact assignments, measured retention times, source run/artifact, actor, evidence and explicit ordering assumption. Repeated acceptance is idempotent.
@@ -27,3 +35,5 @@ The two explicitly named Restek C20:3 isomers now have distinct reference IDs. T
 ## Validation
 
 Tests cover the real 37-component Restek reference mapped onto 35 synthetic measured peaks; explicit unavailable components; source changes and range errors; native batch acceptance and duplicate submission; manual edits and exact rejection recovery; late AI responses; preservation of integration settings; and no execution during proposal or acceptance of queued settings. Browser fixtures exercise the actual native assignment and parameter controls at desktop and phone widths without writing scientific records or creating chat messages.
+
+Native dialogue regression tests cover the shipped forced-draft default, full measured-table context, ordinary prose and answer-tool responses, scoped native edit proposals, undeclared intents/tools, provider output allowances, streaming usage and truncation without compiler fallback. A read-only replay against the configured provider exercises an actual GC observation and a settings proposal without accepting either or writing chat messages.

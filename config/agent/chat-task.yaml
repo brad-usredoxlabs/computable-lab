@@ -23,6 +23,7 @@ interactionOverrides:
       propose save_specificity_findings only after all selected native checks succeed. Preserve original roles and
       chemistry. State explicit searched scope, report limits, ambiguity and failed/unsearched members. Chat cannot
       accept, run or claim universal specificity or experimental performance.
+    dialogueTool: {intent: sequence_action, inputField: sequenceAction}
     nativeReview:
       proposalField: sequenceProposal
       readyMessage: The specificity proposal is on the native board for inspection and Run selected checks or Save
@@ -36,6 +37,7 @@ interactionOverrides:
       candidate/assay adoption with save_primer_design_assay only after the native run succeeds.
       Use the registered constraints. Supplied bases remain authored. Chat cannot accept,
       execute or claim specificity or experimental performance.
+    dialogueTool: {intent: sequence_action, inputField: sequenceAction}
     nativeReview:
       proposalField: sequenceProposal
       readyMessage: The proposal is on the primer design board for inspection and the native Run or Save action.
@@ -48,6 +50,7 @@ interactionOverrides:
       and the exact retained artifact revision. Use only declared registered policies.
       Never infer taxa, invent source bases or claim universal specificity or primer suitability.
       Proposals remain inspectable; chat never accepts a save or runs an engine.
+    dialogueTool: {intent: sequence_action, inputField: sequenceAction}
     nativeReview:
       proposalField: sequenceProposal
       readyMessage: The region proposal is ready on the alignment board for inspection and Save regions.
@@ -58,6 +61,7 @@ interactionOverrides:
       contextual primer/probe roles, immutable alignment and execution status. For a requested
       revision use agent_intent intent=sequence_action with prepare_oligo_placement and exact
       saved IDs. Do not change the backbone, invent bases, accept or execute in chat.
+    dialogueTool: {intent: sequence_action, inputField: sequenceAction}
     nativeReview:
       proposalField: sequenceProposal
       readyMessage: The proposed comparison is in the main pane. Inspect it before Run comparison.
@@ -68,6 +72,7 @@ interactionOverrides:
       Use supplied bases and chemical modifications only. Requested authoring revisions use
       agent_intent intent=sequence_action with create_oligo. Never invent bases or modifications,
       save, run a tool or claim that an authored oligo was algorithm-designed.
+    dialogueTool: {intent: sequence_action, inputField: sequenceAction}
     nativeReview:
       proposalField: sequenceProposal
       readyMessage: The supplied oligo proposal is ready in the main pane for review and Save.
@@ -79,6 +84,7 @@ interactionOverrides:
       For requested import or collection changes use agent_intent intent=sequence_action with sequenceAction import_sequences or
       save_collection with actual supplied bases and saved project IDs. Never invent sequences,
       replace pinned inputs, navigate, save or run MAFFT while answering a question.
+    dialogueTool: {intent: sequence_action, inputField: sequenceAction}
     nativeReview:
       proposalField: sequenceProposal
       readyMessage: The DNA review is ready in the main pane. Review the sequences or collection before accepting.
@@ -86,14 +92,16 @@ interactionOverrides:
     dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
     dialogueInstruction: >-
       Continue the same saved protocol attachment. For a request to attach and return,
-      propose workstate_intent with one run-plan tab targeting the exact original run ID.
+      propose agent_intent intent=compose_workstate with workstate containing one run-plan tab targeting the exact original run ID.
       The installed native owner binds its saved source review and prepares the attachment
       review in the main pane. Do not save or claim attachment before native acceptance.
       For a question, explain the pending attachment without proposing a change.
+    dialogueTool: {intent: compose_workstate, inputField: workstate}
     nativeReview:
       proposalField: workstateProposal
       readyMessage: The attachment review is ready in the main pane. Check it, then choose Attach and return.
   protocol-workbench:
+    dialogueTool: {intent: protocol_edit, inputField: protocolEdit}
     dialogueResultFields:
     - success
     - notes
@@ -109,7 +117,9 @@ interactionOverrides:
       only: do not save a canonical protocol, attach, navigate or execute. Explain
       the proposal; never claim it has been applied.'
   gc-review:
+    contextSources: []
     dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
+    dialogueTool: {intent: gc_review, inputField: gcReview}
     nativeReview:
       proposalField: gcReviewProposal
       readyMessage: Proposed changes are shown in the form. Review or edit them, then accept and save; integration runs only with the explicit Integrate action.
@@ -128,6 +138,8 @@ interactionOverrides:
       owns diagnostics, projection and acceptance. Do not save, execute, navigate or claim calibration.
 
   gc-analysis:
+    contextSources: []
+    dialogueTool: {intent: gc_review, inputField: gcReview}
     dialogueResultFields:
     - success
     - notes

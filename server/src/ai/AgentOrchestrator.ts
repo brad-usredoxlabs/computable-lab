@@ -1,3 +1,4 @@
+import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext} from './nativeDialogue.js';
 import {componentCatalogueGrounding} from './componentCatalogueGrounding.js';
 import type {ComponentCatalogue} from '../agent-runtime/ComponentCatalogue.js';
 import { recordDeclaresFormulation } from '../resolve/providers/records.js';
@@ -303,24 +304,6 @@ function appendClarificationAnswersToPrompt(
  * is what caused the clarification to loop. The model then sees the material as
  * grounded and stops re-asking.
  */
-/**
- * The agent's output budget. Falls back to a documented legacy value when the
- * profile does not declare one, and says so once — the failure mode of a small
- * budget is invisible (the model is cut off mid-thought and emits an empty tool
- * call), so the absence must not be silent.
- */
-const warnedMissingMaxTokens = new Set<string>();
-function resolveAgentMaxTokens(configured: number | undefined, model: string): number {
-  if (typeof configured === 'number' && Number.isFinite(configured) && configured > 0) return configured;
-  if (!warnedMissingMaxTokens.has(model)) {
-    warnedMissingMaxTokens.add(model);
-    console.warn(
-      `[agent] no ai.inference.maxTokens for model ${model}; using 4096. ` +
-        'A reasoning model needs far more — it will be cut off mid-draft (see config.example.yaml).',
-    );
-  }
-  return 4096;
-}
 
 function resolvedMentionsFromAnswers(
   answers: AgentRequest['clarificationAnswers'],
@@ -1428,7 +1411,8 @@ export function createAgentOrchestrator(
    * token prefixes diverge at the very start of the system region (measured:
    * 3 common tokens when the warm omitted tools).
    */
-  function buildToolDefs(forceDraftTool?: boolean, toolFilter?: readonly string[]) {
+  function buildToolDefs(forceDraftTool?: boolean, toolFilter?: readonly string[], nativeContext?:EditorContext) {
+    if(nativeContext&&isNativeDialogue(nativeContext))return [nativeDialogueTool(intentToolDef,nativeContext,deps.sequenceActionSchema)];
     if (forceDraftTool) {
       // Draft mode offers the model a SINGLE forced emission tool whose own
       // schema is the constrained menu (event_graph | deck_layout), keeping
@@ -1470,7 +1454,14 @@ export function createAgentOrchestrator(
     forceDraftTool?: boolean;
     toolFilter?: readonly string[];
   }): Promise<Pick<CompletionRequest, 'messages' | 'tools' | 'tool_choice'>> {
-    const forceDraftTool = args.surface === 'sequences' ? true : args.forceDraftTool ?? defaultForceDraftTool;
+    const dialogue=isNativeDialogue(args.context);
+    const forceDraftTool = !dialogue&&(args.surface === 'sequences' ? true : args.forceDraftTool ?? defaultForceDraftTool);
+    if(dialogue){
+      const component=args.context.nativeInteraction?.component,sections=[nativeDialoguePrompt(args.context)];
+      if(deps.componentDiscovery&&typeof component==='string')sections.push(await componentCatalogueGrounding(deps.componentDiscovery,component));
+      const historyMessages=(args.history??[]).map(normalizeHistoryMessage).filter((m):m is ChatMessage=>m!==null);
+      return {messages:[{role:'system',content:sections.join('\n\n')},...historyMessages.slice(-historyTurns)],tools:buildToolDefs(false,args.toolFilter,args.context),tool_choice:'auto'};
+    }
     const systemPrompt = args.surface
       ? buildSurfaceAwarePrompt(args.surface, args.context)
       : buildSystemPrompt(args.context, systemPromptPath);
@@ -1554,8 +1545,9 @@ export function createAgentOrchestrator(
       // Draft-flow gating: an explicit request value always wins (the
       // event-editor dock sends forceDraftTool: true; Precompile mode sends
       // deterministicOnly). Otherwise agentConfig.draftFlowMode decides.
-      const forceDraftTool = surface === 'sequences' ? true : request.forceDraftTool ?? (!deterministicOnly && defaultForceDraftTool);
-      const runPreflight = surface === 'sequences' ? false : deterministicOnly
+      const nativeDialogue=isNativeDialogue(context);
+      const forceDraftTool = !nativeDialogue&&(surface === 'sequences' ? true : request.forceDraftTool ?? (!deterministicOnly && defaultForceDraftTool));
+      const runPreflight = nativeDialogue||surface === 'sequences' ? false : deterministicOnly
         ? true
         : request.forceDraftTool === true
           ? false
@@ -1576,7 +1568,7 @@ export function createAgentOrchestrator(
        * then an honest failure — never a silent repair). Membership of the
        * shorthand surfaces is DATA (config/drafting/shorthand-drafting.yaml).
        */
-      const shorthandSurface = surfaceDraftsShorthand(surfaceName);
+      const shorthandSurface = !nativeDialogue&&surfaceDraftsShorthand(surfaceName);
       // SH-QC-1S R1: the forced-tool compliance policy DATA is loaded PER
       // call (the shorthand-drafting.yaml convention, never process-cached) —
       // the compliance arm and the coerce anti-echo clause both read it.
@@ -2130,8 +2122,8 @@ export function createAgentOrchestrator(
         // and tool_choice pins it) — the narration must name the ACTUAL tool,
         // not the compile-draft tool other forced flows use. Other surfaces'
         // narration is byte-unchanged (pinned by AgentOrchestrator.test.ts).
-        onEvent?.({ type: 'status', message: `Skipping compiler preflight; asking AI to call ${surface === 'sequences' ? AGENT_INTENT_TOOL_NAME : COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME} directly…` });
-        console.log(`[agent ${tid}] skipping compiler preflight for forced draft tool mode`);
+        onEvent?.({ type: 'status', message: nativeDialogue?'Discussing the current native review…':`Skipping compiler preflight; asking AI to call ${surface === 'sequences' ? AGENT_INTENT_TOOL_NAME : COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME} directly…` });
+        console.log(`[agent ${tid}] skipping compiler preflight for ${nativeDialogue?'native dialogue':'forced draft tool mode'}`);
       }
       if (!skipCompilerPreflight) {
       const preflightStart = Date.now();
@@ -2372,7 +2364,7 @@ export function createAgentOrchestrator(
       // authoring. Use a lighter system prompt with no tools so the model
       // answers in plain text instead of thrashing against the event-graph
       // system prompt's "return structured JSON or tool-call" directive.
-      const isDocDiscussionTurn = attachmentMessages.length > 0;
+      const isDocDiscussionTurn = !nativeDialogue&&attachmentMessages.length > 0;
       const effectiveSystemPrompt = isDocDiscussionTurn
         ? 'You are a helpful laboratory assistant. The user has uploaded one or more documents whose full text appears in earlier system messages. Read them and answer the user\'s question directly, in clear prose. Use markdown for structure when helpful (numbered steps, headings, tables). Be specific and cite values from the document.'
         : systemPrompt;
@@ -2402,8 +2394,9 @@ export function createAgentOrchestrator(
         ];
       } else {
         const volatileParts: string[] = [];
-        const volatileContext = buildVolatileContextMessage(context);
+        const volatileContext = nativeDialogue?nativeDialogueContext(context):buildVolatileContextMessage(context);
         if (volatileContext) volatileParts.push(volatileContext);
+        if(nativeDialogue)for(const attachment of attachmentMessages)if(attachment.content)volatileParts.push(attachment.content);
         if (resolvedContextMessage) volatileParts.push(resolvedContextMessage);
         // SHORTHAND-CHAT OQ1 fallback: when answers could not fold 1:1, the
         // HELD shorthand + answers ride as grounded context so the model
@@ -2436,7 +2429,9 @@ export function createAgentOrchestrator(
       // only this terminal tool and sets tool_choice to require it.
       // buildToolDefs is shared with the prompt-warm prefix so warm and real
       // requests render identical tool blocks (prefix-relevant).
-      const toolDefs = isDocDiscussionTurn ? [] : buildToolDefs(forceDraftTool, toolFilter);
+      const toolDefs = isDocDiscussionTurn ? [] : buildToolDefs(forceDraftTool, toolFilter,context);
+      let outputLimit=inferenceConfig.maxTokens;
+      if(outputLimit===undefined)try{outputLimit=await inferenceClient.getModelOutputLimit?.(model)}catch{console.warn(`[agent ${tid}] model output allowance is unavailable; leaving the output limit unspecified`)}
       const effectiveMaxTurns = isDocDiscussionTurn ? 1 : maxTurns;
       const totalUsage = { promptTokens: 0, completionTokens: 0 };
       console.log(`[agent ${tid}] tools=${toolDefs.length}${toolFilter ? ' (filtered)' : ''} docDiscussion=${isDocDiscussionTurn} maxTurns=${effectiveMaxTurns}`);
@@ -2470,11 +2465,8 @@ export function createAgentOrchestrator(
             model: inferenceConfig.model,
             messages,
             temperature: inferenceConfig.temperature ?? 0.1,
-            // No maxTokens in the profile: 4096 is the legacy fallback and is
-            // routinely too small for a model that reasons before it drafts. Say
-            // so once per process instead of silently truncating (see
-            // config.example.yaml — `ai.inference.maxTokens` is the real knob).
-            max_tokens: resolveAgentMaxTokens(inferenceConfig.maxTokens, model),
+            // Unset budgets stay unset; the profile may declare an explicit limit.
+            ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
             // Routes this request to the slot holding the background-warmed
             // prefix for this editor context (llama.cpp fork; no-op elsewhere).
             cache_key: deriveContextCacheKey(surface, context),
@@ -2503,6 +2495,7 @@ export function createAgentOrchestrator(
           let modelHeartbeatCount = 0;
           let sawModelChunk = false;
           let lastTimings: import('./types.js').LlamaTimings | undefined;
+          let streamUsage: import('./types.js').CompletionResponse['usage'];
           let lastToolProgressAt = 0;
           onEvent?.({
             type: 'status',
@@ -2529,6 +2522,7 @@ export function createAgentOrchestrator(
             }
             if (chunk.id) lastId = chunk.id;
             if (chunk.timings) lastTimings = chunk.timings;
+            if (chunk.usage) streamUsage=chunk.usage;
             const choice = chunk.choices?.[0];
             if (!choice) continue;
 
@@ -2546,7 +2540,7 @@ export function createAgentOrchestrator(
             const deltaContent = choice.delta?.content;
             if (typeof deltaContent === 'string' && deltaContent.length > 0) {
               accumulatedContent += deltaContent;
-              if (draftFlowMode !== 'forced-tool') {
+              if (nativeDialogue||draftFlowMode !== 'forced-tool') {
                 onEvent?.({ type: 'text_delta', delta: deltaContent });
               }
             }
@@ -2635,6 +2629,7 @@ export function createAgentOrchestrator(
 
           response = {
             id: lastId,
+            ...(streamUsage?{usage:streamUsage}:{}),
             choices: [{
               index: 0,
               message: assistantMsg,
@@ -2683,6 +2678,16 @@ export function createAgentOrchestrator(
         }
 
         const choice = response.choices[0];
+          const nativeUsage={...totalUsage,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens,turns:turn+1,toolCalls:totalToolCalls};
+          const finishNative=(result:AgentResult)=>{turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice?.finish_reason??'stop',promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});logAgentSummary(tid,{traceId:tid,surface:surfaceName,model,success:result.success,elapsedMs:Date.now()-t0,turns:turnStats,totals:{turns:turn+1,toolCalls:totalToolCalls,promptTokens:totalUsage.promptTokens,completionTokens:totalUsage.completionTokens,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens},resolvedMentions:resolvedMentionsCount,bypass:null,...(result.error?{error:result.error}:{})});return result;};
+        if(nativeDialogue&&choice){
+          if(choice.finish_reason==='length')return finishNative({success:false,error:'The model response was cut off before a complete answer or form proposal was returned. No changes were saved.',usage:nativeUsage});
+          const nativeMessage=choice.message;
+          if(!nativeMessage.tool_calls?.length){const text=typeof nativeMessage.content==='string'?nativeMessage.content.trim():'';return finishNative(text?{success:true,notes:[text],proseDeliverable:true,usage:nativeUsage}:{success:false,error:'The model returned no answer or native form proposal. No changes were saved.',usage:nativeUsage});}
+          if(nativeMessage.tool_calls.some(call=>call.function.name!==AGENT_INTENT_TOOL_NAME))return finishNative({success:false,error:'This native discussion can answer or propose changes through its current form only. No changes were saved.',usage:nativeUsage});
+          for(const call of nativeMessage.tool_calls){let args:Record<string,unknown>;try{const value:unknown=JSON.parse(call.function.arguments);if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Expected an intent object');args=value as Record<string,unknown>}catch{return finishNative({success:false,error:'The native form proposal was not valid JSON. No changes were saved.',usage:nativeUsage});}if(args.intent!=='answer'&&(!context.agentDiscussionTool||args.intent!==context.agentDiscussionTool.intent))return finishNative({success:false,error:'The proposed intent is not declared for this native discussion. No changes were saved.',usage:nativeUsage});}
+        }
+
         if (!choice) {
           const elapsed = Date.now() - t0;
           const summary: AgentSummary = {
@@ -2979,7 +2984,7 @@ export function createAgentOrchestrator(
                 // No silent ceiling: a draft JSON for a whole selected plate is
                 // exactly what an arbitrary 2048-token cap truncated (observed:
                 // a 72-well request produced an unparseable, empty tool call).
-                max_tokens: inferenceConfig.maxTokens ?? 4096,
+                ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
                 ...(enableThinking !== undefined ? { enableThinking } : {}),
               }),
               3000,
@@ -4226,7 +4231,7 @@ export function createAgentOrchestrator(
             if(agentIntent.intent==='gc_review'){
               if(!agentIntent.gcReview)return {success:false,error:'gc_review requires native GC review input.'};
               onEvent?.({type:'gc_review_proposal',gcReview:agentIntent.gcReview});
-              return {success:true,gcReviewProposal:agentIntent.gcReview,notes:['Review the proposed GC fields before accepting.']};
+              const result:AgentResult={success:true,gcReviewProposal:agentIntent.gcReview,notes:['Review the proposed GC fields before accepting.']};return nativeDialogue?finishNative({...result,usage:nativeUsage}):result;
             }
             if(agentIntent.intent==='run_execution'){
               if(!agentIntent.runExecution)return {success:false,error:'run_execution requires a native runExecution intent.'};
@@ -4637,7 +4642,7 @@ export function createAgentOrchestrator(
               // Parser contract: text is only present when non-empty.
               onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: true, durationMs });
               onEvent?.({ type: 'text_delta', delta: agentIntent.text! });
-              const answerResult: AgentResult = { success: true };
+              const answerResult: AgentResult = nativeDialogue?{success:true,notes:[agentIntent.text!],proseDeliverable:true,usage:nativeUsage}:{success:true};
               const answerSummary: AgentSummary = {
                 traceId: tid,
                 surface: surfaceName,
@@ -4655,9 +4660,9 @@ export function createAgentOrchestrator(
                 resolvedMentions: resolvedMentionsCount,
                 bypass: null,
               };
-              logAgentSummary(tid, answerSummary);
+              if(!nativeDialogue)logAgentSummary(tid, answerSummary);
               console.log(`[agent ${tid}] done answer emitted text_delta elapsedMs=${durationMs}`);
-              return answerResult;
+              return nativeDialogue?finishNative(answerResult):answerResult;
             }
 
             // intent=query_workstate_history (PB-CH-8): the ledger READ riding

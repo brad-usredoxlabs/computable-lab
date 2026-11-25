@@ -125,6 +125,7 @@ export interface CompletionResponse {
 
 export interface StreamChunk {
   id: string;
+  usage?: CompletionResponse['usage'];
   choices: Array<{
     index: number;
     delta: Partial<ChatMessage>;
@@ -396,6 +397,7 @@ export interface MaterialJourneyReturn {
 export interface EditorContext {
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
+  agentDiscussionTool?:{intent:string;inputField:string};
   nativeInteraction?:Record<string,unknown>
   runExecution?:Record<string,unknown>
   protocolLibrary?:Record<string,unknown>;

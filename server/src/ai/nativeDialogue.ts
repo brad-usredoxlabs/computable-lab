@@ -1,0 +1,29 @@
+import type {EditorContext,ToolDefinition} from './types.js';
+import {sequenceIntentTool} from '../sequences/sequenceIntent.js';
+
+/** The task owner supplies this instruction. Dialogue is a turn mode, not an
+ * event-graph draft with a different paragraph appended to its prompt. */
+export function isNativeDialogue(context:EditorContext):boolean {
+ return Boolean(context.agentDiscussionInstruction?.trim());
+}
+export function nativeDialoguePrompt(context:EditorContext):string {
+ return [
+  'You are discussing the scientist’s current native task and working form.',
+  'Answer observations and questions directly in prose. Do not propose field changes for an observation or question unless the scientist asks to make a change.',
+  'For requested edits, use agent_intent with the declared native intent and exact supplied source identities. The native compiler and scientist review own all changes. Chat never accepts, saves or executes.',
+  'Use the current working fields and measured evidence, including unsaved edits. Distinguish an observation, an assumption, a provisional identity and a validated result. Do not invent evidence or identifiers.',
+  context.agentDiscussionInstruction!,
+ ].join('\n\n');
+}
+export function nativeDialogueContext(context:EditorContext):string {
+ const {agentDiscussionInstruction:_instruction,agentDiscussionTool:_tool,...evidence}=context;
+ return 'CURRENT NATIVE TASK CONTEXT (server-owned native fields take precedence over surface hints):\n'+JSON.stringify(evidence);
+}
+export function nativeDialogueTool(base:ToolDefinition,context:EditorContext,sequenceSchema?:Record<string,any>):ToolDefinition {
+ const policy=context.agentDiscussionTool;
+ const definition=policy?.intent==='sequence_action'&&sequenceSchema?sequenceIntentTool(base,sequenceSchema):base;
+ const parameters=definition.function.parameters as Record<string,any>,properties=parameters.properties as Record<string,any>;
+ if(policy&&(!properties.intent.enum.includes(policy.intent)||!properties[policy.inputField]))throw new Error('The native dialogue tool is not declared by the agent intent schema.');
+ const {maxLength:_legacyAnswerLimit,...text}=properties.text;
+ return {...definition,function:{...definition.function,description:'Answer the scientist or propose changes to the current native form. Proposals require native compilation and scientist review; this tool never accepts or executes.',parameters:{...parameters,properties:{intent:{...properties.intent,enum:['answer',...(policy?[policy.intent]:[])]},text,...(policy?{[policy.inputField]:properties[policy.inputField]}:{})}}}};
+}

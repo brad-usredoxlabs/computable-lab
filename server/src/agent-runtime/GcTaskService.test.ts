@@ -1,3 +1,4 @@
+import {createAgentOrchestrator} from '../ai/AgentOrchestrator.js';
 import {parse} from 'yaml';
 import {gcReviewPolicy} from '../analysis/GcReview.js';
 import {afterEach,expect,it,vi} from 'vitest';
@@ -77,4 +78,14 @@ it('refuses an AI response prepared before a manual field edit',async()=>{
  const fresh=await f.service.get(f.owner.conversationId),current=fresh.state.tasks[0]!.actions[0]!;
  await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:current.revision??0,workingValues:{fields:{'intake.note':'New scientist edit'}}});release();await refused;
  const saved=await f.service.get(f.owner.conversationId);expect(saved.state.tasks[0]!.actions[0]!.workingValues.fields['intake.note']).toBe('New scientist edit');expect(saved.state.tasks[0]!.actions[0]!.review).toBeUndefined();expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
+},30000);
+
+it('carries a GC observation through the real task and default orchestrator as prose, without an event-graph fallback or source writes',async()=>{
+ const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!,before=contentHash((await f.ctx.store.get('GCM-GC-TASK'))!.payload),complete=vi.fn(()=>{throw new Error('No compiler coercion for a GC observation')}),executeTool=vi.fn(()=>{throw new Error('No engine or writer for an observation')});
+ let captured:any;
+ const orchestrator=createAgentOrchestrator({complete,completeStream:async function*(request){captured=request;yield {id:'gc-answer',choices:[{index:0,delta:{content:'That is an unmatched measured peak; its identity needs evidence beyond retention time.'},finish_reason:'stop' as const}]};}},{getToolDefinitions:()=>[],executeTool},{model:'test'},{},{store:f.ctx.store});
+ const chat=new ChatTaskService(f.ctx,taskRoot(f.ctx));
+ const result=await chat.run(actor,'There is an unmatched peak at 42.81 minutes on the standard.','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-observation',originRoute:'/runs/RUN-GC-TASK/gc'}},async(forward,instruction,context)=>{expect(context?.nativeInteraction?.component).toBe('gc-review');expect(context?.agentDiscussionTool).toEqual({intent:'gc_review',inputField:'gcReview'});expect(context).not.toHaveProperty('runExecution');expect(context).not.toHaveProperty('protocolLibrary');return orchestrator.run({surface:'analysis',prompt:'There is an unmatched peak at 42.81 minutes on the standard.',context:{...context!,agentDiscussionInstruction:instruction!},...(forward?{onEvent:forward}:{})})},()=>{});
+ expect(result).toMatchObject({success:true,proseDeliverable:true});expect(captured.tool_choice).toBe('auto');expect(complete).not.toHaveBeenCalled();expect(executeTool).not.toHaveBeenCalled();expect(contentHash((await f.ctx.store.get('GCM-GC-TASK'))!.payload)).toBe(before);expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);
+ const restored=await f.service.get(f.owner.conversationId);expect(restored.state.tasks[0]!.currentActionId).toBe(action.actionId);expect(restored.state.tasks[0]!.turns!.at(-1)!.phase).toBe('responded');
 },30000);

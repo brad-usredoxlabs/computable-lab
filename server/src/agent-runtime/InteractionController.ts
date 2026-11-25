@@ -42,7 +42,7 @@ export class InteractionController {
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
   if(!action?.adapterId)return null;
   const handler=await this.handler(action.adapterId),definition=taskJourneyDefinition(task!);
-  const native=handler.chatContext?await handler.chatContext(id):null;
+  const native=handler.chatContext?await handler.chatContext(id):{fields:object(action.workingValues.fields),review:action.review??null};
   return native||definition?{component:action.adapterId,...native,...(definition?{journey:await readJourneyView(this.ctx,this.root,this.actor,definition,{conversationId:id,taskId:task!.taskId})}:{})}:null;
  }
  async get(id:string):Promise<Awaited<ReturnType<typeof readAgentTask>>>{

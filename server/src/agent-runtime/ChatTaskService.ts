@@ -29,7 +29,7 @@ export class ChatTaskService {
   if(!thread||context.materialReturn||context.journeyReturn)return execute();
   const runtime=new AgentTaskRuntime(this.ctx,this.root,actor);
   let state=await runtime.attach({binding:{endpoint:thread.endpoint,threadId:thread.threadId,...(thread.scope?{scope:thread.scope}:{})}});
-  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {protocolLibraryContext?:boolean;sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string;nativeReview?:{proposalField:string;readyMessage:string}}>};
+  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {protocolLibraryContext?:boolean;sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string;dialogueTool?:{intent:string;inputField:string};contextSources?:string[];nativeReview?:{proposalField:string;readyMessage:string}}>};
   const valid=this.ctx.validator.validate(policy,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/chatPolicy');
   if(!valid.valid)throw new AgentRuntimeError('The chat task policy is unavailable.',503);
   const reference=context.agentTaskTurn;
@@ -69,12 +69,16 @@ export class ChatTaskService {
     let result:AgentResult;
     try{
      const effectiveContext={...context};
-     if(policy.protocolLibraryContext&&context.runId){
+     const interaction=current.actions.find(action=>action.actionId===currentTurn.actionId),override=interaction?.adapterId?policy.interactionOverrides?.[interaction.adapterId]:undefined,effectivePolicy={...policy,...override};
+     const contextSources=effectivePolicy.contextSources??['protocolLibrary','runExecution'];
+     if(!contextSources.includes('protocolLibrary'))delete effectiveContext.protocolLibrary;
+     if(!contextSources.includes('runExecution'))delete effectiveContext.runExecution;
+     if(contextSources.includes('protocolLibrary')&&policy.protocolLibraryContext&&context.runId){
       try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
      }
-     if(context.runId){try{const {readRunExecution}=await import('../execution/RunExecution.js');const execution=await readRunExecution(this.ctx,actor,context.runId);effectiveContext.runExecution=execution as unknown as Record<string,unknown>}catch(error){effectiveContext.runExecution={unavailable:(error as Error).message}}}
+     if(contextSources.includes('runExecution')&&context.runId){try{const {readRunExecution}=await import('../execution/RunExecution.js');const execution=await readRunExecution(this.ctx,actor,context.runId);effectiveContext.runExecution=execution as unknown as Record<string,unknown>}catch(error){effectiveContext.runExecution={unavailable:(error as Error).message}}}
      if(current.currentActionId){try{const {InteractionController}=await import('./InteractionController.js');const native=await new InteractionController(this.ctx,this.root,actor).chatContext(state.conversationId);if(native)effectiveContext.nativeInteraction=native}catch(error){effectiveContext.nativeInteraction={unavailable:(error as Error).message}}}
-     const interaction=current.actions.find(action=>action.actionId===currentTurn.actionId),override=interaction?.adapterId?policy.interactionOverrides?.[interaction.adapterId]:undefined,effectivePolicy={...policy,...override};
+     if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool=effectivePolicy.dialogueTool;
      let streamedAnswer='';
      result=await execute(event=>{if(event.type==='text_delta')streamedAnswer+=event.delta;if(currentTurn.mode!=='dialogue'||policy.dialogueEvents.includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext);
      // Some answer drivers return only success after streaming their prose.

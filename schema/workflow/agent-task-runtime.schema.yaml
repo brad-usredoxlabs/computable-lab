@@ -604,6 +604,19 @@ $defs:
             dialogueInstruction:
               type: string
               minLength: 1
+            contextSources:
+              type: array
+              uniqueItems: true
+              items:
+                enum: [protocolLibrary, runExecution]
+            dialogueTool:
+              type: object
+              additionalProperties: false
+              required: [intent, inputField]
+              properties:
+                intent:
+                  enum: [gc_review, sequence_action, protocol_edit, compose_workstate]
+                inputField: {$ref: '#/$defs/text'}
             nativeReview:
               type: object
               additionalProperties: false

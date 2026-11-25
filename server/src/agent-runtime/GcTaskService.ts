@@ -1,3 +1,4 @@
+import {gcIntegrationChatEvidence} from '../analysis/GcChatEvidence.js';
 import {gcReferenceTable,gcAssignmentsFromFields} from '../analysis/GcFormProposal.js';
 import {projectFormProposal,reviseFormProposal,proposalFields} from '../drafts/FormProposal.js';
 import {randomUUID} from 'node:crypto';
@@ -52,7 +53,7 @@ export class GcTaskService {
   const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),fields=object(action.workingValues.fields),result:Record<string,unknown>={runId:action.input.runId,fields,review:action.review??null,execution:action.workingValues.execution??null};
   if(fields.measurementId||fields.entryId){const context=await gcReviewContext(this.ctx,this.actor,{runId:action.input.runId,...(fields.entryId?{entryId:fields.entryId}:{measurementId:fields.measurementId})});result.formProposal={editableFields:gcWorkflowPolicy().editableFields,revision:contentHash(fields),parameterSchema:(await import('../analysis/GcReview.js')).gcReviewPolicy().schema.$defs.parameters};const libraryId=fields['standard.libraryId']??object(object(object(context.method.payload).analysis).standard).libraryId;if(typeof libraryId==='string')result.referenceTable=gcReferenceTable(libraryId);result.method={id:context.method.recordId,...object(context.method.payload)};result.acquisition={id:context.pkg.recordId,...object(context.pkg.payload)};result.experimentalContext=context.sourceContext;
    const id=fields['gc.selectedRunId'];if(typeof id==='string'&&((object(context.target.payload)[context.runList]??[]) as Array<{id:string}>).some(ref=>ref.id===id)){
-    const run=await readGcRecord(this.ctx,this.actor,id,'analysis-run'),payload=object(run.payload);result.integration={id,...payload};
+    const run=await readGcRecord(this.ctx,this.actor,id,'analysis-run'),payload=object(run.payload);result.integration=gcIntegrationChatEvidence(run);
     if(payload.status==='succeeded'){const revision=await readGcRecord(this.ctx,this.actor,object(payload.revisionRef).id,'analysis-revision'),output=object(object(payload.outputManifest).artifactRefs),{gcReviewPolicy}=await import('../analysis/GcReview.js'),policy=gcReviewPolicy().recipe,artifact=await readGcRecord(this.ctx,this.actor,object(output[policy.outputs.peaks]).artifactRecordId,'analysis-output-artifact'),data=object(object(artifact.payload).inlineValue??(await getAnalysisArtifactContent(this.ctx,artifact.recordId)).content),rows=Array.isArray(data.rows)?data.rows:[];result.measuredPeaks={artifactId:artifact.recordId,revision:token(artifact),rows,total:rows.length,truncated:false,methodRevision:object(revision.payload).gcReview};}
    }
   }

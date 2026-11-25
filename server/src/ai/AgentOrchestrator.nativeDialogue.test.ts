@@ -1,0 +1,51 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {createAgentOrchestrator} from './AgentOrchestrator.js';
+import type {AgentEvent,CompletionRequest,EditorContext,InferenceClient,StreamChunk} from './types.js';
+import * as compiler from './runChatbotCompile.js';
+
+afterEach(()=>vi.restoreAllMocks());
+const instruction='Continue the GC review. Answer observations using measured peaks; requested changes use gc_review. Never accept or execute.';
+const context:EditorContext={labwares:[],availableVerbs:[],eventSummary:'',agentDiscussionInstruction:instruction,agentDiscussionTool:{intent:'gc_review',inputField:'gcReview'},nativeInteraction:{component:'gc-review',fields:{'gc.parameters':{peak_width_s:12}},measuredPeaks:{rows:Array.from({length:501},(_,index)=>({peak:index+1,rt_min:index===500?42.81:index/100})),total:501,truncated:false}}};
+function setup(chunks:StreamChunk[],options:{limit?:number;configured?:number}={}){
+ const requests:CompletionRequest[]=[],events:AgentEvent[]=[],write=vi.fn(()=>{throw new Error('No scientific writes in dialogue')}),execute=vi.fn(()=>{throw new Error('No native execution in dialogue')});
+ const client:InferenceClient={getModelOutputLimit:vi.fn(async()=>options.limit),complete:vi.fn(()=>{throw new Error('No compiler coercion call in dialogue')}),completeStream:vi.fn(async function*(request){requests.push(request);yield* chunks;})};
+ const preflight=vi.spyOn(compiler,'runChatbotCompile').mockRejectedValue(new Error('No event compiler in native dialogue'));
+ const orchestrator=createAgentOrchestrator(client,{getToolDefinitions:()=>[],executeTool:execute},{model:'test',...(options.configured?{maxTokens:options.configured}:{})},{},{store:{get:vi.fn(async()=>null),list:vi.fn(async()=>[]),create:write,update:write,delete:write} as never,residentContext:'UNRELATED RESIDENT WORLD MAP',componentDiscovery:async()=>({version:1,title:'Components',components:[{id:'gc-review',availability:{installed:true,reasons:[]},contract:{purpose:'Current GC form'}},{id:'unrelated-component',availability:{installed:true,reasons:[]},contract:{purpose:'UNRELATED COMPONENT CONTRACT'}}],diagnostics:[]}) as any});
+ return {orchestrator,client,preflight,write,execute,requests,events,run:(extra:Partial<Parameters<typeof orchestrator.run>[0]>={})=>orchestrator.run({surface:'analysis',prompt:'There is an unmatched peak at 42.81 minutes on the standard.',context,onEvent:event=>events.push(event),...extra})};
+}
+const prose:StreamChunk={id:'answer',choices:[{index:0,delta:{role:'assistant',content:'The measured peak at 42.81 min is unmatched. Retention time alone does not establish its identity.'},finish_reason:'stop'}]};
+it('answers the reported observation under the shipped forced-tool default without drafting, coercion or writes',async()=>{
+ const f=setup([prose,{id:'usage',choices:[],usage:{prompt_tokens:123,completion_tokens:20,total_tokens:143}}],{limit:131072});
+ const prefix=await f.orchestrator.buildPrefixRequest!({surface:'analysis',context});const result=await f.run();
+ expect(result).toMatchObject({success:true,proseDeliverable:true,usage:{promptTokens:123,completionTokens:20,totalTokens:143,toolCalls:0}});
+ expect(result.notes?.join(' ')).toContain('42.81');expect(f.events).toContainEqual({type:'text_delta',delta:prose.choices[0]!.delta.content});
+ expect(f.requests).toHaveLength(1);const request=f.requests[0]!;
+ expect(request.tool_choice).toBe('auto');expect(request.max_tokens).toBe(131072);
+ expect(request.messages[0]).toEqual(prefix.messages[0]);expect(request.tools).toEqual(prefix.tools);
+ const all=request.messages.map(message=>message.content).join("\n");expect(all).toContain('"peak":501');expect(all).not.toContain('UNRELATED RESIDENT');expect(all).not.toContain('UNRELATED COMPONENT');expect(all).not.toContain('compile_event_graph_draft');
+ const properties=request.tools![0]!.function.parameters as any;expect(properties.properties.intent.enum).toEqual(['answer','gc_review']);expect(Object.keys(properties.properties).sort()).toEqual(['gcReview','intent','text']);expect(properties.properties.text).not.toHaveProperty('maxLength');
+ expect(f.preflight).not.toHaveBeenCalled();expect(f.client.complete).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();expect(f.execute).not.toHaveBeenCalled();
+});
+it('still emits a native settings proposal for scientist review, with no execution',async()=>{
+ const proposal={operation:'integrate-gc',measurementId:'MSR-1',parameterChanges:{peak_width_s:18}};
+ const f=setup([{id:'proposal',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'gc_review',gcReview:proposal})}}]},finish_reason:'tool_calls'}]}]);
+ const result=await f.run({prompt:'Change the peak width to 18 seconds.'});expect(result).toMatchObject({success:true,gcReviewProposal:proposal});expect(f.events).toContainEqual({type:'gc_review_proposal',gcReview:proposal});expect(f.requests[0]).not.toHaveProperty('max_tokens');expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();
+});
+it.each(['compile_event_graph_draft','delete_record'])('refuses an undeclared tool %s before dispatch',async name=>{
+ const f=setup([{id:'bad',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name,arguments:'{}'}}]},finish_reason:'tool_calls'}]}]);
+ expect((await f.run()).success).toBe(false);expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();expect(f.client.complete).not.toHaveBeenCalled();
+});
+it('does not turn a truncated native response into an event-graph coercion or a partially accepted proposal',async()=>{
+ const f=setup([{id:'cut',choices:[{index:0,delta:{content:''},finish_reason:'length'}]}],{configured:60000});
+ const result=await f.run();expect(result.success).toBe(false);expect(result.error).toMatch(/cut off/);expect(result.error).not.toContain('compile_event_graph');expect(f.client.complete).not.toHaveBeenCalled();expect(f.requests[0]!.max_tokens).toBe(60000);
+});
+it('does not allow another intent through the native dialogue tool',async()=>{
+ const f=setup([{id:'bad',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'event_shorthand',shorthand:'actions: []'})}}]},finish_reason:'tool_calls'}]}]);
+ expect((await f.run()).success).toBe(false);expect(f.write).not.toHaveBeenCalled();expect(f.preflight).not.toHaveBeenCalled();
+});
+
+it('persists a native answer-tool response as prose with usage, including answers longer than the legacy text hint',async()=>{
+ const text='Scientist-facing explanation. '.repeat(40);
+ const f=setup([{id:'answer',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'answer',text})}}]},finish_reason:'tool_calls'}]}]);
+ expect(await f.run()).toMatchObject({success:true,proseDeliverable:true,notes:[text],usage:{turns:1}});expect(f.events).toContainEqual({type:'text_delta',delta:text});expect(f.client.complete).not.toHaveBeenCalled();
+});
