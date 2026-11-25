@@ -1,5 +1,6 @@
 import {gcIntegrationChatEvidence} from '../analysis/GcChatEvidence.js';
-import {inspectGcTrace,type GcTraceSelection} from '../analysis/GcTraceInspection.js';
+import {inspectGcTrace,inspectGcGraph,explainGcPeaks,type GcTraceSelection} from '../analysis/GcTraceInspection.js';
+import {gcEngineContract} from '../analysis/GcEngineContract.js';
 import type {NativeReadTools} from '../ai/NativeReadTools.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
@@ -65,35 +66,39 @@ export class GcTaskService {
   return this.aiEvidence(result);
  }
  protected async aiEvidence(context:Record<string,unknown>):Promise<Record<string,unknown>>{
-  const sources:Record<string,unknown>[]=[];
+  const sources:Record<string,unknown>[]=[],analysisContracts:Record<string,unknown>={};
   const selections=object(context.displayedIntegration).analysisRunId?{displayed:context.displayedIntegration}:object(context.sources);
-  const {gcReviewPolicy}=await import('../analysis/GcReview.js'),outputs=gcReviewPolicy().recipe.outputs;
+  const {gcReviewPolicy}=await import('../analysis/GcReview.js'),recipe=gcReviewPolicy().recipe,outputs=recipe.outputs;
   for(const [role,value]of Object.entries(selections)){
    const selection=object(value);if(typeof selection.analysisRunId!=='string')continue;
    const run=await readGcRecord(this.ctx,this.actor,selection.analysisRunId,'analysis-run'),refs=object(object(object(run.payload).outputManifest).artifactRefs),artifacts=[];
-   for(const [name,key]of [['accepted-peaks',outputs.peaks],['signal',outputs.signal]]){const id=object(refs[key!]).artifactRecordId;if(typeof id!=='string')continue;const record=await readGcRecord(this.ctx,this.actor,id,'analysis-output-artifact');artifacts.push({role:name,recordId:id,revision:token(record)})}
+   for(const [name,key]of [['accepted-peaks',outputs.peaks],['signal',outputs.signal],['peak-decisions','peak_decisions']]){const id=object(refs[key!]).artifactRecordId;if(typeof id!=='string')continue;const record=await readGcRecord(this.ctx,this.actor,id,'analysis-output-artifact');artifacts.push({role:name,recordId:id,revision:token(record)})}
+   analysisContracts[role]=gcEngineContract(object(run.payload));
    sources.push({role,recordId:run.recordId,revision:token(run),artifacts});
   }
-  return {...context,contextVersion:1,displayedSources:sources,evidenceLimits:Object.values(object(context.evidenceGuide)).map(String)};
+  return {...context,contextVersion:1,displayedSources:sources,analysisContracts,nextIntegration:{engineRef:recipe.engineRef,engineContract:gcEngineContract({engineProvenance:{engineRef:recipe.engineRef}}),meaning:'The engine for a newly compiled integration. This is not the engine of an existing selected result. A new result requires native compilation, scientist acceptance and explicit execution.'},inspectionGuide:'Use inspect_gc_graph for the complete saved graph overview and explain_gc_peaks for a missing feature before suggesting a lever. These are compact evidence reads. Use inspect_gc_trace only when every raw sample in a narrower interval is needed. The producing engine contract defines what each lever actually does; do not infer FWHM, derivative detection or a newer integration from a reference retention time.',evidenceLimits:Object.values(object(context.evidenceGuide)).map(String)};
  }
  async chatReadTools(id:string):Promise<NativeReadTools|null>{
   const selected=async()=>{
    const context=await this.chatContext(id),choices:Record<string,GcTraceSelection>={};
    for(const item of Array.isArray(context.displayedSources)?context.displayedSources:[]){
-    const source=object(item),artifacts=Array.isArray(source.artifacts)?source.artifacts.map(object):[],signal=artifacts.find(item=>item.role==='signal'),peaks=artifacts.find(item=>item.role==='accepted-peaks');
-    if(typeof source.role==='string'&&typeof source.recordId==='string'&&signal&&peaks)choices[source.role]={analysisRunId:source.recordId,peakArtifactId:String(peaks.recordId),signalArtifactId:String(signal.recordId),analysisRunRevision:String(source.revision),peakRevision:String(peaks.revision),signalRevision:String(signal.revision)};
+    const source=object(item),artifacts=Array.isArray(source.artifacts)?source.artifacts.map(object):[],signal=artifacts.find(item=>item.role==='signal'),peaks=artifacts.find(item=>item.role==='accepted-peaks'),decisions=artifacts.find(item=>item.role==='peak-decisions');
+    if(typeof source.role==='string'&&typeof source.recordId==='string'&&signal&&peaks)choices[source.role]={analysisRunId:source.recordId,peakArtifactId:String(peaks.recordId),signalArtifactId:String(signal.recordId),analysisRunRevision:String(source.revision),peakRevision:String(peaks.revision),signalRevision:String(signal.revision),...(decisions?{decisionArtifactId:String(decisions.recordId),decisionRevision:String(decisions.revision)}:{})};
    }
    return choices;
   };
   const pins=await selected(),sources=Object.keys(pins);if(!sources.length)return null;
-  const definition=parse(readFileSync(new URL('../../../config/agent/gc-trace-inspection.yaml',import.meta.url),'utf8')) as NativeReadTools['definitions'][number];
-  const parameters=definition.function.parameters as any;parameters.properties.source.enum=sources;if(sources.length>1)parameters.required.push('source');
+  const definitions=['gc-graph-inspection','gc-peak-explanation','gc-trace-inspection'].map(file=>parse(readFileSync(new URL('../../../config/agent/'+file+'.yaml',import.meta.url),'utf8')) as NativeReadTools['definitions'][number]);
+  for(const definition of definitions){const parameters=definition.function.parameters as any;parameters.properties.source.enum=sources;if(sources.length>1)parameters.required=[...(parameters.required??[]),'source']}
   const verifyCurrent=async()=>{if(contentHash(await selected())!==contentHash(pins))throw new Error('The displayed integration changed during this response. Resend the question against the current view.');};
-  return {definitions:[definition],verifyCurrent,execute:async(name,args)=>{
-   if(name!==definition.function.name||Object.keys(args).some(key=>!['source','startMin','endMin'].includes(key))||typeof args.startMin!=='number'||typeof args.endMin!=='number')throw new Error('Invalid native trace inspection request.');
+  return {definitions,verifyCurrent,execute:async(name,args)=>{
+   const graph=name==='inspect_gc_graph';
+   const allowed=graph?['source']:['source','startMin','endMin',...(name==='explain_gc_peaks'?['includeBelowFloor']:[])];
+   if(!definitions.some(definition=>definition.function.name===name)||Object.keys(args).some(key=>!allowed.includes(key))||args.includeBelowFloor!==undefined&&typeof args.includeBelowFloor!=='boolean'||!graph&&(typeof args.startMin!=='number'||typeof args.endMin!=='number'))throw new Error('Invalid native trace inspection request.');
    const source=typeof args.source==='string'?args.source:sources.length===1?sources[0]!:'',pin=pins[source];if(!pin)throw new Error('Choose a declared source in the current GC review.');
    await verifyCurrent();
-   return inspectGcTrace(this.ctx,this.actor,pin,args.startMin,args.endMin);
+   if(graph)return inspectGcGraph(this.ctx,this.actor,pin);
+   return name==='explain_gc_peaks'?explainGcPeaks(this.ctx,this.actor,pin,args.startMin as number,args.endMin as number,args.includeBelowFloor===true):inspectGcTrace(this.ctx,this.actor,pin,args.startMin as number,args.endMin as number);
   }};
  }
  /** Reconcile only metadata from durable native facts. Never execute or accept on GET. */

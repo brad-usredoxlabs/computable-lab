@@ -34,12 +34,13 @@ const ENGINE_FILES = {
   'ENG-CALIBFIT-1.yaml': 'ENG-CALIBFIT-1',
   'ENG-QUANT-1.yaml': 'ENG-QUANT-1',
   'ENG-PEAKINTEG-2.yaml':'ENG-PEAKINTEG-2',
+  'ENG-PEAKINTEG-2-1.yaml':'ENG-PEAKINTEG-2-1',
   'ENG-GCRELATIVE-1.yaml':'ENG-GCRELATIVE-1',
   'ENG-GCCALIBRATION-1.yaml':'ENG-GCCALIBRATION-1',
   'ENG-GCQUANTREPORT-1.yaml':'ENG-GCQUANTREPORT-1',
 } as const;
 type EngineId = (typeof ENGINE_FILES)[keyof typeof ENGINE_FILES];
-const EXPECTED_IDS: readonly string[] = ['ENG-PEAKINTEG-1', 'ENG-CALIBFIT-1', 'ENG-QUANT-1', 'ENG-PEAKINTEG-2', 'ENG-GCRELATIVE-1', 'ENG-GCCALIBRATION-1', 'ENG-GCQUANTREPORT-1'];
+const EXPECTED_IDS: readonly string[] = ['ENG-PEAKINTEG-1', 'ENG-CALIBFIT-1', 'ENG-QUANT-1', 'ENG-PEAKINTEG-2', 'ENG-PEAKINTEG-2-1', 'ENG-GCRELATIVE-1', 'ENG-GCCALIBRATION-1', 'ENG-GCQUANTREPORT-1'];
 
 /**
  * The drift table — every `supported` capability pinned to a NAMED marker the
@@ -195,7 +196,7 @@ describe('analysis-engine seed declarations (u1enginerecords)', () => {
           expect(supported.map((d) => d.capability).sort()).toEqual(['curve_fitting', 'weighted_regression']);
         }
         // No record may declare a peak/detection term it does not implement.
-        if (!['ENG-PEAKINTEG-1','ENG-PEAKINTEG-2'].includes(id)) {
+        if (!['ENG-PEAKINTEG-1','ENG-PEAKINTEG-2','ENG-PEAKINTEG-2-1'].includes(id)) {
           for (const d of supported) {
             expect(['baseline_control', 'peak_detection', 'timed_integration_windows', 'area_height_reject', 'width_slope_sensitivity'], `${id} borrows a GC-7 term`)
               .not.toContain(d.capability);

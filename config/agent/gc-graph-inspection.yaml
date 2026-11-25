@@ -1,0 +1,14 @@
+type: function
+function:
+  name: inspect_gc_graph
+  description: >-
+    Read an overview of the complete selected GC graph with a peak-preserving
+    min/max envelope, saved baseline, accepted markers and engine semantics.
+    The envelope is explicitly aggregated; use explain_gc_peaks for decisions
+    and inspect_gc_trace for every saved sample in a narrower interval.
+    This reads saved evidence and never runs an engine or writes scientific records.
+  parameters:
+    type: object
+    additionalProperties: false
+    properties:
+      source: {type: string, description: Declared source; required for a comparison.}

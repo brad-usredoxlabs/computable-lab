@@ -74,22 +74,26 @@ $defs:
       peak_width_s:
         type: number
         title: Expected peak width (s)
+        description: Scales equivalent-width rejection bounds and spacing within an above-floor region. GC 2.1 retains separate peaks across a return below the detection floor. The global value also sets baseline refinement.
         exclusiveMinimum: 0
         default: 12
       slope_sensitivity:
         type: number
         title: Detection sensitivity
+        description: Fraction of the segment signal range used as a signal-above-baseline floor; this is not a derivative threshold.
         minimum: 0
         maximum: 1
         default: 0.001
       min_width_factor:
         type: number
         title: Minimum width factor
+        description: Minimum area/height equivalent width divided by expected width. This is not FWHM and does not change candidate spacing.
         exclusiveMinimum: 0
         default: 0.2
       max_width_factor:
         type: number
         title: Maximum width factor
+        description: Maximum area/height equivalent width divided by expected width.
         exclusiveMinimum: 0
         default: 3
       saturated_top_fraction_of_max:

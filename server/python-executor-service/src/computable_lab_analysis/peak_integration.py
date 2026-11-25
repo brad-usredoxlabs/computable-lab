@@ -717,7 +717,8 @@ def _half_height_symmetry(
 # The public entry point
 # ---------------------------------------------------------------------------
 def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
-                    params: Dict[str, Any], *, _plateau_counter=None) -> Dict[str, Any]:
+                    params: Dict[str, Any], *, _plateau_counter=None,
+                    _detector=None, _decision_sink=None) -> Dict[str, Any]:
     """Run the full declared-settings integration pipeline and publish the
     artifacts + views + metrics onto ``ctx``. Returns the result dict (also
     used directly by the unit tests).
@@ -860,14 +861,17 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
     # ---- 3. Baseline (ORDERING DECLARED: detect → baseline → skim →
     #         re-measure; a fixed two-pass convergence, deterministic) ----
     base0 = [0.0] * n
-    seed_maxima = _detect(values, base0, segs, dt)
+    # Versioned extensions are explicit per-call hooks. With no hooks the
+    # frozen v1/v2 calculations and ordering remain byte-for-byte equivalent.
+    detector = _detector if _detector is not None else _detect
+    seed_maxima = detector(values, base0, segs, dt)
     base = _build_baseline(baseline_correction, values, dt, baseline_window_s, peak_width_s,
                            skim_ratio, valley_to_peak_ratio, seed_maxima, segs, on_mask, base0, ctx)
-    mid_maxima = _detect(values, base, segs, dt)
+    mid_maxima = detector(values, base, segs, dt)
     base = _build_baseline(baseline_correction, values, dt, baseline_window_s, peak_width_s,
                            skim_ratio, valley_to_peak_ratio, mid_maxima, segs, on_mask, base, ctx)
     # ---- 4. Detection (final, against the built baseline) ----
-    maxima = _detect(values, base, segs, dt)
+    maxima = detector(values, base, segs, dt)
     windows = _peak_windows(maxima, values, base, segs, on_mask)
 
     # Valley tiling (DECLARED, OQ4 — the overlap honesty rule): adjacent
@@ -962,6 +966,14 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
             sym_val, sym_flag = _half_height_symmetry(idx, values, base, axis, start, end)
             if sym_flag is not None:
                 flags.append(sym_flag)
+        def note_decision(status):
+            if _decision_sink is not None:
+                _decision_sink({"sample_index": idx, "rt_min": rt,
+                                "status": status, "height_pa": height,
+                                "area_pa_min": area_val, "width_min": width_val,
+                                "start_min": axis[start], "end_min": axis[end],
+                                "effective": dict(eff), "flags": list(flags)})
+
         # Width-plausibility gate (× the declared factors, against the
         # segment-effective expected width — a timed event's peak_width_s
         # override applies from its at_min forward).
@@ -970,6 +982,7 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
             hi = max_width_factor * eff["peak_width_s"] / 60.0
             if width_val < lo or width_val > hi:
                 rejected_width += 1
+                note_decision("rejected_width")
                 ctx.log(f"peak_integration: peak at {rt} min width {width_val:.6f} min outside "
                         f"[{lo:.6f}, {hi:.6f}] — REJECTED_WIDTH (counted)",
                         level="info", code="REJECTED_WIDTH")
@@ -979,6 +992,7 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
         if eff["area_reject_pa_min"] is not None and area_val is not None \
                 and area_val < eff["area_reject_pa_min"]:
             rejected_area += 1
+            note_decision("rejected_area")
             ctx.log(f"peak_integration: peak at {rt} min area {area_val:.6f} below "
                     f"area_reject {eff['area_reject_pa_min']} — REJECTED_AREA (counted)",
                     level="info", code="REJECTED_AREA")
@@ -986,10 +1000,12 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
         if eff["height_reject_pa"] is not None and height is not None \
                 and height < eff["height_reject_pa"]:
             rejected_height += 1
+            note_decision("rejected_height")
             ctx.log(f"peak_integration: peak at {rt} min height {height:.6f} below "
                     f"height_reject {eff['height_reject_pa']} — REJECTED_HEIGHT (counted)",
                     level="info", code="REJECTED_HEIGHT")
             continue
+        note_decision("accepted")
         rows.append({"idx": idx, "rt_min": rt, "height_pa": height,
                      "area_pa_min": area_val, "width_min": width_val,
                      "symmetry": sym_val, "saturated": saturated, "flags": flags})

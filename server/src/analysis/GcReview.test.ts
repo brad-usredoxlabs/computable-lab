@@ -22,7 +22,7 @@ beforeAll(async()=>{
  await owned('gc-method',{kind:'gc-method',id:'GCM-GC-REVIEW',name:'Synthetic method',method_version:1});
  await owned('run',{kind:'run',recordId:'RUN-GC-REVIEW',status:'planned',title:'Synthetic GC review'});
  await owned('instrument-sequence-entry',{kind:'instrument-sequence-entry',id:entryId,position:{vial:'test'},runRef:{kind:'record',type:'run',id:'RUN-GC-REVIEW'},sampleRef:{kind:'record',type:'sample',id:'SMP-TEST'},gcMethodRef:{kind:'record',type:'gc-method',id:'GCM-GC-REVIEW'}});
- const engine=parse(await readFile(new URL('../../../records/seed/analysis-engine/ENG-PEAKINTEG-2.yaml',import.meta.url),'utf8'));delete engine.$schema;
+ const engine=parse(await readFile(new URL('../../../records/seed/analysis-engine/ENG-PEAKINTEG-2-1.yaml',import.meta.url),'utf8'));delete engine.$schema;
  await owned('analysis-engine',engine);
  const registered=await registerAcquisitionPackage(h.ctx,{deviceId:'source',directoryKey:'standard.D',entryRef:{kind:'record',type:'instrument-sequence-entry',id:entryId},sourceRunRef:{kind:'record',type:'run',id:'RUN-GC-REVIEW'}});
  const entry=(await h.ctx.store.get(entryId))!;await h.ctx.store.update({envelope:{...entry,payload:{...(entry.payload as any),acquisitionPackageRef:{kind:'record',type:'acquisition-package',id:registered.packageRecordId}}}});
@@ -34,7 +34,7 @@ it('stages a pinned bundled engine, signal binding and append-only run history b
  const d=await service.compile({adapter:'gc-review',intent});expect(d.canAccept,JSON.stringify(d.diagnostics)).toBe(true);
  expect(await h.ctx.store.list({kind:'analysis-run'})).toEqual(before);
  const revision=d.writes.find(w=>(w.payload as any).kind==='analysis-revision')!.payload as any;
- expect(revision.engineRef).toMatchObject({id:'ENG-PEAKINTEG-2',revisionRef:{type:'record-revision'}});
+ expect(revision.engineRef).toMatchObject({id:'ENG-PEAKINTEG-2-1',revisionRef:{type:'record-revision'}});
  expect(revision.entryScript).toContain('integrate_peaks');expect(revision.entryScript).not.toContain('numpy');
  const result=await service.accept({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash});
  expect(await service.accept({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash})).toEqual(result);

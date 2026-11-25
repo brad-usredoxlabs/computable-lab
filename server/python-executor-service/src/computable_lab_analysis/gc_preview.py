@@ -17,7 +17,7 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from . import d_reader, peak_integration
-from . import peak_integration_v2
+from . import peak_integration_v2_1
 
 
 class _EphemeralManifest:
@@ -255,7 +255,7 @@ def handle_request(req: Dict[str, Any]) -> Dict[str, Any]:
         # Engine parity: the declared recipe (config/analysis/gc-integration-v2.yaml)
         # runs peak_integration_v2 — the preview must use the SAME engine, never
         # a different one, or the review would not describe the run.
-        out = peak_integration_v2.integrate_peaks(_EphemeralCtx(), {"signal": decoded}, params)
+        out = peak_integration_v2_1.integrate_peaks(_EphemeralCtx(), {"signal": decoded}, params)
         raw_rows = out.get("rows", [])
         peaks: List[Dict[str, Any]] = []
         valid_areas_min: List[float] = []

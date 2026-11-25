@@ -1,0 +1,21 @@
+type: function
+function:
+  name: explain_gc_peaks
+  description: >-
+    Diagnose a missing or disputed GC peak before suggesting integration changes.
+    Reads the saved signal and producing engine contract. Returns compact candidate
+    decisions, actual thresholds, blocking neighbours (including outside the query
+    interval), saved measured decisions when available, and parameter meanings.
+    Legacy detection replay is explicitly distinguished from saved rejection evidence.
+    Below-floor noise candidates are summarized by default; request includeBelowFloor
+    for their complete list in this interval.
+    Never runs an integrator, changes settings, assigns a compound or saves a result.
+  parameters:
+    type: object
+    additionalProperties: false
+    required: [startMin, endMin]
+    properties:
+      startMin: {type: number, description: Start of the relevant interval in minutes.}
+      endMin: {type: number, description: End of the relevant interval in minutes; greater than startMin.}
+      source: {type: string, description: Declared source; required for a comparison.}
+      includeBelowFloor: {type: boolean, default: false, description: Include every below-floor noise candidate rather than their count and strongest example.}

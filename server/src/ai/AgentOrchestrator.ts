@@ -4243,7 +4243,8 @@ export function createAgentOrchestrator(
             if(agentIntent.intent==='gc_review'){
               if(!agentIntent.gcReview)return {success:false,error:'gc_review requires native GC review input.'};
               onEvent?.({type:'gc_review_proposal',gcReview:agentIntent.gcReview});
-              const result:AgentResult={success:true,gcReviewProposal:agentIntent.gcReview,notes:['Review the proposed GC fields before accepting.']};return nativeDialogue?finishNative({...result,usage:nativeUsage}):result;
+              const explanation=typeof agentIntent.text==='string'?agentIntent.text.trim():'';
+              const result:AgentResult={success:true,gcReviewProposal:agentIntent.gcReview,notes:[explanation||'Review the proposed GC fields before accepting.']};return nativeDialogue?finishNative({...result,usage:nativeUsage}):result;
             }
             if(agentIntent.intent==='run_execution'){
               if(!agentIntent.runExecution)return {success:false,error:'run_execution requires a native runExecution intent.'};

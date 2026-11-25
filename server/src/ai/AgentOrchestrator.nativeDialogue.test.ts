@@ -31,6 +31,11 @@ it('still emits a native settings proposal for scientist review, with no executi
  const f=setup([{id:'proposal',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'gc_review',gcReview:proposal})}}]},finish_reason:'tool_calls'}]}]);
  const result=await f.run({prompt:'Change the peak width to 18 seconds.'});expect(result).toMatchObject({success:true,gcReviewProposal:proposal});expect(f.events).toContainEqual({type:'gc_review_proposal',gcReview:proposal});expect(f.requests[0]).not.toHaveProperty('max_tokens');expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();
 });
+it('retains the scientific explanation accompanying a native settings proposal',async()=>{
+ const proposal={operation:'integrate-gc',measurementId:'MSR-1',parameterChanges:{}},text='The saved engine suppresses this maximum by spacing; the next integration uses resolved-valley detection with the same settings.';
+ const f=setup([{id:'proposal',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'gc_review',text,gcReview:proposal})}}]},finish_reason:'tool_calls'}]}]);
+ expect(await f.run({prompt:'Prepare the corrected integration.'})).toMatchObject({success:true,gcReviewProposal:proposal,notes:[text]});expect(f.execute).not.toHaveBeenCalled();
+});
 it.each(['compile_event_graph_draft','delete_record'])('refuses an undeclared tool %s before dispatch',async name=>{
  const f=setup([{id:'bad',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name,arguments:'{}'}}]},finish_reason:'tool_calls'}]}]);
  expect((await f.run()).success).toBe(false);expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();expect(f.client.complete).not.toHaveBeenCalled();

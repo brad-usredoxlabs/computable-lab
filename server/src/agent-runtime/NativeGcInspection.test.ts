@@ -7,6 +7,7 @@ import {ChatTaskService} from './ChatTaskService.js';
 import {InteractionController} from './InteractionController.js';
 import {GcTaskService} from './GcTaskService.js';
 import {taskRoot} from './WorkspaceTaskEntry.js';
+import {create} from '../contracts/recordHarness.js';
 const fixtures:Array<Awaited<ReturnType<typeof gcAnalysisHarness>>>=[];
 afterEach(async()=>{for(const fixture of fixtures.splice(0))await fixture.close()});
 it('binds native chat to the displayed artifacts, reads an unaccepted signal feature and refuses invalid or stale reads without scientific writes',async()=>{
@@ -16,6 +17,8 @@ it('binds native chat to the displayed artifacts, reads an unaccepted signal fea
  const service=new GcTaskService(f.ctx,root,gcTestActor);let view=await service.get(owner.conversationId),action=view.state.tasks[0]!.actions[0]!;
  view=await service.update(owner.conversationId,{taskId:owner.taskId,actionId:action.actionId,expectedActionRevision:action.revision,workingValues:{fields:{measurementId:f.standard.measurementId,'gc.selectedRunId':f.standard.analysisRunId}}});
  const original=(await f.ctx.store.get('AOUT-STANDARD-SIGNAL'))!,changed=await f.ctx.store.update({envelope:{...original,payload:{...original.payload,inlineValue:{axis:[0,1,1.5,2,3],values:[0,10,100,20,0],baseline:[0,0,0,0,0],axis_units:'min',value_units:'pA'}}},actor:gcTestActor});expect(changed.success).toBe(true);
+ const decisions=await create(f.ctx,'analysis-output-artifact',{kind:'analysis-output-artifact',id:'AOUT-STANDARD-DECISIONS',title:'Synthetic native peak decisions',name:'peak_decisions',runRef:{kind:'record',type:'analysis-run',id:f.standard.analysisRunId},dataKind:'table',inlineValue:{version:1,engine_version:'2.1.0',rows:[{sample_index:2,rt_min:1.5,status:'candidate',measurements:[{status:'rejected_width',height_pa:100,area_pa_min:.5,width_min:.005}]}]}});await f.ctx.authorizationService.ensureOwnerPolicy(decisions,gcTestActor);
+ const integrated=(await f.ctx.store.get(f.standard.analysisRunId))!;expect((await f.ctx.store.update({envelope:{...integrated,payload:{...integrated.payload,outputManifest:{...integrated.payload.outputManifest as any,artifactRefs:{...(integrated.payload.outputManifest as any).artifactRefs,peak_decisions:{artifactRecordId:decisions.recordId}}}}},actor:gcTestActor})).success).toBe(true);
  const protectedIds=[f.standard.analysisRunId,f.standard.methodId,f.standard.peakId,'AOUT-STANDARD-SIGNAL'],before=await Promise.all(protectedIds.map(async id=>contentHash((await f.ctx.store.get(id))!.payload))),controller=new InteractionController(f.ctx,root,gcTestActor),context=await controller.chatContext(owner.conversationId);
  expect(context).toMatchObject({contextVersion:1,displayedSources:[{recordId:f.standard.analysisRunId,artifacts:expect.arrayContaining([{role:'signal',recordId:'AOUT-STANDARD-SIGNAL',revision:expect.any(String)}])}]});
  const bridge=vi.fn(()=>{throw new Error('No execution in an evidence read')}),requests:any[]=[];
@@ -23,6 +26,11 @@ it('binds native chat to the displayed artifacts, reads an unaccepted signal fea
  const result=await chat.run(gcTestActor,'A visible narrow peak at 1.5 minutes is missing from the table.','analysis',{runId:'RUN-GCA-TEST',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{...binding,messageId:'inspection-question',originRoute:'/runs/RUN-GCA-TEST/gc'}},async(forward,instruction,context,nativeReadTool)=>orchestrator.run({surface:'analysis',prompt:'Inspect the visible feature at 1.5 minutes.',context:{...context!,agentDiscussionInstruction:instruction},nativeReadTool,onEvent:forward}),()=>{});
  expect(result).toMatchObject({success:true,usage:{toolCalls:1,turns:2}});expect(bridge).not.toHaveBeenCalled();expect(await Promise.all(protectedIds.map(async id=>contentHash((await f.ctx.store.get(id))!.payload)))).toEqual(before);
  const reads=(await controller.chatReadTools(owner.conversationId))!;
+ expect(reads.definitions.map(tool=>tool.function.name)).toEqual(['inspect_gc_graph','explain_gc_peaks','inspect_gc_trace']);
+ const graph=await reads.execute('inspect_gc_graph',{}) as any;expect(graph.graph.sourceSampleCount).toBe(5);expect(graph.engineContract).toMatchObject({known:true,detection:'resolved-valley'});
+ const explanation=await reads.execute('explain_gc_peaks',{startMin:1.4,endMin:1.6}) as any;expect(explanation.savedDecisions).toMatchObject([{rt_min:1.5,measurements:[{status:'rejected_width'}]}]);expect(explanation.detectionReplay).toMatchObject({available:true,decisions:[{rt_min:1.5,status:'candidate'}]});
+ await expect(inspectGcTrace(f.ctx,gcTestActor,{analysisRunId:f.standard.analysisRunId,peakArtifactId:f.standard.peakId,signalArtifactId:'AOUT-STANDARD-SIGNAL',decisionArtifactId:decisions.recordId,decisionRevision:'changed'},1,2)).rejects.toThrow(/decisions changed/);
+ expect(await Promise.all(protectedIds.map(async id=>contentHash((await f.ctx.store.get(id))!.payload)))).toEqual(before);
  await expect(reads.execute('inspect_gc_trace',{startMin:1,endMin:2,artifactId:'OTHER'})).rejects.toThrow(/arguments/);
  await expect(reads.execute('inspect_gc_trace',{startMin:1,endMin:2,source:'other'})).rejects.toThrow(/arguments/);
  await expect(inspectGcTrace(f.ctx,'USR-STRANGER',{analysisRunId:f.standard.analysisRunId,peakArtifactId:f.standard.peakId,signalArtifactId:'AOUT-STANDARD-SIGNAL'},1,2)).rejects.toThrow(/unavailable/);

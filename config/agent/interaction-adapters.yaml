@@ -1004,6 +1004,8 @@ adapters:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
         readTools:
+        - {name: inspect_gc_graph, effect: read-only, scope: displayed-sources}
+        - {name: explain_gc_peaks, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_trace, effect: read-only, scope: displayed-sources}
       title: GC standard and peak review
       purpose: Attach original acquisition files to a run, explicitly integrate a pinned method and review provisional
@@ -1268,6 +1270,8 @@ adapters:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
         readTools:
+        - {name: inspect_gc_graph, effect: read-only, scope: displayed-sources}
+        - {name: explain_gc_peaks, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_trace, effect: read-only, scope: displayed-sources}
       title: GC sample comparison and quantities
       purpose: Compare reviewed standard and sample integrations, retain matching/quantity assumptions, explicitly

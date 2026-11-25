@@ -17,7 +17,7 @@ async function setup(){
  f.ctx.storageService=new StorageService([{id:'source',label:'Contract source',kind:'local-mount',mountPath:source,default:true}]);
  const owned=async(schema:string,payload:Record<string,unknown>)=>{const record=await create(f.ctx,schema,payload);await f.ctx.authorizationService.ensureOwnerPolicy(record,actor);return record};
  await owned('run',{kind:'run',recordId:'RUN-GC-CONTRACT',status:'planned',title:'GC contract run',createdBy:actor});await owned('gc-method',{kind:'gc-method',id:'GCM-CONTRACT',name:'Contract method',method_version:1});
- const engine=parse(await readFile(new URL('../../../records/seed/analysis-engine/ENG-PEAKINTEG-2.yaml',import.meta.url),'utf8'));delete engine.$schema;await owned('analysis-engine',engine);
+ const engine=parse(await readFile(new URL('../../../records/seed/analysis-engine/ENG-PEAKINTEG-2-1.yaml',import.meta.url),'utf8'));delete engine.$schema;await owned('analysis-engine',engine);
  const native=new FormDraftService(f.ctx,actor),intent={operation:'attach-gc-package',runId:'RUN-GC-CONTRACT',deviceId:'source',directoryKey:'standard.D',methodId:'GCM-CONTRACT',sourceDocuments:[{deviceId:'source',path:'manual.txt',role:'manual'}]};
  return {...f,source,native,intent,owned};
 }
@@ -55,7 +55,7 @@ it('pins available accepted actual execution while leaving its run and actual gr
 },30000);
 
 it('can pin a shared engine without reusing another scientists private snapshot',async()=>{
- const f=await setup(),engine=(await f.ctx.store.get('ENG-PEAKINTEG-2'))!,older=await new RecordRevisionService(f.ctx.store).capture(engine,'USR-OTHER','research-use');await f.ctx.authorizationService.ensureOwnerPolicy(older,'USR-OTHER');
+ const f=await setup(),engine=(await f.ctx.store.get('ENG-PEAKINTEG-2-1'))!,older=await new RecordRevisionService(f.ctx.store).capture(engine,'USR-OTHER','research-use');await f.ctx.authorizationService.ensureOwnerPolicy(older,'USR-OTHER');
  expect(await f.ctx.authorizationService.canAccess(actor,'read',older)).toBe(false);
  const attachment=await f.native.compile({adapter:'gc-review',intent:f.intent}),saved=await f.native.accept(tuple(attachment));
  const {gcReviewPolicy}=await import('./GcReview.js'),parameters=Object.fromEntries(Object.entries(gcReviewPolicy().schema.$defs.parameters.properties).filter(([,value])=>(value as any).default!==undefined).map(([name,value])=>[name,(value as any).default]));const draft=await f.native.compile({adapter:'gc-review',intent:{operation:'integrate-gc',measurementId:saved.measurementId,parameters}});

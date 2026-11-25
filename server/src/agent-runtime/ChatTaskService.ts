@@ -99,7 +99,9 @@ export class ChatTaskService {
       const {InteractionController}=await import('./InteractionController.js');
       const native=object(await new InteractionController(this.ctx,this.root,actor).dispatch(state.conversationId,'compileReview',{taskId:current.taskId,actionId:interaction.actionId,expectedRevision:fresh.revision,intent:proposal}));
       if(object(native.compiled).canAccept!==true)throw new AgentRuntimeError('The native review needs attention in the main pane.');
-      result={...result,notes:[reviewPolicy.readyMessage]};
+      // Keep the scientific explanation alongside the native review action.
+      // Replacing it with a stock acceptance sentence hides the diagnosis.
+      result={...result,notes:[...new Set([...(result.notes??[]).filter(note=>note.trim()),reviewPolicy.readyMessage])]};
      }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);

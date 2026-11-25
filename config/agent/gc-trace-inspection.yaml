@@ -2,6 +2,8 @@ type: function
 function:
   name: inspect_gc_trace
   description: >-
+    Read every raw saved sample and baseline for a narrow GC interval. Prefer
+    inspect_gc_graph for an overview or explain_gc_peaks for a missing-peak diagnosis.
     Read the saved signal and baseline drawn for the selected GC integration,
     including features absent from its accepted peak table. Request the relevant
     retention-time interval. Returns every stored sample in that interval at full

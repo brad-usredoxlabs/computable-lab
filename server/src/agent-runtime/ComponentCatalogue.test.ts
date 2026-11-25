@@ -46,7 +46,7 @@ it('filters declarations, rejects execution/identity arguments, and does not inv
 it('publishes and checks the universal native evidence and read-only inspection contract without reading scientific records',async()=>{
  const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(),reads=vi.spyOn(ctx.store,'get');
  const component=(await discoverComponents(ctx,{componentId:'gc-review'})).components[0]!;
- expect(component.contract?.aiContext).toMatchObject({schema:BASE+'workflow/native-ai-context.schema.yaml',selection:'displayed-sources-at-observed-revisions',readTools:[{name:'inspect_gc_trace',effect:'read-only',scope:'displayed-sources'}]});expect(reads).not.toHaveBeenCalled();
+ expect(component.contract?.aiContext).toMatchObject({schema:BASE+'workflow/native-ai-context.schema.yaml',selection:'displayed-sources-at-observed-revisions',readTools:['inspect_gc_graph','explain_gc_peaks','inspect_gc_trace'].map(name=>({name,effect:'read-only',scope:'displayed-sources'}))});expect(reads).not.toHaveBeenCalled();
  const catalogue=await discoverComponents(ctx,{}),withoutInspection=structuredClone(component);delete withoutInspection.contract!.aiContext;expect(componentContractHash(ctx,catalogue,component)).toBe(componentContractHash(ctx,catalogue,withoutInspection));
  doc.adapters['gc-review'].discovery.aiContext.schema='https://computable-lab.com/schema/not-installed.yaml';await writeFile(path,stringify(doc));expect((await discoverComponents(ctx,{componentId:'gc-review'},{registryPath:path})).components[0]!.availability).toMatchObject({installed:false,reasons:expect.arrayContaining(['Native AI context schema is not registered.'])});
 });

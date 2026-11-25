@@ -1,0 +1,24 @@
+version: 1
+engines:
+  ENG-PEAKINTEG-1: {version: 1.0.0, detection: legacy-distance}
+  ENG-PEAKINTEG-2: {version: 2.0.0, detection: legacy-distance}
+  ENG-PEAKINTEG-2-1: {version: 2.1.0, detection: resolved-valley}
+parameters:
+  baseline_correction: Defines the saved baseline estimate. It affects detection, boundaries, height and area; it does not identify compounds.
+  baseline_window_s: Global rolling-min baseline window in seconds. Every timed-event segment bounds the rolling filters. This is not a separate rising-baseline fit after 40 minutes.
+  peak_width_s: Global baseline refinement window and segment-effective spacing between competing maxima. Also scales both equivalent-width rejection bounds. Changing it can change the baseline indirectly through changed detections.
+  slope_sensitivity: A fraction of (segment maximum raw signal minus segment minimum baseline), producing a signal-above-baseline floor in pA. Despite its name, it does not measure a derivative or require an onset slope crossing.
+  min_width_factor: Lower rejection bound on area_pa_min / height_pa, multiplied by segment-effective peak_width_s. Width is equivalent width, never FWHM. Lowering it cannot rescue a maximum suppressed by spacing.
+  max_width_factor: Upper rejection bound on area_pa_min / height_pa, multiplied by segment-effective peak_width_s. Reducing expected width reduces this ceiling as well as spacing.
+  area_reject_pa_min: Reject a measured candidate below this baseline-corrected integrated area. Tall peaks can have small area.
+  height_reject_pa: Reject a measured candidate below this height above its baseline.
+  timed_events: Integration state and overrides apply from each event until the next; omitted numeric overrides use global values. Baseline mode/window are global, not timed-event fields.
+  manual_splits: Declared boundaries within detected peak windows. A split cannot create a peak outside detected windows.
+rules:
+  legacy-distance: Retain local raw-signal maxima above the segment floor, ranked by descending raw signal. Suppress a candidate less than peak_width_s from a retained maximum even when a resolved baseline valley separates them. This is a known limitation of engines 1 and 2.
+  resolved-valley: Retain local raw-signal maxima above the segment floor. Apply expected-width spacing only inside the same connected above-floor region. A sample at or below the floor resolves regions. Area, height and equivalent-width gates still apply; this is not deconvolution.
+limits:
+  - Engine parameters and observations alone do not prove chemical identity or quantitative calibration.
+  - Use the engine that produced the selected result, not the currently configured engine for future integrations.
+  - Legacy decision replay against the saved baseline is a detection diagnostic, not a new integration or proof of a later rejection reason.
+  - Changing detection settings can change baseline refinement and other peaks. Compare peak identities and measurements, not just total counts.

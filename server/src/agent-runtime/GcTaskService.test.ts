@@ -41,7 +41,9 @@ it('projects an AI proposal once, deterministically recompiles manual edits and 
  const baseline=view.state.tasks[0]!.actions[0]!.workingValues.fields;
  const proposal={operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'};
  const chat=new ChatTaskService(f.ctx,taskRoot(f.ctx));
- await chat.run(actor,'Review these GC inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'GC source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-fields',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>({success:true,gcReviewProposal:proposal}),()=>{});
+ const explanation='These are the original acquisition files; review the source before integration.';
+ const response=await chat.run(actor,'Review these GC inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'GC source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-fields',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>({success:true,gcReviewProposal:proposal,notes:[explanation]}),()=>{});
+ expect(response.notes).toContain(explanation);expect(response.notes!.some(note=>note.includes('Proposed changes'))).toBe(true);
  view=await f.service.get(f.owner.conversationId);action=view.state.tasks[0]!.actions[0]!;
  expect(action.review).toBeDefined();expect(action.workingValues.fields).toMatchObject({'intake.directoryKey':'standard.D','intake.note':'My unsaved note','gc.identityQuery':'manual query'});
  expect(action.workingValues.reviewBaseline).toEqual(baseline);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
@@ -57,7 +59,7 @@ it('projects an AI proposal once, deterministically recompiles manual edits and 
 it('accepts the explicit execution command envelope without treating it as a native save review',async()=>{const f=await setup(),v=await f.service.get(f.owner.conversationId),t=v.state.tasks[0]!,a=t.actions[0]!;await expect(f.service.save(f.owner.conversationId,{taskId:t.taskId,actionId:a.actionId,expectedRevision:v.state.revision,input:{operation:'execute-integration',analysisRunId:'ANR-NOT-ACCEPTED'}})).rejects.toThrow(/Accept this integration/);},30000);
 
 it('preserves manual integration settings in a small AI patch, saves one reviewed run and never executes on proposal or acceptance',async()=>{
- const f=await setup(),engine=parse(await readFile(new URL('../../../records/seed/analysis-engine/ENG-PEAKINTEG-2.yaml',import.meta.url),'utf8'));delete engine.$schema;const record=await create(f.ctx,'analysis-engine',engine);await f.ctx.authorizationService.ensureOwnerPolicy(record,actor);
+ const f=await setup(),engine=parse(await readFile(new URL('../../../records/seed/analysis-engine/ENG-PEAKINTEG-2-1.yaml',import.meta.url),'utf8'));delete engine.$schema;const record=await create(f.ctx,'analysis-engine',engine);await f.ctx.authorizationService.ensureOwnerPolicy(record,actor);
  let view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
  const attached=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}});
  view=await f.service.save(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:attached.view.state.revision,review:tuple(attached.compiled)});action=view.state.tasks[0]!.actions[0]!;

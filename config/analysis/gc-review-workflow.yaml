@@ -1,5 +1,5 @@
 version: 1
-integrationRecipe: config/analysis/gc-integration-v2.yaml
+integrationRecipe: config/analysis/gc-integration-v2-1.yaml
 revisionScope: gc-review
 schema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml
 nativeSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml

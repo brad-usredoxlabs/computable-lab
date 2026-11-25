@@ -922,6 +922,7 @@ export function parseAgentIntentArgs(args: Record<string, unknown>): AgentIntent
   if (intent === 'event_graph' || intent === 'deck_layout' || intent === 'create_record' || intent === 'sequence_action' || intent === 'protocol_edit' || intent === 'workspace_action' || intent === 'protocol_method' || intent === 'run_execution' || intent === 'gc_review' || intent === 'compose_workstate' || intent === 'compose_analysis' || intent === 'query_workstate_history' || intent === 'event_shorthand' || intent === 'compose_record_draft' || intent === 'compose_receiving' || intent === 'compose_execute_chain') {
     return {
       intent,
+      ...(intent === 'gc_review' && typeof args.text === 'string' && args.text.trim() ? {text:args.text} : {}),
       ...(typeof args.platformId === 'string' && args.platformId.trim().length > 0 ? { platformId: args.platformId.trim() } : {}),
       ...(typeof args.variantId === 'string' && args.variantId.trim().length > 0 ? { variantId: args.variantId.trim() } : {}),
       ...(intent === 'protocol_edit' && Array.isArray(args.ops) ? { ops: args.ops } : {}),
