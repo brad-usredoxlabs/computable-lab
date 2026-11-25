@@ -1,0 +1,25 @@
+import {expect,test} from '@playwright/test'
+const html=`<html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><style>body{margin:0}*{box-sizing:border-box}</style><script type="module">import RefreshRuntime from '/@react-refresh';RefreshRuntime.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;</script><script type="module" src="/@vite/client"></script></head><body><div id="root"></div><script type="module" src="/e2e/fixtures/gc-proposal-preview.tsx"></script></body></html>`
+for(const width of [1440,390])test(`keeps the integration change and single acceptance visible at ${width}px`,async({page},info)=>{
+ test.setTimeout(60000)
+ page.on('pageerror',error=>console.log('Browser error:',error.message))
+ await page.setViewportSize({width,height:900})
+ const writes:string[]=[]
+ await page.route(url=>url.pathname.startsWith('/api/'),async route=>{if(route.request().method()!=='GET')writes.push(route.request().url());await route.abort()})
+ await page.route('**/__gc-proposal-fixture',route=>route.fulfill({contentType:'text/html',body:html}))
+ await page.goto('/__gc-proposal-fixture')
+ const accept=page.getByRole('button',{name:'Accept and re-integrate',exact:true}),settings=page.locator('details').filter({has:page.getByText('Integration settings',{exact:true})})
+ await expect(accept).toBeInViewport({timeout:30000});await expect(settings).not.toHaveAttribute('open')
+ await expect(page.getByText('2 → 0.5')).toBeVisible();await expect(page.getByTestId('chromatogram-svg')).toBeInViewport()
+ await page.screenshot({path:info.outputPath(`proposal-compact-${width}.png`)})
+ await page.locator('.gc-workflow').evaluate(element=>{element.scrollTop=700})
+ await expect(accept).toBeInViewport()
+ await page.getByRole('button',{name:'Edit settings'}).click();await expect(settings).toHaveAttribute('open')
+ await expect(accept).toBeInViewport()
+ await page.getByTestId('fixture-params-timed_events-2-area_reject_pa_min').fill('0.4')
+ await expect(page.getByText('2 → 0.4')).toBeVisible()
+ await page.screenshot({path:info.outputPath(`proposal-${width}.png`)})
+ await accept.click();await expect(accept).toHaveCount(0);await expect(page.getByTestId('accepted-count')).toHaveText('1')
+ const parameters=JSON.parse(await page.getByTestId('accepted-parameters').innerText());expect(parameters.timed_events[2].area_reject_pa_min).toBe(.4);expect(parameters.manual_splits).toEqual([{at_min:44.907}]);expect(parameters.area_reject_pa_min).toBe(1.666667)
+ expect(writes).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+})

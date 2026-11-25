@@ -22,6 +22,19 @@ beforeEach(()=>{
  vi.mocked(apiClient.executeAnalysisRun).mockResolvedValue({} as any)
 })
 afterEach(()=>{cleanup();vi.resetAllMocks()})
+it('keeps an AI integration proposal readable beside the chromatogram without opening the full settings or offering a competing run action',async()=>{
+ const prior={backend:'stdlib',timed_events:[{at_min:40,integration:'on',area_reject_pa_min:2}]},parameters={...prior,timed_events:[{at_min:40,integration:'on',area_reject_pa_min:0.5}]}
+ const accept=vi.fn(),review=vi.fn(),execute=vi.fn()
+ const {container}=render(<CreationFieldsProvider values={{'gc.parameters':parameters,'gc.selectedRunId':'ANR-1'}} change={vi.fn().mockResolvedValue(undefined)}><FormProposalProvider baseline={{'gc.parameters':prior}} active operation="integrate-gc" review={{label:'Accept',canAccept:true,busy:false,onAccept:accept,onReject:vi.fn()}}><GcIntegrationReview measurementId="MSR-1" controller={{actionId:'ACTION',changed:'proposal',review,execute}} onClose={vi.fn()} onUpdated={vi.fn()}/></FormProposalProvider></CreationFieldsProvider>)
+ await screen.findByTestId('chromatogram-svg')
+ const settings=container.querySelector<HTMLDetailsElement>('[data-journey-board="gc-integrate"]')!
+ expect(settings.open).toBe(false)
+ expect(screen.getByText('2 → 0.5')).toBeVisible()
+ expect(screen.queryByRole('button',{name:/Re-integrate this standard/})).toBeNull()
+ expect(execute).not.toHaveBeenCalled();expect(accept).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByRole('button',{name:'Edit settings'}));expect(settings.open).toBe(true);expect(execute).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByRole('button',{name:'Accept and re-integrate'}));expect(accept).toHaveBeenCalledOnce()
+})
 it('collects peak names and saves them all with the completion in ONE accepted draft',async()=>{
  render(<GcIntegrationReview entryId="ISEN-1" onClose={vi.fn()} onUpdated={vi.fn()}/> )
  await screen.findByTestId('chromatogram-svg')
@@ -153,7 +166,7 @@ it('projects proposed names into the native table, keeps edits possible and prev
  expect(select).not.toBeDisabled();fireEvent.change(select,{target:{value:'CHEBI:2'}});
  await waitFor(()=>expect(change).toHaveBeenCalledWith('gc.draftNames',expect.objectContaining({'1':expect.objectContaining({compoundRef:expect.objectContaining({id:'CHEBI:2'})})})));
  expect(screen.getByRole('button',{name:/Save names & finish standard/})).toBeDisabled();
- expect(screen.getByRole('button',{name:/Re-integrate this standard/})).toBeDisabled();
+ expect(screen.queryByRole('button',{name:/Re-integrate this standard/})).toBeNull();
  expect(controller.commit).not.toHaveBeenCalled();expect(controller.execute).not.toHaveBeenCalled();expect(gcReviewApi.accept).not.toHaveBeenCalled();
 });
 

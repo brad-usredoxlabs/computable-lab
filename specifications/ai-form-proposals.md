@@ -18,6 +18,12 @@ The prompt includes the active component contract, server-owned working fields, 
 
 An unset agent output budget uses the configured provider’s advertised model output allowance, when available; otherwise it stays unspecified. Explicit operator limits are respected. Streaming usage is retained, and a response cut off by a provider is reported without coercing it into an event-graph draft or accepting an incomplete native proposal.
 
+## Reviewing a proposed GC change
+
+A pending proposal has one prominent acceptance action in the chromatogram pane. Its compact summary uses the native parameter labels and shows individual changed values, including the declared start time for regional settings. It does not repeat the whole settings document. The acceptance control stays visible while scrolling; **Edit settings** opens the full native form when needed. Receiving a proposal leaves that form collapsed, and the ordinary integration button is hidden until the proposal is accepted or rejected.
+
+For integration proposals, **Accept and re-integrate** uses the existing reviewed-draft acceptance and explicit execution command in one scientist gesture. Preparing a review and running an accepted integration have distinct progress labels. The optional global area override is not marked as changed when both the baseline and proposed override are absent.
+
 ## Saving and running
 
 Accept uses the existing actor-bound draft ID, revision and review hash. The existing native compiler rechecks sources, policy and the reviewed writes. Mapping source checks include the reference-library revision and producing peak-artifact revision. The native method revision records the exact assignments, measured retention times, source run/artifact, actor, evidence and explicit ordering assumption. Repeated acceptance is idempotent.

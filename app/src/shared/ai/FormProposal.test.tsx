@@ -4,6 +4,11 @@ import {FormProposalProvider,FormProposalField,FormProposalActions,formValue} fr
 import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
 import {useCreationField} from '../../collections/useCreationField'
 afterEach(cleanup)
+it('does not label an unset optional field as a proposed change',()=>{
+ const {container}=render(<FormProposalProvider baseline={{}} active><FormProposalField path="gc.areaReject" value={null}><input aria-label="Global threshold" defaultValue="1.666667"/></FormProposalField></FormProposalProvider>)
+ expect(container.querySelector('[data-proposed-field]')).toBeNull()
+ expect(screen.queryByText('Proposed · not saved')).toBeNull()
+})
 it('decorates the native control with readable differences and one batch accept',()=>{
  const accept=vi.fn(),reject=vi.fn()
  render(<FormProposalProvider baseline={{'settings.parameters':{width:12}}} active>

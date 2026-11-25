@@ -15,6 +15,7 @@ import {GcSampleComparison} from './GcSampleComparison'
 import './GcIntegrationReview.css'
 import {useCreationField} from '../../collections/useCreationField'
 import {NativeJourneyMap} from '../../journeys/NativeJourneyMap'
+import {GcProposalReview} from './GcProposalReview'
 
 type Peak=Record<string,unknown>
 interface Result {runId:string;signal:RenderableArtifact;peaks:RenderableArtifact;rows:Peak[];columns:Array<{name:string;units?:string}>}
@@ -42,7 +43,6 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
  const context=measurementId?{measurementId}:{entryId}
  const mounted=useRef(true),editor=useRef<HTMLElement>(null),resultRequest=useRef(0)
  const mapContainer=useRef<HTMLElement>(null)
- useEffect(()=>{if(proposalPending&&formProposal?.operation==='integrate-gc'){const board=mapContainer.current?.querySelector<HTMLDetailsElement>('[data-journey-board="gc-integrate"]');if(board)board.open=true}},[proposalPending,formProposal?.operation,data]);
  async function showRun(runId:string,policy:GcReviewState['policy'],restoring=false){
   const request=++resultRequest.current
   const {record}=await apiClient.getAnalysisRun(runId),payload=record.payload
@@ -252,6 +252,11 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
 
  const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${draftFor(row)?.compoundRef.label??saved(row)?.label??''}`}))??[]
  return <section ref={mapContainer} className="gc-review" aria-label="GC chromatogram review">
+  <GcProposalReview parameters={parameters??{}} parameterSchema={data?.policy.parameterSchema??{}} fieldScope={fieldScope} areaRejectField={data?.policy.areaRejectField} areaReject={areaReject} onEdit={()=>{
+   const board=mapContainer.current?.querySelector<HTMLElement>(formProposal?.operation==='integrate-gc'?'[data-journey-board="gc-integrate"]':'[data-journey-board="gc-identify"]')
+   if(board instanceof HTMLDetailsElement)board.open=true
+   board?.scrollIntoView?.({block:'start'});board?.focus({preventScroll:true})
+  }}/>
   <NativeJourneyMap definition="gc-review" context={{...context,...(selectedRunId?{selectedRunId}: {})}} revision={JSON.stringify(data?.runs)+':'+JSON.stringify(data?.method.payload.analysis?.compound_assignments)} pendingChanges={pendingCount}/>
 
   <header><div><h3>{data?.entry.payload.sampleName??'Chromatogram review'}</h3><p>{data?.package.payload.title}</p></div>
@@ -276,7 +281,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
      {(()=>{const latest=[...data.runs].reverse()[0];if(!latest)return 'No integration has been run for this acquisition yet. Integrate it to get measured peaks, then match and save them.';return `Latest integration ${latest.recordId} — ${latest.status}. ${latest.status==='failed'?'It produced no peak table; run it again or check the integration settings.':latest.status==='queued'?'Accepting the settings queued it; it has not run yet.':''}`})()}
     </p>
    )}
-   <button type="button" disabled={!!busy||proposalPending} onClick={()=>void integrate()}>{controller?(result?'Re-integrate this standard — runs the peak integrator':'Integrate this standard — runs the peak integrator'):(result?'Re-integrate trace — runs the peak integrator':'Integrate trace — runs the peak integrator')}</button>
+   {!proposalPending&&<button type="button" disabled={!!busy||!!formProposal?.saving} onClick={()=>void integrate()}>{controller?(result?'Re-integrate this standard — runs the peak integrator':'Integrate this standard — runs the peak integrator'):(result?'Re-integrate trace — runs the peak integrator':'Integrate trace — runs the peak integrator')}</button>}
    {controller&&data.runs.find(run=>run.recordId===selectedRunId)?.status==='queued'&&<button type="button" disabled={!!busy||!!formProposal?.saving} onClick={()=>{setBusy('Running the reviewed integration…');setError('');void controller.execute(selectedRunId).then(()=>load()).then(next=>showRun(selectedRunId,next.policy,true)).then(()=>onUpdated()).catch(cause=>setError((cause as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}>Resume queued integration</button>}
    {data.runs.length>0&&<label>Saved integrations<select aria-label="Saved integrations" value={selectedRunId||result?.runId||''} disabled={!!busy||!!formProposal?.saving} onChange={event=>{const id=event.target.value;if(!id)return;setSelectedRunId(id);if(data.runs.find(run=>run.recordId===id)?.status!=='succeeded'){setResult(null);return}setBusy('Loading saved integration…');setError('');void showRun(id,data.policy).catch(e=>setError((e as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}><option value="">Choose an integration…</option>{data.runs.map((run,index)=><option key={run.recordId} value={run.recordId}>{index+1}. {run.title} · {run.status}</option>)}</select></label>}
   </>}

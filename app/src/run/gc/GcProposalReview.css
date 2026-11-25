@@ -1,0 +1,9 @@
+.gc-proposal-review{position:sticky;top:0;z-index:6;isolation:isolate;background:var(--bg-primary,#fff);scroll-margin-top:12px}
+.gc-proposal-review .form-proposal__actions{margin:0 0 12px;padding:12px 14px;border-radius:8px;box-shadow:0 3px 8px #0002}
+.gc-proposal-review .form-proposal__actions h3{font-size:1rem;margin:0 0 8px}
+.gc-proposal-review__changes{list-style:none;padding:0;margin:0 0 8px;max-height:25vh;overflow:auto}
+.gc-proposal-review__changes li{display:flex;gap:8px 16px;flex-wrap:wrap;justify-content:space-between;margin:4px 0}
+.gc-proposal-review__changes strong{white-space:nowrap}
+.gc-proposal-review .form-proposal__actions p{font-size:.85rem}
+.gc-proposal-review .form-proposal__accept{background:var(--accent,#0969da);color:#fff;border-color:var(--accent,#0969da);font-weight:600}
+@media(max-width:768px){.gc-proposal-review{top:0}.gc-proposal-review .form-proposal__actions{padding:10px}.gc-proposal-review .form-proposal__actions>div{gap:4px}.gc-proposal-review button{margin:0;font-size:.85rem}}
