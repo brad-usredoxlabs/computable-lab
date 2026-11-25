@@ -185,6 +185,8 @@ export interface ResolveMentionDeps {
 // ============================================================================
 
 export interface AgentRequest {
+  /** A server-owned native owner's read capability; never taken from an HTTP body. */
+  nativeReadTool?:import('./NativeReadTools.js').NativeReadTools['execute'];
   /** The user's natural-language instruction. */
   prompt: string;
   /** Recent conversational turns prior to the current prompt. */
@@ -398,6 +400,7 @@ export interface EditorContext {
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
   agentDiscussionTool?:{intent:string;inputField:string};
+  agentDiscussionReadTools?:ToolDefinition[];
   nativeInteraction?:Record<string,unknown>
   runExecution?:Record<string,unknown>
   protocolLibrary?:Record<string,unknown>;

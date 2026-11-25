@@ -12,6 +12,7 @@ import {contentHash} from '../revisions/RecordRevisionService.js';
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
 export interface InteractionHandler {
+ chatReadTools?(id:string):Promise<import('../ai/NativeReadTools.js').NativeReadTools|null>;
  revise?(id:string,input:unknown):Promise<unknown>;
  chatContext?(id:string):Promise<Record<string,unknown>>;
  restoreRead?(id:string):Promise<unknown>;
@@ -41,9 +42,24 @@ export class InteractionController {
  async chatContext(id:string){
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
   if(!action?.adapterId)return null;
-  const handler=await this.handler(action.adapterId),definition=taskJourneyDefinition(task!);
+  const handler=await this.handler(action.adapterId),spec=await interactionAdapter(this.ctx,action.adapterId),definition=taskJourneyDefinition(task!);
   const native=handler.chatContext?await handler.chatContext(id):{fields:object(action.workingValues.fields),review:action.review??null};
+  if(spec.discovery?.aiContext&&!this.ctx.validator.validate(native,spec.discovery.aiContext.schema).valid)throw new AgentRuntimeError('The component AI evidence snapshot does not match its declared contract.',503);
   return native||definition?{component:action.adapterId,...native,...(definition?{journey:await readJourneyView(this.ctx,this.root,this.actor,definition,{conversationId:id,taskId:task!.taskId})}:{})}:null;
+ }
+ async chatReadTools(id:string){
+  const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
+  if(!action?.adapterId)return null;
+  const spec=await interactionAdapter(this.ctx,action.adapterId),declared=spec.discovery?.aiContext?.readTools??[];
+  if(!declared.length)return null;
+  const tools=await (await this.handler(action.adapterId)).chatReadTools?.(id)??null;
+  if(tools&&typeof tools.verifyCurrent!=='function')throw new AgentRuntimeError('The component has no native inspection source verifier.',503);
+  if(tools?.definitions.some(tool=>!declared.some(item=>item.name===tool.function.name)))throw new AgentRuntimeError('The component offered an undeclared AI inspection tool.',503);
+  return tools?{definitions:tools.definitions,verifyCurrent:()=>tools.verifyCurrent(),execute:async(name:string,args:Record<string,unknown>)=>{
+   const definition=tools.definitions.find(tool=>tool.function.name===name);
+   if(!definition||!this.ctx.validator.validateWithSchema(args,definition.function.parameters).valid)throw new AgentRuntimeError('Invalid arguments for the declared native inspection tool.',400);
+   return tools.execute(name,args);
+  }}:null;
  }
  async get(id:string):Promise<Awaited<ReturnType<typeof readAgentTask>>>{
   const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);

@@ -19,6 +19,7 @@ import { deriveContextCacheKey } from '../../ai/systemPrompt.js';
 import { clearHeldShorthandIntent, clearAcceptedShorthandBindings } from '../../ai/shorthandChat.js';
 import type { PromptWarmupManager } from '../../ai/warm/PromptWarmupManager.js';
 import type { CreationJourneyCheckpoint } from '../../ai-threads/CreationJourneyCheckpoint.js';
+import type {NativeReadTools} from '../../ai/NativeReadTools.js';
 
 export interface DraftEventsBody {
   prompt: string;
@@ -388,10 +389,11 @@ export function createAIHandlers(
       try {
         const actor = resolveLedgerActor ? await resolveLedgerActor(request).catch(() => null) : null;
         if(chatTasks&&context.journeyThread&&!actor)throw new Error('Select or sign in as a lab user before starting a conversation task.');
-        let forwardEvent=sendEvent,discussionInstruction:string|undefined;
+        let forwardEvent=sendEvent,discussionInstruction:string|undefined,nativeReadTool:NativeReadTools['execute']|undefined;
         const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
           context: {...restoredContext,...(discussionInstruction?{agentDiscussionInstruction:discussionInstruction}:{})},
+          ...(nativeReadTool?{nativeReadTool}:{}),
           ...(history ? { history } : {}),
           ...(attachments ? { attachments } : {}),
           ...(resumeAnswers ? { clarificationAnswers: resumeAnswers } : {}),
@@ -405,7 +407,7 @@ export function createAIHandlers(
           ...(actor ? { ledgerActor: actor } : {}),
           onEvent: event=>forwardEvent(event),
         });
-        const execute = async (forward=sendEvent,discussion?:string,effectiveContext=context) => {forwardEvent=forward;discussionInstruction=discussion;return actor && journeyCheckpoints&&!discussion
+        const execute = async (forward=sendEvent,discussion?:string,effectiveContext=context,readTool?:NativeReadTools['execute']) => {forwardEvent=forward;discussionInstruction=discussion;nativeReadTool=readTool;return actor && journeyCheckpoints&&!discussion
           ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', effectiveContext, compile, clarificationAnswers)
           : await compile(effectiveContext)};
         const result = actor && chatTasks ? await chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent) : await execute();
@@ -580,10 +582,11 @@ export function createAIHandlers(
 
         if ((editorContext.journeyReturn || editorContext.materialReturn) && (!ledgerActor || !journeyCheckpoints))
           throw new Error('The creation return requires a resolved user and checkpoint storage.');
-        let forwardEvent=sendEvent,discussionInstruction:string|undefined;
+        let forwardEvent=sendEvent,discussionInstruction:string|undefined,nativeReadTool:NativeReadTools['execute']|undefined;
         const compile = (restoredContext: EditorContext, resumeAnswers = clarificationAnswers) => orchestrator.run({
           prompt,
           context: {...restoredContext,...(discussionInstruction?{agentDiscussionInstruction:discussionInstruction}:{})},
+          ...(nativeReadTool?{nativeReadTool}:{}),
           surface: surface as AiSurface,
           ...(history ? { history } : {}),
           ...(fileAttachments.length > 0 ? { attachments: fileAttachments } : {}),
@@ -593,8 +596,8 @@ export function createAIHandlers(
           onEvent: event=>forwardEvent(event),
         });
 
-        const execute = async (forward=sendEvent,discussion?:string,effectiveContext=editorContext) => {
-          forwardEvent=forward;discussionInstruction=discussion;
+        const execute = async (forward=sendEvent,discussion?:string,effectiveContext=editorContext,readTool?:NativeReadTools['execute']) => {
+          forwardEvent=forward;discussionInstruction=discussion;nativeReadTool=readTool;
           if(!discussion)await extractProtocolFromPdfs();
           return ledgerActor && journeyCheckpoints&&!discussion
             ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, effectiveContext, compile, clarificationAnswers)

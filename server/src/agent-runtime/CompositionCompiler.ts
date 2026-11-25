@@ -20,7 +20,10 @@ import type {AgentResult} from '../ai/types.js';
 
 export function componentContractHash(ctx:Pick<AppContext,'validator'>,catalogue:ComponentCatalogue,component:ComponentCatalogue['components'][number]){
  const refs=[component.startInputSchema,component.nativeInputSchema,...Object.values(component.contract?.inputs??{}).map(p=>p.schema),...Object.values(component.outputs??{}).map(p=>p.schema),...(component.contract?.operations??[]).flatMap(p=>[p.requestSchema,p.payloadSchema])].filter((id):id is string=>typeof id==='string');
- return contentHash({component,composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
+ // Read-only AI inspection is a separately versioned facet. Adding it does not
+ // change an existing scientific write/review contract or invalidate its plan.
+ const {aiContext:_inspection,...writeContract}=component.contract??{};
+ return contentHash({component:{...component,contract:component.contract?writeContract:null},composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
 }
 /** Only server-owned clarifications/checkpoints enter the model's candidate set.
  * No client-provided task context, checkpoint, route or result is trusted. */

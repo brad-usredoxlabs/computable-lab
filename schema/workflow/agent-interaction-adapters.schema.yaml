@@ -232,6 +232,23 @@ $defs:
     - useWhen
     - limitations
     properties:
+      aiContext:
+        type: object
+        additionalProperties: false
+        required: [schema, selection, readTools]
+        properties:
+          schema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+          selection: {const: displayed-sources-at-observed-revisions}
+          readTools:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [name, effect, scope]
+              properties:
+                name: {type: string, minLength: 1}
+                effect: {const: read-only}
+                scope: {const: displayed-sources}
       version:
         type: string
         minLength: 1

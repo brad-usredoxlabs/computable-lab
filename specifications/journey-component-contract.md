@@ -97,7 +97,23 @@ written once per capability.
 - the **named** refusal tokens the board may show (never a silent no-op, never a disabled control
   standing in for a missing capability).
 
-### 4.6 Tests
+### 4.6 AI evidence and inspection (native context version 1)
+
+A new scientific component declares `discovery.aiContext` in `interaction-adapters.yaml`: its snapshot schema, `displayed-sources-at-observed-revisions` selection policy, and read tool names with `effect: read-only` and `scope: displayed-sources`. The shared snapshot schema is `workflow/native-ai-context.schema.yaml`.
+
+- `chatContext(conversationId)` returns `contextVersion`, current working `fields`, `displayedSources` (source and artifact IDs plus observed revisions), and `evidenceLimits`. Domain-specific evidence can extend the snapshot. Displayed sources must identify what the native board actually renders. Working edits and settings used to produce a saved result remain distinguishable.
+- `chatReadTools(conversationId)` supplies declared tool schemas and a server-owned read executor. The runtime discovers these through the component interface, validates the snapshot and tool arguments with Ajv, and refuses undeclared tools. Installing a component that declares this facet without its schema or handlers reports it unavailable.
+- Read execution is scoped to the actor and selected sources captured for the turn. Each read rechecks the selection and artifact identities, and `verifyCurrent()` rechecks them before the final answer is published. Source changes cause an explicit refusal; arbitrary record IDs, paths and engine invocations are not inspection arguments.
+- The AI may inspect saved evidence and then answer or propose a native edit. Inspection never accepts a draft, starts an engine, changes a record, or falls through to the general execution bridge. The existing compiler and explicit scientist action continue to own writes and execution.
+- Publish compact source metadata eagerly and detailed evidence on demand. Requested intervals retain every saved sample at full resolution. A filtered result table is not a substitute for the displayed signal; missing accepted results, missing observations, unknown identities and reference values must remain distinguishable.
+
+GC standard review and sample comparison are the first adopters: their agent can inspect the saved signal and baseline for a requested interval, including visible features absent from the accepted peak table. Certificate retention times are not assumed to be aligned to the current method. Other installed components retain their existing behavior until they adopt the facet; declaration alone cannot invent a scientific data adapter.
+
+The inspection facet is versioned separately from the scientific write/review contract. Adding or changing read-only inspection metadata does not invalidate an existing composition plan; changing its scientific contract still requires the existing explicit revision and review. Every inspection continues to validate its current schema, actor and pinned sources.
+
+Qualification covers current selection, full-resolution reads, permission denial, stale-source refusal, schema validation, zero writes/engine calls during inspection, and returning to the same task. A new package supplies its domain snapshot and read adapter; the harness needs no component-specific routing change.
+
+### 4.7 Tests
 - the shared fault set, parameterised: reload before accept, restart after write before receipt,
   duplicate submit, stale/unauthorized source, competing device edit, reattachment;
 - one dogfood fixture with the scientist's own language;

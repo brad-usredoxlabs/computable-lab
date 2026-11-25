@@ -11,6 +11,7 @@ import type {ActionResult,BoundResult} from './types.js';
 import {interactionHandlers,nativeHandlerType} from './InteractionHandlers.js';
 
 export interface ComponentContract {
+ aiContext?:{schema:string;selection:'displayed-sources-at-observed-revisions';readTools:Array<{name:string;effect:'read-only';scope:'displayed-sources'}>};
  workspaceEntry?:{reviewAdapter:string;tabKind:string;scopeField:string};
  continuationEntry?:{adapter:string};
  directCreationKinds?:string[];
@@ -57,6 +58,12 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    if(!Object.hasOwn(draftAdapters,spec.nativeReviewAdapter)||!Array.isArray(review.operations)||!review.domain)reasons.push('Native review contract or implementation is not installed.');
    if(!Object.hasOwn(interactionHandlers,spec.restoration))reasons.push('Native restoration handler is not installed.');
    if(spec.discovery?.composition&&typeof nativeHandlerType(spec.restoration)?.prototype.startPorts!=='function')reasons.push('Native composition input owner is not installed.');
+   const aiContext=spec.discovery?.aiContext,handler=nativeHandlerType(spec.restoration)?.prototype;
+   if(aiContext){
+    if(!ctx.validator.hasSchema(aiContext.schema))reasons.push('Native AI context schema is not registered.');
+    if(typeof handler?.chatContext!=='function')reasons.push('Native AI context owner is not installed.');
+    if(aiContext.readTools.length&&typeof handler?.chatReadTools!=='function')reasons.push('Native read-only inspection owner is not installed.');
+   }
    const nativeInputSchema=nativeHandlerType(spec.restoration)?.compositionInputSchema;
    const portSchema=object(ctx.validator.getSchema(nativeInputSchema??'')?.schema);
    for(const [name,port] of Object.entries(spec.discovery?.inputs??{}))if(port.phase==='start'&&object(object(portSchema.properties)[name]).$ref!==port.schema)reasons.push('Declared start port does not match its native input owner: '+name);

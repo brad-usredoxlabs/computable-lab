@@ -1,0 +1,17 @@
+type: function
+function:
+  name: inspect_gc_trace
+  description: >-
+    Read the saved signal and baseline drawn for the selected GC integration,
+    including features absent from its accepted peak table. Request the relevant
+    retention-time interval. Returns every stored sample in that interval at full
+    resolution with source identities and accepted peaks. This is a read of saved
+    evidence, never a new integration, peak assignment or save.
+  parameters:
+    type: object
+    additionalProperties: false
+    required: [startMin, endMin]
+    properties:
+      startMin: {type: number, description: Start of the interval in minutes.}
+      endMin: {type: number, description: End of the interval in minutes; greater than startMin.}
+      source: {type: string, description: Native source selection; required when comparing two sources.}

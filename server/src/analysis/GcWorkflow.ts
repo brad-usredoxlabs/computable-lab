@@ -65,7 +65,7 @@ async function measuredResult(ctx:AppContext,actor:string,input:{entryId?:unknow
  }else await verifyGcAnalysisSources(ctx,actor,context,revision);
  const recipe=parse(readFileSync(new URL('../../../config/analysis/gc-integration.yaml',import.meta.url),'utf8')),artifacts:Record<string,RecordEnvelope>={},values:Record<string,unknown>={};
  for(const name of [recipe.outputs.signal,recipe.outputs.peaks]){const artifact=await readGcRecord(ctx,actor,object(refs[name]).artifactRecordId,'analysis-output-artifact'),ap=object(artifact.payload);if(object(ap.runRef).id!==run.recordId||ap.name!==name)throw new Error('The GC artifact belongs to another integration.');if(ap.dataReferenceRef)await readGcRecord(ctx,actor,object(ap.dataReferenceRef).id,'data-reference');const content=ap.inlineValue!==undefined?ap.inlineValue:(await getAnalysisArtifactContent(ctx,artifact.recordId)).content;artifacts[name]=artifact;values[name]=content}
- const rows=object(values[recipe.outputs.peaks]).rows;if(!Array.isArray(rows)||!rows.length)throw new Error('The integration has no measured peak table.');return {...context,analysisRun:run,revision,artifacts,rows:rows as Record<string,unknown>[],recipe};
+ const table=object(values[recipe.outputs.peaks]),rows=table.rows;if(!Array.isArray(rows)||!rows.length)throw new Error('The integration has no measured peak table.');return {...context,analysisRun:run,revision,artifacts,rows:rows as Record<string,unknown>[],columns:table.columns??[],recipe};
 }
 export const gcMeasuredResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2])=>measuredResult(ctx,actor,input);
 /** Read-only historical evidence; never used to admit a new save or execution. */

@@ -12,11 +12,12 @@ export function nativeDialoguePrompt(context:EditorContext):string {
   'Answer observations and questions directly in prose. Do not propose field changes for an observation or question unless the scientist asks to make a change.',
   'For requested edits, use agent_intent with the declared native intent and exact supplied source identities. The native compiler and scientist review own all changes. Chat never accepts, saves or executes.',
   'Use the current working fields and measured evidence, including unsaved edits. Distinguish an observation, an assumption, a provisional identity and a validated result. Do not invent evidence or identifiers.',
+  'Use the declared native read tools to inspect relevant saved evidence before diagnosing a visible feature. They read the current selected source and never run an engine. A filtered result table is not the whole signal. Do not invent a different/newer source because an observation differs from a reference table. For ordinary observations, give the finding and next useful action in a few sentences. Save extended analysis, raw IDs and settings inventories for a request for detail.',
   context.agentDiscussionInstruction!,
  ].join('\n\n');
 }
 export function nativeDialogueContext(context:EditorContext):string {
- const {agentDiscussionInstruction:_instruction,agentDiscussionTool:_tool,...evidence}=context;
+ const {agentDiscussionInstruction:_instruction,agentDiscussionTool:_tool,agentDiscussionReadTools:_readTools,...evidence}=context;
  return 'CURRENT NATIVE TASK CONTEXT (server-owned native fields take precedence over surface hints):\n'+JSON.stringify(evidence);
 }
 export function nativeDialogueTool(base:ToolDefinition,context:EditorContext,sequenceSchema?:Record<string,any>):ToolDefinition {

@@ -1412,7 +1412,7 @@ export function createAgentOrchestrator(
    * 3 common tokens when the warm omitted tools).
    */
   function buildToolDefs(forceDraftTool?: boolean, toolFilter?: readonly string[], nativeContext?:EditorContext) {
-    if(nativeContext&&isNativeDialogue(nativeContext))return [nativeDialogueTool(intentToolDef,nativeContext,deps.sequenceActionSchema)];
+    if(nativeContext&&isNativeDialogue(nativeContext))return [nativeDialogueTool(intentToolDef,nativeContext,deps.sequenceActionSchema),...(nativeContext.agentDiscussionReadTools??[])];
     if (forceDraftTool) {
       // Draft mode offers the model a SINGLE forced emission tool whose own
       // schema is the constrained menu (event_graph | deck_layout), keeping
@@ -2684,6 +2684,18 @@ export function createAgentOrchestrator(
           if(choice.finish_reason==='length')return finishNative({success:false,error:'The model response was cut off before a complete answer or form proposal was returned. No changes were saved.',usage:nativeUsage});
           const nativeMessage=choice.message;
           if(!nativeMessage.tool_calls?.length){const text=typeof nativeMessage.content==='string'?nativeMessage.content.trim():'';return finishNative(text?{success:true,notes:[text],proseDeliverable:true,usage:nativeUsage}:{success:false,error:'The model returned no answer or native form proposal. No changes were saved.',usage:nativeUsage});}
+          const reads=nativeMessage.tool_calls.filter(call=>call.function.name!==AGENT_INTENT_TOOL_NAME);
+          if(reads.length&&request.nativeReadTool&&reads.length===nativeMessage.tool_calls.length&&reads.every(call=>context.agentDiscussionReadTools?.some(tool=>tool.function.name===call.function.name))){
+            messages.push(nativeMessage);
+            for(const call of reads){
+              const started=Date.now();let success=true,content:string;
+              try{const args:unknown=JSON.parse(call.function.arguments);if(!args||typeof args!=='object'||Array.isArray(args))throw new Error('Expected an inspection argument object.');onEvent?.({type:'tool_call',toolName:call.function.name,args:args as Record<string,unknown>});content=JSON.stringify(await request.nativeReadTool(call.function.name,args as Record<string,unknown>));}
+              catch(error){success=false;content=JSON.stringify({error:(error as Error).message});}
+              totalToolCalls++;const durationMs=Date.now()-started;turnToolStats.push({name:call.function.name,durationMs,success});onEvent?.({type:'tool_result',toolName:call.function.name,durationMs,success});messages.push({role:'tool',tool_call_id:call.id,content});
+            }
+            turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});
+            continue;
+          }
           if(nativeMessage.tool_calls.some(call=>call.function.name!==AGENT_INTENT_TOOL_NAME))return finishNative({success:false,error:'This native discussion can answer or propose changes through its current form only. No changes were saved.',usage:nativeUsage});
           for(const call of nativeMessage.tool_calls){let args:Record<string,unknown>;try{const value:unknown=JSON.parse(call.function.arguments);if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Expected an intent object');args=value as Record<string,unknown>}catch{return finishNative({success:false,error:'The native form proposal was not valid JSON. No changes were saved.',usage:nativeUsage});}if(args.intent!=='answer'&&(!context.agentDiscussionTool||args.intent!==context.agentDiscussionTool.intent))return finishNative({success:false,error:'The proposed intent is not declared for this native discussion. No changes were saved.',usage:nativeUsage});}
         }

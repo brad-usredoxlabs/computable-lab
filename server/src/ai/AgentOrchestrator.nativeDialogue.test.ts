@@ -49,3 +49,13 @@ it('persists a native answer-tool response as prose with usage, including answer
  const f=setup([{id:'answer',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'answer',text})}}]},finish_reason:'tool_calls'}]}]);
  expect(await f.run()).toMatchObject({success:true,proseDeliverable:true,notes:[text],usage:{turns:1}});expect(f.events).toContainEqual({type:'text_delta',delta:text});expect(f.client.complete).not.toHaveBeenCalled();
 });
+it('uses a declared read capability before answering, without exposing the execution bridge',async()=>{
+ const definition={type:'function' as const,function:{name:'inspect_native_evidence',description:'Read the selected saved evidence.',parameters:{type:'object',properties:{}}}},nativeContext={...context,agentDiscussionReadTools:[definition]},read=vi.fn(async()=>({selection:{artifactId:'CURRENT'},samples:[[42.8144,281,14]]}));
+ const f=setup([]);vi.mocked(f.client.completeStream).mockImplementation(async function*(request){f.requests.push(request);if(f.requests.length===1)yield {id:'inspect',choices:[{index:0,delta:{tool_calls:[{id:'read',type:'function',function:{name:'inspect_native_evidence',arguments:'{}'}}]},finish_reason:'tool_calls'}]};else yield prose;});
+ const prefix=await f.orchestrator.buildPrefixRequest!({surface:'analysis',context:nativeContext});const result=await f.run({context:nativeContext,nativeReadTool:read});
+ expect(result).toMatchObject({success:true,proseDeliverable:true,usage:{turns:2,toolCalls:1}});expect(read).toHaveBeenCalledOnce();expect(f.requests[0]!.tools).toEqual(prefix.tools);expect(f.requests[1]!.messages.find(message=>message.role==='tool')?.content).toContain('CURRENT');expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();
+});
+it('refuses a client-only inspection declaration without a server executor',async()=>{
+ const f=setup([{id:'bad',choices:[{index:0,delta:{tool_calls:[{id:'read',type:'function',function:{name:'inspect_native_evidence',arguments:'{}'}}]},finish_reason:'tool_calls'}]}]);
+ const result=await f.run({context:{...context,agentDiscussionReadTools:[{type:'function',function:{name:'inspect_native_evidence',description:'Unbound read',parameters:{}}}]}});expect(result.success).toBe(false);expect(f.execute).not.toHaveBeenCalled();
+});

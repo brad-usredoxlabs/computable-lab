@@ -1,4 +1,8 @@
 import {gcIntegrationChatEvidence} from '../analysis/GcChatEvidence.js';
+import {inspectGcTrace,type GcTraceSelection} from '../analysis/GcTraceInspection.js';
+import type {NativeReadTools} from '../ai/NativeReadTools.js';
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
 import {gcReferenceTable,gcAssignmentsFromFields} from '../analysis/GcFormProposal.js';
 import {projectFormProposal,reviseFormProposal,proposalFields} from '../drafts/FormProposal.js';
 import {randomUUID} from 'node:crypto';
@@ -54,10 +58,43 @@ export class GcTaskService {
   if(fields.measurementId||fields.entryId){const context=await gcReviewContext(this.ctx,this.actor,{runId:action.input.runId,...(fields.entryId?{entryId:fields.entryId}:{measurementId:fields.measurementId})});result.formProposal={editableFields:gcWorkflowPolicy().editableFields,revision:contentHash(fields),parameterSchema:(await import('../analysis/GcReview.js')).gcReviewPolicy().schema.$defs.parameters};const libraryId=fields['standard.libraryId']??object(object(object(context.method.payload).analysis).standard).libraryId;if(typeof libraryId==='string')result.referenceTable=gcReferenceTable(libraryId);result.method={id:context.method.recordId,...object(context.method.payload)};result.acquisition={id:context.pkg.recordId,...object(context.pkg.payload)};result.experimentalContext=context.sourceContext;
    const id=fields['gc.selectedRunId'];if(typeof id==='string'&&((object(context.target.payload)[context.runList]??[]) as Array<{id:string}>).some(ref=>ref.id===id)){
     const run=await readGcRecord(this.ctx,this.actor,id,'analysis-run'),payload=object(run.payload);result.integration=gcIntegrationChatEvidence(run);
-    if(payload.status==='succeeded'){const revision=await readGcRecord(this.ctx,this.actor,object(payload.revisionRef).id,'analysis-revision'),output=object(object(payload.outputManifest).artifactRefs),{gcReviewPolicy}=await import('../analysis/GcReview.js'),policy=gcReviewPolicy().recipe,artifact=await readGcRecord(this.ctx,this.actor,object(output[policy.outputs.peaks]).artifactRecordId,'analysis-output-artifact'),data=object(object(artifact.payload).inlineValue??(await getAnalysisArtifactContent(this.ctx,artifact.recordId)).content),rows=Array.isArray(data.rows)?data.rows:[];result.measuredPeaks={artifactId:artifact.recordId,revision:token(artifact),rows,total:rows.length,truncated:false,methodRevision:object(revision.payload).gcReview};}
+    if(payload.status==='succeeded'){const revision=await readGcRecord(this.ctx,this.actor,object(payload.revisionRef).id,'analysis-revision'),output=object(object(payload.outputManifest).artifactRefs),{gcReviewPolicy}=await import('../analysis/GcReview.js'),policy=gcReviewPolicy().recipe,artifact=await readGcRecord(this.ctx,this.actor,object(output[policy.outputs.peaks]).artifactRecordId,'analysis-output-artifact'),data=object(object(artifact.payload).inlineValue??(await getAnalysisArtifactContent(this.ctx,artifact.recordId)).content),rows=Array.isArray(data.rows)?data.rows:[];result.measuredPeaks={artifactId:artifact.recordId,revision:token(artifact),rows,columns:data.columns??[],total:rows.length,truncated:false,methodRevision:object(revision.payload).gcReview};result.displayedIntegration={analysisRunId:id,peakArtifactId:artifact.recordId,signalArtifactId:object(output[policy.outputs.signal]).artifactRecordId,acceptedPeakCount:rows.length,selectionField:'gc.selectedRunId',meaning:'This is the currently selected saved integration. The peak table lists accepted peaks only. The plot also displays saved signal samples outside these windows; use inspect_gc_trace to read them.'};}
    }
   }
-  return result;
+  result.evidenceGuide={retentionTimes:'Certificate/reference retention times belong to their original acquisition conditions. Do not use them as this run’s measured times without a declared alignment. A mismatch does not prove that the screen is showing another integration.',signal:'An accepted-peak table is not the full plotted signal. A gap between accepted peaks is not proof of baseline or absence. Inspect the signal before diagnosing a visible missing feature.',parameters:'Stored integration.parameters produced the displayed result. fields contains the current working settings, which may include unsaved edits.',rejections:'Run-level rejection counts do not establish which rule excluded a specific feature. Height alone does not establish area; a tall narrow feature can have small area.'};
+  return this.aiEvidence(result);
+ }
+ protected async aiEvidence(context:Record<string,unknown>):Promise<Record<string,unknown>>{
+  const sources:Record<string,unknown>[]=[];
+  const selections=object(context.displayedIntegration).analysisRunId?{displayed:context.displayedIntegration}:object(context.sources);
+  const {gcReviewPolicy}=await import('../analysis/GcReview.js'),outputs=gcReviewPolicy().recipe.outputs;
+  for(const [role,value]of Object.entries(selections)){
+   const selection=object(value);if(typeof selection.analysisRunId!=='string')continue;
+   const run=await readGcRecord(this.ctx,this.actor,selection.analysisRunId,'analysis-run'),refs=object(object(object(run.payload).outputManifest).artifactRefs),artifacts=[];
+   for(const [name,key]of [['accepted-peaks',outputs.peaks],['signal',outputs.signal]]){const id=object(refs[key!]).artifactRecordId;if(typeof id!=='string')continue;const record=await readGcRecord(this.ctx,this.actor,id,'analysis-output-artifact');artifacts.push({role:name,recordId:id,revision:token(record)})}
+   sources.push({role,recordId:run.recordId,revision:token(run),artifacts});
+  }
+  return {...context,contextVersion:1,displayedSources:sources,evidenceLimits:Object.values(object(context.evidenceGuide)).map(String)};
+ }
+ async chatReadTools(id:string):Promise<NativeReadTools|null>{
+  const selected=async()=>{
+   const context=await this.chatContext(id),choices:Record<string,GcTraceSelection>={};
+   for(const item of Array.isArray(context.displayedSources)?context.displayedSources:[]){
+    const source=object(item),artifacts=Array.isArray(source.artifacts)?source.artifacts.map(object):[],signal=artifacts.find(item=>item.role==='signal'),peaks=artifacts.find(item=>item.role==='accepted-peaks');
+    if(typeof source.role==='string'&&typeof source.recordId==='string'&&signal&&peaks)choices[source.role]={analysisRunId:source.recordId,peakArtifactId:String(peaks.recordId),signalArtifactId:String(signal.recordId),analysisRunRevision:String(source.revision),peakRevision:String(peaks.revision),signalRevision:String(signal.revision)};
+   }
+   return choices;
+  };
+  const pins=await selected(),sources=Object.keys(pins);if(!sources.length)return null;
+  const definition=parse(readFileSync(new URL('../../../config/agent/gc-trace-inspection.yaml',import.meta.url),'utf8')) as NativeReadTools['definitions'][number];
+  const parameters=definition.function.parameters as any;parameters.properties.source.enum=sources;if(sources.length>1)parameters.required.push('source');
+  const verifyCurrent=async()=>{if(contentHash(await selected())!==contentHash(pins))throw new Error('The displayed integration changed during this response. Resend the question against the current view.');};
+  return {definitions:[definition],verifyCurrent,execute:async(name,args)=>{
+   if(name!==definition.function.name||Object.keys(args).some(key=>!['source','startMin','endMin'].includes(key))||typeof args.startMin!=='number'||typeof args.endMin!=='number')throw new Error('Invalid native trace inspection request.');
+   const source=typeof args.source==='string'?args.source:sources.length===1?sources[0]!:'',pin=pins[source];if(!pin)throw new Error('Choose a declared source in the current GC review.');
+   await verifyCurrent();
+   return inspectGcTrace(this.ctx,this.actor,pin,args.startMin,args.endMin);
+  }};
  }
  /** Reconcile only metadata from durable native facts. Never execute or accept on GET. */
  async restoreRead(id:string){return this.locked(id,async()=>{
@@ -215,5 +252,5 @@ export class GcAnalysisTaskService extends GcTaskService {
   if(intent.operation==='integrate-gc'){const source=await gcReviewContext(this.ctx,this.actor,{measurementId:intent.measurementId});return super.verifyExecutionContext(intent,source.run.recordId,analysisRunId)}
   const job=await readGcAnalysisJob(this.ctx,this.actor,analysisRunId,runId);await verifyGcAnalysisJobSources(this.ctx,this.actor,job.binding)
  }
- override async chatContext(id:string){const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);if(!action)throw new AgentRuntimeError('No active GC sample analysis.');const fields=object(action.workingValues.fields),sources:Record<string,unknown>={};for(const [role,scope]of Object.entries(gcAnalysisPolicy().sourceScopes) as Array<[string,{field:string;runField:string}]>){if(!fields[scope.field]||!fields[scope.runField])continue;try{const source=await gcMeasuredResult(this.ctx,this.actor,{measurementId:fields[scope.field],analysisRunId:fields[scope.runField]});sources[role]={measurementId:source.target.recordId,analysisRunId:source.analysisRun.recordId,methodId:source.method.recordId,peakArtifactId:source.artifacts[source.recipe.outputs.peaks]!.recordId,rows:source.rows.slice(0,gcWorkflowPolicy().chatPeakLimit),total:source.rows.length,assignments:object(object(source.method.payload).analysis).compound_assignments??[]}}catch(error){sources[role]={diagnostic:(error as Error).message}}}return {runId:action.input.runId,fields,sources,review:action.review??null,execution:action.workingValues.execution??null,gcAnalysis:await readGcAnalysisView(this.ctx,this.actor,String(action.input.runId))}}
+ override async chatContext(id:string){const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);if(!action)throw new AgentRuntimeError('No active GC sample analysis.');const fields=object(action.workingValues.fields),sources:Record<string,unknown>={};for(const [role,scope]of Object.entries(gcAnalysisPolicy().sourceScopes) as Array<[string,{field:string;runField:string}]>){if(!fields[scope.field]||!fields[scope.runField])continue;try{const source=await gcMeasuredResult(this.ctx,this.actor,{measurementId:fields[scope.field],analysisRunId:fields[scope.runField]});sources[role]={measurementId:source.target.recordId,analysisRunId:source.analysisRun.recordId,methodId:source.method.recordId,peakArtifactId:source.artifacts[source.recipe.outputs.peaks]!.recordId,rows:source.rows,columns:source.columns,total:source.rows.length,truncated:false,assignments:object(object(source.method.payload).analysis).compound_assignments??[]}}catch(error){sources[role]={diagnostic:(error as Error).message}}}return this.aiEvidence({runId:action.input.runId,fields,sources,review:action.review??null,execution:action.workingValues.execution??null,gcAnalysis:await readGcAnalysisView(this.ctx,this.actor,String(action.input.runId)),evidenceGuide:{signal:"Accepted peaks are a filtered result. Inspect saved signal samples to discuss a visible unaccepted feature.",referenceTimes:"Reference retention times are not aligned to this method unless explicitly declared."}})}
 }
