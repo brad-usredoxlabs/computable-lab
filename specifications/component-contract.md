@@ -1,0 +1,217 @@
+# Scientific component contract
+
+**Version:** 1.0 · **Date:** 2026-11-24
+
+**Status:** normative contract for new AI-enabled components. The shared runtime and GC evidence-inspection adoption are implemented at `76d741d41`; existing components require explicit adoption and qualification.
+
+This is the consolidated specification for a component that participates in native forms, the AI loop and composed journeys. The [original journey proposal](journey-component-contract.md) records the rationale; the [authoring manual](journey-component-authoring.md) describes installation. Existing schemas and native owners remain the executable authorities. A documentation requirement does not certify an unqualified implementation.
+
+## 1. Scope and guarantee
+
+A conforming component supplies its domain data and operations through a common interface. The runtime discovers the component, obtains its current evidence, offers its declared inspection tools, compiles proposed changes into its native review, and restores the same task after interruption. Adding a component MUST NOT require a component-specific branch in the shared AI discussion loop.
+
+The scientist and AI MUST refer to the same selected evidence and observed revisions. This means access to the underlying evidence represented on the board; it does not require a screenshot. A filtered result table alone is insufficient when the board also displays signal, an image, an alignment or other underlying observations.
+
+“MUST” denotes a conformance requirement; “SHOULD” denotes a default requiring a documented reason for deviation. Requirements below apply to new components. Legacy registration remains supported and MUST NOT be advertised as full conformance merely because it is installed.
+
+## 2. Ownership
+
+| Shared runtime owns | Component package owns |
+|---|---|
+| Discovery, installation checks and routing to the registered owner | Capability, operation, schema, surface and restoration registrations |
+| Context and tool-argument validation with Ajv | Scientific meaning, units, evidence limits and domain validation |
+| Offering declared read tools and returning their results to the model | Authorized evidence reads, source verification and domain inspection |
+| Proposal transport, common review identity and form projection primitives | Intent-to-field mapping, compilation, native writer and execution command |
+| Durable task coordination and journey presentation | Verified completion, typed results, provenance and revision/recovery semantics |
+
+The package MUST reuse the existing compiler, permission, writer and runner authorities. A journey, model response or browser success flag MUST NOT become a second authority for scientific writes or completion. Schema validation establishes structure; native verification establishes scientific and authorization claims.
+
+## 3. Registration and discovery
+
+The authoritative entry is in [interaction-adapters.yaml](../config/agent/interaction-adapters.yaml), validated by [the adapter schema](../schema/workflow/agent-interaction-adapters.schema.yaml). A package MUST declare:
+
+- A stable adapter ID, owner, capability, surface, native review adapter, restoration owner and start-input schema.
+- Purpose, use cases, limitations, prerequisites and request readiness checks.
+- Operations with request/payload schemas, effects, acceptance boundary, completion condition and produced outputs. Saving queued work and executing it are distinct operations when the native owner separates them.
+- Typed input/output ports, their scientific meaning, requiredness, accepted receipt bindings, selection bindings and any relations or dependencies.
+- Workspace, continuation or composition entry as applicable, plus native recovery and revision behavior.
+- An AI evidence facet and any journey presentation/board declarations required for the component's supported surfaces.
+
+The following is the complete AI-facet fragment under an adapter's `discovery` object; the surrounding adapter declaration remains required:
+
+```yaml
+aiContext:
+  schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
+  selection: displayed-sources-at-observed-revisions
+  readTools:
+    - name: inspect_gc_trace
+      effect: read-only
+      scope: displayed-sources
+```
+
+Tool names are package-specific; the selection, effect and scope values above are contract constants. A component with sufficient inline evidence MAY declare an empty `readTools` array. It MUST explain any evidence visible on the board that it cannot expose for inspection.
+
+Installation MUST resolve declared schemas and native handlers, typed outputs and relevant capability/surface registrations. Declaring inspection without its context schema or handlers makes that installation unavailable. Required journey installations fail their installation gate; optional unavailable components retain discovery diagnostics. Installed, ready for this request and authorized to execute are independent states.
+
+`GET /api/agent/components` supplies the shared discovery catalogue. Discovery MUST NOT construct scientific results, run engines or certify request readiness. Registration does not imply dynamic loading of arbitrary package code: the native owner and client surface still require installation through existing registries.
+
+## 4. Current evidence snapshot
+
+The native owner implements `chatContext(conversationId)` and returns a server-owned snapshot conforming to [native-ai-context.schema.yaml](../schema/workflow/native-ai-context.schema.yaml):
+
+| Field | Required meaning |
+|---|---|
+| `contextVersion` | `1` for this snapshot format |
+| `fields` | Current native working values, including synchronized unsaved edits |
+| `displayedSources` | Selected source roles, record IDs, observed revisions and associated artifact roles/IDs/revisions |
+| `evidenceLimits` | Explicit limits on what is known, measured, filtered, inferred or unavailable |
+
+The snapshot permits domain extensions. Each source requires `role`, `recordId`, `revision` and `artifacts`; each artifact requires `role`, `recordId` and `revision`. Revision values are observed identity/content tokens, not browser assertions of success. Artifact arrays MAY be empty when the source has no separate artifacts.
+
+Example with illustrative record and revision tokens:
+
+```json
+{
+  "contextVersion": 1,
+  "fields": {
+    "gc.selectedRunId": "ANR-GC-EXAMPLE",
+    "gc.parameters": {"min_width_factor": 0.1}
+  },
+  "displayedSources": [{
+    "role": "displayed",
+    "recordId": "ANR-GC-EXAMPLE",
+    "revision": "observed-run-token",
+    "artifacts": [
+      {"role": "accepted-peaks", "recordId": "AOUT-PEAKS", "revision": "observed-peaks-token"},
+      {"role": "signal", "recordId": "AOUT-SIGNAL", "revision": "observed-signal-token"}
+    ]
+  }],
+  "evidenceLimits": [
+    "The peak table contains accepted peaks only.",
+    "A visible signal feature may be absent from that table.",
+    "Assigned names are provisional identities."
+  ]
+}
+```
+
+The owner MUST also supply, inline or through declared inspection:
+
+- Settings and input revisions that produced saved results, distinguished from current proposed settings.
+- A producing-engine contract that defines parameter mathematics, units, scope, coupling and limits. Labels such as “width” or “sensitivity” MUST NOT substitute for their definitions. Unknown engines remain explicitly unsupported for decision replay.
+- Per-feature decision evidence when the engine can provide it. Distinguish saved decisions from a qualified replay and from an unverified hypothesis. Supply compact graph/decision reads alongside full-resolution access; explicitly label aggregation and filtering.
+- Table/axis definitions, units, coordinate conventions, stable row identities and relevant filters. Table order MUST NOT silently imply scientific order.
+- Separate identities for comparison sources, historical evidence, reference libraries and working results. The displayed selection takes precedence over “latest result” or a previous chat turn.
+- Selection or region details needed to interpret the question, such as a selected row, time interval or image region, when supported by the native surface.
+
+The client MUST synchronize relevant working values and selection through the native owner before requesting assistance. The runtime cannot know an unsynchronized browser edit or viewport automatically. Browser-supplied context MUST NOT replace authoritative evidence or inject executable callbacks.
+
+Missing accepted results MUST NOT be described as missing underlying observations. Unknown facts MUST remain unknown rather than zero. Reference values MUST remain distinguishable from observations under the current method. Disagreement with the scientist's description is a reason to inspect or report a limit, not proof that the scientist is viewing another version.
+
+## 5. Read-only inspection
+
+When detailed inspection is needed, the owner implements `chatReadTools(conversationId)` using [NativeReadTools](../server/src/ai/NativeReadTools.ts):
+
+```typescript
+interface NativeReadTools {
+  definitions: ToolDefinition[];
+  verifyCurrent: () => Promise<void>;
+  execute: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+}
+```
+
+`definitions` contains function tools with JSON Schema arguments. `execute` returns JSON-serializable evidence. The bundle is created on the server for one actor, task and selected source set; an HTTP request cannot supply its executor.
+
+The inspection owner MUST:
+
+1. Bind reads to the displayed source IDs and observed revisions captured for the turn. Comparison tools MUST distinguish sources explicitly.
+2. Recheck selection, identities, revisions and read permission before returning evidence. Verify referenced artifact ownership and integrity using existing artifact readers.
+3. Implement `verifyCurrent()` so the runtime can refuse publication if the captured selection or evidence changed during inference. Previously selected historical evidence remains valid when it is still the explicitly selected source.
+4. Accept bounded domain queries, such as an interval or region, rather than arbitrary filesystem paths, free-form queries, engine commands or unrestricted record IDs.
+5. Return source identities, units, coverage and limitations with the evidence. Preserve saved resolution within the requested range when claiming a full-resolution result; never fabricate samples or baselines.
+6. Report any filtering, aggregation, pagination or truncation and provide a way to inspect omitted evidence. A limit MUST NOT silently turn partial evidence into an apparently complete result. Oversized requests MAY be refused with a narrower-query recovery.
+7. Perform no scientific writes, draft acceptance, engine submission or authority minting. Read tools MUST NOT fall through to the general execution bridge.
+
+The runtime MUST refuse undeclared tools and validate arguments with Ajv before calling the owner. Tool schemas do not themselves enforce read-only behavior; package qualification MUST prove it. Observational measurements or estimates returned by inspection MUST NOT be promoted into accepted results or confirmed identities without the native scientific workflow.
+
+## 6. AI turn lifecycle
+
+1. Resolve the authenticated actor, conversation, active task, action and installed owner.
+2. Build and validate fresh native context. Offer only the owner's declared, currently available inspection tools and native proposal intent.
+3. Let the model inspect and then answer a question or propose an edit. Ordinary questions MUST be allowed to return prose without forced event-graph compilation.
+4. Execute reads through the server-owned inspection bundle. Read and terminal proposal calls are separate steps; a response cannot use a read result before it is returned.
+5. Verify current sources before publishing an answer from an inspection-enabled turn. On mismatch, return an explicit refusal with refresh/retry guidance; do not publish the answer as current evidence.
+6. Route a requested mutation through the installed native compiler and review path. Reading evidence grants no write or execution authority.
+
+An unavailable snapshot/tool, invalid argument, missing artifact or provider interruption MUST produce an explicit limitation or failure. The model MUST NOT invent unavailable evidence. An incomplete response MUST NOT be coerced into a compiled edit. Explicit operator output budgets apply; otherwise the runtime uses the provider's advertised allowance when available, without a hidden native-dialogue cap.
+
+## 7. Proposals, native review and execution
+
+An AI edit is a typed intent compiled into the native form. The owner MUST preserve unrelated working values, expose the actual scope of each change, and validate cross-field and scientific constraints. A regional threshold change MUST identify the affected region; a global change MUST be presented as global.
+
+The shared review identity is actor-bound draft ID, revision and review hash. Acceptance MUST recheck sources, policy and reviewed values. Manual field changes recompile the pending draft deterministically without another model request. A late AI response MUST NOT overwrite newer edits. Rejection restores the prior dirty baseline, including absent fields; reload restores the pending review and projected values.
+
+The default review presents a compact change summary, readable before/after values and one prominent action for the decision. Detailed settings and diagnostics remain available on demand. The scientist MUST NOT need to locate acceptance inside an unrelated settings menu. See [AI assistance in native forms](ai-form-proposals.md).
+
+Saving and running retain distinct native commands. A clearly labelled **Accept and run** action MAY invoke them sequentially in one scientist gesture, stopping if acceptance fails. Proposing, inspecting, editing, rejecting, restoring or navigating MUST NOT run an engine. Acceptance MUST NOT imply chemical confirmation, calibration or a regulated signature unless the native operation explicitly provides and qualifies that claim.
+
+## 8. Results, journeys and recovery
+
+Completion MUST be derived from server-verified native records and typed references, including the relevant revisions. A transient receipt, model statement, local progress flag or workflow position is insufficient. Declared outputs MUST resolve to their native records and carry the evidence required by downstream consumers.
+
+Scientific completion, latest execution state, input freshness and current/viewed workflow position MUST remain independent. A failed newer attempt does not erase a selected successful result. Inputs revised later do not retroactively make historical evidence disappear.
+
+Journey presentation MUST use registered, actor-authorized fact readers and existing operation/board identifiers. Opening a step selects/focuses a board without accepting or executing work. Fact readers MUST NOT write records, capture revisions or run engines. Missing facts remain unavailable, with a recovery action. Board registration/build checks and browser qualification both apply.
+
+The owner MUST declare recovery for reload, lost response after write, duplicate submission, competing edits, stale sources, permission denial, reattachment and failed/interrupted/uncertain execution. Reattachment MUST NOT replay an accepted mutation or restart work implicitly. Unsupported faults require explicit reasons. Native revision rules MUST identify consumed revisions, affected descendants and permitted annotation reuse; this contract does not introduce universal rollback or automatic scientific invalidation.
+
+## 9. Refusal behavior
+
+| Condition | Required outcome |
+|---|---|
+| Missing registration, schema or handler | Unavailable component with an installation diagnostic |
+| Displayed selection or observed source changed | Refuse stale interpretation or acceptance; refresh and review current evidence |
+| Forbidden source or artifact | Deny the read; do not substitute another source |
+| Missing underlying evidence | Identify the gap; do not treat a filtered table as the underlying data |
+| Invalid inspection arguments or undeclared tool | Refuse before executing the read |
+| Rejected scientific operation | Preserve the native diagnostic and offer an applicable recovery |
+| Failed run or lost response | Report attempt/verification state; retain previously saved evidence |
+| Provider truncation or incomplete proposal | Report failure without acceptance or execution |
+
+Native refusal tokens and technical diagnostics MUST remain available, with a concise explanation and actionable recovery in the UI. This table specifies behavior, not a new universal error-token vocabulary.
+
+## 10. Versioning and compatibility
+
+The scientific operation/review contract and AI evidence facet are separate compatibility concerns. `contextVersion: 1` identifies the shared snapshot format; a domain schema may add validated domain fields. Incompatible snapshot changes require an explicit version/schema transition.
+
+The composition contract hash excludes `discovery.aiContext` inspection metadata. Adding read-only inspection MUST NOT by itself invalidate an existing scientific composition plan. Scientific operation contracts and their referenced input/output schemas remain part of the existing hash and revision/review checks. Inspection still validates its live declaration, actor and source revisions on use; hash exclusion is not permission to change scientific behavior through a read tool.
+
+Existing records and bookmarked routes require no migration merely to add the evidence facet. Legacy components MAY remain available with their existing behavior, but discovery and adoption records MUST distinguish that from qualified support for this specification.
+
+## 11. Qualification and admission
+
+A new package MUST supply evidence for the following before claiming full conformance:
+
+| Area | Required qualification |
+|---|---|
+| Installation | Registrations, schemas, typed bindings, owner methods and rendered board resolve; missing dependencies fail explicitly |
+| Current context | Board and AI select the same source; saved producing settings differ clearly from unsaved edits; reload preserves selection |
+| Evidence | Units/coordinates and filters are explicit; a visible observation missing from an accepted result table remains inspectable |
+| Inspection | Valid queries return actual saved evidence; invalid/undeclared queries, forbidden artifacts and corrupt content are refused |
+| Freshness | Source/selection changes before a read and during inference refuse stale publication; explicitly selected historical evidence works |
+| No scientific side effects | Snapshot, inspection and navigation change no scientific records and invoke no engine |
+| Review | Deterministic edits, exact rejection recovery, late-response protection, source invalidation and actor-bound acceptance |
+| Execution/recovery | Duplicate and lost-response handling, restart/reattachment, uncertain/failed attempt state and retained successful evidence |
+| Presentation | Compact acceptance, accessible board opening/focus, desktop, 390px, 320px and keyboard interaction |
+| Scientific limits | Unknown and unavailable cases, reference/observation distinction, and each claimed domain operation |
+
+Use `npm run check:journey-installation` and the shared `npm run test:journey-components` suites alongside native domain and inspection tests. Shared checks are necessary but do not qualify every scientific claim. Include a fixture expressed in the scientist's language, with evidence read back from the real native owner.
+
+The authoring scaffold supplies a starting point, not automatic conformance or installation. A package author must implement the domain snapshot, any inspection adapter, native operations, facts and fault qualification. Once those are registered, the shared AI loop discovers them without bespoke discussion routing.
+
+## 12. Implementation boundary and exemplars
+
+The current implementation resides in [InteractionAdapters](../server/src/agent-runtime/InteractionAdapters.ts), [InteractionController](../server/src/agent-runtime/InteractionController.ts), [ChatTaskService](../server/src/agent-runtime/ChatTaskService.ts) and [NativeReadTools](../server/src/ai/NativeReadTools.ts). The adapter schema deliberately leaves `aiContext` optional for legacy compatibility; new-package conformance is stricter than that compatibility minimum.
+
+GC standard review and sample analysis are the first evidence-inspection adopters. [The GC tool declaration](../config/agent/gc-trace-inspection.yaml) and [GcTraceInspection](../server/src/analysis/GcTraceInspection.ts) expose saved full-resolution signal/baseline intervals, source pins and accepted peaks. Their qualification includes signal features absent from the accepted table, stale-source refusals, permission checks and no scientific writes. Aggregate rejection counts alone do not establish why a particular feature was omitted.
+
+The current read-tool transport returns JSON evidence. Image regions, spectra, sequences and other domains require their own truthful adapters; multimodal model input and rendering require corresponding transport support. Registering this contract does not automatically teach scientific interpretation, expose every legacy surface, diagnose a rejected feature or qualify a new analytical method.

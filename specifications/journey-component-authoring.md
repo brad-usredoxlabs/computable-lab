@@ -1,5 +1,7 @@
 # Authoring a journey-aware component
 
+Contract: [Scientific component contract](component-contract.md), including the current-evidence snapshot and read-only AI inspection requirements for new components.
+
 Status: implemented contract and scaffold. GC and genomics are the initial production exemplars; CC-16 adds controller-owned intake, preparation and protocol source/handoff components. Per-family qualification remains explicit in `cc16-component-adoption-audit.yaml`.
 
 ## Start with the scientific owner

@@ -1,5 +1,7 @@
 # Journey Component Contract — proposal for plug-in journey steps
 
+The consolidated normative specification is [Scientific component contract](component-contract.md). This document retains the original proposal, rationale and adoption history.
+
 **Date:** 2026-11-22
 **Status:** implemented in JCC-01–05; GC and genomics are the initial adoptions. Qualification details are recorded in [the implementation receipt](journey-component-implementation-20261123.md).
 **Author:** design discussion following the GC-FID standard review
@@ -119,7 +121,7 @@ Qualification covers current selection, full-resolution reads, permission denial
 - one dogfood fixture with the scientist's own language;
 - a negative case for every "unknown" path (missing fact, undetermined component, refused split).
 
-### 4.7 Non-goals
+### 4.8 Non-goals
 An explicit list of what the component does **not** claim — e.g. "naming is not quantification",
 "a preview comparison is not a saved analysis". This list is part of the contract, not an apology.
 
