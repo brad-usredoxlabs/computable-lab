@@ -2,7 +2,7 @@
 import React,{useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {FormProposalProvider} from '../../src/shared/ai/FormProposal'
-import {GcProposalReview} from '../../src/run/gc/GcProposalReview'
+import {GcProposalReview,revealGcProposalBoard} from '../../src/run/gc/GcProposalReview'
 import {ParameterForm} from '../../src/analysis/ParameterForm'
 import {ChromatogramView} from '../../src/analysis/ChromatogramView'
 import '../../src/run/gc/GcIntegrationReview.css'
@@ -15,7 +15,7 @@ function Preview(){
   <h1>GC standard review</h1><p>Browser fixture — local state only</p>
   <FormProposalProvider baseline={{'gc.parameters':baseline}} active={active} operation="integrate-gc" review={{label:'Accept and re-integrate',canAccept:true,busy:false,onAccept:()=>{setSaved(JSON.stringify(parameters));setAccepted(count=>count+1);setActive(false)},onReject:()=>{setParameters(baseline);setActive(false)}}}>
    <section className="gc-review">
-    <GcProposalReview parameters={parameters} parameterSchema={schema} onEdit={()=>{if(settings.current){settings.current.open=true;settings.current.scrollIntoView({block:'center'})}}}/>
+    <GcProposalReview parameters={parameters} parameterSchema={schema} onEdit={()=>revealGcProposalBoard(settings.current,settings.current?.parentElement??null)}/>
     <h2>Chromatogram review</h2><p>20201024-RESTEK-RESTEK-H.D</p>
     <details ref={settings}><summary>Integration settings</summary><ParameterForm value={parameters} onChange={setParameters} schema={schema} testIdPrefix="fixture-params" proposalPath="gc.parameters"/></details>
     <ChromatogramView artifact={{id:'fixture-signal',name:'signal_plus_baseline',dataKind:'signal',inlineValue:{axis:Array.from({length:1000},(_,i)=>40+i/200),values:Array.from({length:1000},(_,i)=>100*Math.exp(-Math.pow((i-521)/12,2))+20*Math.exp(-Math.pow((i-562)/4,2))+80*Math.exp(-Math.pow((i-654)/12,2))),axis_units:'min',value_units:'pA'}}}/>

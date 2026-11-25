@@ -16,6 +16,7 @@ for(const width of [1440,390])test(`keeps the integration change and single acce
  await expect(accept).toBeInViewport()
  await page.getByRole('button',{name:'Edit settings'}).click();await expect(settings).toHaveAttribute('open')
  await expect(accept).toBeInViewport()
+ expect((await settings.boundingBox())!.y).toBeGreaterThan((await page.getByTestId('gc-proposal-review').boundingBox())!.height)
  await page.getByTestId('fixture-params-timed_events-2-area_reject_pa_min').fill('0.4')
  await expect(page.getByText('2 → 0.4')).toBeVisible()
  await page.screenshot({path:info.outputPath(`proposal-${width}.png`)})

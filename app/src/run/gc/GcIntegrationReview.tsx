@@ -15,7 +15,7 @@ import {GcSampleComparison} from './GcSampleComparison'
 import './GcIntegrationReview.css'
 import {useCreationField} from '../../collections/useCreationField'
 import {NativeJourneyMap} from '../../journeys/NativeJourneyMap'
-import {GcProposalReview} from './GcProposalReview'
+import {GcProposalReview,revealGcProposalBoard} from './GcProposalReview'
 
 type Peak=Record<string,unknown>
 interface Result {runId:string;signal:RenderableArtifact;peaks:RenderableArtifact;rows:Peak[];columns:Array<{name:string;units?:string}>}
@@ -253,9 +253,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
  const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${draftFor(row)?.compoundRef.label??saved(row)?.label??''}`}))??[]
  return <section ref={mapContainer} className="gc-review" aria-label="GC chromatogram review">
   <GcProposalReview parameters={parameters??{}} parameterSchema={data?.policy.parameterSchema??{}} fieldScope={fieldScope} areaRejectField={data?.policy.areaRejectField} areaReject={areaReject} onEdit={()=>{
-   const board=mapContainer.current?.querySelector<HTMLElement>(formProposal?.operation==='integrate-gc'?'[data-journey-board="gc-integrate"]':'[data-journey-board="gc-identify"]')
-   if(board instanceof HTMLDetailsElement)board.open=true
-   board?.scrollIntoView?.({block:'start'});board?.focus({preventScroll:true})
+   revealGcProposalBoard(mapContainer.current?.querySelector<HTMLElement>(formProposal?.operation==='integrate-gc'?'[data-journey-board="gc-integrate"]':'[data-journey-board="gc-identify"]')??null,mapContainer.current)
   }}/>
   <NativeJourneyMap definition="gc-review" context={{...context,...(selectedRunId?{selectedRunId}: {})}} revision={JSON.stringify(data?.runs)+':'+JSON.stringify(data?.method.payload.analysis?.compound_assignments)} pendingChanges={pendingCount}/>
 

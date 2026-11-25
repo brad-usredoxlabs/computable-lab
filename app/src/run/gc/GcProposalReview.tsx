@@ -5,6 +5,13 @@ type Fields=Record<string,unknown>
 const object=(value:unknown):Fields=>value&&typeof value==='object'&&!Array.isArray(value)?value as Fields:{}
 const text=(value:unknown)=>value==null?'Not set':typeof value==='boolean'?(value?'Yes':'No'):String(value)
 interface Change {path:string;label:string;before:unknown;after:unknown}
+export function revealGcProposalBoard(board:HTMLElement|null,container:HTMLElement|null){
+ if(!board)return
+ if(board instanceof HTMLDetailsElement)board.open=true
+ const controls=container?.querySelector<HTMLElement>('.gc-proposal-review')
+ board.style.scrollMarginTop=`${(controls?.getBoundingClientRect().height??0)+12}px`
+ board.scrollIntoView?.({block:'start'});board.focus({preventScroll:true})
+}
 /** Show changed leaves with the native schema's labels, including individual
  * timed-event values. The compiled native review remains the save authority. */
 export function gcParameterChanges(before:Fields,after:Fields,schema:Fields):Change[]{
