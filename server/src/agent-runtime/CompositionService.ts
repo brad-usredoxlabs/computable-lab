@@ -71,7 +71,7 @@ export class CompositionService {
   if(task?.composition?.status==='running')return this.locked(id,()=>this.advanceLocked(id));
   return readAgentTask(this.ctx,this.root,this.actor,id);
  }
- async dispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'>,input?:unknown){
+ async dispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'>,input?:unknown){
   return this.locked(id,async()=>{
    const state=await this.runtime.get(id),task=this.task(state);await verifyComposition(this.ctx,state,task);
    const result=await this.native.nativeDispatch(id,operation,input);

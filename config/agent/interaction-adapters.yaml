@@ -1007,6 +1007,7 @@ adapters:
         - {name: inspect_gc_graph, effect: read-only, scope: displayed-sources}
         - {name: explain_gc_peaks, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_trace, effect: read-only, scope: displayed-sources}
+        - {name: inspect_gc_context, effect: read-only, scope: displayed-sources}
       title: GC standard and peak review
       purpose: Attach original acquisition files to a run, explicitly integrate a pinned method and review provisional
         ontology-linked peak identities.
@@ -1273,6 +1274,7 @@ adapters:
         - {name: inspect_gc_graph, effect: read-only, scope: displayed-sources}
         - {name: explain_gc_peaks, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_trace, effect: read-only, scope: displayed-sources}
+        - {name: inspect_gc_context, effect: read-only, scope: displayed-sources}
       title: GC sample comparison and quantities
       purpose: Compare reviewed standard and sample integrations, retain matching/quantity assumptions, explicitly
         compute and accept source-pinned analysis results.

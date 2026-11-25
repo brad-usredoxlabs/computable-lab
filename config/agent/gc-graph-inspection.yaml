@@ -2,6 +2,9 @@ type: function
 function:
   name: inspect_gc_graph
   description: >-
+    Use for questions about visible signal features or graph overview. Do not
+    call for naming, display-label formatting or explicit setting edits when
+    the supplied measured table and working fields already contain the facts.
     Read an overview of the complete selected GC graph with a peak-preserving
     min/max envelope, saved baseline, accepted markers and engine semantics.
     The envelope is explicitly aggregated; use explain_gc_peaks for decisions

@@ -47,6 +47,15 @@ it('still emits a native settings proposal for scientist review, with no executi
  const f=setup([{id:'proposal',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'gc_review',gcReview:proposal})}}]},finish_reason:'tool_calls'}]}]);
  const result=await f.run({prompt:'Change the peak width to 18 seconds.'});expect(result).toMatchObject({success:true,gcReviewProposal:proposal});expect(f.events).toContainEqual({type:'gc_review_proposal',gcReview:proposal});expect(f.requests[0]).not.toHaveProperty('max_tokens');expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();
 });
+
+it('runs independent native evidence reads together and returns both results in their requested order',async()=>{
+ const calls=[1,2].map(n=>({index:n-1,id:'read-'+n,type:'function' as const,function:{name:'inspect_native_evidence',arguments:JSON.stringify({index:n})}}));
+ const f=setup([]);vi.mocked(f.client.completeStream).mockImplementation(async function*(request){f.requests.push(request);if(f.requests.length===1)yield {id:'reads',choices:[{index:0,delta:{tool_calls:calls},finish_reason:'tool_calls'}]};else yield prose;});
+ let started=0,release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve});
+ const result=await f.run({context:{...context,agentDiscussionReadTools:[{type:'function',function:{name:'inspect_native_evidence',description:'Read-only fixture',parameters:{type:'object'}}}]},nativeReadTool:async(_name,args)=>{if(++started===2)release();await gate;return {index:args.index}}});
+ expect(result.success,JSON.stringify(result)).toBe(true);expect(started).toBe(2);expect(result.usage).toMatchObject({turns:2,toolCalls:2});
+ expect(f.requests[1]!.messages.filter(m=>m.role==='tool').map(m=>m.tool_call_id)).toEqual(['read-1','read-2']);
+});
 it('retains the scientific explanation accompanying a native settings proposal',async()=>{
  const proposal={operation:'integrate-gc',measurementId:'MSR-1',parameterChanges:{}},text='The saved engine suppresses this maximum by spacing; the next integration uses resolved-valley detection with the same settings.';
  const f=setup([{id:'proposal',choices:[{index:0,delta:{tool_calls:[{id:'call',type:'function',function:{name:'agent_intent',arguments:JSON.stringify({intent:'gc_review',text,gcReview:proposal})}}]},finish_reason:'tool_calls'}]}]);

@@ -1,6 +1,6 @@
 # Scientific component contract
 
-**Version:** 1.2 · **Date:** 2026-11-25
+**Version:** 1.3 · **Date:** 2026-11-25
 
 **Status:** normative contract for new AI-enabled components. Shared evidence inspection was introduced at `76d741d41`; producing-engine semantics and GC decision inspection are included at `18ca8cbcc`. Existing components require explicit adoption and qualification.
 
@@ -70,6 +70,8 @@ The native owner implements `chatContext(conversationId)` and returns a server-o
 
 The snapshot permits domain extensions. Each source requires `role`, `recordId`, `revision` and `artifacts`; each artifact requires `role`, `recordId` and `revision`. Revision values are observed identity/content tokens, not browser assertions of success. Artifact arrays MAY be empty when the source has no separate artifacts.
 
+An owner MAY provide `modelContext`, a semantic projection for inference. The shared loop uses it instead of duplicating the entire snapshot and unrelated surface state. The projection MUST preserve current working facts and selected evidence identities, declare omissions and provide a read path for relevant omitted detail. It MUST NOT silently cap measured rows or invent summaries of scientific evidence. GC retains all working values, accepted peak rows and reference components while omitting unrelated historical assignments and file manifests; `inspect_gc_context` exposes the complete owner sections on demand.
+
 Example with illustrative record and revision tokens:
 
 ```json
@@ -135,6 +137,8 @@ The inspection owner MUST:
 
 The runtime MUST refuse undeclared tools and validate arguments with Ajv before calling the owner. Tool schemas do not themselves enforce read-only behavior; package qualification MUST prove it. Observational measurements or estimates returned by inspection MUST NOT be promoted into accepted results or confirmed identities without the native scientific workflow.
 
+The server MAY pass its already validated snapshot to `chatReadTools(conversationId, snapshot)` to avoid rebuilding it. Source verification SHOULD compare the current selection, authorization and observed record/artifact revisions directly. It MUST retain freshness checks before inspection and publication. Independent declared read-only calls in one model response MAY execute concurrently, with results returned in the requested order; write and terminal proposal calls remain separate.
+
 ## 6. AI turn lifecycle
 
 1. Resolve the authenticated actor, conversation, active task, action and installed owner.
@@ -150,7 +154,11 @@ An unavailable snapshot/tool, invalid argument, missing artifact or provider int
 
 An AI edit is a typed intent compiled into the native form. The owner MUST preserve unrelated working values, expose the actual scope of each change, and validate cross-field and scientific constraints. A regional threshold change MUST identify the affected region; a global change MUST be presented as global.
 
-The native owner MAY publish self-contained input property schemas in `formProposal.propertySchemas`. The shared dialogue tool overlays those properties onto its native proposal envelope, so the model receives the owner's actual types, enum values and field descriptions. The native compiler remains the validation authority. The GC owner currently publishes its complete `mapping` property schema this way; this does not claim that every legacy operation has adopted complete input-schema transport.
+When supplied context suffices, an ordinary edit SHOULD require one model request followed by deterministic compilation. Detailed inspection is for a missing fact or a feature diagnosis, not a mandatory extra pass. Formatting existing labels MUST preserve identity assignments, scientific states and evidence; GC supports root `labelFormat` with pinned `referenceRevision`, `libraryId` and selected `analysisRunId`, without another order-based mapping.
+
+The chat bubble SHOULD show one changing progress status. The full activity trail remains inspectable on demand. A follow-up MUST await queued review writes before capturing its revision. The client MUST prevent rejecting its native review during an active bound AI response. An owner MAY publish a server-computed `proposalBasis` covering proposal-relevant working values, review identity and execution state. The server may tolerate a changed action revision only when a freshly computed basis matches; source checks and native compilation still run. Presentation-only peak selection can then change without discarding a valid response, while scientific edits and review rejection still invalidate it.
+
+The native owner MAY publish self-contained input property schemas in `formProposal.propertySchemas`. The shared dialogue tool overlays those properties onto its native proposal envelope, so the model receives the owner's actual types, enum values and field descriptions. The native compiler remains the validation authority. The GC owner currently publishes its complete `mapping` and `labelFormat` property schemas this way; this does not claim that every legacy operation has adopted complete input-schema transport.
 
 Executable formatting MUST have a typed option and a deterministic implementation. Free-text instructions and evidence are provenance, not executable commands. Scientific identity, display labels and evidence MUST retain their separate meanings. For example, GC bulk mapping uses `mapping.labelFormat: structure-name-without-methyl` to produce `C6:0 caproate` from the library's declared structure and name, while retaining its methyl-ester compound ID. Unsupported formats or missing structural data are explicit errors. The original mapping instruction remains in the review and saved ordering assumption; per-peak evidence records the mapping position and pinned sources rather than repeating display instructions.
 

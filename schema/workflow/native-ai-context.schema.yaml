@@ -5,6 +5,13 @@ type: object
 required: [contextVersion, fields, displayedSources, evidenceLimits]
 additionalProperties: true
 properties:
+  proposalBasis:
+    description: Optional native-owner token over proposal-relevant working values, review identity and execution state. Presentation-only changes may leave it stable; scientific changes must invalidate it.
+    type: string
+    minLength: 1
+  modelContext:
+    description: Optional owner-defined model projection. Omitted details remain available through declared native read tools; working facts and source identities must remain faithful.
+    type: object
   contextVersion: {const: 1}
   fields: {type: object}
   evidenceLimits:

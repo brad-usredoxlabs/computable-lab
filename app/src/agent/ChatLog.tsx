@@ -1,3 +1,4 @@
+import {ChatActivity} from './ChatActivity'
 /**
  * ChatLog — the shared conversation log + composer for the harness chat pane
  * (promoted from sequences/SequenceChat.tsx, HARNESS-SEQ-1).
@@ -680,6 +681,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
               bubble (loop escalation, a prose answer, a non-verbatim content)
               prints as-is. */}
           {!bubbleIsOwnedPrompt ? <p>{clarificationBubbleText(message.content)}</p> : null}
+          <ChatActivity events={message.streamEvents}/>
           {message.materialSelectionLabel && <p role="status" data-testid="chat-material-selection">Selected material: <strong>{message.materialSelectionLabel}</strong></p>}
           {message.sequenceProposal && onReview && <button onClick={() => onReview(message.sequenceProposal!, message.sequenceProposalRequest ?? messages.slice(0, index).reverse().find(m => m.role === 'user')?.content)}>Review action</button>}
           {/* L2-SUITE-A-uifix1 F1: exactly ONE clarification arm per message.

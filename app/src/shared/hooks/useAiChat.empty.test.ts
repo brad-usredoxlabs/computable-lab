@@ -45,18 +45,18 @@ describe('useAiChat empty-success handling', () => {
       void result.current.sendPrompt(prompt);
     });
 
-    expect(result.current.messages[0]).toMatchObject({
+    await waitFor(()=>expect(result.current.messages[0]).toMatchObject({
       role: 'user',
       content: prompt,
-    });
+    }));
     expect(result.current.messages[1]).toMatchObject({
       role: 'assistant',
-      content: 'Prompt received. Starting compiler pipeline...',
+      content: 'Preparing response…',
       isStreaming: true,
     });
     expect(result.current.messages[1]?.streamEvents?.[0]).toEqual({
       type: 'status',
-      message: 'Prompt received. Starting compiler pipeline...',
+      message: 'Preparing response…',
     });
   });
 

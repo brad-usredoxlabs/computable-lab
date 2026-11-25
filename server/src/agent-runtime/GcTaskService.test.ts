@@ -84,6 +84,33 @@ it('refuses an AI response prepared before a manual field edit',async()=>{
  const saved=await f.service.get(f.owner.conversationId);expect(saved.state.tasks[0]!.actions[0]!.workingValues.fields['intake.note']).toBe('New scientist edit');expect(saved.state.tasks[0]!.actions[0]!.review).toBeUndefined();expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
 },30000);
 
+it('keeps a response prepared before a presentation-only selection change, with native compilation and no scientific write',async()=>{
+ const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
+ const result=await new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Review the acquisition inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'Source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-presentation-only',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>{
+  const fresh=await f.service.get(f.owner.conversationId),current=fresh.state.tasks[0]!.actions[0]!;
+  await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:current.actionId,expectedActionRevision:current.revision,workingValues:{fields:{...current.workingValues.fields,'gc.selected':'0'}}});
+  return {success:true,gcReviewProposal:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}};
+ },()=>{});
+ expect(result.success).toBe(true);const current=(await f.service.get(f.owner.conversationId)).state.tasks[0]!.actions[0]!;
+ expect(current.review).toBeDefined();expect(current.workingValues.fields['gc.selected']).toBe('0');expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
+},30000);
+
+it('refuses an in-flight proposal after another client rejects its native review',async()=>{
+ const f=await setup(),first=await f.service.get(f.owner.conversationId),task=first.state.tasks[0]!,action=task.actions[0]!;
+ const intent={operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'};
+ const compiled=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:first.state.revision,intent});
+ expect(compiled.compiled.canAccept).toBe(true);
+ const pending=new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Revise the acquisition review','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'Source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:compiled.view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-rejected-in-flight',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>{
+  const fresh=await f.service.get(f.owner.conversationId);
+  await f.service.reject(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:fresh.state.revision,workingValues:{}});
+  return {success:true,gcReviewProposal:intent};
+ },()=>{});
+ await expect(pending).rejects.toThrow(/changed while this request/);
+ expect((await f.service.get(f.owner.conversationId)).state.tasks[0]!.actions[0]!.review).toBeUndefined();
+ expect((await f.native.get(compiled.compiled.draftId)).status).toBe('rejected');
+ expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
+},30000);
+
 it('carries a GC observation through the real task and default orchestrator as prose, without an event-graph fallback or source writes',async()=>{
  const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!,before=contentHash((await f.ctx.store.get('GCM-GC-TASK'))!.payload),complete=vi.fn(()=>{throw new Error('No compiler coercion for a GC observation')}),executeTool=vi.fn(()=>{throw new Error('No engine or writer for an observation')});
  let captured:any;

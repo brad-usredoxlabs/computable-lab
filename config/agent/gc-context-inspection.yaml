@@ -1,0 +1,11 @@
+type: function
+function:
+  name: inspect_gc_context
+  description: Read complete native GC context details omitted from the compact model snapshot. Use only when the requested fact is missing, such as historical assignments or acquisition file provenance. No compilation, acceptance or execution occurs.
+  parameters:
+    type: object
+    additionalProperties: false
+    required: [section]
+    properties:
+      section:
+        enum: [method, acquisition, integration, measuredPeaks, fields, sources, referenceTable]

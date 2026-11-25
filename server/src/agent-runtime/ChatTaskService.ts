@@ -72,6 +72,7 @@ export class ChatTaskService {
      const effectiveContext={...context};
      delete effectiveContext.agentDiscussionReadTools;
      let nativeReads:NativeReadTools|null=null;
+     let nativeProposalBasis:unknown;
      const interaction=current.actions.find(action=>action.actionId===currentTurn.actionId),override=interaction?.adapterId?policy.interactionOverrides?.[interaction.adapterId]:undefined,effectivePolicy={...policy,...override};
      const contextSources=effectivePolicy.contextSources??['protocolLibrary','runExecution'];
      if(!contextSources.includes('protocolLibrary'))delete effectiveContext.protocolLibrary;
@@ -80,7 +81,7 @@ export class ChatTaskService {
       try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
      }
      if(contextSources.includes('runExecution')&&context.runId){try{const {readRunExecution}=await import('../execution/RunExecution.js');const execution=await readRunExecution(this.ctx,actor,context.runId);effectiveContext.runExecution=execution as unknown as Record<string,unknown>}catch(error){effectiveContext.runExecution={unavailable:(error as Error).message}}}
-     if(current.currentActionId){try{const {InteractionController}=await import('./InteractionController.js');const controller=new InteractionController(this.ctx,this.root,actor),native=await controller.chatContext(state.conversationId);if(native)effectiveContext.nativeInteraction=native;if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId)}catch(error){effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
+     if(current.currentActionId){try{const {InteractionController}=await import('./InteractionController.js');const controller=new InteractionController(this.ctx,this.root,actor),native=await controller.chatContext(state.conversationId);if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
      if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool=effectivePolicy.dialogueTool;
      let streamedAnswer='';
@@ -95,8 +96,12 @@ export class ChatTaskService {
      if(currentTurn.mode==='dialogue'&&result.success&&interaction&&reviewPolicy&&proposal){
       await this.checkSources(actor,current,currentTurn);
       const fresh=await runtime.get(state.conversationId),pending=fresh.tasks.find(t=>t.taskId===current.taskId)?.actions.find(a=>a.actionId===interaction.actionId);
-      if(!pending||pending.status!=='pending'||pending.revision!==interaction.revision)throw new AgentRuntimeError('The native review changed while this request was being prepared. Review its current state.');
+      if(!pending||pending.status!=='pending')throw new AgentRuntimeError('The native review changed while this request was being prepared. Review its current state.');
       const {InteractionController}=await import('./InteractionController.js');
+      if(pending.revision!==interaction.revision){
+       const latest=await new InteractionController(this.ctx,this.root,actor).chatContext(state.conversationId);
+       if(typeof nativeProposalBasis!=='string'||nativeProposalBasis!==object(latest).proposalBasis)throw new AgentRuntimeError('The native review changed while this request was being prepared. Review its current state.');
+      }
       const native=object(await new InteractionController(this.ctx,this.root,actor).dispatch(state.conversationId,'compileReview',{taskId:current.taskId,actionId:interaction.actionId,expectedRevision:fresh.revision,intent:proposal}));
       if(object(native.compiled).canAccept!==true)throw new AgentRuntimeError('The native review needs attention in the main pane.');
       // Keep the scientific explanation alongside the native review action.

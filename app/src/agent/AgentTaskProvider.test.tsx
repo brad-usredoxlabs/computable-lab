@@ -84,6 +84,19 @@ it('waits for a native rejection before compiling the next review against its ne
  let rejected:Promise<void>,compiled:Promise<unknown>;act(()=>{rejected=hook.result.current!.draftTransport.reject();compiled=hook.result.current!.draftTransport.compile({adapter:'gc-review',intent:{operation:'attach-gc-package'}})});await waitFor(()=>expect(agentTaskApi.rejectReview).toHaveBeenCalled());expect(agentTaskApi.compileReview).not.toHaveBeenCalled();await act(async()=>{finish(next);await rejected;await compiled});expect(agentTaskApi.compileReview).toHaveBeenCalledWith('CNV-test',expect.objectContaining({expectedRevision:3}));
 })
 
+it('waits for queued rejection before preparing a follow-up and refuses rejection during an active AI response',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view as any);let finish!:(next:any)=>void;vi.mocked(agentTaskApi.rejectReview).mockReturnValue(new Promise(resolve=>{finish=resolve}));
+ const wrapper=({children}:{children:React.ReactNode})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>;
+ const hook=renderHook(()=>useAgentTask(),{wrapper});await waitFor(()=>expect(hook.result.current?.interaction).toBeTruthy());
+ let rejected!:Promise<void>,prepared!:ReturnType<NonNullable<typeof hook.result.current>['prepareTurn']>;let ready=false;
+ act(()=>{rejected=hook.result.current!.draftTransport.reject();prepared=hook.result.current!.prepareTurn(view.state.binding);void prepared.then(()=>{ready=true})});
+ await waitFor(()=>expect(agentTaskApi.rejectReview).toHaveBeenCalledOnce());expect(ready).toBe(false);
+ await act(async()=>{finish({...view,state:{...view.state,revision:3}});await rejected;expect((await prepared)?.expectedRevision).toBe(3)});
+ const running=structuredClone(view) as any;running.state.revision=4;running.state.tasks[0].turns=[{phase:'compiling',messageId:'running'}];
+ act(()=>hook.result.current!.observe(running));expect(hook.result.current!.chatPending).toBe(true);
+ await expect(hook.result.current!.draftTransport.reject()).rejects.toThrow(/current AI response/);expect(agentTaskApi.rejectReview).toHaveBeenCalledOnce();
+});
+
 it('keeps a saved inspection open while loading or refreshing a completed task',async()=>{
  const completed=structuredClone(view) as any;completed.state.activeTaskId=null;completed.state.tasks[0].status='completed';delete completed.state.tasks[0].currentActionId
  vi.mocked(agentTaskApi.get).mockResolvedValue(completed)

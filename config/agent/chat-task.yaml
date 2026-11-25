@@ -137,6 +137,10 @@ interactionOverrides:
       instruction is provenance text, not an executable formatting command. Copy revision tokens from context. The native compiler expands
       this compact rule; do not enumerate repeated assignments. Table order is an explicit scientist assumption,
       never independent evidence of identity. Preserve unrelated manual edits; names stay provisional.
+      For a label-format correction on existing assignments, use identify-gc-standard with methodId,
+      measurementId, analysisRunId, libraryId, referenceRevision (referenceTable.revision), and root
+      labelFormat: structure-name-without-methyl. Omit mapping and repeated assignments: the native owner
+      preserves current identities, order, scientific states and evidence. Do not inspect the graph for formatting.
       Declare unavailable components only when the scientist provides a reason; no zero quantities.
       For integration, propose integrate-gc with parameterChanges containing only changed settings (the native owner merges the current working parameters), preserving
       exclusions, manual splits and units. Never tune peak counts to match a library. The native compiler

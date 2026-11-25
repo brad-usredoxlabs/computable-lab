@@ -39,6 +39,8 @@ vi.mock('pdfjs-dist', () => ({
 }))
 vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.mjs' }))
 
+vi.mock('../shared/api/jsonLdSearchClient',()=>({searchJsonLd:vi.fn().mockResolvedValue({hits:[],total:0,facetCounts:{}})}))
+
 vi.mock('../shared/api/aiClient', () => ({
   streamAssist: vi.fn(),
   getAiHealth: vi.fn().mockResolvedValue({ available: true }),
@@ -161,7 +163,7 @@ describe('HarnessChatPane — regatefix2 D3: a clarification turn completes IN t
 
     // While streaming the placeholder is up and Cancel is offered.
     await waitFor(() => {
-      expect(screen.getByText('Prompt received. Starting compiler pipeline...')).toBeInTheDocument()
+      expect(screen.getByText('Preparing response…')).toBeInTheDocument()
     })
     expect(screen.getByTestId('interpreting-stop')).toBeInTheDocument()
     expect((sendButton() as HTMLButtonElement).disabled).toBe(true)

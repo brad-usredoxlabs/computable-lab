@@ -290,9 +290,13 @@ $defs:
     anyOf:
     - required: [assignments]
     - required: [mapping]
+    - required: [labelFormat]
     - required: [unassignedPeaks]
       properties:
         unassignedPeaks: {type: array, minItems: 1}
+    allOf:
+    - if: {required: [labelFormat]}
+      then: {required: [libraryId, analysisRunId, referenceRevision]}
     properties:
       operation:
         const: identify-gc-standard
@@ -335,6 +339,8 @@ $defs:
         minLength: 1
       mapping:
         $ref: "#/$defs/peakMapping"
+      labelFormat:
+        $ref: '#/$defs/peakMapping/properties/labelFormat'
       assignments:
         type: array
         minItems: 1

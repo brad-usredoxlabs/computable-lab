@@ -1,3 +1,4 @@
+import {buildAssistantContent} from '../ai/assistantContent'
 /**
  * useAiChat — Core hook for AI chat panel state management.
  *
@@ -1745,7 +1746,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       // before its ownership frame arrives. A local error bubble must not win
       // the durable reply's delivery key while inference is still running.
       if(taskObserver.current&&endpoint&&activeThreadRef.current&&!options?.materialReturn&&!options?.labwareReturn)persistedIdsRef.current.add(assistantId)
-      const initialStatus = 'Prompt received. Starting compiler pipeline...'
+      const initialStatus = 'Preparing response…'
       const assistantMsg: ChatMessage = {
         id: assistantId,
         role: 'assistant',
@@ -3351,67 +3352,6 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 // =============================================================================
 // Helpers
 // =============================================================================
-
-/**
- * Build human-readable assistant content from accumulated SSE events.
- */
-function buildAssistantContent(events: AiStreamEvent[]): string {
-  let modelText = ''
-  const parts: string[] = []
-
-  for (const ev of events) {
-    switch (ev.type) {
-      case 'text_delta':
-        modelText += ev.delta
-        break
-      case 'status':
-        parts.push(ev.message)
-        break
-      case 'thinking':
-        break
-      case 'tool_call':
-        break
-      case 'tool_result':
-        break
-      case 'draft':
-        parts.push(
-          `Drafted ${ev.events.length} event${ev.events.length !== 1 ? 's' : ''}${
-            ev.notes?.length ? ': ' + ev.notes.join('; ') : ''
-          }`
-        )
-        break
-      case 'done':
-        if (ev.result.error) {
-          parts.push(`Error: ${ev.result.error}`)
-        }
-        if ((ev.result.notes ?? []).length) {
-          parts.push((ev.result.notes ?? []).join('\n'))
-        }
-        if ((ev.result.clarificationNeeded ?? '').trim().length > 0 && modelText.length === 0) {
-          // Plain-text answer that didn't come through as streaming chunks
-          // (e.g. doc-discussion turn). Surface it as the message body.
-          modelText = ev.result.clarificationNeeded ?? ''
-        }
-        if (!ev.result.error && (ev.result.events ?? []).length === 0 && modelText.length === 0 && (ev.result.notes ?? []).length === 0) {
-          parts.push('No events generated.')
-        }
-        break
-      case 'error':
-        parts.push(`Error: ${ev.message}`)
-        break
-      case 'pipeline_diagnostics':
-        // Diagnostics are rendered as a separate system message, not appended here.
-        break
-    }
-  }
-
-  // Model text (streamed) comes first; summary lines after.
-  const sections: string[] = []
-  if (modelText.length > 0) sections.push(modelText)
-  if (parts.length > 0) sections.push(parts.join('\n'))
-
-  return sections.join('\n\n') || 'Thinking...'
-}
 
 function normalizePreviewEvents(
   events: PlateEvent[],

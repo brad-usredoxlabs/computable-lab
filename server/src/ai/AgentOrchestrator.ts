@@ -2122,7 +2122,7 @@ export function createAgentOrchestrator(
         // and tool_choice pins it) — the narration must name the ACTUAL tool,
         // not the compile-draft tool other forced flows use. Other surfaces'
         // narration is byte-unchanged (pinned by AgentOrchestrator.test.ts).
-        onEvent?.({ type: 'status', message: nativeDialogue?'Discussing the current native review…':`Skipping compiler preflight; asking AI to call ${surface === 'sequences' ? AGENT_INTENT_TOOL_NAME : COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME} directly…` });
+        onEvent?.({ type: 'status', message: nativeDialogue?'Reviewing current context…':`Skipping compiler preflight; asking AI to call ${surface === 'sequences' ? AGENT_INTENT_TOOL_NAME : COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME} directly…` });
         console.log(`[agent ${tid}] skipping compiler preflight for ${nativeDialogue?'native dialogue':'forced draft tool mode'}`);
       }
       if (!skipCompilerPreflight) {
@@ -2457,7 +2457,7 @@ export function createAgentOrchestrator(
         const extraSubmissionNotes: string[] = [];
         const promptSize = messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
         console.log(`[agent ${tid}] turn ${turn + 1} starting, promptChars=${promptSize}, docDiscussion=${isDocDiscussionTurn}`);
-        onEvent?.({ type: 'status', message: isDocDiscussionTurn ? `Generating summary… (${Math.round(promptSize / 1024)} KB context)` : `Turn ${turn + 1}...` });
+        onEvent?.({ type: 'status', message: isDocDiscussionTurn ? `Generating summary… (${Math.round(promptSize / 1024)} KB context)` : nativeDialogue?'Preparing response…':`Turn ${turn + 1}...` });
 
         let response: import('./types.js').CompletionResponse;
         try {
@@ -2500,7 +2500,7 @@ export function createAgentOrchestrator(
           onEvent?.({
             type: 'status',
             // SEQ2FIX2 D5: the sequences forced tool is agent_intent — name it.
-            message: `AI request sent to ${endpointLabel}; waiting for ${forceDraftTool ? (surface === 'sequences' ? AGENT_INTENT_TOOL_NAME : COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME) : 'model output'}…`,
+            message: nativeDialogue?'Preparing response…':`AI request sent to ${endpointLabel}; waiting for ${forceDraftTool ? (surface === 'sequences' ? AGENT_INTENT_TOOL_NAME : COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME) : 'model output'}…`,
           });
           const streamIterator = inferenceClient.completeStream(completionReq)[Symbol.asyncIterator]();
           while (true) {
@@ -2510,7 +2510,7 @@ export function createAgentOrchestrator(
               const waitingFor = sawModelChunk ? 'next model chunk' : 'first model chunk';
               onEvent?.({
                 type: 'status',
-                message: `AI drafting on ${endpointLabel}… ${elapsedSec}s elapsed, waiting for ${waitingFor}.`,
+                message: nativeDialogue?`Working on your request… ${elapsedSec}s`:`AI drafting on ${endpointLabel}… ${elapsedSec}s elapsed, waiting for ${waitingFor}.`,
               });
             });
             if (next.done) break;
@@ -2583,7 +2583,7 @@ export function createAgentOrchestrator(
                 const n = countDraftedEvents(draftArgs);
                 onEvent?.({
                   type: 'status',
-                  message: n > 0
+                  message: nativeDialogue?'Preparing response…':n > 0
                     ? `Drafting on ${endpointLabel}… ${n} event${n === 1 ? '' : 's'} so far.`
                     : `Drafting on ${endpointLabel}…`,
                 });
@@ -2685,14 +2685,16 @@ export function createAgentOrchestrator(
           const nativeMessage=choice.message;
           if(!nativeMessage.tool_calls?.length){const text=typeof nativeMessage.content==='string'?nativeMessage.content.trim():'';return finishNative(text?{success:true,notes:[text],proseDeliverable:true,usage:nativeUsage}:{success:false,error:'The model returned no answer or native form proposal. No changes were saved.',usage:nativeUsage});}
           const reads=nativeMessage.tool_calls.filter(call=>call.function.name!==AGENT_INTENT_TOOL_NAME);
-          if(reads.length&&request.nativeReadTool&&reads.length===nativeMessage.tool_calls.length&&reads.every(call=>context.agentDiscussionReadTools?.some(tool=>tool.function.name===call.function.name))){
+          const nativeReadTool=request.nativeReadTool;
+          if(reads.length&&nativeReadTool&&reads.length===nativeMessage.tool_calls.length&&reads.every(call=>context.agentDiscussionReadTools?.some(tool=>tool.function.name===call.function.name))){
             messages.push(nativeMessage);
-            for(const call of reads){
+            const results=await Promise.all(reads.map(async call=>{
               const started=Date.now();let success=true,content:string;
-              try{const args:unknown=JSON.parse(call.function.arguments);if(!args||typeof args!=='object'||Array.isArray(args))throw new Error('Expected an inspection argument object.');onEvent?.({type:'tool_call',toolName:call.function.name,args:args as Record<string,unknown>});content=JSON.stringify(await request.nativeReadTool(call.function.name,args as Record<string,unknown>));}
+              try{const args:unknown=JSON.parse(call.function.arguments);if(!args||typeof args!=='object'||Array.isArray(args))throw new Error('Expected an inspection argument object.');onEvent?.({type:'status',message:'Inspecting saved evidence…'});onEvent?.({type:'tool_call',toolName:call.function.name,args:args as Record<string,unknown>});content=JSON.stringify(await nativeReadTool(call.function.name,args as Record<string,unknown>));}
               catch(error){success=false;content=JSON.stringify({error:(error as Error).message});}
-              totalToolCalls++;const durationMs=Date.now()-started;turnToolStats.push({name:call.function.name,durationMs,success});onEvent?.({type:'tool_result',toolName:call.function.name,durationMs,success});messages.push({role:'tool',tool_call_id:call.id,content});
-            }
+              totalToolCalls++;const durationMs=Date.now()-started;turnToolStats.push({name:call.function.name,durationMs,success});onEvent?.({type:'tool_result',toolName:call.function.name,durationMs,success});return {role:'tool' as const,tool_call_id:call.id,content};
+            }));
+            messages.push(...results);
             turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});
             continue;
           }

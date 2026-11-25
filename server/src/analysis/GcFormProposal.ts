@@ -42,14 +42,38 @@ export function expandPeakMapping(intent:Record<string,unknown>, reference:Retur
  return {...native,assignments:[...(Array.isArray(intent.assignments)?intent.assignments as Record<string,unknown>[]:[]).filter(item=>!assignments.some(next=>next.peak===item.peak)),...assignments],elutionOrderAssumption:`${mapping.instruction} (${reference.order}; ${reference.assumption}; revision ${reference.revision})`,...(unavailable.length?{unavailable:[...(Array.isArray(intent.unavailable)?intent.unavailable as Record<string,unknown>[]:[]).filter(item=>!unavailable.some(next=>String(item.label).includes(next.label))),...unavailable]}:{})};
 }
 export async function resolveGcFormIntent(ctx:AppContext,actor:string,intent:Record<string,unknown>) {
- if(intent.operation!=='identify-gc-standard'||!intent.mapping)return intent;
+ if(intent.operation!=='identify-gc-standard'||(!intent.mapping&&!intent.labelFormat))return intent;
+ if(intent.mapping&&intent.labelFormat)throw new Error('Choose bulk mapping or formatting of existing assignments in one proposal.');
  const source=await gcMeasuredResult(ctx,actor,intent);
  if(intent.methodId!==source.method.recordId)throw new Error('The proposed names belong to a different working method.');
  const artifact=source.artifacts[source.recipe.outputs.peaks]!,revision=token(artifact);
  if(!revision)throw new Error('The measured peak table has no saved revision.');
+ if(intent.labelFormat){
+  const assignments=object(object(source.method.payload).analysis).compound_assignments;
+  return formatExistingGcIdentities(intent,gcReferenceTable(String(intent.libraryId)),source.rows,source.recipe.peakFields.id!,Array.isArray(assignments)?assignments:[]);
+ }
  const priorUnavailable=object(object(object(source.method.payload).analysis).standard).unavailable;
  const scoped=intent.unavailable===undefined&&Array.isArray(priorUnavailable)?{...intent,unavailable:priorUnavailable}:intent;
  return expandPeakMapping(scoped,gcReferenceTable(String(intent.libraryId),object(intent.mapping).order==='declared-elution'?'declared-elution':'table'),source.rows,source.recipe.peakFields.id!,source.recipe.peakFields.rt!,{id:artifact.recordId,revision});
+}
+/** A caption edit preserves the selected source's existing identities and
+ * scientific states. No reference ordering or new peak identity is inferred. */
+export function formatExistingGcIdentities(intent:Record<string,unknown>,reference:ReturnType<typeof referenceTable>,rows:Record<string,unknown>[],idField:string,saved:Record<string,unknown>[]) {
+ const excluded=new Set((Array.isArray(intent.unassignedPeaks)?intent.unassignedPeaks:[]).map(Number));
+ const measured=new Set(rows.map(row=>Number(row[idField]))),byPeak=new Map<number,Record<string,unknown>>();
+ for(const item of saved){const p=object(item.provenance),peak=Number(p.source_peak_label);if(object(p.source_run_ref).id!==intent.analysisRunId||!measured.has(peak)||excluded.has(peak))continue;
+  const group=object(item.group);
+  byPeak.set(peak,{peak,...(item.group?{group:{id:group.id,basis:group.basis,members:(Array.isArray(group.members)?group.members:[]).map(value=>{const member=object(value);return {compoundRef:member.compound_ref,...(member.declared_fraction!==undefined?{declaredFraction:member.declared_fraction}:{})}})}}:{compoundRef:item.compound_ref}),assignmentState:item.assignment_state,measuredRtMin:item.expected_rt_min,rtWindowMin:item.rt_window_min??.15,...(object(item.reporting_basis_ref).label?{evidence:object(item.reporting_basis_ref).label}:{})});
+ }
+ for(const value of Array.isArray(intent.assignments)?intent.assignments:[]){const item=object(value);if(!measured.has(Number(item.peak)))throw new Error('Formatting requires a measured peak in the selected integration.');if(!excluded.has(Number(item.peak)))byPeak.set(Number(item.peak),item)}
+ if(!byPeak.size)throw new Error('There are no assigned peaks in the selected integration to format.');
+ const formatRef=(raw:unknown)=>{const ref=object(raw),component=reference.components.find(item=>item.compoundId===ref.id);if(!component)throw new Error(`Compound ${String(ref.id)} is not in the selected reference library; its label was not guessed.`);return {...ref,label:mappingLabel(component,intent.labelFormat)}};
+ const assignments=[...byPeak.values()].map(item=>{
+  if(!item.group)return {...item,compoundRef:formatRef(item.compoundRef)};
+  const group=object(item.group);
+  return {...item,group:{...group,members:(group.members as Record<string,unknown>[]).map(member=>({...member,compoundRef:formatRef(member.compoundRef)}))}};
+ });
+ return {...intent,assignments};
 }
 export function gcIdentificationFields(intent:Record<string,unknown>) {
  const draftNames=Object.fromEntries((intent.assignments as Record<string,unknown>[]??[]).map(item=>[String(item.peak),{peak:item.peak,...(intent.analysisRunId?{sourceRunId:intent.analysisRunId}:{}),...(item.group?{group:{...object(item.group),label:(object(item.group).members as Record<string,unknown>[]??[]).map(member=>String(object(member.compoundRef).label)).join(' + ')}}:{compoundRef:item.compoundRef}),state:item.assignmentState==='verified'?'confirmed':'suggested',evidence:item.evidence??'Scientist-reviewed proposal',rtWindowMin:item.rtWindowMin??0.15,...(item.measuredRtMin!==undefined?{measuredRtMin:item.measuredRtMin}:{})}]));

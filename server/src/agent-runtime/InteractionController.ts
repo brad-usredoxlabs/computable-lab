@@ -12,7 +12,7 @@ import {contentHash} from '../revisions/RecordRevisionService.js';
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
 export interface InteractionHandler {
- chatReadTools?(id:string):Promise<import('../ai/NativeReadTools.js').NativeReadTools|null>;
+ chatReadTools?(id:string,snapshot?:Record<string,unknown>):Promise<import('../ai/NativeReadTools.js').NativeReadTools|null>;
  revise?(id:string,input:unknown):Promise<unknown>;
  chatContext?(id:string):Promise<Record<string,unknown>>;
  restoreRead?(id:string):Promise<unknown>;
@@ -47,12 +47,12 @@ export class InteractionController {
   if(spec.discovery?.aiContext&&!this.ctx.validator.validate(native,spec.discovery.aiContext.schema).valid)throw new AgentRuntimeError('The component AI evidence snapshot does not match its declared contract.',503);
   return native||definition?{component:action.adapterId,...native,...(definition?{journey:await readJourneyView(this.ctx,this.root,this.actor,definition,{conversationId:id,taskId:task!.taskId})}:{})}:null;
  }
- async chatReadTools(id:string){
+ async chatReadTools(id:string,snapshot?:Record<string,unknown>){
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
   if(!action?.adapterId)return null;
   const spec=await interactionAdapter(this.ctx,action.adapterId),declared=spec.discovery?.aiContext?.readTools??[];
   if(!declared.length)return null;
-  const tools=await (await this.handler(action.adapterId)).chatReadTools?.(id)??null;
+  const tools=await (await this.handler(action.adapterId)).chatReadTools?.(id,snapshot)??null;
   if(tools&&typeof tools.verifyCurrent!=='function')throw new AgentRuntimeError('The component has no native inspection source verifier.',503);
   if(tools?.definitions.some(tool=>!declared.some(item=>item.name===tool.function.name)))throw new AgentRuntimeError('The component offered an undeclared AI inspection tool.',503);
   return tools?{definitions:tools.definitions,verifyCurrent:()=>tools.verifyCurrent(),execute:async(name:string,args:Record<string,unknown>)=>{
@@ -103,12 +103,12 @@ export class InteractionController {
   if(!this.ctx.validator.validate(input,spec.startInputSchema).valid)throw new AgentRuntimeError('Invalid input for this interaction adapter.',400);
   return (await this.handler(adapterId)).start(input);
  }
- async dispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'>,input?:unknown){
+ async dispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'>,input?:unknown){
   const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);
   if(task?.composition?.status==='running'){const {CompositionService}=await import('./CompositionService.js');return new CompositionService(this.ctx,this.root,this.actor,this.compile).dispatch(id,operation,input);}
   return this.nativeDispatch(id,operation,input);
  }
- async nativeDispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'>,input?:unknown){
+ async nativeDispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'>,input?:unknown){
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===(operation==='revise'?object(input).taskId:state.activeTaskId));
   if(!task)throw new AgentRuntimeError('This conversation has no active interaction.');
   const requested=object(input).actionId;
