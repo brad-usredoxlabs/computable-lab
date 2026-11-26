@@ -210,13 +210,15 @@ export function tabPath(tab: WorkspaceTab): string | null {
       return '/sequences/regions/'+encodeURIComponent(tab.alignmentRunId)
     case 'oligo-comparison':
       return `/sequences/oligo-comparison/${encodeURIComponent(tab.alignmentRunId)}`
+    case 'sequence-library':
+      return '/sequences/library'+(tab.studyId?'?project='+encodeURIComponent(tab.studyId):'')
     case 'sequence-alignment': {
       const query=new URLSearchParams()
       if(tab.alignmentRunId)query.set('alignment',tab.alignmentRunId)
       else if(tab.collectionId)query.set('collection',tab.collectionId)
       else if(tab.stage)query.set('stage',tab.stage)
       if(tab.comparisonRunId)query.set('comparison',tab.comparisonRunId)
-      return `/ingestion/dna/${encodeURIComponent(tab.studyId)}${query.size?`?${query}`:''}`
+      return `/ingestion/dna${tab.studyId?'/'+encodeURIComponent(tab.studyId):''}${query.size?`?${query}`:''}`
     }
     case 'project-details':
       return null

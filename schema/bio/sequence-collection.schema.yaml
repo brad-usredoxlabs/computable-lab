@@ -6,6 +6,8 @@ unevaluatedProperties: false
 allOf:
 - $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
 properties:
+  supersedes:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
   links:
     $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
   kind:

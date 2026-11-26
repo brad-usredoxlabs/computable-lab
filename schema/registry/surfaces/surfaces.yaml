@@ -163,6 +163,13 @@ surfaces:
     objectTypes: [oligo-spec]
     selectableKinds: [oligo-spec]
     aiRole: "Save supplied oligo bases and modifications as a child of the retained comparison. This is authoring, not algorithmic design."
+  - id: sequence-library
+    taskAdapter: sequence-library
+    label: "Sequence Library"
+    path: "/sequences/library"
+    objectTypes: [project, sequence, sequence-collection]
+    selectableKinds: [sequence, sequence-collection]
+    aiRole: "Curate supplied and retrieved sequence revisions and collections before analysis. Project filing is optional. Import and collection saves require native review; opening never runs an alignment."
   - id: sequence-alignment
     taskAdapter: dna-alignment
     label: "DNA ingestion and alignment"

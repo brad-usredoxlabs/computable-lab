@@ -142,7 +142,7 @@ export function SequencesPage() {
   {byKind('assertion').filter(r=>r.payload.outcome?.detection).map(r=><details key={r.recordId}><summary>{r.payload.statement} — {r.payload.outcome.detection}</summary><pre>{stringify(r.payload)}</pre>{byKind('evidence').filter(e=>[...(e.payload.supports??[]),...(e.payload.refutes??[]),...(e.payload.assesses??[])].some((s:any)=>s.id===r.recordId)).map(e=><pre key={e.recordId}>{stringify(e.payload)}</pre>)}</details>)}
  {byKind('sequence-interpretation-rule').map(r=><details key={r.recordId}><summary>{r.payload.label??r.recordId}</summary><pre>{stringify(r.payload)}</pre></details>)}</>
  return <ChatFocusProvider focus={chatFocus}><AppShell brand="Sequences" layout="workspace" leftPane={<main className="sequences-page">
-  <h1>Sequences &amp; assays</h1><nav aria-label="Sequence workspace">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>selectTab(t)}>{t}</button>)}</nav>
+  <h1>Sequences &amp; assays</h1><p><a href="/sequences/library">Open Sequence Library</a></p><nav aria-label="Sequence workspace">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>selectTab(t)}>{t}</button>)}</nav>
   {editorContext.draft&&tab!=='Editor'&&<button onClick={()=>selectTab('Editor')}>Review sequence proposal</button>}
   <div hidden={tab!=='Editor'}>{editor}</div>
   {tab==='Editor'?null:tab==='Assay'?assay:tab==='Analysis'?analysis:tab==='Setup'?setup:tab==='Import'?<SequenceImport onSaved={()=>void refresh()} initialSource={search.get('source')??undefined} initialAccession={search.get('accession')??undefined}/>:knowledge}

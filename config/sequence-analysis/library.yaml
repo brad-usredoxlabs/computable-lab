@@ -1,0 +1,14 @@
+version: 1
+adapter: sequence-library
+nativeAdapter: sequence-library
+catalogLimit: 10000
+maxSourceBytes: 1048576
+editableFields: [label, selection, importText, alphabet, sourceName, importOmissions, searchDecisions, accessions, inspectedRef]
+readTool: inspect_sequence_library
+evidenceLimits:
+- Collection members retain exact sequence revisions. Catalogue candidates are not selected evidence.
+- Uploaded and pasted sequences are supplied data; database retrieval retains its observed source response.
+- Equal bases do not merge distinct source annotations. Reuse requires an explicit selection.
+- Accession retrieval retains the returned FASTA response; feature annotations absent from that response remain unknown.
+- Search results describe the returned search scope and may be truncated; they do not establish absence or specificity.
+- Curation never runs an alignment, creates physical stock or establishes experimental validation.

@@ -63,6 +63,8 @@ export function stableTabId(tab: WorkspaceTab): string {
     case 'gc-review':
     case 'protocol-workbench':
       return `${tab.kind}:${tab.runId}`
+    case 'sequence-library':
+      return `sequence-library:${tab.studyId}`
     case 'sequence-alignment':
       return `sequence-alignment:${tab.studyId}`
     case 'sequence-specificity':

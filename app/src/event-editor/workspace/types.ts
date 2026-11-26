@@ -117,6 +117,12 @@ export type WorkspaceTab =
     }
   | {
       id: string
+      kind: 'sequence-library'
+      studyId: string
+      title: string
+    }
+  | {
+      id: string
       kind: 'sequence-alignment'
       studyId: string
       title: string
@@ -265,6 +271,7 @@ export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
   switch (tab.kind) {
     case 'project':
     case 'sequence-alignment':
+    case 'sequence-library':
       return 'project'
     case 'run':
     case 'execution':

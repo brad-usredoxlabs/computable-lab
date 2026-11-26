@@ -1,0 +1,9 @@
+.sequence-library-page {padding:1rem;min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.sequence-library-page section {margin-block:1rem;padding-block:.5rem;border-top:1px solid var(--cl-border,#d1d5db)}
+.sequence-library-page fieldset {border:0;padding:0;min-width:0}
+.sequence-library-page label:not(.sequence-library-page__choice) {display:flex;flex-direction:column;gap:.35rem;margin-block:.75rem}
+.sequence-library-page input:not([type=checkbox]),.sequence-library-page textarea,.sequence-library-page select {box-sizing:border-box;max-width:100%;width:100%;color:inherit;background:var(--cl-bg,#fff);border:1px solid var(--cl-border,#9ca3af);border-radius:4px;padding:.5rem;font:inherit}
+.sequence-library-page button {min-height:42px;margin:.25rem;padding:.45rem .7rem;border:1px solid var(--cl-border,#d1d5db);border-radius:4px}
+.sequence-library-page pre {white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;font-size:.85rem}
+.sequence-library-page__row {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;border-bottom:1px solid var(--cl-border,#ddd);padding:.35rem 0}
+.sequence-library-page__review {border:2px solid var(--cl-accent,#2563eb);padding:1rem}

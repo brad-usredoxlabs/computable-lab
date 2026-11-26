@@ -1,3 +1,4 @@
+import {SequenceLibraryTaskService} from './SequenceLibraryTaskService.js';
 import {SpecificityTaskService} from './SpecificityTaskService.js';
 import {PrimerDesignTaskService} from './PrimerDesignTaskService.js';
 import type {AppContext} from '../server.js';
@@ -24,6 +25,7 @@ export const interactionHandlerTypes:Readonly<Record<string,()=>NativeHandler>>=
  'oligo-comparison':()=>OligoComparisonTaskService,
  'oligo-intake':()=>OligoComparisonTaskService,
  'dna-alignment':()=>DnaAlignmentTaskService,
+ 'sequence-library':()=>SequenceLibraryTaskService,
  'gc-review':()=>GcTaskService,
  'gc-analysis':()=>GcAnalysisTaskService,
  'material-acquisition':()=>MaterialTaskService,

@@ -156,7 +156,8 @@ export class SequenceService {
         for(const member of members){const row=await conservationSnapshot(this,this.ctx,member.id);const accession=object(row.payload.source).accession;if(typeof accession==='string')accessions.add(accession)}
         if(Object.keys(decisions).some(key=>!searchRefs.some((ref:{id:string})=>ref.id===key)))throw new SequenceError('A collection decision names an unretained search.');
         for(const ref of searchRefs){const snapshot=(await conservationSnapshot(this,this.ctx,ref.id)).payload;if(snapshot.kind!=='sequence-search-snapshot')throw new SequenceError('Choose retained sequence search evidence.');for(const [accession,value] of Object.entries(object(decisions[ref.id]))){const choice=object(value);if(!(snapshot.candidates as Array<{accession:string}>).some(c=>c.accession===accession)||!['selected','rejected','unreviewed'].includes(String(choice.status))||choice.status==='rejected'&&!String(choice.reason??'').trim()||choice.status==='selected'&&!accessions.has(accession))throw new SequenceError('Review each search disposition against imported accession versions; rejected candidates need reasons.');}}
-        const record=await this.save({kind:'sequence-collection',id:id('SEQSET'),label:req.label,members,...sequenceProjectLinks(filing),...(searchRefs.length?{searchRefs,searchDecisions:decisions}:{})},SEQUENCE_SCHEMA+'sequence-collection.schema.yaml');
+        const supersedes=req.supersedes?await this.pin(req.supersedes,['sequence-collection']):undefined;
+        const record=await this.save({kind:'sequence-collection',id:id('SEQSET'),label:req.label,members,...(supersedes?{supersedes}:{}),...sequenceProjectLinks(filing),...(searchRefs.length?{searchRefs,searchDecisions:decisions}:{})},SEQUENCE_SCHEMA+'sequence-collection.schema.yaml');
         return {recordId:record.recordId,revisionRef:await this.pin({id:record.recordId},['sequence-collection'])};
       }
       case 'create_oligo': {

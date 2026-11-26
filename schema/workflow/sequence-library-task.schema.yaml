@@ -1,0 +1,15 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/sequence-library-task.schema.yaml
+title: Standalone Sequence Library entry
+type: object
+additionalProperties: false
+oneOf:
+- required: [binding, requestId, projectIds]
+- required: [taskOwner, review]
+properties:
+  binding: {$ref: 'agent-task-runtime.schema.yaml#/$defs/binding'}
+  requestId: {type: string, minLength: 1}
+  projectIds: {$ref: 'https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds'}
+  collectionRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+  taskOwner: {$ref: 'https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner'}
+  review: {$ref: 'agent-task-runtime.schema.yaml#/$defs/review'}

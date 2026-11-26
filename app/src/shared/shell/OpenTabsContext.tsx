@@ -393,6 +393,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
     case 'gc-analysis':
     case 'gc-review':
     case 'protocol-workbench':
+    case 'sequence-library':
     case 'sequence-alignment':
     case 'sequence-specificity':
     case 'primer-design':

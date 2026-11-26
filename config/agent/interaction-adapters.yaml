@@ -1943,42 +1943,102 @@ adapters:
     surface: sequence-specificity
 
   sequence-library:
-    implemented: false
+    implemented: true
     owner: Genomics Stage 3
+    capability: journey.sequence-library
+    surface: sequence-library
+    nativeReviewAdapter: sequence-library
+    restoration: sequence-library
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/sequence-library-task.schema.yaml
     resultType: SequenceLibraryReference
+    selectionKinds: [record-revision]
     discovery:
       version: 1.0.0
+      conformanceProfile: native-ai-v1
       title: Sequence Library
-      purpose: Curate sequence revisions and collections independently of analysis.
-      useWhen:
-      - Upload, retrieve, inspect and organize sequence collections.
+      purpose: Import, retrieve, inspect and curate versioned sequence collections independently of analysis.
+      useWhen: [Upload or paste sequences, search GenBank, reuse records and curate a collection before alignment.]
       limitations:
-      - Contract reserved by Genomics Stage 1; independent native owner and surface arrive in Stage 3. Current
-        intake remains available through dna-alignment.
+      - Equal bases do not establish equal provenance or experimental function.
+      - Database search retains the returned scope; it does not establish universal coverage or specificity.
+      - Curation never runs an alignment or creates physical material.
+      prerequisites:
+      - id: authorized-sources
+        description: Every selected sequence, collection and destination project is readable independently.
+        checkedBy: native-save
+      workspaceEntry: {reviewAdapter: workstate, tabKind: sequence-library, scopeField: studyId}
       inputs:
         projectFiling:
           schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
-          meaning: Optional destination project filing; selected scientific sources retain their own identity and
-            authorization.
+          meaning: Optional project filing; an explicit empty list means unfiled work. Sources are authorized independently.
           required: false
           phase: review
         collection:
           schema: https://computable-lab.com/schema/bio/sequence-collection.schema.yaml
-          meaning: Optional existing collection to inspect or revise without rerunning an analysis.
+          meaning: Optional collection to inspect or revise; existing downstream analyses keep their exact member pins.
           required: false
           phase: review
+      operations:
+      - id: import_sequences
+        requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-library.schema.yaml#/$defs/import_sequences
+        payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-library.schema.yaml#/$defs/import_sequences
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [sequenceRevision]
+      - id: save_collection
+        requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-library.schema.yaml#/$defs/save_collection
+        payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-library.schema.yaml#/$defs/save_collection
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [collectionRevision]
+      - id: finish-sequence-library
+        requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-library.schema.yaml#/$defs/finish-sequence-library
+        payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/sequence-library.schema.yaml#/$defs/finish-sequence-library
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [collectionRevision]
+      nativeProposal:
+        operations: [import_sequences, save_collection, finish-sequence-library]
+        instruction: >-
+          Curate the current Sequence Library using supplied or explicitly retrieved sequences.
+          Inspect working input when bases are omitted from model context. Never invent bases, accession versions or retrieval provenance.
+          Propose import_sequences only for the supplied FASTA rows or retained database retrievals.
+          Reuse existing records through collection member selection; equal bases with different source annotations remain distinct records.
+          Propose save_collection with explicit member refs, reviewed label and retained search decisions.
+          Omitted project filing uses this curation's destination; do not silently change it.
+          A revised collection supersedes its exact prior version without changing historical analyses.
+          Finish with finish-sequence-library against the accepted collection revision. Opening MSA is separate and never executes it.
+        readyMessage: Review the sequence or collection proposal before saving. Alignment requires a separate explicit Run action.
+      aiContext:
+        schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
+        selection: displayed-sources-at-observed-revisions
+        readTools:
+        - {name: inspect_sequence_library, effect: read-only, scope: displayed-sources}
+      qualification:
+        server: [src/sequences/SequenceLibrary.test.ts, src/agent-runtime/SequenceLibraryTaskService.test.ts]
+        app: [src/sequences/SequenceLibraryPage.test.tsx]
+      recovery:
+        workingValues: conversation-action
+        nativeReview: form-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+        completedSurfaceFor: collectionRevision
     outputs:
       collectionRevision:
         recordKind: record-revision
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
-        meaning: Reviewed collection with immutable sequence member references.
+        meaning: Reviewed collection with exact immutable sequence member revisions.
         required: true
         accepted: accepted.revisionRef.id
-        selection: {}
+        selection: {record-revision: selected.recordId}
       sequenceRevision:
         recordKind: record-revision
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
-        meaning: Imported or reused sequence revision; import receipts retain the entire selected batch.
+        meaning: First imported sequence revision; the native receipt retains the entire accepted batch.
         required: false
         accepted: accepted.sequenceRevisionId
         selection: {}

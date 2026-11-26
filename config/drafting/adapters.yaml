@@ -1,5 +1,10 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  sequence-library:
+    domain: sequences
+    operations: [import_sequences, save_collection, finish-sequence-library]
+    humanReviewedCreate: true
+    projection: {}
   sequence-specificity:
     domain: sequences
     operations: [prepare_specificity, save_specificity_findings]

@@ -1,6 +1,6 @@
 # Genomics Components and Experimental Notes Implementation Plan
 
-**Status:** proposed implementation plan. **Baseline:** `694bb4d08`, 2026-11-25. The stages below are new work, separate from the completed GC Analysis stages A–E.
+**Status:** Stages 1–3 implemented; Stages 4–8 remain planned. **Baseline:** `694bb4d08`, 2026-11-25. The stages below are new work, separate from the completed GC Analysis stages A–E.
 
 Build independently usable genomics components around the existing scientific owners, then connect their reviewed outputs to materials, plate runs and assay validation. Add shared experimental notes to projects and runs as an early delivery. The complete workflow should preserve the distinction between a sequence definition, a physical oligo and evidence that an assay works for a particular purpose.
 
@@ -89,6 +89,8 @@ Expose the current notes and their record revisions to the appropriate project/r
 **Completion:** all four sections can be saved, cleared and reopened on both record types; old records still load; concurrent edits preserve unrelated fields; AI proposals can be accepted or rejected; blank notes permit ordinary work. Deliver this stage without waiting for the analysis migrations.
 
 ### Stage 3 Standalone Sequence Library
+
+**Implemented:** independent registered Library, reviewed FASTA/GenBank intake, source inspection, explicit reuse, collection versions and exact-version MSA entry. See [the Sequence Library contract](sequence-library.md) for qualification and supported source formats.
 
 Extract intake/search/collection behavior from the alignment task into a registered Sequence Library owner and surface. Reuse `SequenceService`, the existing connector and native review; maintain compatibility with saved intake/alignment tasks and URLs.
 

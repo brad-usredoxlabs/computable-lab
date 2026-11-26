@@ -70,6 +70,7 @@ const SplashRoute = lazy(async () => import('./shared/shell/SplashRoute').then((
 const HomeRedirect = lazy(async () => import('./shared/shell/HomeRedirect').then((m) => ({ default: m.HomeRedirect })))
 // Phase 2a: standalone artifact viewer routes
 const ArtifactHostPage = lazy(async () => import('./shared/shell/ArtifactHostPage').then((m) => ({ default: m.ArtifactHostPage })))
+const SequenceLibraryPage = lazy(async () => import('./sequences/SequenceLibraryPage').then(m => ({default:m.SequenceLibraryPage})))
 const RecordHostPage = lazy(async () => import('./shared/shell/RecordHostPage').then((m) => ({ default: m.RecordHostPage })))
 // QMS7-1: /registry hosted in the unified workspace shell (shell + tab strip +
 // right pane around the registry list+editor).
@@ -234,6 +235,7 @@ export function App() {
                   browser-back like every other shell page. */}
               <Route path="/find" element={<DeferredRoute><GraphSearchPage /></DeferredRoute>} />
               <Route path="/sequences" element={<DeferredRoute><SequencesPage /></DeferredRoute>} />
+              <Route path="/sequences/library" element={<DeferredRoute><SequenceLibraryPage /></DeferredRoute>} />
               <Route path="/ingestion/dna" element={<DeferredRoute><DNAAlignmentPage /></DeferredRoute>} />
               <Route path="/ingestion/dna/:studyId" element={<DeferredRoute><DNAAlignmentPage /></DeferredRoute>} />
               <Route path="/sequences/oligo-comparison/:alignmentRunId" element={<DeferredRoute><OligoComparisonPage /></DeferredRoute>} />

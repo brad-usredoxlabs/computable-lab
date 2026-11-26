@@ -49,6 +49,7 @@ export function ViewerToolbar({ tab }: ViewerToolbarProps) {
     case 'primer-design':
     case 'sequence-regions':
     case 'oligo-comparison':
+    case 'sequence-library':
     case 'sequence-alignment':
       // These surfaces carry their own headers inside the viewer body —
       // no per-surface toolbar. (protocol-review is hosted by its own route,

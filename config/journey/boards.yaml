@@ -1,5 +1,8 @@
 version: 1
 boards:
+- id: sequence-library
+  surface: sequence-library
+  adapter: sequence-library
 - id: gc-attach
   surface: gc-review
   adapter: gc-review

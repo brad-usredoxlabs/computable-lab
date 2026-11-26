@@ -396,7 +396,7 @@ function LeftPane({ activeTab, studyId }: LeftPaneProps) {
   if (activeTab.kind === 'project-details') {
     return (
       <div className="project-home" data-testid="project-home">
-        <ExperimentalNotesSection key={studyId} recordId={studyId}/>
+        <ExperimentalNotesSection key={studyId} recordId={studyId}/><p><a href={"/sequences/library?project="+encodeURIComponent(studyId)}>Sequence Library</a></p>
         <FindTabPanel />
       </div>
     )

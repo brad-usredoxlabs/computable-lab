@@ -3,6 +3,7 @@ import {stageRunExecution} from '../execution/RunExecution.js';
 import {stageLocalMethodIntent} from '../protocol/LocalMethodIntent.js';
 import {stageProtocolPublication} from '../protocol/ProtocolLibrary.js';
 import {stageProtocolInstantiation} from '../protocol/ProtocolInstantiation.js';
+import {stageSequenceLibrary} from '../sequences/SequenceLibrary.js';
 import { stagePreparation } from '../materials/PreparationDraft.js';
 import {stageLocalCreation} from '../agent-runtime/LocalCreationDraft.js';
 import {stageLabwareCreation} from '../agent-runtime/LabwareCreationDraft.js';
@@ -52,6 +53,7 @@ export interface DraftAdapter {
 }
 /** Registration attaches mechanics to YAML contracts, without schema-name dispatch. */
 export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
+  'sequence-library': {stage(ctx,actor,intent,_target,now){return stageSequenceLibrary(ctx,actor,intent,now)},project(projection){return projection}},
   'sequence-specificity':{stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
   'primer-design':{stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},
   'conservation-regions': {stage(context,actor,intent,_target,now){return new SequenceService(context,actor,now).apply(intent)},project(projection){return projection}},

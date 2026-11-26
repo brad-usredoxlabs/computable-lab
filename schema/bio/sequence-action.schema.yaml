@@ -378,7 +378,7 @@ oneOf:
       type: string
       minLength: 1
     supersedes:
-      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
     searchRefs:
       type: array
       items:
@@ -405,6 +405,8 @@ oneOf:
   properties:
     operation:
       const: save_collection
+    supersedes:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
     links:
       $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
     searchRefs:
