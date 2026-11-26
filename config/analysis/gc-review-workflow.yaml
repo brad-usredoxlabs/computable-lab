@@ -40,6 +40,7 @@ sourceDocumentRoles:
 - method-reference
 - other
 operations:
+- finish-gc-comparison
 - save-gc-comparison
 - save-gc-sample-collection
 - attach-gc-package
@@ -50,6 +51,8 @@ operations:
 - approve-gc-calibration
 - finish-gc-review
 editableFields:
+- analysis.reportTitle
+- analysis.reportNotes
 - analysis.matrixDraft
 - analysis.matrixRef
 - analysis.matrixMetric
@@ -152,6 +155,11 @@ preservedFields:
 - saveError
 - execution
 reviewFields:
+  finish-gc-comparison:
+    title: analysis.reportTitle
+    notes: analysis.reportNotes
+    metricId: analysis.matrixMetric
+    includeStandard: analysis.matrixShowStandard
   save-gc-comparison:
     collectionRef: analysis.collectionRef
   save-gc-sample-collection:
@@ -241,7 +249,7 @@ reviewFields:
     unassignedReason: analysis.unassignedReason
 completionOperations:
   gc-review: finish-gc-review
-  gc-analysis: finish-gc-analysis
+  gc-analysis: [finish-gc-analysis, finish-gc-comparison]
 executableOperations:
 - integrate-gc
 - compare-gc
@@ -255,6 +263,7 @@ acceptedFields:
   quantify-gc:
     analysisRunId: analysis.selectedRunId
 operationSchemas:
+  finish-gc-comparison: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
   save-gc-comparison: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
   save-gc-sample-collection: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
   identify-gc-standard: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification

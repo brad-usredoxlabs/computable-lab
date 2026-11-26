@@ -1,3 +1,4 @@
+import {listGcReports,readGcReport} from './GcAnalysisReport.js';
 import {listGcComparisons} from './GcComparison.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
@@ -121,7 +122,7 @@ async function finishGcAnalysis(ctx:AppContext,actor:string,intent:Record<string
 export async function readGcAnalysisView(ctx:AppContext,actor:string,runId:string){
  const acl=await ctx.authorizationService.buildAclSnapshot(),run=await readGcRecord(ctx,actor,runId,'run',acl),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
  for(const record of await ctx.store.list({kind:'analysis-run'})){if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const revision=await ctx.store.get(String(object(object(record.payload).revisionRef).id));if(object(object(object(revision?.payload).gcAnalysis).sourceRunRef).id===runId)jobs.push(record)}
- return {run,measurements,jobs,comparisons:await listGcComparisons(ctx,actor,runId,acl),sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements,acl),sampleCollections:await listGcSampleCollections(ctx,actor,runId,acl),annotatedStandards:await listAnnotatedStandards(ctx,actor,acl),policy:gcAnalysisPolicy()};
+ return {run,measurements,jobs,reports:await listGcReports(ctx,actor,runId,acl),comparisons:await listGcComparisons(ctx,actor,runId,acl),sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements,acl),sampleCollections:await listGcSampleCollections(ctx,actor,runId,acl),annotatedStandards:await listAnnotatedStandards(ctx,actor,acl),policy:gcAnalysisPolicy()};
 }
 
 /** Read-only milestone evidence: accepted results and immutable inputs. */
@@ -140,5 +141,7 @@ export async function readGcAnalysisResults(ctx:AppContext,actor:string,runId:st
    results.push({measurementId:measurement.recordId,analysisRunId:object(entry.analysisRunRef).id,artifactId:object(entry.artifactRef).id,mode:entry.mode,interpretation:entry.interpretation,sourceContext:entry.sourceContext,review:entry.review,verified,...(reason?{reason}:{})});
   }
  }
+ const reports=await listGcReports(ctx,actor,runId);
+ for(const report of reports){let verified=false,reason=report.diagnostic??'';if(report.available){try{const saved=await readGcReport(ctx,actor,report.ref,true);verified=saved.payload.completeness==='complete';if(!verified)reason='Accepted partial report; unresolved selected results do not establish complete analysis.'}catch(error){reason=(error as Error).message}}results.push({reportId:object(report.ref).id,mode:'selected_compound_report',verified,...(reason?{reason}:{})});}
  return {available:results.length>0,verified:results.some(result=>result.verified),results,reason:results.some(result=>result.verified)?'Accepted, source-pinned analytical result; separate from experimental execution and biological claims.':'No current accepted, successful, source-pinned analytical result.'};
 }

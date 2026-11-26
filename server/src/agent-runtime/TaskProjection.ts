@@ -31,10 +31,16 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const latestSaved=task.actions.filter(a=>a.status==='consumed'&&a.continuation).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)).at(-1),genomics=object(parse(readFileSync(new URL('../../../config/sequence-analysis/journey.yaml',import.meta.url),'utf8')).transitions);
  let route=String(task.context.originRoute??'');
  if(!action&&task.status==='completed'&&latestSaved?.adapterId&&Object.hasOwn(genomics,latestSaved.adapterId)){const savedUrl=object(latestSaved.continuation?.nativeSelection).url;if(typeof savedUrl==='string')route=savedUrl;}
- if(action&&['pending','saving'].includes(action.status)){
-  const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(action.surfaceId);
+ // A component may retain its registered native surface after completion.
+ // The route still comes from trusted surface metadata and saved input pins.
+ const declarations=!action&&task.status==='completed'&&latestSaved?.boundResult?object(object(parse(readFileSync(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'))).adapters):{};
+ const completionOutput=object(object(object(declarations[String(latestSaved?.adapterId)]).discovery).recovery).completedSurfaceFor;
+ const retainSurface=!action&&task.status==='completed'&&latestSaved?.boundResult&&typeof completionOutput==='string'&&Object.hasOwn(latestSaved.boundResult.references,completionOutput);
+ const visibleAction=action&&['pending','saving'].includes(action.status)?action:retainSurface?latestSaved:undefined;
+ if(visibleAction){
+  const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(visibleAction.surfaceId);
   if(!surface)throw new AgentRuntimeError('The interaction surface is no longer registered.',422);
-  route=surface.path.replace(/:([A-Za-z0-9_]+)/g,(_token,key:string)=>{const value=action.input[key];if(typeof value!=='string'||!value)throw new AgentRuntimeError('The native interaction route has no saved parameter: '+key,503);return encodeURIComponent(value)});
+  route=surface.path.replace(/:([A-Za-z0-9_]+)/g,(_token,key:string)=>{const value=visibleAction.input[key];if(typeof value!=='string'||!value)throw new AgentRuntimeError('The native interaction route has no saved parameter: '+key,503);return encodeURIComponent(value)});
  }
  if(!route.startsWith('/')||route.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
  const url=new URL(route,'http://task.invalid');

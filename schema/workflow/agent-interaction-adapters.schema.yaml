@@ -155,6 +155,8 @@ $defs:
               minLength: 1
             required:
               type: boolean
+            requiredFor:
+              $ref: '#/$defs/textList'
             accepted:
               $ref: '#/$defs/path'
             selection:
@@ -403,6 +405,9 @@ $defs:
         - staleInputs
         - completionEvidence
         properties:
+          completedSurfaceFor:
+            type: string
+            minLength: 1
           workingValues:
             const: conversation-action
           nativeReview:

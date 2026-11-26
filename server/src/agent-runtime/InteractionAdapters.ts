@@ -5,7 +5,7 @@ import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
 import {draftAdapters} from '../drafts/adapters.js';
 import {loadCapabilityCatalogueDir} from '../compiler/journey/capabilityCatalogue.js';
 import {AGENT_ALLOWED_TOOLS} from '../ai/ToolBridge.js';
-import {object,token} from '../revisions/RecordRevisionService.js';
+import {object,token,contentHash} from '../revisions/RecordRevisionService.js';
 import {AgentRuntimeError} from './AgentTaskRuntime.js';
 import type {ActionResult,BoundResult} from './types.js';
 import {interactionHandlers,nativeHandlerType} from './InteractionHandlers.js';
@@ -36,7 +36,7 @@ type Context=Pick<AppContext,'validator'|'schemaDir'|'store'|'authorizationServi
 export interface InteractionAdapter {
  implemented:boolean;owner:string;capability:string;surface:string;nativeReviewAdapter:string;restoration:string;startInputSchema:string;resultType:string;selectionKinds:string[];
  discovery?:ComponentContract;
- outputs:Record<string,{recordKind:string;schema:string;meaning:string;required:boolean;accepted:string;selection:Record<string,string>}>;
+ outputs:Record<string,{recordKind:string;schema:string;meaning:string;required:boolean;requiredFor?:string[];accepted:string;selection:Record<string,string>}>;
  relations?:Array<{from:string;path:string;to:string}>;
  dependencies?:Record<string,{adapter:string;resultType:string;invalidatesReview:boolean}>;
 }
@@ -81,8 +81,11 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    for(const [name,output] of Object.entries(spec.outputs)){
     const schema=object(ctx.validator.getSchema(output.schema)?.schema),kind=object(object(schema.properties).kind).const;
     if(typeof kind==='string'&&kind!==output.recordKind)reasons.push(`Output ${name} record kind does not match its schema.`);
+    for(const operation of output.requiredFor??[])if(!spec.discovery?.operations?.some(op=>op.id===operation))reasons.push(`Output ${name} requires an undeclared operation: ${operation}`);
    }
    for(const port of spec.discovery?.composition?.completionOutputs??[])if(!Object.hasOwn(spec.outputs,port))reasons.push('Composition completion names an undeclared output: '+port);
+   const completedSurfaceFor=spec.discovery?.recovery?.completedSurfaceFor;
+   if(completedSurfaceFor&&!Object.hasOwn(spec.outputs,completedSurfaceFor))reasons.push('Completion surface names an undeclared output: '+completedSurfaceFor);
    for(const op of spec.discovery?.operations??[])for(const output of op.produces)if(!Object.hasOwn(spec.outputs,output))reasons.push(`Operation ${op.id} names an undeclared output: ${output}`);
    for(const relation of spec.relations??[])if(!Object.hasOwn(spec.outputs,relation.from)||!Object.hasOwn(spec.outputs,relation.to))reasons.push('Output relation names an undeclared binding.');
    for(const dependency of Object.values(spec.dependencies??{}))if(registry.adapters[dependency.adapter]?.resultType!==dependency.resultType)reasons.push('Dependency does not match a declared result type.');
@@ -123,12 +126,18 @@ export async function bindInteractionResult(ctx:Context,actor:string,id:string,r
  if(result.kind==='selection'&&result.records.length!==1)throw new AgentRuntimeError('This interaction expects one selected identity.',422);
  const selected=result.kind==='selection'?await read(result.records[0]!.recordId):undefined;
  const kind=String(object(selected?.payload).kind??'');
+ let acceptedOperation='';
+ if(result.kind==='accepted-draft'&&Object.values(spec.outputs).some(output=>output.requiredFor?.length)){
+  const receipt=object((await read(result.review.draftId)).payload),compiled=object(receipt.compiled);
+  if(receipt.kind!=='form-draft'||receipt.status!=='accepted'||receipt.revision!==result.review.revision||compiled.reviewHash!==result.review.reviewHash||contentHash(compiled.result)!==contentHash(accepted))throw new AgentRuntimeError('Operation-specific outputs require the exact accepted native receipt.',422);
+  acceptedOperation=String(object(object(receipt.input).intent).operation??'');
+ }
  if(selected&&!spec.selectionKinds.includes(kind))throw new AgentRuntimeError('The selected record kind is not an admitted material layer for this interaction.',422);
  const references:BoundResult['references']={},records:Record<string,Awaited<ReturnType<typeof read>>>={};
  for(const [name,output] of Object.entries(spec.outputs)){
   const path=selected?output.selection[kind]:output.accepted;
   const recordId=path?at({selected,accepted},path):undefined;
-  if(typeof recordId!=='string'||!recordId){if(output.required)throw new AgentRuntimeError(`The interaction is missing its ${name} output.`,422);continue}
+  if(typeof recordId!=='string'||!recordId){if(output.required||output.requiredFor?.includes(acceptedOperation))throw new AgentRuntimeError(`The interaction is missing its ${name} output.`,422);continue}
   const record=await read(recordId),revision=token(record);
   if(object(record.payload).kind!==output.recordKind||!revision||!ctx.validator.validate(record.payload,output.schema).valid)throw new AgentRuntimeError(`The ${name} output has the wrong semantic kind, schema or no observed revision.`,422);
   references[name]={recordId:record.recordId,recordKind:output.recordKind,revision};records[name]=record;

@@ -72,9 +72,11 @@ it('re-reads declarations; a future component needs its own handler, and removin
  doc.adapters['qpcr-analysis']={...doc.adapters['labware-creation'],restoration:'qpcr-engine',surface:'labware-creation'};await writeFile(path,stringify(doc));
  expect((await discoverComponents(ctx,{componentId:'qpcr-analysis'},{registryPath:path})).components[0]?.availability).toMatchObject({installed:false});
 });
-it.each(['capability','surface','nativeReviewAdapter','restoration','inheritedHandler','startInputSchema','output','outputKind','operation','inheritedOutput'] as const)('refuses a broken %s registration while retaining healthy components',async field=>{
+it.each(['capability','surface','nativeReviewAdapter','restoration','inheritedHandler','startInputSchema','output','outputKind','operation','operationOutput','completionSurface','inheritedOutput'] as const)('refuses a broken %s registration while retaining healthy components',async field=>{
  const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(),spec=doc.adapters['material-acquisition'];
- if(field==='output')spec.outputs.material.schema=BASE+'unregistered.schema.yaml';
+ if(field==='completionSurface')spec.discovery.recovery.completedSurfaceFor='invented-output';
+ else if(field==='operationOutput')spec.outputs.material.requiredFor=['invented-operation'];
+ else if(field==='output')spec.outputs.material.schema=BASE+'unregistered.schema.yaml';
  else if(field==='outputKind')spec.outputs.material.schema=BASE+'vendor-product.schema.yaml';
  else if(field==='inheritedHandler')spec.restoration='constructor';
  else if(field==='inheritedOutput')spec.discovery.operations[0].produces=['constructor'];

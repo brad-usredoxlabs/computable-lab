@@ -1274,10 +1274,10 @@ adapters:
     resultType: GcAnalysisReference
     selectionKinds: []
     discovery:
-      version: 1.2.0
+      version: 1.3.0
       conformanceProfile: native-ai-v1
       nativeProposal:
-        operations: [save-gc-comparison, save-gc-sample-collection, attach-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
+        operations: [finish-gc-comparison, save-gc-comparison, save-gc-sample-collection, attach-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
         instruction: >-
           GC Analysis owns reviewed sample collections tied to a versioned annotated standard.
           Use save-gc-sample-collection to add/remove samples or select successful integrations.
@@ -1297,10 +1297,15 @@ adapters:
           Every selected area must be usable before that sample’s selected_area_percent is defined.
           Labels and compound IDs come from the frozen annotated standard. Do not supply nominal fractions
           or calibration assumptions for this within-sample area percentage operation.
+          Finish with finish-gc-comparison against the selected accepted comparisonRef.
+          Inspect section report for metricId, includeStandard and computed completeness (complete or partial).
+          Retain a title and review notes. Save or discard comparison edits first.
+          Acceptance publishes a pinned gc-analysis-report and completes this task.
+          CSV, JSON and printable HTML downloads read accepted reports only and never integrate.
         readyMessage: Review the proposed GC fields before accepting. Running integration requires its explicit Run action.
       qualification:
-        server: [src/agent-runtime/GcComparisonTask.test.ts, src/analysis/GcComparison.test.ts, src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
-        app: [src/run/gc/GcComparisonMatrix.test.tsx, src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
+        server: [src/analysis/GcAnalysisReport.test.ts, src/agent-runtime/GcReportTask.test.ts, src/agent-runtime/GcComparisonTask.test.ts, src/analysis/GcComparison.test.ts, src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
+        app: [src/run/gc/gcReportDownload.test.ts, src/run/gc/GcAnalysisReports.test.tsx, src/run/gc/GcComparisonMatrix.test.tsx, src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
@@ -1347,6 +1352,14 @@ adapters:
         description: Configured provider paths and original checksums remain valid at acceptance and execution.
         checkedBy: native-engine
       operations:
+      - id: finish-gc-comparison
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
+        phase: review
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [report, reportRevision, comparison]
       - id: save-gc-comparison
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
@@ -1479,12 +1492,29 @@ adapters:
         - artifactRevision
         - resultArtifact
       recovery:
+        completedSurfaceFor: report
         workingValues: conversation-action
         nativeReview: form-draft
         retry: reuse-native-review-and-receipt
         staleInputs: require-review
-        completionEvidence: successful-run-and-artifacts
+        completionEvidence: saved-records-at-observed-revisions
     outputs:
+      report:
+        recordKind: gc-analysis-report
+        schema: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml
+        meaning: Accepted report completion with saved values, explicit completeness and pinned comparison sources.
+        required: false
+        requiredFor: [finish-gc-comparison]
+        accepted: accepted.reportId
+        selection: {}
+      reportRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Exact revision of the accepted GC Analysis report.
+        required: false
+        requiredFor: [finish-gc-comparison]
+        accepted: accepted.reportRevisionId
+        selection: {}
       comparison:
         recordKind: gc-comparison
         schema: https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml
@@ -1503,28 +1533,32 @@ adapters:
         recordKind: record-revision
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
         meaning: Reviewed GC analysis measurementRevision
-        required: true
+        required: false
+        requiredFor: [finish-gc-analysis]
         accepted: accepted.measurementRevisionId
         selection: {}
       analysisRunRevision:
         recordKind: record-revision
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
         meaning: Reviewed GC analysis analysisRunRevision
-        required: true
+        required: false
+        requiredFor: [finish-gc-analysis]
         accepted: accepted.analysisRunRevisionId
         selection: {}
       artifactRevision:
         recordKind: record-revision
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
         meaning: Reviewed GC analysis artifactRevision
-        required: true
+        required: false
+        requiredFor: [finish-gc-analysis]
         accepted: accepted.artifactRevisionId
         selection: {}
       resultArtifact:
         recordKind: analysis-output-artifact
         schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
         meaning: Reviewed GC analysis resultArtifact
-        required: true
+        required: false
+        requiredFor: [finish-gc-analysis]
         accepted: accepted.artifactId
         selection: {}
       methodRevision:

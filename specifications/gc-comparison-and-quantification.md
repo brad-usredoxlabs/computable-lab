@@ -128,7 +128,47 @@ evidence on demand, without adding every chromatogram to the default AI context.
 Portable proposal schemas preserve cross-document aliases before resolving local
 references. The automated component qualification includes native math, source
 changes, review restoration, AI/controller carry and UI metric/selection tests.
-Exports and the remaining completion/reporting work are subsequent stages.
+Stage E publishes a versioned `gc-analysis-report` through
+`finish-gc-comparison`. The scientist chooses an accepted comparison, a declared
+metric, reference-column visibility, a title and review notes. Native publication
+copies the saved values without recalculating percentages, checking source
+access, original bytes and exact comparison/collection/standard revisions again.
+It records the metric definition and unit, denominator diagnostics, matching
+states and an explicit `complete` or `partial` classification. Null values stay
+null; real numeric zeros stay zero. A caller cannot certify a partial report as
+complete. Unsaved comparison edits must be saved or discarded before reporting.
+
+Acceptance completes the originating GC Analysis task with verified report and
+report-revision outputs. Lost responses and reopening reuse the accepted receipt
+and report; they never integrate or publish again. Legacy engine-backed
+`finish-gc-analysis` retains its measurement, analysis-run and artifact evidence
+requirements. Reporting completion is distinct from experimental execution.
+Only a current, complete accepted report can establish the run's analytical
+milestone. Accepted partial reports remain accessible without claiming complete
+analysis, and later failed reanalysis does not replace the selected report.
+
+Accepted reports offer actor-authorized CSV, JSON and printable HTML downloads
+from GC Analysis, including after the conversation task has finished. Downloads
+check pinned source metadata, access and bytes, return no-store attachments, and
+perform no scientific writes. CSV contains exact saved numbers, explicit blank
+unknowns, states, diagnostics, selected-area denominators, units and version
+identities; textual spreadsheet formulas are neutralized. JSON retains the full
+report, comparison, collection, annotated standard and frozen per-sample
+integration parameters and producing-engine provenance. Printable HTML escapes
+scientific labels and notes and includes the reporting scope and pinned source
+identities. Printing to PDF uses the browser; no PDF computation service or
+implicit calibration is introduced. Source drift blocks a current export and
+leaves the accepted report record intact.
+
+The declarative completion contract supports operation-specific `requiredFor`
+output bindings, verified against the exact accepted native receipt. GC Analysis
+declares `recovery.completedSurfaceFor: report` so completion retains its registered
+surface for report downloads. These shared traits introduce no domain branch in
+the AI orchestrator. The component qualification covers reporting math carry,
+native completion/recovery, legacy output bindings, access/source failures and
+export controls. Synthetic browser checks cover desktop, 390px and 320px layouts,
+keyboard navigation and explicit downloads; they do not certify instrument or
+biological performance.
 
 The native `gc-analysis` interaction retains one run/thread, selected frozen
 standard/sample integrations, matching decisions, reference fractions, calibration

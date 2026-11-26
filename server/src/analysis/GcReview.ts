@@ -1,3 +1,4 @@
+import {stageGcReport,registerGcReportRoutes} from './GcAnalysisReport.js';
 import {stageGcComparison,registerGcComparisonRoutes} from './GcComparison.js';
 import {stageGcSampleCollection,verifyGcCollectionIntegration} from './GcSampleCollection.js';
 import {resolveGcFormIntent,gcIdentificationFields,verifyGcReference} from './GcFormProposal.js';
@@ -33,6 +34,7 @@ async function save(ctx:AppContext,envelope:RecordEnvelope,before?:RecordEnvelop
 }
 export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
  const valid=ctx.validator.validate(intent,gcWorkflowPolicy().operationSchemas[String(intent.operation)]??SCHEMA);if(!valid.valid)throw new Error(`GC review: ${JSON.stringify(valid.errors)}`);
+ if(intent.operation==='finish-gc-comparison')return stageGcReport(ctx,actor,intent,now);
  if(intent.operation==='save-gc-comparison')return stageGcComparison(ctx,actor,intent,now);
  if(intent.operation==='save-gc-sample-collection')return stageGcSampleCollection(ctx,actor,intent,now);
  verifyGcReference(intent);
@@ -224,6 +226,7 @@ export async function readGcReview(ctx:AppContext,actor:string,input:{entryId?:s
 }
 export function registerGcReviewRoutes(app:FastifyInstance,ctx:AppContext){
  registerGcComparisonRoutes(app,ctx);
+ registerGcReportRoutes(app,ctx);
  app.get<{Params:{runId:string}}>('/runs/:runId/gc-analysis',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcAnalysisView(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(404).send({error:'GC_ANALYSIS_UNAVAILABLE',message:(error as Error).message})}});
  for(const [path,key] of [['entries','entryId'],['measurements','measurementId']] as const)app.get<{Params:{id:string}}>(`/gc-review/${path}/:id`,async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcReview(ctx,actor.userId,{[key]:request.params.id})}catch(error){return reply.code(404).send({error:'GC_REVIEW_UNAVAILABLE',message:(error as Error).message})}});
  app.get<{Params:{runId:string}}>('/runs/:runId/gc-review',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcRunReview(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(404).send({error:'GC_REVIEW_UNAVAILABLE',message:(error as Error).message})}});

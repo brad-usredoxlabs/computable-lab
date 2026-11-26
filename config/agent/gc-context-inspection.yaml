@@ -8,4 +8,4 @@ function:
     required: [section]
     properties:
       section:
-        enum: [method, acquisition, integration, measuredPeaks, fields, sources, referenceTable, sampleCollection, comparison]
+        enum: [method, acquisition, integration, measuredPeaks, fields, sources, referenceTable, sampleCollection, comparison, report]

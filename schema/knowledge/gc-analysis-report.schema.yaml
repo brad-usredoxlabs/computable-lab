@@ -1,0 +1,59 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml
+title: Accepted GC Analysis report
+description: Immutable completion of a reviewed comparison, with explicit reporting scope and source pins. Exporting never recalculates or integrates.
+type: object
+additionalProperties: false
+required: [kind, id, schemaVersion, title, notes, createdAt, createdBy, review, runRef, comparisonRef, collectionRef, annotatedStandardRef, evidenceHash, metric, includeStandard, completeness, unresolvedCells, summary, interpretation, columns, rows]
+properties:
+  kind: {const: gc-analysis-report}
+  id: {type: string, pattern: '^GCRPT-[A-F0-9]{24}$'}
+  schemaVersion: {const: 1}
+  title: {type: string, minLength: 1}
+  notes: {type: string, minLength: 1}
+  createdAt: {type: string, format: date-time}
+  createdBy: {type: string, minLength: 1}
+  review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/review'}
+  runRef: {$ref: '#/$defs/pin'}
+  comparisonRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml#/$defs/reference'}
+  collectionRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference'}
+  annotatedStandardRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference'}
+  evidenceHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+  metric: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml#/properties/metrics/items'}
+  includeStandard: {type: boolean}
+  completeness: {enum: [complete, partial]}
+  unresolvedCells: {type: integer, minimum: 0}
+  summary: {type: string, minLength: 1}
+  interpretation: {type: string, minLength: 1}
+  columns:
+    $ref: https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml#/properties/matrix/properties/columns
+  rows:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [standardPeak, label, cells]
+      properties:
+        standardPeak: {type: number}
+        label: {type: string}
+        compoundRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+        cells:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [value, state, peak, diagnostic]
+            properties:
+              value: {type: [number, 'null']}
+              state: {enum: [matched, unresolved, awaiting-integration, unusable]}
+              peak: {type: [number, 'null']}
+              diagnostic: {type: string}
+$defs:
+  pin: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/pin'}
+  reference:
+    allOf:
+    - $ref: '#/$defs/pin'
+    - type: object
+      properties:
+        type: {const: gc-analysis-report}

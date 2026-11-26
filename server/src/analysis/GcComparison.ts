@@ -31,8 +31,8 @@ async function peakTable(ctx:AppContext,actor:string,pin:GcStandardPin,runId:str
 }
 
 /** Loads accepted tables only. Never captures revisions, acquires folders or runs an engine. */
-async function comparisonContext(ctx:AppContext,actor:string,ref:unknown,full=false){
- const acl=await ctx.authorizationService.buildAclSnapshot(),collection=await readGcSampleCollection(ctx,actor,ref,acl);
+async function comparisonContext(ctx:AppContext,actor:string,ref:unknown,full=false,snapshot?:AclSnapshot){
+ const acl=snapshot??await ctx.authorizationService.buildAclSnapshot(),collection=await readGcSampleCollection(ctx,actor,ref,acl);
  const standard=await readAnnotatedStandardRecord(ctx,actor,collection.payload.annotatedStandardRef,acl);
  if(full)await readAnnotatedStandard(ctx,actor,collection.payload.annotatedStandardRef);
  const standardRows=await peakTable(ctx,actor,standard.payload.sources.peaks,standard.payload.sources.integration.id,acl),targets:Target[]=[],samples:Sample[]=[];
@@ -134,6 +134,13 @@ export async function inspectGcComparison(ctx:AppContext,actor:string,runId:stri
  let matrix=null,matrixDiagnostic='';
  try{matrix=selectedPeaks.length?buildGcComparisonMatrix(context,selectedPeaks,matches):null}catch(error){matrixDiagnostic=(error as Error).message}
  return {collectionRef:context.collection.ref,sources:{annotatedStandardRef:context.standard.ref,standardPeaks:context.standard.payload.sources.peaks,samples:context.collection.payload.samples.map(member=>({sampleId:member.id,measurementRef:member.measurementRef,integrationRef:member.integrationRef??null,peakArtifactRef:member.peakArtifactRef??null}))},evidenceHash:context.evidenceHash,compounds:context.targets,samples:context.samples,selectedPeaks,matches,matrix,matrixDiagnostic,policy:gcMatrixPolicy(),saved:saved?{ref:saved.ref,title:saved.payload.title,notes:saved.payload.notes,selectedPeaks:saved.payload.selectedPeaks,matches:saved.payload.matches}:null};
+}
+
+/** Verify the saved calculation's observed evidence without recomputing values. */
+export async function verifyGcComparisonSources(ctx:AppContext,actor:string,ref:unknown,full=false,snapshot?:AclSnapshot){
+ const comparison=await readGcComparison(ctx,actor,ref,snapshot),context=await comparisonContext(ctx,actor,comparison.payload.collectionRef,full,snapshot);
+ if(comparison.payload.evidenceHash!==context.evidenceHash)throw new Error('The saved comparison evidence changed. Review a new comparison before reporting.');
+ return {comparison,collection:context.collection,standard:context.standard};
 }
 
 export async function stageGcComparison(ctx:AppContext,actor:string,intent:Record<string,any>,now:()=>string){

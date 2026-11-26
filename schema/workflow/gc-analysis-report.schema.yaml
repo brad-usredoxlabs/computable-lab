@@ -1,0 +1,28 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
+title: Finish a reviewed GC comparison report
+type: object
+additionalProperties: false
+required: [operation, runId, comparisonRef, title, notes, metricId, includeStandard, completeness]
+properties:
+  operation: {const: finish-gc-comparison}
+  requestId: {type: string}
+  runId: {type: string, minLength: 1}
+  comparisonRef: {$ref: '#/$defs/comparisonRef'}
+  title: {type: string, minLength: 1}
+  notes: {type: string, minLength: 1}
+  metricId: {$ref: '#/$defs/metricId'}
+  includeStandard: {type: boolean}
+  completeness: {enum: [complete, partial]}
+$defs:
+  comparisonRef:
+    $ref: https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml#/$defs/reference
+  metricId: {enum: [selected_area_percent, area_pa_min, rt_min, height_pa, area_percent]}
+  inspection:
+    type: object
+    additionalProperties: false
+    required: [comparisonRef, metricId, includeStandard]
+    properties:
+      comparisonRef: {$ref: '#/$defs/comparisonRef'}
+      metricId: {$ref: '#/$defs/metricId'}
+      includeStandard: {type: boolean}

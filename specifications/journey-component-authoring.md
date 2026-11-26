@@ -64,3 +64,13 @@ the native GC owner; the shared AI loop only packages the declared request schem
 Source-bound read tools expose full comparison tables only when requested. Metric
 and reference-column controls are presentation state and cannot certify or alter
 the accepted compound selection or its denominators.
+
+Stage E publishes `gc-analysis.outputs.report` and `reportRevision` from the
+native `finish-gc-comparison` operation. An output can declare `requiredFor` with
+operation IDs when a component has several completion branches. The shared binder
+derives the operation from the exact accepted receipt and verifies every required
+typed reference. GC Analysis's legacy completion still requires its four original
+outputs. Declaring `recovery.completedSurfaceFor: report` retains the registered
+surface after verified completion produces that declared output, using saved action input parameters; no model
+or browser callback supplies the route. Components without this declaration keep
+their existing completion navigation.
