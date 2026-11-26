@@ -1,3 +1,4 @@
+import {resolveSequenceProjects,sequenceProjectIds} from '../sequences/SequenceProjectScope.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import type {AppContext} from '../server.js';
@@ -32,16 +33,16 @@ export class SpecificityTaskService{
   let state=await this.runtime.get(id);const task=state.tasks.find(t=>t.taskId===input.taskOwner.taskId),draft=object((await this.service().read(input.review.draftId)).payload),origin=object(draft.input),compiled=object(draft.compiled),spec=await interactionAdapter(this.ctx,'sequence-specificity'),entry=spec.discovery!.workspaceEntry!,tab=acceptedActiveTab(object(compiled.result),entry,spec.surface),designId=tab?.[entry.scopeField];
   if(!task||state.activeTaskId!==task.taskId||draft.actor!==this.actor||draft.status!=='accepted'||draft.revision!==input.review.revision||compiled.reviewHash!==input.review.reviewHash||origin.adapter!==entry.reviewAdapter||contentHash(origin.taskOwner)!==contentHash(input.taskOwner)||typeof designId!=='string')throw new AgentRuntimeError('Accept the original design workspace proposal first.');
   const actionId='specificity-'+contentHash([task.taskId,input.review]).slice(0,32);if(task.actions.some(a=>a.actionId===actionId)){if(task.currentActionId!==actionId)throw new AgentRuntimeError('The original design already finished.');return projectAgentTask(this.ctx,state)}if(task.currentActionId)throw new AgentRuntimeError('Finish the current native decision first.');
-  const source=await readPrimerDecision(this.service(),this.ctx,designId),studyId=object(task.context.editorContext).studyId;if(studyId&&studyId!==source.source.studyId)throw new AgentRuntimeError('The source assay belongs to another project.');
+  const source=await readPrimerDecision(this.service(),this.ctx,designId);const filing=await resolveSequenceProjects(this.service(),object(task.context.editorContext),source.source);
   const observed=await this.service().read(designId),refs=(task.turns?.at(-1)??task.chatTurn)?.sources??[];if(refs.some(ref=>ref.recordId===designId&&ref.revision!==token(observed)))throw new AgentRuntimeError('The source assay decision changed; review the workspace proposal again.');
-  const designRef=await this.service().pin({id:designId},['primer-design-decision']);state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{designId,designRef,studyId:source.source.studyId}});state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId,workingValues:{fields:{label:'Bounded specificity findings',notes:'',exclusions:{},checks:{},scopeDescription:''},execution:null,attemptHistory:[]}});return projectAgentTask(this.ctx,state);
+  const designRef=await this.service().pin({id:designId},['primer-design-decision']);state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{designId,designRef,...filing,studyId:filing.studyId??''}});state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId,workingValues:{fields:{label:'Bounded specificity findings',notes:'',exclusions:{},checks:{},scopeDescription:''},execution:null,attemptHistory:[]}});return projectAgentTask(this.ctx,state);
  })}
  private intent(action:RuntimeAction,raw?:Record<string,any>,operation='prepare_specificity'):Record<string,any>{
   const fields=object(action.workingValues.fields);
   if(raw&&raw.operation!==operation)throw new AgentRuntimeError('Use the native '+operation+' operation for this step.');
   if(operation==='prepare_specificity'){
    if(raw&&![action.input.designId,object(action.input.designRef).id].includes(object(raw.designRef).id))throw new AgentRuntimeError('Keep the original assay/design decision pinned.');
-   return {...(raw??{operation,label:fields.label,comparatorRef:{kind:'record',type:'sequence-collection',id:fields.collectionId},scopeDescription:fields.scopeDescription,exclusions:fields.exclusions??{},checks:fields.checks}),designRef:action.input.designRef};
+   return {...(raw??{operation,label:fields.label,comparatorRef:{kind:'record',type:'sequence-collection',id:fields.collectionId},scopeDescription:fields.scopeDescription,exclusions:fields.exclusions??{},checks:fields.checks}),designRef:action.input.designRef,projectIds:sequenceProjectIds(action.input)};
   }
   const execution=object(action.workingValues.execution);
   if(!execution.scopeId||execution.phase!=='succeeded'||execution.scientificInputHash!==contentHash(science(fields)))throw new AgentRuntimeError('Run every selected check for the current comparator scope and settings before saving findings.');

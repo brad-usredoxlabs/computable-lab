@@ -135,6 +135,15 @@ families:
       scientific limitations.
     evidence:
       - specifications/journey-component-implementation-20261123.md
+  - id: sequence-library
+    required: false
+    owner: Genomics Stage 3
+    implementation: unimplemented
+    native: not_run
+    projection: not_run
+    browser: not_run
+    note: Typed contract reserved in Genomics Stage 1; independent native owner and surface remain Stage 3.
+    evidence: []
   - id: genomics-design
     required: false
     owner: CC-11

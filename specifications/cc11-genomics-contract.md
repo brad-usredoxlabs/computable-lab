@@ -4,6 +4,12 @@ Date: 2026-11-22. Baseline: `5e851ccd13217324237104fc732f6af986c613e9`.
 Status: CC-11a audit and CC-11b–f native adoption are implemented and verified for the located acceptance sources. The original DNA wording gap remains assigned to CC-16. The machine-readable inventory is
 [cc11-genomics-audit.yaml](cc11-genomics-audit.yaml).
 
+The later [Genomics Stage 1 contracts](genomics-component-contracts.md) replace the
+single-project filing restrictions below with optional filing and explicit reuse
+of authorized source revisions. They retain the scientific computation and
+provenance requirements. Strict component-profile adoption remains a separate
+delivery from the historical CC-11 qualification.
+
 ## Acceptance sources and scope
 
 The located oligo acceptance contract is [oligo-placement.md](oligo-placement.md).

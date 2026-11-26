@@ -59,7 +59,7 @@ export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,regist
   const allowed=[];for(const r of records)if(await ctx.authorizationService.canAccess(user,'read',r))allowed.push(r);
   return {records:allowed};
  }));
- app.get('/sequences/contract',handle(async()=>({schema:ctx.schemaRegistry.getById(SEQUENCE_SCHEMA+'sequence-action.schema.yaml')?.schema,capabilities:await sequenceConfig('capabilities'),alphabets:await sequenceConfig('alphabets'),oligoSchema:ctx.schemaRegistry.getById(SEQUENCE_SCHEMA+'oligo-spec.schema.yaml')?.schema})));
+ app.get('/sequences/contract',handle(async()=>({schema:ctx.schemaRegistry.getById(SEQUENCE_SCHEMA+'sequence-action.schema.yaml')?.schema,capabilities:await sequenceConfig('capabilities'),alphabets:await sequenceConfig('alphabets'),oligoSchema:ctx.schemaRegistry.getById(SEQUENCE_SCHEMA+'oligo-spec.schema.yaml')?.schema,handoffSchema:ctx.schemaRegistry.getById('https://computable-lab.com/schema/computable-lab/sequence-analysis/genomics-handoff.schema.yaml')?.schema,projectFilingSchema:ctx.schemaRegistry.getById('https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml')?.schema})));
  app.get('/sequences/authoring/:id',handle(async request=>{
   const service=new SequenceService(ctx,await actor(request));const record=await service.read((request.params as {id:string}).id);const payload=object(record.payload);
   const oligo=payload.kind==='oligo-spec';

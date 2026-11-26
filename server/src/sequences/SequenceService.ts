@@ -11,6 +11,7 @@ import {conservationSnapshot,saveConservationRegions} from './ConservationWorksp
 import { evaluatePredicate } from '../lint/PredicateEvaluator.js';
 import type { Predicate } from '../lint/types.js';
 import { normalizeSequence, type AlphabetSpec } from './sequenceEngine.js';
+import { defaultSequenceProject, resolveSequenceProjects, sequenceProjectLinks } from './SequenceProjectScope.js';
 import { sequenceConfig, SEQUENCE_SCHEMA, inspectEndpoint, builtinEngineHash, discoverEndpoints, deployEndpoint, type Endpoint } from './sequenceRuntime.js';
 const common = 'https://computable-lab.com/schema/computable-lab/';
 export class SequenceError extends Error { constructor(message: string, public status = 422, public runId?:string, public runStatus?:unknown) { super(message); } }
@@ -47,6 +48,17 @@ export class SequenceService {
   async save(payload: Record<string,unknown>, schemaId: string): Promise<RecordEnvelope> {
     this.writable();
     const id = String(payload.id); const prior = await this.ctx.store.get(id);
+    const filedKinds = ['sequence','sequence-collection','oligo-spec','assay-definition','analysis-run','conservation-region-set','primer-design-decision','specificity-scope','specificity-decision','sequence-search-snapshot'];
+    if (filedKinds.includes(String(payload.kind)) && (!prior || Object.hasOwn(object(prior.payload), 'projectIds'))) {
+      const {projectIds} = await resolveSequenceProjects(this, payload);
+      payload = {...payload, projectIds, originProjectIds: object(prior?.payload).originProjectIds ?? [...projectIds]};
+      if (['sequence','sequence-collection'].includes(String(payload.kind))) {
+        delete payload.links;
+        payload = {...payload,...sequenceProjectLinks({projectIds})};
+      } else if (Object.hasOwn(payload,'studyId')) {
+        if (projectIds[0]) payload.studyId=projectIds[0]; else delete payload.studyId;
+      }
+    }
     if (prior) {
       await this.read(id);
       const strip = (p: Record<string,unknown>) => { const c={...p}; for(const k of ['createdAt','createdBy','updatedAt','@id','@type','@context']) delete c[k]; return c; };
@@ -66,9 +78,9 @@ export class SequenceService {
     if(request.operation!=='run_mafft')throw new SequenceError('Choose a MAFFT execution request.');
     return `ANR-${contentHash(request).slice(0,24)}`;
   }
-  async apply(raw: unknown): Promise<Record<string,unknown>> {
+  async apply(raw: unknown, context: {activeProjectId?: string} = {}): Promise<Record<string,unknown>> {
     this.writable();
-    const req=this.validate(raw); const hash=contentHash(req);
+    const req=this.validate(defaultSequenceProject(this.validate(raw), context.activeProjectId)); const hash=contentHash(req);
     const receiptId=`SEQACT-${contentHash({actor:this.actor,requestId:req.requestId}).slice(0,24)}`;
     return withRecordLock(this.ctx.store,receiptId,async()=>{
       const prior=await this.ctx.store.get(receiptId);
@@ -86,7 +98,7 @@ export class SequenceService {
     switch(req.operation) {
       case 'save_conservation_intervals': return saveConservationRegions(this,this.ctx,this.actor,req);
       case 'retain_sequence_search': {
-        await this.read(req.snapshot.studyId);
+        await resolveSequenceProjects(this, req.snapshot);
         if(contentHash(req.snapshot.raw)!==req.snapshot.contentHash)throw new SequenceError('Search evidence checksum changed.');
         const saved=await this.save(req.snapshot,common+'sequence-analysis/sequence-search-snapshot.schema.yaml');
         return {recordId:saved.recordId,revisionRef:await this.pin({id:saved.recordId},['sequence-search-snapshot'])};
@@ -97,16 +109,18 @@ export class SequenceService {
       case 'save_primer_design_assay': return savePrimerAssay(this,this.ctx,req,hash);
       case 'prepare_oligo_placement': return prepareOligoPlacement(this,this.ctx,this.actor,req,hash,this.now);
       case 'import_sequences': {
+        const filing=await resolveSequenceProjects(this,req);
         const sequences=[];
-        for(const [index,sequence] of req.sequences.entries())sequences.push(await this.perform({operation:'save_sequence',sequence:{...sequence,links:{studyId:req.studyId}}},contentHash({batch:hash,index})));
+        for(const [index,sequence] of req.sequences.entries())sequences.push(await this.perform({operation:'save_sequence',sequence:{...sequence,...sequenceProjectLinks(filing)}},contentHash({batch:hash,index})));
         return {sequences};
       }
       case 'pin_sequence': return {revisionRef:await this.pin(req.sequenceRef,['sequence'])};
       case 'save_sequence': {
         const alphabets=await sequenceConfig('alphabets'); const raw=String(req.sequence.residues);
         const residues=normalizeSequence(raw,alphabets[req.sequence.alphabet] as AlphabetSpec);
-        if(req.sequence.parentRevisionRef) await this.pin(req.sequence.parentRevisionRef,['sequence']);
-        const record=await this.save({...req.sequence,kind:'sequence',id:id('SEQ'),residues,length:residues.length,
+        const parent=req.sequence.parentRevisionRef?await this.pin(req.sequence.parentRevisionRef,['sequence']):undefined;
+        const filing=await resolveSequenceProjects(this,req.sequence,parent?(await conservationSnapshot(this,this.ctx,parent.id)).payload:{});
+        const record=await this.save({...req.sequence,...sequenceProjectLinks(filing),kind:'sequence',id:id('SEQ'),residues,length:residues.length,
           canonicalization:{rules:['strip_whitespace','uppercase'],canonical_residues:residues,checksum:{algo:'sha256',value:createHash('sha256').update(residues).digest('hex')}},
           notes:{submittedResidues:raw}},SEQUENCE_SCHEMA+'sequence.schema.yaml');
         return {recordId:record.recordId,revisionRef:await this.pin({id:record.recordId},['sequence'])};
@@ -136,12 +150,13 @@ export class SequenceService {
         return {...saved,oligoId:oligo.recordId};
       }
       case 'save_collection': {
+        const filing=await resolveSequenceProjects(this,req);
         const members=[];for(const ref of req.members) members.push(await this.pin(ref,['sequence']));
         const searchRefs=req.searchRefs??[],decisions=object(req.searchDecisions),accessions=new Set<string>();
         for(const member of members){const row=await conservationSnapshot(this,this.ctx,member.id);const accession=object(row.payload.source).accession;if(typeof accession==='string')accessions.add(accession)}
         if(Object.keys(decisions).some(key=>!searchRefs.some((ref:{id:string})=>ref.id===key)))throw new SequenceError('A collection decision names an unretained search.');
-        for(const ref of searchRefs){const snapshot=(await conservationSnapshot(this,this.ctx,ref.id)).payload;if(snapshot.kind!=='sequence-search-snapshot'||snapshot.studyId!==req.links?.studyId)throw new SequenceError('Retained search evidence must belong to this collection project.');for(const [accession,value] of Object.entries(object(decisions[ref.id]))){const choice=object(value);if(!(snapshot.candidates as Array<{accession:string}>).some(c=>c.accession===accession)||!['selected','rejected','unreviewed'].includes(String(choice.status))||choice.status==='rejected'&&!String(choice.reason??'').trim()||choice.status==='selected'&&!accessions.has(accession))throw new SequenceError('Review each search disposition against imported accession versions; rejected candidates need reasons.');}}
-        const record=await this.save({kind:'sequence-collection',id:id('SEQSET'),label:req.label,members,...(req.links?{links:req.links}:{}),...(searchRefs.length?{searchRefs,searchDecisions:decisions}:{})},SEQUENCE_SCHEMA+'sequence-collection.schema.yaml');
+        for(const ref of searchRefs){const snapshot=(await conservationSnapshot(this,this.ctx,ref.id)).payload;if(snapshot.kind!=='sequence-search-snapshot')throw new SequenceError('Choose retained sequence search evidence.');for(const [accession,value] of Object.entries(object(decisions[ref.id]))){const choice=object(value);if(!(snapshot.candidates as Array<{accession:string}>).some(c=>c.accession===accession)||!['selected','rejected','unreviewed'].includes(String(choice.status))||choice.status==='rejected'&&!String(choice.reason??'').trim()||choice.status==='selected'&&!accessions.has(accession))throw new SequenceError('Review each search disposition against imported accession versions; rejected candidates need reasons.');}}
+        const record=await this.save({kind:'sequence-collection',id:id('SEQSET'),label:req.label,members,...sequenceProjectLinks(filing),...(searchRefs.length?{searchRefs,searchDecisions:decisions}:{})},SEQUENCE_SCHEMA+'sequence-collection.schema.yaml');
         return {recordId:record.recordId,revisionRef:await this.pin({id:record.recordId},['sequence-collection'])};
       }
       case 'create_oligo': {
@@ -152,7 +167,8 @@ export class SequenceService {
       }
       case 'save_oligo': {
         const sequenceRef=await this.pin(req.oligo.sequenceRef,['sequence']);
-        const record=await this.save({...req.oligo,sequenceRef},SEQUENCE_SCHEMA+'oligo-spec.schema.yaml');
+        const filing=await resolveSequenceProjects(this,req.oligo,(await conservationSnapshot(this,this.ctx,sequenceRef.id)).payload);
+        const record=await this.save({...req.oligo,projectIds:filing.projectIds,sequenceRef},SEQUENCE_SCHEMA+'oligo-spec.schema.yaml');
         return {recordId:record.recordId,revisionRef:await this.pin({id:record.recordId},['oligo-spec'])};
       }
       case 'save_readout': {const record=await this.save(req.readout,common+'readout-definition.schema.yaml');return {recordId:record.recordId};}
@@ -181,11 +197,14 @@ export class SequenceService {
         await inspectEndpoint(endpoint);
         const inputs: Record<string, {kind:'record';type:'record-revision';id:string}>={};
         for(const [name,ref] of Object.entries(req.inputs)) inputs[name]=await this.pin(ref as {id:string},['sequence','oligo-spec','sequence-collection']);
+        const defaultInput=inputs.queries??inputs.references??inputs.forward;
+        const source=defaultInput?(await conservationSnapshot(this,this.ctx,defaultInput.id)).payload:{};
+        const filing=await resolveSequenceProjects(this,req,source);
         const revision=await this.save({kind:'analysis-revision',id:id('ANREV'),title:req.label,entryScript:'# Registered sequence adapter; no model-authored script.',sdkVersion:'0.1.0',sequenceMethod:{operation,endpointRevisionRef:endpointRef},parameterSchema:this.actionParameterSchema(req.operation)},common+'analysis-revision.schema.yaml');
         const frozenRevisionRef=await this.pin({id:revision.recordId},['analysis-revision']);
         const recordId=id('ANR');
         const existing=await this.ctx.store.get(recordId);
-        if(!existing) await this.save({kind:'analysis-run',id:recordId,title:req.label,status:'queued',revisionRef:{kind:'record',id:revision.recordId,type:'analysis-revision'},frozenRevisionRef,inputs,parameters:req.parameters,initiator:this.actor},common+'analysis-run.schema.yaml');
+        if(!existing) await this.save({kind:'analysis-run',id:recordId,title:req.label,status:'queued',revisionRef:{kind:'record',id:revision.recordId,type:'analysis-revision'},frozenRevisionRef,inputs,parameters:req.parameters,initiator:this.actor,projectIds:filing.projectIds},common+'analysis-run.schema.yaml');
         const queued=(await this.ctx.store.get(recordId))!;
         if(!object(queued.payload).frozenExecutionRef) {
           const frozen=await new RecordRevisionService(this.ctx.store, this.now).capture(queued,this.actor,'research-use');

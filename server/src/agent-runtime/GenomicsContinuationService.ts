@@ -1,3 +1,4 @@
+import {resolveSequenceProjects} from '../sequences/SequenceProjectScope.js';
 import {reopenAlignment} from '../sequences/AlignmentWorkspace.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
@@ -44,13 +45,13 @@ export class GenomicsContinuationService{
   if(input.adapterId==='sequence-regions'){
    const alignmentRunId=String(s.alignmentRunId),alignment=await pinConservationAlignment(service,this.ctx,alignmentRunId),backbone=await reopenAlignment(this.ctx,this.actor,alignmentRunId),collection=(await conservationSnapshot(service,this.ctx,backbone.collection.revisionRef!.id)).payload;pins={...alignment,alignmentRunId};workingValues={fields:{label:'Selected alignment regions',question:task.prompt??'',regions:[],searchDecisions:collection.searchDecisions??{}},searches:collection.searchRefs??[]};
   }else if(input.adapterId==='oligo-comparison'){
-   const alignmentRunId=String(s.alignmentRunId),backbone=await placementBackbone(service,this.ctx,alignmentRunId);pins={studyId:backbone.studyId,alignmentRunId,alignmentRef:await service.pin({id:alignmentRunId},['analysis-run'])};workingValues={};
+   const alignmentRunId=String(s.alignmentRunId),backbone=await placementBackbone(service,this.ctx,alignmentRunId);pins={projectIds:backbone.projectIds,studyId:backbone.studyId,alignmentRunId,alignmentRef:await service.pin({id:alignmentRunId},['analysis-run'])};workingValues={};
   }else if(input.adapterId==='primer-design'){
-   const regionSetId=String(s.regionSetId),regions=await readConservationSet(service,this.ctx,regionSetId);pins={studyId:regions.source.studyId,regionSetId,regionSetRef:await service.pin({id:regionSetId},['conservation-region-set'])};workingValues={fields:{label:'Primer/probe design',assayName:'Primer/probe assay',notes:'',modifications:{}},execution:null,attemptHistory:[]};
+   const regionSetId=String(s.regionSetId),regions=await readConservationSet(service,this.ctx,regionSetId);pins={projectIds:regions.source.projectIds,studyId:regions.source.studyId,regionSetId,regionSetRef:await service.pin({id:regionSetId},['conservation-region-set'])};workingValues={fields:{label:'Primer/probe design',assayName:'Primer/probe assay',notes:'',modifications:{}},execution:null,attemptHistory:[]};
   }else{
-   const designId=String(s.decisionId),design=await readPrimerDecision(service,this.ctx,designId);pins={studyId:design.source.studyId,designId,designRef:await service.pin({id:designId},['primer-design-decision'])};workingValues={fields:{label:'Bounded specificity findings',notes:'',exclusions:{},checks:{},scopeDescription:''},execution:null,attemptHistory:[]};
+   const designId=String(s.decisionId),design=await readPrimerDecision(service,this.ctx,designId);pins={projectIds:design.source.projectIds,studyId:design.source.studyId,designId,designRef:await service.pin({id:designId},['primer-design-decision'])};workingValues={fields:{label:'Bounded specificity findings',notes:'',exclusions:{},checks:{},scopeDescription:''},execution:null,attemptHistory:[]};
   }
-  if(object(task.context.editorContext).studyId&&object(task.context.editorContext).studyId!==pins.studyId)throw new AgentRuntimeError('Keep the original project scope.');
+  const filing=await resolveSequenceProjects(service,object(task.context.editorContext),pins);pins={...pins,...filing,studyId:filing.studyId??''};
   if(input.reuseActionId){
    const reuse=task.actions.find(a=>a.actionId===input.reuseActionId),original=task.actions.find(a=>a.actionId===source.input.revisesActionId);
    if(!reuse||!['consumed','pending'].includes(reuse.status)||reuse.status==='consumed'&&!reuse.boundResult||reuse.adapterId!==input.adapterId||!original)throw new AgentRuntimeError('Choose an accepted descendant of the replaced decision.');

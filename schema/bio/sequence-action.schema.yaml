@@ -1,8 +1,7 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
 title: Sequence action proposal
-description: Structured agent_intent payload. Proposals never execute until accepted. The same contract serves human
-  editors and AI.
+description: Structured agent_intent payload. Proposals never execute until accepted. The same contract serves human editors and AI.
 type: object
 required:
 - operation
@@ -41,6 +40,8 @@ oneOf:
       $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
     settings:
       $ref: https://computable-lab.com/schema/bio/primer-design-parameters.schema.yaml
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
 - type: object
   additionalProperties: false
   required:
@@ -96,8 +97,8 @@ oneOf:
   - alignmentRef
   - endpointRef
   - oligos
-  description: Review primers/probes against an existing successful MAFFT alignment. Both orientations are compared
-    with the backbone held fixed. Preparation never runs an engine.
+  description: Review primers/probes against an existing successful MAFFT alignment. Both orientations are compared with
+    the backbone held fixed. Preparation never runs an engine.
   properties:
     operation:
       const: prepare_oligo_placement
@@ -129,6 +130,8 @@ oneOf:
             enum:
             - primer
             - probe
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
 - type: object
   additionalProperties: false
   properties:
@@ -142,14 +145,7 @@ oneOf:
       additionalProperties: false
       properties:
         links:
-          type: object
-          additionalProperties: false
-          properties:
-            studyId:
-              type: string
-              minLength: 1
-          required:
-          - studyId
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
         label:
           type: string
           minLength: 1
@@ -204,6 +200,8 @@ oneOf:
           - kind
           - type
           - id
+        projectIds:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
       required:
       - label
       - alphabet
@@ -214,9 +212,9 @@ oneOf:
   - requestId
   - sequence
 - type: object
-  description: Create an oligo from new bases and modifications in one reviewed action. Prefer this when the user
-    supplies a new primer or probe sequence. The server creates and pins the sequence and assigns record IDs; no
-    existing sequenceRef is needed. Roles in a particular assay are assigned separately.
+  description: Create an oligo from new bases and modifications in one reviewed action. Prefer this when the user supplies
+    a new primer or probe sequence. The server creates and pins the sequence and assigns record IDs; no existing
+    sequenceRef is needed. Roles in a particular assay are assigned separately.
   additionalProperties: false
   properties:
     operation:
@@ -229,14 +227,7 @@ oneOf:
       additionalProperties: false
       properties:
         links:
-          type: object
-          additionalProperties: false
-          properties:
-            studyId:
-              type: string
-              minLength: 1
-          required:
-          - studyId
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
         label:
           type: string
           minLength: 1
@@ -291,6 +282,8 @@ oneOf:
           - kind
           - type
           - id
+        projectIds:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
       required:
       - label
       - alphabet
@@ -337,8 +330,8 @@ oneOf:
   - oligo
 - type: object
   description: Persist the conservation intervals computed for a pinned alignment artifact. The rows and the per-sequence
-    coordinate mapping come ONLY from the pinned artifact's own snapshot (alignmentRef); rows are never part of
-    the action — the request names the declaration, the pinned artifact and the selected regions.
+    coordinate mapping come ONLY from the pinned artifact's own snapshot (alignmentRef); rows are never part of the
+    action — the request names the declaration, the pinned artifact and the selected regions.
   additionalProperties: false
   properties:
     operation:
@@ -399,6 +392,8 @@ oneOf:
       $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
     dataRef:
       $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -411,14 +406,7 @@ oneOf:
     operation:
       const: save_collection
     links:
-      type: object
-      additionalProperties: false
-      properties:
-        studyId:
-          type: string
-          minLength: 1
-      required:
-      - studyId
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
     searchRefs:
       type: array
       uniqueItems: true
@@ -438,6 +426,8 @@ oneOf:
         $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
       minItems: 1
       uniqueItems: true
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -540,6 +530,8 @@ oneOf:
     label:
       type: string
       minLength: 1
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -585,6 +577,8 @@ oneOf:
     label:
       type: string
       minLength: 1
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -639,6 +633,8 @@ oneOf:
     label:
       type: string
       minLength: 1
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
   required:
   - operation
   - requestId
@@ -701,14 +697,7 @@ oneOf:
       additionalProperties: false
       properties:
         links:
-          type: object
-          additionalProperties: false
-          properties:
-            studyId:
-              type: string
-              minLength: 1
-          required:
-          - studyId
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
         label:
           type: string
           minLength: 1
@@ -763,6 +752,8 @@ oneOf:
           - kind
           - type
           - id
+        projectIds:
+          $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
       required:
       - label
       - alphabet
@@ -862,7 +853,6 @@ oneOf:
   required:
   - operation
   - requestId
-  - studyId
   - sequences
   properties:
     operation:
@@ -882,14 +872,7 @@ oneOf:
         additionalProperties: false
         properties:
           links:
-            type: object
-            additionalProperties: false
-            properties:
-              studyId:
-                type: string
-                minLength: 1
-            required:
-            - studyId
+            $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
           label:
             type: string
             minLength: 1
@@ -949,6 +932,8 @@ oneOf:
         - alphabet
         - residues
         - topology
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
 - type: object
   additionalProperties: false
   required:
@@ -996,6 +981,8 @@ oneOf:
         minLength: 1
     checks:
       $ref: https://computable-lab.com/schema/bio/specificity-parameters.schema.yaml
+    projectIds:
+      $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
 - type: object
   additionalProperties: false
   required:

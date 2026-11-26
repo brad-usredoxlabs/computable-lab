@@ -744,10 +744,10 @@ adapters:
         scopeField: studyId
       prerequisites:
       - id: saved-project
-        description: The accepted workspace review identifies a readable saved project.
+        description: Any selected destination project is readable; unfiled native requests remain valid.
         checkedBy: native-start
       - id: pinned-inputs
-        description: Every collection member belongs to this project and retains its reviewed revision.
+        description: Every explicitly selected collection member is authorized and retains its reviewed revision.
         checkedBy: native-save
       - id: verified-engine
         description: The explicit Run action uses a configured MAFFT endpoint and frozen native inputs.
@@ -755,8 +755,20 @@ adapters:
       inputs:
         project:
           schema: https://computable-lab.com/schema/computable-lab/study.schema.yaml
-          meaning: Project that owns every imported and selected reference sequence.
-          required: true
+          meaning: Optional filing destination, defaulted from the active project. Source access is checked independently.
+          required: false
+          phase: review
+        projectFiling:
+          schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+          meaning: Optional destination project filing; selected scientific sources retain their own identity and
+            authorization.
+          required: false
+          phase: review
+        collection:
+          schema: https://computable-lab.com/schema/bio/sequence-collection.schema.yaml
+          meaning: Explicitly selected collection with exact readable sequence revisions; members may be unfiled or
+            shared across projects.
+          required: false
           phase: review
       operations:
       - id: import-dna
@@ -794,7 +806,8 @@ adapters:
       collectionRevision:
         recordKind: record-revision
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
-        meaning: Immutable collection with immutable project sequence members.
+        meaning: Immutable collection with explicitly selected, authorized sequence revisions; filing is independent of source
+                 identity.
         required: true
         accepted: accepted.collectionRevisionId
         selection: {analysis-run: selected.payload.inputs.queries.id}
@@ -853,6 +866,12 @@ adapters:
           schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
           meaning: Successful saved MAFFT alignment; native admission freezes the exact backbone.
           required: true
+          phase: review
+        projectFiling:
+          schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+          meaning: Optional destination project filing; selected scientific sources retain their own identity and
+            authorization.
+          required: false
           phase: review
       operations:
       - id: run-comparison
@@ -1626,6 +1645,12 @@ adapters:
           meaning: Successful saved alignment with a readable producing artifact and pinned source bases.
           required: true
           phase: review
+        projectFiling:
+          schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+          meaning: Optional destination project filing; selected scientific sources retain their own identity and
+            authorization.
+          required: false
+          phase: review
       operations:
       - id: save-regions
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/conservation-task.schema.yaml#/$defs/save
@@ -1684,6 +1709,12 @@ adapters:
           schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-region-set.schema.yaml
           meaning: Saved region decision with pinned alignment, source maps and explicit biological objective.
           required: true
+          phase: review
+        projectFiling:
+          schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+          meaning: Optional destination project filing; selected scientific sources retain their own identity and
+            authorization.
+          required: false
           phase: review
       limitations:
       - Requires an explicit target reference, reviewed constraints and a qualified local Primer3 2.6.1 endpoint.
@@ -1807,6 +1838,12 @@ adapters:
             intent.
           required: true
           phase: review
+        projectFiling:
+          schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+          meaning: Optional destination project filing; selected scientific sources retain their own identity and
+            authorization.
+          required: false
+          phase: review
       limitations:
       - Searches only explicitly included comparator revisions; public databases are not implicitly searched.
       - BLAST is heuristic and capped reporting leaves unreported subjects unresolved.
@@ -1904,3 +1941,44 @@ adapters:
     - specificity-decision
     startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/specificity-task.schema.yaml
     surface: sequence-specificity
+
+  sequence-library:
+    implemented: false
+    owner: Genomics Stage 3
+    resultType: SequenceLibraryReference
+    discovery:
+      version: 1.0.0
+      title: Sequence Library
+      purpose: Curate sequence revisions and collections independently of analysis.
+      useWhen:
+      - Upload, retrieve, inspect and organize sequence collections.
+      limitations:
+      - Contract reserved by Genomics Stage 1; independent native owner and surface arrive in Stage 3. Current
+        intake remains available through dna-alignment.
+      inputs:
+        projectFiling:
+          schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+          meaning: Optional destination project filing; selected scientific sources retain their own identity and
+            authorization.
+          required: false
+          phase: review
+        collection:
+          schema: https://computable-lab.com/schema/bio/sequence-collection.schema.yaml
+          meaning: Optional existing collection to inspect or revise without rerunning an analysis.
+          required: false
+          phase: review
+    outputs:
+      collectionRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Reviewed collection with immutable sequence member references.
+        required: true
+        accepted: accepted.revisionRef.id
+        selection: {}
+      sequenceRevision:
+        recordKind: record-revision
+        schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+        meaning: Imported or reused sequence revision; import receipts retain the entire selected batch.
+        required: false
+        accepted: accepted.sequenceRevisionId
+        selection: {}

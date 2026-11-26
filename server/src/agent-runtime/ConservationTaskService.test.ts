@@ -6,12 +6,15 @@ import {taskRoot} from './WorkspaceTaskEntry.js';
 import {FormDraftService} from '../drafts/FormDraftService.js';
 import {contentHash,object} from '../revisions/RecordRevisionService.js';
 import {ToolRegistry} from '../ai/ToolRegistry.js';
+import {create} from '../contracts/recordHarness.js';
 const actor='USR-CONTRACT',tuple=(c:any)=>({draftId:c.draftId,revision:c.revision,reviewHash:c.reviewHash});
 afterEach(async()=>{vi.restoreAllMocks();await closeRegionFixtures()});
-async function setup(){
- const f=await regionFixture(),chat=new ChatTaskService(f.ctx,taskRoot(f.ctx)),binding={endpoint:'sequences',scope:f.project.recordId,threadId:'regions-original'};
+async function setup(destinationProjectId?:string){
+ const f=await regionFixture(),projectId=destinationProjectId??f.project.recordId;
+ if(destinationProjectId){const project=await create(f.ctx,'study',{kind:'study',recordId:projectId,title:projectId,shortSlug:'shared-region-work'});await f.ctx.authorizationService.ensureOwnerPolicy(project,actor);}
+ const chat=new ChatTaskService(f.ctx,taskRoot(f.ctx)),binding={endpoint:'sequences',scope:projectId,threadId:'regions-original'};
  const intent={operation:'compose-workstate',tabs:[{surface:'sequence-regions',target:{recordId:f.run.recordId}}],activeTab:{index:0}};
- await chat.run(actor,'Find target-conserved regions separated from my outgroup.','sequences',{studyId:f.project.recordId,labwares:[],availableVerbs:[],eventSummary:'Pinned synthetic alignment',journeyThread:{...binding,messageId:'regions-entry',originRoute:'/ingestion/dna/'+f.project.recordId+'?alignment='+f.run.recordId}},async()=>({success:true,workstateProposal:{operation:'compose-workstate',tabs:[{surface:'sequence-regions',target:{recordId:f.run.recordId}}],activeTab:{index:0}},notes:['Review the native region workspace.']}),()=>{});
+ await chat.run(actor,'Find target-conserved regions separated from my outgroup.','sequences',{studyId:projectId,labwares:[],availableVerbs:[],eventSummary:'Pinned synthetic alignment',journeyThread:{...binding,messageId:'regions-entry',originRoute:'/ingestion/dna/'+projectId+'?alignment='+f.run.recordId}},async()=>({success:true,workstateProposal:{operation:'compose-workstate',tabs:[{surface:'sequence-regions',target:{recordId:f.run.recordId}}],activeTab:{index:0}},notes:['Review the native region workspace.']}),()=>{});
  const attached=(await chat.attach(actor,binding))!,owner={conversationId:attached.state.conversationId,taskId:attached.state.activeTaskId!},native=new FormDraftService(f.ctx,actor);
  const entry=await native.compile({adapter:'workstate',taskOwner:owner,intent});expect(entry.canAccept,JSON.stringify(entry.diagnostics)).toBe(true);await native.accept(tuple(entry));
  const service=new ConservationTaskService(f.ctx,taskRoot(f.ctx),actor);
@@ -22,6 +25,15 @@ async function setup(){
  const save=async()=>{const c=await current();return service.save(owner.conversationId,{...c.scope,input:{operation:'save-regions'}})};
  return {...f,chat,owner,service,native,current,update,save};
 }
+it('defaults a new decision to the active project while retaining shared upstream source revisions',async()=>{
+ const f=await setup('STU-DESTINATION'),before=contentHash(await f.ctx.store.list({kind:'sequence'})),current=await f.current();
+ expect(current.action.input).toMatchObject({projectIds:['STU-DESTINATION'],studyId:'STU-DESTINATION'});
+ const done=await f.save(),selection=object(done.state.tasks[0]!.actions[0]!.continuation?.nativeSelection);
+ const saved=object((await f.ctx.store.get(String(selection.regionSetId)))!.payload);
+ expect(saved).toMatchObject({projectIds:['STU-DESTINATION'],originProjectIds:['STU-DESTINATION']});
+ expect(contentHash(await f.ctx.store.list({kind:'sequence'}))).toBe(before);
+ expect(done.state.activeTaskId).toBeNull();
+},30000);
 it('owns one durable decision, previews without scientific writes and restores fields and policies after dialogue',async()=>{
  const f=await setup(),c=await f.current(),before=contentHash(await f.ctx.store.list({}));
  const preview=await f.service.preview(f.owner.conversationId,c.scope);expect(preview.results[0]!.intervals[0]!.metricValue).toBe(1);expect(contentHash(await f.ctx.store.list({}))).toBe(before);

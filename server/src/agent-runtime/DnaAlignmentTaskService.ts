@@ -1,3 +1,4 @@
+import {sequenceProjectIds} from '../sequences/SequenceProjectScope.js';
 import {RetainedSequenceSearch} from './RetainedSequenceSearch.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -113,7 +114,7 @@ export class DnaAlignmentTaskService {
       if(intent.operation==='import_sequences'&&intent.studyId===undefined)intent.studyId=action.input.studyId;
       if(intent.operation==='save_collection'){intent.searchRefs=action.workingValues.searches??[];intent.searchDecisions=object(action.workingValues.fields).searchDecisions??{};}
       if(intent.operation==='save_collection'&&object(intent.links).studyId===undefined)intent.links={...object(intent.links),studyId:action.input.studyId};
-      if((intent.operation==='import_sequences'?intent.studyId:object(intent.links).studyId)!==action.input.studyId)throw new AgentRuntimeError('This DNA review belongs to another project.');
+      if(contentHash(sequenceProjectIds(intent))!==contentHash(sequenceProjectIds(action.input)))throw new AgentRuntimeError('This review cannot change its destination to another project. Select source revisions independently.');
       const prior=await this.native(action,id,task.taskId),fingerprint=contentHash(intent),pending=object(action.workingValues.pendingCompile);
       if(state.revision!==input.expectedRevision){if(prior?.status==='review'&&pending.fingerprint===fingerprint)return {view:projectAgentTask(this.ctx,state),compiled:prior.compiled};throw new AgentRuntimeError('Another device changed this DNA review. Reload before reviewing.');}
       if(action.status!=='pending'||prior&&prior.status!=='review'||['running','queued','not-started','uncertain'].includes(String(object(action.workingValues.execution).phase)))throw new AgentRuntimeError('Finish the native save or MAFFT attempt before reviewing another proposal.');

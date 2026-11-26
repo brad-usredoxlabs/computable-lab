@@ -2,11 +2,9 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml"
 title: "Analysis Run"
 description: >
-  One frozen execution of an analysis-revision: resolves named inputs (to
-  data-reference records on storage devices), binds the parameter values, and
-  tracks status. A run is immutable once created — it never points at "latest
-  result"; inputs + parameters are frozen at submit time. Outputs resolve
-  through output artifacts produced by the run.
+  One frozen execution of an analysis-revision: resolves named inputs (to data-reference records on storage devices),
+  binds the parameter values, and tracks status. A run is immutable once created — it never points at "latest result";
+  inputs + parameters are frozen at submit time. Outputs resolve through output artifacts produced by the run.
 
 type: object
 unevaluatedProperties: false
@@ -84,7 +82,7 @@ properties:
   engineProvenance:
     type: object
     additionalProperties: false
-    required: [engineRef, engineRecordId, engineVersion, adapter, interpreterPath, interpreterVersion, packages, probedAt]
+    required: [ engineRef, engineRecordId, engineVersion, adapter, interpreterPath, interpreterVersion, packages, probedAt ]
     properties:
       engineRef:
         $ref: "./datatypes/ref.schema.yaml"
@@ -109,7 +107,7 @@ properties:
         items:
           type: object
           additionalProperties: false
-          required: [name, required, actual]
+          required: [ name, required, actual ]
           properties:
             name: { type: string }
             required: { type: string, description: "The declared constraint (from the record)." }
@@ -123,7 +121,7 @@ properties:
         items:
           type: object
           additionalProperties: false
-          required: [capability, support]
+          required: [ capability, support ]
           properties:
             capability:
               type: string
@@ -139,7 +137,7 @@ properties:
               - relative_response_correction
             support:
               type: string
-              enum: [supported, approximate, unsupported, unverified]
+              enum: [ supported, approximate, unsupported, unverified ]
 
   # GC-13 (OQ-2 ruling, adopted): the measurement context the run's inputs
   # were ACQUIRED under — how the plate was read (equipment_ref +
@@ -188,5 +186,16 @@ properties:
     type: string
     format: date-time
     readOnly: true
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  originProjectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+    readOnly: true
+    description: Project filing recorded by the native owner at creation; later filing does not alter this origin.
 
-required: [ kind, id, title, revisionRef, status ]
+required:
+- kind
+- id
+- title
+- revisionRef
+- status

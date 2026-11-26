@@ -66,6 +66,23 @@ describe('IndexManager.getStudyTree — Phase 12 artifact attachment', () => {
     mgr = new IndexManager(repo as never);
   });
 
+  it('files one scientific record in multiple projects and honors explicit unfiled scope over legacy links', async () => {
+    repo.setIndex([
+      entry({recordId:'STU-A',kind:'study'}),
+      entry({recordId:'STU-B',kind:'study'}),
+      entry({recordId:'SEQ-SHARED',kind:'sequence',projectIds:['STU-A','STU-B'],links:{studyId:'STU-A'}}),
+      entry({recordId:'SEQ-UNFILED',kind:'sequence',projectIds:[],links:{studyId:'STU-A'}}),
+      entry({recordId:'SEQ-LEGACY',kind:'sequence',links:{studyId:'STU-B'}}),
+      entry({recordId:'ART-SHARED',kind:'artifact',projectIds:['STU-A','STU-B'],links:{studyId:'STU-A'}}),
+      entry({recordId:'ART-UNFILED',kind:'artifact',projectIds:[],links:{studyId:'STU-A'}}),
+    ]);
+    expect((await mgr.query({kind:'sequence',studyId:'STU-A'})).map(e=>e.recordId)).toEqual(['SEQ-SHARED']);
+    expect((await mgr.query({kind:'sequence',studyId:'STU-B'})).map(e=>e.recordId)).toEqual(['SEQ-SHARED','SEQ-LEGACY']);
+    const tree=await mgr.getStudyTree();
+    expect(tree.find(node=>node.recordId==='STU-A')?.artifacts?.map(a=>a.recordId)).toEqual(['ART-SHARED']);
+    expect(tree.find(node=>node.recordId==='STU-B')?.artifacts?.map(a=>a.recordId)).toEqual(['ART-SHARED']);
+  });
+
   it('study-only links land artifacts on StudyTreeNode.artifacts', async () => {
     repo.setIndex([
       entry({ recordId: 'STU-1', kind: 'study', title: 'My study' }),

@@ -460,7 +460,9 @@ export class IndexManager {
     }
     
     if (query.studyId) {
-      results = results.filter(e => e.links?.studyId === query.studyId);
+      results = results.filter(e => e.projectIds !== undefined
+        ? e.projectIds.includes(query.studyId!)
+        : e.links?.studyId === query.studyId);
     }
     
     if (query.experimentId) {
@@ -596,10 +598,13 @@ export class IndexManager {
         const arr = artifactsByExperiment.get(a.links.experimentId) ?? [];
         arr.push(a);
         artifactsByExperiment.set(a.links.experimentId, arr);
-      } else if (a.links?.studyId) {
-        const arr = artifactsByStudy.get(a.links.studyId) ?? [];
-        arr.push(a);
-        artifactsByStudy.set(a.links.studyId, arr);
+      } else {
+        const projectIds = a.projectIds ?? (a.links?.studyId ? [a.links.studyId] : []);
+        for (const projectId of projectIds) {
+          const arr = artifactsByStudy.get(projectId) ?? [];
+          arr.push(a);
+          artifactsByStudy.set(projectId, arr);
+        }
       }
       // Artifacts with no parent link at all are orphaned — Phase 12 tree
       // ignores them so the Find tab doesn't surface stray records. The

@@ -1,9 +1,8 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/bio/sequence.schema.yaml
 title: Sequence
-description: 'A neutral biological sequence literal (DNA/RNA/protein). Meaning/role
-  is expressed through Claims/Assertions (e.g., "is forward primer", "is CDS of gene
-  X"), not by fields on this record.
+description: 'A neutral biological sequence literal (DNA/RNA/protein). Meaning/role is expressed through
+  Claims/Assertions (e.g., "is forward primer", "is CDS of gene X"), not by fields on this record.
 
   '
 type: object
@@ -62,11 +61,7 @@ required:
 - residues
 properties:
   links:
-    type: object
-    additionalProperties: false
-    properties:
-      studyId: { type: string, minLength: 1 }
-    required: [studyId]
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
   kind:
     const: sequence
   id:
@@ -85,15 +80,14 @@ properties:
     - protein
     - iupac_dna
     - iupac_rna
-    description: 'Declares the symbol set and semantics. Use iupac_* if ambiguity
-      codes are allowed.
+    description: 'Declares the symbol set and semantics. Use iupac_* if ambiguity codes are allowed.
 
       '
   residues:
     type: string
     minLength: 1
-    description: 'Raw sequence string. Recommended: uppercase, no whitespace. Canonicalization
-      rules, if applied, should be declared in `canonicalization`.
+    description: 'Raw sequence string. Recommended: uppercase, no whitespace. Canonicalization rules, if applied, should be
+      declared in `canonicalization`.
 
       '
   topology:
@@ -112,8 +106,7 @@ properties:
   length:
     type: integer
     minimum: 1
-    description: 'Convenience; can be derived from residues. Keep if you want stable
-      "declared length" for validation/UI.
+    description: 'Convenience; can be derived from residues. Keep if you want stable "declared length" for validation/UI.
 
       '
   canonicalization:
@@ -201,3 +194,9 @@ properties:
     - kind
     - type
     - id
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  originProjectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+    readOnly: true
+    description: Project filing recorded by the native owner at creation; later filing does not alter this origin.

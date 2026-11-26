@@ -1,3 +1,4 @@
+import {resolveSequenceProjects,sequenceProjectIds} from '../sequences/SequenceProjectScope.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import type {AppContext} from '../server.js';
@@ -32,16 +33,16 @@ export class PrimerDesignTaskService{
   let state=await this.runtime.get(id);const task=state.tasks.find(t=>t.taskId===input.taskOwner.taskId),draft=object((await this.service().read(input.review.draftId)).payload),origin=object(draft.input),compiled=object(draft.compiled),spec=await interactionAdapter(this.ctx,'primer-design'),entry=spec.discovery!.workspaceEntry!,tab=acceptedActiveTab(object(compiled.result),entry,spec.surface),regionSetId=tab?.[entry.scopeField];
   if(!task||state.activeTaskId!==task.taskId||draft.actor!==this.actor||draft.status!=='accepted'||draft.revision!==input.review.revision||compiled.reviewHash!==input.review.reviewHash||origin.adapter!==entry.reviewAdapter||contentHash(origin.taskOwner)!==contentHash(input.taskOwner)||typeof regionSetId!=='string')throw new AgentRuntimeError('Accept the original design workspace proposal first.');
   const actionId='primer-'+contentHash([task.taskId,input.review]).slice(0,32);if(task.actions.some(a=>a.actionId===actionId)){if(task.currentActionId!==actionId)throw new AgentRuntimeError('The original design already finished.');return projectAgentTask(this.ctx,state)}if(task.currentActionId)throw new AgentRuntimeError('Finish the current native decision first.');
-  const source=await readConservationSet(this.service(),this.ctx,regionSetId),studyId=object(task.context.editorContext).studyId;if(studyId&&studyId!==source.source.studyId)throw new AgentRuntimeError('The saved regions belong to another project.');
+  const source=await readConservationSet(this.service(),this.ctx,regionSetId);const filing=await resolveSequenceProjects(this.service(),object(task.context.editorContext),source.source);
   const refs=(task.turns?.at(-1)??task.chatTurn)?.sources??[];if(refs.some(ref=>ref.recordId===regionSetId&&ref.revision!==token(source.record)))throw new AgentRuntimeError('The saved region decision changed; review the workspace proposal again.');
-  const regionSetRef=await this.service().pin({id:regionSetId},['conservation-region-set']);state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{regionSetId,regionSetRef,studyId:source.source.studyId}});state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId,workingValues:{fields:{label:'Primer/probe design',assayName:'Primer/probe assay',notes:'',modifications:{}},execution:null,attemptHistory:[]}});return projectAgentTask(this.ctx,state);
+  const regionSetRef=await this.service().pin({id:regionSetId},['conservation-region-set']);state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{regionSetId,regionSetRef,...filing,studyId:filing.studyId??''}});state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId,workingValues:{fields:{label:'Primer/probe design',assayName:'Primer/probe assay',notes:'',modifications:{}},execution:null,attemptHistory:[]}});return projectAgentTask(this.ctx,state);
  })}
  private intent(action:RuntimeAction,raw?:Record<string,any>,operation='prepare_primer_design'):Record<string,any>{
   const fields=object(action.workingValues.fields);
   if(raw&&raw.operation!==operation)throw new AgentRuntimeError('Use the native '+operation+' operation for this step.');
   if(operation==='prepare_primer_design'){
    if(raw&&![action.input.regionSetId,object(action.input.regionSetRef).id].includes(object(raw.regionSetRef).id))throw new AgentRuntimeError('Keep the original region decision pinned.');
-   return {...(raw??{operation,label:fields.label,referenceId:fields.referenceId,regionId:fields.regionId,endpointRef:{kind:'record',type:'sequence-endpoint',id:fields.endpoint},settings:fields.settings}),regionSetRef:action.input.regionSetRef};
+   return {...(raw??{operation,label:fields.label,referenceId:fields.referenceId,regionId:fields.regionId,endpointRef:{kind:'record',type:'sequence-endpoint',id:fields.endpoint},settings:fields.settings}),regionSetRef:action.input.regionSetRef,projectIds:sequenceProjectIds(action.input)};
   }
   const execution=object(action.workingValues.execution);if(!execution.runId||execution.phase!=='succeeded'||execution.scientificInputHash!==contentHash(science(fields)))throw new AgentRuntimeError('Run the reviewed current design settings before saving a chosen candidate.');
   if(raw&&object(raw.designRunRef).id!==execution.runId)throw new AgentRuntimeError('Select a candidate from this original native run.');

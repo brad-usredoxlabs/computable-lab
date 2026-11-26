@@ -1,3 +1,4 @@
+import {resolveSequenceProjects,sequenceProjectIds} from '../sequences/SequenceProjectScope.js';
 import {RetainedSequenceSearch} from './RetainedSequenceSearch.js';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
@@ -40,9 +41,9 @@ export class ConservationTaskService{
   const actionId='regions-'+contentHash([task.taskId,input.review]).slice(0,32);
   if(task.actions.some(a=>a.actionId===actionId)){if(task.currentActionId!==actionId)throw new AgentRuntimeError('This region decision already finished.');return projectAgentTask(this.ctx,state)}
   if(task.currentActionId)throw new AgentRuntimeError('Finish the current decision first.');
-  const pins=await pinConservationAlignment(this.service(),this.ctx,tab!.alignmentRunId as string),project=object(task.context.editorContext).studyId;
-  if(project&&project!==pins.studyId)throw new AgentRuntimeError('The alignment belongs to another project.');
-  state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{...pins,entryReview:input.review}});
+  const pins=await pinConservationAlignment(this.service(),this.ctx,tab!.alignmentRunId as string);
+  const filing=await resolveSequenceProjects(this.service(),object(task.context.editorContext),pins);
+  state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{...pins,...filing,studyId:filing.studyId??'',entryReview:input.review}});
   state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId,workingValues:{fields:{label:'Selected alignment regions',question:task.prompt??'',regions:[]},searches:[]}});
   return projectAgentTask(this.ctx,state);
  })}
@@ -50,7 +51,7 @@ export class ConservationTaskService{
   const fields=object(action.workingValues.fields),pins=action.input;
   if(raw)raw={...raw,label:raw.label??fields.label,notes:raw.notes??fields.notes??''};
   if(raw&&(raw.operation!=='save_conservation_intervals'||object(raw.alignmentRef).id!==object(pins.artifactRef).id))throw new AgentRuntimeError('Keep the original pinned alignment artifact.');
-  return {...(raw??{operation:'save_conservation_intervals',label:fields.label,declaration:makeConservationDeclaration(fields,this.actor,id+':'+task.taskId),regions:fields.regions,notes:fields.notes??''}),alignmentRef:pins.artifactRef,producingRunRef:pins.producingRunRef,...(pins.dataRef?{dataRef:pins.dataRef}:{}),...(pins.supersedes?{supersedes:pins.supersedes}:{}),searchRefs:action.workingValues.searches??[],searchDecisions:fields.searchDecisions??{},declaration:raw?{...object(raw.declaration),objective:{...object(object(raw.declaration).objective),decided_by:this.actor,decision_ref:id+':'+task.taskId}}:makeConservationDeclaration(fields,this.actor,id+':'+task.taskId)};
+  return {...(raw??{operation:'save_conservation_intervals',label:fields.label,declaration:makeConservationDeclaration(fields,this.actor,id+':'+task.taskId),regions:fields.regions,notes:fields.notes??''}),projectIds:sequenceProjectIds(pins),alignmentRef:pins.artifactRef,producingRunRef:pins.producingRunRef,...(pins.dataRef?{dataRef:pins.dataRef}:{}),...(pins.supersedes?{supersedes:pins.supersedes}:{}),searchRefs:action.workingValues.searches??[],searchDecisions:fields.searchDecisions??{},declaration:raw?{...object(raw.declaration),objective:{...object(object(raw.declaration).objective),decided_by:this.actor,decision_ref:id+':'+task.taskId}}:makeConservationDeclaration(fields,this.actor,id+':'+task.taskId)};
  }
  async update(id:string,raw:unknown){const input=this.validate<Scope&{expectedActionRevision?:number;workingValues:Record<string,unknown>}>(raw,base+'agent-task-runtime.schema.yaml#/$defs/materialUpdate');return this.locked(id,async()=>{
   const state=await this.runtime.get(id),{task,action}=this.current(state,input),draft=await this.draft(id,task,action);

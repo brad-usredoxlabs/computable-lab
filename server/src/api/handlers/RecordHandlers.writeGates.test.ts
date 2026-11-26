@@ -24,6 +24,23 @@ import { createRecordHandlers } from './RecordHandlers.js';
 
 const PROTOCOL_SCHEMA_ID = 'https://computable-lab.com/schema/computable-lab/protocol.schema.yaml';
 
+describe('project filing and immutable origin',()=>{
+  const source=():RecordEnvelope=>({recordId:'SEQ-SCOPED',schemaId:'https://computable-lab.com/schema/bio/sequence.schema.yaml',payload:{kind:'sequence',id:'SEQ-SCOPED',alphabet:'dna',residues:'ACGT',projectIds:['STU-A'],originProjectIds:['STU-A'],links:{studyId:'STU-A'}}});
+  it('allows current filing changes while preserving origin omitted by an older editor',async()=>{
+    const existing=source(),{store,byId}=makeGateStore(existing),handler=createRecordHandlers(store),payload={...existing.payload as Record<string,unknown>,projectIds:['STU-B'],links:{studyId:'STU-B'}};
+    delete payload.originProjectIds;
+    const reply=makeReply();await handler.updateRecord(makeRequest(existing.recordId,{payload}),reply as unknown as FastifyReply);
+    expect(reply.statusValue).toBe(200);
+    expect(byId.get(existing.recordId)?.payload).toMatchObject({projectIds:['STU-B'],originProjectIds:['STU-A']});
+  });
+  it('rejects rewriting origin through the ordinary record writer',async()=>{
+    const existing=source(),{store,byId,updateCalls}=makeGateStore(existing),reply=makeReply();
+    const result=await createRecordHandlers(store).updateRecord(makeRequest(existing.recordId,{payload:{...existing.payload as Record<string,unknown>,originProjectIds:['STU-B']}}),reply as unknown as FastifyReply);
+    expect(reply.statusValue).toBe(409);expect(result).toMatchObject({error:'IMMUTABLE_ORIGIN'});
+    expect(updateCalls).toHaveLength(0);expect(byId.get(existing.recordId)?.payload).toEqual(existing.payload);
+  });
+});
+
 function protocolEnvelope(recordId: string, payload: Record<string, unknown>): RecordEnvelope {
   return {
     recordId,

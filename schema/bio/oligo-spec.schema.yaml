@@ -86,6 +86,12 @@ properties:
         format: date-time
       url:
         type: string
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  originProjectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+    readOnly: true
+    description: Project filing recorded by the native owner at creation; later filing does not alter this origin.
 required:
 - kind
 - id

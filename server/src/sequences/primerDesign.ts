@@ -3,7 +3,7 @@ import {parse} from 'yaml';
 import {contentHash} from '../revisions/RecordRevisionService.js';
 import type {AlignmentRow} from './conservationCompute.js';
 export const primerPolicy=()=>parse(readFileSync(new URL('../../../config/sequence-analysis/primer-design.yaml',import.meta.url),'utf8')) as Record<string,any>;
-export type DesignSource={template:string;reference:AlignmentRow;rows:AlignmentRow[];region:Record<string,any>;groups:{target:string[];outgroup:string[];excluded:unknown[]};studyId:string;regionSetId:string;regionId:string;sourceRef:{id:string};scope:string};
+export type DesignSource={template:string;reference:AlignmentRow;rows:AlignmentRow[];region:Record<string,any>;groups:{target:string[];outgroup:string[];excluded:unknown[]};studyId:string;projectIds?:string[];regionSetId:string;regionId:string;sourceRef:{id:string};scope:string};
 export class PrimerDesignError extends Error{constructor(message:string,public status=422){super(message)}}
 const fail=(s:string):never=>{throw new PrimerDesignError(s)};
 const complement=(s:string)=>s.toUpperCase().split('').reverse().map(c=>({A:'T',C:'G',G:'C',T:'A'}[c]??fail('Design needs unambiguous DNA.'))).join('');

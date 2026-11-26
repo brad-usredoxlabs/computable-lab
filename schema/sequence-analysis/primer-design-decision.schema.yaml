@@ -9,7 +9,6 @@ required:
 - kind
 - id
 - label
-- studyId
 - candidateRef
 - assayRef
 - collectionRef
@@ -47,3 +46,9 @@ properties:
     type: string
   supersedes: *id001
   dependencyReviewRef: *id001
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  originProjectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+    readOnly: true
+    description: Project filing recorded by the native owner at creation; later filing does not alter this origin.

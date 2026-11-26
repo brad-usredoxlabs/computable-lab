@@ -1287,6 +1287,14 @@ export function createRecordHandlers(
           delete (payloadWithProvenance as Record<string, unknown>).createdBy;
         }
 
+        // Origin filing is provenance, separate from editable projectIds.
+        const existingOrigin = (existing.payload as Record<string, unknown>).originProjectIds;
+        if (Object.hasOwn(payloadObj, 'originProjectIds') && JSON.stringify(payloadObj.originProjectIds) !== JSON.stringify(existingOrigin)) {
+          reply.status(409);
+          return { error: 'IMMUTABLE_ORIGIN', message: 'Project origin is recorded at creation. Change current project filing instead.' };
+        }
+        if (existingOrigin !== undefined) (payloadWithProvenance as Record<string, unknown>).originProjectIds = structuredClone(existingOrigin);
+
         // Create updated envelope (handle meta per exactOptionalPropertyTypes)
         const envelope = {
           recordId: id,

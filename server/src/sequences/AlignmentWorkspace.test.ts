@@ -64,14 +64,14 @@ describe('project alignment review',()=>{
   expect(await ctx.store.list()).toEqual(before);
   await expect(alignmentCatalog(ctx,'USR-test','STU-missing')).rejects.toThrow(/not found/i);
  });
- it('stages the real collection without canonical writes, rejects foreign members, and saves exactly once',async()=>{
+ it('stages the real collection without canonical writes, allows selected readable shared members, and saves exactly once',async()=>{
   const drafts=new FormDraftService(ctx,'USR-test');
   const before=(await ctx.store.list()).filter(r=>object(r.payload).kind!=='form-draft');
   const draft=await drafts.compile({adapter:'sequence-collection',intent:intent()});
   expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
   expect((await ctx.store.list()).filter(r=>object(r.payload).kind!=='form-draft')).toEqual(before);
-  const invalid=await drafts.compile({adapter:'sequence-collection',intent:intent(['SEQ-a','SEQ-other'])});
-  expect(invalid.canAccept).toBe(false);
+  const shared=await drafts.compile({adapter:'sequence-collection',intent:intent(['SEQ-a','SEQ-other'])});
+  expect(shared.canAccept,JSON.stringify(shared.diagnostics)).toBe(true);
   const [a,b]=await Promise.all([accept(drafts,draft),accept(drafts,draft)]); expect(a).toEqual(b);
   const reopened=await reopenAlignment(ctx,'USR-test',String(a.recordId));
   expect(reopened.collection.recordId).toBe(a.recordId);

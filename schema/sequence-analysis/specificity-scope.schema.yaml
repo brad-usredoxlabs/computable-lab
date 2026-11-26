@@ -9,7 +9,6 @@ required:
 - kind
 - id
 - label
-- studyId
 - designRef
 - assayRef
 - candidateRef
@@ -54,3 +53,9 @@ properties:
     pattern: ^[a-f0-9]{64}$
   checks:
     $ref: https://computable-lab.com/schema/bio/specificity-parameters.schema.yaml
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  originProjectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+    readOnly: true
+    description: Project filing recorded by the native owner at creation; later filing does not alter this origin.

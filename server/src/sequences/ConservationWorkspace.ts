@@ -6,6 +6,7 @@ import {sequenceConfig} from './sequenceRuntime.js';
 import {reverseComplement} from './sequenceEngine.js';
 import {alignmentRowsFromSnapshot,planConservationIntervals} from './conservationPersist.js';
 import {conservationPolicy,computeConservationIntervals,type AlignmentRow,type Region} from './conservationCompute.js';
+import {hasSequenceProjectScope, resolveSequenceProjects, sequenceProjectFields, sequenceProjectIds} from './SequenceProjectScope.js';
 
 const base='https://computable-lab.com/schema/computable-lab/sequence-analysis/';
 const declarationContent=(d:Record<string,any>)=>Object.fromEntries(['kind','id','version','objective','metric','gap_policy','ambiguity_policy','coverage','coordinate_mapping','uncertainty','primer_suitability','groups'].filter(key=>d[key]!==undefined).map(key=>[key,d[key]]));
@@ -44,14 +45,13 @@ export async function readConservationAlignment(service:SequenceService,ctx:AppC
  const shaped=alignmentRowsFromSnapshot({dataKind:'alignment',inlineValue:rows});if(!shaped.ok)fail(shaped.diagnostics.join('; '));
  const aligned=(shaped as {ok:true;rows:AlignmentRow[]}).rows,policy=conservationPolicy(),alphabets=await sequenceConfig('alphabets'),members=[];
  if(aligned.length*aligned[0]!.aligned.length>policy.maxAlignmentCells)fail('This alignment exceeds the declared region review limit.');
- let studyId:string|undefined,family:string|undefined;
+ let family:string|undefined;const legacyProjects=new Set<string>();
  for(const row of aligned){
   if(!row.revisionId)fail('Every alignment row must pin its source sequence revision.');
   const saved=await conservationSnapshot(service,ctx,row.revisionId!),seq=saved.payload,alphabet=alphabets[String(seq.alphabet)];
   if(saved.payload.kind!=='sequence'||saved.sourceId!==row.sequenceId||!['dna','rna'].includes(alphabet?.family))fail('The row must name its original nucleotide sequence revision.');
   if(family&&family!==alphabet.family)fail('Do not mix DNA and RNA coordinate sources in one region calculation.');family=alphabet.family;
-  const project=object(seq.links).studyId;
-  if(typeof project!=='string'||studyId&&project!==studyId)fail('The alignment source rows need one explicit project.');studyId=project as string;
+  for(const project of sequenceProjectIds(seq))legacyProjects.add(project);
   for(let col=0;col<row.aligned.length;col++){
    const position=row.coordinateMap[col];if(position===null)continue;
    const original=String(seq.residues)[position!-1];if(!original)fail('An alignment coordinate exceeds its pinned source sequence.');
@@ -60,13 +60,15 @@ export async function readConservationAlignment(service:SequenceService,ctx:AppC
   }
   members.push({sequenceId:row.sequenceId,revisionId:row.revisionId,label:String(seq.label??row.sequenceId),accession:object(seq.source).accession??null,source:seq.source??null,unmappedSourcePositions:String(seq.residues).length-row.coordinateMap.filter(p=>p!==null).length});
  }
- await service.read(studyId!);
- return {source,producing,artifact,rows:aligned,studyId:studyId!,members,artifactContentHash:contentHash(rows)};
+ const collectionRef=object(object(producing.payload.inputs).queries);
+ const collection=typeof collectionRef.id==='string'?(await conservationSnapshot(service,ctx,collectionRef.id)).payload:{};
+ const projectIds=hasSequenceProjectScope(producing.payload)?sequenceProjectIds(producing.payload):hasSequenceProjectScope(collection)?sequenceProjectIds(collection):legacyProjects.size===1?[...legacyProjects]:[];
+ return {source,producing,artifact,rows:aligned,projectIds,studyId:projectIds[0]??'',members,artifactContentHash:contentHash(rows)};
 }
 export async function pinConservationAlignment(service:SequenceService,ctx:AppContext,id:string){
  const s=await readConservationAlignment(service,ctx,id),artifactRef=await service.pin({id:s.source.record.recordId},['analysis-output-artifact']),producingRunRef=await service.pin({id:s.producing.record.recordId},['analysis-run']);
  const dataId=object(s.artifact.dataReferenceRef).id;
- return {alignmentRunId:s.producing.sourceId,artifactRef,producingRunRef,...(typeof dataId==='string'?{dataRef:await service.pin({id:dataId},['data-reference'])}:{}),studyId:s.studyId};
+ return {alignmentRunId:s.producing.sourceId,artifactRef,producingRunRef,...(typeof dataId==='string'?{dataRef:await service.pin({id:dataId},['data-reference'])}:{}),projectIds:s.projectIds,studyId:s.studyId};
 }
 export function makeConservationDeclaration(fields:Record<string,any>,actor:string,decision:string){
  const config=conservationPolicy(),method=config.metrics[fields.metric];
@@ -121,21 +123,21 @@ export async function affectedDependencies(service:SequenceService,ctx:AppContex
 export async function saveConservationRegions(service:SequenceService,ctx:AppContext,actor:string,req:Record<string,any>){
  if(req.declaration?.objective?.decided_by!==actor)fail('The accepted scientific decision must identify the acting scientist.',403);
  const {source,results}=await previewConservation(service,ctx,req),pins=await pinConservationAlignment(service,ctx,req.alignmentRef.id);
+ const filing=await resolveSequenceProjects(service,req,source);
  if(req.producingRunRef)pins.producingRunRef=req.producingRunRef;if(req.dataRef)pins.dataRef=req.dataRef;
  const canonical=declarationContent(req.declaration);delete canonical.id;
  const inputGroups=object(canonical.groups);canonical.groups={target:[...(inputGroups.target as string[]??[])].sort(),outgroup:[...(inputGroups.outgroup as string[]??[])].sort(),excluded:[...(inputGroups.excluded as any[]??[])].sort((a,b)=>a.sequenceId.localeCompare(b.sequenceId)),taxa:Object.fromEntries(Object.entries(object(inputGroups.taxa)).sort(([a],[b])=>a.localeCompare(b)))};
  const declaration:Record<string,any>={...canonical,id:'CDECL-'+contentHash(canonical).slice(0,24)},savedDecl=await service.save(declaration,base+'conservation-analysis.schema.yaml'),declarationRef=await service.pin({id:savedDecl.recordId},['conservation-analysis-declaration']);
  const plan=planConservationIntervals(declaration,source.rows,req.regions,{artifactRevisionId:pins.artifactRef.id,artifactContentHash:source.artifactContentHash,declarationHash:contentHash(declaration)});if(!plan.ok)fail(plan.diagnostics.join('; '));
  const records=(plan as Extract<typeof plan,{ok:true}>).records,regions=[],searchRefs=[];
- for(const ref of req.searchRefs??[]){const s=await conservationSnapshot(service,ctx,ref.id);if(s.payload.kind!=='sequence-search-snapshot'||s.payload.studyId!==source.studyId)fail('Search evidence belongs to another project.');searchRefs.push(ref)}
+ for(const ref of req.searchRefs??[]){const s=await conservationSnapshot(service,ctx,ref.id);if(s.payload.kind!=='sequence-search-snapshot')fail('Choose readable retained search evidence.');searchRefs.push(ref)}
  const decisions=object(req.searchDecisions);
  for(const ref of searchRefs){const saved=(await conservationSnapshot(service,ctx,ref.id)).payload,candidates=saved.candidates as Array<{accession:string}>;for(const [accession,choice] of Object.entries(object(decisions[ref.id]))){const selected=object(choice);if(!candidates.some(c=>c.accession===accession)||!['selected','rejected','unreviewed'].includes(String(selected.status)))fail('A search decision names an unknown candidate or disposition.');if(selected.status==='selected'&&!source.members.some(m=>m.accession===accession))fail('Import and align new accessions before selecting them as alignment evidence.');if(selected.status==='rejected'&&!String(selected.reason??'').trim())fail('Record why a searched candidate was rejected.')}}
  for(const entry of records){const saved=await service.save({...entry.payload,provenance:{alignmentRunRef:pins.producingRunRef,artifactRef:pins.artifactRef,artifactContentHash:source.artifactContentHash,declarationRef,rowRevisions:source.rows.map(r=>revisionRef(r.revisionId!)),groupsHash:contentHash(declaration.groups)}},base+'conservation-interval.schema.yaml');regions.push(await service.pin({id:saved.recordId},['conservation-interval']))}
- const scienceHash=contentHash({artifactRef:pins.artifactRef,content:source.artifactContentHash,declaration:contentHash(declaration),regions,searchRefs,decisions}),recordId='CSET-'+contentHash({scienceHash,label:req.label??'Selected alignment regions',supersedes:req.supersedes??null,notes:req.notes??''}).slice(0,24);
+ const scienceHash=contentHash({artifactRef:pins.artifactRef,content:source.artifactContentHash,declaration:contentHash(declaration),regions,searchRefs,decisions}),recordId='CSET-'+contentHash({scienceHash,label:req.label??'Selected alignment regions',supersedes:req.supersedes??null,notes:req.notes??'',projectIds:filing.projectIds}).slice(0,24);
  let dependencyReviewRef;
  if(req.supersedes){
   const previous=await readConservationSet(service,ctx,req.supersedes.id);
-  if(previous.payload.studyId!==source.studyId)fail('Revise a region decision in this project.');
   if(previous.payload.scienceHash!==scienceHash){
    const retained=new Set(regions.map(r=>r.id)),roots=new Set<string>([req.supersedes.id,previous.sourceId]);
    for(const ref of previous.payload.regions as Array<{id:string}>){if(!retained.has(ref.id)){roots.add(ref.id);roots.add((await conservationSnapshot(service,ctx,ref.id)).sourceId)}}
@@ -143,7 +145,7 @@ export async function saveConservationRegions(service:SequenceService,ctx:AppCon
    if(affected.length){const review=await service.save({kind:'scientific-dependency-review',id:'SREV-'+contentHash({previous:req.supersedes,recordId,affected}).slice(0,24),upstreamFrom:req.supersedes,upstreamToId:recordId,status:'needs-review',affected},base+'scientific-dependency-review.schema.yaml');dependencyReviewRef=await service.pin({id:review.recordId},['scientific-dependency-review'])}
   }
  }
- const saved=await service.save({kind:'conservation-region-set',id:recordId,label:req.label??'Selected alignment regions',studyId:source.studyId,alignmentRunRef:pins.producingRunRef,artifactRef:pins.artifactRef,...(pins.dataRef?{dataRef:pins.dataRef}:{}),artifactContentHash:source.artifactContentHash,declarationRef,regions,searchRefs,searchDecisions:decisions,sourceScope,scienceHash,...(req.supersedes?{supersedes:req.supersedes}:{}),...(dependencyReviewRef?{dependencyReviewRef}:{}),...(req.notes?{notes:req.notes}:{})},base+'conservation-region-set.schema.yaml');
+ const saved=await service.save({kind:'conservation-region-set',id:recordId,label:req.label??'Selected alignment regions',...filing,alignmentRunRef:pins.producingRunRef,artifactRef:pins.artifactRef,...(pins.dataRef?{dataRef:pins.dataRef}:{}),artifactContentHash:source.artifactContentHash,declarationRef,regions,searchRefs,searchDecisions:decisions,sourceScope,scienceHash,...(req.supersedes?{supersedes:req.supersedes}:{}),...(dependencyReviewRef?{dependencyReviewRef}:{}),...(req.notes?{notes:req.notes}:{})},base+'conservation-region-set.schema.yaml');
  return {recordId:saved.recordId,revisionRef:await service.pin({id:saved.recordId},['conservation-region-set']),declarationRef,artifactRef:pins.artifactRef,intervalIds:records.map(r=>r.id),regions,...(dependencyReviewRef?{dependencyReviewRef}:{}),preview:results.map(r=>r.intervals[0])};
 }
 export async function readConservationSet(service:SequenceService,ctx:AppContext,id:string){
@@ -152,7 +154,7 @@ export async function readConservationSet(service:SequenceService,ctx:AppContext
  if(p.kind!=='conservation-region-set')fail('Choose a saved region decision.');
  const d=await conservationSnapshot(service,ctx,String(object(p.declarationRef).id)),source=await readConservationAlignment(service,ctx,String(object(p.artifactRef).id),{producingRunRef:p.alignmentRunRef as {id:string},...(p.dataRef?{dataRef:p.dataRef as {id:string}}:{})});
  d.payload=declarationContent(d.payload);
- if(d.payload.kind!=='conservation-analysis-declaration'||source.artifactContentHash!==p.artifactContentHash||source.studyId!==p.studyId)fail('The saved region source or declaration disagrees with its native provenance.');
+ if(d.payload.kind!=='conservation-analysis-declaration'||source.artifactContentHash!==p.artifactContentHash)fail('The saved region source or declaration disagrees with its native provenance.');
  const intervals=[];
  for(const ref of p.regions as Array<{id:string}>){
   const row=await conservationSnapshot(service,ctx,ref.id),v=row.payload,computed=computeConservationIntervals(d.payload,source.rows,{start:Number(v.regionStart),end:Number(v.regionEnd)});
@@ -164,5 +166,6 @@ export async function readConservationSet(service:SequenceService,ctx:AppContext
  const scienceHash=contentHash({artifactRef:p.artifactRef,content:p.artifactContentHash,declaration:contentHash(d.payload),regions:p.regions,searchRefs:p.searchRefs,decisions:p.searchDecisions});
  if(scienceHash!==p.scienceHash)fail('The saved scientific decision fingerprint changed.');
  let dependencyReview=null;if(p.dependencyReviewRef){const review=await conservationSnapshot(service,ctx,String(object(p.dependencyReviewRef).id));if(review.payload.kind!=='scientific-dependency-review'||review.payload.upstreamToId!==set.sourceId)fail('The dependency review belongs to another decision.');dependencyReview=review.payload}
- return {...set,source,declaration:d.payload,intervals,dependencyReview};
+ const filing=sequenceProjectFields(p);
+ return {...set,source:{...source,...filing,studyId:filing.studyId??''},declaration:d.payload,intervals,dependencyReview};
 }

@@ -1,3 +1,4 @@
+import {resolveSequenceProjects,sequenceProjectIds,sequenceProjectLinks} from '../sequences/SequenceProjectScope.js';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -47,12 +48,12 @@ export class OligoComparisonTaskService {
    const actionId='oligo-'+contentHash([task.taskId,input.review]).slice(0,32);
    if(task.actions.some(a=>a.actionId===actionId)){if(task.currentActionId!==actionId)throw new AgentRuntimeError('This comparison already started or finished.');return projectAgentTask(this.ctx,state)}
    if(task.currentActionId)throw new AgentRuntimeError('Finish the current interaction before opening a comparison.');
-   const source=await placementBackbone(this.sequences(),this.ctx,alignmentRunId),studyId=object(task.context.editorContext).studyId;
-   if(studyId&&studyId!==source.studyId)throw new AgentRuntimeError('This alignment belongs to another project.');
+   const source=await placementBackbone(this.sequences(),this.ctx,alignmentRunId);
+   const filing=await resolveSequenceProjects(this.sequences(),object(task.context.editorContext),source);
    const pins=(task.turns?.at(-1)??task.chatTurn)?.sources??[];
    if(pins.some(pin=>pin.recordId===alignmentRunId&&pin.revision!==token(source.record)))throw new AgentRuntimeError('The original alignment changed. Review the workspace request again.');
    const alignmentRef=await this.sequences().pin({id:alignmentRunId},['analysis-run']);
-   state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{studyId:source.studyId,alignmentRunId,alignmentRef,entryReview:input.review}});
+   state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{...filing,studyId:filing.studyId??'',alignmentRunId,alignmentRef,entryReview:input.review}});
    return projectAgentTask(this.ctx,state);
   });
  }
@@ -73,7 +74,7 @@ export class OligoComparisonTaskService {
   if(!action)throw new AgentRuntimeError('The retained comparison backbone is unavailable.');
   const saved=await placementBackbone(this.sequences(),this.ctx,String(object(action.input.alignmentRef).id)),labels:Record<string,string>={};
   for(const row of saved.rows){const record=await this.sequences().read(row.revisionId);labels[row.sequenceId]=String(object(object(record.payload).snapshot).label??row.sequenceId)}
-  return {studyId:saved.studyId,alignmentRunId:action.input.alignmentRunId,rows:saved.rows,labels};
+  return {studyId:action.input.studyId,projectIds:sequenceProjectIds(action.input),alignmentRunId:action.input.alignmentRunId,rows:saved.rows,labels};
  }
  async update(id:string,raw:unknown){
   const input=this.validate<Scope&{expectedActionRevision?:number;workingValues:Record<string,unknown>}>(raw,BASE+'agent-task-runtime.schema.yaml#/$defs/materialUpdate');
@@ -93,11 +94,10 @@ export class OligoComparisonTaskService {
    if(supplied.operation!=='create_oligo')throw new AgentRuntimeError('Add supplied bases and modifications as an oligo here.',422);
    const sequence=object(supplied.sequence);
    await placementResidues(sequence);
-   if(object(sequence.links).studyId&&object(sequence.links).studyId!==action.input.studyId)throw new AgentRuntimeError('The new oligo belongs to another project.');
-   return {...supplied,sequence:{...sequence,links:{...object(sequence.links),studyId:action.input.studyId}}};
+   return {...supplied,sequence:{...sequence,...sequenceProjectLinks(action.input)}};
   }
-  if(raw){if(raw.operation!=='prepare_oligo_placement'||![action.input.alignmentRunId,object(action.input.alignmentRef).id].includes(object(raw.alignmentRef).id))throw new AgentRuntimeError('Keep the original reference alignment fixed.');return {...raw,alignmentRef:action.input.alignmentRef}}
-  return {operation:'prepare_oligo_placement',label:fields.label,alignmentRef:action.input.alignmentRef,endpointRef:{kind:'record',type:'sequence-endpoint',id:fields.endpoint},oligos:await Promise.all((Array.isArray(fields.selection)?fields.selection:[]).map(async(choice:Record<string,unknown>)=>{const pin=object(choice.revisionRef).id,source=await this.sequences().read(String(pin??choice.recordId));return {ref:{kind:'record',type:object(source.payload).kind,id:source.recordId},role:choice.role}}))};
+  if(raw){if(raw.operation!=='prepare_oligo_placement'||![action.input.alignmentRunId,object(action.input.alignmentRef).id].includes(object(raw.alignmentRef).id))throw new AgentRuntimeError('Keep the original reference alignment fixed.');return {...raw,alignmentRef:action.input.alignmentRef,projectIds:sequenceProjectIds(action.input)}}
+  return {operation:'prepare_oligo_placement',projectIds:sequenceProjectIds(action.input),label:fields.label,alignmentRef:action.input.alignmentRef,endpointRef:{kind:'record',type:'sequence-endpoint',id:fields.endpoint},oligos:await Promise.all((Array.isArray(fields.selection)?fields.selection:[]).map(async(choice:Record<string,unknown>)=>{const pin=object(choice.revisionRef).id,source=await this.sequences().read(String(pin??choice.recordId));return {ref:{kind:'record',type:object(source.payload).kind,id:source.recordId},role:choice.role}}))};
  }
  private async compileLocked(id:string,scope:Scope,raw:Record<string,unknown>,key?:string){
   let state=await this.runtime.get(id);const task=this.task(state,scope.taskId),action=this.action(task,scope.actionId),intent=await this.intent(action,raw),prior=await this.native(action,id,task.taskId),fingerprint=contentHash(intent);

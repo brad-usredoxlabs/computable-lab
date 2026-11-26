@@ -7,11 +7,7 @@ allOf:
 - $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
 properties:
   links:
-    type: object
-    additionalProperties: false
-    properties:
-      studyId: { type: string, minLength: 1 }
-    required: [studyId]
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/links
   kind:
     const: sequence-collection
   id:
@@ -46,6 +42,12 @@ properties:
     additionalProperties: true
   description:
     type: string
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  originProjectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+    readOnly: true
+    description: Project filing recorded by the native owner at creation; later filing does not alter this origin.
 required:
 - kind
 - id
