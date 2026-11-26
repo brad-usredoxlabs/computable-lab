@@ -6,6 +6,7 @@ description: >
 
 oneOf:
 - $ref: "../knowledge/gc-sample-collection.schema.yaml"
+- $ref: "../knowledge/gc-comparison.schema.yaml"
 - $ref: "../knowledge/gc-annotated-standard.schema.yaml"
 - $ref: "./study.schema.yaml"
 - $ref: "./experiment.schema.yaml"

@@ -57,3 +57,10 @@ Stage C enrolls `gc-analysis` in `native-ai-v1` and adds its owned
 queueing, explicit Run, and successful-result selection retain separate native
 boundaries. The component qualification command is executable for this owner;
 its receipt still describes automated scope, not scientific certification.
+
+Stage D adds `gc-analysis.outputs.comparison`, a revision-pinned multi-sample
+matrix published by `save-gc-comparison`. Its matching and arithmetic belong to
+the native GC owner; the shared AI loop only packages the declared request schema.
+Source-bound read tools expose full comparison tables only when requested. Metric
+and reference-column controls are presentation state and cannot certify or alter
+the accepted compound selection or its denominators.

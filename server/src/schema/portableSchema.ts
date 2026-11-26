@@ -8,9 +8,7 @@ export function portableSchema(ctx:Pick<AppContext,'validator'>,refs:string[]):R
  const lookup=(ref:string):string=>{
   if(ref.endsWith('#'))ref=ref.slice(0,-1);
   const previous=names.get(ref);if(previous)return '#/$defs/'+previous;
-  const schema=ctx.validator.getSchema(ref)?.schema;
-  if(schema===undefined)throw new Error('Proposal schema is not registered: '+ref);
-  const name='native'+names.size;names.set(ref,name);
+  let schema=ctx.validator.getSchema(ref)?.schema;
   const [documentId,fragment]=ref.split('#');let base=documentId!;
   // A pointer can enter a subschema beneath a nested $id. Recover its ancestor
   // resource scope before rewriting refs in that target subschema.
@@ -22,7 +20,14 @@ export function portableSchema(ctx:Pick<AppContext,'validator'>,refs:string[]):R
     if(typeof node.$id==='string')base=new URL(node.$id,base).href;
     parent=node[part.replace(/~1/g,'/').replace(/~0/g,'~')];
    }
+   // Ajv may return a dereferenced compiled function for a pure $ref alias.
+   // Its .schema then belongs to the destination document, so rewriting it
+   // under the alias document would change the meaning of relative refs.
+   // Read the original pointer node instead, preserving each reference hop.
+   schema=parent as typeof schema;
   }
+  if(schema===undefined)throw new Error('Proposal schema is not registered: '+ref);
+  const name='native'+names.size;names.set(ref,name);
   definitions[name]=walk(schema,base);
   return '#/$defs/'+name;
  };

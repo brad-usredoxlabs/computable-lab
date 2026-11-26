@@ -1,0 +1,88 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml
+title: Reviewed multi-sample GC comparison
+description: Versioned measured peak correspondences and within-sample selected-area percentages. Unknown or unusable areas are never converted to zero.
+type: object
+additionalProperties: false
+required: [kind, id, schemaVersion, title, createdAt, createdBy, review, runRef, collectionRef, annotatedStandardRef, evidenceHash, selectedPeaks, matches, notes, matrix, metrics, interpretation]
+properties:
+  kind: {const: gc-comparison}
+  id: {type: string, pattern: '^GCCMP-[A-F0-9]{24}$'}
+  schemaVersion: {const: 1}
+  title: {type: string, minLength: 1}
+  createdAt: {type: string, format: date-time}
+  createdBy: {type: string, minLength: 1}
+  review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/review'}
+  runRef: {$ref: '#/$defs/pin'}
+  collectionRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference'}
+  annotatedStandardRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference'}
+  previousRef: {$ref: '#/$defs/reference'}
+  evidenceHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+  selectedPeaks: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml#/$defs/selection'}
+  matches: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml#/$defs/matches'}
+  notes: {type: string, minLength: 1}
+  interpretation: {type: string, minLength: 1}
+  metrics:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, label, unit, definition]
+      properties:
+        id: {enum: [selected_area_percent, area_pa_min, rt_min, height_pa, area_percent]}
+        label: {type: string, minLength: 1}
+        unit: {type: string, minLength: 1}
+        definition: {type: string, minLength: 1}
+  matrix:
+    type: object
+    additionalProperties: false
+    required: [rows, columns]
+    properties:
+      columns:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, label, role, denominator, diagnostic]
+          properties:
+            id: {type: string}
+            label: {type: string}
+            role: {enum: [standard-reference, sample]}
+            denominator: {type: [number, 'null'], exclusiveMinimum: 0}
+            diagnostic: {type: string}
+      rows:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [standardPeak, label, cells]
+          properties:
+            standardPeak: {type: number}
+            label: {type: string}
+            compoundRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+            cells:
+              type: object
+              additionalProperties:
+                type: object
+                additionalProperties: false
+                required: [peak, state, diagnostic, selected_area_percent, area_pa_min, rt_min, height_pa, area_percent]
+                properties:
+                  peak: {type: [number, 'null']}
+                  state: {enum: [matched, unresolved, awaiting-integration, unusable]}
+                  diagnostic: {type: string}
+                  selected_area_percent: {type: [number, 'null'], minimum: 0, maximum: 100}
+                  area_pa_min: {type: [number, 'null'], minimum: 0}
+                  rt_min: {type: [number, 'null']}
+                  height_pa: {type: [number, 'null']}
+                  area_percent: {type: [number, 'null'], minimum: 0, maximum: 100}
+$defs:
+  pin: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/pin'}
+  reference:
+    allOf:
+    - $ref: '#/$defs/pin'
+    - type: object
+      properties:
+        type: {const: gc-comparison}

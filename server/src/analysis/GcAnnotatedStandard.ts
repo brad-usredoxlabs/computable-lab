@@ -47,7 +47,7 @@ export async function stageAnnotatedStandard(ctx:AppContext,actor:string,source:
 
 /** Resolve an explicit versioned handoff. Mutable method captions are never the
  * identity authority for this standard. All source reads retain ordinary ACLs. */
-async function readAnnotatedStandardRecord(ctx:AppContext,actor:string,raw:unknown,snapshot?:AclSnapshot){
+export async function readAnnotatedStandardRecord(ctx:AppContext,actor:string,raw:unknown,snapshot?:AclSnapshot){
  const shape=ctx.validator.validate(raw,GC_STANDARD_SCHEMA+'#/$defs/reference');
  if(!shape.valid)throw new Error('Choose a saved, revision-pinned annotated standard.');
  const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-annotated-standard',snapshot),revisions=new RecordRevisionService(ctx.store);

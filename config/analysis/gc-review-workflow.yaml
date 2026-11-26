@@ -40,6 +40,7 @@ sourceDocumentRoles:
 - method-reference
 - other
 operations:
+- save-gc-comparison
 - save-gc-sample-collection
 - attach-gc-package
 - use-gc-package
@@ -49,6 +50,10 @@ operations:
 - approve-gc-calibration
 - finish-gc-review
 editableFields:
+- analysis.matrixDraft
+- analysis.matrixRef
+- analysis.matrixMetric
+- analysis.matrixShowStandard
 - analysis.collectionRef
 - analysis.collectionSettings
 - analysis.collectionSampleId
@@ -147,6 +152,8 @@ preservedFields:
 - saveError
 - execution
 reviewFields:
+  save-gc-comparison:
+    collectionRef: analysis.collectionRef
   save-gc-sample-collection:
     annotatedStandardRef: analysis.annotatedStandardRef
     samples: analysis.collectionDraft
@@ -248,6 +255,7 @@ acceptedFields:
   quantify-gc:
     analysisRunId: analysis.selectedRunId
 operationSchemas:
+  save-gc-comparison: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
   save-gc-sample-collection: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
   identify-gc-standard: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
   attach-gc-package: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
@@ -260,4 +268,4 @@ operationSchemas:
   quantify-gc: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/quantification
   finish-gc-analysis: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/finish
 
-presentationFields: [gc.selected, gc.identityQuery, gc.picking, standardGc.selected, standardGc.identityQuery, standardGc.picking, sampleGc.selected, sampleGc.identityQuery, sampleGc.picking, analysis.compareOpen, analysis.sourceEditor, comparison.selected, comparison.hidden, comparison.conversions]
+presentationFields: [analysis.matrixMetric, analysis.matrixShowStandard,gc.selected, gc.identityQuery, gc.picking, standardGc.selected, standardGc.identityQuery, standardGc.picking, sampleGc.selected, sampleGc.identityQuery, sampleGc.picking, analysis.compareOpen, analysis.sourceEditor, comparison.selected, comparison.hidden, comparison.conversions]

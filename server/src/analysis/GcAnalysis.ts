@@ -1,3 +1,4 @@
+import {listGcComparisons} from './GcComparison.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {AppContext} from '../server.js';
@@ -120,7 +121,7 @@ async function finishGcAnalysis(ctx:AppContext,actor:string,intent:Record<string
 export async function readGcAnalysisView(ctx:AppContext,actor:string,runId:string){
  const acl=await ctx.authorizationService.buildAclSnapshot(),run=await readGcRecord(ctx,actor,runId,'run',acl),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
  for(const record of await ctx.store.list({kind:'analysis-run'})){if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const revision=await ctx.store.get(String(object(object(record.payload).revisionRef).id));if(object(object(object(revision?.payload).gcAnalysis).sourceRunRef).id===runId)jobs.push(record)}
- return {run,measurements,jobs,sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements,acl),sampleCollections:await listGcSampleCollections(ctx,actor,runId,acl),annotatedStandards:await listAnnotatedStandards(ctx,actor,acl),policy:gcAnalysisPolicy()};
+ return {run,measurements,jobs,comparisons:await listGcComparisons(ctx,actor,runId,acl),sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements,acl),sampleCollections:await listGcSampleCollections(ctx,actor,runId,acl),annotatedStandards:await listAnnotatedStandards(ctx,actor,acl),policy:gcAnalysisPolicy()};
 }
 
 /** Read-only milestone evidence: accepted results and immutable inputs. */

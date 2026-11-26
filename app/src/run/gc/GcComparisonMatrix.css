@@ -1,0 +1,14 @@
+.gc-matrix { display: grid; gap: .75rem; min-width: 0; }
+.gc-matrix fieldset { display: grid; gap: .5rem; min-width: 0; }
+.gc-matrix label { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.gc-matrix input:not([type=checkbox]), .gc-matrix select, .gc-matrix textarea { max-width: 100%; min-width: 0; }
+.gc-matrix__match { padding: .5rem 0; border-bottom: 1px solid var(--border-color, #5555); }
+.gc-matrix__controls { display: flex; gap: 1rem; flex-wrap: wrap; }
+.gc-matrix__scroll { overflow: auto; max-height: 34rem; border: 1px solid var(--border-color, #5555); }
+.gc-matrix table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.gc-matrix th, .gc-matrix td { padding: .6rem; border: 1px solid var(--border-color, #5555); text-align: right; min-width: 10rem; }
+.gc-matrix th:first-child { text-align: left; }
+.gc-matrix small { display: block; font-size: .78rem; font-weight: normal; }
+.gc-matrix caption { padding: .5rem; text-align: left; }
+.gc-matrix details p { overflow-wrap: anywhere; }
+@media (max-width: 480px) { .gc-matrix label { display: grid; } .gc-matrix label:has(input[type=checkbox]) { display: flex; } }

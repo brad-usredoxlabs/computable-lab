@@ -1274,10 +1274,10 @@ adapters:
     resultType: GcAnalysisReference
     selectionKinds: []
     discovery:
-      version: 1.1.0
+      version: 1.2.0
       conformanceProfile: native-ai-v1
       nativeProposal:
-        operations: [save-gc-sample-collection, attach-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
+        operations: [save-gc-comparison, save-gc-sample-collection, attach-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
         instruction: >-
           GC Analysis owns reviewed sample collections tied to a versioned annotated standard.
           Use save-gc-sample-collection to add/remove samples or select successful integrations.
@@ -1288,11 +1288,19 @@ adapters:
           Preserve the active collection reference and selected sample when proposing integration settings.
           Reuse complete working parameter values from fields for an integration proposal.
           Integration runId is the acquisition sourceRunId, which may differ from the collection runId; omit it when unsure.
-          Selected-compound percentages and automatic multi-sample matching are not implemented yet.
+          Use inspect_gc_context section comparison to inspect the active collection’s accepted peak tables,
+          RT candidates, evidenceHash, explicit match decisions and within-sample percentage matrix.
+          Use save-gc-comparison with the exact collectionRef and evidenceHash. Supply selectedPeaks
+          and one match decision per selected standardPeak per sampleId; samplePeak null remains unresolved.
+          A unique RT suggestion is provisional until reviewed; competing candidates require a choice.
+          Out-of-window corrections require a reason. Never reuse a sample peak for two compounds.
+          Every selected area must be usable before that sample’s selected_area_percent is defined.
+          Labels and compound IDs come from the frozen annotated standard. Do not supply nominal fractions
+          or calibration assumptions for this within-sample area percentage operation.
         readyMessage: Review the proposed GC fields before accepting. Running integration requires its explicit Run action.
       qualification:
-        server: [src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
-        app: [src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
+        server: [src/agent-runtime/GcComparisonTask.test.ts, src/analysis/GcComparison.test.ts, src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
+        app: [src/run/gc/GcComparisonMatrix.test.tsx, src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
@@ -1339,6 +1347,14 @@ adapters:
         description: Configured provider paths and original checksums remain valid at acceptance and execution.
         checkedBy: native-engine
       operations:
+      - id: save-gc-comparison
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
+        phase: review
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [comparison]
       - id: save-gc-sample-collection
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
@@ -1469,6 +1485,13 @@ adapters:
         staleInputs: require-review
         completionEvidence: successful-run-and-artifacts
     outputs:
+      comparison:
+        recordKind: gc-comparison
+        schema: https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml
+        meaning: Reviewed multi-sample matches and selected-area matrix pinned to a collection and annotated standard version.
+        required: false
+        accepted: accepted.comparisonId
+        selection: {}
       sampleCollection:
         recordKind: gc-sample-collection
         schema: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml

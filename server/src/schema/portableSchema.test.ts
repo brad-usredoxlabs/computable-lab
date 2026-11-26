@@ -15,3 +15,14 @@ it('preserves registered refs, recursion, siblings and literal data when relocat
   expect(()=>portableSchema(f.ctx,[BASE+'not-installed.schema.yaml'])).toThrow(/not registered/);
  }finally{f.ctx.validator.removeSchema(id)}
 });
+
+it('keeps cross-document aliases in their original scope before following relative refs',async()=>{
+ const f=await recordHarness();fixtures.push(f);const source=BASE+'portable-source.schema.yaml',target=BASE+'portable-target.schema.yaml';
+ f.ctx.validator.addSchema({$id:target,$defs:{pin:{type:'object',required:['id'],properties:{id:{const:'pinned'}}},reference:{allOf:[{$ref:'#/$defs/pin'}]}}},target);
+ f.ctx.validator.addSchema({$id:source,type:'object',required:['input'],properties:{input:{$ref:'#/$defs/alias'}},$defs:{alias:{$ref:target+'#/$defs/reference'}}},source);
+ try{
+  const packed=portableSchema(f.ctx,[source]);
+  expect(f.ctx.validator.validateWithSchema({input:{id:'pinned'}},packed).valid).toBe(true);
+  expect(f.ctx.validator.validateWithSchema({input:{id:'wrong'}},packed).valid).toBe(false);
+ }finally{f.ctx.validator.removeSchema(source);f.ctx.validator.removeSchema(target)}
+});

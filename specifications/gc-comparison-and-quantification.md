@@ -88,8 +88,47 @@ the real Python runner; neither check certifies instrument or scientific validit
 The model receives candidate source metadata, current collection membership and
 selected-source evidence, without copying all sample chromatograms into context.
 
-Multi-sample peak matching, the selected-compound percentage matrix, the optional
-standard reference column and exports remain subsequent stages.
+Stage D adds multi-sample matching and a versioned `gc-comparison` output. GC
+Analysis inspects only the selected collection's accepted peak tables and frozen
+standard identities. Unique candidates inside the standard's measured RT window
+are suggestions for review. Multiple candidates and overlapping windows remain
+unresolved. Each selected compound needs one explicit peak or unresolved decision
+per sample; one sample peak cannot serve two compounds. An out-of-window manual
+correction needs a reason. Unresolved standard groups cannot establish individual
+compound areas. Library order, nominal fractions and certificate RTs do not supply
+sample identities.
+
+The matrix defaults to `selected_area_percent`: 100 × compound area / sum of all
+selected compound areas **within the same sample**. Every selected area must be
+finite, nonnegative and unsaturated, and the sum must be positive. Missing,
+ambiguous, saturated or unusable selections leave that column's percentages null;
+they never become zeros or silently shrink the denominator. A real measured zero
+area stays zero when the other selected areas establish a positive denominator.
+The field selector also exposes measured area, retention time, height and percent
+of all accepted peak areas, with definitions and units declared in
+`config/analysis/gc-comparison.yaml`. The all-accepted-area metric has its own
+complete, usable denominator. The optional **Standard (reference)** column uses
+its own areas and never normalizes sample columns.
+
+`save-gc-comparison` records the selected standard peaks, per-sample decisions,
+notes, exact collection/standard pins, metric definitions, calculation evidence
+hash and computed matrix through native review/acceptance. Inspection, preview,
+rejection, metric switching and reopening do not integrate or publish results.
+Acceptance checks source access, acquisition bytes, successful integration
+ownership, frozen source revisions and the observed table evidence again. Retries
+reuse the receipt; revisions retain older results. The original analysis task
+retains the chosen comparison, metric, reference-column visibility and draft
+matches across reload. Selecting a different collection clears those source-bound
+draft/result choices. Saving a comparison does not finish the overall task or
+establish calibration, concentrations or experimental execution.
+
+The component's schema-defined proposal uses the shared `native_proposal` path.
+Read-only `inspect_gc_context` section `comparison` supplies the complete matrix
+evidence on demand, without adding every chromatogram to the default AI context.
+Portable proposal schemas preserve cross-document aliases before resolving local
+references. The automated component qualification includes native math, source
+changes, review restoration, AI/controller carry and UI metric/selection tests.
+Exports and the remaining completion/reporting work are subsequent stages.
 
 The native `gc-analysis` interaction retains one run/thread, selected frozen
 standard/sample integrations, matching decisions, reference fractions, calibration

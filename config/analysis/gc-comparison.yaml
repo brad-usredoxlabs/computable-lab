@@ -1,0 +1,28 @@
+version: 1
+defaultMetric: selected_area_percent
+interpretation: >-
+  Provisional measured retention-time correspondences to a reviewed annotated standard.
+  Percentages describe only the selected compound areas within each sample.
+  They are not standard-relative responses, concentrations or original-sample mass fractions.
+  Missing, ambiguous, saturated or unusable selected areas leave the sample denominator unresolved.
+metrics:
+- id: selected_area_percent
+  label: Percent of selected compound areas
+  unit: '%'
+  definition: 100 × this compound area / sum of all selected compound areas in the same column. Requires every selected area to be usable and a positive sum.
+- id: area_pa_min
+  label: Integrated area
+  unit: pA·min
+  definition: Measured integrated peak area; saturated, negative or missing areas remain unknown.
+- id: rt_min
+  label: Retention time
+  unit: min
+  definition: Measured apex retention time of the explicitly matched peak.
+- id: height_pa
+  label: Peak height
+  unit: pA
+  definition: Measured peak height from the accepted integration table.
+- id: area_percent
+  label: Percent of all accepted peak areas
+  unit: '%'
+  definition: 100 × this compound area / sum of all accepted peak areas in the same column. Requires all accepted peak areas to be usable and a positive sum.

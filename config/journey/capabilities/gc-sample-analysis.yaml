@@ -1,5 +1,5 @@
 capability_id: journey.gc-sample-analysis
-version: 1.1.0
+version: 1.2.0
 display_name: Review GC sample collections and analysis
 justification: Versioned sample collections consume an annotated standard, retain original acquisition context and selected successful integrations, and use native reviews with explicit execution.
 ports:
@@ -7,6 +7,10 @@ ports:
   - version: 1.0.0
     draft_id: DRAFT-GC-REVIEW
   output:
+  - version: 1.2.0
+    record_id: GCCMP-000000000000000000000000
+    record_type: gc-comparison
+    receipt_id: RCPT-GC-COMPARISON
   - version: 1.1.0
     record_id: GCCOL-000000000000000000000000
     record_type: gc-sample-collection
