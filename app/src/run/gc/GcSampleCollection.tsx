@@ -29,7 +29,7 @@ export function GcSampleCollection(props:Props){
  return <section className="gc-analysis__collection" aria-label="GC sample collection">
   <h2>Sample collection</h2><p>Collect saved integrations and original GC folders against the selected annotated standard. Each integration needs reviewed settings and an explicit Run action. Successful attempts become selected evidence only when you save that choice.</p>
   {error&&<p role="alert">{error}</p>}
-  <label>Saved collection<select aria-label="Saved GC collection" disabled={disabled} value={String(collectionRef?.id??'')} onChange={e=>props.onSelect(collections.find(c=>c.recordId===e.target.value)?.ref??null)}><option value="">New collection / single sample workflow</option>{collections.map(c=><option key={c.recordId} value={c.recordId}>{c.payload.title} · {c.payload.createdAt}</option>)}</select></label>
+  <label>Saved collection<select aria-label="Saved GC collection" disabled={disabled} value={String(collectionRef?.id??'')} onChange={e=>props.onSelect(collections.find(c=>c.recordId===e.target.value)?.ref??null)}><option value="">New collection</option>{collections.map(c=><option key={c.recordId} value={c.recordId}>{c.payload.title} · {c.payload.createdAt}</option>)}</select></label>
   {collectionRef&&!selected&&<p role="alert">The selected collection is unavailable. Choose a readable saved version.</p>}
   <fieldset disabled={disabled}><legend>Review membership</legend>
    <label>Collection name<input aria-label="GC collection name" value={title} onChange={e=>props.onTitle(e.target.value)}/></label>

@@ -1,12 +1,16 @@
 capability_id: journey.gc-sample-analysis
-version: 1.0.0
-display_name: Review GC sample comparison and quantities
-justification: Native reviewed attachment, integration and provisional peak assignment retain the original conversation, stored source hashes and real engine artifacts.
+version: 1.1.0
+display_name: Review GC sample collections and analysis
+justification: Versioned sample collections consume an annotated standard, retain original acquisition context and selected successful integrations, and use native reviews with explicit execution.
 ports:
   input:
   - version: 1.0.0
     draft_id: DRAFT-GC-REVIEW
   output:
+  - version: 1.1.0
+    record_id: GCCOL-000000000000000000000000
+    record_type: gc-sample-collection
+    receipt_id: RCPT-GC-SAMPLE-COLLECTION
   - version: 1.0.0
     record_id: MSR-GC-REVIEW
     record_type: measurement
@@ -28,6 +32,6 @@ evidence:
 - governed_write_receipt
 status:
   declared: true
-  implemented: false
+  implemented: true
   available_now: false
   browser_certified: false
