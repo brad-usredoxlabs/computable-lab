@@ -24,11 +24,12 @@ export function useRegionTask(alignmentRunId:string,inspection=false,sourceActio
     edits.current={fields:{}}
     const owner=current.current
     if(!owner.interaction||!owner.task)return
-    const write=chain.current.then(()=>owner.task!.update(values=>({...values,fields:{...(values.fields as Fields??{}),...batch.fields}})))
+    const write=chain.current.then(()=>{if(current.current.interaction?.actionId!==owner.interaction?.actionId)throw new Error('The analysis action changed before its edits could be saved.');return owner.task!.update(values=>({...values,fields:{...(values.fields as Fields??{}),...batch.fields}}))})
     chain.current=write.catch(()=>{})
     try{await write;dirty.current=Boolean(Object.keys(edits.current.fields).length);setPendingFields({...edits.current.fields});setError('')}
     catch(cause){edits.current={fields:{...batch.fields,...edits.current.fields}};setError((cause as Error).message);throw cause}
   },[])
+  useEffect(()=>owned?task?.registerWorkingFlush?.(flush):undefined,[owned,task?.registerWorkingFlush,flush])
   const patch=useCallback((fields:Fields={})=>{
     if(!current.current.interaction)return
     current.current.task!.beginEdit();dirty.current=true

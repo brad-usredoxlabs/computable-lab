@@ -1,3 +1,8 @@
+import {request} from '../shared/api/client'
+import type {AgentTaskView} from '../types/agentTask'
+import {newThreadTabId} from '../shared/api/threadTabIds'
+import {AnalysisSelection} from './AnalysisSelection'
+import {recordRef,requestId} from './api'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {useParams,useSearchParams} from 'react-router-dom'
 import {AppShell} from '../shared/shell'
@@ -15,11 +20,10 @@ export function ConservationPage(){
  const [source,setSource]=useState<any>(null),[saved,setSaved]=useState<any>(null),[searches,setSearches]=useState<any[]>([]),[preview,setPreview]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [start,setStart]=useState(''),[end,setEnd]=useState(''),[query,setQuery]=useState(''),[organism,setOrganism]=useState('')
  const fields=task.fields,config=source?.policy,regions=inspection?saved?.intervals.map((r:any)=>({start:r.regionStart,end:r.regionEnd}))??[]:fields.regions??[],members=source?.members??[],membership=fields.membership??{},inputKey=JSON.stringify(fields),latestInput=useRef(inputKey);latestInput.current=inputKey
- const readOnly=Boolean(inspection),locked=busy||task.status==='saving',searchKey=JSON.stringify(task.searchRefs)
+ const readOnly=Boolean(inspection)||!task.owned,locked=busy||task.status==='saving',searchKey=JSON.stringify(task.searchRefs)
  useEffect(()=>{
   let active=true;setError('');setSource(null)
-  if(!conversation){setError('Open this region review from its original conversation workspace proposal.');return}
-  void sequenceApi('/regions/task/'+encodeURIComponent(conversation)+'/source'+(inspection?'?action='+encodeURIComponent(inspection):'')).then(data=>{if(active)setSource(data)}).catch(e=>{if(active)setError(e.message)})
+  void sequenceApi(conversation?'/regions/task/'+encodeURIComponent(conversation)+'/source'+(inspection?'?action='+encodeURIComponent(inspection):''):'/regions/source/'+encodeURIComponent(alignmentRunId)).then(data=>{if(active)setSource(data)}).catch(e=>{if(active)setError(e.message)})
   return()=>{active=false}
  },[conversation,inspection,alignmentRunId])
  useEffect(()=>{let active=true;setSaved(null);if(savedId)void sequenceApi('/regions/'+encodeURIComponent(savedId)).then(data=>{if(active)setSaved(data)}).catch(e=>{if(active)setError(e.message)});else setSaved(null);return()=>{active=false}},[savedId])
@@ -32,19 +36,22 @@ export function ConservationPage(){
  },[inputKey,complete,readOnly,locked,task.ready,task.preview])
  const proposal=useCallback((intent:Record<string,unknown>)=>{if(readOnly){setError('Use Revise saved regions to change this scientific decision.');return}void task.compile({intent}).catch(e=>setError(e.message))},[readOnly,task.compile])
  const aiContext=useMemo(()=>({surface:'sequences' as const,summary:'Conservation and source-mapped alignment regions',surfaceContext:{studyId:source?.studyId,alignmentRunId,fields,...(source?{policy:source.policy}:{}),proposalScopeKey:'regions:'+alignmentRunId}}),[source,alignmentRunId,inputKey])
- useSurfaceChat({aiContext,endpoint:'sequences',...(source?{scope:source.studyId}:{}),onSequenceProposal:proposal,proposalScopeKey:'regions:'+alignmentRunId})
+ useSurfaceChat({aiContext,endpoint:'sequences',scope:task.owned?controller?.view?.state?.binding?.scope:'sequence-regions.'+alignmentRunId,onSequenceProposal:proposal,proposalScopeKey:'regions:'+alignmentRunId})
  const setMembership=(id:string,patch:Record<string,unknown>)=>task.patch({membership:{...membership,[id]:{...membership[id],...patch}}})
  const selectMetric=(metric:string)=>{const m=config.metrics[metric];task.patch({metric,denominator:m.denominators[0],weighting:m.weightings.includes('sequence_count')?'sequence_count':m.weightings[0],gap:m.denominators[0]==='all_columns'?'count_as_mismatch':'exclude_column',ambiguity:m.ambiguity[0],coverageDenominator:'all_columns'})}
  const act=async(work:()=>Promise<unknown>)=>{setBusy(true);setError('');try{await work()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ const startReview=async()=>{const scope='sequence-regions.'+alignmentRunId,input={binding:{endpoint:'sequences',scope,threadId:newThreadTabId(scope)},requestId:requestId(),projectIds:source?.studyId?[source.studyId]:[],alignmentRef:recordRef(alignmentRunId,'analysis-run')};controller?.observe(await request<AgentTaskView>('/agent/interactions/start',{method:'POST',body:JSON.stringify({adapterId:'sequence-regions',input})}))}
  const values=readOnly?saved?.intervals:preview?.key===inputKey?preview.results.map((r:any)=>r.intervals[0]):[],columns=!readOnly&&preview?.key===inputKey?preview.results.flatMap((r:any)=>r.columns):[]
  return <ChatFocusProvider focus={{surface:'sequences',label:'Alignment regions'}}><AppShell brand="Alignment regions" layout="workspace" rightPaneHasChat rightPane={<HarnessChatPane onReviewProposal={proposal}/>} leftPane={<main data-journey-board="sequence-regions" tabIndex={-1} className="sequences-page conservation-page">
   <h1>Review alignment regions</h1>
   {!source&&!error&&<p role="status">Loading the pinned alignment…</p>}
   {(error||task.error)&&<p role="alert">{error||task.error}</p>}
   {source&&<>
+   {!conversation&&!task.owned&&<button disabled={busy||controller?.loading} onClick={()=>void act(startReview)}>Start region review</button>}
    {task.canRevise&&<button onClick={()=>void act(task.revise)}>Revise saved regions</button>}
-   <SequenceResults manifest={{artifacts:[{name:'Pinned source alignment',dataKind:'alignment',value:source.rows}]}} labels={Object.fromEntries(members.map((m:any)=>[m.sequenceId,m.label]))} regions={regions} overlays={columns.length?<div><strong>Column evidence · 0–9 scale (? unresolved)</strong><pre aria-label="Column evidence">{columns.map((c:any,i:number)=><span key={i} title={'Alignment column '+c.column+': '+c.value}>{typeof c.value==='number'?Math.round(c.value*9):'?'}</span>)}</pre></div>:undefined}/>
-   {readOnly?<>{saved?<p role="status">Saved regions · verified</p>:<p role="status">Loading saved region evidence…</p>}<SavedRegionFacts saved={saved} members={members} config={config}/><p>{saved?.sourceScope}</p>{saved?.dependencyReview&&<details><summary>Affected scientific work at this checkpoint</summary><p>This immutable receipt records the earlier dependencies. Previous results and manual work are retained; journey dependencies show subsequent updates.</p><ul>{saved.dependencyReview.affected.map((a:any,i:number)=><li key={i}><a href={'/record/'+a.recordId}>{a.recordId}</a> · {a.revisionRef.id} · {a.paths.join(', ')}</li>)}</ul></details>}</>:<>
+   {task.owned&&<AnalysisSelection rows={source.rows} labels={Object.fromEntries(members.map((m:any)=>[m.sequenceId,m.label]))} value={fields.alignmentSelection} onChange={value=>task.patch({alignmentSelection:value})} disabled={locked}/>}
+   <SequenceResults manifest={{artifacts:[{name:'Pinned source alignment',dataKind:'alignment',value:source.rows}]}} labels={Object.fromEntries(members.map((m:any)=>[m.sequenceId,m.label]))} regions={[...regions,...(fields.alignmentSelection?.start?[{start:fields.alignmentSelection.start,end:fields.alignmentSelection.end}]:[])]} overlays={columns.length?<div><strong>Column evidence · 0–9 scale (? unresolved)</strong><pre aria-label="Column evidence">{columns.map((c:any,i:number)=><span key={i} title={'Alignment column '+c.column+': '+c.value}>{typeof c.value==='number'?Math.round(c.value*9):'?'}</span>)}</pre></div>:undefined}/>
+   {!task.owned&&!inspection?<p>The saved alignment is available for inspection. Start region review to choose groups, policies and regions.</p>:readOnly?<>{saved?<p role="status">Saved regions · verified</p>:<p role="status">Loading saved region evidence…</p>}<SavedRegionFacts saved={saved} members={members} config={config}/><p>{saved?.sourceScope}</p>{saved?.dependencyReview&&<details><summary>Affected scientific work at this checkpoint</summary><p>This immutable receipt records the earlier dependencies. Previous results and manual work are retained; journey dependencies show subsequent updates.</p><ul>{saved.dependencyReview.affected.map((a:any,i:number)=><li key={i}><a href={'/record/'+a.recordId}>{a.recordId}</a> · {a.revisionRef.id} · {a.paths.join(', ')}</li>)}</ul></details>}</>:<>
     {!task.ready&&<p role="status">Restoring unfinished choices…</p>}
     {task.snapshot?.review&&<div className="sequence-review-bar"><strong>Proposed region changes</strong><span>Inspect the fields and source evidence, then Save regions.</span><button disabled={locked} onClick={()=>void act(task.reject)}>Reject proposal</button>{task.snapshot.review.diagnostics.filter(d=>d.severity!=='info').map((d,i)=><p role="alert" key={i}>{d.message}</p>)}</div>}
     <fieldset disabled={locked||!task.ready}>

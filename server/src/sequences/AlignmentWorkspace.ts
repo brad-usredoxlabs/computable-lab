@@ -10,8 +10,8 @@ const at = (value: unknown, path: string): unknown => path.split('.').reduce((v,
 async function accessible(ctx: AppContext, actor: string, kind: string, limit: number) {
  const records=await ctx.store.list({kind,limit:limit+1});
  if(records.length>limit)throw new SequenceError('Sequence catalog exceeds its configured limit. Narrow the catalog before reviewing an alignment.');
- const allowed: RecordEnvelope[]=[];
- for(const record of records)if(!ctx.authorizationService||await ctx.authorizationService.canAccess(actor,'read',record))allowed.push(record);
+ const allowed: RecordEnvelope[]=[];const authority=await ctx.authorizationService?.buildAclSnapshot?.();
+ for(const record of records)if(!ctx.authorizationService||await ctx.authorizationService.canAccess(actor,'read',record,authority))allowed.push(record);
  return allowed;
 }
 export async function alignmentCatalog(ctx: AppContext, actor: string, studyId?: string, markerId?: string) {

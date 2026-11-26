@@ -1,3 +1,4 @@
+import {stageAlignmentReview} from '../sequences/SequenceAnalysisInspection.js';
 import {verifyGcReference} from '../analysis/GcFormProposal.js';
 import {stageRunExecution} from '../execution/RunExecution.js';
 import {stageLocalMethodIntent} from '../protocol/LocalMethodIntent.js';
@@ -81,7 +82,7 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
   },
   'dna-alignment': {
     stage(context,actor,intent,_target,now) {
-      return intent.operation==='import_sequences'
+      return ['review_alignment_settings','use_saved_alignment'].includes(String(intent.operation)) ? stageAlignmentReview(context,actor,intent,now) : intent.operation==='import_sequences'
         ? stageSequenceIngestion(context,actor,intent,now)
         : stageAlignmentCollection(context,actor,intent,now);
     },

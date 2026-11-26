@@ -1,6 +1,6 @@
 # Genomics Components and Experimental Notes Implementation Plan
 
-**Status:** Stages 1–3 implemented; Stages 4–8 remain planned. **Baseline:** `694bb4d08`, 2026-11-25. The stages below are new work, separate from the completed GC Analysis stages A–E.
+**Status:** Stages 1–4 implemented; Stages 5–8 remain planned. **Baseline:** `694bb4d08`, 2026-11-25. The stages below are new work, separate from the completed GC Analysis stages A–E.
 
 Build independently usable genomics components around the existing scientific owners, then connect their reviewed outputs to materials, plate runs and assay validation. Add shared experimental notes to projects and runs as an early delivery. The complete workflow should preserve the distinction between a sequence definition, a physical oligo and evidence that an assay works for a particular purpose.
 
@@ -101,6 +101,8 @@ Default filing to the active project and allow explicit unfiled or authorized sh
 **Completion:** a scientist can curate and reopen a collection without running an alignment, then open MSA with that exact collection revision. The component passes its declared `native-ai-v1` qualification, including source freshness and read-only inspection.
 
 ### Stage 4 Alignment and region component adoption
+
+**Implemented:** both existing owners adopt `native-ai-v1`, independent pinned-source entry, source-bound inspection, original-task Library → MSA → Regions continuation and explicit alignment revision/dependency review. See [Alignment and Region Analysis](alignment-and-region-components.md).
 
 Make MSA consume reviewed collection revisions through declared ports. Keep native MAFFT execution, result verification, saved inputs and coordinate maps. Expose the selected alignment, row/column selection, gaps, strand and source coordinates to both the surface and its AI inspection tools. Distinguish current settings from settings that produced a displayed result.
 

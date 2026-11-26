@@ -44,7 +44,7 @@ export function SequenceLibraryPage(){
  const context=useMemo(()=>({surface:'sequences' as const,summary:'Sequence Library',surfaceContext:{...(destination?{studyId:destination}:{}),libraryCollectionId:savedId??null}}),[destination,savedId]);
  // A bookmarked version is an independent inspection entry. Restoring another
  // project curation must not replace the explicitly requested collection.
- const chatScope=!native.owned&&query.get('collection')?'sequence-library:'+destination+':'+query.get('collection'):destination||'sequence-library';
+ const chatScope=!native.owned&&query.get('collection')?'sequence-library.'+destination+'.'+query.get('collection'):destination||'sequence-library';
  const surface=useSurfaceChat({aiContext:context,endpoint:'sequences',scope:chatScope});
  const start=async(collectionRef?:string)=>{
   const input={binding:{endpoint:'sequences',scope:destination||'sequence-library',threadId:newThreadTabId(destination||'sequence-library')},requestId:'library-'+requestId(),projectIds:filing,...(collectionRef?{collectionRef:recordRef(collectionRef,'sequence-collection')}:{})};

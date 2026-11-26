@@ -1,12 +1,15 @@
 # Contextual next decisions. Native adapters retain ownership of every write/run.
 version: 1
 transitions:
+  sequence-library: [dna-alignment]
   dna-alignment: [oligo-comparison, sequence-regions]
   oligo-comparison: [sequence-regions]
   sequence-regions: [primer-design]
   primer-design: [sequence-specificity]
   sequence-specificity: []
 labels:
+  sequence-library: Curate sequence collection
+  dna-alignment: Align reviewed collection
   oligo-comparison: Compare oligos
   sequence-regions: Review alignment regions
   primer-design: Design primers and probes

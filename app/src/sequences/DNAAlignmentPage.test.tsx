@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { DNAAlignmentPage } from './DNAAlignmentPage'
-const mocks=vi.hoisted(()=>({api:vi.fn(),draft:vi.fn(),chat:vi.fn(),task:null as any}))
+const mocks=vi.hoisted(()=>({api:vi.fn(),draft:vi.fn(),chat:vi.fn(),request:vi.fn(),task:null as any}))
+vi.mock('../shared/api/client',async importOriginal=>({...await importOriginal<typeof import('../shared/api/client')>(),request:mocks.request}))
 vi.mock('../agent/AgentTaskProvider',()=>({useAgentTask:()=>mocks.task}))
 vi.mock('./api',()=>({sequenceApi:mocks.api,draftApi:mocks.draft,requestId:()=> 'attempt-1',recordRef:(id:string,type='sequence')=>({kind:'record',type,id})}))
 vi.mock('../shared/shell',()=>({AppShell:({leftPane,rightPane}:any)=><>{leftPane}{rightPane}</>}))
@@ -72,3 +73,11 @@ describe('DNA ingestion to saved alignment',()=>{
   expect(screen.getByText('Persistent conversation')).toBeTruthy()
  });
 })
+
+it('starts independent alignment with a valid scope and sends revision to the registered native interaction endpoint',async()=>{
+ const saved={studyId:'STU-x',collection:{recordId:'SET-1',label:'Saved references',revisionRef:{id:'REV-set'}},members:[],runId:'ANR-saved',status:'succeeded',runs:[]};
+ mocks.api.mockImplementation(async(path:string)=>path==='/alignment/ANR-saved'?saved:path.endsWith('/evidence')?{rows:[],producing:{}}:path.includes('/oligo-placement/')?{config:{roles:[],defaultRole:'primer',policy:{scores:{}}},candidates:[],comparisons:[],warnings:[]}:catalog);
+ mocks.task={view:{state:{conversationId:'CNV-original',revision:7,activeTaskId:null,tasks:[{taskId:'TASK-original',actions:[{actionId:'DNA-original',adapterId:'dna-alignment',status:'consumed',continuation:{nativeSelection:{alignmentRunId:'ANR-saved'}}}]}]},projection:{taskId:'TASK-original'}},observe:vi.fn()};mocks.request.mockResolvedValue({});mount('?alignment=ANR-saved');
+ fireEvent.click(await screen.findByRole('button',{name:'Start alignment review'}));await waitFor(()=>expect(mocks.request).toHaveBeenCalled());const entry=JSON.parse(mocks.request.mock.calls[0]![1].body);expect(entry.input.binding.scope).toMatch(/^[A-Za-z0-9._-]+$/);expect(entry.input.collectionRef.id).toBe('REV-set');
+ fireEvent.change(screen.getByLabelText('New input collection revision (optional)'),{target:{value:'REV-next'}});fireEvent.click(screen.getByRole('button',{name:'Revise saved alignment'}));await waitFor(()=>expect(mocks.request).toHaveBeenCalledWith('/agent/interactions/CNV-original/revise',expect.objectContaining({method:'POST',body:JSON.stringify({taskId:'TASK-original',actionId:'DNA-original',expectedRevision:7,collectionRef:{kind:'record',type:'record-revision',id:'REV-next'}})})));
+});

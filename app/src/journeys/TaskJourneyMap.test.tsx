@@ -53,3 +53,9 @@ it('waits for a slow native board without an arbitrary focus deadline',async()=>
  await act(async()=>{await vi.advanceTimersByTimeAsync(12001)})
  expect(document.activeElement).toBe(document.querySelector('[data-journey-board]'))
 })
+
+it('selects the explicitly inspected native action instead of a newer result or a future milestone',()=>{
+ const history=structuredClone(view);history.currentStepId='action:later';history.lanes[0]!.steps=[{...history.lanes[0]!.steps[0]!,id:'action:earlier',label:'Earlier alignment',status:'completed',completion:'saved',attention:undefined},{...history.lanes[0]!.steps[0]!,id:'action:later',label:'Current regions',status:'current'}];
+ vi.mocked(useJourneyView).mockReturnValue({key:'inspection',view:history,refresh:vi.fn()});render(<MemoryRouter initialEntries={['/ingestion/dna/STU?agentInspect=earlier']}><TaskJourneyMap/></MemoryRouter>);
+ expect(screen.getByRole('heading',{name:'Viewing: Earlier alignment'})).toBeVisible();fireEvent.click(screen.getByRole('button',{name:'Return to current'}));expect(screen.getByRole('heading',{name:'Current regions'})).toBeVisible();
+});

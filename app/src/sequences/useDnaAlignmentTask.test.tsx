@@ -57,3 +57,7 @@ it('flushes the last typed input on page exit instead of waiting for the debounc
  await waitFor(()=>expect(f.controller.update).toHaveBeenCalledTimes(1))
  expect(f.action.workingValues.fields.label).toBe('Last keystroke')
 })
+
+it('keeps a historical alignment detached from a later unfinished native alignment action',async()=>{
+ const f=setup(),hook=renderHook(()=>useDnaAlignmentTask('STU-project',true));expect(hook.result.current.owned).toBe(false);expect(hook.result.current.fields).toEqual({});expect(hook.result.current.collection).toBeUndefined();act(()=>hook.result.current.patch({label:'Historical edit'}));await act(async()=>{await hook.result.current.flush()});expect(f.controller.update).not.toHaveBeenCalled();expect(mocks.source).not.toHaveBeenCalled();
+});

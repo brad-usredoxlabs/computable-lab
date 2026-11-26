@@ -16,7 +16,12 @@ export const agentTaskApi={
   start:(body:{checkpoint:JourneyCheckpointRef;requestId:string;doorId:string}|{conversationId:string;taskId:string;expectedRevision:number;creationIndex:number},adapterId='material-acquisition')=>request<AgentTaskView>('/agent/interactions/start',{method:'POST',body:JSON.stringify({adapterId,input:body})}),
   get:(id:string)=>request<AgentTaskView>('/agent/chat-tasks/'+encodeURIComponent(id)),
   review:(id:string)=>request<(ProductExtraction&{dirty?:boolean})|null>(path(id)+'/review'),
-  update:(id:string,body:{taskId:string;actionId:string;workingValues:Record<string,unknown>;review?:TaskReview;expectedRevision:number;expectedActionRevision?:number})=>request<AgentTaskView>(path(id)+'/update',{method:'POST',keepalive:true,body:JSON.stringify({...body,...(body.review?{review:reviewRef(body.review)}:{})})}),
+  update:(id:string,body:{taskId:string;actionId:string;workingValues:Record<string,unknown>;review?:TaskReview;expectedRevision:number;expectedActionRevision?:number})=>{
+    const serialized=JSON.stringify({...body,...(body.review?{review:reviewRef(body.review)}:{})})
+    // Browsers reject large keepalive bodies before sending them. Large
+    // sequence inputs use the ordinary awaited foreground save instead.
+    return request<AgentTaskView>(path(id)+'/update',{method:'POST',keepalive:new TextEncoder().encode(serialized).length<=60000,body:serialized})
+  },
   select:(id:string,body:{taskId:string;actionId:string;recordId:string;expectedRevision:number})=>request<AgentTaskView>(path(id)+'/select',{method:'POST',body:JSON.stringify(body)}),
   save:(id:string,body:{taskId:string;actionId:string;expectedRevision:number}&({review:TaskReview}|{input:Record<string,unknown>}))=>request<AgentTaskView>(path(id)+'/save',{method:'POST',body:JSON.stringify({...body,...('review' in body?{review:reviewRef(body.review)}:{})})}),
   advance:(id:string,taskId:string)=>request<AgentTaskView>(path(id)+'/advance',{method:'POST',body:JSON.stringify({taskId})}),

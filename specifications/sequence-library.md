@@ -84,8 +84,8 @@ handoff/reload with no implicit execution. The existing real-MAFFT regression
 also passes. Provider responses and model proposals in automated fixtures are
 deterministic; live public search and model planning are not certified here.
 
-Existing intake/alignment routes and saved tasks remain supported. Strict
-alignment/region component adoption remains Stage 4; this delivery does not
-change their legacy admission status. Repository typechecking retains the
+Existing intake/alignment routes and saved tasks remain supported. Stage 4 now adopts the alignment and region owners under the same profile; see
+[their component contract](alignment-and-region-components.md). Stage 3 itself
+did not qualify those owners. Repository typechecking retains the
 pre-existing six server multipart diagnostics and ten app diagnostics, with no
 new diagnostics attributable to this stage.

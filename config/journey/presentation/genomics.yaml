@@ -16,8 +16,7 @@ steps:
       path: verified
       value: true
     claims:
-    - The original question is retained in durable controller state; this is not scientific
-      completion.
+    - The original question is retained in durable controller state; this is not scientific completion.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:
@@ -35,6 +34,39 @@ steps:
       - task.prompt
       owner: dna-alignment
       annotationReuse: true
+  sequence-library:
+    label: Sequence Library
+    description: Reviewed sequence collection with exact member versions.
+    board: sequence-library
+    adapter: sequence-library
+    operations:
+    - import_sequences
+    - save_collection
+    - finish-sequence-library
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+    - Reviewed supplied or retrieved sequence definitions; curation is independent of alignment or experimental
+      validation.
+    recovery:
+    - Inspect original evidence; use the native owner to save, revise or run explicitly.
+    faults:
+      applicable:
+      - reload
+      - lost-receipt
+      - duplicate
+      - stale-source
+      - forbidden-source
+      - competing-edit
+      - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+      - collectionRef
+      owner: sequence-library
+      annotationReuse: true
   dna-alignment:
     label: Selected collection and alignment
     description: Inspect the selected sources and saved alignment.
@@ -49,8 +81,7 @@ steps:
       path: verified
       value: true
     claims:
-    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
-      claim.
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance claim.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:
@@ -82,8 +113,7 @@ steps:
       path: verified
       value: true
     claims:
-    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
-      claim.
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance claim.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:
@@ -113,8 +143,7 @@ steps:
       path: verified
       value: true
     claims:
-    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
-      claim.
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance claim.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:
@@ -147,8 +176,7 @@ steps:
       path: verified
       value: true
     claims:
-    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
-      claim.
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance claim.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:
@@ -182,8 +210,7 @@ steps:
       path: verified
       value: true
     claims:
-    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
-      claim.
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance claim.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:
@@ -215,8 +242,7 @@ steps:
       path: verified
       value: true
     claims:
-    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance
-      claim.
+    - Saved native evidence at its pinned inputs; no calibrated quantities or experimental-performance claim.
     recovery:
     - Inspect original evidence; use the native owner to save, revise or run explicitly.
     faults:

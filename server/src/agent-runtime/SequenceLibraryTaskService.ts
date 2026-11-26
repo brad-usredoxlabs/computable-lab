@@ -168,7 +168,7 @@ export class SequenceLibraryTaskService {
     const record=await this.reader().read(String(object(result.revisionRef).id));
     state=await this.command(id,{type:'record-result',taskId:task.taskId,actionId:action.actionId,result:{kind:'selection',records:[{recordId:record.recordId,revision:token(record)!}]}});
     const finished=this.current(state);await verifyInteractionReferences(this.ctx,this.actor,finished.action.boundResult!);
-    await this.runtime.recordContinuation(id,task.taskId,action.actionId,{deliveryId:'library-result-'+action.actionId,prompt:task.prompt,result:{success:true,notes:['Saved the reviewed sequence collection. Alignment remains a separate action.']},nativeSelection:{collectionRevisionId:record.recordId}});
+    await this.runtime.recordContinuation(id,task.taskId,action.actionId,{deliveryId:'library-result-'+action.actionId,prompt:task.prompt,result:{success:true,notes:['Saved the reviewed sequence collection. Alignment remains a separate action.']},nativeSelection:{collectionRevisionId:record.recordId,url:'/sequences/library?'+new URLSearchParams({collection:record.recordId,...(sequenceProjectIds(action.input)[0]?{project:sequenceProjectIds(action.input)[0]!}:{})})}});
     state=await this.runtime.finishNativeTask(id,task.taskId,action.actionId,'Saved the reviewed sequence collection.');
    }
   }

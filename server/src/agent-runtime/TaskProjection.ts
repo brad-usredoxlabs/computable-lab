@@ -40,7 +40,11 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  if(visibleAction){
   const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(visibleAction.surfaceId);
   if(!surface)throw new AgentRuntimeError('The interaction surface is no longer registered.',422);
-  route=surface.path.replace(/:([A-Za-z0-9_]+)/g,(_token,key:string)=>{const value=visibleAction.input[key];if(typeof value!=='string'||!value)throw new AgentRuntimeError('The native interaction route has no saved parameter: '+key,503);return encodeURIComponent(value)});
+  // Alternate declared paths can express an unfiled entry without inventing a
+  // project identifier. Prefer the canonical path whenever its inputs exist.
+  const pattern=[surface.path,...(surface.paths??[])].find(path=>[...path.matchAll(/:([A-Za-z0-9_]+)/g)].every(match=>typeof visibleAction.input[match[1]!] ==='string'&&Boolean(visibleAction.input[match[1]!]))) ;
+  if(!pattern)throw new AgentRuntimeError('The native interaction route has no saved parameter for its declared paths.',503);
+  route=pattern.replace(/:([A-Za-z0-9_]+)/g,(_token,key:string)=>encodeURIComponent(String(visibleAction.input[key])));
  }
  if(!route.startsWith('/')||route.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
  const url=new URL(route,'http://task.invalid');

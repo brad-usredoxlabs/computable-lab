@@ -35,7 +35,7 @@ describe('Sequence Library native surface',()=>{
  it('keeps a bookmarked collection in its own read-only chat scope',async()=>{
   mocks.api.mockImplementation(async(path:string)=>path.includes('/library/record/')?{sourceId:'SEQSET-A',record:{recordId:'REV-A',payload:{kind:'record-revision'}},payload:{label:'Bookmarked collection'},members:[],canAlign:false}:catalog);
   mount('/sequences/library?project=STU-A&collection=REV-A');await screen.findByRole('heading',{name:'Bookmarked collection'});
-  expect(useSurfaceChat).toHaveBeenLastCalledWith(expect.objectContaining({scope:'sequence-library:STU-A:REV-A'}));expect(mocks.compile).not.toHaveBeenCalled();
+  expect(useSurfaceChat).toHaveBeenLastCalledWith(expect.objectContaining({scope:'sequence-library.STU-A.REV-A'}));expect(mocks.compile).not.toHaveBeenCalled();
  });
  it('reviews the exact supplied rows and keeps acceptance separate from proposal/rejection',async()=>{
   mocks.native={...mocks.native,owned:true,fields,action:{input:{projectIds:[]},workingValues:{},status:'pending'}};mount();

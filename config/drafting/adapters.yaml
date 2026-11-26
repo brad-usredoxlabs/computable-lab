@@ -86,7 +86,7 @@ adapters:
     humanReviewedCreate: true
   dna-alignment:
     domain: sequences
-    operations: [import_sequences, save_collection]
+    operations: [import_sequences, save_collection, review_alignment_settings, use_saved_alignment]
     projection:
       operation: operation
       sequences: sequences

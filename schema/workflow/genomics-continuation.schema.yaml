@@ -9,7 +9,7 @@ properties:
   actionId: {type: string, minLength: 1}
   expectedRevision: {type: integer, minimum: 0}
   adapterId:
-    enum: [oligo-comparison, sequence-regions, primer-design, sequence-specificity]
+    enum: [dna-alignment, oligo-comparison, sequence-regions, primer-design, sequence-specificity]
   reuseActionId:
     type: string
     minLength: 1

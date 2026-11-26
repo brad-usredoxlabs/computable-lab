@@ -1,6 +1,6 @@
 # Genomics Component Contracts and Project Scope
 
-**Status:** Stages 1–3 implemented, 2026-11-26. Sequence Library is independently installed and qualified under `native-ai-v1`; alignment and downstream strict-profile adoption remain Stages 4–5. See [Sequence Library](sequence-library.md) for its delivered scope.
+**Status:** Stages 1–4 implemented, 2026-11-26. Sequence Library, Multiple Sequence Alignment and Region Analysis are independently installed under `native-ai-v1`; downstream design/review/specificity adoption remains Stage 5. See [Sequence Library](sequence-library.md) for its delivered scope.
 
 Genomics uses the existing record, revision, native review, authorization and analysis execution services. Components exchange explicit source versions. Project filing organizes work independently of source identity, physical custody and scientific fitness for use.
 
@@ -11,8 +11,8 @@ The authoritative adapter declarations remain in `config/agent/interaction-adapt
 | Component | Inputs | Outputs | Current owner and remaining adoption |
 |---|---|---|---|
 | Sequence Library | Optional project filing and existing collection | Sequence revisions; collection revision containing exact member revisions | Installed `sequence-library` native owner at `/sequences/library`; existing `dna-alignment` intake remains compatible |
-| Multiple Sequence Alignment | Selected collection revision, reviewed settings and configured endpoint | Successful native run, method revision, alignment artifact and source maps | Existing `dna-alignment`; strict profile adoption remains Stage 4 |
-| Region Analysis | Successful alignment/run/artifact, objective, groups and coordinate policy | Reviewed region-set revision, declaration, source maps and statistics | Existing `sequence-regions`; strict profile adoption remains Stage 4 |
+| Multiple Sequence Alignment | Selected collection revision, reviewed settings and configured endpoint | Successful native run, method revision, alignment artifact and source maps | Qualified `dna-alignment`; independent exact-collection or saved-result review, native MAFFT and read-only coordinate inspection |
+| Region Analysis | Successful alignment/run/artifact, objective, groups and coordinate policy | Reviewed region-set revision, declaration, source maps and statistics | Qualified `sequence-regions`; independent or journey entry, native calculations and saved source/declaration pins |
 | Primer and Probe Design | Region set, chosen target reference, settings and qualified endpoint | Candidate, design decision, exact oligo revisions and assay revision | Existing `primer-design`; strict profile adoption remains Stage 5 |
 | Oligo and Assay Review | Supplied/imported oligos, chemistry, roles and optional alignment | Reviewed oligo/assay revisions and any performed placement results | Existing `oligo-intake` and `oligo-comparison`; broader assay review remains Stage 5 |
 | Specificity Assessment | Assay/oligo revisions, explicit comparator collection and check settings | Scope revision, native check results and reviewed findings | Existing `sequence-specificity` currently also requires its design decision. Direct imported-assay entry remains Stage 5 |
@@ -53,6 +53,8 @@ Candidate primers remain usable in experiments that test them. Computation does 
 
 The schema and native service fixtures cover unfiled work, active-project defaults, shared inputs, multi-project indexing, unchanged legacy records, source pins after edits/refiling, denied/revoked access, read-only handoff inspection and imported-assay ports without fabricated design evidence. Record API fixtures cover immutable origin and compatibility with editors that omit the new field.
 
-Stage 3 replaces the reserved Library entry with its qualified native owner. The remaining genomics owners retain their explicit legacy admission status; adding ports does not grant them `native-ai-v1` conformance.
+Stage 3 replaces the reserved Library entry with its qualified native owner. Stage 4 additionally adopts Alignment and Regions. Design, oligo review and specificity retain their explicit legacy admission status until Stage 5; ports alone do not grant conformance.
 
 Stage 1 acceptance passes **56 checks in seven suites**. Broader regression checks include actual MAFFT, Primer3, BLAST and native virtual-PCR execution, saved analysis recovery and unchanged historical source pins. Twelve existing order-import/storage fixture failures and the existing prompt-size budget failure reproduce on the unchanged `694bb4d08` baseline. Typechecking has the same six existing Fastify multipart diagnostics as that baseline, with no new diagnostics. These baseline failures remain outside this delivery's qualification claim.
+
+Stage 4 adoption and its recovery/qualification scope are documented in [Alignment and Region Analysis](alignment-and-region-components.md). Legacy saved intake URLs and native tasks remain readable; new AI turns use the generic native proposal envelope.

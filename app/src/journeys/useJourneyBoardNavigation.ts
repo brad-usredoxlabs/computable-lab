@@ -1,3 +1,4 @@
+import {useAgentTask} from '../agent/AgentTaskProvider'
 import {useEffect} from 'react'
 import {useLocation,useNavigate} from 'react-router-dom'
 import {journeyBoards} from './JourneyBoard'
@@ -11,7 +12,7 @@ export function focusJourneyBoard(id:string){
 }
 /** A view-only URL carries focus across mounting/loading of a native surface. */
 export function useJourneyBoardNavigation(){
- const location=useLocation(),navigate=useNavigate()
+ const location=useLocation(),navigate=useNavigate(),controller=useAgentTask()
  useEffect(()=>{
   const id=new URLSearchParams(location.search).get('journeyBoard')
   if(!id||!journeyBoards.some(board=>board===id)||focusJourneyBoard(id))return
@@ -19,7 +20,7 @@ export function useJourneyBoardNavigation(){
   observer.observe(document.body,{subtree:true,childList:true})
   return()=>observer.disconnect()
  },[location.key,location.search])
- return (step:JourneyStep,fallback:string)=>{
+ const open=(step:JourneyStep,fallback:string)=>{
   const url=new URL(step.href??fallback,window.location.origin)
   const current=new URLSearchParams(location.search)
   const sameOwner=url.pathname===location.pathname&&['agentConversation','agentTask','agentAction','agentInspect'].every(key=>!url.searchParams.has(key)||url.searchParams.get(key)===current.get(key))
@@ -27,4 +28,5 @@ export function useJourneyBoardNavigation(){
   if(step.board)url.searchParams.set('journeyBoard',step.board)
   navigate(url.pathname+url.search+url.hash)
  }
+ return (step:JourneyStep,fallback:string)=>{if(!controller?.flushWorkingEdits){open(step,fallback);return}void controller.flushWorkingEdits().then(()=>open(step,fallback)).catch(error=>controller.reportError((error as Error).message))}
 }

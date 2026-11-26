@@ -6,7 +6,7 @@ import type {TaskReview} from '../types/agentTask'
 /** The component edits its native action; the shared task controller owns save/recovery. */
 export function useSequenceLibraryTask(){
  const controller=useAgentTask(),state=controller?.view?.state,task=state?.tasks.find(t=>t.taskId===(state.activeTaskId??state.tasks.at(-1)?.taskId));
- const action=task?.actions.find(a=>a.actionId===(task.currentActionId??task.actions.at(-1)?.actionId));
+ const candidate=task?.actions.find(a=>a.actionId===(task.currentActionId??task.actions.at(-1)?.actionId)),action=candidate?.adapterId==='sequence-library'?candidate:undefined;
  const owned=action?.adapterId==='sequence-library'&&task?.taskId===state?.activeTaskId;
  const [pending,setPending]=useState<Record<string,unknown>>({}),[error,setError]=useState('');
  const current=useRef(controller);current.current=controller;
@@ -20,6 +20,7 @@ export function useSequenceLibraryTask(){
   chain.current=write.catch(()=>{});
   try{await write;setPending({...edits.current});setError('')}catch(cause){if(current.current?.interaction?.actionId!==actionId)throw cause;edits.current={...fields,...edits.current};setError((cause as Error).message);throw cause}
  },[]);
+ useEffect(()=>owned?controller?.registerWorkingFlush?.(flush):undefined,[owned,controller?.registerWorkingFlush,flush]);
  const patch=useCallback((fields:Record<string,unknown>)=>{if(!current.current?.interaction)return;current.current.beginEdit();edits.current={...edits.current,...fields};setPending({...edits.current});clearTimeout(timer.current);timer.current=setTimeout(()=>void flush().catch(()=>{}),350)},[flush]);
  useEffect(()=>{const save=()=>void flush().catch(()=>{});window.addEventListener('pagehide',save);return()=>{window.removeEventListener('pagehide',save);clearTimeout(timer.current);save()}},[flush]);
  useEffect(()=>{edits.current={};setPending({});setError('')},[action?.actionId]);

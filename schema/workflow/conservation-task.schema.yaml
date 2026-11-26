@@ -3,14 +3,22 @@ $id: https://computable-lab.com/schema/computable-lab/workflow/conservation-task
 title: Conversation-owned conservation and region review
 type: object
 additionalProperties: false
-required:
-- taskOwner
-- review
 properties:
   taskOwner:
     $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
   review:
     $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+  binding:
+    $ref: agent-task-runtime.schema.yaml#/$defs/binding
+  requestId:
+    type: string
+    minLength: 1
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  alignmentRef:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+  alignmentHandoff:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/genomics-handoff.schema.yaml#/$defs/alignment
 $defs:
   scope:
     type: object
@@ -93,3 +101,15 @@ $defs:
             maxLength: 500
           canonicalOnly:
             type: boolean
+oneOf:
+- required:
+  - taskOwner
+  - review
+- required:
+  - binding
+  - requestId
+  anyOf:
+  - required:
+    - alignmentRef
+  - required:
+    - alignmentHandoff

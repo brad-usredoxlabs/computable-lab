@@ -174,6 +174,7 @@ surfaces:
     taskAdapter: dna-alignment
     label: "DNA ingestion and alignment"
     path: "/ingestion/dna/:studyId"
+    paths: ["/ingestion/dna"]
     params:
       studyId: project
     navigationReview:

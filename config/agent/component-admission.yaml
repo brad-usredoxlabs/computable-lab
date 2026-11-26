@@ -4,7 +4,6 @@ requiredProfile: native-ai-v1
 # does not qualify them. New owners enroll in the required profile; migration
 # removes an owner from this list after its component qualification passes.
 legacyComponents:
-- dna-alignment
 - formulation-preparation
 - gc-review
 - labware-creation
@@ -16,5 +15,4 @@ legacyComponents:
 - primer-design
 - protocol-handoff
 - protocol-workbench
-- sequence-regions
 - sequence-specificity

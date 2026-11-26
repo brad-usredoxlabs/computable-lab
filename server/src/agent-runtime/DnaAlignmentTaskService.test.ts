@@ -74,7 +74,7 @@ it('reconciles a lost native Save acknowledgement using its accepted receipt wit
 it('stages a requested AI revision on the same native review and returns dialogue without publishing DNA',async()=>{
   const f=await setup(),initial=await f.current();
   const proposal={...importIntent,sequences:importIntent.sequences.map((row,index)=>({...row,label:index===0?'Scientist requested label':row.label}))};
-  await f.chat.run(actor,'Rename the first provided sequence to Scientist requested label','sequences',{studyId:'STU-DNA-TASK',labwares:[],availableVerbs:[],eventSummary:'Review provided DNA',agentTaskTurn:{...f.owner,actionId:initial.action.actionId,expectedRevision:initial.view.state.revision,purpose:'continue'},journeyThread:{...f.binding,messageId:'dna-revise',originRoute:initial.view.projection.route}},async()=>({success:true,sequenceProposal:proposal}),()=>{});
+  await f.chat.run(actor,'Rename the first provided sequence to Scientist requested label','sequences',{studyId:'STU-DNA-TASK',labwares:[],availableVerbs:[],eventSummary:'Review provided DNA',agentTaskTurn:{...f.owner,actionId:initial.action.actionId,expectedRevision:initial.view.state.revision,purpose:'continue'},journeyThread:{...f.binding,messageId:'dna-revise',originRoute:initial.view.projection.route}},async()=>({success:true,nativeProposal:proposal}),()=>{});
   const state=await f.current(),review=await f.service.review(f.owner.conversationId);
   expect(state.view.state.tasks).toHaveLength(1);expect(state.action.review).toBeDefined();expect(object(object(review).projection).sequences).toEqual(proposal.sequences);
   expect(await f.ctx.store.list({kind:'sequence'})).toHaveLength(0);expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);

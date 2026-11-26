@@ -124,3 +124,11 @@ it('coalesces overlapping task refreshes and starts a fresh read after completio
  await act(async()=>{await hook.result.current!.refresh()})
  expect(agentTaskApi.get).toHaveBeenCalledTimes(before+2)
 })
+
+it('flushes component working edits before preparing an AI turn and refuses a failed flush',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view as any);const next={...view,state:{...view.state,revision:3}};vi.mocked(agentTaskApi.update).mockResolvedValue(next as any);
+ const hook=renderHook(()=>useAgentTask(),{wrapper:({children})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>});await waitFor(()=>expect(hook.result.current?.interaction).toBeTruthy());
+ let dispose!:()=>void;act(()=>{dispose=hook.result.current!.registerWorkingFlush(async()=>{await hook.result.current!.update({query:'Unflushed component edit'})})});
+ await act(async()=>{expect((await hook.result.current!.prepareTurn(view.state.binding))?.expectedRevision).toBe(3)});expect(agentTaskApi.update).toHaveBeenCalledWith('CNV-test',expect.objectContaining({workingValues:expect.objectContaining({query:'Unflushed component edit'})}));
+ dispose();const fail=hook.result.current!.registerWorkingFlush(async()=>{throw new Error('Working source conflict')});await expect(hook.result.current!.prepareTurn(view.state.binding)).rejects.toThrow(/Working source conflict/);fail();
+});

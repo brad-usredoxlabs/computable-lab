@@ -12,7 +12,7 @@ export const fact=(id:string,component:string):FactStep=>({id,component,verified
 const phase=(value:unknown):Execution=>['queued','running','succeeded','failed','uncertain','interrupted'].includes(String(value))?value as Execution:'idle';
 export async function genomicFacts(ctx:AppContext,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
  const state=await new AgentTaskRuntime(ctx,root,actor).get(input.conversationId!),task=state.tasks.find(t=>t.taskId===input.taskId);if(!task)throw new AgentRuntimeError('Journey task is unavailable.',404);
- const graph=await new GenomicsContinuationService(ctx,root,actor).inspect(input.conversationId!,task.taskId),order=['dna-alignment','oligo-comparison','sequence-regions','primer-design','sequence-specificity'],actions=task.actions.filter(a=>order.includes(a.adapterId??''));
+ const graph=await new GenomicsContinuationService(ctx,root,actor).inspect(input.conversationId!,task.taskId),order=['sequence-library','dna-alignment','oligo-comparison','sequence-regions','primer-design','sequence-specificity'],actions=task.actions.filter(a=>order.includes(a.adapterId??''));
  if(!actions.length)throw new AgentRuntimeError('This task has no genomic decisions.',422);
  const make=async(a:typeof task.actions[number],child=false)=>{
   const f=fact((child?'action:':'genomics:')+a.actionId,a.adapterId!),done=['consumed','result-ready'].includes(a.status)&&Boolean(a.boundResult);

@@ -2,10 +2,21 @@ version: 1
 adapter: dna-alignment
 schema: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml
 sourcePrefix: sequence-intake
-editableFields: [stage, selection, label, accessions, endpoint, parameters, marker, searchDecisions]
+editableFields:
+- stage
+- selection
+- label
+- accessions
+- endpoint
+- parameters
+- marker
+- searchDecisions
+- alignmentSelection
 nativeAdapters:
   import_sequences: dna-alignment
   save_collection: dna-alignment
+  review_alignment_settings: dna-alignment
+  use_saved_alignment: dna-alignment
 completion:
   artifact: alignment
   resultType: DnaAlignmentReference

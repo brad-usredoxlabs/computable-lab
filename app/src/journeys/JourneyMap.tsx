@@ -20,7 +20,7 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:Journey
   const uid=useId(),[localView,setLocalView]=useState<string|null>(null),[expanded,setExpanded]=useState<Set<string>>(new Set())
   const steps=model.lanes.flatMap(lane=>lane.steps),current=steps.find(step=>step.id===model.currentStepId)
   const requested=viewedStepId===undefined?localView:viewedStepId
-  const selected=steps.find(step=>step.id===requested)??current??steps.at(-1)
+  const selected=steps.find(step=>step.id===requested)??current??[...steps].reverse().find(step=>step.status==='completed'&&step.canOpen)??steps.at(-1)
   const inspecting=!!selected&&selected.id!==current?.id
   const select=(id:string|null)=>{if(onView)onView(id);else setLocalView(id)}
   const attention=steps.filter(step=>step.attention||step.status==='attention')

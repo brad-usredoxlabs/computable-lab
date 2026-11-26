@@ -25,6 +25,8 @@ interface TaskController {
   reportError:(message:string)=>void
   setNoticeContainer:(container:HTMLDivElement|null)=>void
   beginEdit:()=>void
+  registerWorkingFlush:(flush:()=>Promise<void>)=>()=>void
+  flushWorkingEdits:()=>Promise<void>
   prepareTurn:(binding:AgentTaskView['state']['binding'],purpose?:TaskTurn['purpose'])=>Promise<TaskTurn|undefined>
   compose:(operation:'start'|'compile'|'reject',instruction?:string)=>Promise<void>
   draftTransport:NativeDraftTransport
@@ -47,6 +49,9 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const setError=useCallback((message:string)=>setFailure(previous=>previous.message===message?previous:{message,dismissed:false}),[])
   const [noticeContainer,setNoticeContainer]=useState<HTMLDivElement|null>(null)
   const observed=useRef(0)
+  const workingFlushes=useRef(new Set<()=>Promise<void>>())
+  const registerWorkingFlush=useCallback((flush:()=>Promise<void>)=>{workingFlushes.current.add(flush);return()=>{workingFlushes.current.delete(flush)}},[])
+  const flushWorkingEdits=useCallback(async()=>{for(const flush of [...workingFlushes.current])await flush()},[])
   const refreshFlight=useRef<{conversationId:string;promise:Promise<AgentTaskView|null>}|null>(null)
   const writes=useRef<Promise<unknown>>(Promise.resolve()),pendingWrites=useRef(0)
   const editBase=useRef<{revision:number;actionRevision:number;generation:number}|null>(null),editGeneration=useRef(0)
@@ -145,12 +150,13 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     try{await operation;if(ownership===observed.current)setError('')}catch(cause){if(ownership===observed.current)setError((cause as Error).message);throw cause}finally{pendingWrites.current--}
   },[adopt])
   const prepareTurn=useCallback(async(binding:AgentTaskView['state']['binding'],purpose?:TaskTurn['purpose'])=>{
+    await flushWorkingEdits()
     let pending:Promise<unknown>
     do{pending=writes.current;await pending}while(pending!==writes.current)
     const state=current.current,task=state&&taskOf(state)
     if(!state||!task||state.state.binding.endpoint!==binding.endpoint||state.state.binding.threadId!==binding.threadId||state.state.binding.scope!==binding.scope)return undefined
     return {conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,purpose:purpose??state.projection.turnPurpose??(task.currentActionId?'continue':'revise'),...(task.currentActionId?{actionId:task.currentActionId}:{})}
-  },[])
+  },[flushWorkingEdits])
   const owner=useCallback(async()=>{await writes.current;const state=current.current,task=state&&taskOf(state);return state&&task?{conversationId:state.state.conversationId,taskId:task.taskId}:undefined},[])
   const native=useCallback(async<T,>(work:(scope:{conversationId:string;taskId:string;actionId:string;expectedActionRevision:number})=>Promise<T>):Promise<T>=>{
     await writes.current
@@ -195,7 +201,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const launchCreation=useCallback(async(adapterId:string,creationIndex:number)=>{await writes.current;const state=current.current,task=state&&taskOf(state);if(!state||!task)throw new Error('The original record-creation objective is unavailable.');const generation=++observed.current;setLoading(true);try{const next=await agentTaskApi.start({conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,creationIndex},adapterId);if(generation===observed.current)adopt(next,true)}catch(error){setError((error as Error).message);throw error}finally{if(generation===observed.current)setLoading(false)}},[adopt])
   const task=view&&taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
   const interaction=view&&task&&action?{conversationId:view.state.conversationId,taskId:task.taskId,actionId:action.actionId,workingValues:action.workingValues,status:action.status,...(action.review?{review:action.review}:{}),...(action.boundInputs?{boundInputs:action.boundInputs}:{})}:undefined
-  const value=useMemo<TaskController>(()=>({view,loading,error,chatPending:hasPendingChat(view?taskOf(view):undefined),interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,setNoticeContainer,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation])
+  const value=useMemo<TaskController>(()=>({view,loading,error,chatPending:hasPendingChat(view?taskOf(view):undefined),interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,setNoticeContainer,registerWorkingFlush,flushWorkingEdits,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:id=>perform('select',id),saveReview:review=>perform('save',review),saveInput:input=>perform('input',input),defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation,registerWorkingFlush,flushWorkingEdits])
   const notice=error&&!errorDismissed?<ChatNotice key={error} data-testid="agent-task-notice" onDismiss={()=>setFailure(previous=>({...previous,dismissed:true}))} actions={<button type="button" onClick={()=>window.location.reload()}>Reload task</button>}>{error}</ChatNotice>:null
   return <Context.Provider value={value}>{children}{noticeContainer?createPortal(notice,noticeContainer):notice&&<div className="agent-task-notice-fallback">{notice}</div>}</Context.Provider>
 }

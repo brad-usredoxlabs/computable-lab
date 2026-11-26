@@ -1,3 +1,6 @@
+import {alignmentEvidence} from './SequenceAnalysisInspection.js';
+import {readConservationAlignment} from './ConservationWorkspace.js';
+import {conservationPolicy} from './conservationCompute.js';
 import {SequenceLibraryTaskService} from '../agent-runtime/SequenceLibraryTaskService.js';
 import {libraryCatalog,inspectLibraryRecord,libraryReuseCandidates} from './SequenceLibrary.js';
 import {GenomicsContinuationService} from '../agent-runtime/GenomicsContinuationService.js';
@@ -59,6 +62,8 @@ export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,regist
   const q=request.query as Record<string,string>;
   return alignmentCatalog(ctx,await actor(request),q.studyId,q.marker);
  }));
+ app.get('/sequences/alignment/:id/evidence',handle(async request=>alignmentEvidence(ctx,await actor(request),{runId:(request.params as {id:string}).id})));
+ app.get('/sequences/regions/source/:id',handle(async request=>{const source=await readConservationAlignment(new SequenceService(ctx,await actor(request)).forReading(),ctx,(request.params as {id:string}).id);return {studyId:source.studyId,rows:source.rows,members:source.members,policy:conservationPolicy(),sourceScope:'Only the saved alignment and its exact source coordinates; public-database coverage remains unknown.'};}));
  app.get('/sequences/alignment/:id',handle(async request=>reopenAlignment(ctx,await actor(request),(request.params as {id:string}).id)));
  app.get('/sequences/task-source/:id',handle(async request=>new DnaAlignmentTaskService(ctx,taskRoot(ctx),await actor(request)).source((request.params as {id:string}).id)));
  app.get('/sequences/catalog',handle(async request=>{

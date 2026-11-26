@@ -11,8 +11,8 @@ const actionOf=(view:AgentTaskView|null|undefined)=>{const task=view?.state.task
 
 /** Debounced browser edits are flushed before native actions. The server owns
  * review/execution receipts; another device's edits never replace dirty fields. */
-export function useDnaAlignmentTask(studyId:string){
-  const task=useAgentTask(),action=actionOf(task?.view),owned=action?.adapterId==='dna-alignment'&&action.input.studyId===studyId
+export function useDnaAlignmentTask(studyId:string,inspection=false){
+  const task=useAgentTask(),action=actionOf(task?.view),owned=!inspection&&action?.adapterId==='dna-alignment'&&action.input.studyId===studyId
   const interaction=owned?task?.interaction:undefined
   const current=useRef({task,interaction});current.current={task,interaction}
   const [snapshot,setSnapshot]=useState<{fields:Fields;source:Source;review:NativeCompilation|null;key:string}|null>(null)
@@ -24,11 +24,12 @@ export function useDnaAlignmentTask(studyId:string){
     edits.current={fields:{}}
     const owner=current.current
     if(!owner.interaction||!owner.task)return
-    const write=chain.current.then(()=>owner.task!.update(values=>({...values,fields:{...(values.fields as Fields??{}),...batch.fields},...(batch.source?{source:batch.source}:{})})))
+    const write=chain.current.then(()=>{if(current.current.interaction?.actionId!==owner.interaction?.actionId)throw new Error('The analysis action changed before its edits could be saved.');return owner.task!.update(values=>({...values,fields:{...(values.fields as Fields??{}),...batch.fields},...(batch.source?{source:batch.source}:{})}))})
     chain.current=write.catch(()=>{})
     try{await write;dirty.current=Boolean(Object.keys(edits.current.fields).length||edits.current.source);setPendingFields({...edits.current.fields});setError('')}
     catch(cause){edits.current={fields:{...batch.fields,...edits.current.fields},...(edits.current.source?{source:edits.current.source}:batch.source?{source:batch.source}:{})};setError((cause as Error).message);throw cause}
   },[])
+  useEffect(()=>owned?task?.registerWorkingFlush?.(flush):undefined,[owned,task?.registerWorkingFlush,flush])
   const patch=useCallback((fields:Fields={},source?:Source)=>{
     if(!current.current.interaction)return
     current.current.task!.beginEdit();dirty.current=true
@@ -78,5 +79,5 @@ export function useDnaAlignmentTask(studyId:string){
   },[flush])
   const run=useCallback(async(newAttempt:boolean)=>{await flush();if(!current.current.task)throw new Error('The DNA task is unavailable.');await current.current.task.saveInput({operation:'execute-mafft',...(newAttempt?{newAttempt:true}:{})})},[flush])
   const search=useCallback(async(query:string)=>{await flush();const owner=current.current;if(!owner.task||!owner.interaction)throw new Error('The original DNA task is unavailable.');const view=await owner.task.refresh();if(!view)return;owner.task.observe(await sequenceApi('/alignment/task/'+encodeURIComponent(owner.interaction.conversationId)+'/search',{taskId:owner.interaction.taskId,actionId:owner.interaction.actionId,expectedRevision:view.state.revision,query,filters:{}}))},[flush])
-  return {owned,ready:!owned||Boolean(snapshot),snapshot,fields:{...(action?.workingValues.fields as Fields??{}),...pendingFields},collection:action?.workingValues.collection as Fields|undefined,execution:action?.workingValues.execution as Fields|undefined,error,patch,flush,compile,accept,reject,run,search,searchRefs:action?.workingValues.searches??[],conversationId:task?.view?.state.conversationId,studyId}
+  return {displayedAlignmentId:owned?action?.input.displayedAlignmentId as string|undefined:undefined,owned,ready:!owned||Boolean(snapshot),snapshot,fields:owned?{...(action?.workingValues.fields as Fields??{}),...pendingFields}:{},collection:owned?action?.workingValues.collection as Fields|undefined:undefined,execution:owned?action?.workingValues.execution as Fields|undefined:undefined,error,patch,flush,compile,accept,reject,run,search,searchRefs:action?.workingValues.searches??[],conversationId:task?.view?.state.conversationId,studyId}
 }

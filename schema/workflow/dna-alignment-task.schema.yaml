@@ -3,28 +3,87 @@ $id: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-tas
 title: Conversation-owned DNA import, collection and alignment
 type: object
 additionalProperties: false
-required: [taskOwner, review]
 properties:
-  taskOwner: {$ref: 'https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner'}
-  review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
+  taskOwner:
+    $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+  review:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+  binding:
+    $ref: agent-task-runtime.schema.yaml#/$defs/binding
+  requestId:
+    type: string
+    minLength: 1
+  projectIds:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds
+  collectionRef:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+  alignmentRef:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+  library:
+    $ref: https://computable-lab.com/schema/computable-lab/sequence-analysis/genomics-handoff.schema.yaml#/$defs/library
 $defs:
   save:
     type: object
     additionalProperties: false
-    required: [taskId, actionId, expectedRevision]
+    required:
+    - taskId
+    - actionId
+    - expectedRevision
     oneOf:
-    - required: [review]
-    - required: [input]
+    - required:
+      - review
+    - required:
+      - input
     properties:
-      taskId: {type: string, minLength: 1}
-      actionId: {type: string, minLength: 1}
-      expectedRevision: {type: integer, minimum: 0}
-      review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
-      input: {$ref: '#/$defs/execution'}
+      taskId:
+        type: string
+        minLength: 1
+      actionId:
+        type: string
+        minLength: 1
+      expectedRevision:
+        type: integer
+        minimum: 0
+      review:
+        $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+      input:
+        $ref: '#/$defs/execution'
   execution:
     type: object
     additionalProperties: false
-    required: [operation]
+    required:
+    - operation
     properties:
-      operation: {const: execute-mafft}
-      newAttempt: {type: boolean}
+      operation:
+        const: execute-mafft
+      newAttempt:
+        type: boolean
+  revise:
+    type: object
+    additionalProperties: false
+    required:
+    - taskId
+    - actionId
+    - expectedRevision
+    properties:
+      taskId:
+        type: string
+      actionId:
+        type: string
+      expectedRevision:
+        type: integer
+        minimum: 0
+      collectionRef:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+oneOf:
+- required:
+  - taskOwner
+  - review
+- required:
+  - binding
+  - requestId
+  anyOf:
+  - required:
+    - collectionRef
+  - required:
+    - library
