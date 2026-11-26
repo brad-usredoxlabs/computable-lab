@@ -6,7 +6,7 @@ vi.mock('../shared/context/AiPanelContext', () => ({ useRegisterAiChat: vi.fn() 
 vi.mock('./AgentTaskProvider', () => ({ useAgentTask: () => null }))
 vi.mock('../shared/ai/useWorkstateProposalFlow', () => ({ useWorkstateProposalFlow: mocks.flow }))
 import { useOwnedSurfaceChat } from './useOwnedSurfaceChat'
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => { vi.restoreAllMocks() })
 it('compiles against the AI source revision and consumes the note receipt without replacing workspace tabs', () => {
   mocks.flow.mockReturnValue({ proposeWorkstate: mocks.propose })
   mocks.chat.mockReturnValue({})
