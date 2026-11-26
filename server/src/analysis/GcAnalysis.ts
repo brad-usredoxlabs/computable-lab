@@ -118,9 +118,9 @@ async function finishGcAnalysis(ctx:AppContext,actor:string,intent:Record<string
  return {mode,measurementId:measurement.recordId,measurementRevisionId:pin.revisionRef.id,analysisRunId:job.run.recordId,analysisRunRevisionId:analysisRunRef.revisionRef.id,artifactId:artifact.record.recordId,artifactRevisionId:artifactRef.revisionRef.id,summary:entry.interpretation,recordFields:[{label:'Interpretation',value:entry.interpretation},{label:'Reviewed result rows',value:String(rows.length)},{label:'Unassigned content',value:intent.unassignedReason}]};
 }
 export async function readGcAnalysisView(ctx:AppContext,actor:string,runId:string){
- const run=await readGcRecord(ctx,actor,runId,'run'),acl=await ctx.authorizationService.buildAclSnapshot(),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
+ const acl=await ctx.authorizationService.buildAclSnapshot(),run=await readGcRecord(ctx,actor,runId,'run',acl),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
  for(const record of await ctx.store.list({kind:'analysis-run'})){if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const revision=await ctx.store.get(String(object(object(record.payload).revisionRef).id));if(object(object(object(revision?.payload).gcAnalysis).sourceRunRef).id===runId)jobs.push(record)}
- return {run,measurements,jobs,sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements),sampleCollections:await listGcSampleCollections(ctx,actor,runId),annotatedStandards:await listAnnotatedStandards(ctx,actor),policy:gcAnalysisPolicy()};
+ return {run,measurements,jobs,sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements,acl),sampleCollections:await listGcSampleCollections(ctx,actor,runId,acl),annotatedStandards:await listAnnotatedStandards(ctx,actor,acl),policy:gcAnalysisPolicy()};
 }
 
 /** Read-only milestone evidence: accepted results and immutable inputs. */

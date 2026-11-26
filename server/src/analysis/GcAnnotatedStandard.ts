@@ -1,3 +1,4 @@
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 import type {AppContext} from '../server.js';
 import type {RecordEnvelope} from '../store/types.js';
 import {contentHash,object,RecordRevisionService} from '../revisions/RecordRevisionService.js';
@@ -46,18 +47,18 @@ export async function stageAnnotatedStandard(ctx:AppContext,actor:string,source:
 
 /** Resolve an explicit versioned handoff. Mutable method captions are never the
  * identity authority for this standard. All source reads retain ordinary ACLs. */
-async function readAnnotatedStandardRecord(ctx:AppContext,actor:string,raw:unknown){
+async function readAnnotatedStandardRecord(ctx:AppContext,actor:string,raw:unknown,snapshot?:AclSnapshot){
  const shape=ctx.validator.validate(raw,GC_STANDARD_SCHEMA+'#/$defs/reference');
  if(!shape.valid)throw new Error('Choose a saved, revision-pinned annotated standard.');
- const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-annotated-standard'),revisions=new RecordRevisionService(ctx.store);
- await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision');
+ const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-annotated-standard',snapshot),revisions=new RecordRevisionService(ctx.store);
+ await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',snapshot);
  const frozen=await revisions.read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcAnnotatedStandard;
  if(!ctx.validator.validate(payload,GC_STANDARD_SCHEMA).valid||contentHash(record.payload)!==frozen.payload.contentHash)throw new Error('The annotated standard changed; select its accepted version again.');
- const receipt=object((await readGcRecord(ctx,actor,payload.review.draftId,'form-draft')).payload),compiled=object(receipt.compiled),writes=Array.isArray(compiled.writes)?compiled.writes:[];
+ const receipt=object((await readGcRecord(ctx,actor,payload.review.draftId,'form-draft',snapshot)).payload),compiled=object(receipt.compiled),writes=Array.isArray(compiled.writes)?compiled.writes:[];
  if(receipt.status!=='accepted'||receipt.revision!==payload.review.revision||object(receipt.input).adapter!=='gc-review'||!writes.some(write=>object(write).recordId===record.recordId&&contentHash(object(write).payload)===contentHash(payload)))throw new Error('The annotated standard has no matching accepted native review.');
  const snapshots:Record<string,RecordEnvelope>={};
  for(const [role,pin]of Object.entries(payload.sources)){
-  const head=await readGcRecord(ctx,actor,pin.id);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision');
+  const head=await readGcRecord(ctx,actor,pin.id,undefined,snapshot);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision',snapshot);
   const saved=await revisions.read(pin.revisionRef,pin.id);
   // Naming and receipt history can change on the source measurement/method.
   // Executed results and acquired bytes cannot silently change underneath it.
@@ -83,18 +84,18 @@ export async function readAnnotatedStandard(ctx:AppContext,actor:string,raw:unkn
  return {record,payload,ref,source:resolved};
 }
 
-export async function listAnnotatedStandards(ctx:AppContext,actor:string){
- const standards=[];
+export async function listAnnotatedStandards(ctx:AppContext,actor:string,snapshot?:AclSnapshot){
+ const standards=[],acl=snapshot??await ctx.authorizationService.buildAclSnapshot();
  const summary=(payload:Record<string,unknown>)=>Object.fromEntries(['title','schemaVersion','createdAt','sources','assignments','unavailable','unassignedPeaks','unassignedReason','limitations','orderingAssumption'].filter(key=>payload[key]!==undefined).map(key=>[key,payload[key]]));
  for(const record of await ctx.store.list({kind:'gc-annotated-standard'})){
-  if(!await ctx.authorizationService.canAccess(actor,'read',record))continue;
+  if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;
   const payload=object(record.payload),receipt=await ctx.store.get(String(object(payload.review).draftId));
   // The output revision is already in the accepted receipt; listing never
   // captures a new revision or repairs an old review.
-  if(!receipt||!await ctx.authorizationService.canAccess(actor,'read',receipt))continue;
+  if(!receipt||!await ctx.authorizationService.canAccess(actor,'read',receipt,acl))continue;
   const result=object(object(object(receipt.payload).compiled).result),ref=result.annotatedStandardRef??object(result.completion).annotatedStandardRef;
   if(object(ref).id!==record.recordId)continue;
-  try{const verified=await readAnnotatedStandardRecord(ctx,actor,ref);standards.push({recordId:record.recordId,payload:summary(verified.payload as unknown as Record<string,unknown>),ref,available:true,evidenceCheck:'saved-metadata; source bytes checked on selection and use'})}
+  try{const verified=await readAnnotatedStandardRecord(ctx,actor,ref,acl);standards.push({recordId:record.recordId,payload:summary(verified.payload as unknown as Record<string,unknown>),ref,available:true,evidenceCheck:'saved-metadata; source bytes checked on selection and use'})}
   catch(error){standards.push({recordId:record.recordId,payload:summary(payload),ref,available:false,diagnostic:(error as Error).message})}
  }
  return standards;

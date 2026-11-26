@@ -6,6 +6,7 @@ import {readAnnotatedStandard,type GcStandardPin} from './GcAnnotatedStandard.js
 import {verifyAcquisitionPackage} from '../storage/acquisitionPackage.js';
 import {hashStream} from '../storage/acquisition.js';
 import {verifyGcAcquisitionCompatibility} from './GcAcquisitionCompatibility.js';
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 
 export const GC_COLLECTION_SCHEMA='https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml';
 export const GC_COLLECTION_REQUEST='https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml';
@@ -21,21 +22,21 @@ const sourceIdentity=(pkg:Record<string,unknown>)=>contentHash([pkg.storageDevic
 const measurementContext=(p:Record<string,unknown>)=>Object.fromEntries(['sourceRunRef','gcMethodRef','acquisitionPackageRef','gcSourceContext','eventGraphRef','measurementContextRef'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]]));
 
 /** Accepted, immutable membership. Opening it never acquires files or executes. */
-export async function readGcSampleCollection(ctx:AppContext,actor:string,raw:unknown){
+export async function readGcSampleCollection(ctx:AppContext,actor:string,raw:unknown,snapshot?:AclSnapshot){
  if(!ctx.validator.validate(raw,GC_COLLECTION_SCHEMA+'#/$defs/reference').valid)throw new Error('Choose a saved, revision-pinned GC sample collection.');
- const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-sample-collection'),snapshots=new RecordRevisionService(ctx.store);
- await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision');const frozen=await snapshots.read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcSampleCollection;
+ const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-sample-collection',snapshot),snapshots=new RecordRevisionService(ctx.store);
+ await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',snapshot);const frozen=await snapshots.read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcSampleCollection;
  if(!ctx.validator.validate(payload,GC_COLLECTION_SCHEMA).valid||contentHash(record.payload)!==frozen.payload.contentHash)throw new Error('The GC sample collection changed; select its accepted version again.');
- const receipt=object((await readGcRecord(ctx,actor,payload.review.draftId,'form-draft')).payload),writes=object(receipt.compiled).writes;
+ const receipt=object((await readGcRecord(ctx,actor,payload.review.draftId,'form-draft',snapshot)).payload),writes=object(receipt.compiled).writes;
  if(receipt.status!=='accepted'||receipt.revision!==payload.review.revision||object(receipt.input).adapter!=='gc-review'||!Array.isArray(writes)||!writes.some(w=>object(w).recordId===ref.id&&contentHash(object(w).payload)===contentHash(payload)))throw new Error('The GC sample collection has no matching accepted native review.');
- await readGcRecord(ctx,actor,payload.runRef.id,'run');await readGcRecord(ctx,actor,payload.runRef.revisionRef.id,'record-revision');await snapshots.read(payload.runRef.revisionRef,payload.runRef.id);return {record,payload,ref};
+ await readGcRecord(ctx,actor,payload.runRef.id,'run',snapshot);await readGcRecord(ctx,actor,payload.runRef.revisionRef.id,'record-revision',snapshot);await snapshots.read(payload.runRef.revisionRef,payload.runRef.id);return {record,payload,ref};
 }
 
 /** Metadata checks are used by the browser; full checks admit native use. */
-export async function verifyGcCollectionMember(ctx:AppContext,actor:string,member:GcCollectionMember,full=true){
+export async function verifyGcCollectionMember(ctx:AppContext,actor:string,member:GcCollectionMember,full=true,snapshot?:AclSnapshot){
  const snapshots=new RecordRevisionService(ctx.store),pins=[member.measurementRef,member.methodRef,member.acquisitionRef,member.sourceRunRef,member.integrationRef,member.peakArtifactRef,member.signalArtifactRef,...member.artifactDataRefs??[]].filter((p):p is GcStandardPin=>!!p);
  for(const pin of pins){
-  const head=await readGcRecord(ctx,actor,pin.id);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision');const frozen=await snapshots.read(pin.revisionRef,pin.id);
+  const head=await readGcRecord(ctx,actor,pin.id,undefined,snapshot);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision',snapshot);const frozen=await snapshots.read(pin.revisionRef,pin.id);
   const current=object(head.payload),prior=object(frozen.payload.snapshot);
   if(pin.id===member.sourceRunRef.id)continue; // unrelated run history may advance
   if(contentHash(pin.id===member.measurementRef.id?measurementContext(current):current)!==contentHash(pin.id===member.measurementRef.id?measurementContext(prior):prior))throw new Error('A pinned GC sample source changed: '+member.label+'. Review its selection again.');
@@ -44,7 +45,7 @@ export async function verifyGcCollectionMember(ctx:AppContext,actor:string,membe
    if(hash.contentHash!==current.contentHash||hash.sizeBytes!==current.sizeBytes)throw new Error('Pinned GC sample artifact bytes changed: '+member.label+'.');
   }
  }
- const source=await gcReviewContext(ctx,actor,{measurementId:member.measurementRef.id});
+ const source=await gcReviewContext(ctx,actor,{measurementId:member.measurementRef.id},snapshot);
  if(source.method.recordId!==member.methodRef.id||source.pkg.recordId!==member.acquisitionRef.id||source.run.recordId!==member.sourceRunRef.id)throw new Error('The GC sample source lineage changed.');
  if(full){
   for(const file of object(source.pkg.payload).files as Array<{dataReferenceRef:{id:string}}>)await readGcRecord(ctx,actor,file.dataReferenceRef.id,'data-reference');
@@ -97,14 +98,14 @@ export async function stageGcSampleCollection(ctx:AppContext,actor:string,intent
  return {collectionId:id,collectionRevisionId:ref.revisionRef.id,collectionRef:ref,annotatedStandardRef:standard.ref,sampleInputs:inputs,collectionTitle:payload.title,formValues:{'analysis.standardMeasurementId':standard.payload.sources.measurement.id,'analysis.standardRunId':standard.payload.sources.integration.id},summary:`Save ${samples.length} GC sample(s); ${samples.filter(s=>s.state==='ready').length} have a selected successful integration. Integration runs only with an explicit Run action.`,recordFields:[{label:'Collection',value:payload.title},{label:'Samples',value:samples.map(s=>s.label+' · '+s.state).join('\n')},{label:'Annotated standard',value:standard.record.recordId}]};
 }
 
-export async function readGcSampleCollectionView(ctx:AppContext,actor:string,ref:unknown){
- const collection=await readGcSampleCollection(ctx,actor,ref),rows=[];
+export async function readGcSampleCollectionView(ctx:AppContext,actor:string,ref:unknown,snapshot?:AclSnapshot){
+ const acl=snapshot??await ctx.authorizationService.buildAclSnapshot(),collection=await readGcSampleCollection(ctx,actor,ref,acl),rows=[];
  for(const member of collection.payload.samples){
   let diagnostic='';const attempts=[];
   try{
-   const source=await verifyGcCollectionMember(ctx,actor,member,false);
+   const source=await verifyGcCollectionMember(ctx,actor,member,false,acl);
    for(const raw of object(source.target.payload).gcRunRefs as Array<{id:string}>??[]){
-    const run=await readGcRecord(ctx,actor,raw.id,'analysis-run'),revision=await readGcRecord(ctx,actor,object(object(run.payload).revisionRef).id,'analysis-revision');
+    const run=await readGcRecord(ctx,actor,raw.id,'analysis-run',acl),revision=await readGcRecord(ctx,actor,object(object(run.payload).revisionRef).id,'analysis-revision',acl);
     if(object(object(object(revision.payload).gcReview).measurementRef).id!==source.target.recordId)continue;
     attempts.push({analysisRunId:run.recordId,status:object(run.payload).status,error:object(run.payload).error??null});
    }
@@ -113,13 +114,13 @@ export async function readGcSampleCollectionView(ctx:AppContext,actor:string,ref
  }
  return {recordId:collection.record.recordId,ref:collection.ref,payload:{...collection.payload,samples:rows}};
 }
-export async function listGcSampleCollections(ctx:AppContext,actor:string,runId:string){
- const collections=[];
+export async function listGcSampleCollections(ctx:AppContext,actor:string,runId:string,snapshot?:AclSnapshot){
+ const collections=[],acl=snapshot??await ctx.authorizationService.buildAclSnapshot();
  for(const record of await ctx.store.list({kind:'gc-sample-collection'})){
-  if(object(object(record.payload).runRef).id!==runId||!await ctx.authorizationService.canAccess(actor,'read',record))continue;
+  if(object(object(record.payload).runRef).id!==runId||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;
   try{
-   const receipt=await readGcRecord(ctx,actor,object(object(record.payload).review).draftId,'form-draft'),ref=object(object(receipt.payload).compiled).result;
-   collections.push(await readGcSampleCollectionView(ctx,actor,object(ref).collectionRef));
+   const receipt=await readGcRecord(ctx,actor,object(object(record.payload).review).draftId,'form-draft',acl),ref=object(object(receipt.payload).compiled).result;
+   collections.push(await readGcSampleCollectionView(ctx,actor,object(ref).collectionRef,acl));
   }catch{continue} // an unaccepted or altered record is never offered as a source
  }
  return collections;
@@ -127,13 +128,17 @@ export async function listGcSampleCollections(ctx:AppContext,actor:string,runId:
 
 /** A catalogue of candidates, not qualification of their sources. No bytes or
  * signal tables are loaded until the scientist selects them for native review. */
-export async function gcCollectionSourceOptions(ctx:AppContext,actor:string,measurements:RecordEnvelope[]){
- const sources=[];
+export async function gcCollectionSourceOptions(ctx:AppContext,actor:string,measurements:RecordEnvelope[],snapshot?:AclSnapshot){
+ const sources=[],acl=snapshot??await ctx.authorizationService.buildAclSnapshot();
  for(const record of measurements){
   const runs=[];
   for(const raw of (object(record.payload).gcRunRefs??[]) as Array<{id:string}>){
    try{
-    const run=await readGcRecord(ctx,actor,raw.id,'analysis-run'),revision=await readGcRecord(ctx,actor,object(object(run.payload).revisionRef).id,'analysis-revision');
+    const run=await ctx.store.get(raw.id);
+    if(!run||object(run.payload).kind!=='analysis-run'||!await ctx.authorizationService.canAccess(actor,'read',run,acl))continue;
+    const revisionId=object(object(run.payload).revisionRef).id;if(typeof revisionId!=='string')continue;
+    const revision=await ctx.store.get(revisionId);
+    if(!revision||object(revision.payload).kind!=='analysis-revision'||!await ctx.authorizationService.canAccess(actor,'read',revision,acl))continue;
     if(object(object(object(revision.payload).gcReview).measurementRef).id===record.recordId)runs.push({analysisRunId:run.recordId,status:object(run.payload).status});
    }catch{continue}
   }

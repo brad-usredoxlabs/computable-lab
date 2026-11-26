@@ -4,8 +4,9 @@ import {join} from 'node:path';
 import {gcAnalysisHarness,gcTestActor,gcTuple} from '../contracts/gcAnalysisHarness.js';
 import {object,contentHash} from '../revisions/RecordRevisionService.js';
 import {AnalysisRunner} from './analysisRunner.js';
-import {readGcSampleCollection,readGcSampleCollectionView,verifyGcCollectionIntegration} from './GcSampleCollection.js';
+import {readGcSampleCollection,readGcSampleCollectionView,verifyGcCollectionIntegration,gcCollectionSourceOptions} from './GcSampleCollection.js';
 import {create} from '../contracts/recordHarness.js';
+import {readGcAnalysisView} from './GcAnalysis.js';
 const fixtures:Array<Awaited<ReturnType<typeof gcAnalysisHarness>>>=[];
 afterEach(async()=>{vi.restoreAllMocks();for(const f of fixtures.splice(0))await f.close()});
 async function setup(){const f=await gcAnalysisHarness();fixtures.push(f);await cp(join(f.source,'SAMPLE.D'),join(f.source,'RAW.D'),{recursive:true});return f}
@@ -56,4 +57,12 @@ it('keeps an existing integration from another run attached to its original expe
  const f=await setup(),otherRun=await create(f.ctx,'run',{kind:'run',recordId:'RUN-GCA-OTHER',title:'Other synthetic experimental run',status:'planned',createdBy:gcTestActor});await f.ctx.authorizationService.ensureOwnerPolicy(otherRun,gcTestActor);
  const other=await f.integration('OTHER',[8,4],'RUN-GCA-OTHER'),before=contentHash((await f.ctx.store.get(other.measurementId))!.payload),saved=await f.review({...intent(f),samples:[{measurementId:other.measurementId,analysisRunId:other.analysisRunId}]}),collection=await readGcSampleCollection(f.ctx,gcTestActor,saved.result.collectionRef);
  expect(collection.payload.runRef.id).toBe('RUN-GCA-TEST');expect(collection.payload.samples[0]!.sourceRunRef.id).toBe('RUN-GCA-OTHER');expect(contentHash((await f.ctx.store.get(other.measurementId))!.payload)).toBe(before);
+},90000);
+
+it('builds one permission snapshot per source catalogue request and checks each integration against it',async()=>{
+ const f=await setup();await f.review(intent(f));const measurements=await f.ctx.store.list({kind:'measurement'}),snapshots=vi.spyOn(f.ctx.authorizationService,'buildAclSnapshot'),access=vi.spyOn(f.ctx.authorizationService,'canAccess');
+ const sources=await gcCollectionSourceOptions(f.ctx,gcTestActor,measurements);expect(snapshots).toHaveBeenCalledTimes(1);expect(sources.find(s=>s.measurementId===f.sample.measurementId)?.runs).toContainEqual({analysisRunId:f.sample.analysisRunId,status:'succeeded'});
+ expect(access.mock.calls.every(call=>call[3]!==undefined)).toBe(true);
+ const view=await readGcAnalysisView(f.ctx,gcTestActor,'RUN-GCA-TEST');expect(view.sampleCollections).toHaveLength(1);expect(snapshots).toHaveBeenCalledTimes(2);expect(access.mock.calls.every(call=>call[3]!==undefined)).toBe(true);
+ await gcCollectionSourceOptions(f.ctx,gcTestActor,measurements);expect(snapshots).toHaveBeenCalledTimes(3);
 },90000);

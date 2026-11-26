@@ -1,3 +1,4 @@
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {AppContext} from '../server.js';
@@ -11,10 +12,10 @@ export const gcWorkflowPolicy=()=>parse(readFileSync(new URL('../../../config/an
 // Snapshot content can be shared while its creator ACL stays private. Scope
 // native GC derivations to their scientist without broadening any source ACL.
 export const gcRevisions=(ctx:AppContext,actor:string,now:()=>string=()=>new Date().toISOString())=>new RecordRevisionService(ctx.store,now,gcWorkflowPolicy().revisionScope+':'+actor);
-export async function readGcRecord(ctx:AppContext,actor:string,id:unknown,kind?:string){
+export async function readGcRecord(ctx:AppContext,actor:string,id:unknown,kind?:string,snapshot?:AclSnapshot){
  if(typeof id!=='string'||!id)throw new Error('A required GC reference is missing.');
  const record=await ctx.store.get(id);
- if(!record||kind&&object(record.payload).kind!==kind||!await ctx.authorizationService.canAccess(actor,'read',record))throw new Error('The GC source is unavailable: '+id);
+ if(!record||kind&&object(record.payload).kind!==kind||!await ctx.authorizationService.canAccess(actor,'read',record,snapshot))throw new Error('The GC source is unavailable: '+id);
  return record;
 }
 export async function writeGcRecord(ctx:AppContext,actor:string,envelope:RecordEnvelope,before?:RecordEnvelope){
@@ -50,8 +51,8 @@ export async function readGcRunReview(ctx:AppContext,actor:string,runId:string){
  for(const [kind,result] of [['measurement',measurements],['gc-method',methods],['acquisition-package',packages],['instrument-sequence-entry',entries]] as const)for(const record of await ctx.store.list({kind})){if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const p=object(record.payload);if(kind==='gc-method'||object(p.sourceRunRef).id===runId||object(p.runRef).id===runId)result.push({...record,payload:p})}
  return {run,policy:{sourceDocumentRoles:gcWorkflowPolicy().sourceDocumentRoles},measurements:measurements.filter(record=>!!record.payload.gcMethodRef),methods,packages,entries};
 }
-export async function gcReviewContext(ctx:AppContext,actor:string,input:{entryId?:unknown;measurementId?:unknown;runId?:unknown}){
- const target=await readGcRecord(ctx,actor,input.entryId??input.measurementId,input.entryId?'instrument-sequence-entry':'measurement'),p=object(target.payload),run=await readGcRecord(ctx,actor,object(p.runRef??p.sourceRunRef).id,'run'),method=await readGcRecord(ctx,actor,object(p.gcMethodRef).id,'gc-method'),pkg=await readGcRecord(ctx,actor,object(p.acquisitionPackageRef).id,'acquisition-package');
+export async function gcReviewContext(ctx:AppContext,actor:string,input:{entryId?:unknown;measurementId?:unknown;runId?:unknown},snapshot?:AclSnapshot){
+ const target=await readGcRecord(ctx,actor,input.entryId??input.measurementId,input.entryId?'instrument-sequence-entry':'measurement',snapshot),p=object(target.payload),run=await readGcRecord(ctx,actor,object(p.runRef??p.sourceRunRef).id,'run',snapshot),method=await readGcRecord(ctx,actor,object(p.gcMethodRef).id,'gc-method',snapshot),pkg=await readGcRecord(ctx,actor,object(p.acquisitionPackageRef).id,'acquisition-package',snapshot);
  if(object(object(pkg.payload).sourceRunRef).id!==run.recordId||input.runId&&input.runId!==run.recordId)throw new Error('GC input belongs to another run.');
  return {target,run,method,pkg,contextKey:input.entryId?'entryRef':'measurementRef',runList:input.entryId?'analysisRunRefs':'gcRunRefs',sourceContext:object(p.gcSourceContext)};
 }
