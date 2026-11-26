@@ -14,7 +14,9 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'yaml';
-import Ajv2020 from 'ajv/dist/2020.js';
+import {loadAllSchemas} from '../schema/SchemaLoader.js';
+import {createSchemaRegistry} from '../schema/SchemaRegistry.js';
+import {createValidator} from '../validation/AjvValidator.js';
 import { getCompoundClassRegistry } from '../registry/CompoundClassRegistry.js';
 
 const ROOT = resolve(__dirname, '../../..');
@@ -23,10 +25,14 @@ function reviewSchema(): Record<string, unknown> {
   return parse(readFileSync(resolve(ROOT, 'schema/workflow/gc-review.schema.yaml'), 'utf8'));
 }
 
+// The same registered dependency graph used by the native compiler. A payload
+// can reference the versioned collection contract without inventing a test schema.
+const loaded = await loadAllSchemas({basePath:resolve(ROOT, 'schema'),recursive:true});
+if(loaded.errors.length)throw new Error(JSON.stringify(loaded.errors));
+const registry=createSchemaRegistry(),validator=createValidator();registry.addSchemas(loaded.entries);
+for(const id of registry.getTopologicalOrder())validator.addSchema(registry.getById(id)!.schema,id);
 function compilerFor(def: string) {
-  const schema = reviewSchema();
-  const ajv = new Ajv2020({ strict: false, allErrors: true });
-  return ajv.compile({ $schema: schema.$schema, $defs: schema.$defs, $ref: `#/$defs/${def}` } as object);
+  return (value:unknown)=>validator.validate(value,`https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/${def}`).valid;
 }
 
 const assignment = {
