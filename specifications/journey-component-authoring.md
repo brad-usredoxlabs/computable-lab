@@ -4,6 +4,8 @@ Contract: [Scientific component contract](component-contract.md), including the 
 
 Status: implemented contract and scaffold. GC and genomics are the initial production exemplars; CC-16 adds controller-owned intake, preparation and protocol source/handoff components. Per-family qualification remains explicit in `cc16-component-adoption-audit.yaml`.
 
+**Coverage update 2026-11-26:** the scaffold and installation gates do not yet enforce the complete active-chat discovery and component-transition requirements. GC Standard Review remains a legacy admission exception, while GC Analysis has adopted `native-ai-v1`. The [completion plan](framework-and-gc-completion-plan.md) closes these gaps. The checklist below is required for a complete new component; existing scaffold output is not proof that every item is implemented.
+
 ## Start with the scientific owner
 
 A capability owns its native admission, writer/runner, result verification, recovery and revision semantics. A journey composes its milestones. A board presents decisions and evidence. Register capabilities and operations in the existing adapter catalogue; do not create a second writer, executor or permission authority for the journey.
@@ -26,6 +28,16 @@ New components enroll in `native-ai-v1`; the compatibility list covers only the 
 Implement the generated `chatContext` and `chatReadTools` methods. The latter returns a source-bound verifier even if `definitions` is empty. Domain schemas extend the shared evidence contract. Implement native review and exact rejection/restoration without scientific writes during reads. Install the generated qualification tests and bindings at the paths declared in the adapter fragment.
 
 Run `npm run check:journey-installation`. This check also runs before the app build. Required enrolled definitions fail startup when installation is broken; optional unavailable components retain explicit discovery diagnostics. Installation does not imply request readiness or permission.
+
+## Complete the producer and consumer path
+
+Declare accepted output ports, destination input ports, supported next components and native readiness requirements. Use an explicit terminal boundary when no follow-on component is supported. Publish verified completion outputs separately from pending proposal identity, including when the producer remains open for editing. Preserve these facts in `modelContext`; null pending review does not mean that no saved result exists.
+
+Use the shared transition command for both AI and manual next-step controls. Retain the task, exact source version, producer history and pending edits. The receiving owner verifies source relationships and authorization. Opening another board must remain distinguishable from changing the active owner, accepting a scientific change and running an engine.
+
+Qualify an ordinary-language request from the producer, the actual destination, independent consumer entry, and return to unfinished work. Include saved output with no pending proposal, missing/stale/forbidden outputs, duplicate/lost entry responses and edits retained across historical inspection. Read back accepted native records and assert that discovery/navigation perform no scientific writes or execution. Test the rendered controls on desktop, 390px, 320px and with the keyboard.
+
+Report component-local and whole-journey qualification separately. The generated scaffold/checklist and shared qualification commands must enforce this path as the completion plan is implemented. Until then, authors must supply and run these proofs explicitly rather than treating successful registration as full conformance.
 
 ## Read and display
 

@@ -158,14 +158,19 @@ families:
     required: true
     owner: CC-12
     definition: gc-review
-    implementation: implemented
+    implementation: partial
     native: verified
     projection: verified
-    browser: verified
-    note: JCC-01–05 qualification retains its original fixture, engine and
-      scientific limitations.
+    browser: partial
+    note: Original native save and journey projection fixtures remain verified.
+      Modern component adoption, accepted completion in AI context and the
+      multi-sample consumer transition remain pending. Earlier browser evidence
+      covers isolated boards and confirmation save, not the complete journey.
     evidence:
       - specifications/journey-component-implementation-20261123.md
+      - server/src/agent-runtime/GcConfirmationSave.test.ts
+      - app/src/run/gc/GcReviewPage.save.test.tsx
+      - specifications/framework-and-gc-completion-plan.md
   - id: image-analysis
     required: true
     owner: CC-14
@@ -209,10 +214,19 @@ families:
     implementation: partial
     native: verified
     projection: not_run
-    browser: not_run
-    note: Shared GC inspection is adopted; the controller analysis path and complete
-      scientific quantification remain distinct pending gates.
-    evidence: []
+    browser: partial
+    note: The native-ai-v1 owner implements collections, multi-sample matching,
+      selected-area matrices, reporting and exports. Synthetic component browser
+      checks cover desktop, 390px and 320px. Independent entry, shared producer
+      transitions, complete board projection and whole-journey qualification
+      remain pending; the legacy gc-review definition does not cover all these
+      milestones. Absolute quantification requires separate scientific evidence.
+    evidence:
+      - server/src/agent-runtime/GcSampleCollectionTask.test.ts
+      - server/src/agent-runtime/GcComparisonTask.test.ts
+      - server/src/agent-runtime/GcReportTask.test.ts
+      - specifications/gc-comparison-and-quantification.md
+      - specifications/framework-and-gc-completion-plan.md
   - id: sequence-regions
     required: true
     owner: CC-11
@@ -279,8 +293,46 @@ gaps:
   - id: gc-complete-qualification
     owner: CC-13
     status: blocked
-    detail: Complete standard identities and actual preparation/calibration remain
-      unresolved; provisional relative response is not absolute quantification.
+    detail: Absolute quantification requires actual preparation/calibration
+      evidence; saved scientist-confirmed identities and relative response do not
+      provide that evidence. This scientific limit does not block within-sample
+      selected-area percentages. Software adoption and whole-journey gaps are
+      tracked separately below.
+  - id: active-component-discovery-and-transition
+    owner: CC-05b
+    status: pending
+    detail: Expose bounded declared destinations during active native dialogue and
+      implement a shared controller-owned AI/manual transition with typed native
+      source verification, retained task/edits and idempotent recovery. See
+      specifications/framework-and-gc-completion-plan.md Stages 1 and 2.
+  - id: native-completion-context
+    owner: CC-05b
+    status: pending
+    detail: Preserve verified reusable outputs and receipts in native context and
+      model projection, independently of pending review and producer task status.
+      Normalize combined save-and-finish and standalone completion outputs. See
+      specifications/framework-and-gc-completion-plan.md Stage 1.
+  - id: gc-standard-modern-component
+    owner: CC-12
+    status: pending
+    detail: Replace the legacy admission exception with qualified native-ai-v1
+      adoption, accurate completion context, scientist-requested native operations
+      and the declared GC Analysis transition using existing annotated standards.
+      See specifications/framework-and-gc-completion-plan.md Stage 3.
+  - id: gc-analysis-whole-journey
+    owner: CC-13
+    status: pending
+    detail: Complete independent and producer entry, rendered milestones, mixed
+      sample intake and the verified standard-to-report workflow with at least
+      three samples. Retain exact versions, edits and recovery across entry and
+      reload. See specifications/framework-and-gc-completion-plan.md Stage 4.
+  - id: component-transition-qualification
+    owner: CC-16
+    status: pending
+    detail: Enforce transition and whole-journey proofs in the shared scaffold,
+      qualification commands and browser gates, separately from installation and
+      component-local evidence. Qualify GC and a non-GC pair. See
+      specifications/framework-and-gc-completion-plan.md Stage 5.
   - id: available-family-browser-campaign
     owner: CC-16
     status: resolved

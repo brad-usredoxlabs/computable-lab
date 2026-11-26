@@ -1,10 +1,12 @@
 # How the AI works with components, journeys and surfaces
 
-**Updated:** 2026-11-25
+**Updated:** 2026-11-26
 
 **Implementation baseline:** `18ca8cbcc` — Conversation Controller, journey presentation, native form proposals, component evidence inspection and GC integration 2.1.
 
 This is the current architecture explanation and interaction specification. It brings together behavior previously spread across component contracts, rollout notes and domain specifications. Requirements marked **MUST** apply to conforming components; implementation coverage remains explicit per component.
+
+**Current gap:** native dialogue currently receives only its active component's catalogue entry and permits operations on that owner. The general transition path described below is required behavior with remaining implementation work. GC Review also omits its accepted completion output from native context, and some GC surface descriptions retain the older pairwise workflow. See [Framework and GC Component Completion](framework-and-gc-completion-plan.md). These gaps prevent claiming complete producer-to-consumer support from installation or component-local qualification alone.
 
 This document can be present in a checkout older than its implementation baseline. The source paths below describe that baseline; copying the specification does not install the runtime or upgrade that checkout. Historical rollout documents record their own delivery stages and should be read in that context.
 
@@ -157,6 +159,14 @@ For simple view-only actions, the compiler can emit an `agent_action` to a mount
 To **operate** the surface, the AI proposes one of that owner's schema-bound operations. The controller dispatches it to the registered handler. An operation such as `integrate-gc` is not equivalent to opening the GC page, and queueing an integration is not equivalent to executing it.
 
 The navigation, workspace and scientific review boundaries are declared separately. Components SHOULD expose one clear action per meaningful decision and combine acceptance with subsequent execution in one labelled gesture when their native lifecycle supports it.
+
+### Moving to a different component
+
+During an active native task, the runtime MUST expose compact metadata for declared destinations and a shared schema-bound transition mechanism. The model may propose that transition using server-resolved typed inputs; it cannot directly invoke the other owner's scientific writer. AI and manual next-step controls MUST use the same path and preserve the original task, exact accepted source revisions and pending edits. Inspection and changing the active owner remain distinct actions. A required navigation/workspace review does not also accept downstream scientific operations.
+
+The native source owner MUST expose verified accepted outputs separately from its pending proposal. In particular, `review: null` means no pending proposal, not an unfinished scientific result. A reusable output can exist in an open producer interaction. The consumer MUST verify that output's native receipt, source relationships, current access and selected revision before entry. Missing prerequisites need a named recovery, while an already published usable output must not require publication again merely to navigate.
+
+This shared path requires declaration-driven discovery, controller transition support and qualified consumer entry. The existing workspace/composition and domain continuation implementations supply reusable seams; the general active-dialogue integration remains pending. A GC-specific prompt change or direct browser URL alone does not implement this lifecycle.
 
 ## 7. How journeys are planned and advanced
 
@@ -329,6 +339,8 @@ Acceptance in an editor is not a quantitative calibration, proof of chemical ide
 6. The scientist reports a visible unlabelled feature. The AI reads graph/decision evidence before advising on a setting.
 7. If an edit or fresh integration is requested, it becomes a native review. The scientist's labelled acceptance/run action produces a new result; the old result remains available.
 
+The required extension is to save and finish the named standard, expose its exact `annotatedStandardRef` as reusable completion evidence, and let “compare multiple samples” propose a declared GC Analysis transition. GC Analysis consumes that version, collects saved integrations/original folders, explicitly integrates sources needing it, reviews matches and publishes the selected-area matrix/report. This extension is not yet a qualified end-to-end handoff. The default matrix percentage uses selected compound areas within each sample; the legacy pairwise relative-response/calibration operations are separate capabilities. See [the GC workflow](gc-comparison-and-quantification.md) and the completion plan.
+
 The 42.8144-minute example demonstrates why all these layers matter. The selected engine-2 result had a large visible feature absent from the accepted table. Qualified replay showed a 15-second spacing rule suppressing it beside a retained maximum 12.35 seconds away, despite a resolving valley. Neither a guessed FWHM gate nor a lower sensitivity explained that decision.
 
 The engine contract identifies that legacy behavior and separately describes the engine for a new integration. GC 2.1 restricts spacing competition to a connected above-floor region. A complete in-memory qualification at the same settings recovered that peak and retained all 35 previously accepted peaks. That qualification is not a claim that an already displayed old result has been replaced. A new native execution is still required to obtain the new saved result.
@@ -354,6 +366,8 @@ A package author supplies scientific semantics; the common runtime supplies the 
 5. Implement the client projection through existing native controls and shared proposal primitives. Preserve dirty edits and readable review actions.
 6. Add journey presentation, a bounded fact reader and registered focusable boards where a map is appropriate.
 7. Qualify the native science, permissions, stale sources, no-write reads, review, execution and recovery. Update the adoption audit and discovery limitations.
+
+Authors MUST also declare supported destinations or a terminal boundary, publish reusable completion facts, and prove AI/manual entry into each declared consumer with the exact saved output. Qualification includes independent entry, retained producer edits, historical inspection/return, duplicate/lost transitions and the whole rendered workflow. Installation, component tests and whole-journey evidence must have separately stated scope. Scaffold and runtime enforcement of these additions remain part of the completion plan.
 
 `npm run scaffold:journey-component -- --id example-component --out /new/directory` creates a starting scaffold and failing qualification test in a fresh directory. It does not install a capability or supply scientific algorithms. `npm run check:journey-installation` and `npm run test:journey-components` cover shared gates alongside domain-specific tests.
 

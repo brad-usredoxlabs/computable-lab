@@ -4,6 +4,9 @@ The consolidated normative specification is [Scientific component contract](comp
 
 **Date:** 2026-11-22
 **Status:** implemented in JCC-01–05; GC and genomics are the initial adoptions. Qualification details are recorded in [the implementation receipt](journey-component-implementation-20261123.md).
+
+**Current coverage 2026-11-26:** that status describes the original implementation scope. Active-chat destination discovery, reusable completion context and a general producer-to-consumer transition still have gaps. GC Standard Review remains a legacy component. The normative requirements are updated in [Scientific component contract](component-contract.md); implementation and enforcement are tracked in [Framework and GC Component Completion](framework-and-gc-completion-plan.md). Existing installation and component-local qualification do not establish completion of that whole journey.
+
 **Author:** design discussion following the GC-FID standard review
 **Read with:** `computable-lab-principles.md` (§12, declarative page invocation), `ai-drafting-and-ui-projection.md`,
 `architecture-of-record.md`, `gc-fid-workflow-simplification.md`

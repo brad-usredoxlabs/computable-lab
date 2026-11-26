@@ -4,6 +4,8 @@
 
 **Status:** normative contract for new AI-enabled components. Shared evidence inspection was introduced at `76d741d41`; producing-engine semantics and GC decision inspection are included at `18ca8cbcc`. Existing components require explicit adoption and qualification.
 
+**Coverage update 2026-11-26:** active-component discovery, reusable completion facts and general component transitions have remaining runtime and enforcement gaps. The requirements below specify complete behavior; `native-ai-v1` installation or automated component qualification alone does not establish complete journey support. Implementation is planned in [Framework and GC Component Completion](framework-and-gc-completion-plan.md).
+
 This is the consolidated specification for a component that participates in native forms, the AI loop and composed journeys. The [original journey proposal](journey-component-contract.md) records the rationale; the [authoring manual](journey-component-authoring.md) describes installation. Existing schemas and native owners remain the executable authorities. A documentation requirement does not certify an unqualified implementation.
 
 For the complete runtime walkthrough, including surface invocation, journey planning/navigation and task continuation, start with [How the AI works with components, journeys and surfaces](ai-component-journey-surface-runtime.md).
@@ -75,6 +77,12 @@ qualification:
 
 Native handler admission requires context, a source-verification bundle, compilation, review, update, rejection, save and read-only restoration methods. The shared evidence schema is checked in addition to any domain schema. `chatReadTools` must supply `verifyCurrent` even when no detailed read tools are offered. Installation checks methods and declarations; domain behavior still needs qualification.
 
+### Discovery across component boundaries
+
+A component MUST declare its supported destinations and typed output-to-input relationships, or explicitly identify a terminal boundary. The runtime MUST make compact installed-destination metadata available during active native dialogue. Restricting the current component's mutation operations MUST NOT make its declared destinations undiscoverable.
+
+Installation, input readiness, source access and execution permission MUST remain separate facts. A server-owned readiness inspection MUST verify saved outputs, revisions, actor access and consumer requirements before presenting an executable transition. Type compatibility alone does not establish scientific compatibility. Discovery MUST remain bounded; detailed operation and scientific evidence may be read on demand.
+
 The generic envelope is `agent_intent` with `{intent: native_proposal, proposal: {operation: ..., ...domainFields}, text?: ...}` or a direct answer. Actor, component, task, action and revision binding come from the server. The registered payload schema and allowed operation are validated again before the native compiler is called. Generic proposals do not emit a domain-specific browser proposal event: the compiled native review and projected fields arrive through the existing task transport. Stale or invalid results cannot authorize a review, save or execution. Answer text for this profile is held until current-source and active-task checks pass.
 
 ## 4. Current evidence snapshot
@@ -121,6 +129,7 @@ Example with illustrative record and revision tokens:
 The owner MUST also supply, inline or through declared inspection:
 
 - Settings and input revisions that produced saved results, distinguished from current proposed settings.
+- Verified reusable output references, their accepted native receipts and revisions, and readiness of declared next decisions. These facts MUST survive model projection and remain distinct from pending review identity. A null pending review MUST NOT be interpreted as missing scientific completion. Combined save-and-finish and standalone completion paths MUST expose the same reusable output contract.
 - A producing-engine contract that defines parameter mathematics, units, scope, coupling and limits. Labels such as “width” or “sensitivity” MUST NOT substitute for their definitions. Unknown engines remain explicitly unsupported for decision replay.
 - Per-feature decision evidence when the engine can provide it. Distinguish saved decisions from a qualified replay and from an unverified hypothesis. Supply compact graph/decision reads alongside full-resolution access; explicitly label aggregation and filtering.
 - Table/axis definitions, units, coordinate conventions, stable row identities and relevant filters. Table order MUST NOT silently imply scientific order.
@@ -198,6 +207,14 @@ Journey presentation MUST use registered, actor-authorized fact readers and exis
 
 The owner MUST declare recovery for reload, lost response after write, duplicate submission, competing edits, stale sources, permission denial, reattachment and failed/interrupted/uncertain execution. Reattachment MUST NOT replay an accepted mutation or restart work implicitly. Unsupported faults require explicit reasons. Native revision rules MUST identify consumed revisions, affected descendants and permitted annotation reuse; this contract does not introduce universal rollback or automatic scientific invalidation.
 
+### Declared component transitions
+
+AI-requested and manual next-step controls MUST use the same declared, controller-owned transition path. The server resolves the registered destination and typed source bindings, verifies the actual accepted output and rechecks actor access and source revisions. Shared AI code MUST NOT require component-specific navigation branches or guessed routes.
+
+The transition MUST preserve the originating conversation/task unless the scientist explicitly requests a new objective through the existing lifecycle. A producer's accepted output may remain reusable while its editing interaction is open. Pending edits and historical inspection MUST remain recoverable; a transition MUST NOT implicitly accept or discard them, republish an output, rerun science or certify task-wide completion.
+
+View-only navigation and changing the active native owner MUST have distinct declared effects. Any required native workspace-entry acceptance remains explicit. Duplicate transition requests and lost responses MUST restore the same consumer action and source version. A later producer revision MUST NOT silently replace a consumer's selected version. Missing or forbidden sources MUST produce a recovery action, not an alternative source selected without review.
+
 ## 9. Refusal behavior
 
 | Condition | Required outcome |
@@ -237,12 +254,17 @@ A new package MUST supply evidence for the following before claiming full confor
 | Execution/recovery | Duplicate and lost-response handling, restart/reattachment, uncertain/failed attempt state and retained successful evidence |
 | Presentation | Compact acceptance, accessible board opening/focus, desktop, 390px, 320px and keyboard interaction |
 | Scientific limits | Unknown and unavailable cases, reference/observation distinction, and each claimed domain operation |
+| Completion context | Pending review, verified reusable outputs, execution and workflow position remain distinct; saved outputs remain visible when review is null |
+| Component transitions | Every declared destination is discoverable and usable through AI/manual entry with exact output bindings, retained task/edits, independent entry and recovery |
+| Complete journey | At least one ordinary-language producer-to-consumer scenario, persisted native read-back, a negative transition case, and actual rendered destination/return controls |
 
 Use `npm run check:journey-installation` and the shared `npm run test:journey-components` suites alongside native domain and inspection tests. Shared checks are necessary but do not qualify every scientific claim. Include a fixture expressed in the scientist's language, with evidence read back from the real native owner.
 
 `npm run qualify:component -- --list` reports registered profiles. `npm run qualify:component -- --id <component>` refuses legacy or unavailable owners, then runs the mandatory shared suites plus that component's declared server/app suites. Test entries must be existing files inside their respective workspaces; shell arguments, globs and escaping paths are refused. The output binds the automated result to the declared contract hash and names its scope. It does not certify domain scientific claims or substitute for browser qualification. The shared journey-component command also includes these AI transport, inspection and review checks.
 
 The authoring scaffold supplies a starting point, not automatic conformance or installation. A package author must implement the domain snapshot, any inspection adapter, native operations, facts and fault qualification. Once those are registered, the shared AI loop discovers them without bespoke discussion routing.
+
+Qualification and authoring gates MUST distinguish installation, component-local tests, transition tests and whole-journey/browser evidence. Every declared transition requires a positive case and applicable missing/stale/forbidden-source, pending-edit, duplicate and interrupted-entry cases. Generated acceptance fixtures MUST fail until their declared transitions are implemented, or the component explicitly declares a terminal boundary. Contract and transition versions and the tested scope MUST be retained with qualification evidence. Enforcement of these additions remains planned in the linked completion plan; existing automated receipts retain their original limited scope.
 
 ## 12. Implementation boundary and exemplars
 
