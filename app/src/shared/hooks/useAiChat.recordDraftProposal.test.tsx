@@ -71,8 +71,8 @@ describe('useAiChat — record_draft_proposal envelope (QMS7-7)', () => {
     const onRecordDraftProposal = vi.fn()
     const { result } = renderHook(() => useAiChat({ aiContext, onRecordDraftProposal }))
 
-    act(() => {
-      result.current.sendPrompt('create a proposed training document for human review')
+    await act(async () => {
+      await result.current.sendPrompt('create a proposed training document for human review')
     })
 
     await waitFor(() => expect(result.current.isStreaming).toBe(false))
@@ -87,8 +87,8 @@ describe('useAiChat — record_draft_proposal envelope (QMS7-7)', () => {
     )
     const { result } = renderHook(() => useAiChat({ aiContext }))
 
-    act(() => {
-      result.current.sendPrompt('create a proposed training document')
+    await act(async () => {
+      await result.current.sendPrompt('create a proposed training document')
     })
 
     await waitFor(() => expect(result.current.isStreaming).toBe(false))
@@ -109,8 +109,8 @@ describe('useAiChat — record_draft_proposal envelope (QMS7-7)', () => {
     })
     const { result } = renderHook(() => useAiChat({ aiContext, onRecordDraftProposal }))
 
-    act(() => {
-      result.current.sendPrompt('create a proposed training document')
+    await act(async () => {
+      await result.current.sendPrompt('create a proposed training document')
     })
 
     await waitFor(() => expect(result.current.isStreaming).toBe(false))
@@ -121,4 +121,14 @@ describe('useAiChat — record_draft_proposal envelope (QMS7-7)', () => {
     expect(systemBubble).toBeDefined()
     expect(systemBubble!.content).toContain('Nothing was written')
   })
+  it('relays the authoritative source revision alongside a field-edit proposal', async () => {
+    const target = { recordId: 'RUN-NOTES', expectedSha: 'observed-revision' }
+    const recordDraft = { operation: 'edit-record-fields', fields: { design: 'A revised design' } }
+    frames({ type: 'record_draft_proposal', recordDraft, target }, { type: 'done', result: { success: true } })
+    const onRecordDraftProposal = vi.fn()
+    const { result } = renderHook(() => useAiChat({ aiContext, onRecordDraftProposal }))
+    await act(async () => { await result.current.sendPrompt('Revise the design') })
+    expect(onRecordDraftProposal).toHaveBeenCalledWith(recordDraft, target)
+  })
+
 })

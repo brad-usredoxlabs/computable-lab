@@ -469,7 +469,7 @@ describe('config loader', () => {
 
       const config = await loadConfig({ configPath });
       expect(config.server.revisionOnEditKinds).toEqual([
-        'extraction-draft',
+        ...DEFAULT_CONFIG.server.revisionOnEditKinds!,
         'custom-revision-kind',
       ]);
     });

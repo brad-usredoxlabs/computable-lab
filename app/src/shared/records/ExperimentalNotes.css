@@ -1,0 +1,8 @@
+.experimental-notes {padding:1rem;border:1px solid var(--cl-border,#d1d5db);border-radius:.5rem;background:var(--cl-bg,#fff);color:var(--cl-text,#111827);min-width:0}
+.experimental-notes__fields {display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));margin-block:1rem}
+.experimental-notes__fields label {display:flex;flex-direction:column;gap:.35rem;font-weight:600;min-width:0}
+.experimental-notes__fields textarea {box-sizing:border-box;width:100%;min-width:0;resize:vertical;padding:.65rem;border:1px solid var(--cl-border,#9ca3af);border-radius:.35rem;background:var(--cl-bg,#fff);color:inherit;font:inherit;font-weight:400;line-height:1.5}
+.experimental-notes button {min-height:42px;margin:.4rem .5rem .4rem 0;padding:.45rem .8rem}
+.experimental-notes pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.experimental-notes__history article {border-block-start:1px solid var(--cl-border,#d1d5db);padding-block:.75rem}
+.experimental-notes__history summary {cursor:pointer;min-height:42px;align-content:center}

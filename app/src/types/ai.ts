@@ -171,6 +171,7 @@ export interface AiAnalysisProposalEvent {
  */
 export interface AiRecordDraftProposalEvent {
   type: 'record_draft_proposal'
+  target?: {recordId:string;expectedSha:string}
   recordDraft: Record<string, unknown>
 }
 

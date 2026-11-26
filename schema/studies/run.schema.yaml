@@ -17,6 +17,8 @@ required:
 # be present in practice, but the schema doesn't enforce this (lint rules can).
 
 properties:
+  experimentalNotes:
+    $ref: './datatypes/experimental-notes.schema.yaml'
   kind:
     const: "run"
 

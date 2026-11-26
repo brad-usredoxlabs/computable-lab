@@ -19,10 +19,11 @@ export interface SurfaceChat {
 export function useOwnedSurfaceChat(options: UseAiChatOptions): SurfaceChat {
   const task=useAgentTask()
   const flow = useWorkstateProposalFlow({...(task?{taskOwner:task.owner}:{}),onNativeRejected:result=>{if(result.agentTaskView)task?.observe(result.agentTaskView)},onInvocationAccepted:result=>{
+    window.dispatchEvent(new CustomEvent('cl:records-changed'))
     if(result.runExecutionSaved)window.dispatchEvent(new CustomEvent('cl:run-execution-saved',{detail:result}))
     if(result.protocolMethodSaved)window.dispatchEvent(new CustomEvent('cl:protocol-method-saved',{detail:result}))
     if(result.agentTaskView&&task){task.observe(result.agentTaskView);return true}
-    return result.protocolMethodSaved===true||result.runExecutionSaved===true
+    return result.operation==='edit-record-fields'||result.protocolMethodSaved===true||result.runExecutionSaved===true
   }})
 
   const chat = useAiChat({
@@ -32,7 +33,10 @@ export function useOwnedSurfaceChat(options: UseAiChatOptions): SurfaceChat {
     // QMS7-7: one adapter constant per intent; the flow body is shared.
     onWorkstateProposal: options.onWorkstateProposal ?? ((intent) => void flow.proposeWorkstate('workstate', intent)),
     onAnalysisProposal: options.onAnalysisProposal ?? ((intent) => void flow.proposeWorkstate('analysis', intent)),
-    onRecordDraftProposal: options.onRecordDraftProposal ?? ((intent) => void flow.proposeWorkstate('record-drafting', intent)),
+    onRecordDraftProposal: options.onRecordDraftProposal ?? ((intent,sourceTarget) => {
+      const target=options.aiContext.surfaceContext.recordDraftTarget as {recordId:string;expectedSha?:string}|undefined
+      void flow.proposeWorkstate('record-drafting',intent,intent.operation==='edit-record-fields'?(sourceTarget??target):undefined)
+    }),
     // MATRES-CHAIN (OQ-3(a) ratified): the execute-chain INTENT rides the SAME
     // flow on the universal seam — one adapter constant ('chain', declared
     // data at config/drafting/adapters.yaml), the record-drafting line shape

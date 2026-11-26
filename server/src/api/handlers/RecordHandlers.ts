@@ -67,6 +67,8 @@ interface RecordHandlerSecurityOptions {
   getAppendOnlyKinds?: () => string[];
   /** W2-5 OQ1: kinds whose ordinary review edits capture a revision + audit event. */
   getRevisionOnEditKinds?: () => string[];
+  /** Kinds whose new snapshot is also preserved with the acting author. */
+  getRevisionAfterEditKinds?: () => string[];
   /**
    * Declarative actor-side authoring gates, keyed by schema id. Sourced from
    * *.lint.yaml `authoring:` blocks via the LintEngine; absent accessor →
@@ -1381,6 +1383,9 @@ export function createRecordHandlers(
           if (result.unchanged !== true && editedKind && revisionOnEditKinds.includes(editedKind) && security?.auditService) {
             try {
               const revision = await new RecordRevisionService(store).capture(existing, user.userId ?? 'anonymous', 'edit');
+              if (result.envelope && security.getRevisionAfterEditKinds?.().includes(editedKind)) {
+                await new RecordRevisionService(store).capture(result.envelope, user.userId ?? 'anonymous', 'edit');
+              }
               await security.auditService.append({
                 actor: user.userId ?? 'anonymous',
                 action: 'record_revised',

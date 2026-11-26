@@ -13,6 +13,7 @@
  * to the same closed two-verb vocabulary + the `term` property (step 6 of the
  * W6 contract), so the model-facing contract can never drift looser than the
  * compile-side Ajv authority. Two authorities for one contract drift. This test
+ * Stage 2 adds the guarded edit-record-fields object-merge arm. This test
  * pins them in lockstep: the tool-def property's required keys and
  * additionalProperties:false MUST equal the compile-side envelope's, every
  * tool-declared property must exist in the envelope with the same structural
@@ -78,9 +79,9 @@ describe('record-drafting envelope lockstep — tool-def property vs compile-sid
     expect(extras).toEqual(['requestId']);
   });
 
-  it('the verb is the SAME closed two-verb vocabulary on both sides (OQ-4 OPT-A two-armed envelope)', () => {
-    expect(envelope.properties?.operation?.enum).toEqual(['compose-record', 'edit-record']);
-    expect(toolRecordDraft?.properties?.operation?.enum).toEqual(['compose-record', 'edit-record']);
+  it('the verb is the SAME closed verb vocabulary on both sides (OQ-4 OPT-A two-armed envelope)', () => {
+    expect(envelope.properties?.operation?.enum).toEqual(['compose-record', 'edit-record', 'edit-record-fields']);
+    expect(toolRecordDraft?.properties?.operation?.enum).toEqual(['compose-record', 'edit-record', 'edit-record-fields']);
   });
 
   it('the edit arm\'s `term` property matches on both sides (type + minLength)', () => {

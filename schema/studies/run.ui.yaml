@@ -61,6 +61,21 @@ form:
     - path: "$.endedAt"
       widget: "datetime"
       label: "Ended"
+  - title: "Experimental notes"
+    collapsible: true
+    fields:
+    - path: "$.experimentalNotes.design"
+      widget: "markdown"
+      label: "Experimental Design"
+    - path: "$.experimentalNotes.conclusion"
+      widget: "markdown"
+      label: "Experimental Conclusion"
+    - path: "$.experimentalNotes.deviations"
+      widget: "markdown"
+      label: "Deviations"
+    - path: "$.experimentalNotes.openQuestions"
+      widget: "markdown"
+      label: "Open Questions"
   - title: "Metadata"
     collapsible: true
     fields:

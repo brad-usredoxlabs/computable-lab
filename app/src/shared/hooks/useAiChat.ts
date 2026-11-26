@@ -672,7 +672,7 @@ export interface UseAiChatOptions {
    * boundary is the compile, not this stream. With NO callback registered the
    * frame becomes a NAMED system bubble — never swallowed (same rule).
    */
-  onRecordDraftProposal?: (recordDraft: Record<string, unknown>) => void
+  onRecordDraftProposal?: (recordDraft: Record<string, unknown>, target?: {recordId:string;expectedSha:string}) => void
   /**
    * MATRES-CHAIN (OQ-3(a) ratified) — the execute-chain INTENT rides the same
    * discipline: the mount relays it verbatim to POST /api/drafts/compile
@@ -2077,7 +2077,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
           if (event.type === 'record_draft_proposal') {
             if (recordDraftProposalRef.current) {
               try {
-                recordDraftProposalRef.current(event.recordDraft)
+                if(event.target)recordDraftProposalRef.current(event.recordDraft,event.target)
+                else recordDraftProposalRef.current(event.recordDraft)
                 handledProposalFrame = true
                 relayedRecordDraft = true
               } catch (err: unknown) {

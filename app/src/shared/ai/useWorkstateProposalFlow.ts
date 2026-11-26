@@ -98,7 +98,7 @@ export interface WorkstateProposalFlow {
    * target — the target is a REQUEST-BODY channel (FormDraftService), not an
    * intent field, so an edit that omits it compiles to the NAMED
    * EDIT_TARGET_REQUIRED refusal. Absent ⇒ create arm (event-editor mount). */
-  proposeWorkstate: (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string }) => Promise<void>
+  proposeWorkstate: (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string; expectedSha?: string }) => Promise<void>
   /** Accept = the actor-bound compiled draft through the single writer. */
   acceptWorkstate: () => Promise<void>
   /** Reject = abandon: zero store calls, zero fetches, identity cleared. */
@@ -297,7 +297,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   },[receiveCompiled,setCard])
 
   const proposeWorkstate = useCallback(
-    async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string }) => {
+    async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string; expectedSha?: string }) => {
       if (cardRef.current?.phase === 'incomplete') return
       const seq = compileSeqRef.current + 1
       compileSeqRef.current = seq
@@ -315,7 +315,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
           intent,
           ...(taskOwner.current?{taskOwner:await taskOwner.current()}:{}),
           ...(pending ? { draftId: pending.draftId, revision: pending.revision } : {}),
-          ...(targetRecordId ? { target: { recordId: targetRecordId } } : {}),
+          ...(targetRecordId ? { target: { recordId: targetRecordId, ...(target?.expectedSha?{expectedSha:target.expectedSha}:{}) } } : {}),
         })
         if (seq !== compileSeqRef.current) return // superseded — discard
         receiveCompiled(adapter,res)

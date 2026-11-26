@@ -9,19 +9,30 @@
 #
 # Shape: one entry per target-schema $id (the schema corpus's schemaId —
 # the record's envelope.schemaId, never a kind literal). Each entry declares:
-#   path      — the dot-separated payload path the edit APPENDS to (an array).
-#   merge     — the merge mode. Currently exactly: append (ONE entry added to
-#               the declared array; nothing else in the payload is written).
+#   path      — the dot-separated payload path the edit may change (array or object).
+#   merge     — the merge mode. append adds one entry; merge-object merges only
+#               fields validated against fieldSchema. Omitted fields survive.
 #   defaults  — entry fields the compile fills when the approved payload
 #               omits them. The interpreter NEVER injects a state it was not
 #               given in the human-approved envelope — these are the ONLY
 #               defaults, and they ride the guard DATA, not the code.
 #
-# Sole declared entry (FAME-3, W6): the gc-method schema's
+# The original assignment guard (FAME-3, W6) targets the gc-method schema's
 # analysis.compound_assignments array — append ONE assignment entry,
 # defaulting assignment_state to provisional (the draft is never verified;
-# verification is the bench, BRAD-DATA).
+# verification is the bench, BRAD-DATA). Project/run object guards below
+# share the optional experimental-note field schema.
 guards:
+  "https://computable-lab.com/schema/computable-lab/study.schema.yaml":
+    path: experimentalNotes
+    merge: merge-object
+    label: Experimental notes
+    fieldSchema: https://computable-lab.com/schema/computable-lab/datatypes/experimental-notes.schema.yaml
+  "https://computable-lab.com/schema/computable-lab/run.schema.yaml":
+    path: experimentalNotes
+    merge: merge-object
+    label: Experimental notes
+    fieldSchema: https://computable-lab.com/schema/computable-lab/datatypes/experimental-notes.schema.yaml
   "https://computable-lab.com/schema/computable-lab/gc-method.schema.yaml":
     path: "analysis.compound_assignments"
     merge: "append"

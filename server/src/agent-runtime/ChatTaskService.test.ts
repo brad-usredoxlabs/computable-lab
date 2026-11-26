@@ -169,3 +169,30 @@ it.each(['native','foreign-placement','unbound-event'])('reconciles a mixed plac
  if(proof!=='native')await expect(f.make().attach(f.actor,f.binding)).rejects.toThrow(/changed/);
  else{const restored=await f.make().attach(f.actor,f.binding);expect(restored!.state.activeTaskId).toBeNull();const {readAgentTask}=await import('./TaskProjection.js');expect((await readAgentTask(f.ctx,f.root,f.actor,pending.state.conversationId)).state).toEqual(restored!.state)}
 })
+
+it('uses saved record facets rather than browser notes and withholds stale AI edits and prose',async()=>{
+ const f=await setup(),emit=vi.fn();
+ const source=(await f.ctx.store.get('RUN-CHAT-TASK'))!;
+ await f.ctx.store.update({envelope:{...source,payload:{...source.payload,experimentalNotes:{design:'Saved design'}}}});
+ const response=f.make().run(f.actor,'Revise the design','run-workspace',{...f.context,recordFacets:[{fields:{design:'Forged browser design'}}]},async(send,_instruction,context)=>{
+  expect(context!.recordFacets).toContainEqual(expect.objectContaining({recordId:'RUN-CHAT-TASK',fields:expect.objectContaining({design:'Saved design'})}));
+  send({type:'text_delta',delta:'Stale answer'});
+  send({type:'record_draft_proposal',recordDraft:{operation:'edit-record-fields',fields:{design:'Stale proposal'}}});
+  const current=(await f.ctx.store.get('RUN-CHAT-TASK'))!;
+  await f.ctx.store.update({envelope:{...current,payload:{...current.payload,experimentalNotes:{design:'Concurrent design'}}}});
+  return f.result;
+ },emit);
+ await expect(response).rejects.toThrow(/changed/i);
+ expect(emit.mock.calls.map(call=>call[0].type)).not.toContain('record_draft_proposal');
+ expect(emit.mock.calls.filter(call=>call[0].type==='text_delta')).toEqual([]);
+});
+
+it('pins a fresh note proposal to the authorized active record revision before emitting it',async()=>{
+ const f=await setup(),emit=vi.fn(),record=(await f.ctx.store.get('RUN-CHAT-TASK'))!;
+ const proposal={operation:'edit-record-fields',fields:{conclusion:'An interpretation'}};
+ await f.make().run(f.actor,'Draft the conclusion','run-workspace',f.context,async(send)=>{
+  send({type:'record_draft_proposal',recordDraft:proposal});return f.result;
+ },emit);
+ expect(emit).toHaveBeenCalledWith({type:'record_draft_proposal',recordDraft:proposal,target:{recordId:record.recordId,expectedSha:token(record)}});
+ expect((await f.ctx.store.get(record.recordId))!.payload.experimentalNotes).toBeUndefined();
+});

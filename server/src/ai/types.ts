@@ -397,6 +397,7 @@ export interface MaterialJourneyReturn {
 }
 
 export interface EditorContext {
+  recordFacets?:Record<string,unknown>[];
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
   agentDiscussionTool?:{intent:string;inputField:string;schema?:Record<string,any>};
@@ -1103,7 +1104,7 @@ export type AgentEvent =
    * DRAFT envelope; nothing here writes a record (thin-event design — same
    * shape as workstate_proposal / analysis_proposal).
    */
-  | { type: 'record_draft_proposal'; recordDraft: Record<string, unknown> }
+  | { type: 'record_draft_proposal'; recordDraft: Record<string, unknown>; target?: {recordId:string;expectedSha:string} }
   /**
    * MATRES-RECV (OQ-2 ratified) — the model's receiving-attestation INTENT,
    * retained verbatim (compose_receiving, case 4 retrospective chat). This is

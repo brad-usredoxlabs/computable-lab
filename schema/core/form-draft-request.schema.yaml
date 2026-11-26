@@ -21,6 +21,7 @@ $defs:
         properties:
           recordId: {type: string, minLength: 1}
           contentHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+          expectedSha: {type: string, minLength: 1}
       taskOwner: {$ref: '#/$defs/taskOwner'}
     dependentRequired:
       draftId: [revision]

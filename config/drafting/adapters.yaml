@@ -165,9 +165,12 @@ adapters:
     # gains the edit-record operation — a proposal that EDITs an existing
     # record (append ONE governed entry to a declared path, DATA-guarded by
     # config/drafting/record-edit-guards.yaml) instead of composing a new one.
-    # The create arm (compose-record) is byte-identical; the edit arm stages
-    # ZERO writes (the onAccept hook applies the single governed edit).
-    operations: [compose-record, edit-record]
+    # compose-record creates a reviewed record. edit-record stages no writes
+    # until its assignment-append hook. edit-record-fields stages a validated
+    # update limited by the target schema’s object-edit guard.
+    operations: [compose-record, edit-record, edit-record-fields]
+    allowUpdates: true
+    captureRevisionsOnUpdate: true
     projection: {}
     # QMS7-7 FIX1 (adv-review D2): the landing tab kind is DATA, not a TS
     # literal. The compiled landing document (the surface the accepted record

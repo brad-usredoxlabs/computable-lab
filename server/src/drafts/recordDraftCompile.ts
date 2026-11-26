@@ -55,7 +55,7 @@ import type { UISpec } from '../ui/types.js';
 import type { ValidationResult } from '../types/common.js';
 import { canonicalReadStore, LAB_SESSION_SCHEMA_ID } from './workstateCompile.js';
 import { getOntologyTermRegistry, type OntologyTerm } from '../registry/OntologyTermRegistry.js';
-import { object } from '../revisions/RecordRevisionService.js';
+import { object, token } from '../revisions/RecordRevisionService.js';
 
 export type RecordDraftDiagnosticCode =
   | 'MALFORMED_ENVELOPE'
@@ -90,6 +90,7 @@ export interface RecordDraftField {
 }
 
 export interface RecordDraftResult {
+  operation?: string;
   recordId: string;
   summary: string;
   recordFields: RecordDraftField[];
@@ -188,9 +189,13 @@ export const RECORD_DRAFT_ENVELOPE_SCHEMA: object = {
       properties: { operation: { type: 'string', const: 'edit-record' } },
       required: ['operation', 'term', 'fields'],
     },
+    {
+      properties: { operation: { type: 'string', const: 'edit-record-fields' }, kind: false, term: false },
+      required: ['operation', 'fields'],
+    },
   ],
   properties: {
-    operation: { type: 'string', enum: ['compose-record', 'edit-record'] },
+    operation: { type: 'string', enum: ['compose-record', 'edit-record', 'edit-record-fields'] },
     requestId: { type: 'string' },
     kind: { type: 'string', minLength: 1 },
     fields: { type: 'object' },
@@ -263,7 +268,9 @@ const guardPath = new URL('../../../config/drafting/record-edit-guards.yaml', im
 
 interface RecordEditGuard {
   path: string;
-  merge: 'append';
+  merge: 'append' | 'merge-object';
+  label?: string;
+  fieldSchema?: string;
   defaults?: Record<string, unknown>;
 }
 
@@ -276,7 +283,7 @@ function loadRecordEditGuard(schemaId: string): RecordEditGuard | null {
   const guards = (raw as { guards?: Record<string, RecordEditGuard> } | null)?.guards;
   const guard = guards?.[schemaId];
   if (!guard || typeof guard.path !== 'string' || guard.path.length === 0) return null;
-  if (guard.merge !== 'append') return null; // the only merge mode the interpreter carries
+  if (!['append','merge-object'].includes(guard.merge)) return null;
   return guard;
 }
 
@@ -432,6 +439,7 @@ export async function buildRecordEditMerge(params: {
     return fail('EDIT_GUARD_UNDECLARED', '/target',
       `No record-edit guard is declared for the target's schema (${target.schemaId}). The editable path, merge mode, and entry defaults are DATA (config/drafting/record-edit-guards.yaml); an undeclared path is never edited.`);
   }
+  if (guard.merge !== 'append') return fail('EDIT_GUARD_UNDECLARED','/operation','This target requires its declared field-edit operation.');
 
   // (d) resolve the compound noun through the ontology-term registry — the
   //     never-guess round trip. Exact known term -> governed CURIE; unknown /
@@ -533,6 +541,46 @@ export async function buildRecordEditMerge(params: {
   };
 }
 
+
+/** Merge only the object fields declared by the target schema’s edit guard. */
+async function compileRecordFieldEdit(
+  intent: Record<string, unknown>, deps: RecordDraftDeps, targetId: string | undefined, now: () => string,
+): Promise<RecordDraftCompileOutcome> {
+  const fail = (code: RecordDraftDiagnosticCode, path: string, message: string): RecordDraftCompileOutcome => ({ ok: false, diagnostics: [{ code, path, message }] });
+  if (!targetId) return fail('EDIT_TARGET_REQUIRED', '/target', 'Name the saved record to edit.');
+  const target = await deps.stage.get(targetId);
+  if (!target) return fail('EDIT_TARGET_MISSING', '/target', 'The selected record is unavailable.');
+  const guard = loadRecordEditGuard(target.schemaId);
+  if (guard?.merge !== 'merge-object' || !guard.fieldSchema) return fail('EDIT_GUARD_UNDECLARED', '/target', 'No field-edit guard is declared for this record.');
+  const fields = asRecord(intent.fields);
+  if (!fields) return fail('EDIT_MERGE_REJECTED', '/fields', 'Provide the changed text fields.');
+  const checked = deps.validate(fields, guard.fieldSchema);
+  if (!checked.valid) return fail('EDIT_MERGE_REJECTED', '/fields', (checked.errors ?? []).map(error => error.path + ': ' + error.message).join('; '));
+  const mergedPayload = structuredClone(object(target.payload)), segments = guard.path.split('.');
+  let holder = mergedPayload;
+  for (const segment of segments.slice(0, -1)) {
+    const existing = holder[segment];
+    if (existing !== undefined && !asRecord(existing)) return fail('EDIT_MERGE_REJECTED', '/' + guard.path, 'The selected field container is invalid.');
+    holder[segment] = structuredClone(existing ?? {});
+    holder = holder[segment] as Record<string, unknown>;
+  }
+  const key = segments.at(-1)!, before = object(holder[key]), after = { ...before, ...structuredClone(fields) };
+  if (canonicalJson(before) !== canonicalJson(after)) {
+    holder[key] = after;
+    mergedPayload.updatedAt = now();
+  }
+  const saved = await deps.stage.update({ envelope: { ...target, payload: mergedPayload }, ...(token(target) ? { expectedSha: token(target)! } : {}) });
+  if (!saved.success) return fail('EDIT_MERGE_REJECTED', '/fields', saved.error ?? 'The native writer refused this edit.');
+  const properties = object(object(deps.entries.find(entry => entry.id === guard.fieldSchema)?.schema).properties);
+  return { ok: true, result: {
+    operation: 'edit-record-fields',
+    recordId: targetId,
+    summary: `Review ${guard.label ?? guard.path} for ${String(object(target.payload).title ?? targetId)}.`,
+    recordFields: Object.entries(fields).map(([key, value]) => ({ label: String(object(properties[key]).title ?? key), value: String(value) })),
+    sessionDocument: { version: 1, tabs: [], activeTabId: null },
+  } };
+}
+
 /**
  * OQ-4 OPT-A (edit-record arm) — compile a proposal that EDITS an existing
  * record instead of composing a new one. Reads the target through the STAGING
@@ -607,6 +655,7 @@ export async function compileRecordDraftIntent(
   if (intent.operation === 'edit-record') {
     return compileEditRecordIntent(intent, deps, targetId);
   }
+  if (intent.operation === 'edit-record-fields') return compileRecordFieldEdit(intent,deps,targetId,now);
 
   const kind = trimmedString(intent.kind)!;
   const fields = asRecord(intent.fields) ?? {};

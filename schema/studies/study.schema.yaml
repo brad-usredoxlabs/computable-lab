@@ -16,6 +16,8 @@ required:
 - shortSlug
 
 properties:
+  experimentalNotes:
+    $ref: './datatypes/experimental-notes.schema.yaml'
   $schema:
     type: string
     description: "JSON Schema reference for this record."

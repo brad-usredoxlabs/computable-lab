@@ -1,3 +1,4 @@
+import {ExperimentalNotesPanel} from '../shared/records/ExperimentalNotes'
 import {ProtocolInspectionSession} from './ProtocolInspectionSession'
 /**
  * RunWorkspacePage - Main page for run workspace with Plan/Execute mode toggle.
@@ -52,6 +53,9 @@ export function RunWorkspacePage() {
   // consume the deck stage). ?section=acquisition is its single open control.
   const acquisitionOpen = workspaceSearchParams.get('section') === 'acquisition'
   const bindingsOpen = workspaceSearchParams.get('section') === 'bindings'
+  const notesOpen = workspaceSearchParams.get('section') === 'notes'
+  const [notesMounted,setNotesMounted]=useState(notesOpen)
+  useEffect(()=>{if(notesOpen)setNotesMounted(true)},[notesOpen])
   const bindingsControl = useRef<HTMLButtonElement>(null)
   const [resolvedStudyId, setResolvedStudyId] = useState<string | null>(urlStudyId ?? null)
   const [resolvedEventGraphId, setResolvedEventGraphId] = useState<string | undefined>(undefined)
@@ -141,6 +145,7 @@ export function RunWorkspacePage() {
     summary: `Run workspace: ${runId}${runTitle ? ` — ${runTitle}` : ''}`,
     surfaceContext: {
       runId,
+      recordDraftTarget: {recordId:runId},
       studyId: resolvedStudyId,
       runTitle: runTitle ?? null,
       mode,
@@ -242,6 +247,7 @@ export function RunWorkspacePage() {
                 controls={
                   <div className="run-workspace-toolbar">
                     <ModeToggle mode={mode} onChange={setMode} />
+                    {runKind==='run'&&<button type="button" aria-pressed={notesOpen} onClick={()=>{const next=new URLSearchParams(workspaceSearchParams);if(notesOpen)next.delete('section');else next.set('section','notes');setWorkspaceSearchParams(next,{replace:true})}}>Experimental notes</button>}
                     {/* u1acqdoor: the ONE toolbar entry into the run's data.
                         It REPLACES the legacy Results link (which LEFT the run
                         into /runs/<id>/editor/results — the legacy editor page
@@ -318,6 +324,7 @@ export function RunWorkspacePage() {
                     when no instrument-sequence links the run (the DNA case is
                     byte-identical — bait #2) and owns its own single probe. */}
                 {runKind === 'run' ? <GcRunSheetSection runId={runId} /> : null}
+                {runKind==='run'&&notesMounted&&<div hidden={!notesOpen}><ExperimentalNotesPanel key={runId} recordId={runId}/></div>}
                 {/* u1acqdoor: the RUN-OWNED acquisition section — the always-present
                     data door. Mounts on EVERY kind-'run' page, even when nothing links
                     an instrument-sequence (it does NOT share GcRunSheetSection's

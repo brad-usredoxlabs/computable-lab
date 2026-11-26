@@ -1,0 +1,10 @@
+version: 1
+facets:
+  experimentalNotes:
+    kinds: [study, run]
+    sourceFields: [recordId, runId, studyId]
+    path: experimentalNotes
+    schema: https://computable-lab.com/schema/computable-lab/datatypes/experimental-notes.schema.yaml
+    meaning: Scientist narrative. Project and run notes are independent. Blank means unrecorded. Conclusions do not create observations, execution facts or assay approval.
+    editOperation: edit-record-fields
+    deferredEvents: [record_draft_proposal]

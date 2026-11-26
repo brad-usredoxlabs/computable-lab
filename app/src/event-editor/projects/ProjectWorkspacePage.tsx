@@ -1,3 +1,4 @@
+import {ExperimentalNotesSection} from '../../shared/records/ExperimentalNotes'
 /**
  * ProjectWorkspacePage — route component for `/project/:studyId` and
  * `/project/:studyId/event-graph/:eventGraphId`.
@@ -119,6 +120,8 @@ function ProjectWorkspaceDoor({ studyId }: { studyId: string }) {
     summary: `Project workspace — study ${studyId}${activeTab ? `, active tab: ${activeTab.kind}` : ' (no tab open)'}`,
     surfaceContext: {
       studyId,
+      recordId:activeTab?.kind==='record-edit'?activeTab.recordId:studyId,
+      recordDraftTarget: {recordId:activeTab?.kind==='record-edit'?activeTab.recordId:studyId},
       activeTabKind: activeTab?.kind ?? null,
       ...(activeTab?.kind === 'pdf' || activeTab?.kind === 'document'
         ? { activeArtifactId: activeTab.artifactId }
@@ -393,6 +396,7 @@ function LeftPane({ activeTab, studyId }: LeftPaneProps) {
   if (activeTab.kind === 'project-details') {
     return (
       <div className="project-home" data-testid="project-home">
+        <ExperimentalNotesSection key={studyId} recordId={studyId}/>
         <FindTabPanel />
       </div>
     )

@@ -10,6 +10,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiClient } from '../../shared/api/client'
+import {recordRevision} from '../../types/kernel'
+import {ExperimentalNotesFields,ExperimentalNotesHistory,experimentalNotes} from '../../shared/records/ExperimentalNotes'
 import { describeApiError } from '../../shared/api/errors'
 import { isRecordWriteLocked } from '../../shared/records/lifecycleLock'
 import { primeContentLockedStates, isContentLockedSetResolved } from '../../shared/records/contentLockedStatesCache'
@@ -38,6 +40,8 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
   const [projection, setProjection] = useState<EditorProjectionResponse | null>(null)
   const [projectionError, setProjectionError] = useState<string | null>(null)
   const [formData, setFormData] = useState<Record<string, unknown>>({})
+  const [sourceRevision,setSourceRevision]=useState<string|undefined>()
+  const hasExperimentalNotes=['study','run'].includes(String(formData.kind??recordKind))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -78,6 +82,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
         if (cancelled) return
         const payload = (record.payload ?? {}) as Record<string, unknown>
         setFormData(payload)
+        setSourceRevision(recordRevision(record))
         if (proj) setProjection(proj)
         // Prime declared content-locked and terminal sets from the lifecycle
         const lifecycleId = (record.payload as { lifecycleId?: string }).lifecycleId
@@ -116,10 +121,16 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
 
   const slots = useMemo(() => {
     if (!projection) return []
-    return projection.slots.map((slot) =>
+    return projection.slots.filter(slot=>!hasExperimentalNotes||!slot.path.replace(/^\$\./,'').startsWith('experimentalNotes.')).map((slot) =>
       IDENTITY_PATHS.has(slot.path.replace(/^\$\./, '')) ? { ...slot, readOnly: true } : slot,
     )
-  }, [projection])
+  }, [projection,hasExperimentalNotes])
+
+  const blocks=useMemo(()=>projection?.blocks.flatMap(block=>{
+    if(!hasExperimentalNotes||!block.slotIds)return [block]
+    const remaining=block.slotIds.filter(id=>slots.some(slot=>slot.id===id))
+    return block.slotIds.length&&!remaining.length?[]:[{...block,slotIds:remaining}]
+  })??[],[projection,slots,hasExperimentalNotes])
 
   const handleEditorUpdate = useCallback((serialized: Record<string, unknown>) => {
     setFormData(serialized)
@@ -146,7 +157,8 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
         if ('recordId' in formData || payload.recordId !== undefined) {
           payload.recordId = recordId
         }
-        await apiClient.updateRecord(recordId, payload)
+        const result=await (sourceRevision?apiClient.updateRecord(recordId,payload,{expectedSha:sourceRevision}):apiClient.updateRecord(recordId,payload))
+        if(result?.record){setFormData(result.record.payload);setSourceRevision(recordRevision(result.record))}
         window.dispatchEvent(new CustomEvent('cl:records-changed'))
         setSavedAt(Date.now())
       } catch (err) {
@@ -155,7 +167,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
         setIsSaving(false)
       }
     },
-    [formData, recordId],
+    [formData, recordId,sourceRevision],
   )
 
   const handleCreateRun = useCallback(async () => {
@@ -219,7 +231,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
           ) : useProjection && projection ? (
             <ProjectionTapTabEditor
               ref={taptabEditorRef as never}
-              blocks={projection.blocks}
+              blocks={blocks}
               slots={slots}
               data={formData}
               disabled={isSaving || contentLocked}
@@ -232,6 +244,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
               {projectionError ? ` (${projectionError})` : ''}.
             </p>
           )}
+          {hasExperimentalNotes&&!loading&&!loadError&&<section className="experimental-notes"><h2>Experimental notes</h2><ExperimentalNotesFields value={experimentalNotes(formData.experimentalNotes)} disabled={isSaving||contentLocked} onChange={value=>{setFormData(current=>({...current,experimentalNotes:value}));setSavedAt(null)}}/><ExperimentalNotesHistory recordId={recordId} refresh={savedAt??0}/></section>}
         </div>
 
         <footer className="record-create-panel__actions">

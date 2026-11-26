@@ -131,7 +131,7 @@ describe('agent_intent — compose_record_draft intent (QMS7-7)', () => {
     expect(desc).toMatch(/nothing is written/i);
     // The envelope shape the compile side validates (operation + kind + fields).
     const envelope = params.properties.recordDraft as { properties?: Record<string, { enum?: string[] }> };
-    expect(envelope.properties?.operation?.enum).toEqual(['compose-record']);
+    expect(envelope.properties?.operation?.enum).toEqual(['compose-record', 'edit-record', 'edit-record-fields']);
     expect(envelope.properties?.kind).toBeDefined();
     expect(envelope.properties?.fields).toBeDefined();
   });

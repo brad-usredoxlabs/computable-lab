@@ -48,6 +48,7 @@ function RecordSurfaceChat({ recordId, nodeType, studyId }: {
     surfaceContext: {
       studyId,
       ...(recordId ? { recordId } : {}),
+      ...(recordId&&!isCreate?{recordDraftTarget:{recordId}}:{}),
       mode: isCreate ? 'record-create' : 'record-edit',
       ...(isCreate ? { nodeType } : {}),
     },

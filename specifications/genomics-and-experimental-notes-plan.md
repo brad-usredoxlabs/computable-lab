@@ -76,6 +76,8 @@ Document identity rules for oligo chemistry, material specifications and assay r
 
 ### Stage 2 Shared experimental notes
 
+**Implemented:** shared project/run notes, guarded native saves, history and reviewed AI edits. See [the experimental notes contract](experimental-notes.md) for the persistence and conflict guarantees.
+
 Add a reusable optional `experimentalNotes` object to project (`study`) and run schemas. Its four optional string properties are `design`, `conclusion`, `deviations` and `openQuestions`, displayed with the agreed labels. Use multiline text editing with the application's existing Markdown support; structured forms are not required to write a note.
 
 Provide one shared editor in project and run workspaces and their ordinary record editors. Save through existing native record/draft writers with revision conflict checks. Reuse record history for author, timestamp and earlier versions. Preserve unsaved edits when a conflict occurs. Keep project notes and run notes independent; copying a project design into a run must be an explicit action.

@@ -415,6 +415,8 @@ export interface ServerConfig {
    * surface in DEFAULT_CONFIG.
    */
   revisionOnEditKinds?: string[];
+  /** Kinds that also preserve the new edit snapshot with its acting author. */
+  revisionAfterEditKinds?: string[];
 }
 
 /**
@@ -560,7 +562,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     // tightening an existing unenforced kind is a scope+audit decision for
     // its own item (its lint sample-receipt-truth-recorded stays untouched).
     appendOnlyKinds: ['audit-event', 'signature', 'attestation', 'material-receiving', 'conservation-analysis-declaration', 'conservation-interval', 'conservation-region-set', 'sequence-search-snapshot', 'scientific-dependency-review', 'primer-design-candidate', 'primer-design-decision', 'specificity-scope', 'specificity-decision'],
-    revisionOnEditKinds: ['extraction-draft'],
+    revisionOnEditKinds: ['extraction-draft', 'study', 'run'],
+    revisionAfterEditKinds: ['study', 'run'],
   },
   schemas: {
     source: 'bundled',

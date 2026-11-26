@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope } from '../store/types.js';
-import { contentHash, object, token, withRecordLock } from '../revisions/RecordRevisionService.js';
+import { contentHash, object, token, withRecordLock, RecordRevisionService } from '../revisions/RecordRevisionService.js';
 import { draftAdapters } from './adapters.js';
 import { CompilerKernel } from '../compiler/CompilerKernel.js';
 import type { CompilationResult, CompilerDiagnostic } from '../compiler/types.js';
@@ -24,8 +24,8 @@ export class DraftError extends Error {constructor(message:string,public status=
 
 const schemaId = 'https://computable-lab.com/schema/computable-lab/form-draft.schema.yaml';
 const pipelinePath = fileURLToPath(new URL('../../../schema/registry/compile-pipelines/form-draft-compile.yaml', import.meta.url));
-interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean; allowUpdates?: boolean; sourceListingLimit?: number }
-interface DraftInput { adapter: string; intent: Record<string,unknown>; taskOwner?:{conversationId:string;taskId:string}; userRequest?: string; target?: { recordId: string; contentHash?: string } }
+interface AdapterSpec { domain: string; operations: string[]; projection: Record<string,string>; humanReviewedCreate?: boolean; allowUpdates?: boolean; captureRevisionsOnUpdate?:boolean; sourceListingLimit?: number }
+interface DraftInput { adapter: string; intent: Record<string,unknown>; taskOwner?:{conversationId:string;taskId:string}; userRequest?: string; target?: { recordId: string; contentHash?: string; expectedSha?:string } }
 interface DraftRecord {
   kind: 'form-draft'; id: string; actor: string; revision: number; createdAt: string;
   status: 'review'|'incomplete'|'accepted'|'rejected'; input: DraftInput; compiled: CompiledDraft;
@@ -97,7 +97,7 @@ export class FormDraftService {
       const input: DraftInput = {adapter:String(body.adapter),intent:structuredClone(intent),
         ...(body.taskOwner?{taskOwner:structuredClone(body.taskOwner) as NonNullable<DraftInput['taskOwner']>}:{}),
         ...(typeof body.userRequest==='string'?{userRequest:body.userRequest}:{}),
-        ...(typeof target.recordId==='string'?{target:{recordId:target.recordId,...(typeof target.contentHash==='string'?{contentHash:target.contentHash}:{})}}:{})};
+        ...(typeof target.recordId==='string'?{target:{recordId:target.recordId,...(typeof target.contentHash==='string'?{contentHash:target.contentHash}:{}),...(typeof target.expectedSha==='string'?{expectedSha:target.expectedSha}:{})}}:{})};
       if(prior && prior.draft.input.adapter!==input.adapter)throw new DraftError('Draft adapter changed. Start a new review.',409);
       if(prior && prior.draft.input.target?.recordId !== input.target?.recordId) throw new DraftError('Draft target changed. Start a new draft.',409);
       if(prior && contentHash(prior.draft.input.taskOwner)!==contentHash(input.taskOwner))throw new DraftError('Draft task owner changed. Start a new draft.',409);
@@ -160,7 +160,9 @@ export class FormDraftService {
         const fidelity = authoring.checkRequest?.(intent, draft.input.userRequest) ?? [];
         if(fidelity.length)throw new DraftError(fidelity.map(d=>`${d.path}: ${d.message}`).join('; '));
         if(draft.input.target){
-          const target = await this.authorizedRead(draft.input.target.recordId,aclSnapshot);
+          const observed = await this.authorizedRead(draft.input.target.recordId,aclSnapshot);
+          const target = baselines.get(draft.input.target.recordId) ?? observed;
+          if(draft.input.target.expectedSha&&token(target)!==draft.input.target.expectedSha)throw new DraftError('Source changed. Reload and review the draft.',409);
           if(draft.input.target.contentHash && contentHash(target.payload)!==draft.input.target.contentHash) throw new DraftError('Source changed. Reload and review the draft.',409);
         }
         result = await authoring.stage(context,this.actor,intent,draft.input.target?.recordId,()=>draft.createdAt);
@@ -274,9 +276,11 @@ export class FormDraftService {
           if(baselines.has(write.recordId)) {
             if(!prior || !isAfter(prior,write) && !isBefore(prior,write))throw new DraftError(`Record ${write.recordId} changed during save.`,409);
             if(!isAfter(prior,write)) {
+              if(adapter.captureRevisionsOnUpdate)await new RecordRevisionService(this.ctx.store,this.clock).capture(prior,this.actor,'edit');
               const saved=await this.ctx.store.update({envelope:write,...(token(prior)?{expectedSha:token(prior)!}:{}),actor:this.actor,message:`Accept draft ${id}`});
               if(!saved.success)throw new DraftError(saved.error??`Could not update ${write.recordId}`);
             }
+            if(adapter.captureRevisionsOnUpdate)await new RecordRevisionService(this.ctx.store,this.clock).capture((await this.ctx.store.get(write.recordId))!,this.actor,'edit');
           } else if(prior && !isAfter(prior,write)) throw new DraftError(`Record ${write.recordId} changed during save.`,409);
           else if(!prior){
             const saved=await this.ctx.store.create({envelope:write,message:`Accept draft ${id}`});

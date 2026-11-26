@@ -838,6 +838,7 @@ export async function createServer(
       // Live accessor, same pattern: revision+audit on ordinary review edits
       // for kinds listed in the revisionOnEditKinds data knob (W2-5 OQ1).
       getRevisionOnEditKinds: () => ctx.appConfig?.server?.revisionOnEditKinds ?? DEFAULT_APP_CONFIG.server?.revisionOnEditKinds ?? [],
+      getRevisionAfterEditKinds: () => ctx.appConfig?.server?.revisionAfterEditKinds ?? DEFAULT_APP_CONFIG.server?.revisionAfterEditKinds ?? [],
       // QMS7-3: registry-kind lifecycle coverage (loaded in initializeApp;
       // absent when the load failed → no stamp-at-create, degraded loudly).
       getKindLifecycleCoverage: () => ctx.kindLifecycleRegistry,

@@ -430,6 +430,14 @@ describe('useWorkstateProposalFlow — edit-record target (FAME-3 D1)', () => {
     expect((reqBody.intent as Record<string, unknown>).target).toBeUndefined()
   })
 
+  it('forwards the observed revision for a guarded note edit and can reject it without a native save', async () => {
+    const result=setup(), target={recordId:'RUN-NOTES',expectedSha:'observed-revision'}
+    await act(async()=>{await result.current.proposeWorkstate('record-drafting',{operation:'edit-record-fields',fields:{design:'Revised'}},target)})
+    expect(apiClient.compileWorkstateDraft).toHaveBeenCalledWith(expect.objectContaining({target}))
+    act(()=>result.current.rejectWorkstate())
+    expect(apiClient.acceptWorkstateDraft).not.toHaveBeenCalled()
+  })
+
   it('an edit proposal WITHOUT a target sends NO target key (never an undefined slot) — the compile then names EDIT_TARGET_REQUIRED', async () => {
     const result = setup()
     act(() => {

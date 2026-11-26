@@ -15,6 +15,7 @@ import {projectAgentTask,readAgentTask} from './TaskProjection.js';
 import {publishChatTurn,hasNativeTaskProposal} from './ChatTaskDelivery.js';
 import type {ChatTurn,ConversationBinding,RuntimeTask} from './types.js';
 import type {NativeReadTools} from '../ai/NativeReadTools.js';
+import {recordContextFacets} from '../ai/RecordContextFacets.js';
 
 export class ChatTaskService {
  constructor(private readonly ctx:AppContext,private readonly root:string,private readonly proposer?:CompositionProposer,private readonly compiler?:import('./MaterialTaskService.js').MaterialTaskCompile){}
@@ -70,6 +71,10 @@ export class ChatTaskService {
     let result:AgentResult;
     try{
      const effectiveContext={...context};
+     delete effectiveContext.recordFacets;
+     const facets=await recordContextFacets(this.ctx,actor,context);
+     if(facets.facets.length)effectiveContext.recordFacets=facets.facets;
+     const deferredEvents:AgentEvent[]=[];
      delete effectiveContext.agentDiscussionReadTools;
      delete effectiveContext.agentDiscussionTool;
      let nativeReads:NativeReadTools|null=null;
@@ -89,7 +94,8 @@ export class ChatTaskService {
      if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
      let streamedAnswer='';
-     result=await execute(event=>{if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract)return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     result=await execute(event=>{if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract||facets.facets.length)return}if(facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
      // Some answer drivers return only success after streaming their prose.
      // Persist that actual answer before publication so cold recovery has the
@@ -126,7 +132,7 @@ export class ChatTaskService {
      }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
-     if(nativeContract&&result.success&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});
+     if(result.success){for(const event of deferredEvents)emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;
