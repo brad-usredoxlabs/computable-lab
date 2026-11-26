@@ -28,7 +28,7 @@ it('binds native chat to the displayed artifacts, reads an unaccepted signal fea
  const contextBuild=vi.spyOn(GcTaskService.prototype,'chatContext'),reads=(await controller.chatReadTools(owner.conversationId,context!))!;
  await reads.verifyCurrent();expect(contextBuild).not.toHaveBeenCalled();
  const detail=await reads.execute('inspect_gc_context',{section:'method'});expect(detail).toMatchObject({section:'method',value:{id:f.standard.methodId}});expect(contextBuild).toHaveBeenCalledOnce();contextBuild.mockRestore();
- expect(reads.definitions.map(tool=>tool.function.name)).toEqual(['inspect_gc_graph','explain_gc_peaks','inspect_gc_trace','inspect_gc_context']);
+ expect(reads.definitions.map(tool=>tool.function.name)).toEqual(['inspect_gc_graph','explain_gc_peaks','inspect_gc_trace','inspect_gc_context','inspect_component_continuation']);
  const graph=await reads.execute('inspect_gc_graph',{}) as any;expect(graph.graph.sourceSampleCount).toBe(5);expect(graph.engineContract).toMatchObject({known:true,detection:'resolved-valley'});
  const explanation=await reads.execute('explain_gc_peaks',{startMin:1.4,endMin:1.6}) as any;expect(explanation.savedDecisions).toMatchObject([{rt_min:1.5,measurements:[{status:'rejected_width'}]}]);expect(explanation.detectionReplay).toMatchObject({available:true,decisions:[{rt_min:1.5,status:'candidate'}]});
  await expect(inspectGcTrace(f.ctx,gcTestActor,{analysisRunId:f.standard.analysisRunId,peakArtifactId:f.standard.peakId,signalArtifactId:'AOUT-STANDARD-SIGNAL',decisionArtifactId:decisions.recordId,decisionRevision:'changed'},1,2)).rejects.toThrow(/decisions changed/);

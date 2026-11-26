@@ -1458,7 +1458,7 @@ export function createAgentOrchestrator(
     const forceDraftTool = !dialogue&&(args.surface === 'sequences' ? true : args.forceDraftTool ?? defaultForceDraftTool);
     if(dialogue){
       const component=args.context.nativeInteraction?.component,sections=[nativeDialoguePrompt(args.context)];
-      if(deps.componentDiscovery&&typeof component==='string')sections.push(await componentCatalogueGrounding(deps.componentDiscovery,component));
+      if(deps.componentDiscovery&&typeof component==='string')sections.push(await componentCatalogueGrounding(deps.componentDiscovery,component,args.context.nativeInteraction?.lifecycle as import('../agent-runtime/ComponentContinuation.js').ComponentLifecycle|undefined));
       const historyMessages=(args.history??[]).map(normalizeHistoryMessage).filter((m):m is ChatMessage=>m!==null);
       return {messages:[{role:'system',content:sections.join('\n\n')},...historyMessages.slice(-historyTurns)],tools:buildToolDefs(false,args.toolFilter,args.context),tool_choice:'auto'};
     }

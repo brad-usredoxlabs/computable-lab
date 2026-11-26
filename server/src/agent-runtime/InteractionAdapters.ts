@@ -10,8 +10,10 @@ import {AgentRuntimeError} from './AgentTaskRuntime.js';
 import type {ActionResult,BoundResult} from './types.js';
 import {interactionHandlers,nativeHandlerType} from './InteractionHandlers.js';
 import {nativeProposalContract,nativeProfileReasons,type NativeProposalDeclaration} from './NativeProposal.js';
+import type {ContinuationDeclaration} from './ComponentContinuation.js';
 
 export interface ComponentContract {
+ continuation?:ContinuationDeclaration;
  conformanceProfile?:'native-ai-v1';
  qualification?:{server:string[];app:string[]};
  nativeProposal?:NativeProposalDeclaration;
@@ -66,6 +68,23 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    if(!Object.hasOwn(interactionHandlers,spec.restoration))reasons.push('Native restoration handler is not installed.');
    if(spec.discovery?.composition&&typeof nativeHandlerType(spec.restoration)?.prototype.startPorts!=='function')reasons.push('Native composition input owner is not installed.');
    const aiContext=spec.discovery?.aiContext,handler=nativeHandlerType(spec.restoration)?.prototype;
+   const continuation=spec.discovery?.continuation;
+   if(continuation){
+    if(Object.keys(continuation.outputs).length&&typeof handler?.verifyReusableOutput!=='function')reasons.push('Native reusable-output verifier is not installed.');
+    if(typeof handler?.inspectEntry!=='function')reasons.push('Native entry-readiness inspector is not installed.');
+    for(const [port,output]of Object.entries(continuation.outputs)){
+     if(!Object.hasOwn(spec.outputs,port))reasons.push('Continuation names an undeclared output: '+port);
+     if(!ctx.validator.hasSchema(output.schema))reasons.push('Continuation output schema is not registered: '+output.schema);
+    }
+    for(const input of continuation.entry.requiredInputs)if(!Object.hasOwn(spec.discovery?.inputs??{},input))reasons.push('Continuation entry requires an undeclared input: '+input);
+    if(new Set(continuation.destinations.map(d=>d.id)).size!==continuation.destinations.length)reasons.push('Continuation identities must be unique.');
+    for(const destination of continuation.destinations){
+     const consumer=Object.hasOwn(registry.adapters,destination.component)?registry.adapters[destination.component]:undefined;
+     if(!consumer)reasons.push('Continuation destination is not declared: '+destination.component);
+     else if(!consumer.discovery?.continuation)reasons.push('Continuation destination has no entry contract: '+destination.component);
+     for(const [input,port]of Object.entries(destination.bindings))if(!Object.hasOwn(continuation.outputs,port)||!Object.hasOwn(consumer?.discovery?.inputs??{},input)||consumer?.discovery?.inputs?.[input]?.schema!==continuation.outputs[port]?.schema)reasons.push('Continuation binding has incompatible ports: '+destination.id+'.'+input);
+    }
+   }
    reasons.push(...nativeProfileReasons(ctx,spec.discovery,handler as unknown as Record<string,unknown>));
    if(spec.discovery?.nativeProposal){try{nativeProposalContract(ctx,id,spec)}catch(error){reasons.push((error as Error).message)}}
    if(aiContext){

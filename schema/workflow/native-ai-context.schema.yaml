@@ -5,6 +5,8 @@ type: object
 required: [contextVersion, fields, displayedSources, evidenceLimits]
 additionalProperties: true
 properties:
+  lifecycle:
+    $ref: component-continuation.schema.yaml#/$defs/snapshot
   proposalBasis:
     description: Optional native-owner token over proposal-relevant working values, review identity and execution state. Presentation-only changes may leave it stable; scientific changes must invalidate it.
     type: string

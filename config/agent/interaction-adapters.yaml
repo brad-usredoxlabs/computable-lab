@@ -1120,6 +1120,18 @@ adapters:
     selectionKinds: []
     discovery:
       version: 1.0.0
+      continuation:
+        version: 1
+        outputs:
+          annotatedStandard:
+            schema: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+            acceptedPaths: [accepted.annotatedStandardRef, accepted.completion.annotatedStandardRef]
+        destinations:
+        - id: compare-multiple-samples
+          component: gc-analysis
+          title: Compare multiple samples
+          bindings: {annotatedStandard: annotatedStandard}
+        entry: {requiredInputs: []}
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
@@ -1395,6 +1407,12 @@ adapters:
     selectionKinds: []
     discovery:
       version: 1.3.0
+      continuation:
+        version: 1
+        outputs: {}
+        destinations: []
+        entry: {requiredInputs: [annotatedStandard]}
+        terminalReason: Accepted reporting concludes this analysis; later analyses explicitly select their own saved sources.
       conformanceProfile: native-ai-v1
       nativeProposal:
         operations: [finish-gc-comparison, save-gc-comparison, save-gc-sample-collection, attach-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]

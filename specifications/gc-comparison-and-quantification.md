@@ -3,8 +3,9 @@
 **Coverage update 2026-11-26:** the original stages A–E implement native schemas,
 owners, collections, matching, reports and exports. Their component-local proofs
 do not establish a complete standard-review-to-multi-sample journey. GC Standard
-Review remains a legacy admission exception; its AI context omits verified
-completion output, active dialogue cannot transition to GC Analysis, and some
+Review remains a legacy admission exception; Stage 1 now exposes verified
+completion output and destination readiness, but active dialogue cannot yet
+transition to GC Analysis, and some
 discovery/surface descriptions remain pairwise. The existing output can already
 be present under an accepted identification receipt's `completion` even when
 pending `review` is null. Reuse that verified output; do not require another finish

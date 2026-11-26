@@ -1,0 +1,136 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/component-continuation.schema.yaml
+title: Read-only component continuation contracts and lifecycle evidence
+$ref: '#/$defs/declaration'
+$defs:
+  names:
+    type: array
+    uniqueItems: true
+    items: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9-]*$'}
+  declaration:
+    type: object
+    additionalProperties: false
+    required: [version, outputs, destinations, entry]
+    properties:
+      version: {const: 1}
+      outputs:
+        type: object
+        maxProperties: 16
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [schema, acceptedPaths]
+          properties:
+            schema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+            acceptedPaths:
+              type: array
+              minItems: 1
+              maxItems: 4
+              uniqueItems: true
+              items: {type: string, pattern: '^accepted(\.[A-Za-z_][A-Za-z0-9_-]*)+$'}
+      destinations:
+        type: array
+        maxItems: 8
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, component, title, bindings]
+          properties:
+            id: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+            component: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+            title: {type: string, minLength: 1, maxLength: 160}
+            bindings:
+              type: object
+              maxProperties: 16
+              additionalProperties: {type: string, minLength: 1}
+      entry:
+        type: object
+        additionalProperties: false
+        required: [requiredInputs]
+        properties:
+          requiredInputs: {$ref: '#/$defs/names'}
+      terminalReason: {type: string, minLength: 1}
+    oneOf:
+    - properties: {destinations: {type: array, minItems: 1}}
+      not: {required: [terminalReason]}
+    - required: [terminalReason]
+      properties: {destinations: {type: array, maxItems: 0}}
+  status:
+    enum: [ready, missing, stale, forbidden, incompatible, unavailable, not-evaluated]
+  sources:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [recordId, revision]
+      properties:
+        recordId: {type: string, minLength: 1}
+        revision: {type: string, minLength: 1}
+  output:
+    type: object
+    additionalProperties: false
+    required: [schema, status]
+    properties:
+      schema: {type: string}
+      status: {$ref: '#/$defs/status'}
+      value: {}
+      receipt: {$ref: agent-task-runtime.schema.yaml#/$defs/review}
+      sources: {$ref: '#/$defs/sources'}
+      diagnostic: {type: string}
+      recovery: {type: string}
+    if: {properties: {status: {const: ready}}}
+    then: {required: [value, receipt, sources]}
+    else: {required: [diagnostic, recovery], not: {required: [value]}}
+  snapshot:
+    type: object
+    additionalProperties: false
+    required: [version, contractHash, pendingReview, acceptedOutputs, completion, execution, position, destinations]
+    properties:
+      version: {const: 1}
+      contractHash: {type: [string, 'null']}
+      pendingReview:
+        anyOf:
+        - {$ref: agent-task-runtime.schema.yaml#/$defs/review}
+        - {type: 'null'}
+      acceptedOutputs:
+        type: object
+        additionalProperties: {$ref: '#/$defs/output'}
+      completion:
+        type: object
+        additionalProperties: false
+        required: [status, meaning]
+        properties:
+          status: {enum: [available, unavailable, not-declared]}
+          meaning: {type: string}
+      execution: {type: [object, 'null']}
+      position:
+        type: object
+        additionalProperties: false
+        required: [taskId, taskStatus, activeTaskId, activeActionId, sourceActionId, sourceActionStatus, viewedActionId]
+        properties:
+          taskId: {type: string}
+          taskStatus: {enum: [active, waiting, ready, completed, cancelled]}
+          activeTaskId: {type: [string, 'null']}
+          activeActionId: {type: [string, 'null']}
+          sourceActionId: {type: string}
+          sourceActionStatus: {enum: [pending, saving, result-ready, consumed, cancelled, suspended]}
+          viewedActionId: {type: 'null', description: Historical view position is not inferred from the active task.}
+      destinations:
+        type: array
+        maxItems: 8
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, component, title, installed, status, inputs, sources, executionAuthorized, transitionSupported]
+          properties:
+            id: {type: string}
+            component: {type: string}
+            title: {type: string}
+            installed: {type: boolean}
+            status: {$ref: '#/$defs/status'}
+            inputs: {type: object}
+            diagnostic: {type: string}
+            recovery: {type: string}
+            sources: {$ref: '#/$defs/sources'}
+            executionAuthorized: {const: false}
+            transitionSupported: {const: false, description: Stage 1 inspects readiness only; the controller transition command is a separate delivery.}

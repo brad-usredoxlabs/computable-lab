@@ -5,7 +5,7 @@ import {withFileLock} from '../repo/withFileLock.js';
 import {object,token} from '../revisions/RecordRevisionService.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
 import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
-import {InteractionController,type InteractionHandler} from './InteractionController.js';
+import {InteractionController,type InteractionOperation} from './InteractionController.js';
 import {compileComposition,compositionCandidates,verifyComposition} from './CompositionCompiler.js';
 import {discoverComponents} from './ComponentCatalogue.js';
 import {projectAgentTask,readAgentTask} from './TaskProjection.js';
@@ -71,7 +71,7 @@ export class CompositionService {
   if(task?.composition?.status==='running')return this.locked(id,()=>this.advanceLocked(id));
   return readAgentTask(this.ctx,this.root,this.actor,id);
  }
- async dispatch(id:string,operation:Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'>,input?:unknown){
+ async dispatch(id:string,operation:InteractionOperation,input?:unknown){
   return this.locked(id,async()=>{
    const state=await this.runtime.get(id),task=this.task(state);await verifyComposition(this.ctx,state,task);
    const result=await this.native.nativeDispatch(id,operation,input);

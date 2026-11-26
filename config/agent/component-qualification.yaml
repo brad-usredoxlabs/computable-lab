@@ -4,6 +4,9 @@ server:
 - src/agent-runtime/NativeProposal.test.ts
 - src/agent-runtime/ComponentQualification.test.ts
 - src/agent-runtime/ComponentCatalogue.test.ts
+- src/agent-runtime/ComponentContinuation.test.ts
+- src/ai/componentCatalogueGrounding.test.ts
+- src/agent-runtime/GcConfirmationSave.test.ts
 - src/agent-runtime/GcTaskService.test.ts
 - src/agent-runtime/NativeGcInspection.test.ts
 - src/ai/AgentOrchestrator.nativeDialogue.test.ts

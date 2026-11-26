@@ -1,9 +1,11 @@
-import {afterEach,expect,it} from 'vitest';
+import {afterEach,expect,it,vi} from 'vitest';
 import {gcAnalysisHarness,gcTestActor,gcTuple} from '../contracts/gcAnalysisHarness.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
 import {ChatTaskService} from './ChatTaskService.js';
 import {GcTaskService} from './GcTaskService.js';
 import {taskRoot} from './WorkspaceTaskEntry.js';
+import {InteractionController} from './InteractionController.js';
+import {object} from '../revisions/RecordRevisionService.js';
 const fixtures:Array<Awaited<ReturnType<typeof gcAnalysisHarness>>>=[];
 afterEach(async()=>{for(const f of fixtures.splice(0))await f.close()});
 it('persists all 36 confirmations in the first accepted transaction, clears native drafts and restores saved statuses without integrating again',async()=>{
@@ -26,6 +28,32 @@ it('persists all 36 confirmations in the first accepted transaction, clears nati
   expect(action.review).toBeUndefined();expect(action.workingValues.fields['gc.draftNames']).toEqual({});expect(action.workingValues.fields['gc.clearedNames']).toEqual({});
   const stored=((await f.ctx.store.get(source.methodId))!.payload.analysis as any).compound_assignments.filter((a:any)=>a.provenance.source_run_ref.id===source.analysisRunId);
   expect(stored).toHaveLength(36);expect(stored.every((a:any)=>a.assignment_state==='verified')).toBe(true);
+  const writes=(['create','update','delete'] as const).map(method=>vi.spyOn(f.ctx.store,method));
+  const controller=new InteractionController(f.ctx,root,gcTestActor),context=await controller.chatContext(owner.conversationId),lifecycle=object(context!.lifecycle);
+  const acceptedStandard=object(object(object(action.workingValues.lastAccepted).result).completion).annotatedStandardRef;
+  expect(acceptedStandard).toBeDefined();
+  expect(lifecycle).toMatchObject({pendingReview:null,completion:{status:'available'},position:{taskStatus:'waiting',sourceActionStatus:'pending'},acceptedOutputs:{annotatedStandard:{status:'ready',value:acceptedStandard}},destinations:[{component:'gc-analysis',status:'ready',transitionSupported:false,executionAuthorized:false}]});
+  expect(object(context!.modelContext).lifecycle).toEqual(lifecycle);
+  const reads=await controller.chatReadTools(owner.conversationId,context!);
+  expect(reads!.definitions.map(d=>d.function.name)).toContain('inspect_component_continuation');
+  expect(await reads!.execute('inspect_component_continuation',{section:'completion'})).toMatchObject({completion:{status:'available'}});
+  expect(await reads!.execute('inspect_component_continuation',{section:'destination',destination:'compare-multiple-samples'})).toMatchObject({readiness:{status:'ready'},component:{id:'gc-analysis'}});
+  await expect(reads!.execute('inspect_component_continuation',{section:'destination',destination:'invented'})).rejects.toThrow(/declared destination/);
+  if(cycle===1){
+   const canAccess=f.ctx.authorizationService.canAccess.bind(f.ctx.authorizationService),standardId=String(object(acceptedStandard).id);
+   const acl=vi.spyOn(f.ctx.authorizationService,'canAccess').mockImplementation(async(actor,permission,record,...rest)=>record.recordId===standardId?false:canAccess(actor,permission,record,...rest));
+   await expect(reads!.verifyCurrent()).rejects.toThrow(/access denied/);
+   expect(await controller.chatContext(owner.conversationId)).toMatchObject({lifecycle:{acceptedOutputs:{annotatedStandard:{status:'forbidden'}},destinations:[{status:'forbidden',inputs:{}}]}});
+   acl.mockRestore();
+  }
+  for(const write of writes){expect(write).not.toHaveBeenCalled();write.mockRestore()}
  }
  expect((await f.ctx.store.list({kind:'analysis-run'}))).toHaveLength(runs);expect(contentHash((await f.ctx.store.get(source.peakId))!.payload)).toBe(peakHash);
-},90000);
+ const finish=await service.compileReview(owner.conversationId,{taskId:owner.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'finish-gc-review',measurementId:source.measurementId,analysisRunId:source.analysisRunId}});
+ expect(finish.compiled.canAccept,JSON.stringify(finish.compiled.diagnostics)).toBe(true);
+ view=await service.save(owner.conversationId,{taskId:owner.taskId,actionId:action.actionId,expectedRevision:finish.view.state.revision,review:gcTuple(finish.compiled)});
+ const before=contentHash(view.state),writes=(['create','update','delete'] as const).map(method=>vi.spyOn(f.ctx.store,method));
+ const snapshot=await new InteractionController(f.ctx,root,gcTestActor).continuationContext(owner.conversationId,{taskId:owner.taskId,actionId:action.actionId});
+ expect(snapshot).toMatchObject({pendingReview:null,completion:{status:'available'},position:{taskStatus:'completed',sourceActionStatus:'consumed',activeActionId:null},acceptedOutputs:{annotatedStandard:{status:'ready',value:finish.compiled.result.annotatedStandardRef}},destinations:[{status:'ready',transitionSupported:false}]});
+ expect(contentHash((await service.get(owner.conversationId)).state)).toBe(before);for(const write of writes){expect(write).not.toHaveBeenCalled();write.mockRestore()}
+},180000);

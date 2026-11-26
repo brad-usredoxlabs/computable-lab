@@ -47,7 +47,7 @@ it('filters declarations, rejects execution/identity arguments, and does not inv
 it('keeps existing composition contract hashes stable when admission metadata is added',async()=>{
  const {ctx}=await setup(),catalogue=await discoverComponents(ctx);
  for(const component of catalogue.components.filter(c=>c.availability.installed)){
-  const {conformance:_new,...legacy}=component,{aiContext:_inspection,conformanceProfile:_profile,nativeProposal:_proposal,qualification:_qualification,...writeContract}=component.contract!;
+  const {conformance:_new,...legacy}=component,{aiContext:_inspection,conformanceProfile:_profile,nativeProposal:_proposal,qualification:_qualification,continuation:_continuation,...writeContract}=component.contract!;
   const refs=[component.startInputSchema,component.nativeInputSchema,...Object.values(component.contract?.inputs??{}).map(p=>p.schema),...Object.values(component.outputs??{}).map(p=>p.schema),...(component.contract?.operations??[]).flatMap(p=>[p.requestSchema,p.payloadSchema])].filter((id):id is string=>typeof id==='string');
   const before=contentHash({component:{...legacy,contract:writeContract},composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
   expect(componentContractHash(ctx,catalogue,component)).toBe(before);
@@ -61,6 +61,19 @@ it('publishes and checks the universal native evidence and read-only inspection 
  expect(component.contract?.aiContext).toMatchObject({schema:BASE+'workflow/native-ai-context.schema.yaml',selection:'displayed-sources-at-observed-revisions',readTools:['inspect_gc_graph','explain_gc_peaks','inspect_gc_trace','inspect_gc_context'].map(name=>({name,effect:'read-only',scope:'displayed-sources'}))});expect(reads).not.toHaveBeenCalled();
  const catalogue=await discoverComponents(ctx,{}),withoutInspection=structuredClone(component);delete withoutInspection.contract!.aiContext;expect(componentContractHash(ctx,catalogue,component)).toBe(componentContractHash(ctx,catalogue,withoutInspection));
  doc.adapters['gc-review'].discovery.aiContext.schema='https://computable-lab.com/schema/not-installed.yaml';await writeFile(path,stringify(doc));expect((await discoverComponents(ctx,{componentId:'gc-review'},{registryPath:path})).components[0]!.availability).toMatchObject({installed:false,reasons:expect.arrayContaining(['Native AI context schema is not registered.'])});
+});
+it.each(['output','schema','binding','destination','entry','duplicate','owner'] as const)('rejects a broken continuation %s declaration at installation',async field=>{
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(),producer=doc.adapters['gc-review'],consumer=doc.adapters['gc-analysis'];
+ if(field==='output')producer.discovery.continuation.outputs.invented=producer.discovery.continuation.outputs.annotatedStandard;
+ if(field==='schema')producer.discovery.continuation.outputs.annotatedStandard.schema=BASE+'not-installed.schema.yaml';
+ if(field==='binding')producer.discovery.continuation.destinations[0].bindings.annotatedStandard='invented';
+ if(field==='destination')producer.discovery.continuation.destinations[0].component='invented';
+ if(field==='entry')producer.discovery.continuation.entry.requiredInputs=['invented'];
+ if(field==='duplicate')producer.discovery.continuation.destinations.push(producer.discovery.continuation.destinations[0]);
+ if(field==='owner')consumer.restoration='material-acquisition';
+ await writeFile(path,stringify(doc));const catalogue=await discoverComponents(ctx,{}, {registryPath:path});
+ expect(catalogue.components.find(c=>c.id===(field==='owner'?'gc-analysis':'gc-review'))?.availability.installed).toBe(false);
+ expect(catalogue.components.find(c=>c.id==='labware-creation')?.availability.installed).toBe(true);
 });
 it('re-reads declarations; a future component needs its own handler, and removing implementation immediately removes availability',async()=>{
  const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration();

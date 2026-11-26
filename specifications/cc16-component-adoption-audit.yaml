@@ -163,14 +163,16 @@ families:
     projection: verified
     browser: partial
     note: Original native save and journey projection fixtures remain verified.
-      Modern component adoption, accepted completion in AI context and the
-      multi-sample consumer transition remain pending. Earlier browser evidence
+      Stage 1 verifies accepted completion in AI context and consumer readiness.
+      Modern component adoption and the multi-sample consumer transition remain
+      pending. Earlier browser evidence
       covers isolated boards and confirmation save, not the complete journey.
     evidence:
       - specifications/journey-component-implementation-20261123.md
       - server/src/agent-runtime/GcConfirmationSave.test.ts
       - app/src/run/gc/GcReviewPage.save.test.tsx
       - specifications/framework-and-gc-completion-plan.md
+      - specifications/framework-gc-stage-1-20261126.md
   - id: image-analysis
     required: true
     owner: CC-14
@@ -301,17 +303,19 @@ gaps:
   - id: active-component-discovery-and-transition
     owner: CC-05b
     status: pending
-    detail: Expose bounded declared destinations during active native dialogue and
-      implement a shared controller-owned AI/manual transition with typed native
-      source verification, retained task/edits and idempotent recovery. See
-      specifications/framework-and-gc-completion-plan.md Stages 1 and 2.
+    detail: Stage 1 implements bounded declared-destination discovery and native
+      readiness inspection. Stage 2 still needs the shared controller-owned
+      AI/manual transition, retained task/edits and idempotent entry recovery.
+      See specifications/framework-and-gc-completion-plan.md Stages 1 and 2.
   - id: native-completion-context
     owner: CC-05b
-    status: pending
-    detail: Preserve verified reusable outputs and receipts in native context and
-      model projection, independently of pending review and producer task status.
-      Normalize combined save-and-finish and standalone completion outputs. See
-      specifications/framework-and-gc-completion-plan.md Stage 1.
+    status: resolved
+    detail: Stage 1 adds native-verified outputs and receipts to shared lifecycle
+      context, preserving them through model projection independently of pending
+      review, execution and producer status. Combined and standalone completion
+      normalize to one port. Generic and GC fixtures verify no-write inspection
+      and distinct failure states; other component adoption remains explicit.
+      See specifications/framework-gc-stage-1-20261126.md.
   - id: gc-standard-modern-component
     owner: CC-12
     status: pending

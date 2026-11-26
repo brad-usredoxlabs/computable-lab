@@ -1,6 +1,6 @@
 # Framework and GC Component Completion Plan
 
-**Status:** planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Specification and audit updates are part of this planning change; runtime implementation and qualification remain outstanding.
+**Status:** Stage 1 implemented; Stages 2–5 planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
 
 Complete the shared discovery and transition mechanism, migrate GC Standard Review to the modern component contract, and qualify the complete multi-sample GC Analysis workflow. A scientist must be able to save a standard, ask to compare multiple samples, and continue in GC Analysis with that exact standard version and the original conversation retained.
 
@@ -8,10 +8,10 @@ Complete the shared discovery and transition mechanism, migrate GC Standard Revi
 
 | Area | Current implementation | Required completion |
 |---|---|---|
-| Shared discovery | Native dialogue receives the current component's catalogue entry | Expose bounded metadata for declared destinations and explain their request-specific readiness |
+| Shared discovery | Stage 1 exposes the current component and bounded declared-destination metadata with verified readiness | Adopt declarations across remaining components and implement the Stage 2 transition |
 | Shared navigation | Workspace invocation, composition and domain continuations exist, but active native dialogue cannot propose a general component transition | One declared, controller-owned transition path for AI and manual controls |
-| Completion context | GC Review publishes pending review state but omits its verified completion output from native context | Separate pending proposals, accepted outputs, execution, freshness and active/viewed position |
-| GC Standard Review | Native saves and inspection work; `gc-review` remains a legacy admission exception | Complete `native-ai-v1` adoption, authoritative completion context and a qualified GC Analysis handoff |
+| Completion context | Stage 1 separates pending proposals, verified reusable outputs, execution, freshness and workflow position, retaining them in AI projection | Continue component-specific adoption; historical viewed position remains unknown until a view owner supplies it |
+| GC Standard Review | Native saves, inspection and verified reusable standard context work; `gc-review` remains a legacy admission exception | Complete `native-ai-v1` adoption and a qualified GC Analysis handoff |
 | GC Analysis | Collections, multi-sample matching, within-sample percentages, reports and exports are implemented | Audit independent entry, retained task ownership, all boards and the complete producer-to-report workflow |
 | Qualification | Installation and declared component suites can pass while a user journey remains broken | Require explicit transition coverage and retained end-to-end evidence for complete journey claims |
 
@@ -35,6 +35,8 @@ The implementation starting points at this baseline are:
 - Preserve the existing GC work in progress, bookmarked routes, native receipts, historical records and integration engine choices. Engine changes are outside this plan unless a demonstrated defect prevents the declared workflow.
 
 ## Stage 1 Shared discovery and completion contracts
+
+**Implemented:** versioned continuation declarations, native output/entry inspectors, authoritative lifecycle context, bounded adjacent discovery and read-only detail inspection. Generic and GC fixtures qualify this stage independently of the controller transition still planned in Stage 2. See the implementation receipt for exact scope and checks.
 
 Define and implement versioned declarations for allowed component transitions, typed output-to-input bindings, destination entry requirements and native readiness inspection. Reuse existing port and composition contracts where they already express these facts. A component with no follow-on operation declares that boundary explicitly.
 

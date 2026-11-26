@@ -22,7 +22,7 @@ export function componentContractHash(ctx:Pick<AppContext,'validator'>,catalogue
  const refs=[component.startInputSchema,component.nativeInputSchema,...Object.values(component.contract?.inputs??{}).map(p=>p.schema),...Object.values(component.outputs??{}).map(p=>p.schema),...(component.contract?.operations??[]).flatMap(p=>[p.requestSchema,p.payloadSchema])].filter((id):id is string=>typeof id==='string');
  // Read-only AI inspection is a separately versioned facet. Adding it does not
  // change an existing scientific write/review contract or invalidate its plan.
- const {aiContext:_inspection,nativeProposal:_proposal,conformanceProfile:_profile,qualification:_qualification,...writeContract}=component.contract??{};
+ const {aiContext:_inspection,nativeProposal:_proposal,conformanceProfile:_profile,qualification:_qualification,continuation:_continuation,...writeContract}=component.contract??{};
  const {conformance:_admission,...identity}=component;
  return contentHash({component:{...identity,contract:component.contract?writeContract:null},composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
 }

@@ -1,7 +1,7 @@
 import {inspectGcReport,readGcReport} from '../analysis/GcAnalysisReport.js';
 import {inspectGcComparison,readGcComparison} from '../analysis/GcComparison.js';
 import {readGcSampleCollection,readGcSampleCollectionView,verifyGcCollectionMember,verifyGcCollectionIntegration} from '../analysis/GcSampleCollection.js';
-import {readAnnotatedStandard} from '../analysis/GcAnnotatedStandard.js';
+import {readAnnotatedStandard,readAnnotatedStandardRecord,GC_STANDARD_SCHEMA} from '../analysis/GcAnnotatedStandard.js';
 import {gcDialogueContext} from '../analysis/GcDialogueContext.js';
 import {gcIntegrationChatEvidence} from '../analysis/GcChatEvidence.js';
 import {inspectGcTrace,inspectGcGraph,explainGcPeaks,type GcTraceSelection} from '../analysis/GcTraceInspection.js';
@@ -28,6 +28,8 @@ import {interactionAdapter,verifyInteractionReferences} from './InteractionAdapt
 import {acceptedActiveTab} from './WorkspaceTaskEntry.js';
 import {projectAgentTask,readAgentTask} from './TaskProjection.js';
 import type {AgentTaskState,RuntimeTask,RuntimeAction,RuntimeCommand,ReviewReference} from './types.js';
+import {ComponentReadinessError,readContinuationSource,type ContinuationSource} from './ComponentContinuation.js';
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 const BASE='https://computable-lab.com/schema/computable-lab/workflow/';
 
 /** Own the conversation and recovery metadata. FormDraftService owns all
@@ -59,6 +61,33 @@ export class GcTaskService {
   });
  }
  get(id:string){return readAgentTask(this.ctx,this.root,this.actor,id)}
+ /** Metadata-only verification of a previously accepted version. Detailed
+  * acquisition-byte checks still belong to native selection/save/execution. */
+ private async inspectSavedStandard(value:unknown,scope?:{acl:AclSnapshot}){
+  if(!this.ctx.validator.validate(value,GC_STANDARD_SCHEMA+'#/$defs/reference').valid)throw new ComponentReadinessError('incompatible','Choose a revision-pinned annotated standard.','Select a saved annotated-standard version.');
+  const ref=object(value),pins=[String(ref.id),String(object(ref.revisionRef).id)],sources:ContinuationSource[]=[],acl=scope?.acl??await this.ctx.authorizationService.buildAclSnapshot();
+  const read=async(id:string)=>{const record=await readContinuationSource(this.ctx,this.actor,id,undefined,acl);sources.push({recordId:id,revision:token(record)!});return record};
+  const head=await read(pins[0]!),revision=await read(pins[1]!),frozen=object(object(revision.payload).snapshot);
+  if(contentHash(head.payload)!==object(revision.payload).contentHash)throw new ComponentReadinessError('stale','The selected annotated standard changed.','Select its accepted saved version again.');
+  const receipt=object(frozen.review);if(typeof receipt.draftId==='string')await read(receipt.draftId);
+  for(const [role,value]of Object.entries(object(frozen.sources))){
+   const pin=object(value),record=await read(String(pin.id)),saved=await read(String(object(pin.revisionRef).id));
+   if(!['measurement','method','engine'].includes(role)&&contentHash(record.payload)!==object(saved.payload).contentHash)throw new ComponentReadinessError('stale','A pinned standard source changed.','Review the changed source and select an accepted standard version.');
+  }
+  try{return {...await readAnnotatedStandardRecord(this.ctx,this.actor,value,acl),sources}}
+  catch{throw new ComponentReadinessError('incompatible','The annotated standard does not have valid accepted source lineage.','Review the standard publication and its pinned evidence.');}
+ }
+ async verifyReusableOutput(port:string,value:unknown,receipt:ReviewReference,inspection?:{acl:AclSnapshot}){
+  if(port!=='annotatedStandard')throw new ComponentReadinessError('incompatible','This output is not owned by GC Standard Review.','Choose a declared saved output.');
+  const verified=await this.inspectSavedStandard(value,inspection);
+  if(verified.payload.review.draftId!==receipt.draftId||verified.payload.review.revision!==receipt.revision)throw new ComponentReadinessError('incompatible','The annotated standard belongs to another native receipt.','Select the output published by this review.');
+  return {sources:verified.sources};
+ }
+ async inspectEntry(inputs:Record<string,unknown>,inspection?:{acl:AclSnapshot}){
+  if(this.adapterId==='gc-review')return {sources:[]};
+  if(!inputs.annotatedStandard)throw new ComponentReadinessError('missing','Choose a saved annotated standard first.','Select or finish a standard review.');
+  return {sources:(await this.inspectSavedStandard(inputs.annotatedStandard,inspection)).sources};
+ }
  protected proposalBasis(action:RuntimeAction){
   // Source-editor choice and conversion controls may affect a subsequent intent,
   // even though changing those controls alone does not invalidate a form draft.
@@ -90,7 +119,7 @@ export class GcTaskService {
    analysisContracts[role]=gcEngineContract(object(run.payload));
    sources.push({role,recordId:run.recordId,revision:token(run),artifacts});
   }
-  const evidence={...context,contextVersion:1,displayedSources:sources,analysisContracts,nextIntegration:{engineRef:recipe.engineRef,engineContract:gcEngineContract({engineProvenance:{engineRef:recipe.engineRef}}),meaning:'The engine for a newly compiled integration. This is not the engine of an existing selected result. A new result requires native compilation, scientist acceptance and explicit execution.'},inspectionGuide:'Use inspect_gc_graph for the complete saved graph overview and explain_gc_peaks for a missing feature before suggesting a lever. These are compact evidence reads. Use inspect_gc_trace only when every raw sample in a narrower interval is needed. The producing engine contract defines what each lever actually does; do not infer FWHM, derivative detection or a newer integration from a reference retention time.',evidenceLimits:Object.values(object(context.evidenceGuide)).map(String)};
+  const evidence={...context,contextVersion:1,displayedSources:sources,analysisContracts,nextIntegration:{engineRef:recipe.engineRef,engineContract:gcEngineContract({engineProvenance:{engineRef:recipe.engineRef}}),meaning:'The engine for a newly compiled integration. This is not the engine of an existing selected result. A new result requires native compilation, scientist acceptance and explicit execution.'},inspectionGuide:'Use inspect_gc_graph for the complete saved graph overview and explain_gc_peaks for a missing feature before suggesting a lever. These are compact evidence reads. Use inspect_gc_trace only when every raw sample in a narrower interval is needed. The producing engine contract defines what each lever actually does; do not infer FWHM, derivative detection or a newer integration from a reference retention time.',evidenceLimits:[...Object.values(object(context.evidenceGuide)).map(String),'Continuation readiness verifies accepted standard metadata and source revisions. Original artifact bytes are rechecked on native selection and use; readiness does not authorize a save or integration.']};
   return {...evidence,modelContext:gcDialogueContext(evidence)};
  }
  async chatReadTools(id:string,snapshot?:Record<string,unknown>):Promise<NativeReadTools|null>{

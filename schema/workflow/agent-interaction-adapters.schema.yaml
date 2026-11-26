@@ -247,6 +247,8 @@ $defs:
     - useWhen
     - limitations
     properties:
+      continuation:
+        $ref: component-continuation.schema.yaml#/$defs/declaration
       conformanceProfile:
         const: native-ai-v1
       qualification:
