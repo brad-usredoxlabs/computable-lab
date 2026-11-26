@@ -61,6 +61,13 @@ export function SequenceLibraryPage(){
  const openAlignment=async()=>{
   if(!saved||!savedId)return
   await native.flush()
+  if(action?.adapterId==='sequence-library'&&native.task&&native.controller?.view){
+   const context=await agentTaskApi.continuation(native.controller.view.state.conversationId,{taskId:native.task.taskId,actionId:action.actionId})
+   const selected=context.lifecycle.acceptedOutputs.collectionRevision
+   if(selected?.status!=='ready'||(selected.value as {id?:string})?.id!==savedId)throw new Error('The saved collection changed. Review its selected version before opening alignment.')
+   await native.controller.continueComponent(context,'align-collection')
+   return
+  }
   const projectId=saved.projectIds?.[0]??saved.payload.projectIds?.[0]??saved.payload.links?.studyId??''
   // Keep the curation recoverable in its original conversation. The next
   // component starts its own thread and consumes only the saved revision.

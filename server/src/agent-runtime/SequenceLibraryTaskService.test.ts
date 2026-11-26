@@ -31,6 +31,22 @@ it('imports and saves/revises a standalone collection, restores its board and co
  expect((await f.make().save(f.id,{...scope(finish.view),review:tuple(finish.compiled)})).state.activeTaskId).toBeNull();
  expect(view.state.activeTaskId).toBeNull();expect(view.state.tasks[0]!.actions[0]!.boundResult?.references.collectionRevision?.recordId).toBe(revision);
  expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);
+ const controller=new InteractionController(f.ctx,taskRoot(f.ctx),'USR-CONTRACT'),source=view.state.tasks[0]!.actions[0]!,taskId=view.state.tasks[0]!.taskId;
+ const {ChatTaskService}=await import('./ChatTaskService.js'),chat=new ChatTaskService(f.ctx,taskRoot(f.ctx)),{DnaAlignmentTaskService}=await import('./DnaAlignmentTaskService.js');
+ const writes=(['create','update','delete'] as const).map(method=>vi.spyOn(f.ctx.store,method));
+ // A completed producer stays consumed; ordinary continuation chat opens its
+ // declared consumer in the same task without republishing the collection.
+ const result=await chat.run('USR-CONTRACT','Align the collection I just saved','sequences',{labwares:[],availableVerbs:[],eventSummary:'Saved collection',agentTaskTurn:{conversationId:f.id,taskId,actionId:source.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{...f.input.binding,messageId:'align-saved',originRoute:view.projection.route}},async(_emit,_instruction,context)=>{
+  expect(context?.nativeInteraction).toMatchObject({readOnly:true,lifecycle:{completion:{status:'available'}}});
+  return {success:true,componentTransition:{transitionId:'align-collection'}};
+ },()=>{});
+ expect(result.success).toBe(true);view=await controller.get(f.id);
+ expect(view.state.tasks).toHaveLength(1);expect(view.state.tasks[0]!.taskId).toBe(taskId);expect(view.state.tasks[0]!.actions[0]!.status).toBe('consumed');
+ const consumer=view.state.tasks[0]!.actions[1]!;expect(consumer.adapterId).toBe('dna-alignment');expect(object(consumer.input.collectionRef).id).toBe(revision);expect(view.projection.route).toContain('/ingestion/dna?');
+ const inspected=await controller.componentContext(f.id,{taskId,actionId:source.actionId,consumerActionId:consumer.actionId});expect(inspected.resumeAvailable).toBe(false);expect((await controller.get(f.id)).state.tasks[0]!.currentActionId).toBe(consumer.actionId);
+ const independent=await new DnaAlignmentTaskService(f.ctx,taskRoot(f.ctx),'USR-CONTRACT').start({binding:{...f.input.binding,threadId:'independent-alignment'},requestId:'independent-alignment',projectIds:[],collectionRef:consumer.input.collectionRef});
+ expect(independent.state.tasks[0]!.actions[0]!.input.collectionRef).toEqual(consumer.input.collectionRef);
+ for(const write of writes)expect(write).not.toHaveBeenCalled();
 });
 it('refuses invented bases, rejects proposals without writes, and guards source and working-field freshness',async()=>{
  const f=await setup();let view=await f.make().update(f.id,{...scope(f.view),workingValues:{fields:{importText:'>Supplied\nACGT'}}});

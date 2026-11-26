@@ -33,7 +33,9 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  if(!action&&task.status==='completed'&&latestSaved?.adapterId&&Object.hasOwn(genomics,latestSaved.adapterId)){const savedUrl=object(latestSaved.continuation?.nativeSelection).url;if(typeof savedUrl==='string')route=savedUrl;}
  // A component may retain its registered native surface after completion.
  // The route still comes from trusted surface metadata and saved input pins.
- const declarations=!action&&task.status==='completed'&&latestSaved?.boundResult?object(object(parse(readFileSync(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'))).adapters):{};
+ const declarations=!action&&latestSaved?.boundResult?object(object(parse(readFileSync(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'))).adapters):{};
+ const destinations=object(object(object(declarations[String(latestSaved?.adapterId)]).discovery).continuation).destinations;
+ const componentSource=!action&&latestSaved?.boundResult&&Array.isArray(destinations)&&destinations.length?latestSaved:undefined;
  const completionOutput=object(object(object(declarations[String(latestSaved?.adapterId)]).discovery).recovery).completedSurfaceFor;
  const retainSurface=!action&&task.status==='completed'&&latestSaved?.boundResult&&typeof completionOutput==='string'&&Object.hasOwn(latestSaved.boundResult.references,completionOutput);
  const visibleAction=action&&['pending','saving'].includes(action.status)?action:retainSurface?latestSaved:undefined;
@@ -46,6 +48,7 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
   if(!pattern)throw new AgentRuntimeError('The native interaction route has no saved parameter for its declared paths.',503);
   route=pattern.replace(/:([A-Za-z0-9_]+)/g,(_token,key:string)=>encodeURIComponent(String(visibleAction.input[key])));
  }
+ if(componentSource&&!action&&!retainSurface)route='/agent/inspect/'+[state.conversationId,task.taskId,componentSource.actionId].map(encodeURIComponent).join('/')+'?agentInspect='+encodeURIComponent(componentSource.actionId);
  if(!route.startsWith('/')||route.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
  const url=new URL(route,'http://task.invalid');
  // Selection comes from the verified native completion, never a page callback.
@@ -70,8 +73,8 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  };
  const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal),journeyDefinition=taskJourneyDefinition(task);
  const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
- const turnPurpose=action||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
- return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
+ const turnPurpose=action||componentSource||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
+ return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
 }
 
 /** Shared restoration for chat and surface adapters. This reconciles metadata

@@ -32,7 +32,7 @@ it('persists all 36 confirmations in the first accepted transaction, clears nati
   const controller=new InteractionController(f.ctx,root,gcTestActor),context=await controller.chatContext(owner.conversationId),lifecycle=object(context!.lifecycle);
   const acceptedStandard=object(object(object(action.workingValues.lastAccepted).result).completion).annotatedStandardRef;
   expect(acceptedStandard).toBeDefined();
-  expect(lifecycle).toMatchObject({pendingReview:null,completion:{status:'available'},position:{taskStatus:'waiting',sourceActionStatus:'pending'},acceptedOutputs:{annotatedStandard:{status:'ready',value:acceptedStandard}},destinations:[{component:'gc-analysis',status:'ready',transitionSupported:false,executionAuthorized:false}]});
+  expect(lifecycle).toMatchObject({pendingReview:null,completion:{status:'available'},position:{taskStatus:'waiting',sourceActionStatus:'pending'},acceptedOutputs:{annotatedStandard:{status:'ready',value:acceptedStandard}},destinations:[{component:'gc-analysis',status:'ready',transitionSupported:true,executionAuthorized:false}]});
   expect(object(context!.modelContext).lifecycle).toEqual(lifecycle);
   const reads=await controller.chatReadTools(owner.conversationId,context!);
   expect(reads!.definitions.map(d=>d.function.name)).toContain('inspect_component_continuation');
@@ -54,6 +54,6 @@ it('persists all 36 confirmations in the first accepted transaction, clears nati
  view=await service.save(owner.conversationId,{taskId:owner.taskId,actionId:action.actionId,expectedRevision:finish.view.state.revision,review:gcTuple(finish.compiled)});
  const before=contentHash(view.state),writes=(['create','update','delete'] as const).map(method=>vi.spyOn(f.ctx.store,method));
  const snapshot=await new InteractionController(f.ctx,root,gcTestActor).continuationContext(owner.conversationId,{taskId:owner.taskId,actionId:action.actionId});
- expect(snapshot).toMatchObject({pendingReview:null,completion:{status:'available'},position:{taskStatus:'completed',sourceActionStatus:'consumed',activeActionId:null},acceptedOutputs:{annotatedStandard:{status:'ready',value:finish.compiled.result.annotatedStandardRef}},destinations:[{status:'ready',transitionSupported:false}]});
+ expect(snapshot).toMatchObject({pendingReview:null,completion:{status:'available'},position:{taskStatus:'completed',sourceActionStatus:'consumed',activeActionId:null},acceptedOutputs:{annotatedStandard:{status:'ready',value:finish.compiled.result.annotatedStandardRef}},destinations:[{status:'ready',transitionSupported:true}]});
  expect(contentHash((await service.get(owner.conversationId)).state)).toBe(before);for(const write of writes){expect(write).not.toHaveBeenCalled();write.mockRestore()}
 },180000);

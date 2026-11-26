@@ -1,18 +1,20 @@
 import {readJourneyView} from '../journeys/JourneyViewService.js';
 import {taskJourneyDefinition} from '../journeys/TaskJourneyDefinition.js';
 import type {AppContext} from '../server.js';
-import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
+import {AgentRuntimeError,AgentTaskRuntime,componentActionsConnected} from './AgentTaskRuntime.js';
 import {interactionAdapter,adapterForAction,type InteractionAdapter} from './InteractionAdapters.js';
 import type {MaterialTaskCompile} from './MaterialTaskService.js';
 import {object} from '../revisions/RecordRevisionService.js';
+import {withFileLock} from '../repo/withFileLock.js';
+import {join} from 'node:path';
 import {interactionHandlers} from './InteractionHandlers.js';
-import {readAgentTask} from './TaskProjection.js';
+import {readAgentTask,projectAgentTask} from './TaskProjection.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
 import {nativeProposalContract,validateNativeProposalRequest,NATIVE_AI_PROFILE,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
 import {inspectComponentContinuation,readContinuationSource,CONTINUATION_SCHEMA,type ContinuationNativeOwner,type ComponentLifecycle} from './ComponentContinuation.js';
 import {discoverComponents} from './ComponentCatalogue.js';
 import type {NativeReadTools} from '../ai/NativeReadTools.js';
-import type {RuntimeTask,RuntimeAction} from './types.js';
+import type {RuntimeTask,RuntimeAction,ChatTurn} from './types.js';
 
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
@@ -32,7 +34,7 @@ export interface InteractionHandler extends ContinuationNativeOwner {
  advance(conversationId:string,input:unknown):Promise<unknown>;
  dependency(conversationId:string,input:unknown):Promise<unknown>;
 }
-export type InteractionOperation=Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'|'verifyReusableOutput'|'inspectEntry'>;
+export type InteractionOperation=Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'|'verifyReusableOutput'|'inspectEntry'|'prepareTransitionEntry'>;
 export class InteractionController {
  private readonly handlers:Record<string,InteractionHandler>;
  private readonly runtime:AgentTaskRuntime;
@@ -67,10 +69,69 @@ export class InteractionController {
   const spec=await interactionAdapter(this.ctx,action.adapterId);
   return this.continuation(id,task,action,spec,this.handlers[spec.restoration]!,{taskId:state.activeTaskId??null,actionId:active?.currentActionId??null});
  }
+ async componentContext(id:string,raw:unknown){
+  const schema='https://computable-lab.com/schema/computable-lab/workflow/component-transition.schema.yaml#/$defs/source';
+  if(!this.ctx.validator.validate(raw,schema).valid)throw new AgentRuntimeError('Choose an exact producer task and action.',400);
+  const source=raw as {taskId:string;actionId:string;consumerActionId?:string},state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===source.taskId),action=task?.actions.find(a=>a.actionId===source.actionId);
+  if(!action?.adapterId)throw new AgentRuntimeError('The component is unavailable in this conversation.',404);
+  const spec=await interactionAdapter(this.ctx,action.adapterId);
+  const consumer=source.consumerActionId?task!.actions.find(a=>a.actionId===source.consumerActionId):undefined;
+  if(source.consumerActionId&&consumer?.componentTransition?.sourceActionId!==action.actionId)throw new AgentRuntimeError('The consumer did not select this producer.',422);
+  const lifecycle=consumer?await this.frozenContinuation(id,task!,action,consumer):await this.continuationContext(id,{taskId:source.taskId,actionId:source.actionId});
+  return {source:{...source,component:action.adapterId,title:spec.discovery!.title,status:action.status},lifecycle,currentRoute:projectAgentTask(this.ctx,state).projection.route,resumeAvailable:action.status==='suspended'&&Boolean(task!.currentActionId&&componentActionsConnected(task!,action.actionId,task!.currentActionId)),inspectionRoute:'/agent/inspect/'+[id,source.taskId,source.actionId].map(encodeURIComponent).join('/')+'?'+new URLSearchParams({agentConversation:id,agentTask:source.taskId,agentInspect:source.actionId,...(source.consumerActionId?{forActionId:source.consumerActionId}:{})}),outputLabels:Object.fromEntries(Object.entries(spec.outputs).map(([key,value])=>[key,value.meaning]))};
+ }
+ private async frozenContinuation(id:string,task:RuntimeTask,source:RuntimeAction,consumer:RuntimeAction){
+  const metadata=consumer.componentTransition!;
+  const {result:_selection,...rest}=source;
+  const pinned={...rest,workingValues:{...source.workingValues,lastAccepted:null,receipts:Object.values(metadata.outputs).map(output=>({review:output.receipt}))}};
+  const spec=await interactionAdapter(this.ctx,source.adapterId!);
+  return this.continuation(id,task,pinned,spec,this.handlers[spec.restoration]!);
+ }
+ async transition(id:string,raw:unknown,chat?:{messageId:string;delivery:NonNullable<ChatTurn['delivery']>}){
+  const schema='https://computable-lab.com/schema/computable-lab/workflow/component-transition.schema.yaml';
+  if(!this.ctx.validator.validate(raw,schema).valid)throw new AgentRuntimeError('Invalid component transition request.',400);
+  const input=raw as {taskId:string;sourceActionId:string;transitionId:string;contractHash:string;evidenceHash:string};
+  await this.runtime.get(id);
+  return withFileLock(join(this.root,'_tasks',this.actor,id+'.flow.lock'),async()=>{
+   const state=await this.runtime.transitionComponent(id,raw,async(state,replay)=>{
+    const task=state.tasks.find(t=>t.taskId===input.taskId)!,source=task.actions.find(a=>a.actionId===input.sourceActionId)!;
+    const sourceSpec=await interactionAdapter(this.ctx,source.adapterId!),declaration=sourceSpec.discovery?.continuation?.destinations.find(d=>d.id===input.transitionId);
+    if(!declaration)throw new AgentRuntimeError('Choose a declared next component.',422);
+    const lifecycle=replay?await this.frozenContinuation(id,task,source,replay):await this.continuation(id,task,source,sourceSpec,this.handlers[sourceSpec.restoration]!);
+    const destination=lifecycle.destinations.find(d=>d.id===input.transitionId);
+    if(lifecycle.contractHash!==input.contractHash)throw new AgentRuntimeError('The component contract changed. Review its declared entry again.');
+    if(destination?.status!=='ready'||!destination.transitionSupported)throw new AgentRuntimeError(destination?.diagnostic??'This destination has no native transition entry.',destination?.status==='forbidden'?403:422);
+    if(replay&&replay.componentTransition?.evidenceHash!==input.evidenceHash||!replay&&destination.evidenceHash!==input.evidenceHash)throw new AgentRuntimeError('The selected component inputs changed. Review their saved versions again.');
+    const spec=await interactionAdapter(this.ctx,destination.component),handler=this.handlers[spec.restoration]!;
+    const entry=replay?{input:replay.input,workingValues:replay.workingValues}:await handler.prepareTransitionEntry!({inputs:destination.inputs,source,task,conversationId:id});
+    const actionId=replay?.actionId??'component-'+contentHash([task.taskId,source.actionId,input.transitionId,input.contractHash,destination.inputs]).slice(0,32);
+    const metadata=replay?.componentTransition??{sourceActionId:source.actionId,transitionId:input.transitionId,contractHash:input.contractHash,evidenceHash:input.evidenceHash,inputs:destination.inputs,sources:[...Object.values(lifecycle.acceptedOutputs).flatMap(o=>o.sources??[]),...destination.sources],outputs:Object.fromEntries(Object.values(declaration.bindings).map(port=>[port,lifecycle.acceptedOutputs[port]!]))};
+    // Use the same registered route projection as ordinary native entry before
+    // committing metadata, so an invalid native entry cannot strand the task.
+    const candidate:RuntimeAction={actionId,capabilityId:spec.capability,surfaceId:spec.surface,adapterId:destination.component,input:entry.input,workingValues:entry.workingValues,status:'pending',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+    projectAgentTask(this.ctx,{...state,activeTaskId:task.taskId,tasks:state.tasks.map(t=>t.taskId===task.taskId?{...t,status:'waiting',currentActionId:actionId,actions:[...t.actions.filter(a=>a.actionId!==actionId),candidate]}:t)});
+    return {actionId,capabilityId:spec.capability,surfaceId:spec.surface,...entry,metadata};
+   },chat);
+   return projectAgentTask(this.ctx,state);
+  });
+ }
+ async resumeComponent(id:string,raw:unknown){
+  await this.runtime.get(id);
+  return withFileLock(join(this.root,'_tasks',this.actor,id+'.flow.lock'),async()=>projectAgentTask(this.ctx,await this.runtime.resumeComponent(id,raw,async(state,target)=>{
+   const task=state.tasks.find(t=>t.actions.includes(target))!,spec=await interactionAdapter(this.ctx,target.adapterId!),owner=this.handlers[spec.restoration]!,acl=await this.ctx.authorizationService.buildAclSnapshot();
+   if(target.componentTransition){
+    const source=task.actions.find(a=>a.actionId===target.componentTransition!.sourceActionId)!,lifecycle=await this.frozenContinuation(id,task,source,target),destination=lifecycle.destinations.find(d=>d.id===target.componentTransition!.transitionId);
+    if(lifecycle.contractHash!==target.componentTransition.contractHash||destination?.status!=='ready')throw new AgentRuntimeError(destination?.diagnostic??'The retained input contract changed; inspect its saved evidence.',destination?.status==='forbidden'?403:409);
+   }
+   if(!owner.inspectEntry)throw new AgentRuntimeError('This component cannot restore its retained entry.',422);
+   await owner.inspectEntry(target.componentTransition?.inputs??{},{acl,action:target});
+  })));
+ }
  async chatContext(id:string){
-  const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
+  const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===(task.currentActionId??task.context.componentSourceActionId));
   if(!action?.adapterId)return null;
   const spec=await interactionAdapter(this.ctx,action.adapterId),handler=this.handlers[spec.restoration]!,definition=taskJourneyDefinition(task!);
+  if(!task!.currentActionId&&action.status==='consumed')return {component:action.adapterId,readOnly:true,lifecycle:await this.continuation(id,task!,action,spec,handler)};
   const native=handler.chatContext?await handler.chatContext(id):{fields:object(action.workingValues.fields),review:action.review??null};
   if(spec.discovery?.conformanceProfile===NATIVE_AI_PROFILE&&!this.ctx.validator.validate(native,NATIVE_CONTEXT_SCHEMA).valid)throw new AgentRuntimeError('The component is missing required native evidence fields.',503);
   if(spec.discovery?.aiContext&&!this.ctx.validator.validate(native,spec.discovery.aiContext.schema).valid)throw new AgentRuntimeError('The component AI evidence snapshot does not match its declared contract.',503);
@@ -78,12 +139,12 @@ export class InteractionController {
   return {component:action.adapterId,...native,lifecycle,...(native.modelContext?{modelContext:{...object(native.modelContext),lifecycle}}:{}),...(definition?{journey:await readJourneyView(this.ctx,this.root,this.actor,definition,{conversationId:id,taskId:task!.taskId})}:{})};
  }
  async chatReadTools(id:string,snapshot?:Record<string,unknown>){
-  const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===task.currentActionId);
+  const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===(task.currentActionId??task.context.componentSourceActionId));
   if(!action?.adapterId)return null;
   const spec=await interactionAdapter(this.ctx,action.adapterId),declared=spec.discovery?.aiContext?.readTools??[];
-  const strict=spec.discovery?.conformanceProfile===NATIVE_AI_PROFILE;
+  const readOnly=!task!.currentActionId&&action.status==='consumed',strict=!readOnly&&spec.discovery?.conformanceProfile===NATIVE_AI_PROFILE;
   if(!declared.length&&!strict&&!spec.discovery?.continuation)return null;
-  const handler=this.handlers[spec.restoration]!,tools=await handler.chatReadTools?.(id,snapshot)??null;
+  const handler=this.handlers[spec.restoration]!,tools=readOnly?null:await handler.chatReadTools?.(id,snapshot)??null;
   if(strict&&!tools)throw new AgentRuntimeError('The component has no current-source verifier.',503);
   if(tools&&typeof tools.verifyCurrent!=='function')throw new AgentRuntimeError('The component has no native inspection source verifier.',503);
   if(tools&&(new Set(tools.definitions.map(tool=>tool.function.name)).size!==tools.definitions.length||tools.definitions.some(tool=>tool.function.name==='agent_intent')))throw new AgentRuntimeError('The component inspection tool names conflict with native proposal transport.',503);
@@ -100,7 +161,7 @@ export class InteractionController {
   if(nativeTools?.definitions.some(d=>d.function.name===inspectDefinition.function.name))throw new AgentRuntimeError('Native inspection conflicts with the shared continuation tool.',503);
   const verifyCurrent=async()=>{
    await nativeTools?.verifyCurrent();
-   const fresh=await this.runtime.get(id),current=fresh.tasks.find(t=>t.taskId===fresh.activeTaskId),selected=current?.actions.find(a=>a.actionId===current.currentActionId);
+   const fresh=await this.runtime.get(id),current=fresh.tasks.find(t=>t.taskId===fresh.activeTaskId),selected=current?.actions.find(a=>a.actionId===(current.currentActionId??current.context.componentSourceActionId));
    if(current?.taskId!==task!.taskId||selected?.actionId!==action.actionId)throw new AgentRuntimeError('The native continuation changed while this request was being prepared. Read its current state.',409);
    const acl=await this.ctx.authorizationService.buildAclSnapshot();
    for(const source of [...Object.values(lifecycle.acceptedOutputs).flatMap(o=>o.sources??[]),...lifecycle.destinations.flatMap(d=>d.sources)])await readContinuationSource(this.ctx,this.actor,source.recordId,source.revision,acl);

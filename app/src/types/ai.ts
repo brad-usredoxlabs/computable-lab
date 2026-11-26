@@ -629,6 +629,7 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  componentTransition?:{transitionId:string}
   workstateProposal?:Record<string,unknown>
   protocolEdit?: {protocolId?:string;ops:unknown[]}
   gcReviewProposal?:Record<string,unknown>

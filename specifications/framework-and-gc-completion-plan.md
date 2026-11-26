@@ -1,6 +1,6 @@
 # Framework and GC Component Completion Plan
 
-**Status:** Stage 1 implemented; Stages 2–5 planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
+**Status:** Stages 1–2 implemented; Stages 3–5 planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
 
 Complete the shared discovery and transition mechanism, migrate GC Standard Review to the modern component contract, and qualify the complete multi-sample GC Analysis workflow. A scientist must be able to save a standard, ask to compare multiple samples, and continue in GC Analysis with that exact standard version and the original conversation retained.
 
@@ -8,8 +8,8 @@ Complete the shared discovery and transition mechanism, migrate GC Standard Revi
 
 | Area | Current implementation | Required completion |
 |---|---|---|
-| Shared discovery | Stage 1 exposes the current component and bounded declared-destination metadata with verified readiness | Adopt declarations across remaining components and implement the Stage 2 transition |
-| Shared navigation | Workspace invocation, composition and domain continuations exist, but active native dialogue cannot propose a general component transition | One declared, controller-owned transition path for AI and manual controls |
+| Shared discovery | Stages 1–2 expose declared destinations, native readiness and shared transitions | Adopt declarations across remaining components |
+| Shared navigation | The shared transition command and AI/manual controls retain exact saved inputs and both forms | Complete remaining component adoption and whole-journey qualification |
 | Completion context | Stage 1 separates pending proposals, verified reusable outputs, execution, freshness and workflow position, retaining them in AI projection | Continue component-specific adoption; historical viewed position remains unknown until a view owner supplies it |
 | GC Standard Review | Native saves, inspection and verified reusable standard context work; `gc-review` remains a legacy admission exception | Complete `native-ai-v1` adoption and a qualified GC Analysis handoff |
 | GC Analysis | Collections, multi-sample matching, within-sample percentages, reports and exports are implemented | Audit independent entry, retained task ownership, all boards and the complete producer-to-report workflow |
@@ -49,6 +49,8 @@ Expose the current component plus compact metadata for its declared adjacent des
 **Acceptance:** a generic producer/consumer fixture proves that the AI receives a declared destination and verified saved output while pending review is null. Missing, stale, forbidden and incompatible outputs remain distinguishable. Discovery and readiness inspection perform no scientific writes or execution. An unchanged source context produces the same warm and ordinary prompt grounding.
 
 ## Stage 2 Shared component transitions
+
+**Implemented:** one controller-owned AI/manual transition, frozen native inputs, retained producer/consumer forms, read-only input inspection, return and duplicate/restart recovery. GC Review → GC Analysis and Sequence Library → DNA Alignment exercise the same command. See [the Stage 2 receipt](framework-gc-stage-2-20261126.md) for test scope and remaining component/journey work.
 
 Implement a shared schema-bound transition proposal and controller command using the existing navigation, composition and native-start seams. The model chooses only declared destination/transition identities; the server resolves routes and exact source bindings. The same path powers a manual next-step control, so manual and AI entry cannot diverge.
 

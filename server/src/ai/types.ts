@@ -796,6 +796,7 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  componentTransition?:{transitionId:string};
   /** Unaccepted proposal for the server-bound native component. The task
    * controller validates/compiles it; no client action is authorized by it. */
   nativeProposal?: Record<string,unknown>;

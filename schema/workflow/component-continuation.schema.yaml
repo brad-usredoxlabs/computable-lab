@@ -74,7 +74,7 @@ $defs:
       schema: {type: string}
       status: {$ref: '#/$defs/status'}
       value: {}
-      receipt: {$ref: agent-task-runtime.schema.yaml#/$defs/review}
+      receipt: {$ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/accept}
       sources: {$ref: '#/$defs/sources'}
       diagnostic: {type: string}
       recovery: {type: string}
@@ -90,7 +90,7 @@ $defs:
       contractHash: {type: [string, 'null']}
       pendingReview:
         anyOf:
-        - {$ref: agent-task-runtime.schema.yaml#/$defs/review}
+        - {$ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/accept}
         - {type: 'null'}
       acceptedOutputs:
         type: object
@@ -121,7 +121,7 @@ $defs:
         items:
           type: object
           additionalProperties: false
-          required: [id, component, title, installed, status, inputs, sources, executionAuthorized, transitionSupported]
+          required: [id, component, title, installed, status, inputs, sources, executionAuthorized, transitionSupported, evidenceHash]
           properties:
             id: {type: string}
             component: {type: string}
@@ -133,4 +133,5 @@ $defs:
             recovery: {type: string}
             sources: {$ref: '#/$defs/sources'}
             executionAuthorized: {const: false}
-            transitionSupported: {const: false, description: Stage 1 inspects readiness only; the controller transition command is a separate delivery.}
+            transitionSupported: {type: boolean, description: Native metadata entry is installed; scientific acceptance and execution remain separate.}
+            evidenceHash: {type: string, pattern: '^[a-f0-9]{64}$'}

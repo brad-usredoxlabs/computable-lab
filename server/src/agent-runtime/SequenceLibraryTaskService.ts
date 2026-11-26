@@ -17,6 +17,9 @@ import {acceptedActiveTab} from './WorkspaceTaskEntry.js';
 import {projectAgentTask} from './TaskProjection.js';
 import {RetainedSequenceSearch} from './RetainedSequenceSearch.js';
 import type {AgentTaskState,RuntimeTask,RuntimeAction,RuntimeCommand,ReviewReference,ConversationBinding} from './types.js';
+import {inspectGenomicsHandoff} from '../sequences/GenomicsHandoff.js';
+import {ComponentReadinessError,readContinuationSource} from './ComponentContinuation.js';
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 const BASE='https://computable-lab.com/schema/computable-lab/';
 type Scope={taskId:string;actionId:string;expectedRevision:number};
 const tuple=(c:CompiledDraft):ReviewReference=>({draftId:c.draftId,revision:c.revision,reviewHash:c.reviewHash});
@@ -77,6 +80,20 @@ export class SequenceLibraryTaskService {
   });
  }
  get(id:string){return this.restoreRead(id)}
+ async verifyReusableOutput(port:string,value:unknown,receipt:ReviewReference,inspection?:{acl:AclSnapshot}){
+  if(port!=='collectionRevision')throw new ComponentReadinessError('incompatible','Choose a reviewed sequence collection.','Save a collection revision.');
+  const ref=object(value),record=await readContinuationSource(this.ctx,this.actor,String(ref.id),undefined,inspection?.acl),draft=await readContinuationSource(this.ctx,this.actor,receipt.draftId,undefined,inspection?.acl),result=object(object(object(draft.payload).compiled).result);
+  if(contentHash(result.revisionRef)!==contentHash(value)||object(record.payload).sourceRecordId!==result.recordId)throw new ComponentReadinessError('incompatible','The collection revision does not belong to this receipt.','Select the reviewed collection.');
+  const inspected=await inspectGenomicsHandoff(this.ctx,this.actor,{handoffType:'library',collectionRef:value}),sources=[];
+  for(const item of inspected.sources){const saved=await readContinuationSource(this.ctx,this.actor,item.ref.id,undefined,inspection?.acl);sources.push({recordId:saved.recordId,revision:token(saved)!})}
+  return {sources};
+ }
+ async inspectEntry(_inputs:Record<string,unknown>,inspection?:{acl:AclSnapshot;action?:RuntimeAction}){
+  const sources=[];
+  for(const id of sequenceProjectIds(inspection?.action?.input??{})){const record=await readContinuationSource(this.ctx,this.actor,id,undefined,inspection?.acl);sources.push({recordId:id,revision:token(record)!})}
+  for(const id of object(inspection?.action?.workingValues.fields).selection as string[]??[]){const record=await readContinuationSource(this.ctx,this.actor,id,undefined,inspection?.acl);sources.push({recordId:id,revision:token(record)!})}
+  return {sources};
+ }
  searches(){return new RetainedSequenceSearch(this.ctx,this.root,this.actor,'sequence-library')}
  async update(id:string,raw:unknown){
   const input=this.validate<Scope&{expectedActionRevision?:number;workingValues:Record<string,unknown>}>(raw,BASE+'workflow/agent-task-runtime.schema.yaml#/$defs/materialUpdate');

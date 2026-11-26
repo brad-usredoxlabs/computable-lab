@@ -82,6 +82,7 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
      const consumer=Object.hasOwn(registry.adapters,destination.component)?registry.adapters[destination.component]:undefined;
      if(!consumer)reasons.push('Continuation destination is not declared: '+destination.component);
      else if(!consumer.discovery?.continuation)reasons.push('Continuation destination has no entry contract: '+destination.component);
+     else if(typeof nativeHandlerType(consumer.restoration)?.prototype.prepareTransitionEntry!=='function')reasons.push('Continuation destination has no native transition entry: '+destination.component);
      for(const [input,port]of Object.entries(destination.bindings))if(!Object.hasOwn(continuation.outputs,port)||!Object.hasOwn(consumer?.discovery?.inputs??{},input)||consumer?.discovery?.inputs?.[input]?.schema!==continuation.outputs[port]?.schema)reasons.push('Continuation binding has incompatible ports: '+destination.id+'.'+input);
     }
    }

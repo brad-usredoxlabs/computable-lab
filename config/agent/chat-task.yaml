@@ -6,7 +6,7 @@ dialogueResultFields: [success, notes, error, clarificationNeeded, proseDelivera
 dialogueInstruction: >-
   This turn discusses the same pending task and its current native review.
   Answer the scientist's question using the supplied working fields and evidence.
-  This turn cannot modify fields, navigate, save, or execute. Explain suggested
+  This turn cannot modify fields, save, or execute. Use only a declared component_transition for requested navigation. Explain suggested
   revisions and direct the scientist to the existing native controls; never
   claim that a suggestion has been applied. The objective and unsaved form remain active.
 interactionOverrides:
@@ -144,7 +144,8 @@ interactionOverrides:
       Declare unavailable components only when the scientist provides a reason; no zero quantities.
       For integration, propose integrate-gc with parameterChanges containing only changed settings (the native owner merges the current working parameters), preserving
       exclusions, manual splits and units. Never tune peak counts to match a library. The native compiler
-      owns diagnostics, projection and acceptance. Do not save, execute, navigate or claim calibration.
+      owns diagnostics, projection and acceptance. Do not save, execute or claim calibration.
+      For a requested declared next component, use component_transition when offered; it opens the saved version and retains current edits.
 
   gc-analysis:
     contextSources: []

@@ -302,11 +302,14 @@ gaps:
       tracked separately below.
   - id: active-component-discovery-and-transition
     owner: CC-05b
-    status: pending
-    detail: Stage 1 implements bounded declared-destination discovery and native
-      readiness inspection. Stage 2 still needs the shared controller-owned
-      AI/manual transition, retained task/edits and idempotent entry recovery.
-      See specifications/framework-and-gc-completion-plan.md Stages 1 and 2.
+    status: resolved
+    detail: Stages 1–2 implement bounded discovery, native output readiness and
+      one shared AI/manual transition with exact selected inputs, retained task,
+      producer/consumer edits, inspection/return and duplicate/restart recovery.
+      GC and Sequence Library to DNA Alignment fixtures assert no scientific
+      writes/runs during navigation. Shared rendered controls are exercised at
+      desktop, 390px and 320px. Full GC component and journey adoption remain
+      separate open gaps. See specifications/framework-gc-stage-2-20261126.md.
   - id: native-completion-context
     owner: CC-05b
     status: resolved

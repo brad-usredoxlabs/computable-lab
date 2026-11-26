@@ -6,7 +6,7 @@ Status: implemented contract and scaffold. GC and genomics are the initial produ
 
 **Coverage update 2026-11-26:** the scaffold and installation gates do not yet enforce the complete active-chat discovery and component-transition requirements. GC Standard Review remains a legacy admission exception, while GC Analysis has adopted `native-ai-v1`. The [completion plan](framework-and-gc-completion-plan.md) closes these gaps. The checklist below is required for a complete new component; existing scaffold output is not proof that every item is implemented.
 
-Stage 1 now implements optional version-1 continuation declarations, native completion/readiness checks, bounded adjacent discovery and authoritative lifecycle projection. Installation validates that facet when present. Transition commands and complete scaffold/journey enforcement remain later stages.
+Stage 1 now implements optional version-1 continuation declarations, native completion/readiness checks, bounded adjacent discovery and authoritative lifecycle projection. Installation validates that facet when present. Stage 2 adds the shared transition command and native entry; complete scaffold/journey enforcement remains Stage 5.
 
 ## Start with the scientific owner
 
@@ -41,7 +41,7 @@ Implement `verifyReusableOutput(port, value, receipt)` and `inspectEntry(inputs)
 
 These methods may receive an optional server-owned `inspection` argument with a request-scoped `acl` snapshot. Forward it through native readers to avoid repeating policy scans for every source. Never retain it across inspections: a later verification rebuilds authorization so revoked access remains visible.
 
-Use the Stage 2 shared transition command for both AI and manual next-step controls when that command is implemented. Stage 1 reports `transitionSupported: false` and performs readiness inspection only. Retain the task, exact source version, producer history and pending edits. The receiving owner verifies source relationships and authorization. Opening another board must remain distinguishable from changing the active owner, accepting a scientific change and running an engine.
+Use the Stage 2 shared transition command for both AI and manual next-step controls. Installed consumers with native transition entry report `transitionSupported: true`; readiness does not grant scientific save/run authority. Retain the task, exact source version, producer history and pending edits. The receiving owner verifies source relationships and authorization. Opening another board must remain distinguishable from changing the active owner, accepting a scientific change and running an engine.
 
 Qualify an ordinary-language request from the producer, the actual destination, independent consumer entry, and return to unfinished work. Include saved output with no pending proposal, missing/stale/forbidden outputs, duplicate/lost entry responses and edits retained across historical inspection. Read back accepted native records and assert that discovery/navigation perform no scientific writes or execution. Test the rendered controls on desktop, 390px, 320px and with the keyboard.
 
@@ -94,3 +94,12 @@ outputs. Declaring `recovery.completedSurfaceFor: report` retains the registered
 surface after verified completion produces that declared output, using saved action input parameters; no model
 or browser callback supplies the route. Components without this declaration keep
 their existing completion navigation.
+
+
+## Shared transition entry (Stage 2)
+
+A producer declares typed accepted output paths and bounded destinations in `discovery.continuation`; a consumer declares required typed inputs and implements `inspectEntry` and read-only `prepareTransitionEntry`. The entry method returns the same native input/working-value semantics as independent entry. It does not create scientific records or execute. Do not add routes or domain-specific dispatch to the AI loop.
+
+Use the shared continuation controls or `continueComponent` for conversation-owned manual entry, including existing native next-step buttons. Flush local working buffers before reading/capturing the command revision. Keep the displayed contract/evidence hashes: a newer saved version requires a new selection, not a silent rebind. The controller owns the destination route, original task, retained forms and frozen output receipts. Use `inspectComponent` to view selected saved inputs and `resumeComponent` only to change the editable owner. Completed producers remain read-only during ordinary continuation chat.
+
+Prove independent entry, an open producer with accepted output and pending edits/review, completed-producer dialogue, stale/access/busy failures, duplicate/lost response/restart, frozen selected versions, inspection without ownership change and restoration of both forms. Assert no scientific store writes or runner calls. Keep deterministic native tests, rendered shared-control fixtures and complete real workflow/model evidence separately scoped. See [Stage 2 implementation and limits](framework-gc-stage-2-20261126.md); whole-journey scaffold/enforcement work remains Stage 5.

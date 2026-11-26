@@ -22,6 +22,8 @@ import {acceptedActiveTab} from './WorkspaceTaskEntry.js';
 import {projectAgentTask} from './TaskProjection.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
 import type {AgentTaskState,RuntimeTask,RuntimeAction,RuntimeCommand,ReviewReference,ConversationBinding} from './types.js';
+import {readContinuationSource,ComponentReadinessError} from './ComponentContinuation.js';
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 
 const BASE='https://computable-lab.com/schema/computable-lab/workflow/';
 export const dnaTaskPolicy=()=>parse(readFileSync(new URL('../../../config/sequence-analysis/alignment-task.yaml',import.meta.url),'utf8')) as {
@@ -70,6 +72,17 @@ export class DnaAlignmentTaskService {
       state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{studyId,projectRevision:token(project),entryReview:input.review}});
       return projectAgentTask(this.ctx,state);
     });
+  }
+  async inspectEntry(inputs:Record<string,unknown>,inspection?:{acl:AclSnapshot}){
+    if(!this.ctx.validator.validate(inputs.collectionRef,'https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml').valid)throw new ComponentReadinessError('incompatible','Choose an immutable sequence collection revision.','Select a reviewed collection.');
+    const verified=await inspectGenomicsHandoff(this.ctx,this.actor,{handoffType:'library',collectionRef:inputs.collectionRef}),sources=[];
+    for(const source of verified.sources){const record=await readContinuationSource(this.ctx,this.actor,source.ref.id,undefined,inspection?.acl);sources.push({recordId:record.recordId,revision:token(record)!})}
+    return {sources};
+  }
+  async prepareTransitionEntry({inputs,source}:{inputs:Record<string,unknown>;source:RuntimeAction;task:RuntimeTask;conversationId:string}){
+    await this.inspectEntry(inputs);
+    const evidence=await alignmentEvidence(this.ctx,this.actor,{collectionRef:String(object(inputs.collectionRef).id)}),reader=this.sequences().forReading(),filing=await resolveSequenceProjects(reader,source.input,evidence.collection),record=await reader.read(evidence.collectionId),config=await import('../sequences/sequenceRuntime.js').then(m=>m.sequenceConfig('alignment'));
+    return {input:{...filing,studyId:filing.studyId??'',collectionRef:inputs.collectionRef,componentEntry:true},workingValues:{collection:{recordId:object(record.payload).sourceRecordId,revisionRef:inputs.collectionRef},fields:{stage:'result',selection:evidence.members.map(m=>m.revisionId),label:evidence.collection.label,parameters:config.parameters,alignmentSelection:{}}}};
   }
   private async startCollection(input:Record<string,any>){
     if(input.library){await inspectGenomicsHandoff(this.ctx,this.actor,input.library);if(input.collectionRef&&input.collectionRef.id!==input.library.collectionRef.id)throw new AgentRuntimeError('The Library port names a different collection.');input={...input,collectionRef:input.library.collectionRef};}

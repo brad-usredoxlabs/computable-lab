@@ -92,6 +92,19 @@ it('refuses a client-only inspection declaration without a server executor',asyn
 
 const genericContext={...context,agentDiscussionTool:{intent:'native_proposal',inputField:'proposal',schema:{type:'object',additionalProperties:false,required:['operation','note'],properties:{operation:{const:'fixture-previously-unknown-operation'},note:{type:'string'}}}}};
 const genericChunk=(args:unknown):StreamChunk=>({id:'generic',choices:[{index:0,delta:{tool_calls:[{id:'generic-call',type:'function',function:{name:'agent_intent',arguments:typeof args==='string'?args:JSON.stringify(args)}}]},finish_reason:'tool_calls'}]});
+const continuationContext={...genericContext,nativeInteraction:{component:'fixture-producer',readOnly:true,lifecycle:{destinations:[{id:'prepare',status:'ready',transitionSupported:true}]}}};
+it('offers and transports only the declared transition ID, with no general navigation or scientific tool dispatch',async()=>{
+ const f=setup([genericChunk({intent:'component_transition',transition:{transitionId:'prepare'}})]);
+ expect(await f.run({context:continuationContext})).toMatchObject({success:true,componentTransition:{transitionId:'prepare'}});
+ const validate=new Ajv2020({strict:false,allErrors:true}).compile(f.requests[0]!.tools![0]!.function.parameters);
+ expect(validate({intent:'component_transition',transition:{transitionId:'prepare'}})).toBe(true);
+ expect(validate({intent:'component_transition',transition:{transitionId:'other'}})).toBe(false);
+ expect(validate({intent:'native_proposal',proposal:{operation:'publish'}})).toBe(false);
+ expect(f.execute).not.toHaveBeenCalled();expect(f.preflight).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();
+});
+it.each([{intent:'component_transition',transition:{transitionId:'unknown'}},{intent:'component_transition',transition:{transitionId:'prepare',route:'/invented'}},{intent:'component_transition',transition:{transitionId:'prepare'},actor:'OTHER'},{intent:'native_proposal',proposal:{operation:'publish'}}])('refuses invalid transition authority or scientific changes from a completed producer: %j',async args=>{
+ const f=setup([genericChunk(args)]);expect((await f.run({context:continuationContext})).success).toBe(false);expect(f.execute).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();
+});
 it('returns a novel native proposal without an entry in the central intent enum or a domain dispatch branch',async()=>{
  const proposal={operation:'fixture-previously-unknown-operation',note:'Original note'},f=setup([genericChunk({intent:'native_proposal',proposal,text:'Review this note.'})]);
  expect(await f.run({context:genericContext})).toMatchObject({success:true,nativeProposal:proposal,notes:['Review this note.'],usage:{turns:1,toolCalls:0}});

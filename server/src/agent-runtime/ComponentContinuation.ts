@@ -17,7 +17,8 @@ export interface ContinuationDeclaration {
 }
 export interface ContinuationNativeOwner {
  verifyReusableOutput?(port:string,value:unknown,receipt:ReviewReference,inspection?:{acl:AclSnapshot}):Promise<{sources:ContinuationSource[]}>;
- inspectEntry?(inputs:Record<string,unknown>,inspection?:{acl:AclSnapshot}):Promise<{sources:ContinuationSource[]}>;
+ inspectEntry?(inputs:Record<string,unknown>,inspection?:{acl:AclSnapshot;action?:RuntimeAction}):Promise<{sources:ContinuationSource[]}>;
+ prepareTransitionEntry?(request:{inputs:Record<string,unknown>;source:RuntimeAction;task:RuntimeTask;conversationId:string}):Promise<{input:Record<string,unknown>;workingValues:Record<string,unknown>}>;
 }
 export class ComponentReadinessError extends Error {
  constructor(public readonly status:Exclude<ReadinessStatus,'ready'|'not-evaluated'>,message:string,public readonly recovery:string){super(message)}
@@ -45,7 +46,7 @@ export interface ComponentLifecycle {
  completion:{status:'available'|'unavailable'|'not-declared';meaning:string};
  execution:unknown;
  position:{taskId:string;taskStatus:RuntimeTask['status'];activeTaskId:string|null;activeActionId:string|null;sourceActionId:string;sourceActionStatus:RuntimeAction['status'];viewedActionId:null};
- destinations:Array<{id:string;component:string;title:string;installed:boolean;status:ReadinessStatus;inputs:Record<string,unknown>;diagnostic?:string;recovery?:string;executionAuthorized:false;transitionSupported:false;sources:ContinuationSource[]}>;
+ destinations:Array<{id:string;component:string;title:string;installed:boolean;status:ReadinessStatus;inputs:Record<string,unknown>;diagnostic?:string;recovery?:string;executionAuthorized:false;transitionSupported:boolean;evidenceHash:string;sources:ContinuationSource[]}>;
 }
 /** Read native receipts and declared ports only. This never starts an owner,
  * repairs a receipt, captures a revision, changes a task, or runs science. */
@@ -104,7 +105,8 @@ export async function inspectComponentContinuation(args:{
     for(const source of sources)await readContinuationSource(ctx,actor,source.recordId,source.revision,acl);
    }catch(error){problem=failure(error)}
   }
-  destinations.push({id:transition.id,component:transition.component,title:transition.title,installed,status:problem?.status??'ready',inputs:problem?{}:inputs,...(problem?{diagnostic:problem.diagnostic,recovery:problem.recovery}:{}),sources:problem?[]:sources,executionAuthorized:false,transitionSupported:false});
+  const boundSources=[...Object.values(transition.bindings).flatMap(port=>acceptedOutputs[port]?.sources??[]),...sources];
+  destinations.push({id:transition.id,component:transition.component,title:transition.title,installed,status:problem?.status??'ready',inputs:problem?{}:inputs,...(problem?{diagnostic:problem.diagnostic,recovery:problem.recovery}:{}),sources:problem?[]:sources,executionAuthorized:false,transitionSupported:installed&&typeof destinationOwner(transition.component)?.prepareTransitionEntry==='function',evidenceHash:contentHash({transition,inputs,outputs:Object.fromEntries(Object.values(transition.bindings).map(port=>[port,acceptedOutputs[port]])),sources:boundSources}),});
  }
  const values=Object.values(acceptedOutputs),consumers=declaration?.destinations.map(d=>{
   const consumer=catalogue.components.find(c=>c.id===d.component);return {id:d.component,version:consumer?.contract?.version,entry:consumer?.contract?.continuation?.entry,inputs:consumer?.contract?.inputs};
@@ -112,7 +114,7 @@ export async function inspectComponentContinuation(args:{
  const result:ComponentLifecycle={
   version:1,
   contractHash:declaration?contentHash({declaration,consumers,schemas:Object.fromEntries([...new Set(schemas)].sort().map(schema=>[schema,ctx.validator.getSchema(schema)?.schema]))}):null,
-  pendingReview:['pending','saving'].includes(action.status)?action.review??null:null,
+  pendingReview:['pending','saving','suspended'].includes(action.status)?action.review??null:null,
   acceptedOutputs,
   completion:{status:values.length?values.every(value=>value.status==='ready')?'available':'unavailable':'not-declared',meaning:'Verified reusable outputs are separate from pending proposals and task completion.'},
   execution:action.workingValues.execution??null,

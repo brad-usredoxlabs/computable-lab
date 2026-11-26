@@ -20,6 +20,9 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
     catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'AGENT_COMPOSITION',message:(error as Error).message});}
   });
   app.post('/agent/interactions/start',async(request,reply)=>interaction(request,reply,controller=>controller.start(request.body)));
+  app.get<{Params:{id:string}}>('/agent/interactions/:id/continuation',async(request,reply)=>{reply.header('Cache-Control','no-store');return interaction(request,reply,controller=>controller.componentContext(request.params.id,request.query))});
+  app.post<{Params:{id:string}}>('/agent/interactions/:id/transition',async(request,reply)=>interaction(request,reply,controller=>controller.transition(request.params.id,request.body)));
+  app.post<{Params:{id:string}}>('/agent/interactions/:id/resume',async(request,reply)=>interaction(request,reply,controller=>controller.resumeComponent(request.params.id,request.body)));
   app.post<{Params:{id:string}}>('/agent/interactions/:id/compile',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'compileReview',request.body)));
   app.get<{Params:{id:string}}>('/agent/interactions/:id/review',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'review')));
   for(const operation of ['update','select','save','advance','dependency','compileReview','reject','revise'] as const)app.post<{Params:{id:string}}>(`/agent/interactions/:id/${operation}`,async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,operation,request.body)));

@@ -30,6 +30,7 @@ export interface ChatTurn {
   delivery?:{deliveryId:string;prompt:string;result:AgentResult};
 }
 export interface RuntimeAction {
+  componentTransition?:{sourceActionId:string;transitionId:string;contractHash:string;evidenceHash:string;inputs:Record<string,unknown>;sources:Array<{recordId:string;revision:string}>;outputs:Record<string,import('./ComponentContinuation.js').ReusableOutput>};
   actionId: string;
   revision?: number;
   capabilityId: string;

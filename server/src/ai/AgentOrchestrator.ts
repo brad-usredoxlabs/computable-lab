@@ -1,5 +1,6 @@
-import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext} from './nativeDialogue.js';
+import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext,componentTransitionIds} from './nativeDialogue.js';
 import {componentCatalogueGrounding} from './componentCatalogueGrounding.js';
+import {object} from '../revisions/RecordRevisionService.js';
 import type {ComponentCatalogue} from '../agent-runtime/ComponentCatalogue.js';
 import { recordDeclaresFormulation } from '../resolve/providers/records.js';
 import { sequenceIntentTool, decodeSequenceAction, sequenceAuthoringGuidance } from '../sequences/sequenceIntent.js';
@@ -2699,6 +2700,20 @@ export function createAgentOrchestrator(
             continue;
           }
           if(nativeMessage.tool_calls.some(call=>call.function.name!==AGENT_INTENT_TOOL_NAME))return finishNative({success:false,error:'This native discussion can answer or propose changes through its current form only. No changes were saved.',usage:nativeUsage});
+          if(nativeMessage.tool_calls.length===1){
+            let transitionArgs:any;try{transitionArgs=JSON.parse(nativeMessage.tool_calls[0]!.function.arguments)}catch{}
+            if(transitionArgs?.intent==='component_transition'){
+              const proposal=transitionArgs.transition,id=proposal?.transitionId;
+              if(Object.keys(transitionArgs).some(key=>!['intent','transition','text'].includes(key))||!proposal||typeof proposal!=='object'||Array.isArray(proposal)||Object.keys(proposal).some(key=>key!=='transitionId')||typeof id!=='string'||!componentTransitionIds(context).includes(id)||transitionArgs.text!==undefined&&(typeof transitionArgs.text!=='string'||!transitionArgs.text.trim()))return finishNative({success:false,error:'Choose a ready declared component transition. No task was changed.',usage:nativeUsage});
+              return finishNative({success:true,componentTransition:{transitionId:id},notes:transitionArgs.text?[transitionArgs.text.trim()]:[],usage:nativeUsage});
+            }
+          }
+          if(object(context.nativeInteraction).readOnly===true){
+            if(nativeMessage.tool_calls.length!==1)return finishNative({success:false,error:'Return one saved-input answer or declared transition.',usage:nativeUsage});
+            let args:any;try{args=JSON.parse(nativeMessage.tool_calls[0]!.function.arguments)}catch{}
+            if(args?.intent!=='answer'||typeof args.text!=='string'||!args.text.trim()||Object.keys(args).some(key=>!['intent','text'].includes(key)))return finishNative({success:false,error:'The saved producer is read-only. Choose a declared next step.',usage:nativeUsage});
+            onEvent?.({type:'text_delta',delta:args.text.trim()});return finishNative({success:true,notes:[args.text.trim()],proseDeliverable:true,usage:nativeUsage});
+          }
           if(context.agentDiscussionTool?.intent==='native_proposal'){
             if(nativeMessage.tool_calls.length!==1)return finishNative({success:false,error:'Return one native answer or proposal at a time. No changes were saved.',usage:nativeUsage});
             let args:Record<string,unknown>;try{args=JSON.parse(nativeMessage.tool_calls[0]!.function.arguments)}catch{return finishNative({success:false,error:'The native response was not valid JSON. No changes were saved.',usage:nativeUsage})}

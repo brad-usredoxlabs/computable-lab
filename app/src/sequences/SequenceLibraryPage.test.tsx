@@ -1,14 +1,14 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {MemoryRouter,useLocation} from 'react-router-dom'
-const mocks=vi.hoisted(()=>({api:vi.fn(),request:vi.fn(),review:vi.fn(),compile:vi.fn(),accept:vi.fn(),reject:vi.fn(),patch:vi.fn(),observe:vi.fn(),flush:vi.fn(async()=>{}),native:{} as any}));
+const mocks=vi.hoisted(()=>({api:vi.fn(),request:vi.fn(),review:vi.fn(),continuation:vi.fn(),continueComponent:vi.fn(async()=>{}),compile:vi.fn(),accept:vi.fn(),reject:vi.fn(),patch:vi.fn(),observe:vi.fn(),flush:vi.fn(async()=>{}),native:{} as any}));
 vi.mock('../shared/shell',()=>({AppShell:({leftPane}:any)=><>{leftPane}</>}));
 vi.mock('../agent/useSurfaceChat',()=>({useSurfaceChat:vi.fn()}));
 vi.mock('../agent/HarnessChatPane',()=>({HarnessChatPane:()=>null}));
 vi.mock('../agent/ChatFocusContext',()=>({ChatFocusProvider:({children}:any)=><>{children}</>}));
 vi.mock('../shared/shell/OpenTabsContext',()=>({useOptionalOpenTabs:()=>null}));
 vi.mock('../shared/api/client',()=>({request:mocks.request}));
-vi.mock('../shared/api/agentTaskClient',()=>({agentTaskApi:{nativeReview:mocks.review}}));
+vi.mock('../shared/api/agentTaskClient',()=>({agentTaskApi:{nativeReview:mocks.review,continuation:mocks.continuation}}));
 vi.mock('./api',()=>({sequenceApi:mocks.api,requestId:()=> 'test-entry',recordRef:(id:string,type='sequence')=>({kind:'record',type,id})}));
 vi.mock('./useSequenceLibraryTask',()=>({useSequenceLibraryTask:()=>mocks.native}));
 vi.mock('./IntakeSearch',()=>({IntakeSearch:()=>null}));
@@ -51,10 +51,12 @@ describe('Sequence Library native surface',()=>{
  });
  it('opens MSA with the accepted immutable version and never accepts or executes while navigating',async()=>{
   const saved={sourceId:'SEQSET-A',record:{recordId:'REV-COLLECTION',payload:{kind:'record-revision'}},payload:{label:'Saved references'},members:[{recordId:'SEQ-A',label:'Reference A',ref:{id:'REV-A'},length:4}],canAlign:true};
-  mocks.native={...mocks.native,owned:true,fields,action:{input:{projectIds:[]},workingValues:{collection:{recordId:'SEQSET-A',revisionRef:{id:'REV-COLLECTION'}}},status:'pending'}};
+  mocks.native={...mocks.native,owned:true,fields,task:{taskId:'TASK-LIBRARY'},controller:{...mocks.native.controller,continueComponent:mocks.continueComponent},action:{adapterId:'sequence-library',actionId:'library-action',input:{projectIds:[]},workingValues:{collection:{recordId:'SEQSET-A',revisionRef:{id:'REV-COLLECTION'}}},status:'pending'}};
+  const context={source:{taskId:'TASK-LIBRARY',actionId:'library-action'},lifecycle:{acceptedOutputs:{collectionRevision:{status:'ready',value:{id:'REV-COLLECTION'}}}}};mocks.continuation.mockResolvedValue(context);
   mocks.api.mockImplementation(async(path:string)=>path.includes('/library/record/')?saved:catalog);mount();
   fireEvent.click(await screen.findByRole('button',{name:'Open saved version in MSA'}));
-  await waitFor(()=>expect(screen.getByTestId('route')).toHaveTextContent('/ingestion/dna?collection=REV-COLLECTION'));
+  await waitFor(()=>expect(mocks.continueComponent).toHaveBeenCalledWith(context,'align-collection'));
+  expect(mocks.continuation).toHaveBeenCalledWith('CNV-LIBRARY',{taskId:'TASK-LIBRARY',actionId:'library-action'});
   expect(mocks.accept).not.toHaveBeenCalled();expect(mocks.compile).not.toHaveBeenCalled();
  });
 });

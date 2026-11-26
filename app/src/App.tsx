@@ -36,6 +36,7 @@ import { SessionSyncProvider } from './shared/session/SessionSyncProvider'
 import { TabUrlSync } from './shared/shell/TabUrlSync'
 import { SurfaceChatSessionProvider } from './agent/SurfaceChatSession'
 import { AgentTaskProvider } from './agent/AgentTaskProvider'
+import { ComponentInspectionPage } from './agent/ComponentInspectionPage'
 import './shared/styles/tokens.css'
 
 const FormulationJourneyPage = lazy(async () => import('./editor/material/FormulationJourneyPage').then(m => ({default:m.FormulationJourneyPage})))
@@ -144,6 +145,7 @@ export function App() {
               <RecordHistoryListener />
               <TabUrlSync />
               <Routes>
+              <Route path="/agent/inspect/:conversationId/:taskId/:actionId" element={<ComponentInspectionPage />} />
               {/* Phase 1: `/` redirects to `/projects` (WelcomePage subsumed
                   by the ProjectCollectionView). */}
               <Route path="/" element={<DeferredRoute><HomeRedirect /></DeferredRoute>} />

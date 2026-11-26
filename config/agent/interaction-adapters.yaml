@@ -730,6 +730,12 @@ adapters:
     - analysis-run
     discovery:
       version: 1.0.0
+      continuation:
+        version: 1
+        outputs: {}
+        destinations: []
+        entry: {requiredInputs: [collectionRef]}
+        terminalReason: Further native genomics continuations retain their existing explicit lineage controls.
       title: Multiple Sequence Alignment
       purpose: Ingest actual sequences, review a pinned collection and use the existing explicit alignment execution
         boundary.
@@ -769,6 +775,11 @@ adapters:
           schema: https://computable-lab.com/schema/bio/sequence-collection.schema.yaml
           meaning: Explicitly selected collection with exact readable sequence revisions; members may be unfiled or
             shared across projects.
+          required: false
+          phase: review
+        collectionRef:
+          schema: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+          meaning: Exact reviewed collection revision consumed by native alignment entry.
           required: false
           phase: review
         library:
@@ -2115,6 +2126,18 @@ adapters:
     selectionKinds: [record-revision]
     discovery:
       version: 1.0.0
+      continuation:
+        version: 1
+        outputs:
+          collectionRevision:
+            schema: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+            acceptedPaths: [accepted.revisionRef]
+        destinations:
+        - id: align-collection
+          component: dna-alignment
+          title: Align the saved sequence collection
+          bindings: {collectionRef: collectionRevision}
+        entry: {requiredInputs: []}
       conformanceProfile: native-ai-v1
       title: Sequence Library
       purpose: Import, retrieve, inspect and curate versioned sequence collections independently of analysis.

@@ -83,8 +83,13 @@ export class GcTaskService {
   if(verified.payload.review.draftId!==receipt.draftId||verified.payload.review.revision!==receipt.revision)throw new ComponentReadinessError('incompatible','The annotated standard belongs to another native receipt.','Select the output published by this review.');
   return {sources:verified.sources};
  }
- async inspectEntry(inputs:Record<string,unknown>,inspection?:{acl:AclSnapshot}){
-  if(this.adapterId==='gc-review')return {sources:[]};
+ async inspectEntry(inputs:Record<string,unknown>,inspection?:{acl:AclSnapshot;action?:RuntimeAction}){
+  if(this.adapterId==='gc-review'){
+   const action=inspection?.action;if(!action)return {sources:[]};
+   const run=await readContinuationSource(this.ctx,this.actor,String(action.input.runId),undefined,inspection?.acl),sources=[{recordId:run.recordId,revision:token(run)!}],measurement=object(action.workingValues.fields).measurementId;
+   if(measurement){const source=await gcReviewContext(this.ctx,this.actor,{measurementId:measurement},inspection?.acl);for(const record of [source.target,source.method,source.pkg])sources.push({recordId:record.recordId,revision:token(record)!})}
+   return {sources};
+  }
   if(!inputs.annotatedStandard)throw new ComponentReadinessError('missing','Choose a saved annotated standard first.','Select or finish a standard review.');
   return {sources:(await this.inspectSavedStandard(inputs.annotatedStandard,inspection)).sources};
  }
@@ -326,6 +331,11 @@ export class GcTaskService {
 /** Same durable native lifecycle, with a separately declared typed analysis result. */
 export class GcAnalysisTaskService extends GcTaskService {
  constructor(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile){super(ctx,root,actor,compile,'gc-analysis')}
+ async prepareTransitionEntry({inputs,source}:{inputs:Record<string,unknown>;source:RuntimeAction;task:RuntimeTask;conversationId:string}){
+  const runId=String(source.input.runId??'');await readGcRecord(this.ctx,this.actor,runId,'run');
+  const standard=await readAnnotatedStandard(this.ctx,this.actor,inputs.annotatedStandard);
+  return {input:{runId},workingValues:{fields:{'analysis.annotatedStandardRef':standard.ref,'analysis.standardMeasurementId':standard.payload.sources.measurement.id,'analysis.standardRunId':standard.payload.sources.integration.id,'analysis.matches':[],'analysis.calibrationRunId':'','analysis.reportTitle':'GC Analysis report','analysis.reportNotes':''}}};
+ }
  protected override async prepareFields(action:RuntimeAction,raw:Record<string,unknown>){
   const old=object(action.workingValues.fields),fields={...raw},ref=fields['analysis.annotatedStandardRef'];
   const collectionChanged=contentHash(fields['analysis.collectionRef'])!==contentHash(old['analysis.collectionRef']);

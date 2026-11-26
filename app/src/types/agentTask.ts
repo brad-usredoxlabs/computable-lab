@@ -13,6 +13,7 @@ export interface ConservationRegionsSelection {studyId:string;alignmentRunId:str
 export interface OligoComparisonSelection {studyId:string;alignmentRunId:string;comparisonRunId:string;comparisonArtifactId:string;url:string}
 export interface TaskDelivery {deliveryId:string;prompt:string;answer?:AiClarificationAnswer;result:AiAgentResult;nativeSelection?:{runId:string;protocolId:string;revisionRef:{id:string}}|DnaAlignmentSelection|OligoComparisonSelection|ConservationRegionsSelection|PrimerDesignSelection|SpecificitySelection;labwareBinding?:import('./labware').LabwareProductBinding;originRecordRevisions?:Array<{record_id:string;revision:string;placementSnapshot?:Record<string,unknown>}>}
 export interface TaskAction {
+  componentTransition?:{sourceActionId:string;transitionId:string;inputs:Record<string,unknown>}
   surfaceId?:string;compositionStep?:string;compositionId?:string
   boundResult?:{type:string;references:Record<string,{recordId:string;recordKind:string;revision:string}>}
   parent?:{actionId:string;slotId:string;bindingId:string}
@@ -22,9 +23,15 @@ export interface TaskAction {
   resolvedResult?:Record<string,unknown>
   boundInputs?:Record<string,{type:string;stage:'selected'|'saved';references:Record<string,{recordId:string;recordKind:string;revision:string}>}>
 }
+export interface ComponentSource {taskId:string;actionId:string;consumerActionId?:string}
+export interface ComponentContext {
+ source:ComponentSource&{component:string;title:string;status:TaskAction['status']}
+ lifecycle:{contractHash:string|null;pendingReview:TaskReview|null;acceptedOutputs:Record<string,{status:string;value?:unknown;diagnostic?:string}>;destinations:Array<{id:string;title:string;component:string;status:string;diagnostic?:string;transitionSupported:boolean;evidenceHash:string}>}
+ outputLabels:Record<string,string>;currentRoute:string;inspectionRoute:string;resumeAvailable:boolean
+}
 export interface AgentTaskView {
   state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;prompt?:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];composition?:TaskComposition;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
-  projection:{journeyDefinition?:string;journey?:import('../../../server/src/journeys/types').JourneyView;creationRequests?:Array<{adapterId:string;creationIndex:number;name:string}>;route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
+  projection:{componentSourceActionId?:string;journeyDefinition?:string;journey?:import('../../../server/src/journeys/types').JourneyView;creationRequests?:Array<{adapterId:string;creationIndex:number;name:string}>;route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
 }
 
 export interface TaskComposition {

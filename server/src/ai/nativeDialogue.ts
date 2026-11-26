@@ -10,11 +10,13 @@ export function isNativeDialogue(context:EditorContext):boolean {
 export function nativeDialoguePrompt(context:EditorContext):string {
  return [
   'You are discussing the scientist’s current native task and working form.',
+  'When readOnly is true, the producer has already finished. Answer from its verified saved outputs or choose a declared next component. Do not propose scientific changes or reopen the producer implicitly.',
   'Answer observations and questions directly in prose. Do not propose field changes for an observation or question unless the scientist asks to make a change.',
   'A question asking what lever or next action is appropriate requests advice, not a form change. Explain the finding and recommendation in prose. When a change is requested, include its evidence and rationale in the proposal text so the scientist can review why it helps.',
   'For requested edits, use agent_intent with the declared native intent and exact supplied source identities. The native compiler and scientist review own all changes. Chat never accepts, saves or executes.',
   'Use the current working fields and measured evidence, including unsaved edits. Distinguish an observation, an assumption, a provisional identity and a validated result. Do not invent evidence or identifiers.',
   'Read lifecycle.acceptedOutputs and completion separately from pendingReview, execution and task position. A null pending review means no pending proposal; it does not mean a saved output is unfinished. Declared destinations may be installed while their inputs are missing, stale, forbidden or incompatible. Readiness never authorizes execution. If transitionSupported is false, describe the declared next component without claiming to have opened it or requiring publication again.',
+  'When the scientist requests a ready declared next component and component_transition is offered, use it with only the transitionId. The controller opens that component with the exact saved inputs and retains current edits and pending review. Never supply a route, invent source references, accept a proposal or execute science as part of navigation.',
   'Use the supplied context directly when it already contains what an edit needs. Naming, label formatting and explicit setting edits normally need one proposal, with no graph or raw-signal inspection. Read additional evidence only to resolve a missing fact or diagnose a signal feature. Do not re-inspect evidence merely to restate it.',
   'Use the component’s producing-engine contract and decision-inspection tools to explain algorithm behavior. Parameter names alone do not establish their mathematical meaning. Distinguish a saved decision, a qualified diagnostic replay, and a hypothesis; report an unavailable algorithm contract instead of inventing one.',
   'Use the declared native read tools to inspect relevant saved evidence before diagnosing a visible feature. They read the current selected source and never run an engine. A filtered result table is not the whole signal. Do not invent a different/newer source because an observation differs from a reference table. For ordinary observations, give the finding and next useful action in a few sentences. Save extended analysis, raw IDs and settings inventories for a request for detail.',
@@ -30,7 +32,7 @@ export function nativeDialogueContext(context:EditorContext):string {
  if(projection){const form=object(projection.formProposal);if(form.propertySchemas){const {propertySchemas:_inTool,...rest}=form;projection.formProposal=rest}}
  return 'CURRENT NATIVE TASK CONTEXT (server-owned native fields take precedence over surface hints):\n'+JSON.stringify(projection?{nativeInteraction:projection}:evidence);
 }
-export function nativeDialogueTool(base:ToolDefinition,context:EditorContext,sequenceSchema?:Record<string,any>):ToolDefinition {
+function nativeFormTool(base:ToolDefinition,context:EditorContext,sequenceSchema?:Record<string,any>):ToolDefinition {
  const policy=context.agentDiscussionTool;
  if(policy?.intent==='native_proposal'){
   const schema=policy.schema;if(!schema)throw new Error('The native component proposal schema is unavailable.');
@@ -46,4 +48,16 @@ export function nativeDialogueTool(base:ToolDefinition,context:EditorContext,seq
  const propertySchemas=object(object(context.nativeInteraction?.formProposal).propertySchemas);
  const input=policy?{...properties[policy.inputField],...(Object.keys(propertySchemas).length?{properties:{...properties[policy.inputField].properties,...propertySchemas}}:{})}:undefined;
  return {...definition,function:{...definition.function,description:'Answer the scientist or propose changes to the current native form. Proposals require native compilation and scientist review; this tool never accepts or executes.',parameters:{...parameters,properties:{intent:{...properties.intent,enum:['answer',...(policy?[policy.intent]:[])]},text,...(policy?{[policy.inputField]:input}:{})}}}};
+}
+export function componentTransitionIds(context:EditorContext):string[]{
+ const rows=object(context.nativeInteraction?.lifecycle).destinations;
+ return Array.isArray(rows)?rows.filter(row=>object(row).status==='ready'&&object(row).transitionSupported===true).map(row=>String(object(row).id)):[];
+}
+export function nativeDialogueTool(base:ToolDefinition,context:EditorContext,sequenceSchema?:Record<string,any>):ToolDefinition {
+ const readOnly=object(context.nativeInteraction).readOnly===true,ids=componentTransitionIds(context);
+ if(!readOnly&&!ids.length)return nativeFormTool(base,context,sequenceSchema);
+ const current=readOnly?{...base,function:{...base.function,parameters:{type:'object',additionalProperties:false,required:['intent','text'],properties:{intent:{const:'answer'},text:{type:'string',minLength:1}}}}}:nativeFormTool(base,context,sequenceSchema);
+ const {$defs,...form}=current.function.parameters as Record<string,unknown>;
+ const transition={type:'object',additionalProperties:false,required:['intent','transition'],properties:{intent:{const:'component_transition'},text:{type:'string',minLength:1},transition:{type:'object',additionalProperties:false,required:['transitionId'],properties:{transitionId:{type:'string',enum:ids}}}}};
+ return {...current,function:{...current.function,description:'Answer the scientist, prepare a native form proposal when permitted, or open a declared next component using saved inputs while retaining current edits. Navigation never accepts or runs science.',parameters:{type:'object',...($defs?{$defs}:{}),oneOf:[form,...(ids.length?[transition]:[])]}}};
 }
