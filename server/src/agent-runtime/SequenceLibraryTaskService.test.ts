@@ -47,7 +47,7 @@ it('imports and saves/revises a standalone collection, restores its board and co
  const independent=await new DnaAlignmentTaskService(f.ctx,taskRoot(f.ctx),'USR-CONTRACT').start({binding:{...f.input.binding,threadId:'independent-alignment'},requestId:'independent-alignment',projectIds:[],collectionRef:consumer.input.collectionRef});
  expect(independent.state.tasks[0]!.actions[0]!.input.collectionRef).toEqual(consumer.input.collectionRef);
  for(const write of writes)expect(write).not.toHaveBeenCalled();
-});
+},30000);
 it('refuses invented bases, rejects proposals without writes, and guards source and working-field freshness',async()=>{
  const f=await setup();let view=await f.make().update(f.id,{...scope(f.view),workingValues:{fields:{importText:'>Supplied\nACGT'}}});
  await expect(f.make().compileReview(f.id,{...scope(view),intent:{operation:'import_sequences',sequences:[{label:'Invented',residues:'GGGG',alphabet:'iupac_dna',topology:'linear'}]}})).rejects.toThrow(/supplied/i);

@@ -48,6 +48,7 @@ export async function gcAnalysisFacts(ctx:AppContext,root:string,actor:string,in
  if(action.review){const receipt=object((await readGcRecord(ctx,actor,action.review.draftId,'form-draft')).payload);if(receipt.status==='accepted'&&object(object(receipt.input).intent).operation==='finish-gc-comparison')ref=object(object(receipt.compiled).result).reportRef;}
  if(ref)try{const saved=await readGcReport(ctx,actor,ref);if(saved.payload.runRef.id!==input.runId)throw new Error('The report belongs to a different run.');report.verified=true;evidence(report,saved.ref,'Accepted report version');report.detail=saved.payload.summary}catch(error){unavailable(report,error)}
  else report.detail='Save or discard comparison edits, then review a complete or explicitly partial report. Downloads read accepted versions only.';
- const current=steps.find(s=>!s.verified)??report;current.current=task.status!=='completed';
- return {id:'gc-analysis:'+task.taskId+':'+action.actionId,title:'GC sample analysis',completed:task.status==='completed'&&report.verified,cancelled:task.status==='cancelled',lanes:[{id:'main',label:'GC Analysis',steps}]};
+ const completed=task.status!=='cancelled'&&(action.status==='consumed'||task.status==='completed')&&report.verified;
+ const current=steps.find(s=>!s.verified)??report;current.current=!completed;
+ return {id:'gc-analysis:'+task.taskId+':'+action.actionId,title:'GC sample analysis',completed,cancelled:task.status==='cancelled',lanes:[{id:'main',label:'GC Analysis',steps}]};
 }

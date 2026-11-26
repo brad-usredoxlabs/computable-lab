@@ -1,0 +1,31 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/journey-qualification.schema.yaml
+title: Required whole journey qualification campaigns
+type: object
+additionalProperties: false
+required: [version, journeys]
+properties:
+  version: {const: 1}
+  journeys:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [producer, server, app, browser, cases, scientificLimits]
+      properties:
+        producer: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+        transition: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+        server: {$ref: 'agent-interaction-adapters.schema.yaml#/$defs/qualificationTests'}
+        app: {$ref: 'agent-interaction-adapters.schema.yaml#/$defs/qualificationTests'}
+        browser: {type: string, pattern: '^e2e/[a-zA-Z0-9_/-]+\.spec\.ts$'}
+        cases:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {type: string, minLength: 1}
+        fixtures:
+          type: array
+          uniqueItems: true
+          items: {type: string, minLength: 1}
+        modelPrompt: {type: string, minLength: 1}
+        scientificLimits: {type: string, minLength: 1}

@@ -1,7 +1,8 @@
-import {cleanup,fireEvent,render,screen} from '@testing-library/react'
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import {MemoryRouter,Route,Routes} from 'react-router-dom'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {GcAnalysisPage} from './GcAnalysisPage'
+import {apiClient} from '../../shared/api/client'
 const mock=vi.hoisted(()=>({controller:null as any,request:vi.fn(),getRecord:vi.fn(),send:vi.fn(),review:vi.fn(),save:vi.fn()}))
 vi.mock('../../agent/AgentTaskProvider',()=>({useAgentTask:()=>mock.controller}))
 vi.mock('../../agent/useSurfaceChat',()=>({useSurfaceChat:()=>({chat:{isStreaming:false,isThreadLoading:false,sendPrompt:mock.send}})}))
@@ -50,4 +51,11 @@ it('allows independent conversation entry before a standard is selected without 
 it('refuses historical source details when access to the selected standard or sample evidence is lost',async()=>{
  view.annotatedStandards[0].available=false;view.annotatedStandards[0].diagnostic='Standard source access revoked.';view.sampleCollections[0].payload.samples[0].available=false;view.sampleCollections[0].payload.samples[0].diagnostic='Sample source access revoked.'
  const request=mock.request.getMockImplementation()!;mock.request.mockImplementation((path:string,...args:any[])=>path.endsWith('/gc-comparison/inspect')?Promise.reject(new Error('Comparison source access revoked.')):request(path,...args));mount();await screen.findByText('Standard source access revoked.');await screen.findByText('Comparison source access revoked.');expect(mock.getRecord).not.toHaveBeenCalled();expect(mock.save).not.toHaveBeenCalled()
+})
+
+it('does not read optional pairwise artifacts for the primary collection workflow',async()=>{
+ action.status='pending';action.workingValues.fields={...fields,'analysis.standardRunId':'ANR-standard','analysis.sampleRunId':'ANR-queued'};mock.controller.view.state.activeTaskId='TASK-OLD';mock.controller.view.state.tasks[0].currentActionId=action.actionId;mock.controller.interaction={...action,workingValues:action.workingValues};mount();await screen.findByRole('heading',{name:'Sample collection'});expect(apiClient.getAnalysisRun).not.toHaveBeenCalled();
+})
+it('does not request an undefined peak artifact while a pairwise integration is queued',async()=>{
+ action.status='pending';action.workingValues.fields={'analysis.standardRunId':'ANR-queued','analysis.sampleRunId':'ANR-queued'};mock.controller.view.state.activeTaskId='TASK-OLD';mock.controller.view.state.tasks[0].currentActionId=action.actionId;mock.controller.interaction={...action,workingValues:action.workingValues};vi.mocked(apiClient.getAnalysisRun).mockResolvedValue({record:{recordId:'ANR-queued',payload:{status:'queued'}}} as any);mount();await screen.findByRole('heading',{name:'Sample collection'});await waitFor(()=>expect(apiClient.getAnalysisRun).toHaveBeenCalledWith('ANR-queued'));expect(mock.getRecord).not.toHaveBeenCalledWith('undefined');expect(mock.getRecord).not.toHaveBeenCalled();
 })

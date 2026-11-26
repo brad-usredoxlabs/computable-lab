@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "date": "2026-11-26",
+  "baseline": "ce2f29043674c9efce6ee16d89042ab62a193557",
+  "scope": "Declared core source fingerprints; synthetic GC execution and actual native browser journeys. Pending GC work has separate combined regression evidence.",
+  "journeys": [
+    {
+      "id": "gc-standard-to-analysis",
+      "status": "journey-passed",
+      "contractHash": "d2e34cdd27a6138fd9b60c07a8d95aafe8e880ada68fd8a91715c430d1bc2819",
+      "dimensions": {
+        "installation": "passed",
+        "component": "passed",
+        "transition": "passed",
+        "browser": "passed",
+        "configuredModel": "passed",
+        "scientific": {
+          "status": "not-certified",
+          "limits": "Synthetic acquisition fixtures qualify persistence, integration execution and within-sample arithmetic. They do not validate chemical identities, calibration, absolute quantities or instrument performance."
+        }
+      },
+      "tests": [
+        {
+          "workspace": "server",
+          "passed": 228,
+          "skipped": 0
+        },
+        {
+          "workspace": "app",
+          "passed": 87,
+          "skipped": 0
+        }
+      ]
+    },
+    {
+      "id": "sequence-library-to-alignment",
+      "status": "journey-passed",
+      "contractHash": "f5676f35cb71be4ff075b1709d47311c14b688f5c10df1daa699848d75380000",
+      "dimensions": {
+        "installation": "passed",
+        "component": "passed",
+        "transition": "passed",
+        "browser": "passed",
+        "configuredModel": "not-required",
+        "scientific": {
+          "status": "not-certified",
+          "limits": "Native sequence and alignment fixtures qualify source binding and workflow recovery. Biological interpretation requires separate validation."
+        }
+      },
+      "tests": [
+        {
+          "workspace": "server",
+          "passed": 137,
+          "skipped": 2
+        },
+        {
+          "workspace": "app",
+          "passed": 45,
+          "skipped": 0
+        }
+      ]
+    }
+  ],
+  "browser": {
+    "cases": 5,
+    "gcWidths": [
+      1440,
+      390,
+      320
+    ],
+    "sequenceWidths": [
+      1440,
+      390
+    ],
+    "gcReceipt": "evidence/framework-gc-stage-5/gc-browser.json",
+    "sequenceReceipt": "evidence/framework-gc-stage-5/sequence-browser.json",
+    "execution": "Real native HTTP saves, generated original GC acquisitions and real decoder/integrator; actual API restarts and responses dropped after server processing."
+  },
+  "configuredModel": {
+    "success": "evidence/framework-gc-stage-5/configured-model-success.json",
+    "firstFailure": "evidence/framework-gc-stage-5/failures/configured-model-first-attempt.json",
+    "authority": "Native transition read-back, same task and exact standard revision; model prose is not scientific evidence."
+  },
+  "pendingWorkCompatibility": {
+    "originalFiles": 24,
+    "combinedUiTests": 89,
+    "combinedNativeCompletionCases": 1,
+    "nativeFilteredOut": 3,
+    "otherNativeRegistryChecks": "Earlier ontology/modern-owner checks are separate preflight evidence; no complete browser qualification is claimed for the uncommitted variant."
+  },
+  "typecheck": {
+    "serverErrors": 6,
+    "appErrors": 10,
+    "status": "Existing unrelated multipart and app form/test declarations; no new Stage 5 errors."
+  },
+  "limits": [
+    "Synthetic traces do not validate chemical identities, calibration, absolute quantities or instrument performance.",
+    "The non-GC live browser campaign qualifies transition, independent entry and recovery; it does not execute MAFFT or certify biological interpretation.",
+    "Remaining component-family adoption gaps stay in the CC-16 audit."
+  ]
+}

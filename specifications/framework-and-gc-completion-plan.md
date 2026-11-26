@@ -1,6 +1,6 @@
 # Framework and GC Component Completion Plan
 
-**Status:** Stages 1–4 implemented; Stage 5 planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
+**Status:** Stages 1–5 implemented and qualified for the declared GC and sequence transition campaigns. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
 
 Complete the shared discovery and transition mechanism, migrate GC Standard Review to the modern component contract, and qualify the complete multi-sample GC Analysis workflow. A scientist must be able to save a standard, ask to compare multiple samples, and continue in GC Analysis with that exact standard version and the original conversation retained.
 
@@ -11,9 +11,9 @@ Complete the shared discovery and transition mechanism, migrate GC Standard Revi
 | Shared discovery | Stages 1–2 expose declared destinations, native readiness and shared transitions | Adopt declarations across remaining components |
 | Shared navigation | The shared transition command and AI/manual controls retain exact saved inputs and both forms | Complete remaining component adoption and whole-journey qualification |
 | Completion context | Stage 1 separates pending proposals, verified reusable outputs, execution, freshness and workflow position, retaining them in AI projection | Continue component-specific adoption; historical viewed position remains unknown until a view owner supplies it |
-| GC Standard Review | Qualified `native-ai-v1` owner with scientist-requested identity changes and a versioned GC Analysis handoff | Complete the Stage 5 release campaign and shared gate enforcement |
-| GC Analysis | Independent and producer entry, mixed-source collections, all six boards, matching/matrices, source-pinned reports/exports and historical inspection are qualified in Stage 4 fixtures | Complete the Stage 5 live release campaign and configured-model smoke test |
-| Qualification | Installation and declared component suites can pass while a user journey remains broken | Require explicit transition coverage and retained end-to-end evidence for complete journey claims |
+| GC Standard Review | Qualified `native-ai-v1` owner with scientist-requested identity changes and a versioned GC Analysis handoff | Stage 5 release campaign and shared gate enforcement are qualified |
+| GC Analysis | Independent and producer entry, mixed-source collections, all six boards, matching/matrices, source-pinned reports/exports and historical inspection are qualified in Stage 4 fixtures | Stage 5 live release campaign and configured-model smoke are qualified |
+| Qualification | Installation and declared component suites can pass while a user journey remains broken | Enforced explicit transition coverage and retained end-to-end evidence; rerun after declared dependencies change |
 
 The reported case already contains a versioned annotated standard under the accepted identification receipt's `completion`. `review: null` means there is no pending proposal. It does not establish that the standard is unfinished. Existing standards must be reused after native verification rather than republished to repair navigation.
 
@@ -101,6 +101,8 @@ Declare the missing collection, selected-sample integration, matching, compariso
 **Acceptance:** one-sample and at least three-sample fixtures work from both entry paths, mixing saved integrations and original folders. An independently checked expected matrix verifies the default percentage and every supported field. Real runner fixtures verify original-folder integration separately from matching/math fixtures. Zero samples cannot establish a complete comparison report. Test changed standards, unreadable sources, saturation, missing/ambiguous matches, failed runs and partially completed collections. Every available journey action opens its actual board, including after completion.
 
 ## Stage 5 Enforce full journey qualification
+
+**Implemented:** shared whole-journey gates and fingerprints, initially failing authoring fixtures, retained configured-model attempts, complete live GC browser journeys and the non-GC transition campaign. See [the Stage 5 implementation and evidence](framework-gc-stage-5-20261126.md). Scientific limits and remaining component-family adoption remain explicit.
 
 Add the complete GC workflow to the shared qualification entry points, component declarations and browser campaign. Include the new transition contracts in the appropriate qualification fingerprints. Report installation, component qualification, transition qualification, browser evidence and scientific limitations separately. Passing a component-local suite must not certify a missing declared transition or an untested complete journey.
 

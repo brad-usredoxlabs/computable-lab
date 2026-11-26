@@ -26,7 +26,8 @@
     "foundry:loop-control": "npx tsx src/tools/protocolFoundryLoopControl.ts",
     "foundry:reviewed-spec-run": "npx tsx src/tools/protocolFoundryReviewedSpecRun.ts",
     "foundry:small-batch": "npx tsx src/tools/protocolFoundrySmallBatch.ts",
-    "qualify:component": "npx tsx src/scripts/qualifyComponent.ts"
+    "qualify:component": "npx tsx src/scripts/qualifyComponent.ts",
+    "qualify:journey": "npx tsx src/scripts/qualifyJourney.ts"
   },
   "keywords": [
     "lab",

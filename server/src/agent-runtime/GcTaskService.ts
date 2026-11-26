@@ -202,7 +202,7 @@ export class GcTaskService {
  }
  /** Reconcile only metadata from durable native facts. Never execute or accept on GET. */
  async restoreRead(id:string){return this.locked(id,async()=>{
-  let state=await this.runtime.get(id);if(!state.activeTaskId)return projectAgentTask(this.ctx,state);const task=this.task(state),action=this.action(task),draft=await this.native(action,id,task.taskId);
+  let state=await this.runtime.get(id);if(!state.activeTaskId)return projectAgentTask(this.ctx,state);const task=this.task(state);if(!task.currentActionId)return projectAgentTask(this.ctx,state);const action=this.action(task),draft=await this.native(action,id,task.taskId);
   if(draft?.status==='accepted')return this.advanceLocked(id,false);
   const execution=object(action.workingValues.execution);if(execution.phase==='running'){
    const run=await readGcRecord(this.ctx,this.actor,execution.analysisRunId,'analysis-run'),status=object(run.payload).status,phase=status==='succeeded'?'complete':status==='failed'?'failed':status==='queued'?'queued':'running';

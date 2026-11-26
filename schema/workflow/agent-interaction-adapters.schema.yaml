@@ -258,6 +258,11 @@ $defs:
         properties:
           server: {$ref: '#/$defs/qualificationTests'}
           app: {$ref: '#/$defs/qualificationTests'}
+          journeys:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
       nativeProposal:
         type: object
         additionalProperties: false

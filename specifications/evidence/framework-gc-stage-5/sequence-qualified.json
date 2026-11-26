@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "journey": "sequence-library-to-alignment",
+  "components": [
+    "sequence-library",
+    "dna-alignment"
+  ],
+  "contracts": {
+    "sequence-library": "9be599121df1c25f11c9c54210766d29e154bbe824d2cf04b951c366e1c067b8",
+    "dna-alignment": "698cf1c8a3c34a1332904bbb2e3bbbdcd8a09c8eec3e065c75b322e3beb84427"
+  },
+  "campaign": {
+    "producer": "sequence-library",
+    "transition": "align-collection",
+    "server": [
+      "src/agent-runtime/SequenceLibraryTaskService.test.ts",
+      "src/agent-runtime/ComponentTransition.test.ts",
+      "src/agent-runtime/DnaAlignmentTaskService.test.ts"
+    ],
+    "app": [
+      "src/sequences/SequenceLibraryPage.test.tsx",
+      "src/sequences/DNAAlignmentPage.test.tsx"
+    ],
+    "fixtures": [
+      "app/e2e/fixtures/seed-sequence-transition.mts",
+      "server/src/agent-runtime/SequenceLibraryTaskService.ts",
+      "server/src/agent-runtime/DnaAlignmentTaskService.ts",
+      "app/src/sequences/SequenceLibraryPage.tsx",
+      "app/src/sequences/DNAAlignmentPage.tsx"
+    ],
+    "browser": "e2e/sequence-library-transition.spec.ts",
+    "cases": [
+      "desktop",
+      "phone-390",
+      "reload-restart",
+      "lost-response",
+      "independent-entry"
+    ],
+    "scientificLimits": "Native sequence and alignment fixtures qualify source binding and workflow recovery. Biological interpretation requires separate validation."
+  },
+  "tests": {
+    "server": [
+      "src/agent-runtime/SequenceLibraryTaskService.test.ts",
+      "src/agent-runtime/ComponentTransition.test.ts",
+      "src/agent-runtime/DnaAlignmentTaskService.test.ts"
+    ],
+    "app": [
+      "src/sequences/SequenceLibraryPage.test.tsx",
+      "src/sequences/DNAAlignmentPage.test.tsx"
+    ]
+  },
+  "fixtures": {
+    "config/agent/component-qualification.yaml": "27bfe46dec294bf487c16b7948c052624fed3e2636c849f0ef5017097f7c05aa",
+    "server/src/agent-runtime/SequenceLibraryTaskService.test.ts": "62d0ce4dbdadeedddb468ec53443afa99e309be009fba330168cc4e14bfd5d68",
+    "server/src/agent-runtime/ComponentTransition.test.ts": "c3bdc311cc503515223216dc38652774e75a95df54a64e718af280e9611762c7",
+    "server/src/agent-runtime/DnaAlignmentTaskService.test.ts": "1f61f8305ac7d8e92b9c03d3a9b8c85c1e0c78584329841ff3f49eaed2a45d71",
+    "app/src/sequences/SequenceLibraryPage.test.tsx": "17bf384131718149aa6b0d1fdeabfad362b67faeb90832cf661c1da412c75d69",
+    "app/src/sequences/DNAAlignmentPage.test.tsx": "543c145944b5d0518891aeccfdf33d30985ce032ca11e8ca0b2564b5fdd8e0e8",
+    "app/e2e/sequence-library-transition.spec.ts": "48b88da6419aceecec0d475f1618f87547d2c0a92b83be4d26657012fed37f4f",
+    "server/src/agent-runtime/AgentTaskRuntime.ts": "67292766eb4b330a02ad2da62d6b85e71bfdbdb08aee2014006903d05c9133ce",
+    "server/src/agent-runtime/TaskProjection.ts": "0ad82a53ff279b140f0379a5fbd92cae1f4f869b7995776bdbffdf591779a65d",
+    "server/src/agent-runtime/ComponentContinuation.ts": "637b9364bc7d11e428fa3b24780bd4d38ae1b846756c4b0749b2c02864f02420",
+    "server/src/agent-runtime/InteractionController.ts": "a5f1b807d67d17d8d3f29ff6a6df167075f6d5e762b343772d977371ee15570c",
+    "server/src/agent-runtime/NativeProposal.ts": "2df78e4ea7db77724528787f48d643e2b0ddd850f6d03905c84e47c9cd05612c",
+    "server/src/agent-runtime/JourneyQualification.ts": "2dafe14902194739d3c00da73c6d5baee1ec27ca11ab1bf4a930211b39dd1ca4",
+    "server/src/ai/nativeDialogue.ts": "dd8cee797269ca31da00871d91bd26ffcc4492f8eabc3e98c8889f3ef7746c35",
+    "server/src/ai/AgentOrchestrator.ts": "2de7d5c0f44e2c22ffea050ad3b5fad4fe11685f0b770950504f3c7685294752",
+    "app/src/shared/api/agentTaskClient.ts": "af671a330055188d3d3bbe1945fe955e5491da715b59f2ababc8c038ff947795",
+    "app/src/agent/AgentTaskProvider.tsx": "8b4b4e58a18a3e76f6baa3c2c676a0715f71eeffa6821ac2dfc77bc54e03853b",
+    "app/src/agent/ComponentNavigation.tsx": "ebf92b928b42b8fcb7d9b06e65ae9e586a35afccdb47b54e633b40ccd264e613",
+    "app/src/agent/ComponentInspectionPage.tsx": "9660eae5f8447af1fb01924b4823dbb1ada5bafbe7be321614cbf096af36f7dd",
+    "app/src/collections/useCreationField.ts": "a21627da34c9383fbf3358df2a046ff5f1c121337866866c67dfdea34eba98a6",
+    "app/src/journeys/useTaskDecision.ts": "43399287ccc593be91df0a38ad60da0368467f63e0bb71ab0d12b757cb0ae2f8",
+    "server/src/agent-runtime/ComponentQualification.ts": "3ebeab0af5664e64f7dfab2c6d04f7a0bdec2b99096609e68e4547a346eba941",
+    "server/src/scripts/qualifyJourney.ts": "6b443a06a556840040e3bced48c69354e6ceb3c5ba696e35ed3dbfd09de57661",
+    "server/src/scripts/qualifyComponent.ts": "ca4e385f753e87aacae58fc48019a33f1d8f3171dace379968ef8e701192feda",
+    "scripts/scaffold-journey-component.mjs": "0f7e87ca7ac61cfcc88793469fa8a2a3ba18a9b9189aab58f0532be249e5607f",
+    "scripts/collect-journey-evidence.mjs": "546191c9d28db4955e13d3c7705e9b800e6620bfebdfb3b3f8e128667e21a18c",
+    "scripts/test-journey-components.mjs": "b15ab9e757f874101806b0d75bf9bfde29b0cfee7e457807c766c14933d4551c",
+    "server/src/journeys/Scaffold.test.ts": "c215737a9ab878fc76b5f3db748d3a5654021aa7a5dc2c19609270fe1e191e71",
+    "server/src/agent-runtime/AgentTaskRuntime.test.ts": "a4012d87182ce5b86d6c29dfecacbc2a4e6544cce188b2be6d7bfca248923527",
+    "server/src/agent-runtime/InteractionContract.test.ts": "d5b147d998994624070f23607cf32c9e81a65e4c1f4736e4a19c7db22a76ce04",
+    "server/src/schema/portableSchema.test.ts": "e7abdff623005c64f1bae143ed84c7a240e211a1da29f4e3d1834bd74bc1b556",
+    "server/src/agent-runtime/NativeProposal.test.ts": "1c19095a7727231f9a0ebf611664688d68b67628928ddebebc70f25f20d3be34",
+    "server/src/agent-runtime/ComponentQualification.test.ts": "f2a79105b72f4a4092980bc87618fdacb11aed318e18f977040f96bb0e3a837b",
+    "server/src/agent-runtime/ComponentCatalogue.test.ts": "bf0bb39e87ebb37e643280c10c03041a7f63a4d1004feeec550b6bfa50b7337a",
+    "server/src/agent-runtime/ComponentContinuation.test.ts": "9ddd5fa333817f0ba49b31e6238d1774b78958ec05f34202ab71bbc5ad65f856",
+    "server/src/ai/componentCatalogueGrounding.test.ts": "173b506e242b9c53b9bdbbd971702db9abc16635d7b51b53a31e7b8c6b610616",
+    "server/src/ai/AgentOrchestrator.nativeDialogue.test.ts": "e13c19d08363fee569f620080316836b9fa2659a262667d953ca3e36cd994fce",
+    "app/src/shared/api/agentTaskClient.test.ts": "3ace9e56edb23de01f00f66f351fb98a1f9285fd30ef8b876497c3e3b42b4203",
+    "app/src/collections/useCreationField.durable.test.tsx": "fd0bd4ce18322a7dcab2156b4026521fb8e8d29f5c0765848a1aa41f936f1e13",
+    "app/src/agent/AgentTaskProvider.test.tsx": "0d7011cee4becf47eceb3cde5598930bfabaab43ee31bc30f93e3850976f6d1b",
+    "app/src/agent/ComponentNavigation.test.tsx": "c3af36d8be5d1b48a53b6fd09f80e95a9e100e76606522e7e7b18fba119b31ea",
+    "app/src/agent/ComponentInspectionPage.test.tsx": "dbfd1e55597d5989f1da7e713a838c6e78c1fdf6def97bee12a5beb162b68a6f",
+    "app/src/agent/ChatActivity.test.tsx": "908d5041dedfa1bccee8f94da535bfe682d9b908606a823bd9101fa4a52fc5e6",
+    "app/src/shared/ai/assistantContent.test.ts": "ee94e2800c51030cd76b2d0ed016490aeb6d0e17e78b0555657594f5539edd2e",
+    "server/src/sequences/SequenceLibrary.test.ts": "a28f2e39590d9c196a88e75f47f086910fb57c5b678d242ca6b0e12818925079",
+    "server/src/agent-runtime/SequenceAnalysisAdoption.test.ts": "2803a37472cf74afea3d31e5d2b01cec0120f0dd47366bc22765914f2b1a1be4",
+    "app/src/sequences/AnalysisSelection.test.tsx": "2a8cabb310de2d305d0969e3d756e9c513e42e195ddf66d2847bc9a9aa6f24e8",
+    "app/e2e/fixtures/seed-sequence-transition.mts": "9a7b6464a64d81c4c662229035f79716d59f8c73b5473183a196d2d0c1b0ce82",
+    "server/src/agent-runtime/SequenceLibraryTaskService.ts": "a882902c8971ffdf44022c6c9a49a4e8af46049c8e7804d874345829bcf81bd8",
+    "server/src/agent-runtime/DnaAlignmentTaskService.ts": "a04aa72aacbf9466232dbd1e424ee41b8231748d1cf2883f1dd476ae6297a611",
+    "app/src/sequences/SequenceLibraryPage.tsx": "733b28385fd4eebda97bebb4d4e36143b5b15edb8a16b1847d76cab7b9777047",
+    "app/src/sequences/DNAAlignmentPage.tsx": "13870619f8df28d7cbe23aafa84ab531c01ff5b9aec054bc365e3ad58ce2aa28"
+  },
+  "contractHash": "f5676f35cb71be4ff075b1709d47311c14b688f5c10df1daa699848d75380000",
+  "scope": "whole-journey",
+  "checkedAt": "2026-11-26T21:54:00.106Z",
+  "status": "journey-passed",
+  "dimensions": {
+    "installation": "passed",
+    "component": "passed",
+    "transition": "passed",
+    "browser": "passed",
+    "configuredModel": "not-required",
+    "scientific": {
+      "status": "not-certified",
+      "limits": "Native sequence and alignment fixtures qualify source binding and workflow recovery. Biological interpretation requires separate validation."
+    }
+  },
+  "results": [
+    {
+      "workspace": "server",
+      "status": "passed"
+    },
+    {
+      "workspace": "app",
+      "status": "passed"
+    }
+  ],
+  "reasons": []
+}

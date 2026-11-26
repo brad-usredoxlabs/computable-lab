@@ -6,7 +6,7 @@ const path=(id:string)=>'/agent/interactions/'+encodeURIComponent(id)
 const reviewRef=(review:TaskReview)=>({draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash})
 type NativeCompiled=Awaited<ReturnType<typeof import('./client').apiClient.compileWorkstateDraft>>
 export const agentTaskApi={
-  continuation:(id:string,source:ComponentSource)=>request<ComponentContext>(path(id)+'/continuation?'+new URLSearchParams({...source})),
+  continuation:(id:string,source:ComponentSource)=>request<ComponentContext>(path(id)+'/continuation?'+new URLSearchParams({taskId:source.taskId,actionId:source.actionId,...(source.consumerActionId?{consumerActionId:source.consumerActionId}:{})})),
   transition:(id:string,body:{taskId:string;sourceActionId:string;transitionId:string;expectedRevision:number;commandId:string;contractHash:string;evidenceHash:string;disposition:'keep-working-values'})=>request<AgentTaskView>(path(id)+'/transition',{method:'POST',body:JSON.stringify(body)}),
   resume:(id:string,body:{taskId:string;actionId:string;expectedRevision:number;commandId:string;disposition:'keep-working-values'})=>request<AgentTaskView>(path(id)+'/resume',{method:'POST',body:JSON.stringify(body)}),
   revise:(id:string,body:{taskId:string;actionId:string;expectedRevision:number})=>request<AgentTaskView>(path(id)+'/revise',{method:'POST',body:JSON.stringify(body)}),

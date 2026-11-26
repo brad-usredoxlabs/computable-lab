@@ -12,7 +12,7 @@ export function useTaskDecision(adapter:WorkstateAdapter){
     const key=JSON.stringify(intent)
     if(pending.current){if(pending.current.key===key)return pending.current.promise;throw new Error('Finish saving the current scientific decision first.')}
     const promise=(async()=>{
-      const compiled=await task.draftTransport.compile({adapter,intent})
+      await task.flushWorkingEdits();const compiled=await task.draftTransport.compile({adapter,intent})
       if(!compiled.canAccept)throw new Error(compiled.diagnostics.map(item=>item.message).join('\n')||'Review the missing scientific inputs.')
       return task.draftTransport.accept({draftId:compiled.draftId,revision:compiled.revision,reviewHash:compiled.reviewHash})
     })().finally(()=>{pending.current=null})

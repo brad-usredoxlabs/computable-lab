@@ -18,3 +18,11 @@ it('restores server-owned fields on a fresh device and ignores older acknowledge
  expect(renderHook(()=>useCreationField('LW-one','rows',''),{wrapper}).result.current[0]).toBe('24')
  expect(localStorage.getItem('cl.creation.default.LW-one.rows')).toBeNull()
 })
+
+it('does not create durable edits when loading structurally unchanged native settings',async()=>{
+ const change=vi.fn().mockResolvedValue(undefined),parameters={peak_width_s:12,manual_splits:[]};
+ const wrapper=({children}:{children:React.ReactNode})=><CreationFieldsProvider values={{'gc.parameters':parameters}} change={change}>{children}</CreationFieldsProvider>;
+ const hook=renderHook(()=>useCreationField('gc','parameters',parameters),{wrapper});
+ act(()=>hook.result.current[1]({...parameters,manual_splits:[]}));expect(change).not.toHaveBeenCalled();
+ await act(async()=>hook.result.current[1]({...parameters,peak_width_s:9}));expect(change).toHaveBeenCalledOnce();expect(change).toHaveBeenCalledWith('gc.parameters',{peak_width_s:9,manual_splits:[]});
+})

@@ -99,7 +99,7 @@ export class AgentTaskRuntime {
         while(source){if(componentSeen.has(source))throw new AgentRuntimeError('The saved component source chain is inconsistent.',503);componentSeen.add(source);source=actions.get(source)?.componentTransition?.sourceActionId}
         const seen=new Set([action.actionId]);let parent=action.parent;
         while(parent){const next=actions.get(parent.actionId);if(!next||seen.has(next.actionId))throw new AgentRuntimeError('The saved interaction dependency chain is inconsistent.',503);seen.add(next.actionId);parent=next.parent}
-        if(action.status==='suspended'&&!task.actions.some(child=>(child.parent?.actionId===action.actionId||child.revisionReturnTo===action.actionId)&&['pending','suspended','saving','result-ready'].includes(child.status))&&!(task.currentActionId&&componentActionsConnected(task,action.actionId,task.currentActionId)))throw new AgentRuntimeError('A suspended interaction has no pending dependency or retained component.',503);
+        if(action.status==='suspended'&&!task.actions.some(child=>(child.parent?.actionId===action.actionId||child.revisionReturnTo===action.actionId)&&['pending','suspended','saving','result-ready'].includes(child.status))&&!((task.currentActionId??task.context.componentSourceActionId)&&componentActionsConnected(task,action.actionId,String(task.currentActionId??task.context.componentSourceActionId))))throw new AgentRuntimeError('A suspended interaction has no pending dependency or retained component.',503);
       }
     }
     return stored;
@@ -184,14 +184,14 @@ export class AgentTaskRuntime {
     const input=raw as {taskId:string;actionId:string;expectedRevision:number;commandId:string};
     return this.locked(id,async()=>{
       const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
-      const task=stored.state.tasks.find(t=>t.taskId===input.taskId),target=task?.actions.find(a=>a.actionId===input.actionId),current=task?.actions.find(a=>a.actionId===task.currentActionId),key='component-return-'+contentHash(input.commandId),hash=contentHash(raw),receipt=stored.receipts.find(r=>r.commandId===key);
+      const task=stored.state.tasks.find(t=>t.taskId===input.taskId),target=task?.actions.find(a=>a.actionId===input.actionId),current=task?.actions.find(a=>a.actionId===(task.currentActionId??task.context.componentSourceActionId)),key='component-return-'+contentHash(input.commandId),hash=contentHash(raw),receipt=stored.receipts.find(r=>r.commandId===key);
       if(receipt&&receipt.commandHash!==hash)throw new AgentRuntimeError('This return command identity belongs to different input.');
       if(stored.state.activeTaskId!==task?.taskId||!target||!current||!componentActionsConnected(task,target.actionId,current.actionId))throw new AgentRuntimeError('The retained component is unavailable in the active task.');
       if(!receipt&&(task.turns?.at(-1)?.phase==='compiling'||task.chatTurn?.phase==='compiling'))throw new AgentRuntimeError('Wait for the current AI response before returning to another component.');
       await verify(stored.state,target);
       if(receipt||target===current)return stored.state;
-      if(stored.state.revision!==input.expectedRevision||target.status!=='suspended'||current.status!=='pending'||current.parent||current.revisionReturnTo||['running','uncertain'].includes(String(object(current.workingValues.execution).phase))||object(current.workingValues.pendingSave).key)throw new AgentRuntimeError('The task changed or a native operation must finish before returning.');
-      const now=new Date().toISOString();current.status='suspended';target.status='pending';for(const action of [current,target]){action.revision=(action.revision??0)+1;action.updatedAt=now}task!.currentActionId=target.actionId;task!.status='waiting';task!.updatedAt=stored.state.updatedAt=now;stored.state.revision++;
+      if(stored.state.revision!==input.expectedRevision||target.status!=='suspended'||!(current.status==='pending'||current.status==='consumed'&&task!.context.componentSourceActionId===current.actionId)||current.parent||current.revisionReturnTo||['running','uncertain'].includes(String(object(current.workingValues.execution).phase))||object(current.workingValues.pendingSave).key)throw new AgentRuntimeError('The task changed or a native operation must finish before returning.');
+      const now=new Date().toISOString(),changed=current.status==='pending'?[current,target]:[target];if(current.status==='pending')current.status='suspended';target.status='pending';for(const action of changed){action.revision=(action.revision??0)+1;action.updatedAt=now}delete task!.context.componentSourceActionId;task!.currentActionId=target.actionId;task!.status='waiting';task!.updatedAt=stored.state.updatedAt=now;stored.state.revision++;
       stored.receipts.push({commandId:key,commandHash:hash,revision:stored.state.revision,actionId:target.actionId});await this.write(id,stored);return stored.state;
     });
   }
@@ -252,7 +252,7 @@ export class AgentTaskRuntime {
       const previous=task.turns?.find(item=>item.messageId===turn.messageId);
       if(previous){if(previous.requestHash!==turn.requestHash)throw new AgentRuntimeError('This follow-up identity belongs to different input.');return stored.state}
       if(reference.expectedRevision!==stored.state.revision)throw new AgentRuntimeError('Another device changed this task. Reload its current review.');
-      const source=task.actions.find(a=>a.actionId===reference.actionId),retainedSource=!task.currentActionId&&source?.status==='consumed'&&reference.purpose==='continue'&&(!stored.state.activeTaskId||stored.state.activeTaskId===task.taskId)&&task.status!=='cancelled'&&Boolean(source.adapterId&&(await interactionAdapter(this.ctx,source.adapterId)).discovery?.continuation?.destinations.length);
+      const source=task.actions.find(a=>a.actionId===reference.actionId),retainedSource=!task.currentActionId&&source?.status==='consumed'&&reference.purpose==='continue'&&(!stored.state.activeTaskId||stored.state.activeTaskId===task.taskId)&&task.status!=='cancelled'&&Boolean(source.adapterId&&(await interactionAdapter(this.ctx,source.adapterId)).discovery?.continuation);
       if(!retainedSource&&(task.taskId!==stored.state.activeTaskId||reference.actionId!==task.currentActionId))throw new AgentRuntimeError('The follow-up belongs to another interaction.');
       const action=task.actions.find(action=>action.actionId===task.currentActionId);
       if(task.chatTurn?.phase==='compiling')throw new AgentRuntimeError('The original request is still running.');
@@ -491,7 +491,11 @@ export class AgentTaskRuntime {
   async finishNativeTask(id:string,taskId:string,actionId:string,summary='The native record creation completed the original authoring objective.'){
     return this.locked(id,async()=>{const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);const task=stored.state.tasks.find(t=>t.taskId===taskId),action=task?.actions.find(a=>a.actionId===actionId);if(action?.status==='consumed'&&action?.continuation)return stored.state;if(!task||stored.state.activeTaskId!==taskId||task.currentActionId!==actionId||action?.status!=='result-ready'||!action.boundResult||!action.continuation)throw new AgentRuntimeError('A completed native result is required.');for(const ref of Object.values(action.boundResult.references))if(token(await this.readable(ref.recordId))!==ref.revision)throw new AgentRuntimeError('A native result changed before completion.');const lifecycle=await this.lifecycle();await this.apply(stored.state,{type:'consume-result',taskId,actionId},lifecycle);if(action.revisionReturnTo){const returning=task.actions.find(a=>a.actionId===action.revisionReturnTo);if(returning?.status!=='suspended')throw new AgentRuntimeError('The retained later decision is unavailable.');returning.status='pending';task.currentActionId=returning.actionId;task.status='waiting';}else{
       const returning=task.actions.find(a=>a.actionId===action.componentTransition?.sourceActionId&&a.status==='suspended')??[...task.actions].reverse().find(a=>a.status==='suspended'&&componentActionsConnected(task,a.actionId,action.actionId));
-      if(returning){returning.status='pending';returning.revision=(returning.revision??0)+1;task.currentActionId=returning.actionId;task.status='waiting'}
+      if(returning){
+        // A completed destination remains the visible read-only result. Its
+        // producer's unfinished form resumes only through an explicit return.
+        task.status='active';task.context.componentSourceActionId=action.actionId;
+      }
       else await this.apply(stored.state,{type:'complete-task',taskId,summary},lifecycle);
     }stored.state.revision++;stored.state.updatedAt=new Date().toISOString();await this.write(id,stored);return stored.state;});
   }

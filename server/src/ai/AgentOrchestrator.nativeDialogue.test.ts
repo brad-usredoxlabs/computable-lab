@@ -117,3 +117,9 @@ it('answers a generic native question directly, without a proposal or write',asy
  const f=setup([genericChunk({intent:'answer',text:'The selected evidence is saved.'})]);
  expect(await f.run({context:genericContext})).toMatchObject({success:true,proseDeliverable:true,notes:['The selected evidence is saved.']});expect(f.execute).not.toHaveBeenCalled();
 });
+
+it('offers one bounded schema correction for a malformed transition and still dispatches no scientific tool',async()=>{
+ const f=setup([]);vi.mocked(f.client.completeStream).mockImplementation(async function*(request){f.requests.push(request);yield genericChunk(f.requests.length===1?{intent:'component_transition',transitionId:'prepare'}:{intent:'component_transition',transition:{transitionId:'prepare'}})});
+ expect(await f.run({context:continuationContext})).toMatchObject({success:true,componentTransition:{transitionId:'prepare'},usage:{turns:2,toolCalls:1}});
+ expect(f.requests[1]!.messages.filter(m=>m.role==='tool').at(-1)?.content).toContain('requiredEnvelope');expect(f.write).not.toHaveBeenCalled();expect(f.execute).not.toHaveBeenCalled();
+})

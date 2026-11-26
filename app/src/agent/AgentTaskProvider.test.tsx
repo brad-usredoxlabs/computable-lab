@@ -132,3 +132,39 @@ it('flushes component working edits before preparing an AI turn and refuses a fa
  await act(async()=>{expect((await hook.result.current!.prepareTurn(view.state.binding))?.expectedRevision).toBe(3)});expect(agentTaskApi.update).toHaveBeenCalledWith('CNV-test',expect.objectContaining({workingValues:expect.objectContaining({query:'Unflushed component edit'})}));
  dispose();const fail=hook.result.current!.registerWorkingFlush(async()=>{throw new Error('Working source conflict')});await expect(hook.result.current!.prepareTurn(view.state.binding)).rejects.toThrow(/Working source conflict/);fail();
 });
+
+it('returns the newer adopted native revision when an earlier polling read finishes during compilation',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValueOnce(view)
+ const hook=renderHook(()=>useAgentTask(),{wrapper:({children})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>})
+ await waitFor(()=>expect(hook.result.current?.view?.state.revision).toBe(2))
+ let finish!:(value:typeof view)=>void;vi.mocked(agentTaskApi.get).mockReturnValueOnce(new Promise(resolve=>{finish=resolve}))
+ let polling!:ReturnType<NonNullable<typeof hook.result.current>['refresh']>;act(()=>{polling=hook.result.current!.refresh()})
+ act(()=>hook.result.current!.observe({...view,state:{...view.state,revision:4}}))
+ await act(async()=>{finish(view);expect((await polling)?.state.revision).toBe(4)})
+ expect(hook.result.current!.view!.state.revision).toBe(4)
+})
+
+it('keeps saved input inspection open when chat hydration observes the same active owner',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view)
+ const url='/agent/inspect/CNV-test/TASK-test/producer?agentConversation=CNV-test&agentTask=TASK-test&agentInspect=producer'
+ function Probe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="inspect-hydration-route">{location.pathname}{location.search}</output><button onClick={()=>task?.observe({...view,state:{...view.state,revision:3}})}>Hydrate chat</button></>}
+ render(<MemoryRouter initialEntries={[url]}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>)
+ await waitFor(()=>expect(agentTaskApi.get).toHaveBeenCalled());fireEvent.click(screen.getByRole('button',{name:'Hydrate chat'}));expect(screen.getByTestId('inspect-hydration-route').textContent).toBe(url)
+ expect(agentTaskApi.save).not.toHaveBeenCalled()
+})
+
+it('returns the receipt from the actual native save response even when a newer observed frame prevents adoption',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view)
+ const hook=renderHook(()=>useAgentTask(),{wrapper:({children})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>})
+ await waitFor(()=>expect(hook.result.current?.interaction).toBeTruthy());let finish!:(v:any)=>void;vi.mocked(agentTaskApi.save).mockReturnValue(new Promise(resolve=>{finish=resolve}));
+ const review={draftId:'DRAFT-real',revision:1,reviewHash:'native'},saved=structuredClone(view) as any;saved.state.revision=3;saved.state.tasks[0].actions[0].workingValues.lastAccepted={review,result:{analysisRunId:'ANR-explicitly-reviewed'}};
+ let pending!:Promise<any>;act(()=>{pending=hook.result.current!.draftTransport.accept(review)});await waitFor(()=>expect(agentTaskApi.save).toHaveBeenCalledOnce());
+ act(()=>hook.result.current!.observe({...view,state:{...view.state,revision:4}}));
+ await act(async()=>{finish(saved);expect(await pending).toMatchObject({analysisRunId:'ANR-explicitly-reviewed'})});expect(hook.result.current!.view!.state.revision).toBe(4)
+})
+
+it('preserves an explicit historical inspection when initial chat hydration arrives before the owner read',async()=>{
+ let resolve!:(value:any)=>void;vi.mocked(agentTaskApi.get).mockReturnValue(new Promise(r=>{resolve=r}));const url='/runs/RUN/gc-analysis?agentConversation=CNV-test&agentTask=TASK-test&agentInspect=completed-consumer';
+ function Probe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="initial-history-route">{location.pathname}{location.search}</output><button onClick={()=>task?.observe(view)}>Hydrate owner</button></>}
+ render(<MemoryRouter initialEntries={[url]}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>);fireEvent.click(screen.getByRole('button',{name:'Hydrate owner'}));expect(screen.getByTestId('initial-history-route').textContent).toBe(url);await act(async()=>resolve(view));expect(screen.getByTestId('initial-history-route').textContent).toBe(url);expect(agentTaskApi.save).not.toHaveBeenCalled();
+})

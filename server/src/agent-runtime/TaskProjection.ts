@@ -35,9 +35,9 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  // The route still comes from trusted surface metadata and saved input pins.
  const declarations=!action&&latestSaved?.boundResult?object(object(parse(readFileSync(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'))).adapters):{};
  const destinations=object(object(object(declarations[String(latestSaved?.adapterId)]).discovery).continuation).destinations;
- const componentSource=!action&&latestSaved?.boundResult&&Array.isArray(destinations)&&destinations.length?latestSaved:undefined;
  const completionOutput=object(object(object(declarations[String(latestSaved?.adapterId)]).discovery).recovery).completedSurfaceFor;
- const retainSurface=!action&&task.status==='completed'&&latestSaved?.boundResult&&typeof completionOutput==='string'&&Object.hasOwn(latestSaved.boundResult.references,completionOutput);
+ const retainSurface=!action&&(task.status==='completed'||task.context.componentSourceActionId===latestSaved?.actionId)&&latestSaved?.boundResult&&typeof completionOutput==='string'&&Object.hasOwn(latestSaved.boundResult.references,completionOutput);
+ const componentSource=!action&&latestSaved?.boundResult&&(Array.isArray(destinations)&&destinations.length||task.context.componentSourceActionId===latestSaved.actionId||retainSurface)?latestSaved:undefined;
  const visibleAction=action&&['pending','saving'].includes(action.status)?action:retainSurface?latestSaved:undefined;
  if(visibleAction){
   const surface=loadDefaultSurfacesRegistry(ctx.schemaDir).get(visibleAction.surfaceId);

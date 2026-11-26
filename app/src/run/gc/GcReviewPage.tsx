@@ -91,7 +91,7 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
  useGcNativeReview(flow,pendingIdentity,setError,owned&&!directSaving);
  const commit=async(intent:Record<string,unknown>)=>{
   setDirectSaving(String(intent.operation));setAccepting(true);setError('');
-  try{const receipt=await nativeDecision(intent);await afterAccepted(receipt);return receipt}
+  try{const receipt=await nativeDecision(intent);void afterAccepted(receipt).catch(cause=>setError((cause as Error).message));return receipt}
   finally{setDirectSaving('');setAccepting(false)}
  };
  const changed=String(obj(last.review).draftId??'')+':'+String(execution.phase??'');
@@ -107,7 +107,7 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
  // ONE accept path: the card's control, with visible progress. The save re-runs
  // the stage (file hashing), so silence for ~30 s reads as a broken app.
  const acceptReviewed=async()=>{setAccepting(true);setError('');try{runAfterAccept.current=pendingOperation==='integrate-gc';await flow.acceptWorkstate()}catch(cause){setError((cause as Error).message)}finally{runAfterAccept.current=false;setAccepting(false)}};
- const controller=useMemo(()=>owned&&task&&interaction?{actionId:interaction.actionId,changed,review,commit,execute:async(analysisRunId:string)=>{await task.saveInput({operation:'execute-integration',analysisRunId});await refresh()}}:undefined,[owned,interaction?.actionId,changed,task,refresh]);
+ const controller=useMemo(()=>owned&&task&&interaction?{actionId:interaction.actionId,changed,review,commit,execute:async(analysisRunId:string)=>{await task.saveInput({operation:'execute-integration',analysisRunId});void refresh()}}:undefined,[owned,interaction?.actionId,changed,task,refresh]);
  const disabled=busy||accepting||task?.loading||flow.card?.phase==='compiling'||flow.card?.phase==='incomplete'||interaction?.status==='saving'||execution.phase==='running';
  const proposalReview=!directSaving&&pendingIdentity&&flow.card?{label:pendingOperation==='integrate-gc'?'Accept and re-integrate':pendingOperation==='identify-gc-standard'?'Accept assignments and save':'Accept changes and save',busy:accepting||!!task?.chatPending||flow.card.phase==='compiling',busyLabel:task?.chatPending?'Preparing AI response…':accepting?(pendingOperation==='integrate-gc'?'Accepting and integrating…':'Saving…'):'Preparing review…',canAccept:flow.card.phase==='review',diagnostics:flow.card.diagnostics,onAccept:()=>void acceptReviewed(),onReject:()=>flow.rejectWorkstate()}:undefined;
  const content=<main className="gc-workflow" data-testid="gc-review-page">
@@ -246,11 +246,14 @@ export function GcAttachment({view,disabled,review,onRefresh,onLiveContext,libra
   finally{setBrowseBusy(false)}
  };
 
- const openPicker=(mode:'acquisition'|'method')=>{
-  setPickerMode(mode);
-  const startPath=mode==='method'&&directoryKey?directoryKey.split('/').slice(0,-1).join('/'):path;
-  if(deviceId)void browse(deviceId,startPath);
- };
+ // Opening can precede the asynchronous default-device read. Browse when
+ // that device arrives as well as on an explicit device switch.
+ useEffect(()=>{
+  if(!pickerMode||!deviceId)return;
+  const startPath=pickerMode==='method'&&directoryKey?directoryKey.split('/').slice(0,-1).join('/'):path;
+  void browse(deviceId,startPath);
+ },[pickerMode,deviceId]);
+ const openPicker=(mode:'acquisition'|'method')=>setPickerMode(mode);
 
  const selectMethodFolder=async(folderPath:string,folderName:string)=>{
   const existing=view.methods.find(record=>String(record.payload.method_name??'')===folderPath||String(record.payload.name??'')===folderName);
@@ -532,7 +535,7 @@ export function GcAttachment({view,disabled,review,onRefresh,onLiveContext,libra
 
     <div className="gc-workflow__modal-section">
      <div className="gc-workflow__browser-bar">
-      <select aria-label="Storage device" value={deviceId} onChange={event=>{const next=event.target.value;setDeviceId(next);setEntries([]);setPath('');void browse(next,'')}}>
+      <select aria-label="Storage device" value={deviceId} onChange={event=>{const next=event.target.value;setDeviceId(next);setEntries([]);setPath('')}}>
        <option value="">Storage device…</option>
        {devices.map(device=><option key={device.id} value={device.id}>{device.label}</option>)}
       </select>

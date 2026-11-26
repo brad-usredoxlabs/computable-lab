@@ -1,0 +1,613 @@
+{
+  "contractHash": "d2e34cdd27a6138fd9b60c07a8d95aafe8e880ada68fd8a91715c430d1bc2819",
+  "journey": "gc-standard-to-analysis",
+  "width": 320,
+  "browserVersion": "155.0.8059.84",
+  "fixture": {
+    "independent": {
+      "conversationId": "CNV-db90964b61c713464c339224a9bb4b2fd76a29ecb10f8c41e1cce8cfc68d525a",
+      "taskId": "TASK-9278a750-2bb7-4260-a43a-3cd9619b2c79"
+    },
+    "actor": "USR-STAGE5-P4320-320",
+    "runId": "RUN-stage5-P4320-320",
+    "foreignRunId": "RUN-stage5-P4320-320-foreign",
+    "methodId": "GCM-stage5-P4320-320",
+    "threadId": "stage5-P4320-320",
+    "conversationId": "CNV-7d3eac3479c260aa4e54ab8c51740ee63aed08af1357b14049b2004e897b4674",
+    "taskId": "TASK-3fc7bb69-e2e6-46c4-9147-cb605e9dda87",
+    "width": 320,
+    "saved": {
+      "measurementId": "MSR-GC-3C17AB0C4C3C87F11C132A07",
+      "analysisRunId": "ANR-GC-BCE240001A41D268C6AAD4B6"
+    },
+    "parameters": {
+      "baseline_correction": "vertical_drop",
+      "baseline_window_s": 12,
+      "peak_width_s": 12,
+      "slope_sensitivity": 0.001,
+      "min_width_factor": 0.2,
+      "max_width_factor": 3,
+      "saturated_top_fraction_of_max": 0.005,
+      "saturated_min_plateau_points": 250,
+      "backend": "stdlib",
+      "area_reject_pa_min": 0,
+      "height_reject_pa": 0,
+      "manual_splits": [],
+      "timed_events": []
+    }
+  },
+  "modelAttempts": [],
+  "checks": [
+    "lost-transition-response-same-consumer",
+    "transition-no-scientific-writes",
+    "inspect-return-retains-unsaved-settings-no-scientific-writes",
+    "reload-restart-no-scientific-writes",
+    "lost-save-response-recovered-same-comparison",
+    "report-exports-reopen-no-scientific-writes",
+    "independent-entry-explicit-standard-no-scientific-writes"
+  ],
+  "standard": {
+    "ref": {
+      "kind": "record",
+      "id": "GCSTD-30C7C6E094CC4513363786EE",
+      "type": "gc-annotated-standard",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-63F5B41D1E5E736641F056B1D6D9AF4D"
+      }
+    },
+    "analysisRunId": "ANR-GC-BAD88C74D2FDB18F5A6F4650",
+    "measurementId": "MSR-GC-E35F2748729F5DE36F927047",
+    "peakId": "AOUT-000013",
+    "rows": [
+      {
+        "peak": 1,
+        "rt_min": 0.9997332888814803,
+        "height_pa": 2.604166802484542,
+        "area_pa_min": 0.32631451018936375,
+        "width_min": 0.1253047653775629,
+        "area_percent": 58.143210044819426,
+        "symmetry": 0.9909393502149437,
+        "saturated": false,
+        "flags": [],
+        "start_min": 0.8149024837472912,
+        "end_min": 1.1853892315385899
+      },
+      {
+        "peak": 2,
+        "rt_min": 2.99986664444074,
+        "height_pa": 1.5625000814907253,
+        "area_pa_min": 0.23491097071859737,
+        "width_min": 0.15034301341890316,
+        "area_percent": 41.85678995518059,
+        "symmetry": 0.9962471577739074,
+        "saturated": false,
+        "flags": [],
+        "start_min": 2.786156026004334,
+        "end_min": 3.213577262877146
+      }
+    ]
+  },
+  "matrix": {
+    "columns": [
+      {
+        "id": "standard-reference",
+        "label": "Standard (reference)",
+        "role": "standard-reference",
+        "denominator": 0.5612254809079611,
+        "diagnostic": ""
+      },
+      {
+        "id": "sample-101c5eb0340b9a27",
+        "label": "Saved sample A",
+        "role": "sample",
+        "denominator": 0.5873013858690465,
+        "diagnostic": ""
+      },
+      {
+        "id": "sample-7aea12a0f28ef273",
+        "label": "RAWB.D",
+        "role": "sample",
+        "denominator": 0.6525714863726639,
+        "diagnostic": ""
+      },
+      {
+        "id": "sample-216c454241bafa30",
+        "label": "RAWC.D",
+        "role": "sample",
+        "denominator": 0.7830883192261754,
+        "diagnostic": ""
+      }
+    ],
+    "rows": [
+      {
+        "standardPeak": 1,
+        "label": "Methyl caproate",
+        "compoundRef": {
+          "kind": "ontology",
+          "id": "FAME-LOCAL:methyl-caproate-n6",
+          "namespace": "FAME-LOCAL",
+          "label": "Methyl caproate"
+        },
+        "cells": {
+          "standard-reference": {
+            "peak": 1,
+            "state": "matched",
+            "diagnostic": "",
+            "selected_area_percent": 58.143210044819426,
+            "area_pa_min": 0.32631451018936375,
+            "rt_min": 0.9997332888814803,
+            "height_pa": 2.604166802484542,
+            "area_percent": 58.143210044819426
+          },
+          "sample-101c5eb0340b9a27": {
+            "peak": 1,
+            "state": "matched",
+            "diagnostic": "",
+            "selected_area_percent": 66.67386832903718,
+            "area_pa_min": 0.3915765527089386,
+            "rt_min": 0.9997332888814803,
+            "height_pa": 3.1250001629814506,
+            "area_percent": 66.67386832903718
+          },
+          "sample-7aea12a0f28ef273": {
+            "peak": 1,
+            "state": "matched",
+            "diagnostic": "",
+            "selected_area_percent": 24.993395852323598,
+            "area_pa_min": 0.16309977480851184,
+            "rt_min": 0.9997332888814803,
+            "height_pa": 1.302083401242271,
+            "area_percent": 24.993395852323598
+          },
+          "sample-216c454241bafa30": {
+            "peak": 1,
+            "state": "matched",
+            "diagnostic": "",
+            "selected_area_percent": 62.50552744859284,
+            "area_pa_min": 0.48947348432064136,
+            "rt_min": 0.9997332888814803,
+            "height_pa": 3.906250203726813,
+            "area_percent": 62.50552744859284
+          }
+        }
+      },
+      {
+        "standardPeak": 2,
+        "label": "Methyl caprylate",
+        "compoundRef": {
+          "kind": "ontology",
+          "id": "FAME-LOCAL:methyl-caprylate-n8",
+          "namespace": "FAME-LOCAL",
+          "label": "Methyl caprylate"
+        },
+        "cells": {
+          "standard-reference": {
+            "peak": 2,
+            "state": "matched",
+            "diagnostic": "",
+            "selected_area_percent": 41.85678995518059,
+            "area_pa_min": 0.23491097071859737,
+            "rt_min": 2.99986664444074,
+            "height_pa": 1.5625000814907253,
+            "area_percent": 41.85678995518059
+          },
+          "sample-101c5eb0340b9a27": {
+            "peak": 2,
+            "state": "matched",
+            "diagnostic": "",
+            "selected_area_percent": 33.32613167096282,
+            "area_pa_min": 0.19572483316010786,
+            "rt_min": 2.99986664444074,
+            "height_pa": 1.302083401242271,
+            "area_percent": 33.32613167096282
+          },
+          "sample-7aea12a0f28ef273": {
+            "peak": 2,
+            "state": "matched",
+            "diagnostic": "",
+            "selected_area_percent": 75.0066041476764,
+            "area_pa_min": 0.4894717115641521,
+            "rt_min": 2.99986664444074,
+            "height_pa": 3.2552085031056777,
+            "area_percent": 75.0066041476764
+          },
+          "sample-216c454241bafa30": {
+            "peak": 2,
+            "state": "matched",
+            "diagnostic": "",
+            "selected_area_percent": 37.494472551407156,
+            "area_pa_min": 0.29361483490553403,
+            "rt_min": 2.99986664444074,
+            "height_pa": 1.9531251018634066,
+            "area_percent": 37.494472551407156
+          }
+        }
+      }
+    ]
+  },
+  "sampleSources": {
+    "annotatedStandardRef": {
+      "kind": "record",
+      "id": "GCSTD-30C7C6E094CC4513363786EE",
+      "type": "gc-annotated-standard",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-63F5B41D1E5E736641F056B1D6D9AF4D"
+      }
+    },
+    "standardPeaks": {
+      "kind": "record",
+      "id": "AOUT-000013",
+      "type": "analysis-output-artifact",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-9387789B7FC2A4A2C812C3B84404C4A0"
+      }
+    },
+    "samples": [
+      {
+        "sampleId": "sample-101c5eb0340b9a27",
+        "measurementRef": {
+          "kind": "record",
+          "id": "MSR-GC-3C17AB0C4C3C87F11C132A07",
+          "type": "measurement",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-483540A8D0B9FA8B9F8047928A020357"
+          }
+        },
+        "integrationRef": {
+          "kind": "record",
+          "id": "ANR-GC-BCE240001A41D268C6AAD4B6",
+          "type": "analysis-run",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-2A050A05AAD2484FB94915A701B58D2B"
+          }
+        },
+        "peakArtifactRef": {
+          "kind": "record",
+          "id": "AOUT-000009",
+          "type": "analysis-output-artifact",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-7610560E113148594734798242A102AA"
+          }
+        }
+      },
+      {
+        "sampleId": "sample-7aea12a0f28ef273",
+        "measurementRef": {
+          "kind": "record",
+          "id": "MSR-GC-26D9CD3BAB8C4AC96130F509",
+          "type": "measurement",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-FB061816DBB17299F7B8B905631BF9E8"
+          }
+        },
+        "integrationRef": {
+          "kind": "record",
+          "id": "ANR-GC-F0D3E915E9C4BCD8FDD3A20C",
+          "type": "analysis-run",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-B0C54C298E29B7A330E713B1C9913F34"
+          }
+        },
+        "peakArtifactRef": {
+          "kind": "record",
+          "id": "AOUT-000017",
+          "type": "analysis-output-artifact",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-ECD1AC6E6BEF0A1EC6036B2AC0BE19DD"
+          }
+        }
+      },
+      {
+        "sampleId": "sample-216c454241bafa30",
+        "measurementRef": {
+          "kind": "record",
+          "id": "MSR-GC-09F31E7E3FE6A29B3548BBE6",
+          "type": "measurement",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-AFCC2117D537A526C7535CEB7C475E13"
+          }
+        },
+        "integrationRef": {
+          "kind": "record",
+          "id": "ANR-GC-DEDF3E2F11ECEDF20F56B659",
+          "type": "analysis-run",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-77A439EDCF939C1E397B1AB6AB2D5BA6"
+          }
+        },
+        "peakArtifactRef": {
+          "kind": "record",
+          "id": "AOUT-000021",
+          "type": "analysis-output-artifact",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-715DE09D415BF6AE7C066E1636BFEA26"
+          }
+        }
+      }
+    ]
+  },
+  "report": {
+    "kind": "gc-analysis-report",
+    "id": "GCRPT-AE9BCCC03E2F8D1EEB933318",
+    "schemaVersion": 1,
+    "title": "Stage 5 source-verified report",
+    "notes": "Synthetic workflow evidence; no chemical or calibration claim.",
+    "createdAt": "2026-11-26T21:47:14.857Z",
+    "createdBy": "USR-STAGE5-P4320-320",
+    "review": {
+      "draftId": "DRAFT-3d13f325ade7506d790bd29f71b20a0c",
+      "revision": 1
+    },
+    "runRef": {
+      "kind": "record",
+      "id": "RUN-stage5-P4320-320",
+      "type": "run",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-C8C7B4D262935422AF2A9AB33801F504"
+      }
+    },
+    "comparisonRef": {
+      "kind": "record",
+      "id": "GCCMP-6FEFFEA3E0A74A034D19FD2F",
+      "type": "gc-comparison",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-5144793ACB0B9CA5D8A2C0A876630A85"
+      }
+    },
+    "collectionRef": {
+      "kind": "record",
+      "id": "GCCOL-DA951FCFACB0A97C645F5726",
+      "type": "gc-sample-collection",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-FEA7669289C0334A08AB1B3188F75E7B"
+      }
+    },
+    "annotatedStandardRef": {
+      "kind": "record",
+      "id": "GCSTD-30C7C6E094CC4513363786EE",
+      "type": "gc-annotated-standard",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-63F5B41D1E5E736641F056B1D6D9AF4D"
+      }
+    },
+    "evidenceHash": "83db750dd7dcef3fa83ada7e571b7362cf1688b8d4bc5701ed46d7bd53418a3c",
+    "sampleSources": [
+      {
+        "sampleId": "sample-101c5eb0340b9a27",
+        "measurementRef": {
+          "kind": "record",
+          "id": "MSR-GC-3C17AB0C4C3C87F11C132A07",
+          "type": "measurement",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-483540A8D0B9FA8B9F8047928A020357"
+          }
+        },
+        "integrationRef": {
+          "kind": "record",
+          "id": "ANR-GC-BCE240001A41D268C6AAD4B6",
+          "type": "analysis-run",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-2A050A05AAD2484FB94915A701B58D2B"
+          }
+        },
+        "peakArtifactRef": {
+          "kind": "record",
+          "id": "AOUT-000009",
+          "type": "analysis-output-artifact",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-7610560E113148594734798242A102AA"
+          }
+        }
+      },
+      {
+        "sampleId": "sample-7aea12a0f28ef273",
+        "measurementRef": {
+          "kind": "record",
+          "id": "MSR-GC-26D9CD3BAB8C4AC96130F509",
+          "type": "measurement",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-FB061816DBB17299F7B8B905631BF9E8"
+          }
+        },
+        "integrationRef": {
+          "kind": "record",
+          "id": "ANR-GC-F0D3E915E9C4BCD8FDD3A20C",
+          "type": "analysis-run",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-B0C54C298E29B7A330E713B1C9913F34"
+          }
+        },
+        "peakArtifactRef": {
+          "kind": "record",
+          "id": "AOUT-000017",
+          "type": "analysis-output-artifact",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-ECD1AC6E6BEF0A1EC6036B2AC0BE19DD"
+          }
+        }
+      },
+      {
+        "sampleId": "sample-216c454241bafa30",
+        "measurementRef": {
+          "kind": "record",
+          "id": "MSR-GC-09F31E7E3FE6A29B3548BBE6",
+          "type": "measurement",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-AFCC2117D537A526C7535CEB7C475E13"
+          }
+        },
+        "integrationRef": {
+          "kind": "record",
+          "id": "ANR-GC-DEDF3E2F11ECEDF20F56B659",
+          "type": "analysis-run",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-77A439EDCF939C1E397B1AB6AB2D5BA6"
+          }
+        },
+        "peakArtifactRef": {
+          "kind": "record",
+          "id": "AOUT-000021",
+          "type": "analysis-output-artifact",
+          "revisionRef": {
+            "kind": "record",
+            "type": "record-revision",
+            "id": "REV-715DE09D415BF6AE7C066E1636BFEA26"
+          }
+        }
+      }
+    ],
+    "metric": {
+      "id": "selected_area_percent",
+      "label": "Percent of selected compound areas",
+      "unit": "%",
+      "definition": "100 × this compound area / sum of all selected compound areas in the same column. Requires every selected area to be usable and a positive sum."
+    },
+    "includeStandard": false,
+    "columns": [
+      {
+        "id": "sample-101c5eb0340b9a27",
+        "label": "Saved sample A",
+        "role": "sample",
+        "denominator": 0.5873013858690465,
+        "diagnostic": ""
+      },
+      {
+        "id": "sample-7aea12a0f28ef273",
+        "label": "RAWB.D",
+        "role": "sample",
+        "denominator": 0.6525714863726639,
+        "diagnostic": ""
+      },
+      {
+        "id": "sample-216c454241bafa30",
+        "label": "RAWC.D",
+        "role": "sample",
+        "denominator": 0.7830883192261754,
+        "diagnostic": ""
+      }
+    ],
+    "rows": [
+      {
+        "standardPeak": 1,
+        "label": "Methyl caproate",
+        "compoundRef": {
+          "kind": "ontology",
+          "id": "FAME-LOCAL:methyl-caproate-n6",
+          "namespace": "FAME-LOCAL",
+          "label": "Methyl caproate"
+        },
+        "cells": {
+          "sample-101c5eb0340b9a27": {
+            "value": 66.67386832903718,
+            "state": "matched",
+            "peak": 1,
+            "diagnostic": ""
+          },
+          "sample-7aea12a0f28ef273": {
+            "value": 24.993395852323598,
+            "state": "matched",
+            "peak": 1,
+            "diagnostic": ""
+          },
+          "sample-216c454241bafa30": {
+            "value": 62.50552744859284,
+            "state": "matched",
+            "peak": 1,
+            "diagnostic": ""
+          }
+        }
+      },
+      {
+        "standardPeak": 2,
+        "label": "Methyl caprylate",
+        "compoundRef": {
+          "kind": "ontology",
+          "id": "FAME-LOCAL:methyl-caprylate-n8",
+          "namespace": "FAME-LOCAL",
+          "label": "Methyl caprylate"
+        },
+        "cells": {
+          "sample-101c5eb0340b9a27": {
+            "value": 33.32613167096282,
+            "state": "matched",
+            "peak": 2,
+            "diagnostic": ""
+          },
+          "sample-7aea12a0f28ef273": {
+            "value": 75.0066041476764,
+            "state": "matched",
+            "peak": 2,
+            "diagnostic": ""
+          },
+          "sample-216c454241bafa30": {
+            "value": 37.494472551407156,
+            "state": "matched",
+            "peak": 2,
+            "diagnostic": ""
+          }
+        }
+      }
+    ],
+    "unresolvedCells": 0,
+    "completeness": "complete",
+    "summary": "Complete GC report: 2 selected compound(s), 3 sample(s), Percent of selected compound areas (%); 0 unresolved or unusable cell(s).",
+    "interpretation": "Provisional measured retention-time correspondences to a reviewed annotated standard. Percentages describe only the selected compound areas within each sample. They are not standard-relative responses, concentrations or original-sample mass fractions. Missing, ambiguous, saturated or unusable selected areas leave the sample denominator unresolved."
+  },
+  "caseIds": [
+    "phone-320",
+    "keyboard",
+    "reload-restart",
+    "lost-response",
+    "independent-entry"
+  ],
+  "status": "passed",
+  "errors": []
+}

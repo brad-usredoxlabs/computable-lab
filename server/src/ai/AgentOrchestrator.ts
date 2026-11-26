@@ -2451,6 +2451,7 @@ export function createAgentOrchestrator(
       // targets non-empty prose non-compliance — a different class).
       let degenerateRetryConsumed = false;
       let degenerateRecoveryLogged = false;
+      let transitionCorrectionUsed = false;
       // 2. Agent loop
       for (let turn = 0; turn < effectiveMaxTurns; turn++) {
         const turnStart = Date.now();
@@ -2704,7 +2705,13 @@ export function createAgentOrchestrator(
             let transitionArgs:any;try{transitionArgs=JSON.parse(nativeMessage.tool_calls[0]!.function.arguments)}catch{}
             if(transitionArgs?.intent==='component_transition'){
               const proposal=transitionArgs.transition,id=proposal?.transitionId;
-              if(Object.keys(transitionArgs).some(key=>!['intent','transition','text'].includes(key))||!proposal||typeof proposal!=='object'||Array.isArray(proposal)||Object.keys(proposal).some(key=>key!=='transitionId')||typeof id!=='string'||!componentTransitionIds(context).includes(id)||transitionArgs.text!==undefined&&(typeof transitionArgs.text!=='string'||!transitionArgs.text.trim()))return finishNative({success:false,error:'Choose a ready declared component transition. No task was changed.',usage:nativeUsage});
+              if(Object.keys(transitionArgs).some(key=>!['intent','transition','text'].includes(key))||!proposal||typeof proposal!=='object'||Array.isArray(proposal)||Object.keys(proposal).some(key=>key!=='transitionId')||typeof id!=='string'||!componentTransitionIds(context).includes(id)||transitionArgs.text!==undefined&&(typeof transitionArgs.text!=='string'||!transitionArgs.text.trim())){
+                const diagnostic={error:'Invalid component transition envelope. No task was changed.',receivedKeys:Object.keys(transitionArgs),transitionKeys:proposal&&typeof proposal==='object'?Object.keys(proposal):[],allowedTransitionIds:componentTransitionIds(context),requiredEnvelope:{intent:'component_transition',transition:{transitionId:'one allowedTransitionId'}},instruction:'Return exactly this envelope using an allowed transitionId. Omit optional text if empty. Do not include a proposal, route, actor or source references.'};
+                if(!transitionCorrectionUsed&&diagnostic.allowedTransitionIds.length&&turn+1<effectiveMaxTurns){
+                  transitionCorrectionUsed=true;messages.push(nativeMessage,{role:'tool',tool_call_id:nativeMessage.tool_calls[0]!.id,content:JSON.stringify(diagnostic)});totalToolCalls++;turnToolStats.push({name:AGENT_INTENT_TOOL_NAME,durationMs:0,success:false});onEvent?.({type:'status',message:'Correcting the declared transition request…'});turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});continue;
+                }
+                return finishNative({success:false,error:'Choose a ready declared component transition. No task was changed.',usage:nativeUsage});
+              }
               return finishNative({success:true,componentTransition:{transitionId:id},notes:transitionArgs.text?[transitionArgs.text.trim()]:[],usage:nativeUsage});
             }
           }

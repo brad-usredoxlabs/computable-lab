@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "journey": "sequence-library-to-alignment",
+  "contractHash": "f5676f35cb71be4ff075b1709d47311c14b688f5c10df1daa699848d75380000",
+  "checkedAt": "2026-11-26T21:40:36.007Z",
+  "cases": [
+    {
+      "id": "phone-390",
+      "status": "passed",
+      "proofFile": "sequence-library-to-alignment-0-proof.json",
+      "proofHash": "bf285ec99610afaf8e2da02dc55b6212b3b49c0e78ffeb532faa38d8bd18df5d",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "reload-restart",
+      "status": "passed",
+      "proofFile": "sequence-library-to-alignment-0-proof.json",
+      "proofHash": "bf285ec99610afaf8e2da02dc55b6212b3b49c0e78ffeb532faa38d8bd18df5d",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "lost-response",
+      "status": "passed",
+      "proofFile": "sequence-library-to-alignment-0-proof.json",
+      "proofHash": "bf285ec99610afaf8e2da02dc55b6212b3b49c0e78ffeb532faa38d8bd18df5d",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "independent-entry",
+      "status": "passed",
+      "proofFile": "sequence-library-to-alignment-0-proof.json",
+      "proofHash": "bf285ec99610afaf8e2da02dc55b6212b3b49c0e78ffeb532faa38d8bd18df5d",
+      "browserVersion": "155.0.8059.84"
+    },
+    {
+      "id": "desktop",
+      "status": "passed",
+      "proofFile": "sequence-library-to-alignment-1-proof.json",
+      "proofHash": "3c1f9849fe4f86a10cd572d8e9f3b9a56066cf3eb94daea4ffd06beffca703c9",
+      "browserVersion": "155.0.8059.84"
+    }
+  ],
+  "modelAttempts": []
+}

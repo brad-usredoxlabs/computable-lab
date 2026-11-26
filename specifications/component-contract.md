@@ -279,7 +279,7 @@ Use `npm run check:journey-installation` and the shared `npm run test:journey-co
 
 The authoring scaffold supplies a starting point, not automatic conformance or installation. A package author must implement the domain snapshot, any inspection adapter, native operations, facts and fault qualification. Once those are registered, the shared AI loop discovers them without bespoke discussion routing.
 
-Qualification and authoring gates MUST distinguish installation, component-local tests, transition tests and whole-journey/browser evidence. Every declared transition requires a positive case and applicable missing/stale/forbidden-source, pending-edit, duplicate and interrupted-entry cases. Generated acceptance fixtures MUST fail until their declared transitions are implemented, or the component explicitly declares a terminal boundary. Contract and transition versions and the tested scope MUST be retained with qualification evidence. Enforcement of these additions remains planned in the linked completion plan; existing automated receipts retain their original limited scope.
+Qualification and authoring gates MUST distinguish installation, component-local tests, transition tests and whole-journey/browser evidence. Every declared transition requires a positive case and applicable missing/stale/forbidden-source, pending-edit, duplicate and interrupted-entry cases. Generated acceptance fixtures MUST fail until their declared transitions are implemented, or the component explicitly declares a terminal boundary. Contract and transition versions and the tested scope MUST be retained with qualification evidence. The Stage 5 shared qualification and scaffold enforce these additions; existing automated receipts retain their original limited scope. See [the Stage 5 receipt](framework-gc-stage-5-20261126.md).
 
 ## 12. Implementation boundary and exemplars
 
@@ -288,3 +288,56 @@ The current implementation resides in [InteractionAdapters](../server/src/agent-
 GC standard review and sample analysis are the first evidence-inspection adopters. [The GC tool declaration](../config/agent/gc-trace-inspection.yaml) and [GcTraceInspection](../server/src/analysis/GcTraceInspection.ts) expose saved full-resolution signal/baseline intervals, source pins and accepted peaks. Their qualification includes signal features absent from the accepted table, stale-source refusals, permission checks and no scientific writes. Aggregate rejection counts alone do not establish why a particular feature was omitted.
 
 The current read-tool transport returns JSON evidence. Image regions, spectra, sequences and other domains require their own truthful adapters; multimodal model input and rendering require corresponding transport support. Registering this contract does not automatically teach scientific interpretation, expose every legacy surface, diagnose a rejected feature or qualify a new analytical method.
+
+### Whole-journey gate (Stage 5)
+
+A component qualification result reports installation, automated component suites,
+transition coverage, browser evidence and scientific limits separately. A local
+pass MUST leave unrun transition/browser dimensions unqualified. Qualification
+requires a continuation declaration, including an explicit terminal boundary when
+there is no follow-on component. Every destination MUST enroll in a declared
+campaign in `config/agent/journey-qualification.yaml`, with both endpoints enrolled
+under `discovery.qualification.journeys`.
+
+Run `npm run qualify:journey -- --id <journey> --evidence <receipt.json>` for the
+whole path. Without a matching retained campaign receipt the command exits
+unsuccessfully, even when all automated suites pass. The fingerprint includes
+both native endpoint contracts, transitive destinations, bundled input/output
+and transition schemas, component tests, campaign tests and declared fixture
+files. Changed fingerprints require new browser evidence. Use `--plan <file>`
+to obtain the current fingerprint without running science or tests.
+
+Browser receipts MUST identify actual browser versions, independent native
+read-back checks and hashed proof files. Configured-model smoke attempts are
+retained separately, including failures. A model answer is never a scientific
+receipt. Models may receive one bounded correction for an invalid transition
+envelope; validation and native admission remain mandatory. The shared loop
+must not repair navigation by inventing references or executing domain work.
+
+The scaffold's initial acceptance and browser fixtures MUST fail until real
+native completion, ordinary-language entry, independent entry, retained
+producer/consumer recovery and full browser proofs exist. A hardcoded
+`verified: true` object MUST NOT make the generated acceptance fixture pass.
+Terminal components still need their own independent-entry browser campaign;
+terminal declarations alone are not evidence.
+
+Native save transports MUST return the accepted response's receipt, rather than
+looking it up in a later UI frame. Snapshot loading MUST NOT end an active
+scientific save/run state or enqueue unchanged restored values. Pending native
+field writes MUST settle before compilation. An already authorized explicit
+operation may finish across board rehydration through its original native owner,
+which rechecks task, actor and source scope. Presentation catalog refreshes MUST
+remain independent of scientific acceptance and execution.
+
+Read/navigation transports MUST project declared identity fields explicitly;
+display metadata on a projected source MUST NOT leak into strict native queries.
+
+Source chooser readiness MUST account for asynchronous catalog/device arrival.
+An open chooser must react to its newly available selected source, preserving
+explicit selection and the no-scientific-write boundary.
+
+A terminal destination's accepted result MUST remain visible after scientific
+completion. Retained producer edits stay suspended until an explicit return;
+completion must not silently reactivate their writer. Keep unfinished task state
+distinct from completed scientific output. Read-only terminal chat and historical
+hydration must preserve the selected saved surface, including initial hydration.

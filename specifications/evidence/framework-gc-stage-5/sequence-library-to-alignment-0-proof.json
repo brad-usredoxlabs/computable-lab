@@ -1,0 +1,34 @@
+{
+  "contractHash": "f5676f35cb71be4ff075b1709d47311c14b688f5c10df1daa699848d75380000",
+  "journey": "sequence-library-to-alignment",
+  "browserVersion": "155.0.8059.84",
+  "width": 390,
+  "fixture": {
+    "width": 390,
+    "actor": "USR-STAGE5-SEQ-SEQ4-390",
+    "conversationId": "CNV-ea5ef1c0224c79463c0d4c504b78b58246bf17f79af37d5653fa88429c041b0b",
+    "taskId": "TASK-b2f8f5c2-bec4-41b1-b94f-3323d760440b",
+    "actionId": "library-29834043bd517a386809731b7622eae9",
+    "collectionRef": {
+      "kind": "record",
+      "type": "record-revision",
+      "id": "REV-157D6BC9908AEF2C4DCA1FC67BD02680"
+    },
+    "url": "/sequences/library?agentConversation=CNV-ea5ef1c0224c79463c0d4c504b78b58246bf17f79af37d5653fa88429c041b0b&agentTask=TASK-b2f8f5c2-bec4-41b1-b94f-3323d760440b&agentAction=library-29834043bd517a386809731b7622eae9&prefillName=",
+    "independentUrl": "/ingestion/dna?agentConversation=CNV-fe5346dd2d86323201f11203031f2110a46b851a04942f82541a182b40cb4ddc&agentTask=TASK-46476d95-3d5a-4bcc-84ed-a94a4244ab81&agentAction=alignment-a90141d4182864580ab80c8e18aafbd7&prefillName="
+  },
+  "checks": [
+    "lost-transition-same-frozen-input-no-scientific-writes",
+    "inspect-return-preserves-unsaved-consumer",
+    "reload-restart-no-engine",
+    "independent-entry-same-collection"
+  ],
+  "caseIds": [
+    "phone-390",
+    "keyboard",
+    "reload-restart",
+    "lost-response",
+    "independent-entry"
+  ],
+  "status": "passed"
+}

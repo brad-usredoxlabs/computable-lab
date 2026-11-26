@@ -43,7 +43,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
  const [unassignedReason,setUnassignedReason]=useCreationField(controller?fieldScope:undefined,'unassignedReason','')
  const [savedReceipt,setSavedReceipt]=useState<{names:number;methodRevisionId?:string;finished:boolean}|null>(null)
  const context=measurementId?{measurementId}:{entryId}
- const mounted=useRef(true),editor=useRef<HTMLElement>(null),resultRequest=useRef(0)
+ const operationActive=useRef(false),mounted=useRef(true),editor=useRef<HTMLElement>(null),resultRequest=useRef(0)
  const mapContainer=useRef<HTMLElement>(null)
  async function showRun(runId:string,policy:GcReviewState['policy'],restoring=false){
   const request=++resultRequest.current
@@ -92,7 +92,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   void (async()=>{
    try{const next=await gcReviewApi.load(entryId,measurementId);if(!current)return;setData(next);setParameters(current=>controller&&current?current:withDeclaredSettings(collectDefaults(next.policy.parameterSchema),next.policy));if(windowMin===null)setWindowMin(next.policy.assignmentSchema.properties.rtWindowMin.default)
     const prior=controller&&selectedRunId?next.runs.find(run=>run.recordId===selectedRunId):[...next.runs].reverse().find(run=>run.status==='succeeded');if(prior?.status==='succeeded'){await showRun(prior.recordId,next.policy,!!controller);if(selectedRunId!==prior.recordId)setSelectedRunId(prior.recordId)}else setResult(null)
-   }catch(e){if(current)setError((e as Error).message)}finally{if(current)setBusy('')}
+   }catch(e){if(current)setError((e as Error).message)}finally{if(current&&!operationActive.current)setBusy('')}
   })()
   return()=>{current=false;mounted.current=false;resultRequest.current++}
  },[entryId,measurementId,controller?.changed])
@@ -117,17 +117,20 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
  /** ONE explicit action: integrate (compile+accept+run). The button says it runs. */
  async function integrate(override:Record<string,unknown>|null=parameters){
   if(!data||!parameters||busy)return
-  setBusy('Integrating the attached signal…');setError('');setNotice('')
+  operationActive.current=true;setBusy('Integrating the attached signal…');setError('');setNotice('')
   try{
    const normalized={...override};if(areaReject&&data.policy.areaRejectField)delete normalized[data.policy.areaRejectField];
    const accepted=await acceptIntent({operation:'integrate-gc',...context,parameters:normalized,...(areaReject?{areaReject}:{})})
-   if(!accepted?.analysisRunId||!mounted.current)return
+   if(!accepted?.analysisRunId)return
+   // The deliberate Integrate gesture remains authorized while the board
+   // rehydrates its accepted receipt. Its native owner rechecks task/run scope.
    if(controller)await controller.execute(String(accepted.analysisRunId))
-   else await apiClient.executeAnalysisRun(String(accepted.analysisRunId))
+   else if(mounted.current)await apiClient.executeAnalysisRun(String(accepted.analysisRunId))
+   else return
    if(!mounted.current)return
    const next=await load();await showRun(String(accepted.analysisRunId),next.policy);setNotice('Integration complete. Name the peaks you can support, then save once.');onUpdated()
   }catch(e){if(mounted.current){setError((e as Error).message);await load().catch(()=>{});onUpdated()}}
-  finally{if(mounted.current)setBusy('')}
+  finally{operationActive.current=false;if(mounted.current)setBusy('')}
  }
  // What the standard was actually integrated with, read from the run's stored
  // parameters (not from the attachment board, which a reload unmounts).
@@ -197,7 +200,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
    }
   }
   if(collected.length===0&&Object.keys(clearedNames).length===0){setError('Assign or clear at least one peak before saving this review.');return}
-  setBusy(finish?'Saving the named peaks and finishing the standard…':'Saving the name changes…');setError('');setNotice('')
+  operationActive.current=true;setBusy(finish?'Saving the named peaks and finishing the standard…':'Saving the name changes…');setError('');setNotice('')
   try{
    const accepted=await acceptIntent({
     operation:'identify-gc-standard',
@@ -220,7 +223,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     onUpdated()
    }
 
-  }catch(e){if(mounted.current)setError((e as Error).message)}finally{if(mounted.current)setBusy('')}
+  }catch(e){if(mounted.current)setError((e as Error).message)}finally{operationActive.current=false;if(mounted.current)setBusy('')}
  }
  // The measured peaks, in the shape the matching table uses.
  const measuredPeaks:ChromatogramPeak[]=(result?.rows??[]).map(row=>{

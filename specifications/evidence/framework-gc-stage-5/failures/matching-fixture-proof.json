@@ -1,0 +1,97 @@
+{
+  "contractHash": "be6ca87d889a7547a09c368eed9e66aa0206d66cce1811c76a935b49cfff864a",
+  "journey": "gc-standard-to-analysis",
+  "width": 1440,
+  "browserVersion": "155.0.8059.84",
+  "fixture": {
+    "independent": {
+      "conversationId": "CNV-934a5d48eb5a31de5dfa4406997892f59e4cf9022e336722f4d73ef1ff9f2152",
+      "taskId": "TASK-df7329fe-4bcd-4a46-9dc8-7ec076790101"
+    },
+    "actor": "USR-STAGE5-QA2-1440",
+    "runId": "RUN-stage5-QA2-1440",
+    "foreignRunId": "RUN-stage5-QA2-1440-foreign",
+    "methodId": "GCM-stage5-QA2-1440",
+    "threadId": "stage5-QA2-1440",
+    "conversationId": "CNV-40782587312dfe35834c45e2f251613abcc78e4f5610c96cf9482f4e856eb70f",
+    "taskId": "TASK-1d5d2390-3aa0-4f55-b37f-abf2ac92f8b3",
+    "width": 1440,
+    "saved": {
+      "measurementId": "MSR-GC-89403C2C01E3E9B04D4EDDAD",
+      "analysisRunId": "ANR-GC-FA137A038E257E1B26EC3823"
+    },
+    "parameters": {
+      "baseline_correction": "vertical_drop",
+      "baseline_window_s": 12,
+      "peak_width_s": 12,
+      "slope_sensitivity": 0.001,
+      "min_width_factor": 0.2,
+      "max_width_factor": 3,
+      "saturated_top_fraction_of_max": 0.005,
+      "saturated_min_plateau_points": 250,
+      "backend": "stdlib",
+      "area_reject_pa_min": 0,
+      "height_reject_pa": 0,
+      "manual_splits": [],
+      "timed_events": []
+    }
+  },
+  "modelAttempts": [
+    {
+      "prompt": "I saved the standard. Now I want to compare multiple samples!",
+      "configuredModel": "deepseek/deepseek-v4.1-flash-1017",
+      "status": "passed",
+      "transitionId": "compare-multiple-samples",
+      "nativeReadBack": true
+    }
+  ],
+  "checks": [
+    "transition-no-scientific-writes",
+    "inspect-return-retains-unsaved-settings-no-scientific-writes",
+    "reload-restart-no-scientific-writes"
+  ],
+  "standard": {
+    "ref": {
+      "kind": "record",
+      "id": "GCSTD-F564EE5D7721BEDCDBE6E1B4",
+      "type": "gc-annotated-standard",
+      "revisionRef": {
+        "kind": "record",
+        "type": "record-revision",
+        "id": "REV-D69A045B9166970C518ADDCB3330A931"
+      }
+    },
+    "analysisRunId": "ANR-GC-71E576811F1CB59EB375E41A",
+    "measurementId": "MSR-GC-29B8330432B80C196F4AFEC5",
+    "peakId": "AOUT-000013",
+    "rows": [
+      {
+        "peak": 1,
+        "rt_min": 0.9997332888814803,
+        "height_pa": 2.604166802484542,
+        "area_pa_min": 0.32631451018936375,
+        "width_min": 0.1253047653775629,
+        "area_percent": 58.143210044819426,
+        "symmetry": 0.9909393502149437,
+        "saturated": false,
+        "flags": [],
+        "start_min": 0.8149024837472912,
+        "end_min": 1.1853892315385899
+      },
+      {
+        "peak": 2,
+        "rt_min": 2.99986664444074,
+        "height_pa": 1.5625000814907253,
+        "area_pa_min": 0.23491097071859737,
+        "width_min": 0.15034301341890316,
+        "area_percent": 41.85678995518059,
+        "symmetry": 0.9962471577739074,
+        "saturated": false,
+        "flags": [],
+        "start_min": 2.786156026004334,
+        "end_min": 3.213577262877146
+      }
+    ]
+  },
+  "errors": []
+}

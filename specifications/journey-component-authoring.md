@@ -102,7 +102,7 @@ A producer declares typed accepted output paths and bounded destinations in `dis
 
 Use the shared continuation controls or `continueComponent` for conversation-owned manual entry, including existing native next-step buttons. Flush local working buffers before reading/capturing the command revision. Keep the displayed contract/evidence hashes: a newer saved version requires a new selection, not a silent rebind. The controller owns the destination route, original task, retained forms and frozen output receipts. Use `inspectComponent` to view selected saved inputs and `resumeComponent` only to change the editable owner. Completed producers remain read-only during ordinary continuation chat.
 
-Prove independent entry, an open producer with accepted output and pending edits/review, completed-producer dialogue, stale/access/busy failures, duplicate/lost response/restart, frozen selected versions, inspection without ownership change and restoration of both forms. Assert no scientific store writes or runner calls. Keep deterministic native tests, rendered shared-control fixtures and complete real workflow/model evidence separately scoped. See [Stage 2 implementation and limits](framework-gc-stage-2-20261126.md); whole-journey scaffold/enforcement work remains Stage 5.
+Prove independent entry, an open producer with accepted output and pending edits/review, completed-producer dialogue, stale/access/busy failures, duplicate/lost response/restart, frozen selected versions, inspection without ownership change and restoration of both forms. Assert no scientific store writes or runner calls. Keep deterministic native tests, rendered shared-control fixtures and complete real workflow/model evidence separately scoped. See [Stage 2 implementation and limits](framework-gc-stage-2-20261126.md); the Stage 5 gate and scaffold enforce whole-journey evidence separately.
 
 
 ## Preserving reviewed scientific decisions (Stage 3)
@@ -120,3 +120,65 @@ Keep proposed source changes distinct from the active saved source. A collection
 A completion branch can finish the task before another intermediate receipt is appended. Historical fact readers MUST resolve the exact accepted completion receipt as well as prior saved working receipts. Every available journey board must remain inspectable after completion. Reopening a historical board must select its task/action and saved versions, render read-only evidence, and avoid mounting an editable scientific owner. Display-only metric and reference controls must not update retained scientific decisions or resume the task.
 
 Exports SHOULD include every relevant version hop directly: result, comparison, collection, standard and selected sample measurements/integrations/artifacts, together with metric definitions, units, states and null-value diagnostics. Verify arithmetic independently and retain partial/zero-denominator behavior. Exercise the real executor with the actual default compiled payload: a mocked successful run cannot detect an unsupported default parameter. Retain those runner, math, native-owner and browser fixtures as distinct evidence; installation and component suites still do not certify the full configured-model release campaign.
+
+## Whole journey qualification and release evidence (Stage 5)
+
+The generator now includes `CHECKLIST.md`, a deliberately failing browser
+campaign and a journey-qualification fragment. Implement its completion/output
+verifiers and entry inspectors alongside the existing native methods. Replace
+the skeleton's terminal explanation with the actual boundary, or declare typed
+destinations and native consumer entry. Bind the generated conformance cases to
+real native operations; a completion-only proof cannot satisfy acceptance.
+
+Register campaign tests, required browser case identities, fixture dependencies
+and scientific limits in `config/agent/journey-qualification.yaml`. Enroll both
+endpoints using `discovery.qualification.journeys`. For a terminal component,
+omit the transition and qualify its independent entry/completion/recovery path.
+Add all fixture source files affecting the campaign to `fixtures`; otherwise a
+fixture change cannot invalidate retained proof. Full browser campaigns use the
+real application and explicit native saves/runs. Responses may be dropped after
+the real server processes them to exercise uncertain acknowledgement recovery.
+Mocked HTTP UI fixtures remain useful focused checks, but cannot replace this
+campaign.
+
+Run the component command for local diagnostics and the journey command for
+release qualification. Missing, stale or failed browser/model evidence leaves
+the journey incomplete with a nonzero exit status. Keep installation, component,
+transition, browser/model and scientific results distinct in audit records.
+Retain the first failed configured-model attempt when fixing a discovered gap;
+a later successful smoke must not erase it. Reopening, source inspection and
+return must preserve scientific outputs and engine-attempt counts, while later
+unsaved consumer edits survive reload and process restart.
+
+Native acceptance callbacks must return the receipt from the actual save
+response. Do not rediscover it from a mutable current UI frame after awaiting
+network work: chat hydration and polling can advance that frame independently.
+Keep the task/action binding and native rechecks when an explicit action spans
+board rehydration. Catalog refreshes are presentation reads and must not block a
+receipt-driven action that the scientist has already authorized.
+
+Separate snapshot loading from a scientist's active save/run state. A load
+finishing early must not re-enable scientific controls during that operation.
+Restoring structurally unchanged settings must not enqueue edits or increment
+working revisions. Drain pending field writes before compilation. Qualify these
+behaviors with the actual application shell, controller and browser in addition
+to focused component tests; mocking the shell can conceal lifecycle failures.
+Run the campaign in an isolated dataset and serialize its restart/fault cases.
+Distinguish permitted task/ACL/session metadata changes from scientific records
+and engine attempts in the no-scientific-write assertions.
+
+Construct read/navigation requests from the declared identity fields explicitly.
+Projected source objects also carry display titles, component names and status;
+spreading them into a strict API query can break otherwise valid inspection.
+Qualify the real client transport with those projected metadata fields present.
+
+Exercise source pickers before asynchronous source/device discovery finishes.
+An already open picker must load when its selected device becomes available;
+opening early must not leave a misleading empty result. Keep these catalog reads
+separate from scientific acceptance and test them with deferred responses.
+
+Test terminal consumer completion with a producer that has reusable accepted
+output and retained unsaved edits. Completion must show the accepted destination
+result and retain read-only follow-up context; returning to the producer is an
+explicit command that preserves its edits and changes no scientific records.
+Exercise initial historical hydration as well as updates to an existing owner.

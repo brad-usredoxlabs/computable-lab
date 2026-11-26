@@ -1,22 +1,21 @@
 version: 1
 server:
+- src/journeys/Scaffold.test.ts
+- src/agent-runtime/AgentTaskRuntime.test.ts
+- src/agent-runtime/InteractionContract.test.ts
 - src/schema/portableSchema.test.ts
 - src/agent-runtime/NativeProposal.test.ts
 - src/agent-runtime/ComponentQualification.test.ts
 - src/agent-runtime/ComponentCatalogue.test.ts
 - src/agent-runtime/ComponentContinuation.test.ts
 - src/agent-runtime/ComponentTransition.test.ts
-- src/agent-runtime/SequenceLibraryTaskService.test.ts
 - src/ai/componentCatalogueGrounding.test.ts
-- src/agent-runtime/GcConfirmationSave.test.ts
-- src/agent-runtime/GcTaskService.test.ts
-- src/agent-runtime/NativeGcInspection.test.ts
 - src/ai/AgentOrchestrator.nativeDialogue.test.ts
-- src/analysis/GcDialogueContext.test.ts
 app:
+- src/shared/api/agentTaskClient.test.ts
+- src/collections/useCreationField.durable.test.tsx
 - src/agent/AgentTaskProvider.test.tsx
 - src/agent/ComponentNavigation.test.tsx
 - src/agent/ComponentInspectionPage.test.tsx
 - src/agent/ChatActivity.test.tsx
 - src/shared/ai/assistantContent.test.ts
-- src/shared/hooks/useAiChat.gcProposal.test.tsx

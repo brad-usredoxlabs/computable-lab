@@ -158,21 +158,18 @@ families:
     required: true
     owner: CC-12
     definition: gc-review
-    implementation: partial
+    implementation: implemented
     native: verified
     projection: verified
-    browser: partial
-    note: Stage 3 qualifies the modern native owner, saved identity decisions
-      and exact-version multi-sample handoff. Shared native and GC-specific
-      browser controls cover desktop and phone entry/recovery. The complete
-      multi-sample-to-report journey remains Stages 4–5; this component receipt
-      does not certify it.
+    browser: verified
+    note: Stage 5 qualifies the modern owner, exact saved-standard handoff and complete three-sample-to-report browser journey at desktop, 390px and 320px, including actual configured-model continuation and recovery. The core fingerprint and scientific limits are retained separately from pending-work regression checks.
     evidence:
       - specifications/journey-component-implementation-20261123.md
       - server/src/agent-runtime/GcConfirmationSave.test.ts
       - app/src/run/gc/GcReviewPage.save.test.tsx
       - specifications/framework-and-gc-completion-plan.md
       - specifications/framework-gc-stage-1-20261126.md
+      - specifications/framework-gc-stage-5-20261126.md
   - id: image-analysis
     required: true
     owner: CC-14
@@ -216,21 +213,15 @@ families:
     implementation: implemented
     native: verified
     projection: verified
-    browser: partial
-    note: Stage 4 qualifies independent/shared producer entry, one/three samples,
-      mixed saved/folder intake, per-sample settings and selected evidence,
-      matching/matrices, versioned reports and exports. Six registered boards
-      remain inspectable after completion without reclaiming a writer. Real
-      runner, synthetic math/native workflow and rendered desktop/390px/320px
-      controls have separate evidence. The complete live browser/model release
-      campaign and shared scaffold enforcement remain Stage 5; installation
-      alone still establishes no scientific or whole-release certification.
+    browser: verified
+    note: Stage 5 qualifies the full live mixed-source three-sample workflow, explicit real integration, reviewed matches, independently checked arithmetic, report/export/reopen, unsaved-edit inspection and restart/lost-response recovery. Shared gates distinguish installation, component, transition, browser/model and scientific scope.
     evidence:
       - server/src/agent-runtime/GcAnalysisWorkflow.test.ts
       - server/src/analysis/GcSampleCollectionIntegration.test.ts
       - app/src/run/gc/GcAnalysisPage.test.tsx
       - app/e2e/gc-analysis-boards.spec.ts
       - specifications/framework-gc-stage-4-20261126.md
+      - specifications/framework-gc-stage-5-20261126.md
   - id: sequence-regions
     required: true
     owner: CC-11
@@ -330,8 +321,8 @@ gaps:
       groups, completed-version inspection and the shared multi-sample handoff.
       Qualification passes before removal of the legacy exception. Native
       36-peak and rendered-control fixtures retain the exact standard version
-      without publication or integration during navigation. Stage 4 completes downstream analysis in scoped fixtures; the complete
-      release campaign remains Stage 5.
+      without publication or integration during navigation. Stage 4 completes downstream analysis in scoped fixtures; Stage 5
+      qualifies the complete release campaign and shared gates.
       See specifications/framework-gc-stage-3-20261126.md.
   - id: gc-analysis-whole-journey
     owner: CC-13
@@ -339,16 +330,17 @@ gaps:
     detail: Stage 4 qualifies one- and three-sample workflows from independent
       and producer entry, mixed intake, every matrix field, saved source versions,
       report/export and reload. Real runner and six rendered historical boards
-      have separate evidence. This resolves the component workflow gap; the
-      complete live browser/model campaign remains in the Stage 5 qualification
-      gap below. See specifications/framework-gc-stage-4-20261126.md.
+      have separate evidence. Stage 5 additionally qualifies the complete live browser/model
+      campaign through the shared journey gates, retaining explicit scientific
+      limits. See specifications/framework-gc-stage-4-20261126.md.
   - id: component-transition-qualification
     owner: CC-16
-    status: pending
-    detail: Enforce transition and whole-journey proofs in the shared scaffold,
-      qualification commands and browser gates, separately from installation and
-      component-local evidence. Qualify GC and a non-GC pair. See
-      specifications/framework-and-gc-completion-plan.md Stage 5.
+    status: resolved
+    detail: Stage 5 enforces endpoint/schema/runtime/test/fixture fingerprints,
+      failing scaffold acceptance and retained full browser/model evidence.
+      GC and Sequence Library to DNA Alignment pass their declared journeys.
+      Installation and component suites remain distinct from whole-journey and
+      scientific claims. See specifications/framework-gc-stage-5-20261126.md.
   - id: available-family-browser-campaign
     owner: CC-16
     status: resolved

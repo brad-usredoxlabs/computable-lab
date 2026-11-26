@@ -224,3 +224,15 @@ it('clears saved and draft assignments together, then saves only the selected in
  expect(intent).not.toHaveProperty('assignments');expect(intent).not.toHaveProperty('complete');
  expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
 });
+
+it('finishes an explicitly authorized controller integration when accepted-state hydration replaces the board',async()=>{
+ let accepted!:(receipt:Record<string,unknown>)=>void;const commit=vi.fn(()=>new Promise<Record<string,unknown>>(resolve=>{accepted=resolve})),execute=vi.fn().mockResolvedValue(undefined);
+ const rendered=render(<GcIntegrationReview measurementId="MSR-1" controller={{actionId:'ACTION',changed:'before',review:vi.fn(),commit,execute}} onClose={vi.fn()} onUpdated={vi.fn()}/>);
+ await screen.findByTestId('chromatogram-svg');fireEvent.click(screen.getByRole('button',{name:'Re-integrate this standard — runs the peak integrator'}));await waitFor(()=>expect(commit).toHaveBeenCalledOnce());rendered.unmount();accepted({analysisRunId:'ANR-reviewed'});await waitFor(()=>expect(execute).toHaveBeenCalledOnce());expect(execute).toHaveBeenCalledWith('ANR-reviewed');expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled();
+});
+
+it('keeps scientific controls disabled when accepted-state hydration finishes before the explicit integration',async()=>{
+ let accepted!:(receipt:Record<string,unknown>)=>void;const commit=vi.fn(()=>new Promise<Record<string,unknown>>(resolve=>{accepted=resolve})),execute=vi.fn().mockResolvedValue(undefined),props={measurementId:'MSR-1',onClose:vi.fn(),onUpdated:vi.fn()},controller={actionId:'ACTION',changed:'initial',review:vi.fn(),commit,execute};
+ const rendered=render(<GcIntegrationReview {...props} controller={controller}/>);await screen.findByTestId('chromatogram-svg');fireEvent.click(screen.getByRole('button',{name:'Re-integrate this standard — runs the peak integrator'}));await waitFor(()=>expect(commit).toHaveBeenCalledOnce());
+ rendered.rerender(<GcIntegrationReview {...props} controller={{...controller,changed:'accepted-settings'}}/>);await waitFor(()=>expect(gcReviewApi.load).toHaveBeenCalledTimes(2));expect(screen.getByRole('button',{name:'Re-integrate this standard — runs the peak integrator'})).toBeDisabled();accepted({analysisRunId:'ANR-reviewed'});await waitFor(()=>expect(execute).toHaveBeenCalledOnce());
+});

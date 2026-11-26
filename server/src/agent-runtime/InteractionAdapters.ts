@@ -15,7 +15,7 @@ import type {ContinuationDeclaration} from './ComponentContinuation.js';
 export interface ComponentContract {
  continuation?:ContinuationDeclaration;
  conformanceProfile?:'native-ai-v1';
- qualification?:{server:string[];app:string[]};
+ qualification?:{server:string[];app:string[];journeys?:string[]};
  nativeProposal?:NativeProposalDeclaration;
  aiContext?:{schema:string;selection:'displayed-sources-at-observed-revisions';readTools:Array<{name:string;effect:'read-only';scope:'displayed-sources'}>};
  workspaceEntry?:{reviewAdapter:string;tabKind:string;scopeField:string};

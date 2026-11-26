@@ -24,7 +24,7 @@ async function main(){
   const started=Date.now(),run=spawnSync(process.execPath,[resolve(root,workspace,'node_modules/vitest/vitest.mjs'),'run',...plan.tests[workspace],'--poolOptions.threads.maxThreads=2','--poolOptions.threads.minThreads=1'],{cwd:resolve(root,workspace),stdio:'inherit'});
   results.push({workspace,passed:run.status===0&&!run.error,elapsedMs:Date.now()-started});if(run.error||run.status!==0)break;
  }
- const passed=results.length===2&&results.every(result=>result.passed);
- process.stdout.write(JSON.stringify({...plan,checkedAt:new Date().toISOString(),status:passed?'automated-suites-passed':'failed',results},null,2)+'\n');if(!passed)process.exitCode=1;
+ const unchanged=(await componentQualificationPlan(ctx,args[1]!)).contractHash===plan.contractHash,passed=unchanged&&results.length===2&&results.every(result=>result.passed);
+ process.stdout.write(JSON.stringify({...plan,unchanged,dimensions:{...plan.dimensions,component:passed?'passed':'failed'},checkedAt:new Date().toISOString(),status:passed?'automated-suites-passed':'failed',results},null,2)+'\n');if(!passed)process.exitCode=1;
 }
 main().catch(error=>{process.stderr.write((error as Error).message+'\n');process.exitCode=1});

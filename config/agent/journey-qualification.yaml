@@ -1,0 +1,32 @@
+version: 1
+journeys:
+  gc-standard-to-analysis:
+    producer: gc-review
+    transition: compare-multiple-samples
+    server:
+    - src/agent-runtime/ComponentTransition.test.ts
+    - src/agent-runtime/GcModernComponent.test.ts
+    - src/agent-runtime/GcAnalysisWorkflow.test.ts
+    - src/analysis/GcSampleCollectionIntegration.test.ts
+    app:
+    - src/run/gc/GcStandardContinuation.test.tsx
+    - src/run/gc/GcAnalysisPage.test.tsx
+    fixtures: [app/e2e/fixtures/seed-gc-full-journey.mts, server/src/contracts/gcAnalysisHarness.ts, server/src/agent-runtime/GcTaskService.ts, server/src/journeys/GcAnalysisJourneyFacts.ts, app/src/run/gc/GcReviewPage.tsx, app/src/run/gc/GcIntegrationReview.tsx, app/src/run/gc/GcAnalysisPage.tsx, app/src/run/gc/GcComparisonMatrix.tsx, app/src/run/gc/GcAnalysisReports.tsx, server/src/analysis/GcComparison.ts, server/src/analysis/GcSampleCollection.ts, server/src/analysis/GcAnalysisReport.ts]
+    browser: e2e/gc-full-journey.spec.ts
+    cases: [desktop, phone-390, phone-320, keyboard, reload-restart, lost-response, independent-entry]
+    modelPrompt: I saved the standard. Now I want to compare multiple samples!
+    scientificLimits: Synthetic acquisition fixtures qualify persistence, integration execution and within-sample arithmetic. They do not validate chemical identities, calibration, absolute quantities or instrument performance.
+  sequence-library-to-alignment:
+    producer: sequence-library
+    transition: align-collection
+    server:
+    - src/agent-runtime/SequenceLibraryTaskService.test.ts
+    - src/agent-runtime/ComponentTransition.test.ts
+    - src/agent-runtime/DnaAlignmentTaskService.test.ts
+    app:
+    - src/sequences/SequenceLibraryPage.test.tsx
+    - src/sequences/DNAAlignmentPage.test.tsx
+    fixtures: [app/e2e/fixtures/seed-sequence-transition.mts, server/src/agent-runtime/SequenceLibraryTaskService.ts, server/src/agent-runtime/DnaAlignmentTaskService.ts, app/src/sequences/SequenceLibraryPage.tsx, app/src/sequences/DNAAlignmentPage.tsx]
+    browser: e2e/sequence-library-transition.spec.ts
+    cases: [desktop, phone-390, reload-restart, lost-response, independent-entry]
+    scientificLimits: Native sequence and alignment fixtures qualify source binding and workflow recovery. Biological interpretation requires separate validation.

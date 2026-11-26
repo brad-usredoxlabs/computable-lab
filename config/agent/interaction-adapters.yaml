@@ -877,6 +877,7 @@ adapters:
           effect: read-only
           scope: displayed-sources
       qualification:
+        journeys: [sequence-library-to-alignment]
         server:
         - src/agent-runtime/DnaAlignmentTaskService.test.ts
         - src/agent-runtime/SequenceAnalysisAdoption.test.ts
@@ -1172,8 +1173,9 @@ adapters:
           a feature absent from the accepted-peak table. Producing-engine contracts define parameter behavior.
         readyMessage: Review the proposed GC fields before saving. Integration requires its explicit Integrate action.
       qualification:
-        server: [src/analysis/GcReview.test.ts, src/analysis/GcWorkflow.test.ts, src/agent-runtime/GcModernComponent.test.ts, src/agent-runtime/GcTaskService.test.ts, src/agent-runtime/GcConfirmationSave.test.ts, src/analysis/GcFormProposal.test.ts, src/analysis/GcStandardIdentities.test.ts, src/analysis/GcAnnotatedStandard.test.ts]
-        app: [src/run/gc/GcStandardContinuation.test.tsx, src/run/gc/GcReviewPage.save.test.tsx, src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAssignmentChanges.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
+        journeys: [gc-standard-to-analysis]
+        server: [src/agent-runtime/NativeGcInspection.test.ts, src/analysis/GcDialogueContext.test.ts, src/analysis/GcReview.test.ts, src/analysis/GcWorkflow.test.ts, src/agent-runtime/GcModernComponent.test.ts, src/agent-runtime/GcTaskService.test.ts, src/agent-runtime/GcConfirmationSave.test.ts, src/analysis/GcFormProposal.test.ts, src/analysis/GcStandardIdentities.test.ts, src/analysis/GcAnnotatedStandard.test.ts]
+        app: [src/run/gc/GcAttachment.test.tsx, src/shared/hooks/useAiChat.gcProposal.test.tsx, src/run/gc/GcStandardContinuation.test.tsx, src/run/gc/GcReviewPage.save.test.tsx, src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAssignmentChanges.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
@@ -1499,6 +1501,7 @@ adapters:
           CSV, JSON and printable HTML downloads read accepted reports only and never integrate.
         readyMessage: Review the proposed GC fields before accepting. Running integration requires its explicit Run action.
       qualification:
+        journeys: [gc-standard-to-analysis]
         server: [src/agent-runtime/GcAnalysisTaskService.test.ts, src/agent-runtime/GcAnalysisWorkflow.test.ts, src/analysis/GcSampleCollectionIntegration.test.ts, src/journeys/Installation.test.ts, src/analysis/GcAnalysisReport.test.ts, src/agent-runtime/GcReportTask.test.ts, src/agent-runtime/GcComparisonTask.test.ts, src/analysis/GcComparison.test.ts, src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
         app: [src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAnalysisPage.test.tsx, src/run/gc/gcReportDownload.test.ts, src/run/gc/GcAnalysisReports.test.tsx, src/run/gc/GcComparisonMatrix.test.tsx, src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
@@ -2247,6 +2250,7 @@ adapters:
         readTools:
         - {name: inspect_sequence_library, effect: read-only, scope: displayed-sources}
       qualification:
+        journeys: [sequence-library-to-alignment]
         server: [src/sequences/SequenceLibrary.test.ts, src/agent-runtime/SequenceLibraryTaskService.test.ts]
         app: [src/sequences/SequenceLibraryPage.test.tsx]
       recovery:

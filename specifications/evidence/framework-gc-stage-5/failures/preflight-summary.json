@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "qualification": "failed-preflight",
+  "attempts": [
+    {
+      "fixture": "A1-1440",
+      "failure": "One-click standard completion left a pending native review. No browser/model qualification claimed."
+    },
+    {
+      "fixture": "B1-1440",
+      "failure": "Configured model returned an invalid transition envelope. Deterministic continuation succeeded; test then asserted the wrong input location. The saved pin actually lived in analysis.annotatedStandardRef."
+    },
+    {
+      "fixture": "C1-1440",
+      "failure": "Integration accepted but remained queued; app source edits during the campaign also invalidated this run as release evidence."
+    },
+    {
+      "fixture": "sequence-A1",
+      "failure": "First attempt began during API restart. Next attempt exposed same-owner chat hydration redirecting saved-input inspection."
+    },
+    {
+      "fixture": "sequence-B1",
+      "failure": "Global record snapshot changed while another fixture was being seeded; rerun serially with scientific kinds distinguished from metadata."
+    },
+    {
+      "fixture": "D1-1440",
+      "failure": "Explicit integration remained queued during accepted-state board hydration. Interrupted phone and remaining cases; no qualification claimed."
+    },
+    {
+      "fixture": "G1-1440",
+      "failure": "Configured-model continuation and original-sample integration succeeded. An optional pairwise loader requested records/undefined for a queued run during multi-sample preparation; added collection-flow bypass and successful-run artifact admission."
+    },
+    {
+      "fixture": "FINAL-1440",
+      "failure": "Standard, configured-model continuation, mixed collection and both explicit sample integrations succeeded. Saved-input inspection returned HTTP 400 because display metadata was spread into a strict source-identity query. Campaign interrupted; retained live-inspection-proof.json is not a passing release proof."
+    },
+    {
+      "fixture": "QA2-1440",
+      "failure": "Input inspection and real API restart preserved unsaved width and all scientific snapshots. Campaign then closed an already-open first match panel and timed out waiting for its hidden select; corrected the browser interaction, not the native matching."
+    },
+    {
+      "fixture": "PHONE390-390",
+      "failure": "Opening acquisition picker before the asynchronous default device arrived left an empty folder list. Added device-ready browsing and deferred-device/native-read-only regression coverage."
+    },
+    {
+      "fixture": "DESK3/P3390/P3320",
+      "failure": "All standards, transitions, sample integrations, inspection/restart, saved comparisons, lost-save recovery and arithmetic checks succeeded. Report publication succeeded natively, but terminal consumption automatically resumed the suspended producer and navigated away from the report. Added shared read-only terminal result retention and explicit producer return."
+    }
+  ]
+}

@@ -21,7 +21,8 @@
     "scaffold:journey-component": "node scripts/scaffold-journey-component.mjs",
     "check:journey-installation": "npm --workspace server run test:run -- src/journeys/Installation.test.ts",
     "test:journey-components": "node scripts/test-journey-components.mjs",
-    "qualify:component": "npm --workspace server run qualify:component --"
+    "qualify:component": "npm --workspace server run qualify:component --",
+    "qualify:journey": "npm run qualify:journey --workspace=server --"
   },
   "devDependencies": {
     "vitest": "^1.6.1"

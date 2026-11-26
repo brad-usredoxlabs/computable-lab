@@ -8,3 +8,8 @@ it('retains keepalive for small metadata and sends large UTF-8 sequence inputs t
  const large={...body,workingValues:{fields:{importText:'>supplied\n'+'A'.repeat(70000)}}};await agentTaskApi.update('CNV',large);expect(request).toHaveBeenLastCalledWith('/agent/interactions/CNV/update',expect.objectContaining({keepalive:false,body:JSON.stringify(large)}));
  const unicode={...body,workingValues:{fields:{label:'λ'.repeat(32000)}}};await agentTaskApi.update('CNV',unicode);expect(request).toHaveBeenLastCalledWith('/agent/interactions/CNV/update',expect.objectContaining({keepalive:false,body:JSON.stringify(unicode)}));
 });
+
+it('inspects projected sources using only the declared identity fields, omitting display metadata',async()=>{
+ const source={taskId:'TASK',actionId:'ACTION',consumerActionId:'CONSUMER',component:'gc-review',title:'Saved standard',status:'suspended'};await agentTaskApi.continuation('CNV',source);expect(request).toHaveBeenLastCalledWith('/agent/interactions/CNV/continuation?taskId=TASK&actionId=ACTION&consumerActionId=CONSUMER');
+ await agentTaskApi.continuation('CNV',{taskId:'TASK',actionId:'ACTION'});expect(request).toHaveBeenLastCalledWith('/agent/interactions/CNV/continuation?taskId=TASK&actionId=ACTION');
+});
