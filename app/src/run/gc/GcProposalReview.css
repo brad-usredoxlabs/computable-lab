@@ -6,4 +6,8 @@
 .gc-proposal-review__changes strong{white-space:nowrap}
 .gc-proposal-review .form-proposal__actions p{font-size:.85rem}
 .gc-proposal-review .form-proposal__accept{background:var(--accent,#0969da);color:#fff;border-color:var(--accent,#0969da);font-weight:600}
+.gc-assignment-changes .gc-proposal-review__changes li{display:block;overflow-wrap:anywhere}
+.gc-assignment-changes .gc-proposal-review__changes>li{margin-bottom:8px}
+.gc-assignment-changes strong{white-space:normal}
+.gc-assignment-changes ul ul{padding-left:1.2em}
 @media(max-width:768px){.gc-proposal-review{top:0}.gc-proposal-review .form-proposal__actions{padding:10px}.gc-proposal-review .form-proposal__actions>div{gap:4px}.gc-proposal-review button{margin:0;font-size:.85rem}}

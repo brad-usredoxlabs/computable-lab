@@ -16,6 +16,7 @@ import './GcIntegrationReview.css'
 import {useCreationField} from '../../collections/useCreationField'
 import {NativeJourneyMap} from '../../journeys/NativeJourneyMap'
 import {GcProposalReview,revealGcProposalBoard} from './GcProposalReview'
+import {GcAssignmentChanges,gcAssignmentChanges} from './GcAssignmentChanges'
 
 type Peak=Record<string,unknown>
 interface Result {runId:string;signal:RenderableArtifact;peaks:RenderableArtifact;rows:Peak[];columns:Array<{name:string;units?:string}>}
@@ -205,8 +206,9 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
    })
    if(accepted&&mounted.current){
     const receipt=accepted as Record<string,unknown>
-    setDraftNames({})
-    setClearedNames({})
+    // The native acceptance already cleared its durable fields. Rewriting
+    // them here races the accepted snapshot and needlessly edits a saved review.
+    if(!controller){setDraftNames({});setClearedNames({})}
     await load()
     setSavedReceipt({names:collected.length,...(receipt.methodRevisionId?{methodRevisionId:String(receipt.methodRevisionId)}:{}),finished:Boolean(receipt.completion)})
     setNotice(receipt.completion?'Named peaks saved and the standard is marked reviewed.':'Named peaks saved.')
@@ -254,7 +256,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
 
  const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${draftFor(row)?.compoundRef.label??saved(row)?.label??''}`}))??[]
  return <section ref={mapContainer} className="gc-review" aria-label="GC chromatogram review">
-  <GcProposalReview parameters={parameters??{}} parameterSchema={data?.policy.parameterSchema??{}} fieldScope={fieldScope} areaRejectField={data?.policy.areaRejectField} areaReject={areaReject} onEdit={()=>{
+  <GcProposalReview parameters={parameters??{}} parameterSchema={data?.policy.parameterSchema??{}} fieldScope={fieldScope} areaRejectField={data?.policy.areaRejectField} areaReject={areaReject} assignmentChanges={gcAssignmentChanges({saved:assignments,drafts:draftNames,cleared:clearedNames,runId:result?.runId})} onEdit={()=>{
    revealGcProposalBoard(mapContainer.current?.querySelector<HTMLElement>(formProposal?.operation==='integrate-gc'?'[data-journey-board="gc-integrate"]':'[data-journey-board="gc-identify"]')??null,mapContainer.current)
   }}/>
   <NativeJourneyMap definition="gc-review" context={{...context,...(selectedRunId?{selectedRunId}: {})}} revision={JSON.stringify(data?.runs)+':'+JSON.stringify(data?.method.payload.analysis?.compound_assignments)} pendingChanges={pendingCount}/>
@@ -314,7 +316,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     <button type="button" disabled={!!busy||!!formProposal?.saving} onClick={()=>clearName(peak)}>Leave this peak unnamed</button>
    </section>}
    <div className="gc-review__table"><table><thead><tr>{data?.policy.peakColumns.map(column=><th key={column.field}>{column.label}{result.columns.find(c=>c.name===column.field)?.units?` (${result.columns.find(c=>c.name===column.field)!.units})`:''}</th>)}<th>Provisional identity</th></tr></thead><tbody>{result.rows.map((row,index)=>{const draft=draftFor(row);return <tr key={index} className={selected===String(index)?'is-selected':''}>{data?.policy.peakColumns.map((column,i)=><td key={column.field}>{i===0?<button type="button" aria-label={`Select peak ${row[fields.id!]}`} onClick={()=>select(String(index))}>{String(row[column.field]??'—')}</button>:Array.isArray(row[column.field])?(row[column.field] as unknown[]).join(', '):String(row[column.field]??'—')}</td>)}<td>{draft?`${draft.compoundRef.label} (not saved)`:(saved(row)?.label??'Unassigned')}</td></tr>})}</tbody></table></div>
-   {savedReceipt&&(
+   {savedReceipt&&pendingCount===0&&(
     <section className="gc-review__receipt" aria-label="Saved review" data-testid="gc-save-receipt">
      <strong>Saved.</strong>{' '}
      {savedReceipt.names} named peak(s){savedReceipt.finished?' · standard marked reviewed':''}
@@ -322,6 +324,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     </section>
    )}
    <section className="gc-review__finish" aria-label="Save this standard review">
+    {!proposalPending&&pendingCount>0&&<GcAssignmentChanges changes={gcAssignmentChanges({saved:assignments,drafts:draftNames,cleared:clearedNames,runId:result?.runId})}/>}
     <label>Unassigned peaks explanation<input aria-label="Unassigned peaks explanation" value={unassignedReason} disabled={!!busy||!!formProposal?.saving} placeholder="Which peaks remain unassigned, and why" onChange={event=>setUnassignedReason(event.target.value)}/></label>
     <button type="button" disabled={!!busy||proposalPending||!!formProposal?.saving} onClick={()=>void saveNamesAndFinish(false)}>Save name changes</button>
     <button type="button" disabled={!!busy||proposalPending} onClick={()=>void saveNamesAndFinish()}>Save names &amp; finish standard — one save</button>

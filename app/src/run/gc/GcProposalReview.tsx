@@ -1,5 +1,6 @@
 import {FormProposalActions,useFormProposal} from '../../shared/ai/FormProposal'
 import './GcProposalReview.css'
+import {GcAssignmentChanges,type AssignmentChange} from './GcAssignmentChanges'
 
 type Fields=Record<string,unknown>
 const object=(value:unknown):Fields=>value&&typeof value==='object'&&!Array.isArray(value)?value as Fields:{}
@@ -40,7 +41,7 @@ export function gcParameterChanges(before:Fields,after:Fields,schema:Fields):Cha
  return changes
 }
 
-export function GcProposalReview({parameters,parameterSchema,fieldScope='gc',areaRejectField,areaReject,onEdit}:{parameters:Fields;parameterSchema:Fields;fieldScope?:string;areaRejectField?:string;areaReject?:unknown;onEdit:()=>void}){
+export function GcProposalReview({parameters,parameterSchema,fieldScope='gc',areaRejectField,areaReject,assignmentChanges=[],onEdit}:{parameters:Fields;parameterSchema:Fields;fieldScope?:string;areaRejectField?:string;areaReject?:unknown;assignmentChanges?:AssignmentChange[];onEdit:()=>void}){
  const proposal=useFormProposal()
  if(!proposal?.active||!proposal.review)return null
  const integration=proposal.operation==='integrate-gc',assignments=proposal.operation==='identify-gc-standard'
@@ -59,7 +60,7 @@ export function GcProposalReview({parameters,parameterSchema,fieldScope='gc',are
    description={integration?<>
     {changes.length>0?<ul className="gc-proposal-review__changes">{changes.map(change=><li key={change.path}><span>{change.label}</span><strong>{text(change.before)} → {text(change.after)}</strong></li>)}</ul>:<p>Review these integration settings.</p>}
     <p>Accepting saves these settings and runs a new integration.</p>
-   </>:<p>{assignments?'Review the proposed values in the peak table, then accept once.':'Review the proposed values, then accept once.'}</p>}
+   </>:assignments?<GcAssignmentChanges changes={assignmentChanges}/>:<p>Review the proposed values, then accept once.</p>}
   >
    <button type="button" disabled={proposal.review.busy} onClick={onEdit}>{integration?'Edit settings':'Inspect changes'}</button>
   </FormProposalActions>

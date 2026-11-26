@@ -183,7 +183,7 @@ export function CompoundAssignmentPanel({
             </button>
             <button
               type="button"
-              disabled={disabled || assignments.length === 0}
+              disabled={disabled || !assignments.some(a=>a.state==='suggested'&&a.compoundId)}
               onClick={confirmAll}
             >
               Confirm all suggested
