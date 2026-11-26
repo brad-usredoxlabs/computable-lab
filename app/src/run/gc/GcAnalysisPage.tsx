@@ -18,6 +18,7 @@ import {CompareTraces} from '../../analysis/CompareTraces'
 import {ViewRenderer,type RenderableArtifact} from '../../analysis/ViewRenderer'
 import './GcReviewPage.css'
 import {useTaskDecision} from '../../journeys/useTaskDecision'
+import {useGcNativeReview} from './useGcNativeReview'
 import {GcSampleCollection,type GcCollectionView,type GcSampleInput,type GcSampleSource} from './GcSampleCollection'
 import {GcAnnotatedStandardPicker,type AnnotatedStandardOption} from './GcAnnotatedStandardPicker'
 import './GcAnalysisPage.css'
@@ -36,6 +37,7 @@ function GcAnalysisContent({runId,owned}:{runId:string;owned:boolean}){
  const changed=String(obj(last.review).draftId??'')+':'+String(execution.phase??'')
  const refresh=useCallback(async()=>{try{const [next,source]=await Promise.all([request<View>(`/runs/${encodeURIComponent(runId)}/gc-analysis`),request<GcRunView>(`/runs/${encodeURIComponent(runId)}/gc-review`)]);setView(next);setSources(source);setError('')}catch(cause){setError((cause as Error).message)}},[runId])
  const flow=useWorkstateProposalFlow({...(owned&&task?{transport:task.draftTransport}:{}),onAccepted:refresh})
+ useGcNativeReview(flow,interaction?.review,setError,owned)
  useEffect(()=>{void refresh()},[refresh,changed])
  useEffect(()=>{if(view)tabs?.openTab({id:'gc-analysis:'+runId,kind:'gc-analysis',runId,title:'GC analysis · '+String(view.run.payload.title??runId)},true)},[view?.run.recordId,tabs?.openTab,runId])
  const review=async(intent:Record<string,unknown>)=>{if(!owned)throw new Error('Start this analysis in the conversation.');setError('');await flow.proposeWorkstate('gc-review',intent)}

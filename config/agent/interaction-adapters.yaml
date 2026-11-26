@@ -1292,7 +1292,7 @@ adapters:
         readyMessage: Review the proposed GC fields before accepting. Running integration requires its explicit Run action.
       qualification:
         server: [src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
-        app: [src/run/gc/GcSampleCollection.test.tsx]
+        app: [src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
