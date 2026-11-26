@@ -2,6 +2,7 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml
 title: Review attached GC signals and provisional peak identities
 oneOf:
+- $ref: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
 - $ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml'
 - $ref: '#/$defs/integration'
 - $ref: '#/$defs/assignment'
@@ -17,6 +18,7 @@ $defs:
     - operation
     - parameters
     properties:
+      collectionRef: {$ref: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference}
       operation:
         const: integrate-gc
       requestId:

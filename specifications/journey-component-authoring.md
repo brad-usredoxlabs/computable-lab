@@ -51,3 +51,9 @@ does not enroll either legacy GC owner in `native-ai-v1` or claim full scientifi
 qualification.
 
 No existing records or bookmarked routes require migration. Remaining protocol lifecycle layers, readout controls, image analysis and legacy route retirement retain their own implementation and qualification gates in the CC-16 adoption audit. Retain the CC-16 original DNA wording gap and limits on public-database coverage, calibration and experimental performance.
+
+Stage C enrolls `gc-analysis` in `native-ai-v1` and adds its owned
+`gc-sample-collection` schema and save operation. Raw attachment, integration
+queueing, explicit Run, and successful-result selection retain separate native
+boundaries. The component qualification command is executable for this owner;
+its receipt still describes automated scope, not scientific certification.

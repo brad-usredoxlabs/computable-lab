@@ -6,6 +6,8 @@ import {gcMeasuredResult,gcPin,gcRef,gcRevisions,readGcRecord,writeGcRecord} fro
 import {getAnalysisArtifactContent} from './analysisArtifactContent.js';
 import {hashStream} from '../storage/acquisition.js';
 import {AnalysisService} from './analysisService.js';
+import {listGcSampleCollections,gcCollectionSourceOptions} from './GcSampleCollection.js';
+import {verifyGcAcquisitionCompatibility} from './GcAcquisitionCompatibility.js';
 import {readAnnotatedStandard,listAnnotatedStandards} from './GcAnnotatedStandard.js';
 const BASE='https://computable-lab.com/schema/computable-lab/';
 export const gcAnalysisPolicy=()=>parse(readFileSync(new URL('../../../config/analysis/gc-analysis.yaml',import.meta.url),'utf8'));
@@ -17,14 +19,6 @@ export function normalizeGcThreshold(intent:Record<string,any>){
  parameters[policy.areaRejectField]=value;return {...intent,parameters};
 }
 async function artifactValue(ctx:AppContext,actor:string,id:unknown){const record=await readGcRecord(ctx,actor,id,'analysis-output-artifact');const p=object(record.payload);if(p.dataReferenceRef)await readGcRecord(ctx,actor,object(p.dataReferenceRef).id,'data-reference');return {record,value:p.inlineValue??(await getAnalysisArtifactContent(ctx,record.recordId)).content}}
-async function methodEvidence(ctx:AppContext,actor:string,pkg:Record<string,any>){
- const policy=gcAnalysisPolicy(),files=pkg.files as Array<{relativePath:string;dataReferenceRef:{id:string}}>;
- const file=files.find(file=>file.relativePath===policy.methodAsset);if(!file)throw new Error('The original recorded acquisition method is missing.');
- const record=await readGcRecord(ctx,actor,file.dataReferenceRef.id,'data-reference'),p=object(record.payload),bytes=await ctx.storageService.getProvider(String(p.storageDeviceId)).read(String(p.path));let buffer=Buffer.alloc(0);for await(const chunk of bytes)buffer=Buffer.concat([buffer,Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk)]);
- const text=buffer.subarray(0,2).equals(Buffer.from([255,254]))?new TextDecoder('utf-16le',{fatal:true}).decode(buffer.subarray(2)):new TextDecoder('utf-8',{fatal:true}).decode(buffer),name=new RegExp(policy.methodPattern).exec(text)?.[1]?.trim();if(!name)throw new Error('The original acquisition method name could not be read.');
- const assets:Record<string,string>={};for(const path of policy.comparisonAssets){const item=files.find(file=>file.relativePath===path);if(!item)throw new Error('A required acquisition asset is missing: '+path);assets[path]=String(object((await readGcRecord(ctx,actor,item.dataReferenceRef.id,'data-reference')).payload).contentHash)}
- return {name,assets};
-}
 async function acceptedReview(ctx:AppContext,actor:string,review:Record<string,any>,analysisRunId:string){
  const record=await readGcRecord(ctx,actor,review.draftId,'form-draft'),p=object(record.payload),result=object(object(p.compiled).result);
  if(p.status!=='accepted'||p.revision!==review.revision||object(p.input).adapter!=='gc-review'||result.analysisRunId!==analysisRunId)throw new Error('The scientific source has no matching accepted native review.');return p;
@@ -41,8 +35,7 @@ export async function gcComparisonSources(ctx:AppContext,actor:string,intent:Rec
  for(const source of [standard,sample])if(object(object(source.analysisRun.payload).engineProvenance).engineRecordId!==object(object(source.revision.payload).engineRef).id)throw new Error('A source integration has no matching execution-engine provenance.');
  await verifySampleExecutionContext(ctx,actor,sample);
  if(standard.analysisRun.recordId===sample.analysisRun.recordId)throw new Error('Choose distinct standard and sample integrations.');
- const a=await methodEvidence(ctx,actor,object(standard.pkg.payload)),b=await methodEvidence(ctx,actor,object(sample.pkg.payload));if(a.name!==b.name)throw new Error('Recorded acquisition methods differ. A separately qualified calibration is required.');
- const differences=Object.keys(a.assets).filter(key=>a.assets[key]!==b.assets[key]);if(differences.length)throw new Error('Acquisition assets differ: '+differences.join(', ')+'. Review a compatible acquisition pair.');
+ const compatibility=await verifyGcAcquisitionCompatibility(ctx,actor,object(standard.pkg.payload),object(sample.pkg.payload));
  if(!await ctx.authorizationService.canAccess(actor,'write',sample.target))throw new Error('Write access to the sample measurement is required.');
  const standardReview=object(object(standard.target.payload).gcReview);
  if(!annotated){if(object(standardReview.analysisRunRef).id!==standard.analysisRun.recordId)throw new Error('Finish the selected standard review before using it for sample analysis.');const standardReceipt=await acceptedReview(ctx,actor,object(standardReview.review),standard.analysisRun.recordId),standardWrite=(object(standardReceipt.compiled).writes as Record<string,any>[]).find(write=>write.recordId===standard.target.recordId);if(contentHash(object(object(standardWrite).payload).gcReview)!==contentHash(standardReview))throw new Error('The standard differs from its accepted review.');}
@@ -57,7 +50,7 @@ export async function gcComparisonSources(ctx:AppContext,actor:string,intent:Rec
   for(const row of [sr[0]!,tr[0]!])if(row.saturated||typeof row.area_pa_min!=='number'||!Number.isFinite(row.area_pa_min)||row.area_pa_min<=0)throw new Error('A matched peak has no usable positive unsaturated area.');
   seenStandard.add(match.standardPeak);seenSample.add(match.samplePeak);seenCompounds.add(identity);
  }
- return {standard,sample,annotated,compatibility:{method:a.name,assets:a.assets}};
+ return {standard,sample,annotated,compatibility};
 }
 async function freezeSources(ctx:AppContext,actor:string,sources:Awaited<ReturnType<typeof gcComparisonSources>>,now:()=>string){
  const {standard:a,sample:b,annotated}=sources,pin=(record:any)=>gcPin(ctx,actor,record,now),dataPins:Record<string,unknown>={};
@@ -127,7 +120,7 @@ async function finishGcAnalysis(ctx:AppContext,actor:string,intent:Record<string
 export async function readGcAnalysisView(ctx:AppContext,actor:string,runId:string){
  const run=await readGcRecord(ctx,actor,runId,'run'),acl=await ctx.authorizationService.buildAclSnapshot(),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
  for(const record of await ctx.store.list({kind:'analysis-run'})){if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const revision=await ctx.store.get(String(object(object(record.payload).revisionRef).id));if(object(object(object(revision?.payload).gcAnalysis).sourceRunRef).id===runId)jobs.push(record)}
- return {run,measurements,jobs,annotatedStandards:await listAnnotatedStandards(ctx,actor),policy:gcAnalysisPolicy()};
+ return {run,measurements,jobs,sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements),sampleCollections:await listGcSampleCollections(ctx,actor,runId),annotatedStandards:await listAnnotatedStandards(ctx,actor),policy:gcAnalysisPolicy()};
 }
 
 /** Read-only milestone evidence: accepted results and immutable inputs. */

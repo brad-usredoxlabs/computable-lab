@@ -60,7 +60,7 @@ adapters:
     humanReviewedCreate: true
   gc-review:
     domain: analysis
-    operations: [attach-gc-package, use-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, approve-gc-calibration, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
+    operations: [save-gc-sample-collection, attach-gc-package, use-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, approve-gc-calibration, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
     projection: {}
     humanReviewedCreate: true
     allowUpdates: true

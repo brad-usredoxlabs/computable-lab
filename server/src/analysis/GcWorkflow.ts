@@ -24,8 +24,9 @@ export async function writeGcRecord(ctx:AppContext,actor:string,envelope:RecordE
 }
 export const gcRef=(id:string,type:string)=>({kind:'record' as const,id,type});
 export async function gcPin(ctx:AppContext,actor:string,record:RecordEnvelope,now:()=>string){return {...gcRef(record.recordId,String(object(record.payload).kind)),revisionRef:revisionRef((await gcRevisions(ctx,actor,now).capture(record,actor,'derivation')).recordId)}};
-export async function stageGcAttachment(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
- const policy=gcWorkflowPolicy(),run=await readGcRecord(ctx,actor,intent.runId,'run');if(!await ctx.authorizationService.canAccess(actor,policy.attachmentRunAccess,run))throw new Error('Write access to the original run is required to attach data.');const method=await readGcRecord(ctx,actor,intent.methodId,'gc-method'),seed=[actor,intent.requestId],identity=(prefix:string,value:unknown)=>prefix+contentHash([seed,value]).slice(0,24).toUpperCase();
+export async function stageGcAttachment(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string,methodSource?:RecordEnvelope){
+ const policy=gcWorkflowPolicy(),run=await readGcRecord(ctx,actor,intent.runId,'run');if(!await ctx.authorizationService.canAccess(actor,policy.attachmentRunAccess,run))throw new Error('Write access to the original run is required to attach data.');const currentMethod=await readGcRecord(ctx,actor,intent.methodId,'gc-method'),method=methodSource??currentMethod,seed=[actor,intent.requestId],identity=(prefix:string,value:unknown)=>prefix+contentHash([seed,value]).slice(0,24).toUpperCase();
+ if(method.recordId!==currentMethod.recordId)throw new Error('The attachment method snapshot belongs to another method.');
  let pkg:RecordEnvelope;
  if(intent.operation==='attach-gc-package'){
   const registered=await registerAcquisitionPackage(ctx,{deviceId:String(intent.deviceId),directoryKey:String(intent.directoryKey),sourceRunRef:gcRef(run.recordId,'run')},{packageId:identity(policy.prefixes.package,'package'),manifestId:identity(policy.prefixes.reference,'manifest'),referenceId:path=>identity(policy.prefixes.reference,['file',intent.deviceId,path]),now});

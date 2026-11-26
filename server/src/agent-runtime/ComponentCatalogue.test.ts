@@ -47,12 +47,12 @@ it('filters declarations, rejects execution/identity arguments, and does not inv
 it('keeps existing composition contract hashes stable when admission metadata is added',async()=>{
  const {ctx}=await setup(),catalogue=await discoverComponents(ctx);
  for(const component of catalogue.components.filter(c=>c.availability.installed)){
-  const {conformance:_new,...legacy}=component,{aiContext:_inspection,...writeContract}=component.contract!;
+  const {conformance:_new,...legacy}=component,{aiContext:_inspection,conformanceProfile:_profile,nativeProposal:_proposal,qualification:_qualification,...writeContract}=component.contract!;
   const refs=[component.startInputSchema,component.nativeInputSchema,...Object.values(component.contract?.inputs??{}).map(p=>p.schema),...Object.values(component.outputs??{}).map(p=>p.schema),...(component.contract?.operations??[]).flatMap(p=>[p.requestSchema,p.payloadSchema])].filter((id):id is string=>typeof id==='string');
   const before=contentHash({component:{...legacy,contract:writeContract},composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
   expect(componentContractHash(ctx,catalogue,component)).toBe(before);
  }
- expect(catalogue.components.find(c=>c.id==='gc-analysis')!.conformance).toEqual({profile:'legacy',qualification:'not-evaluated'});
+ expect(catalogue.components.find(c=>c.id==='gc-analysis')!.conformance).toEqual({profile:'native-ai-v1',qualification:'not-evaluated'});
  expect(catalogue.components.find(c=>c.id==='image-analysis')!.conformance).toEqual({profile:'unenrolled',qualification:'not-evaluated'});
 });
 it('publishes and checks the universal native evidence and read-only inspection contract without reading scientific records',async()=>{

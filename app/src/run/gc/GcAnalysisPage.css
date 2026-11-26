@@ -1,1 +1,9 @@
 .gc-analysis input:not([type=checkbox]),.gc-analysis textarea,.gc-analysis select{color:var(--text-primary,#17212b);background:var(--surface-primary,#fff);width:100%;min-height:2.3rem;box-sizing:border-box}.gc-analysis fieldset{min-width:0;border:1px solid var(--border-color,#bcc7d0);border-radius:.5rem;margin:.7rem 0;padding:.7rem}.gc-analysis label{display:block;margin:.65rem 0}.gc-analysis label:has(input[type=checkbox]){display:flex;gap:.6rem;align-items:flex-start}.gc-analysis input[type=checkbox]{flex:none;margin-top:.25rem}.gc-analysis__matches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.7rem}.gc-analysis button{white-space:normal;min-height:2.5rem}.gc-analysis pre{white-space:pre-wrap;overflow-wrap:anywhere}.gc-analysis details{margin:.8rem 0}.gc-analysis table{font-size:.85rem}.gc-analysis section{min-width:0}
+
+.gc-analysis__collection fieldset { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+.gc-analysis__collection details, .gc-analysis__collection ul { flex-basis: 100%; }
+.gc-analysis__collection-table { overflow-x: auto; }
+.gc-analysis__collection table { width: 100%; border-collapse: collapse; }
+.gc-analysis__collection th, .gc-analysis__collection td { padding: .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color, #ddd); }
+.gc-analysis__collection tr[aria-current="true"] { background: var(--color-surface-secondary, #f2f4f8); }
+.gc-analysis__collection small { display: block; }

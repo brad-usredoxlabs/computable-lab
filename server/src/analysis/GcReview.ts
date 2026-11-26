@@ -1,3 +1,4 @@
+import {stageGcSampleCollection,verifyGcCollectionIntegration} from './GcSampleCollection.js';
 import {resolveGcFormIntent,gcIdentificationFields,verifyGcReference} from './GcFormProposal.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
@@ -31,6 +32,7 @@ async function save(ctx:AppContext,envelope:RecordEnvelope,before?:RecordEnvelop
 }
 export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
  const valid=ctx.validator.validate(intent,gcWorkflowPolicy().operationSchemas[String(intent.operation)]??SCHEMA);if(!valid.valid)throw new Error(`GC review: ${JSON.stringify(valid.errors)}`);
+ if(intent.operation==='save-gc-sample-collection')return stageGcSampleCollection(ctx,actor,intent,now);
  verifyGcReference(intent);
  intent=await resolveGcFormIntent(ctx,actor,intent);
  if(['attach-gc-package','use-gc-package'].includes(String(intent.operation)))return stageGcAttachment(ctx,actor,intent,now);
@@ -40,6 +42,7 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
  if(gcAnalysisPolicy().operations.includes(String(intent.operation)))return stageGcAnalysis(ctx,actor,intent,now);
  const {recipe,schema}=gcReviewPolicy(),{target:entry,run,method,pkg,contextKey,runList,sourceContext}=await gcReviewContext(ctx,actor,intent);
  if(intent.operation==='integrate-gc'){
+  if(intent.collectionRef)await verifyGcCollectionIntegration(ctx,actor,intent.collectionRef,entry.recordId);
   for(const file of (object(pkg.payload).files??[]) as Array<{dataReferenceRef:{id:string}}>)await read(ctx,actor,file.dataReferenceRef.id,'data-reference');
   const inputs=await packageAnalysisInputs(ctx,pkg.recordId);
   await read(ctx,actor,inputs.signal.id,'data-reference');
@@ -51,10 +54,10 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
   const methodSnapshot=await snapshots.capture(method,actor,'research-use');
   const packageSnapshot=await snapshots.capture(pkg,actor,'derivation'),targetSnapshot=await snapshots.capture(entry,actor,'derivation');
   const recipeHash=contentHash({recipe,parametersSchema:schema.$defs.parameters});
-  const revisionId=`ANREV-GC-${contentHash({recipeHash,engine:engine.recordId,method:methodSnapshot.recordId,entry:targetSnapshot.recordId,pkg:packageSnapshot.recordId}).slice(0,24).toUpperCase()}`;
+  const revisionId=`ANREV-GC-${contentHash({recipeHash,engine:engine.recordId,method:methodSnapshot.recordId,entry:targetSnapshot.recordId,pkg:packageSnapshot.recordId,...(intent.collectionRef?{collectionRef:intent.collectionRef}:{})}).slice(0,24).toUpperCase()}`;
   const revision={kind:'analysis-revision',id:revisionId,title:recipe.title,sdkVersion:recipe.sdkVersion,entryScript:recipe.entryScript,methodNotes:recipe.methodNotes,
    inputs:recipe.inputs,parameterSchema:schema.$defs.parameters,engineRef:{...recipe.engineRef,revisionRef:revisionRef(engine.recordId)},requiredCapabilities:recipe.requiredCapabilities,
-   gcReview:{inputReferencePins,[contextKey]:{kind:'record',type:String(object(entry.payload).kind),id:entry.recordId,revisionRef:revisionRef(targetSnapshot.recordId)},...(Object.keys(sourceContext).length?{sourceContext}:{}),methodRef:{kind:'record',type:'gc-method',id:method.recordId,revisionRef:revisionRef(methodSnapshot.recordId)},acquisitionPackageRef:{kind:'record',type:'acquisition-package',id:pkg.recordId,revisionRef:revisionRef(packageSnapshot.recordId)},recipeHash,...(intent.areaReject?{areaReject:intent.areaReject}:{})}};
+   gcReview:{...(intent.collectionRef?{collectionRef:intent.collectionRef}:{}),inputReferencePins,[contextKey]:{kind:'record',type:String(object(entry.payload).kind),id:entry.recordId,revisionRef:revisionRef(targetSnapshot.recordId)},...(Object.keys(sourceContext).length?{sourceContext}:{}),methodRef:{kind:'record',type:'gc-method',id:method.recordId,revisionRef:revisionRef(methodSnapshot.recordId)},acquisitionPackageRef:{kind:'record',type:'acquisition-package',id:pkg.recordId,revisionRef:revisionRef(packageSnapshot.recordId)},recipeHash,...(intent.areaReject?{areaReject:intent.areaReject}:{})}};
   if(!await ctx.store.get(revisionId))await save(ctx,{recordId:revisionId,schemaId:BASE+'analysis-revision.schema.yaml',payload:revision});
   const analysisRunId=`ANR-GC-${contentHash(intent.requestId).slice(0,24).toUpperCase()}`;
   const revisionSnapshot=await snapshots.capture((await ctx.store.get(revisionId))!,actor,'derivation'),payload={kind:'analysis-run',id:analysisRunId,title:`GC review · ${object(entry.payload).sampleName??object(pkg.payload).title}`,revisionRef:{kind:'record',type:'analysis-revision',id:revisionId},status:'queued',inputs:{[recipe.inputs[0].name]:inputs.signal},parameters:intent.parameters,initiator:actor,createdBy:actor,frozenRevisionRef:revisionRef(revisionSnapshot.recordId),frozenInputRefs:{[recipe.inputs[0].name]:inputReferencePins.find(pin=>pin.id===inputs.signal.id)!.revisionRef}};

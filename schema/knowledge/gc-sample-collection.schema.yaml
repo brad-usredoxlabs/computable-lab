@@ -1,0 +1,57 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml
+title: Reviewed GC sample collection
+description: Versioned sample membership and selected integration evidence. Attachment, queued execution, successful integration and selected evidence are distinct facts.
+type: object
+additionalProperties: false
+required: [kind, id, schemaVersion, title, createdAt, createdBy, review, runRef, annotatedStandardRef, samples]
+properties:
+  kind: {const: gc-sample-collection}
+  id: {type: string, pattern: '^GCCOL-[A-F0-9]{24}$'}
+  schemaVersion: {const: 1}
+  title: {type: string, minLength: 1}
+  createdAt: {type: string, format: date-time}
+  createdBy: {type: string, minLength: 1}
+  review:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/review
+  runRef: {$ref: '#/$defs/pin'}
+  annotatedStandardRef:
+    $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+  previousRef: {$ref: '#/$defs/reference'}
+  samples:
+    type: array
+    items: {$ref: '#/$defs/member'}
+$defs:
+  pin:
+    $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/pin
+  reference:
+    allOf:
+    - $ref: '#/$defs/pin'
+    - type: object
+      properties:
+        type: {const: gc-sample-collection}
+  member:
+    type: object
+    additionalProperties: false
+    required: [id, label, state, measurementRef, methodRef, acquisitionRef, sourceRunRef]
+    properties:
+      id: {type: string, pattern: '^sample-[a-f0-9]{16}$'}
+      label: {type: string, minLength: 1}
+      state: {enum: [awaiting-integration, ready]}
+      measurementRef: {$ref: '#/$defs/pin'}
+      methodRef: {$ref: '#/$defs/pin'}
+      acquisitionRef: {$ref: '#/$defs/pin'}
+      sourceRunRef: {$ref: '#/$defs/pin'}
+      integrationRef: {$ref: '#/$defs/pin'}
+      peakArtifactRef: {$ref: '#/$defs/pin'}
+      signalArtifactRef: {$ref: '#/$defs/pin'}
+      artifactDataRefs:
+        type: array
+        items: {$ref: '#/$defs/pin'}
+    if:
+      properties:
+        state: {const: ready}
+    then:
+      required: [integrationRef, peakArtifactRef, signalArtifactRef, artifactDataRefs]
+    else:
+      not: {required: [integrationRef]}

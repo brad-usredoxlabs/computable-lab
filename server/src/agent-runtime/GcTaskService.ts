@@ -1,3 +1,4 @@
+import {readGcSampleCollection,readGcSampleCollectionView,verifyGcCollectionMember,verifyGcCollectionIntegration} from '../analysis/GcSampleCollection.js';
 import {readAnnotatedStandard} from '../analysis/GcAnnotatedStandard.js';
 import {gcDialogueContext} from '../analysis/GcDialogueContext.js';
 import {gcIntegrationChatEvidence} from '../analysis/GcChatEvidence.js';
@@ -97,7 +98,7 @@ export class GcTaskService {
    if(typeof source.role==='string'&&typeof source.recordId==='string'&&signal&&peaks)pins[source.role]={analysisRunId:source.recordId,peakArtifactId:String(peaks.recordId),signalArtifactId:String(signal.recordId),analysisRunRevision:String(source.revision),peakRevision:String(peaks.revision),signalRevision:String(signal.revision),...(decisions?{decisionArtifactId:String(decisions.recordId),decisionRevision:String(decisions.revision)}:{})};
   }
   const sources=Object.keys(pins);
-  const scopeKeys=['analysis.annotatedStandardRef','measurementId','entryId','gc.selectedRunId',...Object.values(gcAnalysisPolicy().sourceScopes).flatMap(value=>{const scope=object(value);return [String(scope.field),String(scope.runField)]})];
+  const scopeKeys=['analysis.collectionRef','analysis.collectionSampleId','analysis.annotatedStandardRef','measurementId','entryId','gc.selectedRunId',...Object.values(gcAnalysisPolicy().sourceScopes).flatMap(value=>{const scope=object(value);return [String(scope.field),String(scope.runField)]})];
   const scope=(fields:Record<string,unknown>)=>Object.fromEntries(scopeKeys.map(key=>[key,fields[key]]));
   const expectedScope=contentHash(scope(object(context.fields))),initial=await this.runtime.get(id),initialTask=this.task(initial),initialAction=this.action(initialTask);
   // Keep the source-context authorization checks without rebuilding measured
@@ -106,6 +107,13 @@ export class GcTaskService {
   if(fields.measurementId||fields.entryId)inputs.push({measurementId:fields.measurementId,entryId:fields.entryId});
   for(const value of Object.values(gcAnalysisPolicy().sourceScopes)){const key=String(object(value).field);if(fields[key])inputs.push({measurementId:fields[key]})}
   const sourceRecords=new Map<string,string>();
+  const collectionRef=object(fields['analysis.collectionRef']);
+  if(collectionRef.id){
+   const collection=await readGcSampleCollection(this.ctx,this.actor,collectionRef);
+   for(const id of [collectionRef.id,object(collectionRef.revisionRef).id,...collection.payload.samples.flatMap(member=>[member.measurementRef.id,member.methodRef.id,member.acquisitionRef.id,member.integrationRef?.id,member.peakArtifactRef?.id,member.signalArtifactRef?.id]).filter((id):id is string=>!!id)]){
+    try{const record=await readGcRecord(this.ctx,this.actor,id),revision=token(record);if(revision)sourceRecords.set(record.recordId,revision)}catch{ /* unavailable rows are explicit diagnostics, never usable evidence */ }
+   }
+  }
   const annotatedRef=object(fields['analysis.annotatedStandardRef']);
   if(annotatedRef.id)for(const id of [annotatedRef.id,object(annotatedRef.revisionRef).id]){const record=await readGcRecord(this.ctx,this.actor,id),revision=token(record);if(!revision)throw new Error('The annotated standard has no observed revision.');sourceRecords.set(record.recordId,revision)}
   for(const input of inputs){
@@ -126,7 +134,7 @@ export class GcTaskService {
   };
   return {definitions,verifyCurrent,execute:async(name,args)=>{
    if(name==='inspect_gc_context'){
-    const sections=['method','acquisition','integration','measuredPeaks','fields','sources','referenceTable'];
+    const sections=['method','acquisition','integration','measuredPeaks','fields','sources','referenceTable','sampleCollection'];
     if(Object.keys(args).some(key=>key!=='section')||!sections.includes(String(args.section)))throw new Error('Choose a declared GC context section.');
     await verifyCurrent();const fresh=await this.chatContext(id);await verifyCurrent();
     return {section:args.section,value:fresh[String(args.section)]??null,displayedSources:fresh.displayedSources};
@@ -185,6 +193,7 @@ export class GcTaskService {
    }
    const declaration=await interactionAdapter(this.ctx,this.adapterId);if(!declaration.discovery?.operations?.some(operation=>operation.id===intent.operation))throw new AgentRuntimeError('This operation is not declared for the active GC interaction.');
    if(this.adapterId==='gc-analysis'&&Object.hasOwn(gcAnalysisPolicy().recipes,String(intent.operation))&&intent.annotatedStandardRef===undefined&&fields['analysis.annotatedStandardRef'])intent.annotatedStandardRef=fields['analysis.annotatedStandardRef'];
+   if(this.adapterId==='gc-analysis'&&intent.operation==='integrate-gc'&&fields['analysis.collectionRef']&&intent.measurementId===fields['analysis.sampleMeasurementId']&&intent.collectionRef===undefined)intent.collectionRef=fields['analysis.collectionRef'];
    const fingerprint=contentHash(intent),pending=object(action.workingValues.pendingCompile);
    if(state.revision!==input.expectedRevision){if(prior?.status==='review'&&pending.fingerprint===fingerprint)return {view:projectAgentTask(this.ctx,state),compiled:object(prior.compiled) as unknown as CompiledDraft};throw new AgentRuntimeError('Another device changed this GC review. Reload before reviewing.');}
    if(prior&&prior.status!=='review')throw new AgentRuntimeError('Finish the incomplete native save before compiling another proposal.');
@@ -272,14 +281,41 @@ export class GcTaskService {
 /** Same durable native lifecycle, with a separately declared typed analysis result. */
 export class GcAnalysisTaskService extends GcTaskService {
  constructor(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile){super(ctx,root,actor,compile,'gc-analysis')}
- protected override async prepareFields(action:RuntimeAction,fields:Record<string,unknown>){
-  const old=object(action.workingValues.fields),ref=fields['analysis.annotatedStandardRef'];
-  if(ref&&contentHash(ref)!==contentHash(old['analysis.annotatedStandardRef'])){
-   const standard=await readAnnotatedStandard(this.ctx,this.actor,ref);
+ protected override async prepareFields(action:RuntimeAction,raw:Record<string,unknown>){
+  const old=object(action.workingValues.fields),fields={...raw},ref=fields['analysis.annotatedStandardRef'];
+  const collectionChanged=contentHash(fields['analysis.collectionRef'])!==contentHash(old['analysis.collectionRef']);
+  if(fields['analysis.collectionRef']){
+   const collection=await readGcSampleCollection(this.ctx,this.actor,fields['analysis.collectionRef']);
+   if(collection.payload.runRef.id!==action.input.runId)throw new AgentRuntimeError('The collection belongs to a different analysis run.');
+   if(!collectionChanged&&contentHash(ref)!==contentHash(collection.payload.annotatedStandardRef))throw new AgentRuntimeError('Save a collection revision to change its annotated standard.');
+   if(collectionChanged){
+    fields['analysis.annotatedStandardRef']=collection.payload.annotatedStandardRef;fields['analysis.collectionTitle']=collection.payload.title;
+    fields['analysis.collectionDraft']=collection.payload.samples.map(m=>({measurementId:m.measurementRef.id,...(m.integrationRef?{analysisRunId:m.integrationRef.id}:{}),label:m.label}));
+    if(!collection.payload.samples.some(m=>m.id===fields['analysis.collectionSampleId']))fields['analysis.collectionSampleId']='';
+   }
+   if(collectionChanged||fields['analysis.collectionSampleId']!==old['analysis.collectionSampleId']){
+    const settings={...object(old['analysis.collectionSettings'])},prior=old['analysis.collectionSampleId'];
+    if(prior)settings[String(prior)+':'+String(old['analysis.sampleMeasurementId'])]=Object.fromEntries(Object.entries(old).filter(([key])=>key.startsWith('sampleGc.')));
+    fields['analysis.collectionSettings']=settings;
+    for(const key of Object.keys(fields))if(key.startsWith('sampleGc.'))delete fields[key];
+    const member=collection.payload.samples.find(m=>m.id===fields['analysis.collectionSampleId']);
+    if(member){
+     await verifyGcCollectionMember(this.ctx,this.actor,member);
+     const standard=await readAnnotatedStandard(this.ctx,this.actor,collection.payload.annotatedStandardRef);
+     const retained=object(settings[member.id+':'+member.measurementRef.id]),parameters=member.integrationRef?object(object((await readGcRecord(this.ctx,this.actor,member.integrationRef.id,'analysis-run')).payload).parameters):{...standard.payload.parameters};if(!member.integrationRef)delete parameters.manual_splits;
+     Object.assign(fields,{'sampleGc.parameters':parameters,...(typeof parameters.area_reject_pa_min==='number'?{'sampleGc.areaReject':{value:parameters.area_reject_pa_min,unit:'pA*min'}}:{}),'sampleGc.selectedRunId':member.integrationRef?.id??'',...retained});
+     fields['analysis.sampleMeasurementId']=member.measurementRef.id;fields['analysis.sampleRunId']=member.integrationRef?.id??'';fields['analysis.sourceEditor']='sample';
+    }else{fields['analysis.sampleMeasurementId']='';fields['analysis.sampleRunId']='';fields['analysis.sourceEditor']=''}
+    fields['analysis.matches']=[];fields['analysis.calibrationRunId']='';
+   }else if(fields['analysis.sampleMeasurementId']!==old['analysis.sampleMeasurementId'])throw new AgentRuntimeError('Choose a sample from the active collection.');
+  }else if(collectionChanged){fields['analysis.collectionSampleId']='';fields['analysis.collectionDraft']=[];fields['analysis.collectionSettings']={};fields['analysis.sampleMeasurementId']='';fields['analysis.sampleRunId']=''}
+  const selected=fields['analysis.annotatedStandardRef'];
+  if(selected&&contentHash(selected)!==contentHash(old['analysis.annotatedStandardRef'])){
+   const standard=await readAnnotatedStandard(this.ctx,this.actor,selected);
    return {...fields,'analysis.standardMeasurementId':standard.payload.sources.measurement.id,'analysis.standardRunId':standard.payload.sources.integration.id,'analysis.matches':[],'analysis.calibrationRunId':''};
   }
-  if(!ref&&contentHash(ref)!==contentHash(old['analysis.annotatedStandardRef']))return {...fields,'analysis.matches':[],'analysis.calibrationRunId':''};
-  if(ref&&['analysis.standardMeasurementId','analysis.standardRunId'].some(key=>fields[key]!==old[key]))throw new AgentRuntimeError('Clear the annotated-standard selection before preparing a different standard.');
+  if(!selected&&contentHash(selected)!==contentHash(old['analysis.annotatedStandardRef']))return {...fields,'analysis.matches':[],'analysis.calibrationRunId':''};
+  if(selected&&['analysis.standardMeasurementId','analysis.standardRunId'].some(key=>fields[key]!==old[key]))throw new AgentRuntimeError('Clear the annotated-standard selection before preparing a different standard.');
   return fields;
  }
  protected override async reviewScope(action:RuntimeAction,intent:Record<string,unknown>){
@@ -299,6 +335,11 @@ export class GcAnalysisTaskService extends GcTaskService {
  }
  protected override acceptedFields(action:RuntimeAction,intent:Record<string,unknown>,result:Record<string,unknown>,fields:Record<string,unknown>){
   const policy=gcAnalysisPolicy(),original=object(action.workingValues.fields),role=Object.keys(policy.sourceScopes).find(role=>original[policy.sourceScopes[role].field]===intent.measurementId)??String(original['analysis.sourceEditor']??'standard'),scope=policy.sourceScopes[role];
+  if(intent.operation==='save-gc-sample-collection'){
+   const settings={...object(original['analysis.collectionSettings'])};if(original['analysis.collectionSampleId'])settings[String(original['analysis.collectionSampleId'])+':'+String(original['analysis.sampleMeasurementId'])]=Object.fromEntries(Object.entries(original).filter(([key])=>key.startsWith('sampleGc.')));
+   const next={...fields,'analysis.collectionSettings':settings,'analysis.collectionSampleId':'','analysis.sampleMeasurementId':'','analysis.sampleRunId':'','analysis.matches':[],'analysis.calibrationRunId':'','analysis.sourceEditor':'','analysis.collectionRef':result.collectionRef,'analysis.collectionDraft':result.sampleInputs,'analysis.collectionTitle':result.collectionTitle,'analysis.annotatedStandardRef':result.annotatedStandardRef};
+   return next;
+  }
   if(['attach-gc-package','use-gc-package'].includes(String(intent.operation))&&scope)fields[scope.field]=result.measurementId;
   if(intent.operation==='identify-gc-standard'&&scope){fields[scope.prefix+'.draftNames']={};fields[scope.prefix+'.clearedNames']={}}
   if(intent.operation==='finish-gc-review'&&role==='standard'&&result.annotatedStandardRef){fields['analysis.annotatedStandardRef']=result.annotatedStandardRef;fields[scope.field]=result.measurementId;fields[scope.runField]=result.analysisRunId;fields['analysis.matches']=[];fields['analysis.calibrationRunId']=''}
@@ -306,8 +347,10 @@ export class GcAnalysisTaskService extends GcTaskService {
   return fields;
  }
  protected override async verifyExecutionContext(intent:Record<string,unknown>,runId:string,analysisRunId:string){
+  if(intent.operation==='integrate-gc'&&intent.collectionRef)await verifyGcCollectionIntegration(this.ctx,this.actor,intent.collectionRef,intent.measurementId);
   if(intent.operation==='integrate-gc'){const source=await gcReviewContext(this.ctx,this.actor,{measurementId:intent.measurementId});return super.verifyExecutionContext(intent,source.run.recordId,analysisRunId)}
   const job=await readGcAnalysisJob(this.ctx,this.actor,analysisRunId,runId);await verifyGcAnalysisJobSources(this.ctx,this.actor,job.binding)
  }
- override async chatContext(id:string){const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);if(!action)throw new AgentRuntimeError('No active GC sample analysis.');const fields=object(action.workingValues.fields),sources:Record<string,unknown>={};for(const [role,scope]of Object.entries(gcAnalysisPolicy().sourceScopes) as Array<[string,{field:string;runField:string}]>){if(!fields[scope.field]||!fields[scope.runField])continue;try{const annotated=role==='standard'&&fields['analysis.annotatedStandardRef']?await readAnnotatedStandard(this.ctx,this.actor,fields['analysis.annotatedStandardRef']):undefined,source=annotated?.source??await gcMeasuredResult(this.ctx,this.actor,{measurementId:fields[scope.field],analysisRunId:fields[scope.runField]});sources[role]={measurementId:source.target.recordId,analysisRunId:source.analysisRun.recordId,methodId:source.method.recordId,peakArtifactId:source.artifacts[source.recipe.outputs.peaks]!.recordId,rows:source.rows,columns:source.columns,total:source.rows.length,truncated:false,...(annotated?{annotatedStandardRef:annotated.ref,unavailable:annotated.payload.unavailable,limitations:annotated.payload.limitations}:{}),assignments:annotated?.payload.assignments??object(object(source.method.payload).analysis).compound_assignments??[]}}catch(error){sources[role]={diagnostic:(error as Error).message}}}return this.aiEvidence({runId:action.input.runId,fields,proposalBasis:this.proposalBasis(action),sources,review:action.review??null,execution:action.workingValues.execution??null,gcAnalysis:await readGcAnalysisView(this.ctx,this.actor,String(action.input.runId)),evidenceGuide:{signal:"Accepted peaks are a filtered result. Inspect saved signal samples to discuss a visible unaccepted feature.",referenceTimes:"Reference retention times are not aligned to this method unless explicitly declared."}})}
+ override async chatContext(id:string){const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);if(!action)throw new AgentRuntimeError('No active GC sample analysis.');const fields=object(action.workingValues.fields),sources:Record<string,unknown>={};for(const [role,scope]of Object.entries(gcAnalysisPolicy().sourceScopes) as Array<[string,{field:string;runField:string}]>){if(!fields[scope.field]||!fields[scope.runField])continue;try{const annotated=role==='standard'&&fields['analysis.annotatedStandardRef']?await readAnnotatedStandard(this.ctx,this.actor,fields['analysis.annotatedStandardRef']):undefined,source=annotated?.source??await gcMeasuredResult(this.ctx,this.actor,{measurementId:fields[scope.field],analysisRunId:fields[scope.runField]});sources[role]={sourceRunId:source.run.recordId,measurementId:source.target.recordId,analysisRunId:source.analysisRun.recordId,methodId:source.method.recordId,peakArtifactId:source.artifacts[source.recipe.outputs.peaks]!.recordId,rows:source.rows,columns:source.columns,total:source.rows.length,truncated:false,...(annotated?{annotatedStandardRef:annotated.ref,unavailable:annotated.payload.unavailable,limitations:annotated.payload.limitations}:{}),assignments:annotated?.payload.assignments??object(object(source.method.payload).analysis).compound_assignments??[]}}catch(error){sources[role]={diagnostic:(error as Error).message}}}const view=await readGcAnalysisView(this.ctx,this.actor,String(action.input.runId)),sampleCollection=fields['analysis.collectionRef']?await readGcSampleCollectionView(this.ctx,this.actor,fields['analysis.collectionRef']):null;
+ return this.aiEvidence({runId:action.input.runId,fields,proposalBasis:this.proposalBasis(action),sources,sampleCollection,review:action.review??null,execution:action.workingValues.execution??null,gcAnalysis:{sampleSources:view.sampleSources,sampleCollections:view.sampleCollections.map(c=>({ref:c.ref,title:c.payload.title,samples:c.payload.samples.length})),annotatedStandards:view.annotatedStandards.map(s=>({ref:s.ref,title:s.payload.title,available:s.available})),jobs:view.jobs.map(r=>({id:r.recordId,status:object(r.payload).status}))},evidenceGuide:{collection:"Collection rows and candidate integration statuses are metadata. Only the selected sample and standard expose inspected signal evidence. A successful attempt is not selected collection evidence until its membership review is accepted.",signal:"Accepted peaks are a filtered result. Inspect saved signal samples to discuss a visible unaccepted feature.",referenceTimes:"Reference retention times are not aligned to this method unless explicitly declared."}})}
 }

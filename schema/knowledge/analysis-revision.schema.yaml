@@ -73,6 +73,7 @@ properties:
     - required: [entryRef]
     - required: [measurementRef]
     properties:
+      collectionRef: {$ref: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference}
       entryRef: {$ref: './datatypes/ref.schema.yaml'}
       inputReferencePins:
         type: array

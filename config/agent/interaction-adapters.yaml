@@ -1274,7 +1274,25 @@ adapters:
     resultType: GcAnalysisReference
     selectionKinds: []
     discovery:
-      version: 1.0.0
+      version: 1.1.0
+      conformanceProfile: native-ai-v1
+      nativeProposal:
+        operations: [save-gc-sample-collection, attach-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
+        instruction: >-
+          GC Analysis owns reviewed sample collections tied to a versioned annotated standard.
+          Use save-gc-sample-collection to add/remove samples or select successful integrations.
+          New original folders use samples[].folder with a configured device ID and directory key.
+          Existing acquisitions use measurementId and optionally a successful analysisRunId.
+          Attachments and queued integrations do not establish successful or selected evidence.
+          Integration needs an explicit native Run action after acceptance; never execute from chat.
+          Preserve the active collection reference and selected sample when proposing integration settings.
+          Reuse complete working parameter values from fields for an integration proposal.
+          Integration runId is the acquisition sourceRunId, which may differ from the collection runId; omit it when unsure.
+          Selected-compound percentages and automatic multi-sample matching are not implemented yet.
+        readyMessage: Review the proposed GC fields before accepting. Running integration requires its explicit Run action.
+      qualification:
+        server: [src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
+        app: [src/run/gc/GcSampleCollection.test.tsx]
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
@@ -1321,8 +1339,17 @@ adapters:
         description: Configured provider paths and original checksums remain valid at acceptance and execution.
         checkedBy: native-engine
       operations:
+      - id: save-gc-sample-collection
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
+        phase: review
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [sampleCollection]
       - id: attach-gc-package
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         phase: review
         effects:
         - domain_mutation
@@ -1332,6 +1359,7 @@ adapters:
         - acquisition
       - id: integrate-gc
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
         phase: review
         effects:
         - domain_mutation
@@ -1351,6 +1379,7 @@ adapters:
         - peaks
       - id: assign-gc-peak
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
         phase: review
         effects:
         - domain_mutation
@@ -1360,6 +1389,7 @@ adapters:
         - methodRevision
       - id: identify-gc-standard
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
         phase: review
         effects: [domain_mutation]
         acceptance: native-save
@@ -1367,6 +1397,7 @@ adapters:
         produces: [methodRevision]
       - id: finish-gc-review
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
         phase: review
         effects:
         - domain_mutation
@@ -1381,6 +1412,7 @@ adapters:
         - acquisition
       - id: compare-gc
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/relative
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/relative
         phase: review
         effects:
         - domain_mutation
@@ -1390,6 +1422,7 @@ adapters:
         - analysisRunRevision
       - id: calibrate-gc
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/calibration
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/calibration
         phase: review
         effects:
         - domain_mutation
@@ -1399,6 +1432,7 @@ adapters:
         - analysisRunRevision
       - id: quantify-gc
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/quantification
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/quantification
         phase: review
         effects:
         - domain_mutation
@@ -1417,6 +1451,7 @@ adapters:
         - resultArtifact
       - id: finish-gc-analysis
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/finish
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/finish
         phase: review
         effects:
         - domain_mutation
@@ -1434,6 +1469,13 @@ adapters:
         staleInputs: require-review
         completionEvidence: successful-run-and-artifacts
     outputs:
+      sampleCollection:
+        recordKind: gc-sample-collection
+        schema: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml
+        meaning: Reviewed multi-sample membership, annotated-standard pin and explicitly selected successful integrations.
+        required: false
+        accepted: accepted.collectionId
+        selection: {}
       measurementRevision:
         recordKind: record-revision
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml

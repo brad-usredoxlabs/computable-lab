@@ -6,7 +6,6 @@ requiredProfile: native-ai-v1
 legacyComponents:
 - dna-alignment
 - formulation-preparation
-- gc-analysis
 - gc-review
 - labware-creation
 - local-equipment-creation

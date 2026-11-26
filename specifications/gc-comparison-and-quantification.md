@@ -41,6 +41,56 @@ relative-response calculation below. Samples will support saved integrations and
 original GC folders with explicit integration; the standard will be an optional,
 clearly marked reference column.
 
+Stage C implements a **versioned sample collection** on GC Analysis. The
+`save-gc-sample-collection` native operation accepts a pinned annotated standard,
+collection name, and zero or more sample selections. Each selection is either a
+readable measurement with an optional successful integration, or an original
+folder identified by configured storage-device ID and directory key. Accepting the
+review attaches new original acquisitions and publishes the collection through
+FormDraftService; preview and rejection publish neither. It never runs integration.
+An explicit revision can add/remove samples or select a different successful
+result; previous accepted versions remain readable.
+
+Each member pins its own measurement, working method, acquisition, source run,
+and any explicitly selected successful integration and output artifacts. Saved
+integrations from other readable runs retain their original source context. The
+analysis run owns the collection; it does not become the experimental source of
+those existing acquisitions. Repeated acquisition selections and inclusion of the
+standard as a sample are refused. Original recorded acquisition methods and
+required acquisition-asset hashes must agree with the standard. This verifies
+recorded compatibility, not identity, calibration or biological comparability.
+Integration engine revisions and rejection thresholds need not be identical;
+each result keeps its own producing evidence.
+
+The native table distinguishes membership state (`awaiting-integration` or
+`ready`), queued/running/failed/succeeded attempts, and the selected integration.
+A succeeded attempt remains unselected until an explicit collection review pins
+it. Failed reanalysis retains earlier selected evidence. Opening, switching,
+browsing folders, reading metadata and restoring a task never start an engine.
+Source bytes and access are checked again for native use. Unavailable member
+rows show diagnostics and can be explicitly removed in a new collection review.
+Folder browsing reads directories without the standard-review live preview.
+
+Selecting a collection member opens the existing native integration editor in
+the same conversation. Per-source settings survive switching and restoration.
+Existing selected integrations seed their own settings; an unintegrated member
+starts from the annotated standard's integration settings with specimen-specific
+manual split positions removed. These are starting settings for review, not a
+claim of equivalent sample peak structure. Queueing requires acceptance and Run
+is an explicit action. No successful-result substitution or automatic retry occurs.
+
+GC Analysis is enrolled in Stage A's `native-ai-v1` profile. Its complete proposal
+payload schemas and instructions live in the owner declaration, with no new
+shared AI intent branch. `npm run qualify:component -- --id gc-analysis` runs the
+mandatory shared and declared component suites. The separately run
+`GcSampleCollectionIntegration.test.ts` exercises a synthetic chromatogram through
+the real Python runner; neither check certifies instrument or scientific validity.
+The model receives candidate source metadata, current collection membership and
+selected-source evidence, without copying all sample chromatograms into context.
+
+Multi-sample peak matching, the selected-compound percentage matrix, the optional
+standard reference column and exports remain subsequent stages.
+
 The native `gc-analysis` interaction retains one run/thread, selected frozen
 standard/sample integrations, matching decisions, reference fractions, calibration
 facts, reviews and explicit engine attempts. It uses the existing gc-review

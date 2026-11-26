@@ -1,0 +1,41 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
+title: Review a GC sample collection
+type: object
+additionalProperties: false
+required: [operation, runId, annotatedStandardRef, title, samples]
+properties:
+  operation: {const: save-gc-sample-collection}
+  requestId: {type: string}
+  runId: {type: string, minLength: 1}
+  title: {type: string, minLength: 1}
+  annotatedStandardRef:
+    $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+  previousRef:
+    $ref: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference
+  samples:
+    type: array
+    items: {$ref: '#/$defs/sample'}
+$defs:
+  sample:
+    type: object
+    additionalProperties: false
+    properties:
+      label: {type: string, minLength: 1}
+      measurementId: {type: string, minLength: 1}
+      analysisRunId: {type: string, minLength: 1}
+      folder:
+        type: object
+        additionalProperties: false
+        required: [deviceId, directoryKey]
+        properties:
+          deviceId: {type: string, minLength: 1}
+          directoryKey: {type: string, minLength: 1}
+    oneOf:
+    - required: [measurementId]
+      not: {required: [folder]}
+    - required: [folder]
+      not:
+        anyOf:
+        - required: [measurementId]
+        - required: [analysisRunId]

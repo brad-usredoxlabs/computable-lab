@@ -40,6 +40,7 @@ sourceDocumentRoles:
 - method-reference
 - other
 operations:
+- save-gc-sample-collection
 - attach-gc-package
 - use-gc-package
 - integrate-gc
@@ -48,6 +49,13 @@ operations:
 - approve-gc-calibration
 - finish-gc-review
 editableFields:
+- analysis.collectionRef
+- analysis.collectionSettings
+- analysis.collectionSampleId
+- analysis.collectionDraft
+- analysis.collectionTitle
+- analysis.collectionDeviceId
+- analysis.collectionBrowsePath
 - standard.libraryId
 - standard.areaRejectPaS
 - standard.solventExclusions
@@ -139,6 +147,10 @@ preservedFields:
 - saveError
 - execution
 reviewFields:
+  save-gc-sample-collection:
+    annotatedStandardRef: analysis.annotatedStandardRef
+    samples: analysis.collectionDraft
+    title: analysis.collectionTitle
   attach-gc-package:
     deviceId: intake.deviceId
     directoryKey: intake.directoryKey
@@ -236,6 +248,7 @@ acceptedFields:
   quantify-gc:
     analysisRunId: analysis.selectedRunId
 operationSchemas:
+  save-gc-sample-collection: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
   identify-gc-standard: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
   attach-gc-package: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
   use-gc-package: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment

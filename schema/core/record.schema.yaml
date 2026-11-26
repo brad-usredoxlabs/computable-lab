@@ -5,6 +5,7 @@ description: >
   Union schema for validating any computable-lab record. Intended for repo-wide validators and tooling. Each record type remains authoritative in its own schema.
 
 oneOf:
+- $ref: "../knowledge/gc-sample-collection.schema.yaml"
 - $ref: "../knowledge/gc-annotated-standard.schema.yaml"
 - $ref: "./study.schema.yaml"
 - $ref: "./experiment.schema.yaml"
