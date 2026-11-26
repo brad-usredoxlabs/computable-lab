@@ -92,6 +92,7 @@ editableFields:
 - gc.areaReject
 - gc.draftNames
 - gc.clearedNames
+- analysis.annotatedStandardRef
 - analysis.standardMeasurementId
 - analysis.standardRunId
 - analysis.sampleMeasurementId
@@ -161,6 +162,7 @@ reviewFields:
   finish-gc-review:
     unassignedReason: intake.unassignedReason
   compare-gc:
+    annotatedStandardRef: analysis.annotatedStandardRef
     standardMeasurementId: analysis.standardMeasurementId
     standardRunId: analysis.standardRunId
     sampleMeasurementId: analysis.sampleMeasurementId
@@ -179,6 +181,7 @@ reviewFields:
     sampleExtractVolumeUl: analysis.sampleExtractVolumeUl
     sampleMassMg: analysis.sampleMassMg
   calibrate-gc:
+    annotatedStandardRef: analysis.annotatedStandardRef
     standardMeasurementId: analysis.standardMeasurementId
     standardRunId: analysis.standardRunId
     sampleMeasurementId: analysis.sampleMeasurementId
@@ -197,6 +200,7 @@ reviewFields:
     sampleExtractVolumeUl: analysis.sampleExtractVolumeUl
     sampleMassMg: analysis.sampleMassMg
   quantify-gc:
+    annotatedStandardRef: analysis.annotatedStandardRef
     standardMeasurementId: analysis.standardMeasurementId
     standardRunId: analysis.standardRunId
     sampleMeasurementId: analysis.sampleMeasurementId

@@ -6,6 +6,7 @@ import {gcMeasuredResult,gcPin,gcRef,gcRevisions,readGcRecord,writeGcRecord} fro
 import {getAnalysisArtifactContent} from './analysisArtifactContent.js';
 import {hashStream} from '../storage/acquisition.js';
 import {AnalysisService} from './analysisService.js';
+import {readAnnotatedStandard,listAnnotatedStandards} from './GcAnnotatedStandard.js';
 const BASE='https://computable-lab.com/schema/computable-lab/';
 export const gcAnalysisPolicy=()=>parse(readFileSync(new URL('../../../config/analysis/gc-analysis.yaml',import.meta.url),'utf8'));
 export function normalizeGcThreshold(intent:Record<string,any>){
@@ -34,33 +35,45 @@ async function verifySampleExecutionContext(ctx:AppContext,actor:string,sample:A
  if(actual.id){const {readExecutionAttempt}=await import('../execution/RunExecution.js'),attempt=await readExecutionAttempt(ctx,actor,sample.run.recordId,String(actual.id));if(!attempt.executionComplete||!attempt.coherent)throw new Error('The linked actual execution is not coherently complete.');for(const pin of [actual,object(context.actualGraphRef)]){const head=await readGcRecord(ctx,actor,pin.id),frozen=await new RecordRevisionService(ctx.store).read({id:String(object(pin.revisionRef).id)},head.recordId);if(contentHash(head.payload)!==frozen.payload.contentHash)throw new Error('The actual experimental context changed after data attachment.');}}
 }
 export async function gcComparisonSources(ctx:AppContext,actor:string,intent:Record<string,any>){
- const standard=await gcMeasuredResult(ctx,actor,{measurementId:intent.standardMeasurementId,analysisRunId:intent.standardRunId}),sample=await gcMeasuredResult(ctx,actor,{measurementId:intent.sampleMeasurementId,analysisRunId:intent.sampleRunId,runId:intent.runId});
+ const annotated=intent.annotatedStandardRef?await readAnnotatedStandard(ctx,actor,intent.annotatedStandardRef):undefined;
+ if(annotated&&(annotated.payload.sources.measurement.id!==intent.standardMeasurementId||annotated.payload.sources.integration.id!==intent.standardRunId))throw new Error('The selected annotated standard belongs to a different measurement or integration.');
+ const standard=annotated?.source??await gcMeasuredResult(ctx,actor,{measurementId:intent.standardMeasurementId,analysisRunId:intent.standardRunId}),sample=await gcMeasuredResult(ctx,actor,{measurementId:intent.sampleMeasurementId,analysisRunId:intent.sampleRunId,runId:intent.runId});
  for(const source of [standard,sample])if(object(object(source.analysisRun.payload).engineProvenance).engineRecordId!==object(object(source.revision.payload).engineRef).id)throw new Error('A source integration has no matching execution-engine provenance.');
  await verifySampleExecutionContext(ctx,actor,sample);
  if(standard.analysisRun.recordId===sample.analysisRun.recordId)throw new Error('Choose distinct standard and sample integrations.');
  const a=await methodEvidence(ctx,actor,object(standard.pkg.payload)),b=await methodEvidence(ctx,actor,object(sample.pkg.payload));if(a.name!==b.name)throw new Error('Recorded acquisition methods differ. A separately qualified calibration is required.');
  const differences=Object.keys(a.assets).filter(key=>a.assets[key]!==b.assets[key]);if(differences.length)throw new Error('Acquisition assets differ: '+differences.join(', ')+'. Review a compatible acquisition pair.');
  if(!await ctx.authorizationService.canAccess(actor,'write',sample.target))throw new Error('Write access to the sample measurement is required.');
- const standardReview=object(object(standard.target.payload).gcReview);if(object(standardReview.analysisRunRef).id!==standard.analysisRun.recordId)throw new Error('Finish the selected standard review before using it for sample analysis.');const standardReceipt=await acceptedReview(ctx,actor,object(standardReview.review),standard.analysisRun.recordId),standardWrite=(object(standardReceipt.compiled).writes as Record<string,any>[]).find(write=>write.recordId===standard.target.recordId);if(contentHash(object(object(standardWrite).payload).gcReview)!==contentHash(standardReview))throw new Error('The standard differs from its accepted review.');
+ const standardReview=object(object(standard.target.payload).gcReview);
+ if(!annotated){if(object(standardReview.analysisRunRef).id!==standard.analysisRun.recordId)throw new Error('Finish the selected standard review before using it for sample analysis.');const standardReceipt=await acceptedReview(ctx,actor,object(standardReview.review),standard.analysisRun.recordId),standardWrite=(object(standardReceipt.compiled).writes as Record<string,any>[]).find(write=>write.recordId===standard.target.recordId);if(contentHash(object(object(standardWrite).payload).gcReview)!==contentHash(standardReview))throw new Error('The standard differs from its accepted review.');}
  if((intent.matches as Record<string,any>[]).reduce((sum,match)=>sum+match.nominalFraction,0)>1.00000001)throw new Error('Selected reference fractions exceed the complete mixture denominator.');
- const assignments=(object(object(standard.method.payload).analysis).compound_assignments??[]) as Record<string,any>[],seenStandard=new Set(),seenSample=new Set(),seenCompounds=new Set();
- if(contentHash(assignments.filter(row=>object(object(row.provenance).source_run_ref).id===standard.analysisRun.recordId))!==standardReview.assignmentHash)throw new Error('Standard peak identities changed after qualification. Review the standard again.');
+ const assignments=annotated?.payload.assignments??(object(object(standard.method.payload).analysis).compound_assignments??[]) as Record<string,any>[],seenStandard=new Set(),seenSample=new Set(),seenCompounds=new Set();
+ if(!annotated&&contentHash(assignments.filter(row=>object(object(row.provenance).source_run_ref).id===standard.analysisRun.recordId))!==standardReview.assignmentHash)throw new Error('Standard peak identities changed after qualification. Review the standard again.');
  for(const match of intent.matches as Record<string,any>[]){
   const sr=standard.rows.filter(row=>row.peak===match.standardPeak),tr=sample.rows.filter(row=>row.peak===match.samplePeak),identity=object(match.compoundRef).id;
   if(sr.length!==1||tr.length!==1||seenStandard.has(match.standardPeak)||seenSample.has(match.samplePeak)||seenCompounds.has(identity))throw new Error('Choose one unambiguous standard/sample peak per compound.');
   if(!assignments.some(row=>object(row.compound_ref).id===identity&&object(row.provenance).source_peak_label===String(match.standardPeak)&&object(object(row.provenance).source_run_ref).id===standard.analysisRun.recordId))throw new Error('The selected compound has no reviewed identity on this standard peak.');
+  if(annotated&&!assignments.some(row=>contentHash(row.compound_ref)===contentHash(match.compoundRef)&&object(row.provenance).source_peak_label===String(match.standardPeak)))throw new Error('Use the exact compound identity and label from the annotated standard.');
   for(const row of [sr[0]!,tr[0]!])if(row.saturated||typeof row.area_pa_min!=='number'||!Number.isFinite(row.area_pa_min)||row.area_pa_min<=0)throw new Error('A matched peak has no usable positive unsaturated area.');
   seenStandard.add(match.standardPeak);seenSample.add(match.samplePeak);seenCompounds.add(identity);
  }
- return {standard,sample,compatibility:{method:a.name,assets:a.assets}};
+ return {standard,sample,annotated,compatibility:{method:a.name,assets:a.assets}};
 }
-async function freezeSources(ctx:AppContext,actor:string,sources:Awaited<ReturnType<typeof gcComparisonSources>>,now:()=>string){const {standard:a,sample:b}=sources,pin=(record:any)=>gcPin(ctx,actor,record,now),dataPins:Record<string,unknown>={};for(const [role,source]of [['standard',a],['sample',b]] as const){const ref=object(object(source.artifacts[source.recipe.outputs.peaks]!.payload).dataReferenceRef);if(ref.id)dataPins[role+'ArtifactDataReference']=await pin(await readGcRecord(ctx,actor,ref.id,'data-reference'));}return {...dataPins,standardMeasurement:await pin(a.target),standardRun:await pin(a.analysisRun),standardMethod:await pin(a.method),standardArtifact:await pin(a.artifacts[a.recipe.outputs.peaks]),sampleMeasurement:await pin(b.target),sampleRun:await pin(b.analysisRun),sampleMethod:await pin(b.method),sampleArtifact:await pin(b.artifacts[b.recipe.outputs.peaks])}}
+async function freezeSources(ctx:AppContext,actor:string,sources:Awaited<ReturnType<typeof gcComparisonSources>>,now:()=>string){
+ const {standard:a,sample:b,annotated}=sources,pin=(record:any)=>gcPin(ctx,actor,record,now),dataPins:Record<string,unknown>={};
+ for(const [role,source]of [['standard',a],['sample',b]] as const){
+  const ref=object(object(source.artifacts[source.recipe.outputs.peaks]!.payload).dataReferenceRef);
+  if(ref.id)dataPins[role+'ArtifactDataReference']=await pin(await readGcRecord(ctx,actor,ref.id,'data-reference'));
+ }
+ const standardPins=annotated?{annotatedStandard:annotated.ref,standardMeasurement:annotated.payload.sources.measurement,standardRun:annotated.payload.sources.integration,standardMethod:annotated.payload.sources.method,standardArtifact:annotated.payload.sources.peaks}:{standardMeasurement:await pin(a.target),standardRun:await pin(a.analysisRun),standardMethod:await pin(a.method),standardArtifact:await pin(a.artifacts[a.recipe.outputs.peaks])};
+ return {...dataPins,...standardPins,sampleMeasurement:await pin(b.target),sampleRun:await pin(b.analysisRun),sampleMethod:await pin(b.method),sampleArtifact:await pin(b.artifacts[b.recipe.outputs.peaks])};
+}
 export async function readGcAnalysisJob(ctx:AppContext,actor:string,id:unknown,runId:string){const run=await readGcRecord(ctx,actor,id,'analysis-run'),revision=await readGcRecord(ctx,actor,object(object(run.payload).revisionRef).id,'analysis-revision'),binding=object(object(revision.payload).gcAnalysis);if(object(binding.sourceRunRef).id!==runId)throw new Error('The analysis belongs to another source run.');return {run,revision,binding}}
 export async function verifyGcAnalysisJobSources(ctx:AppContext,actor:string,binding:Record<string,any>){
  const policy=gcAnalysisPolicy(),snapshots=new RecordRevisionService(ctx.store);
  for(const [name,raw]of Object.entries(object(binding.sources))){const pin=object(raw),current=await readGcRecord(ctx,actor,pin.id);await readGcRecord(ctx,actor,object(pin.revisionRef).id,'record-revision');const frozen=await snapshots.read({id:String(object(pin.revisionRef).id)},current.recordId);let head=object(current.payload),old=object(frozen.payload.snapshot);
   if(name.endsWith('Measurement')){const select=(value:Record<string,unknown>)=>Object.fromEntries((policy.sourceContextFields as string[]).filter(key=>value[key]!==undefined).map(key=>[key,value[key]]));head=select(head);old=select(old)}
-  if(contentHash(head)!==contentHash(old))throw new Error('A pinned GC comparison source changed: '+name+'. Review a new analysis.');
+  if(!(name==='standardMethod'&&object(binding.sources).annotatedStandard)&&contentHash(head)!==contentHash(old))throw new Error('A pinned GC comparison source changed: '+name+'. Review a new analysis.');
   if(object(current.payload).kind==='data-reference'){const p=object(current.payload),hash=await hashStream(await ctx.storageService.getProvider(String(p.storageDeviceId)).read(String(p.path)));if(!p.contentHash||hash.contentHash!==p.contentHash||hash.sizeBytes!==p.sizeBytes)throw new Error('Pinned GC artifact bytes changed: '+name+'.');}
  }
  await gcComparisonSources(ctx,actor,object(binding.reviewedInput));
@@ -114,7 +127,7 @@ async function finishGcAnalysis(ctx:AppContext,actor:string,intent:Record<string
 export async function readGcAnalysisView(ctx:AppContext,actor:string,runId:string){
  const run=await readGcRecord(ctx,actor,runId,'run'),acl=await ctx.authorizationService.buildAclSnapshot(),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
  for(const record of await ctx.store.list({kind:'analysis-run'})){if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const revision=await ctx.store.get(String(object(object(record.payload).revisionRef).id));if(object(object(object(revision?.payload).gcAnalysis).sourceRunRef).id===runId)jobs.push(record)}
- return {run,measurements,jobs,policy:gcAnalysisPolicy()};
+ return {run,measurements,jobs,annotatedStandards:await listAnnotatedStandards(ctx,actor),policy:gcAnalysisPolicy()};
 }
 
 /** Read-only milestone evidence: accepted results and immutable inputs. */

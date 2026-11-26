@@ -59,6 +59,7 @@ $defs:
       namedPeaks: {type: integer, minimum: 1}
       detectedPeaks: {type: integer, minimum: 1}
       assignmentHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      annotatedStandardRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference'}
       unassignedReason: {type: string, minLength: 1}
       reviewedBy: {type: string, minLength: 1}
       reviewedAt: {type: string, format: date-time}

@@ -1099,6 +1099,7 @@ adapters:
         acceptance: native-save
         completion: saved
         produces:
+        - annotatedStandard
         - measurementRevision
         - methodRevision
         - analysisRunRevision
@@ -1112,6 +1113,13 @@ adapters:
         staleInputs: require-review
         completionEvidence: successful-run-and-artifacts
     outputs:
+      annotatedStandard:
+        recordKind: gc-annotated-standard
+        schema: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml
+        meaning: Versioned reviewed peak identities, measured retention times and pinned integration evidence.
+        required: false
+        accepted: accepted.annotatedStandardId
+        selection: {}
       measurementRevision:
         recordKind: record-revision
         schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
@@ -1290,6 +1298,11 @@ adapters:
         tabKind: gc-analysis
         scopeField: runId
       inputs:
+        annotatedStandard:
+          schema: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+          meaning: Explicitly selected, accepted versioned GC Standard Review output. Legacy measurement-only comparisons remain historical compatibility.
+          required: false
+          phase: review
         taskOwner:
           schema: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
           meaning: Original actor-scoped conversation and task.

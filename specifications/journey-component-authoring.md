@@ -41,4 +41,13 @@ Use the shared installation, projection, HTTP and scaffold tests, plus native do
 
 GC is the exemplar for attempts versus selected evidence, measured identities and provisional comparison. Genomics is the exemplar for retained searches, child intake, real engines, original-task carry, historical inspection, paused later forms and selective descendant updates. Reuse their native fault receipts; new scientific behavior still needs its own qualification.
 
+Stage B's GC handoff is an example of a component-owned scientific output:
+`gc-review.outputs.annotatedStandard` declares the versioned record schema,
+`finish-gc-review` publishes it through native acceptance, and `gc-analysis`
+declares a revision-pinned review input. The consumer resolves that output and its
+accepted receipt rather than treating mutable producer form fields as results.
+See [the handoff contract](gc-comparison-and-quantification.md). This domain output
+does not enroll either legacy GC owner in `native-ai-v1` or claim full scientific
+qualification.
+
 No existing records or bookmarked routes require migration. Remaining protocol lifecycle layers, readout controls, image analysis and legacy route retirement retain their own implementation and qualification gates in the CC-16 adoption audit. Retain the CC-16 original DNA wording gap and limits on public-database coverage, calibration and experimental performance.

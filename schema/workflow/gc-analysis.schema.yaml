@@ -43,6 +43,8 @@ $defs:
     - sampleMethod
     - sampleArtifact
     properties:
+      annotatedStandard:
+        $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
       standardMeasurement:
         $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
       standardRun:
@@ -104,6 +106,8 @@ $defs:
       runId:
         type: string
         minLength: 1
+      annotatedStandardRef:
+        $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
       standardMeasurementId:
         type: string
         minLength: 1
@@ -186,6 +190,8 @@ $defs:
       runId:
         type: string
         minLength: 1
+      annotatedStandardRef:
+        $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
       standardMeasurementId:
         type: string
         minLength: 1
@@ -276,6 +282,8 @@ $defs:
       runId:
         type: string
         minLength: 1
+      annotatedStandardRef:
+        $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
       standardMeasurementId:
         type: string
         minLength: 1

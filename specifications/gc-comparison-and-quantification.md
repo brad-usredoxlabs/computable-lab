@@ -1,5 +1,46 @@
 # Conversation-owned GC comparison and quantification (CC-13)
 
+Stage B adds the versioned handoff between **GC Standard Review** and **GC
+Analysis**. Accepting `finish-gc-review` publishes a new
+[`gc-annotated-standard`](../schema/knowledge/gc-annotated-standard.schema.yaml)
+record, schema version 1, together with the existing measurement completion.
+Its revision-pinned `annotatedStandardRef` is the reusable output. Preview,
+rejection, browsing and restoration do not publish one, integrate data or migrate
+old reviews. A previously completed review needs an explicit new completion
+review to publish this output. Each accepted completion is a distinct version;
+acceptance retries reuse the same receipt and output.
+
+The handoff freezes the exact reviewed compound IDs, labels, assignment states,
+measured retention times, RT windows and provenance. It pins the measurement,
+working method, acquisition, integration, analysis revision, producing engine,
+accepted peak table and saved signal, including promoted artifact data references.
+Effective integration parameters and producing-engine provenance remain attached.
+Declared library content/revision, ordering assumptions, unavailable-component
+reasons and unassigned measured peak numbers are retained when supplied. Missing
+identity or quantity remains unknown. Coeluting groups retain their recorded
+membership; this does not resolve their individual areas or enable automatic
+per-compound comparison.
+
+GC Analysis explicitly selects an accepted annotated standard. Selection binds
+the corresponding standard measurement and integration and clears previous
+matches/calibration selection. The UI and AI context use the frozen identities.
+Later method caption edits and newer standard reviews do not change a selected
+version. Comparison/calibration inputs and result lineage retain the handoff pin.
+Source ACLs, receipt contents, output ownership and revisions are checked by the
+native owner; source bytes are verified when selecting, compiling or executing.
+The browser list checks saved metadata without rereading every acquisition folder
+or loading every chromatogram. A changed or unreadable source blocks use instead
+of substituting another standard. Direct old measurement/run inputs remain an
+explicit legacy compatibility path with their original freshness checks.
+
+This stage adds the typed handoff and selector. Multi-sample intake, matching,
+the selected-compound percentage matrix and export are subsequent stages. Their
+chosen default percentage is each compound's area divided by the sum of selected
+compound areas **within that sample**, times 100. It is distinct from the existing
+relative-response calculation below. Samples will support saved integrations and
+original GC folders with explicit integration; the standard will be an optional,
+clearly marked reference column.
+
 The native `gc-analysis` interaction retains one run/thread, selected frozen
 standard/sample integrations, matching decisions, reference fractions, calibration
 facts, reviews and explicit engine attempts. It uses the existing gc-review
