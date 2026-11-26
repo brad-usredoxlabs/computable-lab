@@ -7,3 +7,5 @@
 .gc-analysis__collection th, .gc-analysis__collection td { padding: .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color, #ddd); }
 .gc-analysis__collection tr[aria-current="true"] { background: var(--color-surface-secondary, #f2f4f8); }
 .gc-analysis__collection small { display: block; }
+.gc-analysis { min-width: 0; overflow-wrap: anywhere; }
+.gc-analysis [data-journey-board]:focus { outline: 2px solid var(--color-primary, #4775c6); outline-offset: 3px; }

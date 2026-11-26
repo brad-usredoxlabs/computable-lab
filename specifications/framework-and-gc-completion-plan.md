@@ -1,6 +1,6 @@
 # Framework and GC Component Completion Plan
 
-**Status:** Stages 1–3 implemented; Stages 4–5 planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
+**Status:** Stages 1–4 implemented; Stage 5 planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
 
 Complete the shared discovery and transition mechanism, migrate GC Standard Review to the modern component contract, and qualify the complete multi-sample GC Analysis workflow. A scientist must be able to save a standard, ask to compare multiple samples, and continue in GC Analysis with that exact standard version and the original conversation retained.
 
@@ -11,8 +11,8 @@ Complete the shared discovery and transition mechanism, migrate GC Standard Revi
 | Shared discovery | Stages 1–2 expose declared destinations, native readiness and shared transitions | Adopt declarations across remaining components |
 | Shared navigation | The shared transition command and AI/manual controls retain exact saved inputs and both forms | Complete remaining component adoption and whole-journey qualification |
 | Completion context | Stage 1 separates pending proposals, verified reusable outputs, execution, freshness and workflow position, retaining them in AI projection | Continue component-specific adoption; historical viewed position remains unknown until a view owner supplies it |
-| GC Standard Review | Qualified `native-ai-v1` owner with scientist-requested identity changes and a versioned GC Analysis handoff | Complete downstream GC Analysis and whole-journey qualification |
-| GC Analysis | Collections, multi-sample matching, within-sample percentages, reports and exports are implemented | Audit independent entry, retained task ownership, all boards and the complete producer-to-report workflow |
+| GC Standard Review | Qualified `native-ai-v1` owner with scientist-requested identity changes and a versioned GC Analysis handoff | Complete the Stage 5 release campaign and shared gate enforcement |
+| GC Analysis | Independent and producer entry, mixed-source collections, all six boards, matching/matrices, source-pinned reports/exports and historical inspection are qualified in Stage 4 fixtures | Complete the Stage 5 live release campaign and configured-model smoke test |
 | Qualification | Installation and declared component suites can pass while a user journey remains broken | Require explicit transition coverage and retained end-to-end evidence for complete journey claims |
 
 The reported case already contains a versioned annotated standard under the accepted identification receipt's `completion`. `review: null` means there is no pending proposal. It does not establish that the standard is unfinished. Existing standards must be reused after native verification rather than republished to repair navigation.
@@ -79,6 +79,8 @@ Declare and render **Compare multiple samples** using Stage 2's transition. It c
 **Acceptance:** a cloned fixture of the reported task with 36 accepted identities and `review: null` is ready to continue. The sentence “I saved the standard. Now I want to compare multiple samples!” has a valid declared transition. Acceptance/manual continuation opens GC Analysis with the same task and frozen standard revision, with no new publication or integration. AI and manual confirmation, rejection, save/re-finish, reload and old bookmarks retain the correct statuses and evidence. Run component qualification before removing the exception.
 
 ## Stage 4 Complete GC Analysis
+
+**Implemented:** required GC Analysis milestones and rendered active/historical boards; exact standard revision selection, isolated collection-source revisions, optional calibration, null-value diagnostics and source-complete exports. One- and three-sample native fixtures cover independent and shared producer entry; real runner and browser controls have separate retained evidence. See [the Stage 4 receipt](framework-gc-stage-4-20261126.md). Stage 5 retains the full release campaign and shared gate obligations.
 
 Audit the implemented collection, matching, matrix, reporting and export owners against the requirements below. Reuse working behavior and implement demonstrated gaps. GC Analysis must work both from Stage 3's handoff and from independent entry with an explicitly selected readable standard. Receiving entry must restore the selected version rather than returning to the old GC Review owner.
 

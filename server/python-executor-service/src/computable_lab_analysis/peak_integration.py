@@ -122,6 +122,11 @@ PEAK_TABLE_COLUMNS: List[Dict[str, Any]] = [
                    "max (values arrive as parameters)"},
     {"name": "flags", "type": "string[]", "units": None,
      "definition": "reason codes above + TIMED_OFF_WINDOW boundary notes"},
+    {"name": "start_min", "type": "number", "units": "min",
+     "definition": "window start (first sample above the prominence floor) — the "
+                   "measured footprint a declared split must fall inside"},
+    {"name": "end_min", "type": "number", "units": "min",
+     "definition": "window end (last sample above the prominence floor)"},
 ]
 
 PEAK_TABLE_UNITS: Dict[str, Optional[str]] = {c["name"]: c["units"] for c in PEAK_TABLE_COLUMNS}
@@ -148,6 +153,11 @@ OPTIONAL_PARAMS: Tuple[str, ...] = (
     "channel",
     "skim_ratio",
     "valley_to_peak_ratio",
+    # DECLARED manual splits: a scientist-declared boundary inside one integrated
+    # window (a conjoined peak). The window is measured as two peaks over the
+    # same baseline, so the two areas add up to the original area — nothing is
+    # invented and nothing is thrown away.
+    "manual_splits",
 )
 KNOWN_PARAMS: frozenset = frozenset(REQUIRED_PARAMS) | frozenset(OPTIONAL_PARAMS)
 
@@ -375,6 +385,52 @@ def _peak_windows(
         if end + 1 < n and not on_mask[end + 1]:
             truncated = True
         out.append({"idx": idx, "seg": seg_idx, "start": start, "end": end, "trunc": truncated})
+    out.sort(key=lambda m: m["idx"])
+    return out
+
+
+def _apply_manual_splits(
+    windows: List[Dict[str, Any]],
+    values: Sequence[float],
+    base: Sequence[float],
+    axis: Sequence[float],
+    splits: Sequence[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """DECLARED manual splits (a conjoined peak).
+
+    For every window that CONTAINS a declared split time, the window is measured
+    as two windows sharing that boundary: [start..i] and [i..end]. Each half's
+    apex is its own maximum over the shared baseline, and the trapezoid sum is
+    exactly the original window's area (the halves share no interval). A split
+    time outside every window is a NAMED failure — never silently ignored.
+    """
+    if not splits:
+        return windows
+    used = [False] * len(splits)
+    out: List[Dict[str, Any]] = []
+    for w in windows:
+        cuts: List[int] = []
+        for si, split in enumerate(splits):
+            idx = min(range(w["start"], w["end"] + 1),
+                      key=lambda k: abs(axis[k] - float(split["at_min"])))
+            if w["start"] < idx < w["end"]:
+                cuts.append(idx)
+                used[si] = True
+        if not cuts:
+            out.append(w)
+            continue
+        bounds = [w["start"]] + sorted(set(cuts)) + [w["end"]]
+        for lo, hi in zip(bounds[:-1], bounds[1:]):
+            apex = max(range(lo, hi + 1), key=lambda k: values[k] - base[k])
+            out.append({"idx": apex, "seg": w["seg"], "start": lo, "end": hi,
+                        "trunc": w.get("trunc", False)})
+    missed = [splits[i]["at_min"] for i, used_i in enumerate(used) if not used_i]
+    if missed:
+        raise IntegrationError(
+            "SPLIT_OUTSIDE_PEAK",
+            f"declared split(s) at {missed} min do not fall inside any detected peak "
+            f"window — choose a time inside a peak",
+        )
     out.sort(key=lambda m: m["idx"])
     return out
 
@@ -895,6 +951,20 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
         a["end"] = best_i
         b["start"] = best_i
 
+    # ---- 4b. Declared manual splits (conjoined peaks) ----
+    manual_splits = p.get("manual_splits") or []
+    if not isinstance(manual_splits, list):
+        raise IntegrationError("PARAM_INVALID", "manual_splits must be an array of {at_min}")
+    for entry in manual_splits:
+        at = object_ = entry.get("at_min") if isinstance(entry, dict) else None
+        if not isinstance(at, (int, float)) or isinstance(at, bool) or at < 0:
+            raise IntegrationError("PARAM_INVALID",
+                                   f"manual_splits entry {entry!r} needs a numeric at_min >= 0")
+        if at < t0 or at > t_end:
+            raise IntegrationError("PARAM_INVALID",
+                                   f"manual_splits at_min={at} is outside the trace [{t0}, {t_end}]")
+    windows = _apply_manual_splits(windows, values, base, axis, manual_splits)
+
     # ---- 5/6. Measure, reject-filter, saturate ----
     rows: List[Dict[str, Any]] = []
     rejected_width = 0
@@ -1008,7 +1078,9 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
         note_decision("accepted")
         rows.append({"idx": idx, "rt_min": rt, "height_pa": height,
                      "area_pa_min": area_val, "width_min": width_val,
-                     "symmetry": sym_val, "saturated": saturated, "flags": flags})
+                     "symmetry": sym_val, "saturated": saturated, "flags": flags,
+                     # The measured footprint: a declared split must fall inside it.
+                     "start_min": axis[start], "end_min": axis[end]})
 
     # Overlap pairing (NO deconvolution — out of scope): adjacent peaks whose
     # prominence windows overlap are tiled at the valley and FLAGGED
@@ -1057,6 +1129,8 @@ def integrate_peaks(ctx: Any, decoded_signals: Dict[str, Dict[str, Any]],
             "symmetry": r["symmetry"],
             "saturated": r["saturated"],
             "flags": list(r["flags"]),
+            "start_min": r.get("start_min"),
+            "end_min": r.get("end_min"),
         })
 
     # ---- Metrics (unit-tagged) ----

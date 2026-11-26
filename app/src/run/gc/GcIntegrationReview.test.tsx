@@ -22,6 +22,11 @@ beforeEach(()=>{
  vi.mocked(apiClient.executeAnalysisRun).mockResolvedValue({} as any)
 })
 afterEach(()=>{cleanup();vi.resetAllMocks()})
+it('prepares a collection sample without a second standard journey, sample naming requirement or standard publication controls',async()=>{
+ render(<GcIntegrationReview samplePreparation measurementId="MSR-1" onClose={vi.fn()} onUpdated={vi.fn()}/>)
+ await screen.findByTestId('chromatogram-svg')
+ expect(screen.getByText(/Sample peak names are optional/)).toBeVisible();expect(screen.queryByTestId('journey-map')).toBeNull();expect(screen.queryByTestId('gc-assignment-panel')).toBeNull();expect(screen.queryByRole('button',{name:/finish standard/})).toBeNull();expect(gcReviewApi.compile).not.toHaveBeenCalled();expect(apiClient.executeAnalysisRun).not.toHaveBeenCalled()
+})
 it('keeps an AI integration proposal readable beside the chromatogram without opening the full settings or offering a competing run action',async()=>{
  const prior={backend:'stdlib',timed_events:[{at_min:40,integration:'on',area_reject_pa_min:2}]},parameters={...prior,timed_events:[{at_min:40,integration:'on',area_reject_pa_min:0.5}]}
  const accept=vi.fn(),review=vi.fn(),execute=vi.fn()

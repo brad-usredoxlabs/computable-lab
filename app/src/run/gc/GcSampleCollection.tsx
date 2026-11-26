@@ -3,7 +3,7 @@ import {apiClient} from '../../shared/api/client'
 import {useCreationField} from '../../collections/useCreationField'
 export type GcSampleInput={label?:string;measurementId?:string;analysisRunId?:string;folder?:{deviceId:string;directoryKey:string}}
 export type GcSampleSource={measurementId:string;label:string;sourceRunId?:string;runs:Array<{analysisRunId:string;status:string}>}
-export type GcCollectionRow={id:string;label:string;state:'ready'|'awaiting-integration';measurementRef:{id:string};integrationRef?:{id:string};available:boolean;diagnostic?:string;attempts:Array<{analysisRunId:string;status:string;error?:unknown}>}
+export type GcCollectionRow={id:string;label:string;state:'ready'|'awaiting-integration';measurementRef:{id:string};integrationRef?:{id:string;revisionRef?:{id:string}};available:boolean;diagnostic?:string;attempts:Array<{analysisRunId:string;status:string;error?:unknown}>}
 export type GcCollectionView={recordId:string;ref:Record<string,unknown>;payload:{title:string;createdAt:string;annotatedStandardRef:Record<string,unknown>;samples:GcCollectionRow[]}}
 interface Props {
  runId:string;standardRef:Record<string,unknown>|null;collections:GcCollectionView[];sources:GcSampleSource[];collectionRef:Record<string,unknown>|null;draft:GcSampleInput[];title:string;selectedSampleId:string;disabled:boolean;runnableRunIds:string[];
@@ -26,7 +26,7 @@ export function GcSampleCollection(props:Props){
   const input={measurementId:row.measurementRef.id,analysisRunId,label:row.label},index=draft.findIndex(s=>s.measurementId===row.measurementRef.id)
   onDraft(index<0?[...draft,input]:draft.map((item,i)=>i===index?input:item))
  }
- return <section className="gc-analysis__collection" aria-label="GC sample collection">
+ return <section className="gc-analysis__collection" aria-label="GC sample collection" data-journey-board="gc-analysis-collection" tabIndex={-1}>
   <h2>Sample collection</h2><p>Collect saved integrations and original GC folders against the selected annotated standard. Each integration needs reviewed settings and an explicit Run action. Successful attempts become selected evidence only when you save that choice.</p>
   {error&&<p role="alert">{error}</p>}
   <label>Saved collection<select aria-label="Saved GC collection" disabled={disabled} value={String(collectionRef?.id??'')} onChange={e=>props.onSelect(collections.find(c=>c.recordId===e.target.value)?.ref??null)}><option value="">New collection</option>{collections.map(c=><option key={c.recordId} value={c.recordId}>{c.payload.title} · {c.payload.createdAt}</option>)}</select></label>

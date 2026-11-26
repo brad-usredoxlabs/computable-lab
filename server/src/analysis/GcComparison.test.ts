@@ -41,6 +41,12 @@ it('retains unsupported grouped identities and pending integrations as unresolve
  const matrix=buildGcComparisonMatrix(c,[1,2],suggestGcMatrixMatches(c,[1,2]));expect(matrix.rows[0]!.cells.a!.state).toBe('unusable');expect(matrix.rows[1]!.cells.a!.state).toBe('awaiting-integration');expect(matrix.rows[0]!.cells.b!.area_pa_min).toBeNull();
 });
 
+it('keeps invalid unselected areas out of the all-accepted denominator without changing the selected-area denominator, and leaves invalid heights unknown',()=>{
+ const c=context();c.samples[0]!.rows=[{...peak(1,20),height_pa:-1},peak(2,10),peak(3,null)];
+ const matrix=buildGcComparisonMatrix(c,[1,2],suggestGcMatrixMatches(c,[1,2]));
+ expect(matrix.rows[0]!.cells.a!.selected_area_percent).toBeCloseTo(200/3);expect(matrix.rows[0]!.cells.a!.area_percent).toBeNull();expect(matrix.rows[0]!.cells.a!.height_pa).toBeNull();expect(matrix.rows[1]!.cells.a!.area_pa_min).toBe(10);
+});
+
 async function setup(){
  const f=await gcAnalysisHarness();fixtures.push(f);const other=await f.integration('SECOND',[5,5,90]);
  const collection=await f.review({operation:'save-gc-sample-collection',runId:'RUN-GCA-TEST',annotatedStandardRef:f.standard.annotatedStandardRef,title:'Two synthetic samples',samples:[{measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId,label:'First'},{measurementId:other.measurementId,analysisRunId:other.analysisRunId,label:'Second'}]});

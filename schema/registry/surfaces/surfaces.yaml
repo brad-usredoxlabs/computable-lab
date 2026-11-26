@@ -24,7 +24,7 @@ surfaces:
     navigationReview: {returnSurface: run-plan, scopeField: runId}
     objectTypes: [run]
     selectableKinds: [measurement, analysis-run]
-    aiRole: "Compare a run sample against a reviewed GC standard with pinned integrations and explicit peak correspondences. Open with compose_workstate and the original run. Prepare either source inside this same interaction. Review relative profiles or calibration and quantities; queue only after native Accept, execute explicitly, and finish with an accepted source-pinned result. Relative selected-subset profiles are not absolute concentration, original-sample percentages or biological claims."
+    aiRole: "Collect saved GC integrations and original folders against an exact annotated-standard version. Review per-sample integration settings and explicitly run only needed attempts. Match measured RT candidates without requiring sample names, nominal fractions or calibration facts. Save within-sample selected-area matrices and publish complete or partial reports with CSV, JSON and printable HTML exports. Reopen all saved boards without resuming an editing owner. Relative response and calibrated quantities are separate optional workflows. Unknown areas remain unresolved rather than zero."
   - id: gc-review
     taskAdapter: gc-review
     label: "GC standard review"

@@ -116,18 +116,3 @@ interactionOverrides:
       using its exact step IDs. Operations are a proposal for native change review
       only: do not save a canonical protocol, attach, navigate or execute. Explain
       the proposal; never claim it has been applied.'
-  gc-analysis:
-    contextSources: []
-    dialogueTool: {intent: gc_review, inputField: gcReview}
-    dialogueResultFields:
-    - success
-    - notes
-    - error
-    - clarificationNeeded
-    - proseDeliverable
-    - usage
-    - gcReviewProposal
-    dialogueInstruction: Continue the same GC comparison. Use gc_review intent to propose compare-gc, calibrate-gc,
-      quantify-gc or finish-gc-analysis with the saved source IDs, reviewed matches and actual facts. Never invent
-      dilution, certificates, identity, units or success. The native compiler and explicit scientist review/run actions
-      own all effects.

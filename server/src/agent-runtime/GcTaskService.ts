@@ -351,6 +351,7 @@ export class GcAnalysisTaskService extends GcTaskService {
    if(collection.payload.runRef.id!==action.input.runId)throw new AgentRuntimeError('The collection belongs to a different analysis run.');
    if(!collectionChanged&&contentHash(ref)!==contentHash(collection.payload.annotatedStandardRef))throw new AgentRuntimeError('Save a collection revision to change its annotated standard.');
    if(collectionChanged){
+    fields['analysis.collectionStandardRef']=null;
     fields['analysis.matrixDraft']=null;fields['analysis.matrixRef']=null;fields['analysis.reportTitle']='GC Analysis report';fields['analysis.reportNotes']='';
     fields['analysis.annotatedStandardRef']=collection.payload.annotatedStandardRef;fields['analysis.collectionTitle']=collection.payload.title;
     fields['analysis.collectionDraft']=collection.payload.samples.map(m=>({measurementId:m.measurementRef.id,...(m.integrationRef?{analysisRunId:m.integrationRef.id}:{}),label:m.label}));
@@ -417,7 +418,7 @@ export class GcAnalysisTaskService extends GcTaskService {
   if(intent.operation==='save-gc-comparison')return {...fields,'analysis.reportTitle':'GC Analysis report','analysis.reportNotes':'','analysis.matrixRef':result.comparisonRef,'analysis.matrixDraft':Object.fromEntries(['title','notes','evidenceHash','selectedPeaks','matches'].map(key=>[key,intent[key]]))};
   if(intent.operation==='save-gc-sample-collection'){
    const settings={...object(original['analysis.collectionSettings'])};if(original['analysis.collectionSampleId'])settings[String(original['analysis.collectionSampleId'])+':'+String(original['analysis.sampleMeasurementId'])]=Object.fromEntries(Object.entries(original).filter(([key])=>key.startsWith('sampleGc.')));
-   const next={...fields,'analysis.matrixDraft':null,'analysis.matrixRef':null,'analysis.collectionSettings':settings,'analysis.collectionSampleId':'','analysis.sampleMeasurementId':'','analysis.sampleRunId':'','analysis.matches':[],'analysis.calibrationRunId':'','analysis.sourceEditor':'','analysis.collectionRef':result.collectionRef,'analysis.collectionDraft':result.sampleInputs,'analysis.collectionTitle':result.collectionTitle,'analysis.annotatedStandardRef':result.annotatedStandardRef};
+   const next={...fields,'analysis.collectionStandardRef':null,'analysis.matrixDraft':null,'analysis.matrixRef':null,'analysis.collectionSettings':settings,'analysis.collectionSampleId':'','analysis.sampleMeasurementId':'','analysis.sampleRunId':'','analysis.matches':[],'analysis.calibrationRunId':'','analysis.sourceEditor':'','analysis.collectionRef':result.collectionRef,'analysis.collectionDraft':result.sampleInputs,'analysis.collectionTitle':result.collectionTitle,'analysis.annotatedStandardRef':result.annotatedStandardRef,'analysis.standardMeasurementId':result.standardMeasurementId??object(result.formValues)['analysis.standardMeasurementId']??fields['analysis.standardMeasurementId'],'analysis.standardRunId':result.standardRunId??object(result.formValues)['analysis.standardRunId']??fields['analysis.standardRunId']};
    return next;
   }
   if(['attach-gc-package','use-gc-package'].includes(String(intent.operation))&&scope)fields[scope.field]=result.measurementId;

@@ -18,4 +18,4 @@ export interface FactStep {
  detail?:string;attention?:string;href?:string;
 }
 export interface FactSet {id:string;title:string;completed:boolean;cancelled:boolean;lanes:Array<{id:string;label:string;parentStepId?:string;steps:FactStep[]}>}
-export interface JourneyContext {conversationId?:string;taskId?:string;runId?:string;measurementId?:string;entryId?:string;selectedRunId?:string}
+export interface JourneyContext {conversationId?:string;taskId?:string;actionId?:string;runId?:string;measurementId?:string;entryId?:string;selectedRunId?:string}

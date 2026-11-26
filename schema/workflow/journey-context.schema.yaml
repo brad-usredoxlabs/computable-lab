@@ -32,3 +32,12 @@ $defs:
       - measurementId
     - required:
       - entryId
+  gc-analysis:
+    type: object
+    additionalProperties: false
+    required: [conversationId, taskId, runId]
+    properties:
+      conversationId: *id001
+      taskId: *id001
+      actionId: *id001
+      runId: *id001

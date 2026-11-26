@@ -42,7 +42,7 @@ async function comparisonContext(ctx:AppContext,actor:string,ref:unknown,full=fa
   const provenance=object(assignment.provenance),standardPeak=Number(provenance.source_peak_label),rows=standardRows.filter(row=>row.peak===standardPeak),compound=object(assignment.compound_ref);
   if(!Number.isFinite(standardPeak)||targets.some(t=>t.standardPeak===standardPeak)||rows.length!==1||object(provenance.source_run_ref).id!==standard.payload.sources.integration.id)throw new Error('A standard identity has no unique measured peak in its frozen integration.');
   const row=rows[0]!,supported=typeof compound.id==='string'&&identities.get(compound.id)===1&&finite(row.rt_min)&&finite(assignment.rt_window_min)&&assignment.rt_window_min>0;
-  targets.push({standardPeak,label:assignment.label,...(compound.id?{compoundRef:compound}:{}),rtMin:finite(row.rt_min)?row.rt_min:null,rtWindowMin:assignment.rt_window_min,supported,diagnostic:supported?'':'Unresolved group, duplicate compound identity or missing measured RT; individual compound matching is unavailable.'});
+  targets.push({standardPeak,label:assignment.label,...(compound.id?{compoundRef:compound}:{}),rtMin:finite(row.rt_min)?row.rt_min:null,rtWindowMin:assignment.rt_window_min,supported,diagnostic:supported?'':'Co-eluting group, duplicate compound identity or missing measured RT; individual compound matching is unavailable.'});
  }
  for(const member of collection.payload.samples){
   let rows:Peak[]=[],diagnostic='';
@@ -93,7 +93,7 @@ export function buildGcComparisonMatrix(context:Pick<Context,'targets'|'samples'
    const state:Cell['state']=sample?.diagnostic||!target.supported?'unusable':sample?.state==='awaiting-integration'?'awaiting-integration':!row?'unresolved':usable===null?'unusable':'matched';
    const count=sample?candidates(target,sample).length:0;
    const diagnostic=sample?.diagnostic||target.diagnostic||(state==='awaiting-integration'?'No successful integration is selected.':state==='unresolved'?(count>1?'Multiple RT candidates; choose a measured peak.':count===1?'No peak selected; review the candidate and any overlapping RT windows.':'No accepted peak selected in the RT window; absence is not established.'):state==='unusable'?'Saturated, negative or missing area.':match?.reason??'');
-   rows[index]!.cells[column.id]={peak,state,diagnostic,selected_area_percent:null,area_pa_min:usable,rt_min:row&&finite(row.rt_min)?row.rt_min:null,height_pa:row&&finite(row.height_pa)?row.height_pa:null,area_percent:usable!==null&&total!==null&&Number.isFinite(total)&&total>0?100*(usable/total):null};
+   rows[index]!.cells[column.id]={peak,state,diagnostic,selected_area_percent:null,area_pa_min:usable,rt_min:row&&finite(row.rt_min)?row.rt_min:null,height_pa:row&&finite(row.height_pa)&&row.height_pa>=0?row.height_pa:null,area_percent:usable!==null&&total!==null&&Number.isFinite(total)&&total>0?100*(usable/total):null};
   }
   const values=rows.map(row=>row.cells[column.id]!.area_pa_min),sum=values.every(value=>value!==null)?values.reduce<number>((n,value)=>n+value!,0):null;
   column.denominator=sum!==null&&Number.isFinite(sum)&&sum>0?sum:null;

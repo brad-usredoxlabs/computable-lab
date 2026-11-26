@@ -287,6 +287,50 @@ class TestPeakIntegration(unittest.TestCase):
         self._assert_pairing(res["rows"])
 
     # ------------------------------------------------------------------
+    # Manual splits (a conjoined peak declared by the scientist)
+    # ------------------------------------------------------------------
+    def test_manual_split_divides_one_window_without_losing_area(self):
+        # Two maxima 0.06 min apart are detected as ONE conjoined window at the
+        # declared prominence floor; a declared split must produce two rows whose
+        # areas sum to the unsplit area (nothing invented, nothing discarded).
+        sig = fx.multi_gaussian(
+            [(800.0, 1.50, 0.045), (800.0, 1.56, 0.045)],
+            offset_pa=10.0, t0=0.2, t_end=3.0)
+        unsplit, _ = _run(sig)
+        split, _ = _run(sig, manual_splits=[{"at_min": 1.53}])
+        self.assertEqual(len(unsplit["rows"]), 1, "fixture must be conjoined")
+        self.assertEqual(len(split["rows"]), 2)
+        total_unsplit = unsplit["rows"][0]["area_pa_min"]
+        total_split = sum(row["area_pa_min"] for row in split["rows"])
+        # The two halves share no interval: their areas add to the original.
+        self.assertLessEqual(abs(total_split - total_unsplit) / total_unsplit, 1e-9)
+        # The boundary is the declared split (the valley sits exactly on it).
+        self.assertAlmostEqual(split["rows"][0]["rt_min"], 1.53, delta=0.005)
+        self.assertAlmostEqual(split["rows"][1]["rt_min"], 1.53, delta=0.005)
+
+    def test_rows_carry_the_measured_window(self):
+        # The review needs the footprint to accept or refuse a declared split.
+        sig = fx.multi_gaussian([(800.0, 1.0, 0.05)], offset_pa=10.0, t0=0.2, t_end=2.5)
+        res, _ = _run(sig)
+        row = res["rows"][0]
+        self.assertIsNotNone(row["start_min"])
+        self.assertIsNotNone(row["end_min"])
+        self.assertLess(row["start_min"], row["rt_min"])
+        self.assertGreater(row["end_min"], row["rt_min"])
+
+    def test_manual_split_outside_every_peak_is_a_named_failure(self):
+        sig = fx.multi_gaussian([(1000.0, 1.0, 0.1)], offset_pa=5.0, t0=0.2, t_end=3.0)
+        with self.assertRaises(pi.IntegrationError) as caught:
+            _run(sig, manual_splits=[{"at_min": 2.6}])
+        self.assertEqual(caught.exception.code, "SPLIT_OUTSIDE_PEAK")
+
+    def test_manual_split_requires_a_numeric_time(self):
+        sig = fx.multi_gaussian([(1000.0, 1.0, 0.1)], offset_pa=5.0, t0=0.2, t_end=3.0)
+        with self.assertRaises(pi.IntegrationError) as caught:
+            _run(sig, manual_splits=[{"at_min": "valley"}])
+        self.assertEqual(caught.exception.code, "PARAM_INVALID")
+
+    # ------------------------------------------------------------------
     # T1-2 — isolated peaks (3 Gaussians, flat offset, vertical_drop)
     # ------------------------------------------------------------------
     def test_t1_2_isolated_peaks(self):
@@ -1099,7 +1143,7 @@ class TestPeakIntegration(unittest.TestCase):
         names = [c["name"] for c in table.value["columns"]]
         self.assertEqual(names, ["peak", "rt_min", "height_pa", "area_pa_min",
                                  "width_min", "area_percent", "symmetry",
-                                 "saturated", "flags"])
+                                 "saturated", "flags", "start_min", "end_min"])
         self.assertEqual(table.units["rt_min"], "min")
         self.assertEqual(table.units["height_pa"], "pA")
         self.assertEqual(table.units["area_pa_min"], "pA*min")

@@ -1463,7 +1463,7 @@ adapters:
     resultType: GcAnalysisReference
     selectionKinds: []
     discovery:
-      version: 1.3.0
+      version: 1.4.0
       continuation:
         version: 1
         outputs: {}
@@ -1481,7 +1481,7 @@ adapters:
           Attachments and queued integrations do not establish successful or selected evidence.
           Integration needs an explicit native Run action after acceptance; never execute from chat.
           Preserve the active collection reference and selected sample when proposing integration settings.
-          Reuse complete working parameter values from fields for an integration proposal.
+          Use parameterChanges for requested integration keys only; the native owner merges working settings, preserving regional events, manual splits and units.
           Integration runId is the acquisition sourceRunId, which may differ from the collection runId; omit it when unsure.
           Use inspect_gc_context section comparison to inspect the active collection’s accepted peak tables,
           RT candidates, evidenceHash, explicit match decisions and within-sample percentage matrix.
@@ -1499,8 +1499,8 @@ adapters:
           CSV, JSON and printable HTML downloads read accepted reports only and never integrate.
         readyMessage: Review the proposed GC fields before accepting. Running integration requires its explicit Run action.
       qualification:
-        server: [src/analysis/GcAnalysisReport.test.ts, src/agent-runtime/GcReportTask.test.ts, src/agent-runtime/GcComparisonTask.test.ts, src/analysis/GcComparison.test.ts, src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
-        app: [src/run/gc/gcReportDownload.test.ts, src/run/gc/GcAnalysisReports.test.tsx, src/run/gc/GcComparisonMatrix.test.tsx, src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
+        server: [src/agent-runtime/GcAnalysisTaskService.test.ts, src/agent-runtime/GcAnalysisWorkflow.test.ts, src/analysis/GcSampleCollectionIntegration.test.ts, src/journeys/Installation.test.ts, src/analysis/GcAnalysisReport.test.ts, src/agent-runtime/GcReportTask.test.ts, src/agent-runtime/GcComparisonTask.test.ts, src/analysis/GcComparison.test.ts, src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
+        app: [src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAnalysisPage.test.tsx, src/run/gc/gcReportDownload.test.ts, src/run/gc/GcAnalysisReports.test.tsx, src/run/gc/GcComparisonMatrix.test.tsx, src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
@@ -1509,11 +1509,10 @@ adapters:
         - {name: explain_gc_peaks, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_trace, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_context, effect: read-only, scope: displayed-sources}
-      title: GC sample comparison and quantities
-      purpose: Compare reviewed standard and sample integrations, retain matching/quantity assumptions, explicitly
-        compute and accept source-pinned analysis results.
+      title: GC multi-sample analysis
+      purpose: Collect GC samples against an exact annotated-standard version, review integrations and RT matches, save within-sample area matrices, and publish versioned reports and exports.
       useWhen:
-      - Review a relative response profile or calibrated GC sample quantities.
+      - Compare multiple GC samples using within-sample selected compound areas; preparation and calibrated quantities remain separate.
       limitations:
       - Relative profiles are not absolute concentrations or original-sample mass fractions.
       - Missing preparation/calibration or ambiguous/unusable peaks remain unresolved.
@@ -1583,7 +1582,7 @@ adapters:
         - acquisition
       - id: integrate-gc
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
-        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-proposal.schema.yaml#/$defs/integration
         phase: review
         effects:
         - domain_mutation

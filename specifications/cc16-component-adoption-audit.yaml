@@ -212,23 +212,25 @@ families:
   - id: gc-analysis
     required: true
     owner: CC-13
-    definition: gc-review
-    implementation: partial
+    definition: gc-analysis
+    implementation: implemented
     native: verified
-    projection: not_run
+    projection: verified
     browser: partial
-    note: The native-ai-v1 owner implements collections, multi-sample matching,
-      selected-area matrices, reporting and exports. Synthetic component browser
-      checks cover desktop, 390px and 320px. Independent entry, shared producer
-      transitions, complete board projection and whole-journey qualification
-      remain pending; the legacy gc-review definition does not cover all these
-      milestones. Absolute quantification requires separate scientific evidence.
+    note: Stage 4 qualifies independent/shared producer entry, one/three samples,
+      mixed saved/folder intake, per-sample settings and selected evidence,
+      matching/matrices, versioned reports and exports. Six registered boards
+      remain inspectable after completion without reclaiming a writer. Real
+      runner, synthetic math/native workflow and rendered desktop/390px/320px
+      controls have separate evidence. The complete live browser/model release
+      campaign and shared scaffold enforcement remain Stage 5; installation
+      alone still establishes no scientific or whole-release certification.
     evidence:
-      - server/src/agent-runtime/GcSampleCollectionTask.test.ts
-      - server/src/agent-runtime/GcComparisonTask.test.ts
-      - server/src/agent-runtime/GcReportTask.test.ts
-      - specifications/gc-comparison-and-quantification.md
-      - specifications/framework-and-gc-completion-plan.md
+      - server/src/agent-runtime/GcAnalysisWorkflow.test.ts
+      - server/src/analysis/GcSampleCollectionIntegration.test.ts
+      - app/src/run/gc/GcAnalysisPage.test.tsx
+      - app/e2e/gc-analysis-boards.spec.ts
+      - specifications/framework-gc-stage-4-20261126.md
   - id: sequence-regions
     required: true
     owner: CC-11
@@ -328,16 +330,18 @@ gaps:
       groups, completed-version inspection and the shared multi-sample handoff.
       Qualification passes before removal of the legacy exception. Native
       36-peak and rendered-control fixtures retain the exact standard version
-      without publication or integration during navigation. Complete downstream
-      analysis and full release qualification remain separate open gaps.
+      without publication or integration during navigation. Stage 4 completes downstream analysis in scoped fixtures; the complete
+      release campaign remains Stage 5.
       See specifications/framework-gc-stage-3-20261126.md.
   - id: gc-analysis-whole-journey
     owner: CC-13
-    status: pending
-    detail: Complete independent and producer entry, rendered milestones, mixed
-      sample intake and the verified standard-to-report workflow with at least
-      three samples. Retain exact versions, edits and recovery across entry and
-      reload. See specifications/framework-and-gc-completion-plan.md Stage 4.
+    status: resolved
+    detail: Stage 4 qualifies one- and three-sample workflows from independent
+      and producer entry, mixed intake, every matrix field, saved source versions,
+      report/export and reload. Real runner and six rendered historical boards
+      have separate evidence. This resolves the component workflow gap; the
+      complete live browser/model campaign remains in the Stage 5 qualification
+      gap below. See specifications/framework-gc-stage-4-20261126.md.
   - id: component-transition-qualification
     owner: CC-16
     status: pending

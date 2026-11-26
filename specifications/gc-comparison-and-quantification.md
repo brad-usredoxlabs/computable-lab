@@ -1,17 +1,16 @@
 # Conversation-owned GC comparison and quantification (CC-13)
 
-**Coverage update 2026-11-26:** the original stages A–E implement native schemas,
-owners, collections, matching, reports and exports. Their component-local proofs
-do not establish a complete standard-review-to-multi-sample journey. GC Standard
-Review remains a legacy admission exception; Stage 1 now exposes verified
-completion output and destination readiness, but active dialogue cannot yet
-transition to GC Analysis, and some
-discovery/surface descriptions remain pairwise. The existing output can already
-be present under an accepted identification receipt's `completion` even when
-pending `review` is null. Reuse that verified output; do not require another finish
-solely to repair navigation. Remaining implementation, independent-entry,
-rendered-board and whole-journey qualification are tracked in
-[Framework and GC Component Completion](framework-and-gc-completion-plan.md).
+**Coverage update 2026-11-26:** Stages 1–4 now provide the shared saved-standard
+handoff, modern GC Standard Review, independent GC Analysis entry, mixed-source
+sample collections, six active/historical boards, matching/matrices and pinned
+reports/exports. Reuse an existing verified annotated standard even when pending
+`review` is null. The default matrix uses selected compound areas within each
+sample; sample peak naming, nominal standard fractions and calibration facts
+are not required. The original pairwise response/calibration operations remain
+separate optional workflows. Native workflow/math, real-runner and rendered-control
+fixtures have distinct retained evidence in [Stage 4](framework-gc-stage-4-20261126.md).
+Stage 5 retains the full live browser/model release campaign and shared gate
+requirements; component installation alone is not whole-release qualification.
 
 Stage B adds the versioned handoff between **GC Standard Review** and **GC
 Analysis**. Accepting `finish-gc-review` publishes a new

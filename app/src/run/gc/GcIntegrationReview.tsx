@@ -30,7 +30,7 @@ export interface GcLiveTrace {timeMin:number[];signalPa:number[];peaks:Chromatog
 interface DraftName {sourceRunId?:string;peak:number;compoundRef?:OntologyRef;group?:GcDraftGroup;rtWindowMin:number;measuredRtMin?:number;state?:DraftAssignment['state'];evidence?:string}
 
 export interface GcReviewStatus {runId:string|null;runStatus:string|null;detected:number;named:number;pendingNames:number}
-export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,controller,fieldScope="gc",liveTrace,libraryId,libraries=[],library=null,unavailable=[],onSelectLibrary,onStatus}:{entryId?:string;measurementId?:string;onClose:()=>void;onUpdated:()=>void;controller?:GcReviewController;fieldScope?:string;liveTrace?:GcLiveTrace;libraryId?:string;libraries?:GcCompoundClass[];library?:GcCompoundClass|null;unavailable?:UnavailableComponent[];onSelectLibrary?:(id:string)=>void;onStatus?:(status:GcReviewStatus)=>void}){
+export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,controller,fieldScope="gc",liveTrace,libraryId,libraries=[],library=null,unavailable=[],onSelectLibrary,onStatus,samplePreparation=false}:{samplePreparation?:boolean;entryId?:string;measurementId?:string;onClose:()=>void;onUpdated:()=>void;controller?:GcReviewController;fieldScope?:string;liveTrace?:GcLiveTrace;libraryId?:string;libraries?:GcCompoundClass[];library?:GcCompoundClass|null;unavailable?:UnavailableComponent[];onSelectLibrary?:(id:string)=>void;onStatus?:(status:GcReviewStatus)=>void}){
  const formProposal=useFormProposal(),proposalPending=!!formProposal?.active;
  const [data,setData]=useState<GcReviewState|null>(null),[parameters,setParameters]=useCreationField<Record<string,unknown>|null>(controller?fieldScope:undefined,'parameters',null)
  const [result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState('Loading chromatogram review…'),[error,setError]=useState(''),[notice,setNotice]=useState('')
@@ -270,11 +270,11 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   <GcProposalReview parameters={parameters??{}} parameterSchema={data?.policy.parameterSchema??{}} fieldScope={fieldScope} areaRejectField={data?.policy.areaRejectField} areaReject={areaReject} assignmentChanges={gcAssignmentChanges({saved:assignments,drafts:draftNames,cleared:clearedNames,runId:result?.runId})} onEdit={()=>{
    revealGcProposalBoard(mapContainer.current?.querySelector<HTMLElement>(formProposal?.operation==='integrate-gc'?'[data-journey-board="gc-integrate"]':'[data-journey-board="gc-identify"]')??null,mapContainer.current)
   }}/>
-  <NativeJourneyMap definition="gc-review" context={{...context,...(selectedRunId?{selectedRunId}: {})}} revision={JSON.stringify(data?.runs)+':'+JSON.stringify(data?.method.payload.analysis?.compound_assignments)} pendingChanges={pendingCount}/>
+  {!samplePreparation&&<NativeJourneyMap definition="gc-review" context={{...context,...(selectedRunId?{selectedRunId}: {})}} revision={JSON.stringify(data?.runs)+':'+JSON.stringify(data?.method.payload.analysis?.compound_assignments)} pendingChanges={pendingCount}/>}
 
   <header><div><h3>{data?.entry.payload.sampleName??'Chromatogram review'}</h3><p>{data?.package.payload.title}</p></div>
    <div className="gc-review__header-actions">
-    {namedPeaks.length>0&&<a href="#gc-sample-comparison" className="gc-review__jump" data-testid="gc-compare-jump">Single-sample preview →</a>}
+    {!samplePreparation&&namedPeaks.length>0&&<a href="#gc-sample-comparison" className="gc-review__jump" data-testid="gc-compare-jump">Single-sample preview →</a>}
     <button type="button" onClick={onClose}>Close review</button>
    </div>
   </header>
@@ -294,13 +294,14 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
      {(()=>{const latest=[...data.runs].reverse()[0];if(!latest)return 'No integration has been run for this acquisition yet. Integrate it to get measured peaks, then match and save them.';return `Latest integration ${latest.recordId} — ${latest.status}. ${latest.status==='failed'?'It produced no peak table; run it again or check the integration settings.':latest.status==='queued'?'Accepting the settings queued it; it has not run yet.':''}`})()}
     </p>
    )}
-   {!proposalPending&&<button type="button" disabled={!!busy||!!formProposal?.saving} onClick={()=>void integrate()}>{controller?(result?'Re-integrate this standard — runs the peak integrator':'Integrate this standard — runs the peak integrator'):(result?'Re-integrate trace — runs the peak integrator':'Integrate trace — runs the peak integrator')}</button>}
+   {!proposalPending&&<button type="button" disabled={!!busy||!!formProposal?.saving} onClick={()=>void integrate()}>{controller?(samplePreparation?(result?'Re-integrate sample — runs the peak integrator':'Integrate sample — runs the peak integrator'):(result?'Re-integrate this standard — runs the peak integrator':'Integrate this standard — runs the peak integrator')):(result?'Re-integrate trace — runs the peak integrator':'Integrate trace — runs the peak integrator')}</button>}
    {controller&&data.runs.find(run=>run.recordId===selectedRunId)?.status==='queued'&&<button type="button" disabled={!!busy||!!formProposal?.saving} onClick={()=>{setBusy('Running the reviewed integration…');setError('');void controller.execute(selectedRunId).then(()=>load()).then(next=>showRun(selectedRunId,next.policy,true)).then(()=>onUpdated()).catch(cause=>setError((cause as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}>Resume queued integration</button>}
    {data.runs.length>0&&<label>Saved integrations<select aria-label="Saved integrations" value={selectedRunId||result?.runId||''} disabled={!!busy||!!formProposal?.saving} onChange={event=>{const id=event.target.value;if(!id)return;setSelectedRunId(id);if(data.runs.find(run=>run.recordId===id)?.status!=='succeeded'){setResult(null);return}setBusy('Loading saved integration…');setError('');void showRun(id,data.policy).catch(e=>setError((e as Error).message)).finally(()=>{if(mounted.current)setBusy('')})}}><option value="">Choose an integration…</option>{data.runs.map((run,index)=><option key={run.recordId} value={run.recordId}>{index+1}. {run.title} · {run.status}</option>)}</select></label>}
   </>}
   {result&&fields&&<>
    <p>{result.rows.length} detected peaks · {assignments.filter(a=>a.provenance.source_run_ref.id===result.runId).length} saved names · {pendingCount} name(s) pending in this review</p>
    <ChromatogramView artifact={result.signal} markerArtifact={{...result.peaks,inlineValue:{rows:displayRows}}} bindings={{markerRtField:fields.rt,markerLabelField:'displayLabel',markerSaturatedField:fields.saturated,markerFlagsField:fields.flags}} selectedPeakId={selected} onSelectPeak={select} showMarkerTable={false}/>
+   {!samplePreparation&&<>
    <div data-journey-board="gc-identify" tabIndex={-1}><CompoundAssignmentPanel
     library={library}
     libraries={libraries}
@@ -328,6 +329,8 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     <GcGroupEditor library={library} peak={Number(peak[fields.id!])} disabled={!!busy||!!formProposal?.saving} onAdd={group=>{const id=Number(peak[fields.id!]);setDraftNames(current=>({...current,[id]:{sourceRunId:result.runId,peak:id,group,state:'suggested',rtWindowMin:Number(windowMin??.15),measuredRtMin:Number(peak[fields.rt!])}}));setClearedNames(current=>{const next={...current};delete next[String(id)];return next});setNotice('Group staged for review; save explicitly.')}}/>
 
    </section>}
+   </>}
+   {samplePreparation&&<p>Sample peak names are optional. Select the successful integration through a saved collection revision before using its measured peaks in the matrix.</p>}
    <div className="gc-review__table"><table><thead><tr>{data?.policy.peakColumns.map(column=><th key={column.field}>{column.label}{result.columns.find(c=>c.name===column.field)?.units?` (${result.columns.find(c=>c.name===column.field)!.units})`:''}</th>)}<th>Reviewed identity</th></tr></thead><tbody>{result.rows.map((row,index)=>{const draft=draftFor(row);return <tr key={index} className={selected===String(index)?'is-selected':''}>{data?.policy.peakColumns.map((column,i)=><td key={column.field}>{i===0?<button type="button" aria-label={`Select peak ${row[fields.id!]}`} onClick={()=>select(String(index))}>{String(row[column.field]??'—')}</button>:Array.isArray(row[column.field])?(row[column.field] as unknown[]).join(', '):String(row[column.field]??'—')}</td>)}<td>{draft?`${draft.group?.label??draft.compoundRef?.label??'Unassigned'} (not saved)`:(saved(row)?.label??'Unassigned')}</td></tr>})}</tbody></table></div>
    {savedReceipt&&pendingCount===0&&(
     <section className="gc-review__receipt" aria-label="Saved review" data-testid="gc-save-receipt">
@@ -336,17 +339,17 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
      {savedReceipt.methodRevisionId?` · method revision ${savedReceipt.methodRevisionId}`:''}.
     </section>
    )}
-   <section className="gc-review__finish" aria-label="Save this standard review">
+   {!samplePreparation&&<section className="gc-review__finish" aria-label="Save this standard review">
     {!proposalPending&&pendingCount>0&&<GcAssignmentChanges changes={gcAssignmentChanges({saved:assignments,drafts:draftNames,cleared:clearedNames,runId:result?.runId})}/>}
     <label>Unassigned peaks explanation<input aria-label="Unassigned peaks explanation" value={unassignedReason} disabled={!!busy||!!formProposal?.saving} placeholder="Which peaks remain unassigned, and why" onChange={event=>setUnassignedReason(event.target.value)}/></label>
     <button type="button" disabled={!!busy||proposalPending||!!formProposal?.saving} onClick={()=>void saveNamesAndFinish(false)}>Save name changes</button>
     <button type="button" disabled={!!busy||proposalPending} onClick={()=>void saveNamesAndFinish()}>Save names &amp; finish standard — one save</button>
-   </section>
+   </section>}
   </>}
   {/* The next board of the journey is ALWAYS reachable once the standard has
       named peaks — it is derived from recorded state, not from a save receipt
       that a reload would forget. */}
-  {namedPeaks.length>0&&comparisonDeviceId?(
+  {!samplePreparation&&namedPeaks.length>0&&comparisonDeviceId?(
    <div data-journey-board="gc-compare" tabIndex={-1}><GcSampleComparison
     deviceId={comparisonDeviceId}
     {...(data?.package.payload.storageDeviceId&&data.package.payload.directoryKey?{standardAcquisition:{deviceId:String(data.package.payload.storageDeviceId),directoryKey:String(data.package.payload.directoryKey)}}:{})}

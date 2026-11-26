@@ -1,0 +1,230 @@
+version: 1
+id: gc-analysis
+required: true
+factReader: gc-analysis
+contextSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-context.schema.yaml#/$defs/gc-analysis
+title: GC sample analysis
+steps:
+  standard:
+    label: Select standard
+    description: Inspect the exact reviewed standard version and its identities,
+      states, assumptions and sources.
+    board: gc-analysis-standard
+    adapter: gc-analysis
+    operations: []
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+  collection:
+    label: Collect samples
+    description: Review saved acquisitions and original folders. Save membership and
+      successful result selections explicitly.
+    board: gc-analysis-collection
+    adapter: gc-analysis
+    operations:
+      - save-gc-sample-collection
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+  integrate:
+    label: Prepare integrations
+    description: Review settings for the selected sample and explicitly run an
+      accepted attempt. Earlier successful selections survive failure.
+    board: gc-analysis-integrate
+    adapter: gc-analysis
+    operations:
+      - integrate-gc
+      - execute-integration
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+  matches:
+    label: Review peak matches
+    description: Review measured RT candidates and correction reasons. Missing and
+      competing candidates remain unresolved.
+    board: gc-analysis-matches
+    adapter: gc-analysis
+    operations:
+      - save-gc-comparison
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+  comparison:
+    label: Compare samples
+    description: Inspect the within-sample selected-area matrix, other declared
+      fields and optional standard reference.
+    board: gc-analysis-comparison
+    adapter: gc-analysis
+    operations:
+      - save-gc-comparison
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+  report:
+    label: Publish and export
+    description: Save or discard matching edits, publish a complete or partial
+      report, and reopen saved sources and downloads.
+    board: gc-analysis-report
+    adapter: gc-analysis
+    operations:
+      - finish-gc-comparison
+    completion:
+      op: equals
+      path: verified
+      value: true
+    claims:
+      - Accepted source versions and reviewed decisions remain pinned. Missing
+        or unusable values do not become zeros; no calibration or experimental
+        claim.
+    recovery:
+      - Inspect original evidence; use the native owner to save, revise or run
+        explicitly.
+    faults:
+      applicable:
+        - reload
+        - lost-receipt
+        - duplicate
+        - stale-source
+        - forbidden-source
+        - competing-edit
+        - reattach
+      inapplicable: {}
+    revision:
+      consumes:
+        - annotatedStandardRef
+        - collectionRef
+        - comparisonRef
+        - reportRef
+      owner: gc-analysis
+      annotationReuse: true
+factSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-facts.schema.yaml

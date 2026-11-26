@@ -58,6 +58,7 @@ editableFields:
 - analysis.matrixMetric
 - analysis.matrixShowStandard
 - analysis.collectionRef
+- analysis.collectionStandardRef
 - analysis.collectionSettings
 - analysis.collectionSampleId
 - analysis.collectionDraft
@@ -163,7 +164,7 @@ reviewFields:
   save-gc-comparison:
     collectionRef: analysis.collectionRef
   save-gc-sample-collection:
-    annotatedStandardRef: analysis.annotatedStandardRef
+    annotatedStandardRef: analysis.collectionStandardRef
     samples: analysis.collectionDraft
     title: analysis.collectionTitle
   attach-gc-package:

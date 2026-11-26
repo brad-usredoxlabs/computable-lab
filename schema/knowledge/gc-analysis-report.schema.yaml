@@ -18,6 +18,18 @@ properties:
   comparisonRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml#/$defs/reference'}
   collectionRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/reference'}
   annotatedStandardRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference'}
+  sampleSources:
+    description: Exact selected sample inputs retained by new reports; older accepted reports retain their collection pins.
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [sampleId, measurementRef]
+      properties:
+        sampleId: {type: string, minLength: 1}
+        measurementRef: {$ref: '#/$defs/pin'}
+        integrationRef: {$ref: '#/$defs/pin'}
+        peakArtifactRef: {$ref: '#/$defs/pin'}
   evidenceHash: {type: string, pattern: '^[a-f0-9]{64}$'}
   metric: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml#/properties/metrics/items'}
   includeStandard: {type: boolean}

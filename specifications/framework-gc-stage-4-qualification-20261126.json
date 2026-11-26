@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "component": "gc-analysis",
+  "profile": "native-ai-v1",
+  "contractHash": "79ccb9f5180f171c5a1c756bd4cab5e21a58081c783dfa20d5da5787dfb675f3",
+  "tests": {
+    "server": [
+      "src/schema/portableSchema.test.ts",
+      "src/agent-runtime/NativeProposal.test.ts",
+      "src/agent-runtime/ComponentQualification.test.ts",
+      "src/agent-runtime/ComponentCatalogue.test.ts",
+      "src/agent-runtime/ComponentContinuation.test.ts",
+      "src/agent-runtime/ComponentTransition.test.ts",
+      "src/agent-runtime/SequenceLibraryTaskService.test.ts",
+      "src/ai/componentCatalogueGrounding.test.ts",
+      "src/agent-runtime/GcConfirmationSave.test.ts",
+      "src/agent-runtime/GcTaskService.test.ts",
+      "src/agent-runtime/NativeGcInspection.test.ts",
+      "src/ai/AgentOrchestrator.nativeDialogue.test.ts",
+      "src/analysis/GcDialogueContext.test.ts",
+      "src/agent-runtime/GcAnalysisTaskService.test.ts",
+      "src/agent-runtime/GcAnalysisWorkflow.test.ts",
+      "src/analysis/GcSampleCollectionIntegration.test.ts",
+      "src/journeys/Installation.test.ts",
+      "src/analysis/GcAnalysisReport.test.ts",
+      "src/agent-runtime/GcReportTask.test.ts",
+      "src/agent-runtime/GcComparisonTask.test.ts",
+      "src/analysis/GcComparison.test.ts",
+      "src/analysis/GcSampleCollection.test.ts",
+      "src/agent-runtime/GcSampleCollectionTask.test.ts",
+      "src/analysis/GcAnalysis.test.ts"
+    ],
+    "app": [
+      "src/agent/AgentTaskProvider.test.tsx",
+      "src/agent/ComponentNavigation.test.tsx",
+      "src/agent/ComponentInspectionPage.test.tsx",
+      "src/agent/ChatActivity.test.tsx",
+      "src/shared/ai/assistantContent.test.ts",
+      "src/shared/hooks/useAiChat.gcProposal.test.tsx",
+      "src/run/gc/GcIntegrationReview.test.tsx",
+      "src/run/gc/GcAnalysisPage.test.tsx",
+      "src/run/gc/gcReportDownload.test.ts",
+      "src/run/gc/GcAnalysisReports.test.tsx",
+      "src/run/gc/GcComparisonMatrix.test.tsx",
+      "src/run/gc/GcSampleCollection.test.tsx",
+      "src/run/gc/useGcNativeReview.test.tsx"
+    ]
+  },
+  "scope": "automated-contract-and-component-suites-with-separate-workflow-runner-and-rendered-controls",
+  "limits": "Synthetic native/matrix truth, a real executor against a generated acquisition, and rendered HTTP fixtures are separate evidence. Full live producer-to-report browser/model release campaign and shared gate/scaffold enforcement remain Stage 5.",
+  "checkedAt": "2026-11-26T19:28:43.310Z",
+  "status": "automated-suites-passed",
+  "results": [
+    {
+      "workspace": "server",
+      "passed": true,
+      "elapsedMs": 354849
+    },
+    {
+      "workspace": "app",
+      "passed": true,
+      "elapsedMs": 19861
+    }
+  ],
+  "testCounts": {
+    "server": 146,
+    "app": 64
+  },
+  "additionalNativeChecks": [
+    {
+      "suite": "GcAnalysisWorkflow.test.ts",
+      "selection": "with 1 samples",
+      "passed": 2,
+      "scope": "Both independent and shared producer entry complete one-sample report/export and recovery; these cases were added after the consolidated run."
+    },
+    {
+      "suite": "GcAnalysisWorkflow.test.ts",
+      "selection": "handoff entry with 3",
+      "passed": 1,
+      "scope": "Final selected-sample queued attempt and pending settings project separately from selected successful collection evidence; full three-sample workflow passes."
+    },
+    {
+      "suite": "ComponentAdoptionAudit.test.ts",
+      "passed": 1
+    }
+  ],
+  "python": {
+    "suite": "tests.test_peak_integration",
+    "passed": 34,
+    "skipped": 1,
+    "scope": "Existing integration and adopted manual-split behavior; generated fixtures, no instrument qualification."
+  },
+  "browser": {
+    "suite": "app/e2e/gc-analysis-boards.spec.ts",
+    "project": "Chromium",
+    "passed": 3,
+    "widths": [
+      1440,
+      390,
+      320
+    ],
+    "scope": "Actual saved-analysis boards against deterministic source-bound HTTP fixtures; keyboard opening, source/field inspection, CSV download, reload and no scientific writes."
+  },
+  "combinedPendingWork": {
+    "appPassed": 51,
+    "scope": "All 26 original pending GC paths retained/reconciled; collection, matrix, history, integration and preview tests run together. Two pending executor files are adopted as the required default-parameter compatibility fix."
+  },
+  "typeCheck": {
+    "serverExistingErrors": 6,
+    "appExistingErrors": 10,
+    "newErrors": 0,
+    "scope": "Unrelated baseline multipart and form/test declaration errors remain; type checking is not claimed green."
+  },
+  "additionalCheckedAt": "2026-11-26T19:30:56.175845+00:00"
+}
