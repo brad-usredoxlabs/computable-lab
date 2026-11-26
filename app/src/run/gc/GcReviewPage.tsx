@@ -29,7 +29,8 @@ const obj=(value:unknown):Record<string,any>=>value&&typeof value==='object'&&!A
 export function GcReviewPage(){
  const task=useAgentTask(),[params]=useSearchParams(),{runId=''}=useParams(),current=task?.view?.state.tasks.find(item=>item.taskId===task.view?.state.activeTaskId),action=current?.actions.find(action=>action.actionId===current.currentActionId),owned=action?.adapterId==='gc-review'&&action.input.runId===runId;
  if(params.has('agentConversation')&&!owned){
-  const saved=task?.view?.state.tasks.flatMap(t=>t.actions.filter(a=>a.adapterId==='gc-review'&&a.input.runId===runId).map(a=>({taskId:t.taskId,actionId:a.actionId}))).at(-1)
+  const requestedTask=params.get('agentTask'),requestedAction=params.get('agentAction')??(requestedTask===task?.view?.projection.taskId?task?.view?.projection.componentSourceActionId:undefined)
+  const saved=task?.view?.state.tasks.filter(t=>!requestedTask||t.taskId===requestedTask).flatMap(t=>t.actions.filter(a=>a.adapterId==='gc-review'&&a.input.runId===runId&&(!requestedAction||a.actionId===requestedAction)).map(a=>({taskId:t.taskId,actionId:a.actionId}))).at(-1)
   return <GcReviewHistory runId={runId} source={saved}/>;
  }
  return <GcReviewContent key={owned?action.actionId:runId} runId={runId} owned={owned}/>

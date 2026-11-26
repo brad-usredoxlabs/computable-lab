@@ -75,6 +75,7 @@
     "Scoped count regression retains 34 historical annotations while reporting 36 current identities.",
     "No configured-model smoke test or complete multi-sample-to-report release campaign is claimed.",
     "Legacy method/integration-only naming and peak-only history pass; final payload type guards retain the seven legacy review tests.",
-    "Type checking has six pre-existing server multipart errors and ten pre-existing app form/test declaration errors; no new errors remain."
+    "Type checking has six pre-existing server multipart errors and ten pre-existing app form/test declaration errors; no new errors remain.",
+    "Final bookmarked-task/action regression passes all three save/history tests in both clean-author and combined pending-GC checkouts; a later review of the same run cannot replace the bookmarked standard."
   ]
 }
