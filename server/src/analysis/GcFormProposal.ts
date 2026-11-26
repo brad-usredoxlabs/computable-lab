@@ -42,6 +42,13 @@ export function expandPeakMapping(intent:Record<string,unknown>, reference:Retur
  return {...native,assignments:[...(Array.isArray(intent.assignments)?intent.assignments as Record<string,unknown>[]:[]).filter(item=>!assignments.some(next=>next.peak===item.peak)),...assignments],elutionOrderAssumption:`${mapping.instruction} (${reference.order}; ${reference.assumption}; revision ${reference.revision})`,...(unavailable.length?{unavailable:[...(Array.isArray(intent.unavailable)?intent.unavailable as Record<string,unknown>[]:[]).filter(item=>!unavailable.some(next=>String(item.label).includes(next.label))),...unavailable]}:{})};
 }
 export async function resolveGcFormIntent(ctx:AppContext,actor:string,intent:Record<string,unknown>) {
+ if(intent.operation==='identify-gc-standard'&&intent.assignmentChanges){
+  if(intent.mapping)throw new Error('Review a new mapping and changes to existing identities separately.');
+  const source=await gcMeasuredResult(ctx,actor,intent);
+  if(intent.methodId!==source.method.recordId)throw new Error('The identity changes belong to another method.');
+  const saved=object(object(source.method.payload).analysis).compound_assignments;
+  intent=patchExistingGcIdentities(intent,Array.isArray(saved)?saved:[],source.rows,source.recipe.peakFields.id!);
+ }
  if(intent.operation!=='identify-gc-standard'||(!intent.mapping&&!intent.labelFormat))return intent;
  if(intent.mapping&&intent.labelFormat)throw new Error('Choose bulk mapping or formatting of existing assignments in one proposal.');
  const source=await gcMeasuredResult(ctx,actor,intent);
@@ -55,6 +62,29 @@ export async function resolveGcFormIntent(ctx:AppContext,actor:string,intent:Rec
  const priorUnavailable=object(object(object(source.method.payload).analysis).standard).unavailable;
  const scoped=intent.unavailable===undefined&&Array.isArray(priorUnavailable)?{...intent,unavailable:priorUnavailable}:intent;
  return expandPeakMapping(scoped,gcReferenceTable(String(intent.libraryId),object(intent.mapping).order==='declared-elution'?'declared-elution':'table'),source.rows,source.recipe.peakFields.id!,source.recipe.peakFields.rt!,{id:artifact.recordId,revision});
+}
+/** An explicit scientist decision changes only stated fields on identities
+ * already tied to the selected measured source; it supplies no new evidence. */
+export function patchExistingGcIdentities(intent:Record<string,unknown>,saved:Record<string,unknown>[],rows:Record<string,unknown>[],idField:string){
+ const measured=new Set(rows.map(row=>Number(row[idField]))),cleared=new Set((intent.unassignedPeaks as number[]??[])),byPeak=new Map<number,Record<string,unknown>>();
+ for(const item of saved){
+  const p=object(item.provenance),peak=Number(p.source_peak_label);
+  if(object(p.source_run_ref).id!==intent.analysisRunId||!measured.has(peak)||cleared.has(peak))continue;
+  const group=object(item.group);
+  byPeak.set(peak,{peak,...(item.group?{group:{id:group.id,basis:group.basis,members:(group.members as Record<string,unknown>[]).map(m=>({compoundRef:m.compound_ref,...(m.declared_fraction!==undefined?{declaredFraction:m.declared_fraction}:{})}))}}:{compoundRef:item.compound_ref}),assignmentState:item.assignment_state,measuredRtMin:item.expected_rt_min,rtWindowMin:item.rt_window_min,...(object(item.reporting_basis_ref).label?{evidence:object(item.reporting_basis_ref).label}:{})});
+ }
+ for(const raw of intent.assignments as Record<string,unknown>[]??[])if(!cleared.has(Number(raw.peak)))byPeak.set(Number(raw.peak),raw);
+ const changed=new Set<number>(),assignments=[];
+ for(const change of intent.assignmentChanges as Record<string,unknown>[]){
+  const peak=Number(change.peak),prior=byPeak.get(peak);
+  if(!prior||!measured.has(peak))throw new Error(`Peak ${peak} needs an existing measured identity before changing its review state or window.`);
+  if(changed.has(peak))throw new Error(`Peak ${peak} has duplicate identity changes.`);changed.add(peak);
+  const {peak:_peak,...patch}=change;
+  assignments.push({...prior,...patch});
+ }
+ const unchanged=(intent.assignments as Record<string,unknown>[]??[]).filter(a=>!changed.has(Number(a.peak)));
+ const {assignmentChanges:_changes,...native}=intent;
+ return {...native,assignments:[...unchanged,...assignments]};
 }
 /** A caption edit preserves the selected source's existing identities and
  * scientific states. No reference ordering or new peak identity is inferred. */

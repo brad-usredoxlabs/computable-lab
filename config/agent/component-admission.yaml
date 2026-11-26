@@ -5,7 +5,6 @@ requiredProfile: native-ai-v1
 # removes an owner from this list after its component qualification passes.
 legacyComponents:
 - formulation-preparation
-- gc-review
 - labware-creation
 - local-equipment-creation
 - local-record-creation

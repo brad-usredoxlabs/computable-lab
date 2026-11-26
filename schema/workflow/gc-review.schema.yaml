@@ -125,6 +125,23 @@ $defs:
         title: Minimum peak height (pA)
         minimum: 0
         default: 0
+      # A scientist-declared boundary inside ONE integrated window (a conjoined
+      # peak). The window is measured as two peaks over the same baseline, so
+      # the halves add up to the original area — nothing is invented or lost.
+      manual_splits:
+        type: array
+        title: Manual peak splits
+        default: []
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - at_min
+          properties:
+            at_min:
+              type: number
+              title: Split time (min)
+              minimum: 0
       timed_events:
         type: array
         title: Timed integration events
@@ -146,6 +163,27 @@ $defs:
               enum:
               - 'off'
               - 'on'
+            # REGIONAL settings: a timed event may also declare the detection
+            # settings that apply FROM this event until the next one, so a long
+            # run can be tuned per region (drift, band broadening) instead of
+            # with one global threshold. Absent = the run-level value.
+            slope_sensitivity:
+              type: number
+              title: Detection sensitivity from here
+              minimum: 0
+              maximum: 1
+            peak_width_s:
+              type: number
+              title: Expected peak width from here (s)
+              exclusiveMinimum: 0
+            area_reject_pa_min:
+              type: number
+              title: Minimum peak area from here (pA·min)
+              minimum: 0
+            height_reject_pa:
+              type: number
+              title: Minimum peak height from here (pA)
+              minimum: 0
   assignment:
     type: object
     additionalProperties: false
@@ -296,6 +334,8 @@ $defs:
     - required: [unassignedPeaks]
       properties:
         unassignedPeaks: {type: array, minItems: 1}
+    - required: [assignmentChanges]
+    - required: [unavailable]
     allOf:
     - if: {required: [labelFormat]}
       then: {required: [libraryId, analysisRunId, referenceRevision]}
@@ -343,6 +383,20 @@ $defs:
         $ref: "#/$defs/peakMapping"
       labelFormat:
         $ref: '#/$defs/peakMapping/properties/labelFormat'
+      assignmentChanges:
+        description: Scientist-requested state, matching-window or evidence changes for existing identities in the selected integration. Identity, labels, measured RT and mapping assumptions are preserved.
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [peak]
+          minProperties: 2
+          properties:
+            peak: {type: integer, minimum: 1}
+            assignmentState: {enum: [verified, provisional]}
+            rtWindowMin: {type: number, exclusiveMinimum: 0}
+            evidence: {type: string, minLength: 1}
       assignments:
         type: array
         minItems: 1
@@ -471,14 +525,65 @@ $defs:
   identityAssignment:
     type: object
     additionalProperties: false
+    # EITHER a single compound OR one declared co-eluting group on the same peak.
     required:
     - peak
-    - compoundRef
     - assignmentState
+    anyOf:
+    - required: [compoundRef]
+    - required: [group]
+    not:
+      required: [compoundRef, group]
     properties:
       peak:
         type: integer
         minimum: 1
+      # GROUP: one measured peak, several declared compounds. No second RT, no
+      # apportioned area unless the basis is declared.
+      group:
+        type: object
+        additionalProperties: false
+        required: [id, basis, members]
+        properties:
+          id:
+            type: string
+            minLength: 1
+          basis:
+            type: string
+            enum: [unresolved, declared-fraction]
+          members:
+            type: array
+            minItems: 2
+            items:
+              type: object
+              additionalProperties: false
+              required: [compoundRef]
+              properties:
+                compoundRef:
+                  type: object
+                  additionalProperties: false
+                  required: [kind, id, namespace, label]
+                  properties:
+                    kind:
+                      const: ontology
+                    id:
+                      type: string
+                      pattern: ^[A-Za-z][A-Za-z0-9_-]*:.+$
+                    namespace:
+                      type: string
+                      enum:
+                      - CHEBI
+                      - FAME-LOCAL
+                    label:
+                      type: string
+                      minLength: 1
+                    uri:
+                      type: string
+                      format: uri
+                declaredFraction:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 1
       compoundRef:
         type: object
         additionalProperties: false

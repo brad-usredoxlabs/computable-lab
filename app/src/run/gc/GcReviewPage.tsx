@@ -13,6 +13,7 @@ import {WorkstateProposalCard} from '../../event-editor/right-pane/ai/WorkstateP
 import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
 import {useCreationField} from '../../collections/useCreationField'
 import {GcIntegrationReview} from './GcIntegrationReview'
+import {GcStandardContinuation} from './GcStandardContinuation'
 import {ChromatogramCanvas,type ChromatogramPeak,type SolventExclusion} from './ChromatogramCanvas'
 import {PeakTable} from './PeakTable'
 import type {UnavailableComponent} from './CompoundAssignmentPanel'
@@ -27,8 +28,16 @@ interface ReferenceFile {deviceId:string;path:string;role:string}
 const obj=(value:unknown):Record<string,any>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,any>:{}
 export function GcReviewPage(){
  const task=useAgentTask(),[params]=useSearchParams(),{runId=''}=useParams(),current=task?.view?.state.tasks.find(item=>item.taskId===task.view?.state.activeTaskId),action=current?.actions.find(action=>action.actionId===current.currentActionId),owned=action?.adapterId==='gc-review'&&action.input.runId===runId;
- if(params.has('agentConversation')&&!owned)return <AppShell brand="GC standard review" layout="workspace" journeyMap={false} topbarTabs={<WorkspaceTabStrip/>} rightPaneHasChat rightPane={<HarnessChatPane/>} leftPane={<p role="status">Restoring GC review…</p>}/>;
+ if(params.has('agentConversation')&&!owned){
+  const saved=task?.view?.state.tasks.flatMap(t=>t.actions.filter(a=>a.adapterId==='gc-review'&&a.input.runId===runId).map(a=>({taskId:t.taskId,actionId:a.actionId}))).at(-1)
+  return <GcReviewHistory runId={runId} source={saved}/>;
+ }
  return <GcReviewContent key={owned?action.actionId:runId} runId={runId} owned={owned}/>
+}
+function GcReviewHistory({runId,source}:{runId:string;source?:{taskId:string;actionId:string}}){
+ const task=useAgentTask()
+ useSurfaceChat({endpoint:task?.view?.state.binding.endpoint??'event-editor',scope:task?.view?.state.binding.scope??runId,aiContext:{surface:'analysis',summary:'Saved GC standard review',surfaceContext:{runId}}},2)
+ return <AppShell brand="GC standard review" layout="workspace" journeyMap={false} topbarTabs={<WorkspaceTabStrip/>} rightPaneHasChat rightPane={<HarnessChatPane/>} leftPane={source?<main className="gc-workflow"><h1>GC standard review</h1><p>Saved review inspection. Current editing work remains retained in the conversation.</p><GcStandardContinuation source={source} history/></main>:<p role="status">Restoring GC review…</p>}/>;
 }
 function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
  const task=useAgentTask(),tabs=useOptionalOpenTabs(),[view,setView]=useState<GcRunView|null>(null),[error,setError]=useState(''),busy=false,interaction=owned?task?.interaction:undefined,fields=obj(interaction?.workingValues.fields),last=obj(interaction?.workingValues.lastAccepted),execution=obj(interaction?.workingValues.execution);
@@ -113,6 +122,7 @@ function GcReviewContent({runId,owned}:{runId:string;owned:boolean}){
       <button type="button" disabled={!!disabled} onClick={()=>{attachAnotherRef.current=true;setLocalMeasurementId('');void change('measurementId','')}}>Attach a different acquisition</button>
      </div>
      <div data-journey-board="gc-attach" tabIndex={-1}><GcSourceDetails measurement={view.measurements.find(record=>record.recordId===measurementId)} /></div>
+     <GcStandardContinuation/>
      <GcIntegrationReview
       measurementId={measurementId}
       onClose={()=>{setLocalMeasurementId('');void change('measurementId','')}}

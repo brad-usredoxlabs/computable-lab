@@ -14,6 +14,7 @@ import {ChatTaskService} from './ChatTaskService.js';
 import {GcTaskService} from './GcTaskService.js';
 import {taskRoot} from './WorkspaceTaskEntry.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
+import * as adapters from './InteractionAdapters.js';
 const actor='USR-CONTRACT',fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{vi.restoreAllMocks();await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 const tuple=(d:{draftId:string;revision:number;reviewHash:string})=>({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash});
@@ -27,6 +28,9 @@ async function setup(){
 }
 it('starts only after accepted workspace review, preserves the original task and restores typed fields and its exact native review',async()=>{
  const f=await setup();let view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;expect(view.projection.route).toContain('/runs/RUN-GC-TASK/gc');expect(action.adapterId).toBe('gc-review');expect(view.state.tasks).toHaveLength(1);
+ const controller=new InteractionController(f.ctx,taskRoot(f.ctx),actor),context=await controller.chatContext(f.owner.conversationId);
+ expect(context).toMatchObject({intake:{devices:[{id:'source'}],methods:[{id:'GCM-GC-TASK'}]}});
+ const reads=await controller.chatReadTools(f.owner.conversationId,context!);expect(await reads!.execute('inspect_gc_context',{section:'intake'})).toMatchObject({section:'intake',value:{methods:[{id:'GCM-GC-TASK'}]}});
  view=await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision??0,workingValues:{fields:{directoryKey:'standard.D','gc.identityQuery':'methyl hexanoate'}}});task=view.state.tasks[0]!;action=task.actions[0]!;
  const request={taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}},first=await f.service.compileReview(f.owner.conversationId,request),again=await f.service.compileReview(f.owner.conversationId,request);expect(first.compiled.canAccept,JSON.stringify(first.compiled.diagnostics)).toBe(true);expect(again.compiled.draftId).toBe(first.compiled.draftId);
  const restored=await new GcTaskService(f.ctx,taskRoot(f.ctx),actor).get(f.owner.conversationId);expect(restored.state.tasks[0]!.actions[0]!.workingValues.fields['gc.identityQuery']).toBe('methyl hexanoate');expect((await f.service.review(f.owner.conversationId))!.draftId).toBe(first.compiled.draftId);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
@@ -45,8 +49,8 @@ it('projects an AI proposal once, deterministically recompiles manual edits and 
  const proposal={operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'};
  const chat=new ChatTaskService(f.ctx,taskRoot(f.ctx));
  const explanation='These are the original acquisition files; review the source before integration.';
- const response=await chat.run(actor,'Review these GC inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'GC source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-fields',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>({success:true,gcReviewProposal:proposal,notes:[explanation]}),()=>{});
- expect(response.notes).toContain(explanation);expect(response.notes!.some(note=>note.includes('Proposed changes'))).toBe(true);
+ const response=await chat.run(actor,'Review these GC inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'GC source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-fields',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>({success:true,nativeProposal:proposal,notes:[explanation]}),()=>{});
+ expect(response.notes).toContain(explanation);expect(response.notes!.some(note=>note.includes('Review the proposed GC fields'))).toBe(true);
  view=await f.service.get(f.owner.conversationId);action=view.state.tasks[0]!.actions[0]!;
  expect(action.review).toBeDefined();expect(action.workingValues.fields).toMatchObject({'intake.directoryKey':'standard.D','intake.note':'My unsaved note','gc.identityQuery':'manual query'});
  expect(action.workingValues.reviewBaseline).toEqual(baseline);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
@@ -64,7 +68,7 @@ it('accepts the explicit execution command envelope without treating it as a nat
 it('preserves manual integration settings in a small AI patch, saves one reviewed run and never executes on proposal or acceptance',async()=>{
  const f=await setup(),engine=parse(await readFile(new URL('../../../records/seed/analysis-engine/ENG-PEAKINTEG-2-1.yaml',import.meta.url),'utf8'));delete engine.$schema;const record=await create(f.ctx,'analysis-engine',engine);await f.ctx.authorizationService.ensureOwnerPolicy(record,actor);
  let view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
- const attached=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}});
+ const attached=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision,intent:{operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}});
  view=await f.service.save(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:attached.view.state.revision,review:tuple(attached.compiled)});action=view.state.tasks[0]!.actions[0]!;
  const evidence=await f.service.chatContext(f.owner.conversationId);
  expect((evidence.formProposal as any).propertySchemas.mapping).toEqual(gcReviewPolicy().schema.$defs.peakMapping);
@@ -80,7 +84,7 @@ it('preserves manual integration settings in a small AI patch, saves one reviewe
 it('refuses an AI response prepared before a manual field edit',async()=>{
  const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
  let release:()=>void=()=>{},started=false;const gate=new Promise<void>(resolve=>{release=resolve});
- const pending=new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Review inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'Source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-late',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>{started=true;await gate;return {success:true,gcReviewProposal:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}}},()=>{});
+ const pending=new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Review inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'Source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-late',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>{started=true;await gate;return {success:true,nativeProposal:{operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}}},()=>{});
  const refused=expect(pending).rejects.toThrow(/changed/);await vi.waitFor(()=>expect(started).toBe(true));
  const fresh=await f.service.get(f.owner.conversationId),current=fresh.state.tasks[0]!.actions[0]!;
  await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedActionRevision:current.revision??0,workingValues:{fields:{'intake.note':'New scientist edit'}}});release();await refused;
@@ -92,7 +96,7 @@ it('keeps a response prepared before a presentation-only selection change, with 
  const result=await new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Review the acquisition inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'Source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-presentation-only',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>{
   const fresh=await f.service.get(f.owner.conversationId),current=fresh.state.tasks[0]!.actions[0]!;
   await f.service.update(f.owner.conversationId,{taskId:task.taskId,actionId:current.actionId,expectedActionRevision:current.revision,workingValues:{fields:{...current.workingValues.fields,'gc.selected':'0'}}});
-  return {success:true,gcReviewProposal:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}};
+  return {success:true,nativeProposal:{operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'}};
  },()=>{});
  expect(result.success).toBe(true);const current=(await f.service.get(f.owner.conversationId)).state.tasks[0]!.actions[0]!;
  expect(current.review).toBeDefined();expect(current.workingValues.fields['gc.selected']).toBe('0');expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
@@ -100,13 +104,13 @@ it('keeps a response prepared before a presentation-only selection change, with 
 
 it('refuses an in-flight proposal after another client rejects its native review',async()=>{
  const f=await setup(),first=await f.service.get(f.owner.conversationId),task=first.state.tasks[0]!,action=task.actions[0]!;
- const intent={operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'};
+ const intent={operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:'standard.D'};
  const compiled=await f.service.compileReview(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:first.state.revision,intent});
  expect(compiled.compiled.canAccept).toBe(true);
  const pending=new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Revise the acquisition review','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'Source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:compiled.view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-rejected-in-flight',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>{
   const fresh=await f.service.get(f.owner.conversationId);
   await f.service.reject(f.owner.conversationId,{taskId:task.taskId,actionId:action.actionId,expectedRevision:fresh.state.revision,workingValues:{}});
-  return {success:true,gcReviewProposal:intent};
+  return {success:true,nativeProposal:intent};
  },()=>{});
  await expect(pending).rejects.toThrow(/changed while this request/);
  expect((await f.service.get(f.owner.conversationId)).state.tasks[0]!.actions[0]!.review).toBeUndefined();
@@ -119,7 +123,7 @@ it('carries a GC observation through the real task and default orchestrator as p
  let captured:any;
  const orchestrator=createAgentOrchestrator({complete,completeStream:async function*(request){captured=request;yield {id:'gc-answer',choices:[{index:0,delta:{content:'That is an unmatched measured peak; its identity needs evidence beyond retention time.'},finish_reason:'stop' as const}]};}},{getToolDefinitions:()=>[],executeTool},{model:'test'},{},{store:f.ctx.store});
  const chat=new ChatTaskService(f.ctx,taskRoot(f.ctx));
- const result=await chat.run(actor,'There is an unmatched peak at 42.81 minutes on the standard.','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-observation',originRoute:'/runs/RUN-GC-TASK/gc'}},async(forward,instruction,context)=>{expect(context?.nativeInteraction?.component).toBe('gc-review');expect(context?.agentDiscussionTool).toEqual({intent:'gc_review',inputField:'gcReview'});expect(context).not.toHaveProperty('runExecution');expect(context).not.toHaveProperty('protocolLibrary');return orchestrator.run({surface:'analysis',prompt:'There is an unmatched peak at 42.81 minutes on the standard.',context:{...context!,agentDiscussionInstruction:instruction!},...(forward?{onEvent:forward}:{})})},()=>{});
+ const result=await chat.run(actor,'There is an unmatched peak at 42.81 minutes on the standard.','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-observation',originRoute:'/runs/RUN-GC-TASK/gc'}},async(forward,instruction,context)=>{expect(context?.nativeInteraction?.component).toBe('gc-review');expect(context?.agentDiscussionTool).toMatchObject({intent:'native_proposal',inputField:'proposal'});expect(context).not.toHaveProperty('runExecution');expect(context).not.toHaveProperty('protocolLibrary');return orchestrator.run({surface:'analysis',prompt:'There is an unmatched peak at 42.81 minutes on the standard.',context:{...context!,agentDiscussionInstruction:instruction!},...(forward?{onEvent:forward}:{})})},()=>{});
  expect(result).toMatchObject({success:true,proseDeliverable:true});expect(captured.tool_choice).toBe('auto');expect(complete).not.toHaveBeenCalled();expect(executeTool).not.toHaveBeenCalled();expect(contentHash((await f.ctx.store.get('GCM-GC-TASK'))!.payload)).toBe(before);expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);
  const restored=await f.service.get(f.owner.conversationId);expect(restored.state.tasks[0]!.currentActionId).toBe(action.actionId);expect(restored.state.tasks[0]!.turns!.at(-1)!.phase).toBe('responded');
 },30000);
@@ -131,12 +135,14 @@ it('carries a novel schema-defined proposal through the shared AI path and real 
  try{
   const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
   const contract=nativeProposalContract(f.ctx,'gc-review',enrollFixture(registry.adapters['gc-review']))!;
+  const installed=adapters.interactionAdapter;
+  vi.spyOn(adapters,'interactionAdapter').mockImplementation(async(ctx,id)=>id==='gc-review'?registry.adapters['gc-review']:installed(ctx,id));
   vi.spyOn(InteractionController.prototype,'nativeProposalContract').mockResolvedValue(contract);
   // This is fixture-owned domain adaptation. The shared orchestrator and
   // controller know neither this operation nor its field mapping.
   const compile=GcTaskService.prototype.compileReview;
   const native=vi.spyOn(GcTaskService.prototype,'compileReview').mockImplementation(function(this:GcTaskService,id,raw){
-   const request=raw as any;return compile.call(this,id,{...request,intent:{operation:'attach-gc-package',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:request.intent.directory,note:request.intent.note}});
+   const request=raw as any;return compile.call(this,id,{...request,intent:{operation:'attach-gc-package',runId:'RUN-GC-TASK',methodId:'GCM-GC-TASK',deviceId:'source',directoryKey:request.intent.directory,note:request.intent.note}});
   });
   const executeTool=vi.fn(()=>{throw new Error('No execution from a proposal')}),requests:any[]=[],events:any[]=[];
   const intent={operation:fixtureOperation,note:'Fixture-only original scientist note',directory:'standard.D'};

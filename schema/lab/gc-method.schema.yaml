@@ -174,13 +174,47 @@ properties:
         items:
           type: object
           additionalProperties: false
-          required: [label, compound_ref]
+          # An entry is EITHER one compound or one declared co-eluting GROUP.
+          required: [label]
+          anyOf:
+          - required: [compound_ref]
+          - required: [group]
+          not:
+            required: [compound_ref, group]
           properties:
             label:
               type: string
               minLength: 1
             compound_ref:
               $ref: "./datatypes/ref.schema.yaml"
+            # GROUP: one MEASURED peak carrying several declared compounds.
+            # It never creates a second retention time and never apportions
+            # area unless the scientist declares the basis.
+            group:
+              type: object
+              additionalProperties: false
+              required: [id, basis, members]
+              properties:
+                id:
+                  type: string
+                  minLength: 1
+                basis:
+                  type: string
+                  enum: [unresolved, declared-fraction]
+                members:
+                  type: array
+                  minItems: 2
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [compound_ref]
+                    properties:
+                      compound_ref:
+                        $ref: "./datatypes/ref.schema.yaml"
+                      declared_fraction:
+                        type: number
+                        exclusiveMinimum: 0
+                        maximum: 1
             expected_rt_min:
               type: number
               minimum: 0

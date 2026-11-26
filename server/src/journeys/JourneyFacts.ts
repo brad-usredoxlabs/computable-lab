@@ -31,7 +31,7 @@ export async function genomicFacts(ctx:AppContext,root:string,actor:string,input
  return {id:task.taskId,title:task.prompt??'Genomics journey',completed:task.status==='completed'&&furthest===order.length-1,cancelled:task.status==='cancelled',lanes};
 }
 export async function gcFacts(ctx:AppContext,_root:string,actor:string,input:JourneyContext):Promise<FactSet>{
- if(!input.measurementId&&!input.entryId){const run=await readGcRunReview(ctx,actor,input.runId!);const steps=['attach','integrate','identify','compare'].map(c=>fact(c,c));steps[0]!.current=true;return {id:'gc:'+run.run.recordId,title:'GC standard and sample comparison',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};}
+ if(!input.measurementId&&!input.entryId){const run=await readGcRunReview(ctx,actor,input.runId!);const steps=['attach','integrate','identify','compare'].map(c=>fact(c,c));steps[0]!.current=true;return {id:'gc:'+run.run.recordId,title:'GC standard review',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};}
  const context=await gcReviewContext(ctx,actor,input),review=await readGcReview(ctx,actor,input),steps=['attach','integrate','identify','compare'].map(c=>fact(c,c)),[attach,integrate,identify,compare]=steps as [FactStep,FactStep,FactStep,FactStep];
  attach.verified=true;attach.canOpen=true;attach.sources=[{recordId:context.target.recordId,revision:token(context.target)??contentHash(context.target.payload),label:'Attached acquisition'}];
  const latest=review.runs.at(-1),chosen=input.selectedRunId?review.runs.find(r=>r.recordId===input.selectedRunId):[...review.runs].reverse().find(r=>r.status==='succeeded');
@@ -45,12 +45,12 @@ export async function gcFacts(ctx:AppContext,_root:string,actor:string,input:Jou
    integrate.verified=true;integrate.sources.push({recordId:chosen.recordId,label:'Selected successful integration',revision:token(measured.analysisRun)??contentHash(measured.analysisRun.payload)});integrate.detail=`Selected integration: ${chosen.recordId} · ${measured.rows.length} measured peaks. Latest attempt: ${latest?.status??'none'}.`;
    identify.verified=matching.length>0;identify.canOpen=true;identify.sources=[{recordId:artifact.recordId,label:'Measured peaks',revision:token(artifact)??contentHash(artifact.payload)},{recordId:context.method.recordId,label:'Recorded identities',revision:token(context.method)??contentHash(context.method.payload)}];identify.detail=`${matching.length} saved identities tied to this integration and peak artifact. Unmatched peaks remain unresolved.`;
    // A provisional preview can be opened, but viewing it does not certify a saved analysis.
-   compare.canOpen=identify.verified;compare.detail='Read-only provisional preview. No calibrated quantities or saved analysis completion is claimed.';
+   compare.canOpen=identify.verified;compare.detail='Optional single-sample preview. Compare multiple samples opens GC Analysis using the saved annotated-standard version; this preview establishes no analysis completion or calibrated quantities.';
   }catch(error){integrate.freshness='unresolved';integrate.attention='The saved evidence could not be verified. Inspect its original inputs before continuing.';integrate.detail=(error as Error).message;}
  }
  if(latest?.status==='failed')integrate.attention='The latest attempt failed. Earlier saved evidence remains available; adjust the settings and run explicitly.';
  const current=!integrate.verified?integrate:!identify.verified?identify:compare;current.current=true;
- return {id:'gc:'+context.target.recordId,title:'GC standard and sample comparison',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};
+ return {id:'gc:'+context.target.recordId,title:'GC standard review',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};
 }
 
 export const factReaders:Record<string,(ctx:AppContext,root:string,actor:string,input:JourneyContext)=>Promise<FactSet>>={'gc-review':gcFacts,genomics:genomicFacts,controller:taskFacts};

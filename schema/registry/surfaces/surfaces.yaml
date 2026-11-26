@@ -33,7 +33,7 @@ surfaces:
     navigationReview: {returnSurface: run-plan, scopeField: runId}
     objectTypes: [run]
     selectableKinds: [measurement, analysis-run]
-    aiRole: "Review attached GC acquisitions, explicit integration settings and provisional ontology-linked peak names. Open with compose_workstate and the original run. Native reviews and explicit integration execution remain required. A named peak is not calibrated quantification."
+    aiRole: "Review attached GC acquisitions and explicit integration settings, save scientist-reviewed peak identities and publish a versioned annotated standard. Use the declared compare-multiple-samples component transition to open GC Analysis with that exact standard in the same task. A null pending review does not mean saved science is unfinished. The local single-sample preview is separate. Native saves and explicit integration execution remain required; confirmation is not calibration."
   - id: labware-create
     label: "Create labware"
     path: "/lab/labware/new"

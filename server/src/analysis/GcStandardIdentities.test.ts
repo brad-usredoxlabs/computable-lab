@@ -104,6 +104,68 @@ describe('GC standard review — identification draft', () => {
     ).toBe(true);
   });
 
+  it('accepts a declared co-eluting GROUP on one measured peak', () => {
+    const valid = compilerFor('identification');
+    expect(
+      valid({
+        operation: 'identify-gc-standard',
+        measurementId: 'MSR-GC-1',
+        methodId: 'GCM-GC-1',
+        assignments: [
+          {
+            peak: 24,
+            assignmentState: 'verified',
+            measuredRtMin: 53.28,
+            group: {
+              id: 'GRP-C203-C204-24',
+              basis: 'declared-fraction',
+              members: [
+                { compoundRef: { kind: 'ontology', id: 'FAME-LOCAL:methyl-eicosatrienoate-n20-11-14-17', namespace: 'FAME-LOCAL', label: 'Methyl eicosatrienoate — C20:3 (c11,c14,c17)' }, declaredFraction: 0.45 },
+                { compoundRef: { kind: 'ontology', id: 'FAME-LOCAL:methyl-arachidonate-n20', namespace: 'FAME-LOCAL', label: 'Methyl arachidonate — C20:4 (c5,c8,c11,c14)' }, declaredFraction: 0.55 },
+              ],
+            },
+          },
+        ],
+      }),
+    ).toBe(true);
+  })
+
+  it('refuses an assignment that is BOTH a compound and a group', () => {
+    const valid = compilerFor('identification');
+    expect(
+      valid({
+        operation: 'identify-gc-standard',
+        methodId: 'GCM-GC-1',
+        assignments: [
+          {
+            peak: 1,
+            assignmentState: 'verified',
+            compoundRef: { kind: 'ontology', id: 'FAME-LOCAL:methyl-decanoate-n10', namespace: 'FAME-LOCAL', label: 'Methyl decanoate' },
+            group: { id: 'GRP-X', basis: 'unresolved', members: [
+              { compoundRef: { kind: 'ontology', id: 'FAME-LOCAL:a', namespace: 'FAME-LOCAL', label: 'A' } },
+              { compoundRef: { kind: 'ontology', id: 'FAME-LOCAL:b', namespace: 'FAME-LOCAL', label: 'B' } },
+            ] },
+          },
+        ],
+      }),
+    ).toBe(false);
+  })
+
+  it('refuses a group with fewer than two members', () => {
+    const valid = compilerFor('identification');
+    expect(
+      valid({
+        operation: 'identify-gc-standard',
+        methodId: 'GCM-GC-1',
+        assignments: [
+          { peak: 1, assignmentState: 'verified', group: { id: 'GRP-X', basis: 'unresolved', members: [
+            { compoundRef: { kind: 'ontology', id: 'FAME-LOCAL:a', namespace: 'FAME-LOCAL', label: 'A' } },
+          ] } },
+        ],
+      }),
+    ).toBe(false);
+  })
+
   it('refuses an empty assignment list', () => {
     const valid = compilerFor('identification');
     expect(
@@ -116,6 +178,35 @@ describe('GC standard review — identification draft', () => {
     ).toBe(false);
   });
 });
+
+describe('GC standard review — regional integration settings', () => {
+  it('accepts a timed event that declares its own sensitivity, width and area reject', () => {
+    const integration = compilerFor('integration')
+    expect(
+      integration({
+        operation: 'integrate-gc',
+        measurementId: 'MSR-GC-1',
+        parameters: {
+          baseline_correction: 'vertical_drop',
+          baseline_window_s: 12,
+          peak_width_s: 12,
+          slope_sensitivity: 0.001,
+          min_width_factor: 0.2,
+          max_width_factor: 3,
+          saturated_top_fraction_of_max: 0.005,
+          saturated_min_plateau_points: 250,
+          backend: 'stdlib',
+          timed_events: [
+            { at_min: 2.76, integration: 'off' },
+            { at_min: 6.79, integration: 'on' },
+            // A later region tuned for drift and band broadening.
+            { at_min: 40, integration: 'on', slope_sensitivity: 0.002, peak_width_s: 30, area_reject_pa_min: 5, height_reject_pa: 0.5 },
+          ],
+        },
+      }),
+    ).toBe(true)
+  })
+})
 
 describe('GC standard review — calibration approval', () => {
   it('validates an approval carrying its identification draft and stock facts', () => {

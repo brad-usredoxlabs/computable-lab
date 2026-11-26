@@ -3,7 +3,7 @@ id: gc-review
 required: true
 factReader: gc-review
 contextSchema: https://computable-lab.com/schema/computable-lab/workflow/journey-context.schema.yaml#/$defs/gc-review
-title: GC standard and sample comparison
+title: GC standard review
 steps:
   attach:
     label: Attach acquisition
@@ -109,8 +109,8 @@ steps:
       owner: gc-review
       annotationReuse: true
   compare:
-    label: Compare a sample
-    description: Inspect a provisional comparison against the selected saved integration.
+    label: Single-sample preview
+    description: Optional provisional single-sample preview. Use Compare multiple samples to open the separate GC Analysis component with the saved annotated standard.
     board: gc-compare
     adapter: gc-review
     operations: []

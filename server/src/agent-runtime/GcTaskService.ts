@@ -21,7 +21,7 @@ import {AnalysisRunner} from '../analysis/analysisRunner.js';
 import {getAnalysisArtifactContent} from '../analysis/analysisArtifactContent.js';
 import {gcAnalysisPolicy,readGcAnalysisView,readGcAnalysisJob,verifyGcAnalysisJobSources} from '../analysis/GcAnalysis.js';
 import type {MaterialTaskCompile} from './MaterialTaskService.js';
-import {gcWorkflowPolicy,gcReviewContext,gcMeasuredResult,readGcRecord} from '../analysis/GcWorkflow.js';
+import {gcWorkflowPolicy,gcReviewContext,gcMeasuredResult,readGcRecord,readGcRunReview} from '../analysis/GcWorkflow.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
 import {AgentTaskRuntime,AgentRuntimeError} from './AgentTaskRuntime.js';
 import {interactionAdapter,verifyInteractionReferences} from './InteractionAdapters.js';
@@ -102,6 +102,10 @@ export class GcTaskService {
  }
  async chatContext(id:string){
   const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),fields=object(action.workingValues.fields),result:Record<string,unknown>={runId:action.input.runId,fields,proposalBasis:this.proposalBasis(action),review:action.review??null,execution:action.workingValues.execution??null};
+  if(this.adapterId==='gc-review'&&!fields.measurementId&&!fields.entryId){
+   const intake=await readGcRunReview(this.ctx,this.actor,String(action.input.runId)),records=[intake.run,...intake.methods,...intake.packages,...intake.measurements];
+   result.intake={devices:this.ctx.storageService?.listDevices()??[],methods:intake.methods.map(r=>({id:r.recordId,name:r.payload.name,revision:token(r)})),acquisitions:intake.packages.map(r=>({id:r.recordId,title:r.payload.title,deviceId:r.payload.storageDeviceId,directoryKey:r.payload.directoryKey,revision:token(r)})),measurements:intake.measurements.map(r=>({id:r.recordId,title:r.payload.title,revision:token(r)})),sources:records.map(r=>({recordId:r.recordId,revision:token(r)}))};
+  }
   if(fields.measurementId||fields.entryId){const context=await gcReviewContext(this.ctx,this.actor,{runId:action.input.runId,...(fields.entryId?{entryId:fields.entryId}:{measurementId:fields.measurementId})}),schema=(await import('../analysis/GcReview.js')).gcReviewPolicy().schema;result.formProposal={editableFields:gcWorkflowPolicy().editableFields,revision:contentHash(fields),parameterSchema:schema.$defs.parameters,propertySchemas:{mapping:schema.$defs.peakMapping,labelFormat:schema.$defs.peakMapping.properties.labelFormat}};const libraryId=fields['standard.libraryId']??object(object(object(context.method.payload).analysis).standard).libraryId;if(typeof libraryId==='string')result.referenceTable=gcReferenceTable(libraryId);result.method={id:context.method.recordId,...object(context.method.payload)};result.acquisition={id:context.pkg.recordId,...object(context.pkg.payload)};result.experimentalContext=context.sourceContext;
    const id=fields['gc.selectedRunId'];if(typeof id==='string'&&((object(context.target.payload)[context.runList]??[]) as Array<{id:string}>).some(ref=>ref.id===id)){
     const run=await readGcRecord(this.ctx,this.actor,id,'analysis-run'),payload=object(run.payload);result.integration=gcIntegrationChatEvidence(run);
@@ -143,6 +147,7 @@ export class GcTaskService {
   if(fields.measurementId||fields.entryId)inputs.push({measurementId:fields.measurementId,entryId:fields.entryId});
   for(const value of Object.values(gcAnalysisPolicy().sourceScopes)){const key=String(object(value).field);if(fields[key])inputs.push({measurementId:fields[key]})}
   const sourceRecords=new Map<string,string>();
+  for(const pin of object(context.intake).sources as Array<{recordId:string;revision:string}>??[])sourceRecords.set(pin.recordId,pin.revision);
   const collectionRef=object(fields['analysis.collectionRef']);
   if(collectionRef.id){
    const collection=await readGcSampleCollection(this.ctx,this.actor,collectionRef);
@@ -170,7 +175,7 @@ export class GcTaskService {
   };
   return {definitions,verifyCurrent,execute:async(name,args)=>{
    if(name==='inspect_gc_context'){
-    const sections=['method','acquisition','integration','measuredPeaks','fields','sources','referenceTable','sampleCollection','comparison','report'];
+    const sections=['intake','method','acquisition','integration','measuredPeaks','fields','sources','referenceTable','sampleCollection','comparison','report'];
     if(Object.keys(args).some(key=>key!=='section')||!sections.includes(String(args.section)))throw new Error('Choose a declared GC context section.');
     await verifyCurrent();
     if(args.section==='report'){
@@ -254,7 +259,9 @@ export class GcTaskService {
     intent.parameters=parameters;delete intent.parameterChanges;
    }
    if(intent.operation==='identify-gc-standard'){
-    if(intent.labelFormat&&!intent.mapping&&intent.unassignedPeaks===undefined)intent.unassignedPeaks=Object.keys(object(fields[this.formFieldPrefix(action,intent)+'.clearedNames'])).filter(key=>object(fields[this.formFieldPrefix(action,intent)+'.clearedNames'])[key]).map(Number);
+    if(this.adapterId==='gc-review'&&!intent.analysisRunId&&fields['gc.selectedRunId'])intent.analysisRunId=fields['gc.selectedRunId'];
+    if(!intent.methodId&&intent.measurementId)intent.methodId=(await gcReviewContext(this.ctx,this.actor,intent)).method.recordId;
+    if(!intent.mapping&&intent.unassignedPeaks===undefined)intent.unassignedPeaks=Object.keys(object(fields[this.formFieldPrefix(action,intent)+'.clearedNames'])).filter(key=>object(fields[this.formFieldPrefix(action,intent)+'.clearedNames'])[key]).map(Number);
     if(intent.unavailable===undefined&&Array.isArray(fields['standard.unavailable']))intent.unavailable=fields['standard.unavailable'];
     const manual=gcAssignmentsFromFields({'gc.draftNames':fields[this.formFieldPrefix(action,intent)+'.draftNames']},intent.analysisRunId),proposed=Array.isArray(intent.assignments)?intent.assignments as Record<string,unknown>[]:[];
     if(manual.length)intent.assignments=[...manual.filter(item=>!proposed.some(next=>next.peak===item.peak)),...proposed];

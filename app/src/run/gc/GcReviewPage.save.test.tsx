@@ -20,7 +20,7 @@ vi.mock('../../analysis/ChromatogramView',()=>({ChromatogramView:()=>null}))
 vi.mock('./GcSampleComparison',()=>({GcSampleComparison:()=>null}))
 vi.mock('./gcReviewClient',()=>({gcReviewApi:{load:vi.fn()}}))
 vi.mock('../../shared/api/client',()=>({request:vi.fn(),apiClient:{getAnalysisRun:vi.fn(),getRecord:vi.fn(),getGcCompoundLibraries:vi.fn(),getNativeDraft:vi.fn()}}))
-vi.mock('../../shared/api/agentTaskClient',()=>({agentTaskApi:{get:vi.fn(),advance:vi.fn(),update:vi.fn(),compileReview:vi.fn(),save:vi.fn()}}))
+vi.mock('../../shared/api/agentTaskClient',()=>({agentTaskApi:{continuation:vi.fn(),get:vi.fn(),advance:vi.fn(),update:vi.fn(),compileReview:vi.fn(),save:vi.fn()}}))
 
 const tuple={draftId:'DRAFT-GC',revision:1,reviewHash:'native-review'}
 const compound=(i:number)=>({kind:'ontology',id:'FAME-LOCAL:compound-'+i,namespace:'FAME-LOCAL',label:'C'+i+':0 compound '+i})
@@ -31,6 +31,7 @@ let state:any,stored:any[],releaseSave:()=>void,saveGate:Promise<void>,intents:R
 const action=()=>state.state.tasks[0].actions[0]
 const copy=(value:any)=>structuredClone(value)
 beforeEach(()=>{
+ vi.mocked(agentTaskApi.continuation).mockResolvedValue({source:{taskId:'TASK-GC',actionId:'ACTION-GC'},lifecycle:{acceptedOutputs:{},destinations:[]}} as any)
  stored=copy(original);intents=[];saveGate=new Promise(resolve=>{releaseSave=resolve})
  const binding={endpoint:'event-editor',threadId:'gc-thread',scope:'RUN-GC'}
  state={state:{conversationId:'CNV-GC',revision:1,activeTaskId:'TASK-GC',binding,tasks:[{taskId:'TASK-GC',status:'waiting',context:{},currentActionId:'ACTION-GC',actions:[{actionId:'ACTION-GC',adapterId:'gc-review',status:'pending',revision:1,input:{runId:'RUN-GC'},workingValues:{fields:{measurementId:'MSR-GC','gc.selectedRunId':'ANR-GC','gc.parameters':{},'gc.draftNames':{},'gc.clearedNames':{}}}}]}]},projection:{route:'/runs/RUN-GC/gc?agentConversation=CNV-GC&agentTask=TASK-GC&agentAction=ACTION-GC',originRoute:'/runs/RUN-GC',taskId:'TASK-GC',binding}}
@@ -58,6 +59,13 @@ beforeEach(()=>{
 })
 afterEach(()=>{cleanup();vi.resetAllMocks();sessionStorage.clear()})
 function mount(){return render(<MemoryRouter initialEntries={[state.projection.route]}><AgentTaskProvider><Routes><Route path="/runs/:runId/gc" element={<GcReviewPage/>}/></Routes></AgentTaskProvider></MemoryRouter>)}
+
+it('reopens a completed bookmarked review at the frozen standard version with saved statuses and no editable owner',async()=>{
+ state.state.activeTaskId=null;state.state.tasks[0].status='completed';delete state.state.tasks[0].currentActionId;action().status='consumed';state.projection.route='/runs/RUN-GC/gc?agentConversation=CNV-GC&agentTask=TASK-GC';state.projection.componentSourceActionId='ACTION-GC'
+ vi.mocked(agentTaskApi.continuation).mockResolvedValue({source:{taskId:'TASK-GC',actionId:'ACTION-GC',component:'gc-review',title:'GC standard review',status:'consumed'},lifecycle:{acceptedOutputs:{annotatedStandard:{status:'ready',value:{id:'GCSTD-existing',revisionRef:{id:'REV-existing'}}}},destinations:[{id:'compare-multiple-samples',status:'ready',transitionSupported:true,evidenceHash:'frozen'}]},resumeAvailable:false} as any)
+ vi.mocked(apiClient.getRecord).mockResolvedValue({recordId:'REV-existing',payload:{kind:'record-revision',snapshot:{kind:'gc-annotated-standard',title:'Original reviewed standard',assignments:original.map(a=>({...a,assignment_state:'verified'})),unavailable:[{label:'C4:0 butyrate',reason:'Buried in solvent front'}],orderingAssumption:'Scientist-declared order',limitations:['This standard does not establish calibration.']}}} as any)
+ mount();expect(await screen.findByRole('heading',{name:'Original reviewed standard'})).toBeTruthy();expect(screen.getAllByText('Confirmed by scientist')).toHaveLength(36);expect(screen.getByText('C4:0 butyrate: Buried in solvent front')).toBeTruthy();expect(screen.getByRole('button',{name:'Compare multiple samples'})).toBeEnabled();expect(screen.queryByRole('button',{name:'Resume standard edits'})).toBeNull();expect(agentTaskApi.compileReview).not.toHaveBeenCalled();expect(agentTaskApi.save).not.toHaveBeenCalled();expect(agentTaskApi.update).not.toHaveBeenCalled()
+})
 
 it('saves 36 confirmations with one deliberate click, no temporary acceptance popup, and retains saved rows after reload',async()=>{
  const rendered=mount();await screen.findByRole('button',{name:'Confirm all suggested'})

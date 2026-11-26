@@ -162,11 +162,11 @@ families:
     native: verified
     projection: verified
     browser: partial
-    note: Original native save and journey projection fixtures remain verified.
-      Stage 1 verifies accepted completion in AI context and consumer readiness.
-      Modern component adoption and the multi-sample consumer transition remain
-      pending. Earlier browser evidence
-      covers isolated boards and confirmation save, not the complete journey.
+    note: Stage 3 qualifies the modern native owner, saved identity decisions
+      and exact-version multi-sample handoff. Shared native and GC-specific
+      browser controls cover desktop and phone entry/recovery. The complete
+      multi-sample-to-report journey remains Stages 4–5; this component receipt
+      does not certify it.
     evidence:
       - specifications/journey-component-implementation-20261123.md
       - server/src/agent-runtime/GcConfirmationSave.test.ts
@@ -321,11 +321,16 @@ gaps:
       See specifications/framework-gc-stage-1-20261126.md.
   - id: gc-standard-modern-component
     owner: CC-12
-    status: pending
-    detail: Replace the legacy admission exception with qualified native-ai-v1
-      adoption, accurate completion context, scientist-requested native operations
-      and the declared GC Analysis transition using existing annotated standards.
-      See specifications/framework-and-gc-completion-plan.md Stage 3.
+    status: resolved
+    detail: Stage 3 enrolls GC Standard Review in native-ai-v1 with declared
+      proposal schemas, component-local instructions, source-bound inspection,
+      explicit scientist review-state/window changes, preserved evidence and
+      groups, completed-version inspection and the shared multi-sample handoff.
+      Qualification passes before removal of the legacy exception. Native
+      36-peak and rendered-control fixtures retain the exact standard version
+      without publication or integration during navigation. Complete downstream
+      analysis and full release qualification remain separate open gaps.
+      See specifications/framework-gc-stage-3-20261126.md.
   - id: gc-analysis-whole-journey
     owner: CC-13
     status: pending

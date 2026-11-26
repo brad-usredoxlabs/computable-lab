@@ -33,7 +33,22 @@ async function save(ctx:AppContext,envelope:RecordEnvelope,before?:RecordEnvelop
  if(!result.success)throw new Error(`GC review staging failed: ${JSON.stringify(result)}`);
 }
 export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
- const valid=ctx.validator.validate(intent,gcWorkflowPolicy().operationSchemas[String(intent.operation)]??SCHEMA);if(!valid.valid)throw new Error(`GC review: ${JSON.stringify(valid.errors)}`);
+ // A group is declared with `group`, never smuggled through a compound ref.
+ // Catching it here turns a wall of oneOf noise into one sentence.
+ for(const raw of (Array.isArray(intent.assignments)?intent.assignments:[]) as Array<Record<string,unknown>>){
+  const ref=object(raw.compoundRef)
+  if(String(ref.id??'').startsWith('GRP-'))throw new Error(`Peak ${String(raw.peak)}: a co-eluting group must be declared with "group", not as a compound reference (got ${String(ref.id)}).`);
+ }
+ const valid=ctx.validator.validate(intent,gcWorkflowPolicy().operationSchemas[String(intent.operation)]??SCHEMA);
+ if(!valid.valid){
+  // Report the SPECIFIC failures, not every branch of the oneOf.
+  type ValidationIssue={path?:unknown;message?:unknown;keyword?:unknown;suggestion?:unknown};
+  const all=(valid.errors??[]) as ValidationIssue[];
+  const specific=all.filter(error=>String(error.path??'/')!=='/'&&!['oneOf','anyOf','if'].includes(String(error.keyword)));
+  const picked=(specific.length?specific:all).slice(0,3);
+  const message=picked.map(error=>`${String(error.path??'/')}: ${String(error.message??'invalid')}${error.suggestion?` — ${String(error.suggestion)}`:''}`).join('; ');
+  throw new Error(`GC review: ${message||'the review did not validate'}`);
+ }
  if(intent.operation==='finish-gc-comparison')return stageGcReport(ctx,actor,intent,now);
  if(intent.operation==='save-gc-comparison')return stageGcComparison(ctx,actor,intent,now);
  if(intent.operation==='save-gc-sample-collection')return stageGcSampleCollection(ctx,actor,intent,now);
@@ -111,6 +126,34 @@ type RefLike={kind:'ontology';id:string;namespace:string;label:string;uri?:strin
  * zero and no quantity is derived here.
  */
 /** Build the drafted assignment rows for one identified peak (declared data only). */
+/** Validate a declared co-eluting group and return the stored shape. */
+function normalizeGroup(raw:unknown):{id:string;basis:string;members:Array<Record<string,unknown>>;label:string}{
+ const group=object(raw)
+ const basis=String(group.basis??'')
+ if(!['unresolved','declared-fraction'].includes(basis))throw new Error(`Unknown group basis: ${basis||'(absent)'}`)
+ const members=(Array.isArray(group.members)?group.members:[]).map(object)
+ if(members.length<2)throw new Error('A co-eluting group needs at least two declared members.')
+ const labels:string[]=[]
+ const identities=new Set<string>()
+ const out:Array<Record<string,unknown>>=[]
+ for(const member of members){
+  const ref=object(member.compoundRef) as unknown as RefLike
+  if(!String(ref.id).startsWith(`${ref.namespace}:`))throw new Error(`Group member ${String(ref.id)} does not match namespace ${String(ref.namespace)}.`)
+  if(identities.has(String(ref.id)))throw new Error('A co-eluting group must contain distinct compound identities.');identities.add(String(ref.id))
+  const fraction=member.declaredFraction===undefined?undefined:Number(member.declaredFraction)
+  if(basis==='unresolved'&&fraction!==undefined)throw new Error('A group with basis "unresolved" cannot carry declared fractions — use basis "declared-fraction" or omit them.')
+  if(basis==='declared-fraction'&&!(typeof fraction==='number'&&fraction>0&&fraction<=1))throw new Error(`Group member ${String(ref.label)} needs a declared fraction between 0 and 1.`)
+  labels.push(String(ref.label))
+  out.push({compound_ref:{kind:'ontology',id:String(ref.id),namespace:String(ref.namespace),label:String(ref.label),...(ref.uri?{uri:ref.uri}:{})},...(fraction!==undefined?{declared_fraction:fraction}:{})})
+ }
+ if(basis==='declared-fraction'){
+  const total=out.reduce((sum,member)=>sum+Number(member.declared_fraction),0)
+  if(Math.abs(total-1)>1e-6)throw new Error(`Declared group fractions must sum to 1 (got ${total.toFixed(6)}).`)
+ }
+ const id=String(group.id??'').trim()||`GRP-${contentHash({basis,members:out}).slice(0,20).toUpperCase()}`
+ return {id,basis,members:out,label:String(group.label??`${labels.join(' + ')} (co-eluting)`)}
+}
+
 function draftAssignments(actor:string,now:()=>string,intent:Record<string,unknown>,existing:Array<Record<string,unknown>>,assignments:Array<unknown>,measuredRt:Map<string,number>=new Map(),peakArtifactId:string=''){
  const declared=Array.isArray(intent.assignments)?intent.assignments:[];
  const peaks=new Set<number>();
@@ -123,11 +166,13 @@ function draftAssignments(actor:string,now:()=>string,intent:Record<string,unkno
   replacedPeakLabels.add(String(peak));
  }
  for(const raw of declared){
-  const entry=object(raw),ref=object(entry.compoundRef) as unknown as RefLike,peak=Number(entry.peak);
+  const entry=object(raw),peak=Number(entry.peak);
   if(!Number.isInteger(peak)||peak<1)throw new Error('Each assignment needs its measured peak number.');
-  if(peaks.has(peak))throw new Error(`Peak ${peak} is assigned twice in one draft.`);
+  if(peaks.has(peak))throw new Error(`${entry.group?'Group':'Compound'} for peak ${peak} is declared twice in one draft.`);
   peaks.add(peak);
-  if(!String(ref.id).startsWith(`${ref.namespace}:`))throw new Error(`Compound ${String(ref.id)} does not match namespace ${String(ref.namespace)}.`);
+  const group=entry.group!==undefined?normalizeGroup(entry.group):null;
+  const ref=object(entry.compoundRef) as unknown as RefLike;
+  if(!group&&!String(ref.id).startsWith(`${ref.namespace}:`))throw new Error(`Compound ${String(ref.id)} does not match namespace ${String(ref.namespace)}.`);
   const state=String(entry.assignmentState??'provisional');
   if(!['verified','provisional'].includes(state))throw new Error(`Unknown assignment state: ${state}`);
   const peakLabel=String(peak);
@@ -137,12 +182,12 @@ function draftAssignments(actor:string,now:()=>string,intent:Record<string,unkno
   const measured=measuredRow?Number(measuredRt.get(peakLabel)):entry.measuredRtMin!==undefined?Number(entry.measuredRtMin):Number(object(prior).expected_rt_min);
   const window=entry.rtWindowMin!==undefined?Number(entry.rtWindowMin):Number(object(prior).rt_window_min);
   drafted.push({
-   label:String(ref.label),
-   compound_ref:{kind:'ontology',id:String(ref.id),namespace:String(ref.namespace),label:String(ref.label),...(ref.uri?{uri:ref.uri}:{})},
+   label:group?group.label:String(ref.label),
+   ...(group?{group:{id:group.id,basis:group.basis,members:group.members}}:{compound_ref:{kind:'ontology',id:String(ref.id),namespace:String(ref.namespace),label:String(ref.label),...(ref.uri?{uri:ref.uri}:{})}}),
    ...(Number.isFinite(measured)?{expected_rt_min:measured}:{}),
    ...(Number.isFinite(window)&&window>0?{rt_window_min:window}:{}),
    assignment_state:state,
-   ...(entry.evidence?{reporting_basis_ref:{kind:'ontology',id:'FAME-LOCAL:evidence-note',namespace:'FAME-LOCAL',label:String(entry.evidence)}}:{}),
+   ...(entry.evidence?{reporting_basis_ref:{kind:'ontology',id:'FAME-LOCAL:evidence-note',namespace:'FAME-LOCAL',label:String(entry.evidence)}}:object(prior).reporting_basis_ref?{reporting_basis_ref:object(prior).reporting_basis_ref}:{}),
    provenance:{
     entered_by:{kind:'record',type:'user',id:actor},
     recorded_at:now(),
@@ -160,6 +205,15 @@ function draftAssignments(actor:string,now:()=>string,intent:Record<string,unkno
 
 export async function stageGcStandardIdentities(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
  const method=await read(ctx,actor,intent.methodId,'gc-method');
+ if(intent.operation==='identify-gc-standard'&&intent.analysisRunId){
+  const run=await read(ctx,actor,intent.analysisRunId,'analysis-run'),revision=await read(ctx,actor,object(object(run.payload).revisionRef).id,'analysis-revision'),binding=object(object(revision.payload).gcReview);
+  // Older callers supplied the method and integration only. Resolve their
+  // acquisition from the producing revision, preserving peak-only history.
+  const selected=intent.measurementId||intent.entryId?intent:binding.measurementRef?{...intent,measurementId:object(binding.measurementRef).id}:{...intent,entryId:object(binding.entryRef).id};
+  const context=await gcReviewContext(ctx,actor,selected);
+  if(context.method.recordId!==method.recordId||object(binding.methodRef).id!==method.recordId||object(binding[context.contextKey]).id!==context.target.recordId||object(binding.acquisitionPackageRef).id!==context.pkg.recordId||object(run.payload).status!=='succeeded'||!((object(context.target.payload)[context.runList]??[]) as Array<{id:string}>).some(ref=>ref.id===run.recordId))throw new Error('Choose a successful integration belonging to this acquisition and method.');
+  if(context.contextKey==='measurementRef')await verifyGcAnalysisSources(ctx,actor,context,revision);
+ }
  // The measured peaks of the reviewed integration: their exact retention times
  // and the artifact that produced them. Naming is anchored to MEASURED values,
  // never to a number typed into the form (and never to the preview).
@@ -173,6 +227,7 @@ export async function stageGcStandardIdentities(ctx:AppContext,actor:string,inte
   if(peakArtifactId){
    const artifact=await read(ctx,actor,peakArtifactId,'analysis-output-artifact')
    const ap=object(artifact.payload)
+   if(object(ap.runRef).id!==intent.analysisRunId||ap.name!==recipe.outputs.peaks)throw new Error('The measured peak table belongs to another integration.');
    const value=ap.inlineValue!==undefined?ap.inlineValue:(await getAnalysisArtifactContent(ctx,artifact.recordId)).content
    for(const row of (Array.isArray(object(value).rows)?object(value).rows:[]) as Array<Record<string,unknown>>){
     const id=row[recipe.peakFields.id],rt=row[recipe.peakFields.rt]
@@ -184,9 +239,9 @@ export async function stageGcStandardIdentities(ctx:AppContext,actor:string,inte
  const assignments=(Array.isArray(analysis.compound_assignments)?analysis.compound_assignments:[]) as Array<Record<string,unknown>>;
  const declared=Array.isArray(intent.assignments)?intent.assignments:[];
  const merging=declared.length>0||(Array.isArray(intent.unassignedPeaks)&&intent.unassignedPeaks.length>0);
- if(intent.operation==='identify-gc-standard'&&!merging)throw new Error('An identification draft needs at least one assignment or explicit measured peak to clear.');
+ if(intent.operation==='identify-gc-standard'&&!merging&&intent.unavailable===undefined)throw new Error('An identification draft needs assignments, explicit measured peaks to clear or a declared unavailable component.');
  const merged=merging?draftAssignments(actor,now,intent,assignments,assignments,measuredRt,peakArtifactId):assignments;
- const unavailable=Array.isArray(intent.unavailable)?intent.unavailable:[];
+ const unavailable=Array.isArray(intent.unavailable)?intent.unavailable:Array.isArray(object(analysis.standard).unavailable)?object(analysis.standard).unavailable as unknown[]:[];
  const standard:Record<string,unknown>={...(object(analysis.standard)),...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),...(intent.elutionOrderAssumption?{elutionOrderAssumption:String(intent.elutionOrderAssumption)}:{})};
  if(intent.unavailable!==undefined)standard.unavailable=unavailable;
  if(intent.operation==='identify-gc-standard'){
@@ -205,7 +260,8 @@ export async function stageGcStandardIdentities(ctx:AppContext,actor:string,inte
    const reason=String(complete.unassignedReason??'');
    completion=await stageGcCompletion(ctx,actor,{operation:'finish-gc-review',measurementId:targetId,analysisRunId:String(intent.analysisRunId),...(intent.requestId?{requestId:String(intent.requestId)}:{}),...(reason?{unassignedReason:reason}:{})},now) as Record<string,unknown>;
   }
-  return {methodId:method.recordId,methodRevisionId:revision.recordId,...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),assignmentCount:merged.length,unavailableCount:unavailable.length,...(completion?{completion}:{}),summary:completion?`Save ${merged.length} named peak(s) and finish this standard review.`:`Save the identification draft: ${merged.length} assigned peak(s), ${unavailable.length} declared unavailable.`,recordFields:[{label:'Library',value:String(intent.libraryId??'none declared')},{label:'Assignments',value:String(merged.length)},{label:'Unavailable components',value:(unavailable as Array<Record<string,unknown>>).map(item=>String(object(item).label)).join(', ')||'none'},{label:'Working method',value:method.recordId}]};
+  const namedCount=intent.analysisRunId?merged.filter(item=>object(object(item.provenance).source_run_ref).id===intent.analysisRunId).length:merged.length;
+  return {methodId:method.recordId,methodRevisionId:revision.recordId,...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),assignmentCount:namedCount,unavailableCount:unavailable.length,...(completion?{completion}:{}),summary:completion?`Save ${namedCount} named peak(s) and finish this standard review.`:`Save the identification draft: ${namedCount} assigned peak(s), ${unavailable.length} declared unavailable.`,recordFields:[{label:'Library',value:String(intent.libraryId??'none declared')},{label:'Assignments',value:String(namedCount)},{label:'Unavailable components',value:(unavailable as Array<Record<string,unknown>>).map(item=>String(object(item).label)).join(', ')||'none'},{label:'Working method',value:method.recordId}]};
  }
  const stock=object(intent.stock),concentration=object(stock.concentration);
  if(!concentration.unit)throw new Error('The certified stock concentration needs a unit.');

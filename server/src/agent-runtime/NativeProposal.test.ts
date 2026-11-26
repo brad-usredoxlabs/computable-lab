@@ -47,8 +47,8 @@ it('distinguishes allowed operations even when their registered payload schemas 
 });
 it('does not admit new owners through the legacy compatibility path, and requires profile declarations structurally',async()=>{
  const f=await recordHarness();fixtures.push(f);const registry:InteractionRegistry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
- registry.adapters['new-legacy-imposter']=structuredClone(registry.adapters['gc-review']!);
+ registry.adapters['new-legacy-imposter']=structuredClone(registry.adapters['gc-review']!);delete registry.adapters['new-legacy-imposter']!.discovery!.conformanceProfile;
  expect((await interactionInstallation(f.ctx,registry)).components.find(c=>c.id==='new-legacy-imposter')!.reasons).toContain('New components must enroll in native-ai-v1.');
- registry.adapters['gc-review']!.discovery!.conformanceProfile=NATIVE_AI_PROFILE;
+ registry.adapters['gc-review']!.discovery!.conformanceProfile=NATIVE_AI_PROFILE;delete registry.adapters['gc-review']!.discovery!.nativeProposal;
  const result=f.ctx.validator.validate(registry,BASE+'workflow/agent-interaction-adapters.schema.yaml');expect(result.valid).toBe(false);expect(JSON.stringify(result.errors)).toContain('nativeProposal');
 });

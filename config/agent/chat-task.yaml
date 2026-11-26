@@ -116,37 +116,6 @@ interactionOverrides:
       using its exact step IDs. Operations are a proposal for native change review
       only: do not save a canonical protocol, attach, navigate or execute. Explain
       the proposal; never claim it has been applied.'
-  gc-review:
-    contextSources: []
-    dialogueResultFields: [success, notes, error, clarificationNeeded, proseDeliverable, usage]
-    dialogueTool: {intent: gc_review, inputField: gcReview}
-    nativeReview:
-      proposalField: gcReviewProposal
-      readyMessage: Proposed changes are shown in the form. Review or edit them, then accept and save; integration runs only with the explicit Integrate action.
-    dialogueInstruction: >-
-      Continue the same GC standard review. Use nativeInteraction fields (including unsaved edits),
-      formProposal editable schema, original acquisition, full measured peak table and selected referenceTable.
-      For requested changes propose gc_review with exact source identities. For scientist-directed bulk
-      naming use identify-gc-standard with methodId, measurementId, analysisRunId, libraryId and mapping
-      {order,libraryRevision,peakArtifactId,peakArtifactRevision,firstPeak,firstComponent,count,instruction,
-      unavailableBeforeFirst?,rtWindowMin?,labelFormat?}. Follow formProposal.propertySchemas.mapping:
-      order is table or declared-elution, firstComponent is a one-based integer position, and
-      unavailableBeforeFirst is the scientist's reason string. For labels such as 'C6:0 caproate', use
-      labelFormat: structure-name-without-methyl; structure-name retains Methyl and library-name is the default.
-      Keep instruction about the scientist-directed mapping assumption, not display formatting;
-      instruction is provenance text, not an executable formatting command. Copy revision tokens from context. The native compiler expands
-      this compact rule; do not enumerate repeated assignments. Table order is an explicit scientist assumption,
-      never independent evidence of identity. Preserve unrelated manual edits; names stay provisional.
-      For a label-format correction on existing assignments, use identify-gc-standard with methodId,
-      measurementId, analysisRunId, libraryId, referenceRevision (referenceTable.revision), and root
-      labelFormat: structure-name-without-methyl. Omit mapping and repeated assignments: the native owner
-      preserves current identities, order, scientific states and evidence. Do not inspect the graph for formatting.
-      Declare unavailable components only when the scientist provides a reason; no zero quantities.
-      For integration, propose integrate-gc with parameterChanges containing only changed settings (the native owner merges the current working parameters), preserving
-      exclusions, manual splits and units. Never tune peak counts to match a library. The native compiler
-      owns diagnostics, projection and acceptance. Do not save, execute or claim calibration.
-      For a requested declared next component, use component_transition when offered; it opens the saved version and retains current edits.
-
   gc-analysis:
     contextSources: []
     dialogueTool: {intent: gc_review, inputField: gcReview}

@@ -1130,7 +1130,7 @@ adapters:
     resultType: GcStandardReference
     selectionKinds: []
     discovery:
-      version: 1.0.0
+      version: 1.1.0
       continuation:
         version: 1
         outputs:
@@ -1143,6 +1143,37 @@ adapters:
           title: Compare multiple samples
           bindings: {annotatedStandard: annotatedStandard}
         entry: {requiredInputs: []}
+      conformanceProfile: native-ai-v1
+      nativeProposal:
+        operations: [attach-gc-package, use-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, approve-gc-calibration, finish-gc-review]
+        instruction: >-
+          Continue the same GC standard review using its current fields and selected integration.
+          For requested scientific edits use native_proposal with one declared operation. Native Save owns acceptance;
+          integration is executed only through the explicit Integrate or Run control. Never execute from chat.
+          Use integrate-gc with parameterChanges for only the requested keys; retain other parameters, splits,
+          timed-event overrides and area units. Global settings do not replace regional overrides.
+          Use identify-gc-standard with assignmentChanges for explicit scientist-requested confirmation,
+          provisional status, retention-window or evidence edits. verified records the scientist's confirmation;
+          it does not invent independent retention-time evidence or calibration. Retain mapping assumptions.
+          For a caption change use labelFormat structure-name-without-methyl with the selected libraryId,
+          referenceRevision and analysisRunId. This changes labels while preserving identities, states and evidence.
+          Use explicit assignments for supplied identities, including group for declared co-eluting members.
+          Never encode a group as a compound ID. Unresolved groups have no individual component areas.
+          Mapping is permitted only for a scientist-declared table or declared-elution order, with pinned
+          reference/peak revisions, integer firstComponent and a reason string for unavailableBeforeFirst.
+          Use unassignedPeaks to clear measured identities and unavailable for scientist-declared missing components.
+          finish-gc-review explicitly publishes a versioned annotated standard; identify-gc-standard complete
+          combines naming and publication in the same Save. A null pending review does not mean unfinished science.
+          Reuse lifecycle.acceptedOutputs.annotatedStandard; do not publish again merely to navigate.
+          When multiple samples are requested, use the declared compare-multiple-samples component_transition.
+          GC Analysis consumes that saved standard version and manages sample collections and comparisons.
+          The local single-sample preview is provisional and is separate from multi-sample analysis.
+          Questions and observations receive concise evidence-based answers; read the graph before diagnosing
+          a feature absent from the accepted-peak table. Producing-engine contracts define parameter behavior.
+        readyMessage: Review the proposed GC fields before saving. Integration requires its explicit Integrate action.
+      qualification:
+        server: [src/analysis/GcReview.test.ts, src/analysis/GcWorkflow.test.ts, src/agent-runtime/GcModernComponent.test.ts, src/agent-runtime/GcTaskService.test.ts, src/agent-runtime/GcConfirmationSave.test.ts, src/analysis/GcFormProposal.test.ts, src/analysis/GcStandardIdentities.test.ts, src/analysis/GcAnnotatedStandard.test.ts]
+        app: [src/run/gc/GcStandardContinuation.test.tsx, src/run/gc/GcReviewPage.save.test.tsx, src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAssignmentChanges.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
@@ -1152,12 +1183,12 @@ adapters:
         - {name: inspect_gc_trace, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_context, effect: read-only, scope: displayed-sources}
       title: GC standard and peak review
-      purpose: Attach original acquisition files to a run, explicitly integrate a pinned method and review provisional
-        ontology-linked peak identities.
+      purpose: Review a GC standard, save scientist-reviewed peak identities and publish an exact annotated-standard version for multi-sample GC Analysis.
       useWhen:
       - Review a GC-FID standard and return saved integration and named-peak references.
       limitations:
-      - Named peaks are provisional identities, not calibrated quantities. Sample comparison remains CC-13.
+      - Saved identities retain their scientist-declared states and assumptions; confirmation does not establish calibration.
+      - Multiple-sample comparison uses the declared GC Analysis transition. The local single-sample preview is provisional.
       - Opening or restoring this surface never runs an engine.
       - Archived acquisition context may be incomplete; missing biological execution is identified rather than invented.
       workspaceEntry:
@@ -1185,6 +1216,7 @@ adapters:
       operations:
       - id: attach-gc-package
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         phase: review
         effects:
         - domain_mutation
@@ -1192,8 +1224,17 @@ adapters:
         completion: saved
         produces:
         - acquisition
+      - id: use-gc-package
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
+        phase: review
+        effects: [domain_mutation]
+        acceptance: native-save
+        completion: saved
+        produces: [acquisition]
       - id: integrate-gc
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-proposal.schema.yaml#/$defs/integration
         phase: review
         effects:
         - domain_mutation
@@ -1212,6 +1253,7 @@ adapters:
         - peaks
       - id: assign-gc-peak
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
         phase: review
         effects:
         - domain_mutation
@@ -1220,6 +1262,7 @@ adapters:
         produces: [methodRevision]
       - id: identify-gc-standard
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
         phase: review
         effects:
         - domain_mutation
@@ -1228,6 +1271,7 @@ adapters:
         produces: [methodRevision]
       - id: approve-gc-calibration
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/calibrationApproval
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/calibrationApproval
         phase: review
         effects:
         - domain_mutation
@@ -1236,6 +1280,7 @@ adapters:
         produces: [methodRevision]
       - id: finish-gc-review
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
         phase: review
         effects:
         - domain_mutation
@@ -1255,6 +1300,7 @@ adapters:
         retry: reuse-native-review-and-receipt
         staleInputs: require-review
         completionEvidence: successful-run-and-artifacts
+        completedSurfaceFor: annotatedStandard
     outputs:
       annotatedStandard:
         recordKind: gc-annotated-standard

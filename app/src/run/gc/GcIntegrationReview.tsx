@@ -12,6 +12,7 @@ import {ChromatogramCanvas,type ChromatogramPeak,type SolventExclusion} from './
 import {CompoundAssignmentPanel,type DraftAssignment,type UnavailableComponent} from './CompoundAssignmentPanel'
 import type {GcCompoundClass} from '../../shared/api/client'
 import {GcSampleComparison} from './GcSampleComparison'
+import {GcGroupEditor,type GcDraftGroup} from './GcGroupEditor'
 import './GcIntegrationReview.css'
 import {useCreationField} from '../../collections/useCreationField'
 import {NativeJourneyMap} from '../../journeys/NativeJourneyMap'
@@ -26,7 +27,7 @@ export interface GcReviewController {actionId:string;changed:string;review:(inte
  *  attachment step and the first successful integration. */
 export interface GcLiveTrace {timeMin:number[];signalPa:number[];peaks:ChromatogramPeak[];t0Min:number;tEndMin:number;solventExclusions:SolventExclusion[];onAddSolventExclusion?:(region:SolventExclusion)=>void;areaRejectPaS?:number;comparison?:{deviceId:string;timedEvents:Array<{at_min:number;integration:'on'|'off'}>;areaRejectPaMin?:number}}
 /** One peak name collected in the review, not yet saved. */
-interface DraftName {sourceRunId?:string;peak:number;compoundRef:OntologyRef;rtWindowMin:number;measuredRtMin?:number;state?:DraftAssignment['state'];evidence?:string}
+interface DraftName {sourceRunId?:string;peak:number;compoundRef?:OntologyRef;group?:GcDraftGroup;rtWindowMin:number;measuredRtMin?:number;state?:DraftAssignment['state'];evidence?:string}
 
 export interface GcReviewStatus {runId:string|null;runStatus:string|null;detected:number;named:number;pendingNames:number}
 export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,controller,fieldScope="gc",liveTrace,libraryId,libraries=[],library=null,unavailable=[],onSelectLibrary,onStatus}:{entryId?:string;measurementId?:string;onClose:()=>void;onUpdated:()=>void;controller?:GcReviewController;fieldScope?:string;liveTrace?:GcLiveTrace;libraryId?:string;libraries?:GcCompoundClass[];library?:GcCompoundClass|null;unavailable?:UnavailableComponent[];onSelectLibrary?:(id:string)=>void;onStatus?:(status:GcReviewStatus)=>void}){
@@ -185,10 +186,14 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   for(const row of result.rows){
    const label=String(row[fields.id!])
    const draft=currentDraft(label),existing=saved(row)
-   if(draft){
-    collected.push({peak:Number(label),compoundRef:{kind:'ontology',id:draft.compoundRef.id,namespace:String(draft.compoundRef.id).split(':')[0],label:draft.compoundRef.label,...(draft.compoundRef.uri?{uri:draft.compoundRef.uri}:{})},assignmentState:draft.state==='confirmed'?'verified':'provisional',...(draft.evidence?{evidence:draft.evidence}:{}),...(Number.isFinite(draft.measuredRtMin)?{measuredRtMin:draft.measuredRtMin}:{}),...(draft.rtWindowMin>0?{rtWindowMin:draft.rtWindowMin}:{})})
+   if(draft?.group){
+    collected.push({peak:Number(label),group:{id:draft.group.id,basis:draft.group.basis,members:draft.group.members},assignmentState:draft.state==='confirmed'?'verified':'provisional',...(draft.evidence?{evidence:draft.evidence}:{}),rtWindowMin:draft.rtWindowMin})
+   }else if(draft?.compoundRef){
+    collected.push({peak:Number(label),compoundRef:{...draft.compoundRef,namespace:String(draft.compoundRef.id).split(':')[0]},assignmentState:draft.state==='confirmed'?'verified':'provisional',...(draft.evidence?{evidence:draft.evidence}:{}),...(draft.rtWindowMin>0?{rtWindowMin:draft.rtWindowMin}:{})})
    }else if(existing){
-    collected.push({peak:Number(label),compoundRef:{kind:'ontology',id:existing.compound_ref.id,namespace:String(existing.compound_ref.id).split(':')[0],label:existing.compound_ref.label,...(existing.compound_ref.uri?{uri:existing.compound_ref.uri}:{})},assignmentState:existing.assignment_state==='verified'?'verified':'provisional',measuredRtMin:existing.expected_rt_min,...(existing.rt_window_min>0?{rtWindowMin:existing.rt_window_min}:{})})
+    const group=(existing as GcAssignment&{group?:{id:string;basis:string;members:Array<{compound_ref:OntologyRef;declared_fraction?:number}>}}).group
+    const evidence=object(object(existing).reporting_basis_ref).label
+    collected.push({peak:Number(label),...(group?{group:{id:group.id,basis:group.basis,members:group.members.map(m=>({compoundRef:m.compound_ref,...(m.declared_fraction!==undefined?{declaredFraction:m.declared_fraction}:{})}))}}:{compoundRef:existing.compound_ref}),assignmentState:existing.assignment_state==='verified'?'verified':'provisional',...(evidence?{evidence}:{}),...(existing.rt_window_min>0?{rtWindowMin:existing.rt_window_min}:{})})
    }
   }
   if(collected.length===0&&Object.keys(clearedNames).length===0){setError('Assign or clear at least one peak before saving this review.');return}
@@ -227,9 +232,12 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
  const panelAssignments:DraftAssignment[]=measuredPeaks.flatMap(peak=>{
   const savedName=saved(result!.rows.find(row=>Number(row[fields!.id!])===peak.peak)!)
   const draft=currentDraft(String(peak.peak))
+  const savedGroup=(savedName as GcAssignment&{group?:{id:string;basis:GcDraftGroup['basis'];members:Array<{compound_ref:OntologyRef;declared_fraction?:number}>}}|undefined)?.group
+  const group=draft?.group??(savedGroup?{...savedGroup,label:savedName!.label,members:savedGroup.members.map(m=>({compoundRef:m.compound_ref,...(m.declared_fraction!==undefined?{declaredFraction:m.declared_fraction}:{})}))}:undefined)
+  if(group)return [{peak:peak.peak,compoundId:group.id,label:group.label,state:draft?.state??(savedName?.assignment_state==='verified'?'confirmed':'suggested'),evidence:draft?.evidence??String(object(object(savedName).reporting_basis_ref).label??'Scientist-declared co-eluting group'),rtWindowMin:draft?.rtWindowMin??savedName?.rt_window_min??.15}]
   const ref=draft?.compoundRef??savedName?.compound_ref
   if(!ref)return []
-  return [{peak:peak.peak,compoundId:ref.id,label:ref.label,state:draft?.state??(savedName?.assignment_state==='verified'?'confirmed':'suggested'),evidence:draft?.evidence??(draft?'Selected identity':'Saved in this method'),rtWindowMin:draft?.rtWindowMin??savedName?.rt_window_min??0.15}]
+  return [{peak:peak.peak,compoundId:ref.id,label:ref.label,state:draft?.state??(savedName?.assignment_state==='verified'?'confirmed':'suggested'),evidence:draft?.evidence??String(object(object(savedName).reporting_basis_ref).label??(draft?'Selected identity':'Saved in this method')),rtWindowMin:draft?.rtWindowMin??savedName?.rt_window_min??0.15}]
  })
  const applyPanelAssignments=(next:DraftAssignment[])=>{
   if(next.length===0){setCompound(null);setPicking(false);setNotice('All assignments for this integration are cleared in the working review. Save name changes to persist them.')}
@@ -241,6 +249,9 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
    for(const peak of measuredPeaks){
     const item=byPeak.get(peak.peak)
     if(!item||item.state==='unidentified')continue
+    const prior=currentDraft(String(peak.peak)),stored=assignments.find(a=>a.provenance.source_run_ref.id===result?.runId&&a.provenance.source_peak_label===String(peak.peak)),savedGroup=(stored as GcAssignment&{group?:{id:string;basis:GcDraftGroup['basis'];members:Array<{compound_ref:OntologyRef;declared_fraction?:number}>}}|undefined)?.group
+    const group=prior?.group??(savedGroup?{...savedGroup,label:stored!.label,members:savedGroup.members.map(m=>({compoundRef:m.compound_ref,...(m.declared_fraction!==undefined?{declaredFraction:m.declared_fraction}:{})}))}:undefined)
+    if(group?.id===item.compoundId){rebuilt[String(peak.peak)]={...(result?{sourceRunId:result.runId}:{}),peak:peak.peak,group,state:item.state,evidence:item.evidence,rtWindowMin:item.rtWindowMin};continue}
     rebuilt[String(peak.peak)]={...(result?{sourceRunId:result.runId}:{}),peak:peak.peak,compoundRef:{kind:'ontology',id:item.compoundId,namespace:String(item.compoundId).split(':')[0]!,label:item.label},state:item.state,evidence:item.evidence,rtWindowMin:item.rtWindowMin>0?item.rtWindowMin:0.15,...(Number.isFinite(peak.rtMin)?{measuredRtMin:peak.rtMin}:{})}
    }
    return rebuilt
@@ -254,7 +265,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
   onStatus({runId:latest,runStatus:latestRun?.status??(result?'succeeded':null),detected:result?.rows.length??0,named:namedForRun,pendingNames:Object.keys(draftNames).length})
  },[onStatus,result,data?.runs,data?.method,assignments,draftNames])
 
- const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${draftFor(row)?.compoundRef.label??saved(row)?.label??''}`}))??[]
+ const displayRows=result?.rows.map(row=>({...row,displayLabel:`${row[fields?.id??'']} ${draftFor(row)?.group?.label??draftFor(row)?.compoundRef?.label??saved(row)?.label??''}`}))??[]
  return <section ref={mapContainer} className="gc-review" aria-label="GC chromatogram review">
   <GcProposalReview parameters={parameters??{}} parameterSchema={data?.policy.parameterSchema??{}} fieldScope={fieldScope} areaRejectField={data?.policy.areaRejectField} areaReject={areaReject} assignmentChanges={gcAssignmentChanges({saved:assignments,drafts:draftNames,cleared:clearedNames,runId:result?.runId})} onEdit={()=>{
    revealGcProposalBoard(mapContainer.current?.querySelector<HTMLElement>(formProposal?.operation==='integrate-gc'?'[data-journey-board="gc-integrate"]':'[data-journey-board="gc-identify"]')??null,mapContainer.current)
@@ -263,7 +274,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
 
   <header><div><h3>{data?.entry.payload.sampleName??'Chromatogram review'}</h3><p>{data?.package.payload.title}</p></div>
    <div className="gc-review__header-actions">
-    {namedPeaks.length>0&&<a href="#gc-sample-comparison" className="gc-review__jump" data-testid="gc-compare-jump">Compare a sample →</a>}
+    {namedPeaks.length>0&&<a href="#gc-sample-comparison" className="gc-review__jump" data-testid="gc-compare-jump">Single-sample preview →</a>}
     <button type="button" onClick={onClose}>Close review</button>
    </div>
   </header>
@@ -275,7 +286,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
    <ChromatogramCanvas timeMin={liveTrace.timeMin} signalPa={liveTrace.signalPa} peaks={liveTrace.peaks} selectedPeak={null} onSelectPeak={()=>{}} solventExclusions={liveTrace.solventExclusions} {...(liveTrace.onAddSolventExclusion?{onAddSolventExclusion:liveTrace.onAddSolventExclusion}:{})} t0Min={liveTrace.t0Min} tEndMin={liveTrace.tEndMin}/>
   </div>}
   {data&&parameters&&<>
-   <p>Integration is uncalibrated. Saved peak names are provisional identities.</p>
+   <p>Integration is uncalibrated. Saved identities retain their reviewed states; they do not establish calibrated quantities.</p>
    {(()=>{const events=Array.isArray((parameters as Record<string,unknown>).timed_events)?(parameters as Record<string,unknown>).timed_events as Array<Record<string,unknown>>:[];const offs=events.filter(e=>e.integration==='off');return offs.length===0?<p className="gc-review__warn" data-testid="gc-no-solvent-carried">No solvent region is excluded in this integration — the solvent front will be integrated.</p>:<p className="gc-review__hint" data-testid="gc-solvent-carried">Solvent exclusions carried into this integration: {offs.map(e=>String(e.at_min)).join(', ')} min.</p>})()}
    <details data-journey-board="gc-integrate" tabIndex={-1}><summary>Integration settings</summary><p>{data.policy.methodNotes}</p>{data.policy.areaUnits&&data.policy.areaRejectField&&<FormProposalField path={fieldScope+".areaReject"} value={areaReject}><fieldset><legend>Area reject threshold</legend><label>Value<input aria-label="Area reject value" type="number" min="0" value={areaReject?.value??Number(parameters[data.policy.areaRejectField]??0)} onChange={event=>setAreaReject({value:Number(event.target.value),unit:areaReject?.unit??'pA*min'})}/></label><label>Unit<select aria-label="Area reject unit" value={areaReject?.unit??'pA*min'} onChange={event=>setAreaReject({value:areaReject?.value??Number(parameters[data.policy.areaRejectField!]??0),unit:event.target.value})}>{Object.keys(data.policy.areaUnits).map(unit=><option key={unit}>{unit}</option>)}</select></label><p>Changing the unit declares how this value is interpreted. Old saved thresholds remain pA*min.</p></fieldset></FormProposalField>}<ParameterForm schema={{...data.policy.parameterSchema,...(data.policy.areaRejectField?{properties:Object.fromEntries(Object.entries(object(data.policy.parameterSchema.properties)).filter(([key])=>key!==data.policy.areaRejectField))}:{})}} value={parameters} onChange={setParameters} disabled={!!busy||!!formProposal?.saving} testIdPrefix="gc-params" proposalPath={fieldScope+".parameters"}/></details>
    {!result&&!busy&&(
@@ -314,8 +325,10 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     <label>Retention matching window (min)<input type="number" step="any" min="0" value={windowMin??''} disabled={!!busy||!!formProposal?.saving} onChange={event=>setWindowMin(Number(event.target.value))}/></label>
     <button type="button" disabled={!!busy||!compound} onClick={addName}>Add this name to the review</button>
     <button type="button" disabled={!!busy||!!formProposal?.saving} onClick={()=>clearName(peak)}>Leave this peak unnamed</button>
+    <GcGroupEditor library={library} peak={Number(peak[fields.id!])} disabled={!!busy||!!formProposal?.saving} onAdd={group=>{const id=Number(peak[fields.id!]);setDraftNames(current=>({...current,[id]:{sourceRunId:result.runId,peak:id,group,state:'suggested',rtWindowMin:Number(windowMin??.15),measuredRtMin:Number(peak[fields.rt!])}}));setClearedNames(current=>{const next={...current};delete next[String(id)];return next});setNotice('Group staged for review; save explicitly.')}}/>
+
    </section>}
-   <div className="gc-review__table"><table><thead><tr>{data?.policy.peakColumns.map(column=><th key={column.field}>{column.label}{result.columns.find(c=>c.name===column.field)?.units?` (${result.columns.find(c=>c.name===column.field)!.units})`:''}</th>)}<th>Provisional identity</th></tr></thead><tbody>{result.rows.map((row,index)=>{const draft=draftFor(row);return <tr key={index} className={selected===String(index)?'is-selected':''}>{data?.policy.peakColumns.map((column,i)=><td key={column.field}>{i===0?<button type="button" aria-label={`Select peak ${row[fields.id!]}`} onClick={()=>select(String(index))}>{String(row[column.field]??'—')}</button>:Array.isArray(row[column.field])?(row[column.field] as unknown[]).join(', '):String(row[column.field]??'—')}</td>)}<td>{draft?`${draft.compoundRef.label} (not saved)`:(saved(row)?.label??'Unassigned')}</td></tr>})}</tbody></table></div>
+   <div className="gc-review__table"><table><thead><tr>{data?.policy.peakColumns.map(column=><th key={column.field}>{column.label}{result.columns.find(c=>c.name===column.field)?.units?` (${result.columns.find(c=>c.name===column.field)!.units})`:''}</th>)}<th>Reviewed identity</th></tr></thead><tbody>{result.rows.map((row,index)=>{const draft=draftFor(row);return <tr key={index} className={selected===String(index)?'is-selected':''}>{data?.policy.peakColumns.map((column,i)=><td key={column.field}>{i===0?<button type="button" aria-label={`Select peak ${row[fields.id!]}`} onClick={()=>select(String(index))}>{String(row[column.field]??'—')}</button>:Array.isArray(row[column.field])?(row[column.field] as unknown[]).join(', '):String(row[column.field]??'—')}</td>)}<td>{draft?`${draft.group?.label??draft.compoundRef?.label??'Unassigned'} (not saved)`:(saved(row)?.label??'Unassigned')}</td></tr>})}</tbody></table></div>
    {savedReceipt&&pendingCount===0&&(
     <section className="gc-review__receipt" aria-label="Saved review" data-testid="gc-save-receipt">
      <strong>Saved.</strong>{' '}
@@ -339,7 +352,7 @@ export function GcIntegrationReview({entryId='',measurementId,onClose,onUpdated,
     {...(data?.package.payload.storageDeviceId&&data.package.payload.directoryKey?{standardAcquisition:{deviceId:String(data.package.payload.storageDeviceId),directoryKey:String(data.package.payload.directoryKey)}}:{})}
     timedEvents={comparisonTimedEvents}
     {...(comparisonAreaRejectPaMin!==undefined?{areaRejectPaMin:comparisonAreaRejectPaMin}:{})}
-    assignments={namedPeaks}
+    assignments={namedPeaks.filter(a=>!!a.compound_ref)}
     {...(library?{library}:{})}
     disabled={!!busy||!!formProposal?.saving}
    /></div>

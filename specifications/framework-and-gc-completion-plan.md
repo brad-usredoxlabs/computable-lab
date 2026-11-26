@@ -1,6 +1,6 @@
 # Framework and GC Component Completion Plan
 
-**Status:** Stages 1–2 implemented; Stages 3–5 planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
+**Status:** Stages 1–3 implemented; Stages 4–5 planned. **Baseline:** `633199e77`, 2026-11-26. This plan adds five new delivery stages after the original GC Analysis stages A–E. Stage 1's scope and verification are recorded in [its implementation receipt](framework-gc-stage-1-20261126.md); it adds no navigation command or scientific writer.
 
 Complete the shared discovery and transition mechanism, migrate GC Standard Review to the modern component contract, and qualify the complete multi-sample GC Analysis workflow. A scientist must be able to save a standard, ask to compare multiple samples, and continue in GC Analysis with that exact standard version and the original conversation retained.
 
@@ -11,7 +11,7 @@ Complete the shared discovery and transition mechanism, migrate GC Standard Revi
 | Shared discovery | Stages 1–2 expose declared destinations, native readiness and shared transitions | Adopt declarations across remaining components |
 | Shared navigation | The shared transition command and AI/manual controls retain exact saved inputs and both forms | Complete remaining component adoption and whole-journey qualification |
 | Completion context | Stage 1 separates pending proposals, verified reusable outputs, execution, freshness and workflow position, retaining them in AI projection | Continue component-specific adoption; historical viewed position remains unknown until a view owner supplies it |
-| GC Standard Review | Native saves, inspection and verified reusable standard context work; `gc-review` remains a legacy admission exception | Complete `native-ai-v1` adoption and a qualified GC Analysis handoff |
+| GC Standard Review | Qualified `native-ai-v1` owner with scientist-requested identity changes and a versioned GC Analysis handoff | Complete downstream GC Analysis and whole-journey qualification |
 | GC Analysis | Collections, multi-sample matching, within-sample percentages, reports and exports are implemented | Audit independent entry, retained task ownership, all boards and the complete producer-to-report workflow |
 | Qualification | Installation and declared component suites can pass while a user journey remains broken | Require explicit transition coverage and retained end-to-end evidence for complete journey claims |
 
@@ -63,6 +63,8 @@ Native admission rechecks actor, installation, source receipt, revisions, access
 **Acceptance:** generic fixtures and a non-GC producer/consumer pair prove transitions, independent entry and return-to-producer behavior. Cover an open producer with valid accepted output, unsaved edits, unavailable consumers, competing devices, permission revocation, duplicate submission and restart. Source-store and runner assertions prove that navigation itself performs no scientific work.
 
 ## Stage 3 Modern GC Standard Review
+
+**Implemented:** component-local native proposal schemas/instructions, source-bound intake and evidence inspection, explicit identity-state/window changes, preserved scientific evidence, group support, saved-version history and multi-sample continuation. The legacy override and admission exception are removed after qualification. See [the Stage 3 receipt](framework-gc-stage-3-20261126.md) for tested scope and remaining Stage 4–5 work.
 
 Enroll `gc-review` in `native-ai-v1` with complete operation schemas, component-local instructions, source-bound inspection, recovery and qualification. Remove its legacy admission exception and central chat-policy override only after the replacement path passes. Retain existing standalone and conversation-owned routes and native scientific owners.
 

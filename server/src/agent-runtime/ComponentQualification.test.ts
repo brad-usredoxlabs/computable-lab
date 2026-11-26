@@ -12,7 +12,7 @@ it('requires literal existing workspace test files and refuses missing, escaping
 });
 it('does not qualify a legacy or nonexistent component merely because discovery can list it',async()=>{
  const f=await recordHarness();fixtures.push(f);
- await expect(componentQualificationPlan(f.ctx,'gc-review')).rejects.toThrow(/legacy.*enroll/);
+ await expect(componentQualificationPlan(f.ctx,'formulation-preparation')).rejects.toThrow(/legacy.*enroll/);
  await expect(componentQualificationPlan(f.ctx,'unregistered-fixture')).rejects.toThrow(/not registered/);
 });
 it('plans the shared and declared suites for an admitted profile without claiming scientific qualification',async()=>{

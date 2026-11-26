@@ -2,8 +2,15 @@ import {request} from '../../shared/api/client'
 import type {RefComboboxProps} from '../../editor/taptab/RefCombobox'
 import type {OntologyRef} from '../../shared/ref'
 
+export interface GcGroupMember {compound_ref:OntologyRef; declared_fraction?:number}
+export interface GcGroup {id:string; basis:'unresolved'|'declared-fraction'; members:GcGroupMember[]}
 export interface GcAssignment {
- label:string; compound_ref:OntologyRef; expected_rt_min:number; rt_window_min:number; assignment_state:string
+ label:string
+ /** Present on a single-compound assignment… */
+ compound_ref?:OntologyRef
+ /** …and this instead on a declared co-eluting GROUP (one measured peak). */
+ group?:GcGroup
+ expected_rt_min:number; rt_window_min:number; assignment_state:string
  provenance:{source_run_ref:{id:string};source_peak_label:string;source_peak_artifact_ref?:{id:string}}
 }
 export interface GcReviewState {

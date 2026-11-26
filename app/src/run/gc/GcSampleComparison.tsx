@@ -184,7 +184,7 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
           .sort((a, b) => Math.abs(a.rtMin - standardRt) - Math.abs(b.rtMin - standardRt))[0]
         if (!best) {
           return {
-            label: assignment.label, compoundId: assignment.compound_ref.id, standardRtMin: standardRt,
+            label: assignment.label, compoundId: assignment.compound_ref?.id??assignment.group?.id??'', standardRtMin: standardRt,
             sampleRtMin: null, deltaRtMin: null, standardAreaPaS: standardPeak?.areaPaS ?? null, areaPaS: null,
             ratioToStandard: null, shareOfMatchedPct: null, shareOfTotalSamplePct: null,
             state: 'outside-window' as const,
@@ -192,7 +192,7 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
         }
         used.add(best.peak)
         return {
-          label: assignment.label, compoundId: assignment.compound_ref.id, standardRtMin: standardRt,
+          label: assignment.label, compoundId: assignment.compound_ref?.id??assignment.group?.id??'', standardRtMin: standardRt,
           sampleRtMin: best.rtMin, deltaRtMin: best.rtMin - standardRt,
           standardAreaPaS: standardPeak?.areaPaS ?? null, areaPaS: best.areaPaS,
           ratioToStandard: standardPeak?.areaPaS ? (best.areaPaS ?? 0) / standardPeak.areaPaS : null,
@@ -236,7 +236,8 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
 
   return (
     <section id="gc-sample-comparison" tabIndex={-1} className="gc-compare" aria-label="Compare the standard with a sample" data-testid="gc-sample-comparison">
-      <h3>Compare this standard with a sample</h3>
+      <h3>Single-sample preview</h3>
+      <p>Optional provisional preview. Use Compare multiple samples to open GC Analysis with the saved annotated standard.</p>
       {stale&&<p role="status" className="gc-review__warn" data-testid="gc-comparison-needs-review">Comparison needs review: the standard assignments, selected source or comparison settings changed. The results below retain their previous inputs. Compare again to use the revised inputs.</p>}
       <p className="gc-workflow__hint">
         Read-only comparison: the sample is integrated with the SAME solvent exclusions and area reject as the standard

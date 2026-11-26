@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "component": "gc-review",
+  "profile": "native-ai-v1",
+  "contractHash": "e177fed58950f0c45ba01a70dee4723ecbfd8425256a6d07eac3dceeda25ed15",
+  "tests": {
+    "server": [
+      "src/schema/portableSchema.test.ts",
+      "src/agent-runtime/NativeProposal.test.ts",
+      "src/agent-runtime/ComponentQualification.test.ts",
+      "src/agent-runtime/ComponentCatalogue.test.ts",
+      "src/agent-runtime/ComponentContinuation.test.ts",
+      "src/agent-runtime/ComponentTransition.test.ts",
+      "src/agent-runtime/SequenceLibraryTaskService.test.ts",
+      "src/ai/componentCatalogueGrounding.test.ts",
+      "src/agent-runtime/GcConfirmationSave.test.ts",
+      "src/agent-runtime/GcTaskService.test.ts",
+      "src/agent-runtime/NativeGcInspection.test.ts",
+      "src/ai/AgentOrchestrator.nativeDialogue.test.ts",
+      "src/analysis/GcDialogueContext.test.ts",
+      "src/analysis/GcReview.test.ts",
+      "src/analysis/GcWorkflow.test.ts",
+      "src/agent-runtime/GcModernComponent.test.ts",
+      "src/analysis/GcFormProposal.test.ts",
+      "src/analysis/GcStandardIdentities.test.ts",
+      "src/analysis/GcAnnotatedStandard.test.ts"
+    ],
+    "app": [
+      "src/agent/AgentTaskProvider.test.tsx",
+      "src/agent/ComponentNavigation.test.tsx",
+      "src/agent/ComponentInspectionPage.test.tsx",
+      "src/agent/ChatActivity.test.tsx",
+      "src/shared/ai/assistantContent.test.ts",
+      "src/shared/hooks/useAiChat.gcProposal.test.tsx",
+      "src/run/gc/GcStandardContinuation.test.tsx",
+      "src/run/gc/GcReviewPage.save.test.tsx",
+      "src/run/gc/GcIntegrationReview.test.tsx",
+      "src/run/gc/GcAssignmentChanges.test.tsx",
+      "src/run/gc/useGcNativeReview.test.tsx"
+    ]
+  },
+  "scope": "automated-contract-and-component-suites",
+  "limits": "Domain scientific claims and browser qualification require their own retained evidence; passing this command alone does not certify them.",
+  "checkedAt": "2026-11-26T18:46:12.131Z",
+  "status": "automated-suites-passed",
+  "results": [
+    {
+      "workspace": "server",
+      "passed": true,
+      "elapsedMs": 181488
+    },
+    {
+      "workspace": "app",
+      "passed": true,
+      "elapsedMs": 22163
+    }
+  ],
+  "testCounts": {
+    "server": 172,
+    "app": 51
+  },
+  "browser": {
+    "suite": "app/e2e/gc-standard-component.spec.ts and gc-proposal-review.spec.ts",
+    "project": "Chromium",
+    "passed": 5,
+    "widths": [
+      1440,
+      390,
+      320
+    ],
+    "scope": "actual GC/shared controls and buffered-edit recovery against deterministic HTTP fixtures; proposal display uses local state"
+  },
+  "additionalChecks": [
+    "Combined pending GC workspace: native review, one-click save/history, continuation and preview tests pass.",
+    "Scoped count regression retains 34 historical annotations while reporting 36 current identities.",
+    "No configured-model smoke test or complete multi-sample-to-report release campaign is claimed.",
+    "Legacy method/integration-only naming and peak-only history pass; final payload type guards retain the seven legacy review tests.",
+    "Type checking has six pre-existing server multipart errors and ten pre-existing app form/test declaration errors; no new errors remain."
+  ]
+}
