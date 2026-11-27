@@ -36,8 +36,8 @@ it('never resolves overlapping windows by order and requires reasons for manual 
  expect(()=>buildGcComparisonMatrix(c,[1,2],corrected.slice(1))).toThrow(/every sample/);
 });
 
-it('retains unsupported grouped identities and pending integrations as unresolved',()=>{
- const c=context();c.targets[0]!.supported=false;c.targets[0]!.diagnostic='Unresolved group';c.samples[0]!.state='awaiting-integration';c.samples[0]!.rows=[];
+it('retains unsupported duplicate identities and pending integrations as unresolved',()=>{
+ const c=context();c.targets[0]!.supported=false;c.targets[0]!.diagnostic='Duplicate identity';c.samples[0]!.state='awaiting-integration';c.samples[0]!.rows=[];
  const matrix=buildGcComparisonMatrix(c,[1,2],suggestGcMatrixMatches(c,[1,2]));expect(matrix.rows[0]!.cells.a!.state).toBe('unusable');expect(matrix.rows[1]!.cells.a!.state).toBe('awaiting-integration');expect(matrix.rows[0]!.cells.b!.area_pa_min).toBeNull();
 });
 
@@ -63,6 +63,7 @@ it('inspects, previews and rejects without scientific writes; accepts a versione
  const draft=await f.native.compile({adapter:'gc-review',intent});expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);expect(await f.ctx.store.list({kind:'gc-comparison'})).toHaveLength(0);await f.native.reject(gcTuple(draft));
  const saved=await f.review(intent);expect(await f.native.accept(gcTuple(saved.draft))).toEqual(saved.result);
  const comparison=await readGcComparison(f.ctx,gcTestActor,saved.result.comparisonRef),matrix=object(comparison.payload.matrix);expect((matrix.rows as any[])[0].cells[inspection.samples[1]!.id].selected_area_percent).toBe(50);
+ const reopened=await inspectGcComparison(f.ctx,gcTestActor,'RUN-GCA-TEST',{collectionRef:intent.collectionRef,comparisonRef:saved.result.comparisonRef});expect(reopened.matrix).toEqual(comparison.payload.matrix);
  expect(await f.ctx.store.list({kind:'gc-comparison'})).toHaveLength(1);expect(contentHash(await f.ctx.store.list({kind:'analysis-run'}))).toBe(before);expect(run).not.toHaveBeenCalled();
  const frozen=contentHash(comparison.payload);const revised=await f.review({...intent,previousRef:saved.result.comparisonRef,title:'Explicit subset revision',selectedPeaks:[1],matches:inspection.matches.filter(m=>m.standardPeak===1)});expect(revised.result.comparisonId).not.toBe(saved.result.comparisonId);expect(contentHash((await readGcComparison(f.ctx,gcTestActor,saved.result.comparisonRef)).payload)).toBe(frozen);
  await expect(inspectGcComparison(f.ctx,'USR-OTHER','RUN-GCA-TEST',{collectionRef:intent.collectionRef})).rejects.toThrow(/unavailable/);
@@ -78,3 +79,16 @@ it('rejects stale table evidence and changed original bytes before acceptance',a
  const draft=await f.native.compile({adapter:'gc-review',intent});expect(draft.canAccept).toBe(true);
  await writeFile(join(f.source,'SAMPLE.D/FID1A.CH'),'Changed original sample after matrix review.');await expect(f.native.accept(gcTuple(draft))).rejects.toThrow(/changed|review|hash|blocked/i);expect(await f.ctx.store.list({kind:'gc-comparison'})).toHaveLength(0);
 },120000);
+
+it('counts a group’s combined peak once and keeps ambiguous or saturated group matches unresolved',()=>{
+ const c=context(),group={id:'GRP-A',basis:'unresolved',members:[{compound_ref:{id:'TEST:A'}},{compound_ref:{id:'TEST:B'}}]};
+ const grouped={...c,targets:[{...target(1),compoundRef:undefined,group},target(2)]};
+ const matrix=buildGcComparisonMatrix(grouped,[1,2],suggestGcMatrixMatches(grouped,[1,2]));
+ expect(matrix.rows).toHaveLength(2);expect(matrix.rows[0]!.group).toEqual(group);expect(matrix.rows[0]).not.toHaveProperty('compoundRef');
+ expect(matrix.columns.find(c=>c.id==='a')!.denominator).toBe(30);expect(matrix.rows[0]!.cells.a!.selected_area_percent).toBeCloseTo(200/3);
+ expect(matrix.rows[0]!.cells.a!.diagnostic).toMatch(/combined measured peak/);
+ grouped.samples[0]!.rows.push(peak(4,7,1.01));const ambiguous=suggestGcMatrixMatches(grouped,[1,2]);expect(ambiguous[0]!.samplePeak).toBeNull();
+ const unresolved=buildGcComparisonMatrix(grouped,[1,2],ambiguous);expect(unresolved.columns.find(c=>c.id==='a')!.denominator).toBeNull();
+ grouped.samples[0]!.rows=[peak(1,20,1,true),peak(2,10)];const saturated=buildGcComparisonMatrix(grouped,[1,2],suggestGcMatrixMatches(grouped,[1,2]));expect(saturated.rows[0]!.cells.a!.area_pa_min).toBeNull();
+ expect(()=>buildGcComparisonMatrix(grouped,[1,2],suggestGcMatrixMatches(grouped,[1,2]).map(m=>({...m,samplePeak:1,reason:'Duplicate attempt'})))).toThrow(/distinct/);
+});

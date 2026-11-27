@@ -13,7 +13,8 @@ import {gcReviewPolicy} from '../../../server/src/analysis/GcReview.ts'
 import {ChatTaskService} from '../../../server/src/agent-runtime/ChatTaskService.ts'
 import {taskRoot} from '../../../server/src/agent-runtime/WorkspaceTaskEntry.ts'
 import {parse} from 'yaml'
-const {directory,suffix}=JSON.parse(process.argv[2]!)
+const {directory,suffix,widths=[1440,390,320]}=JSON.parse(process.argv[2]!)
+assert(Array.isArray(widths)&&widths.length&&new Set(widths).size===widths.length&&widths.every((w:number)=>[1440,390,320].includes(w)))
 assert(/^\/tmp\/computable-stage5-[a-zA-Z0-9-]+$/.test(directory));assert(/^[A-Z0-9]+$/.test(suffix))
 const source=join(directory,'source'),h=await recordHarness(join(directory,'data/worktrees/main'))
 function acquisition(a:number,b:number){
@@ -24,7 +25,7 @@ try{
  h.ctx.store=createRecordStore(h.ctx.repoAdapter,h.ctx.validator,h.ctx.lintEngine,{seedDir:fileURLToPath(new URL('../../../records/seed',import.meta.url))});h.ctx.authorizationService=new AuthorizationService(h.ctx.store);h.ctx.storageService=new StorageService([{id:'stage5-gc',label:'Synthetic acquisitions',kind:'local-mount',mountPath:source,default:true}]);
  for(const [name,a,b]of [['STANDARD',20000,12000],['SAVED',24000,10000],['RAWB',10000,25000],['RAWC',30000,15000]] as const){const dir=join(source,name+'.D');await mkdir(join(dir,'ACQ.M'),{recursive:true});await writeFile(join(dir,'SAMPLE.XML'),'<Sample><Name>Stage 5 synthetic '+name+'</Name></Sample>');await writeFile(join(dir,'FID1A.CH'),acquisition(a,b));await writeFile(join(dir,'ACQ.M/ACQ.TXT'),'Acq. Method: TEST.M\n');for(const f of ['INJECTOR.MTH','I7673.MTH','INFO.MTH'])await writeFile(join(dir,'ACQ.M',f),'Identical synthetic acquisition asset')}
  const fixtures=[]
- for(const width of [1440,390,320]){
+ for(const width of widths){
   const actor=`USR-STAGE5-${suffix}-${width}`,runId=`RUN-stage5-${suffix}-${width}`,foreignRunId=runId+'-foreign',methodId=`GCM-stage5-${suffix}-${width}`,threadId=`stage5-${suffix}-${width}`;
   const save=async(schema:string,payload:any)=>{const record=await create(h.ctx,schema,payload);await h.ctx.authorizationService.ensureOwnerPolicy(record,actor);return record};assert.equal(await h.ctx.store.get(actor),null);
   await save('user',{kind:'user',recordId:actor,username:`stage5-${suffix.toLowerCase()}-${width}`,displayName:'Stage 5 disposable browser scientist',email:`stage5-${suffix.toLowerCase()}-${width}@example.test`,status:'active'});

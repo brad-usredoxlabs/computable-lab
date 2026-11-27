@@ -13,6 +13,14 @@ import {qualificationTestPaths} from './ComponentQualification.js';
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 type Context=Pick<AppContext,'validator'|'schemaDir'>;
 export interface JourneyCampaign {producer:string;transition?:string;server:string[];app:string[];browser:string;cases:string[];modelPrompt?:string;scientificLimits:string;fixtures?:string[]}
+/** Non-TypeScript engines, registries and styles can change observed journey behavior too. */
+export async function journeyFixturePath(path:string){
+ const allowed=/^(?:(?:app\/(?:src|e2e\/fixtures)|server\/src)\/[A-Za-z0-9_./-]+\.(?:mts|ts|tsx|css)|server\/python-executor-service\/src\/[A-Za-z0-9_./-]+\.py|schema\/[A-Za-z0-9_./-]+\.ya?ml)$/;
+ if(!allowed.test(path)||path.split('/').includes('..'))throw new Error('Invalid journey fixture path.');
+ const actual=await realpath(resolve(root,path)),inside=relative(root,actual);
+ if(inside.startsWith('..')||isAbsolute(inside)||!(await stat(actual)).isFile())throw new Error('Fixture escapes the repository or is not a file.');
+ return actual;
+}
 export async function journeyCampaigns(ctx:Context){
  const value=parse(await readFile(resolve(root,'config/agent/journey-qualification.yaml'),'utf8')) as {version:1;journeys:Record<string,JourneyCampaign>};
  if(!ctx.validator.validate(value,'https://computable-lab.com/schema/computable-lab/workflow/journey-qualification.schema.yaml').valid)throw new Error('Journey qualification declarations are invalid.');
@@ -53,7 +61,7 @@ export async function journeyQualificationPlan(ctx:Context,id:string,registry=un
   'server/src/agent-runtime/AgentTaskRuntime.ts','server/src/agent-runtime/TaskProjection.ts','server/src/agent-runtime/ComponentContinuation.ts','server/src/agent-runtime/InteractionController.ts','server/src/agent-runtime/NativeProposal.ts','server/src/agent-runtime/JourneyQualification.ts','server/src/ai/nativeDialogue.ts','server/src/ai/AgentOrchestrator.ts','app/src/shared/api/agentTaskClient.ts','app/src/agent/AgentTaskProvider.tsx','app/src/agent/ComponentNavigation.tsx','app/src/agent/ComponentInspectionPage.tsx','app/src/collections/useCreationField.ts','app/src/journeys/useTaskDecision.ts','server/src/agent-runtime/ComponentQualification.ts','server/src/scripts/qualifyJourney.ts','server/src/scripts/qualifyComponent.ts','scripts/scaffold-journey-component.mjs','scripts/collect-journey-evidence.mjs','scripts/test-journey-components.mjs'];
  for(const workspace of ['server','app'] as const)for(const path of await qualificationTestPaths(workspace,shared[workspace]))paths.push(workspace+'/'+path);
  for(const component of components)for(const workspace of ['server','app'] as const)for(const path of await qualificationTestPaths(workspace,registry.adapters[component]!.discovery!.qualification![workspace]))paths.push(workspace+'/'+path);
- for(const path of campaign.fixtures??[]){if(!/^(app\/(src|e2e\/fixtures)|server\/src)\/[A-Za-z0-9_./-]+\.(mts|ts|tsx)$/.test(path)||path.split('/').includes('..'))throw new Error('Invalid journey fixture path.');const actual=await realpath(resolve(root,path));if(relative(root,actual).startsWith('..'))throw new Error('Fixture escapes the repository.');paths.push(path)}
+ for(const path of campaign.fixtures??[]){await journeyFixturePath(path);paths.push(path)}
  const fixtures=Object.fromEntries(await Promise.all(paths.map(async p=>[p,createHash('sha256').update(await readFile(resolve(root,p))).digest('hex')])));
  const contracts=Object.fromEntries(components.map(component=>[component,componentContractFingerprint(ctx,component,registry!)]));
  return {version:1 as const,journey:id,components,contracts,campaign,tests,fixtures,contractHash:contentHash({campaign,contracts,fixtures}),scope:'whole-journey' as const};

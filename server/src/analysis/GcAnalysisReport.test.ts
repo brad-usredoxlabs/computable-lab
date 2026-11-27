@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import Fastify from 'fastify';
 import {gcAnalysisHarness,gcTestActor,gcTuple} from '../contracts/gcAnalysisHarness.js';
 import {inspectGcComparison} from './GcComparison.js';
-import {inspectGcReport,readGcReport,exportGcReport,gcCsvCell,gcReportHtml,registerGcReportRoutes} from './GcAnalysisReport.js';
+import {inspectGcReport,readGcReport,exportGcReport,gcCsvCell,gcReportHtml,gcReportCsv,registerGcReportRoutes} from './GcAnalysisReport.js';
 import {contentHash,object} from '../revisions/RecordRevisionService.js';
 import {readGcAnalysisResults} from './GcAnalysis.js';
 import {AnalysisRunner} from './analysisRunner.js';
@@ -22,6 +22,7 @@ async function setup(partial=false){
 it('neutralizes spreadsheet text formulas and escapes every user-authored HTML field without changing numeric negatives or zero',()=>{
  expect(gcCsvCell('  =SUM(A1:A2)')).toBe('"\'  =SUM(A1:A2)"');expect(gcCsvCell('@IMPORT')).toBe('"\'@IMPORT"');expect(gcCsvCell('\tbad')).toBe('"\'\tbad"');expect(gcCsvCell('a,"b"')).toBe('"a,""b"""');expect(gcCsvCell(-2)).toBe('-2');expect(gcCsvCell(0)).toBe('0');expect(gcCsvCell(null)).toBe('');
  const pin={id:'SAFE',revisionRef:{id:'REV'}},report={title:'<script>alert(1)</script>',summary:'<img onerror=bad>',createdBy:'<user>',createdAt:'now',metric:{label:'Area',unit:'%',definition:'a < b'},columns:[{id:'a',label:'<sample>',role:'sample',denominator:1}],rows:[{label:'<compound>',compoundRef:{id:'<id>'},cells:{a:{value:0,diagnostic:'<unsafe>'}}}],interpretation:'A & B',notes:'<script>bad</script>',comparisonRef:pin,collectionRef:pin,annotatedStandardRef:pin,evidenceHash:'hash'};
+ const legacy=gcReportCsv({...report,rows:[{...report.rows[0],compoundRef:undefined}]} as any,pin as any);expect(legacy.trim().split('\r\n')[1]).toMatch(/,"","","","",""$/);
  const text=gcReportHtml(report as any,pin as any);expect(text).not.toContain('<script>');expect(text).toContain('&lt;compound&gt;');expect(text).toContain('&lt;sample&gt;');expect(text).toContain('<td>0');expect(text).toContain('A &amp; B');
 });
 
@@ -56,4 +57,21 @@ it('retains explicit partial reports with null cells and never certifies incompl
 it('blocks changed original bytes before report acceptance and before later export while retaining the accepted record',async()=>{
  const {f,intent}=await setup(),saved=await f.review(intent),hash=contentHash((await f.ctx.store.get(String(saved.result.reportId)))!.payload),draft=await f.native.compile({adapter:'gc-review',intent:{...intent,title:'Second report review'}});expect(draft.canAccept).toBe(true);
  await writeFile(join(f.source,'SAMPLE.D/FID1A.CH'),'Changed after report review.');await expect(f.native.accept(gcTuple(draft))).rejects.toThrow(/changed|hash|review|blocked/i);await expect(exportGcReport(f.ctx,gcTestActor,'RUN-GCA-TEST',String(saved.result.reportId),'csv')).rejects.toThrow(/changed|hash|integrity/i);expect(contentHash((await f.ctx.store.get(String(saved.result.reportId)))!.payload)).toBe(hash);expect((await readGcAnalysisResults(f.ctx,gcTestActor,'RUN-GCA-TEST')).verified).toBe(false);
+},120000);
+
+it.each(['unresolved','declared-fraction'] as const)('retains %s groups as one measured row across matching, native saves, reports and all exports',async basis=>{
+ const f=await gcAnalysisHarness(basis);fixtures.push(f);const second=await f.integration('GROUP-SECOND',[5,15]);
+ const collection=await f.review({operation:'save-gc-sample-collection',runId:'RUN-GCA-TEST',annotatedStandardRef:f.standard.annotatedStandardRef,title:'Grouped measurements',samples:[{measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId},{measurementId:second.measurementId,analysisRunId:second.analysisRunId}]});
+ const before=contentHash(await f.ctx.store.list({kind:'analysis-run'})),i=await inspectGcComparison(f.ctx,gcTestActor,'RUN-GCA-TEST',{collectionRef:collection.result.collectionRef});
+ expect(i.compounds.find(c=>c.standardPeak===1)).toMatchObject({supported:true,group:{id:'GRP-SYNTHETIC',basis}});expect([...i.selectedPeaks].sort()).toEqual([1,2]);
+ const group=i.compounds.find(c=>c.standardPeak===1)!.group!;expect(group.members).toHaveLength(2);expect(i.matrix!.rows).toHaveLength(2);
+ const comparison=await f.review({operation:'save-gc-comparison',runId:'RUN-GCA-TEST',collectionRef:collection.result.collectionRef,evidenceHash:i.evidenceHash,selectedPeaks:i.selectedPeaks,matches:i.matches,title:'Combined group areas',notes:'Reviewed group-level matches; member quantities are unknown.'});
+ const report=await f.review({operation:'finish-gc-comparison',runId:'RUN-GCA-TEST',comparisonRef:comparison.result.comparisonRef,title:'Combined group report',notes:'Standard fractions are not sample fractions.',metricId:'selected_area_percent',includeStandard:true,completeness:'complete'});
+ const accepted=await readGcReport(f.ctx,gcTestActor,report.result.reportRef),row=accepted.payload.rows.find(r=>r.standardPeak===1)!,sampleId=i.samples[0]!.id,otherId=i.samples[1]!.id;
+ expect(row.group).toEqual(group);expect(row).not.toHaveProperty('compoundRef');expect(row.cells[sampleId]!.value).toBeCloseTo(200/3);expect(row.cells[otherId]!.value).toBe(25);
+ expect(accepted.payload.columns.find(c=>c.id===sampleId)!.denominator).toBe(30);expect(row.cells[sampleId]!.diagnostic).toMatch(/member amounts are not determined/);
+ const json=JSON.parse((await exportGcReport(f.ctx,gcTestActor,'RUN-GCA-TEST',String(report.result.reportId),'json')).content);expect(json.report.rows).toHaveLength(2);expect(json.report.rows.find((r:any)=>r.group).group).toEqual(group);expect(json.comparison.matrix.rows.find((r:any)=>r.group).group).toEqual(group);expect(json.report.rows.find((r:any)=>r.group).cells[sampleId].value).toBe(row.cells[sampleId]!.value);
+ const csv=(await exportGcReport(f.ctx,gcTestActor,'RUN-GCA-TEST',String(report.result.reportId),'csv')).content;expect(csv).toContain('group_members');expect(csv).toContain('GRP-SYNTHETIC');expect(csv).toContain('co-eluting-group');expect(csv).toContain(basis);
+ const html=(await exportGcReport(f.ctx,gcTestActor,'RUN-GCA-TEST',String(report.result.reportId),'html')).content;expect(html).toContain('Co-eluting group: combined measured peak only');expect(html).toContain('Synthetic C');expect(html).toContain('Standard basis: '+basis);
+ expect(contentHash(await f.ctx.store.list({kind:'analysis-run'}))).toBe(before);
 },120000);

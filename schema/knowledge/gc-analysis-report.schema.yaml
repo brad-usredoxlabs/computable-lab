@@ -46,10 +46,14 @@ properties:
       type: object
       additionalProperties: false
       required: [standardPeak, label, cells]
+      not: {required: [compoundRef, group]}
       properties:
         standardPeak: {type: number}
         label: {type: string}
         compoundRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+        group:
+          description: Frozen standard group identity. Values represent its combined measured peak; member amounts are not allocated.
+          $ref: 'https://computable-lab.com/schema/computable-lab/gc-method.schema.yaml#/properties/analysis/properties/compound_assignments/items/properties/group'
         cells:
           type: object
           additionalProperties:

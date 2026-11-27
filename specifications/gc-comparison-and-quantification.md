@@ -1,6 +1,6 @@
 # Conversation-owned GC comparison and quantification (CC-13)
 
-**Coverage update 2026-11-26:** Stages 1–4 now provide the shared saved-standard
+**Coverage update 2026-11-26:** Stages 1–5 now provide the shared saved-standard
 handoff, modern GC Standard Review, independent GC Analysis entry, mixed-source
 sample collections, six active/historical boards, matching/matrices and pinned
 reports/exports. Reuse an existing verified annotated standard even when pending
@@ -9,8 +9,9 @@ sample; sample peak naming, nominal standard fractions and calibration facts
 are not required. The original pairwise response/calibration operations remain
 separate optional workflows. Native workflow/math, real-runner and rendered-control
 fixtures have distinct retained evidence in [Stage 4](framework-gc-stage-4-20261126.md).
-Stage 5 retains the full live browser/model release campaign and shared gate
-requirements; component installation alone is not whole-release qualification.
+Stage 5 passed the full live browser/model release campaign and enforces shared gate
+requirements; component installation alone is not whole-release qualification. Retained
+proof applies to its exact source fingerprint; later combined GC changes require a new campaign.
 
 Stage B adds the versioned handoff between **GC Standard Review** and **GC
 Analysis**. Accepting `finish-gc-review` publishes a new
@@ -18,8 +19,9 @@ Analysis**. Accepting `finish-gc-review` publishes a new
 record, schema version 1, together with the existing measurement completion.
 Its revision-pinned `annotatedStandardRef` is the reusable output. Preview,
 rejection, browsing and restoration do not publish one, integrate data or migrate
-old reviews. A previously completed review needs an explicit new completion
-review to publish this output. Each accepted completion is a distinct version;
+old reviews. A historical completion without an annotated-standard output needs an explicit new
+completion review to publish it. A completion that already carries a verified output
+is reused even when there is no pending review; it is never republished for navigation. Each accepted completion is a distinct version;
 acceptance retries reuse the same receipt and output.
 
 The handoff freezes the exact reviewed compound IDs, labels, assignment states,
@@ -45,12 +47,11 @@ or loading every chromatogram. A changed or unreadable source blocks use instead
 of substituting another standard. Direct old measurement/run inputs remain an
 explicit legacy compatibility path with their original freshness checks.
 
-This stage adds the typed handoff and selector. Multi-sample intake, matching,
-the selected-compound percentage matrix and export are subsequent stages. Their
-chosen default percentage is each compound's area divided by the sum of selected
+The implemented workflow includes the typed handoff and selector, multi-sample intake,
+matching, the selected-compound/group percentage matrix and export. The default percentage is each compound's area divided by the sum of selected
 compound areas **within that sample**, times 100. It is distinct from the existing
-relative-response calculation below. Samples will support saved integrations and
-original GC folders with explicit integration; the standard will be an optional,
+relative-response calculation below. Samples support saved integrations and
+original GC folders with explicit integration; the standard is an optional,
 clearly marked reference column.
 
 Stage C implements a **versioned sample collection** on GC Analysis. The
@@ -106,8 +107,12 @@ standard identities. Unique candidates inside the standard's measured RT window
 are suggestions for review. Multiple candidates and overlapping windows remain
 unresolved. Each selected compound needs one explicit peak or unresolved decision
 per sample; one sample peak cannot serve two compounds. An out-of-window manual
-correction needs a reason. Unresolved standard groups cannot establish individual
-compound areas. Library order, nominal fractions and certificate RTs do not supply
+correction needs a reason. Co-eluting groups match at group level: one measured RT, one sample peak and one
+combined-area row. Their frozen member identities and standard allocation basis travel
+with comparison/report rows and exports. Neither unresolved nor declared-fraction
+standard groups establish sample member identities, fractions or individual areas.
+A standard ratio is provenance, never a sample allocation. Unknown group matches
+remain unresolved and one peak cannot be reused for another compound or group. Library order, nominal fractions and certificate RTs do not supply
 sample identities.
 
 The matrix defaults to `selected_area_percent`: 100 × compound area / sum of all
@@ -150,8 +155,9 @@ states and an explicit `complete` or `partial` classification. Null values stay
 null; real numeric zeros stay zero. A caller cannot certify a partial report as
 complete. Unsaved comparison edits must be saved or discarded before reporting.
 
-Acceptance completes the originating GC Analysis task with verified report and
-report-revision outputs. Lost responses and reopening reuse the accepted receipt
+Acceptance completes the GC Analysis component with verified report and
+report-revision outputs. The accepted result remains the read-only surface. An unfinished
+producer keeps the outer task active; returning to its retained edits is explicit. Lost responses and reopening reuse the accepted receipt
 and report; they never integrate or publish again. Legacy engine-backed
 `finish-gc-analysis` retains its measurement, analysis-run and artifact evidence
 requirements. Reporting completion is distinct from experimental execution.

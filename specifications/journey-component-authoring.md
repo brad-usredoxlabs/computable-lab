@@ -182,3 +182,20 @@ output and retained unsaved edits. Completion must show the accepted destination
 result and retain read-only follow-up context; returning to the producer is an
 explicit command that preserves its edits and changes no scientific records.
 Exercise initial historical hydration as well as updates to an existing owner.
+
+### Aggregate measurements and full runtime dependencies
+
+If a producer exposes an aggregate identity (for example, several co-eluting compounds
+under one measured peak), preserve its membership, declared basis and source version
+through native consumer saves and every export. Report a combined measured value once;
+never duplicate it into member rows or transfer a producer's mixture fractions to another
+specimen. Member quantities require an explicitly reviewed specimen-specific basis and
+separate derived-value provenance. Include native save/reopen/export fixtures for both
+unresolved and declared-basis aggregates, plus ambiguity, saturation and duplicate-use refusal.
+An old accepted result must reopen from its saved values after capability upgrades.
+
+Bind all behavior-bearing dependencies to the journey campaign: TypeScript owners,
+Python executors, YAML registries/schemas and chart styles. The qualifier supports literal
+repository-bound files in these source locations. Rerun the browser/model campaign and
+whole-journey gate on the combined pending source; core-only evidence does not qualify
+an uncommitted runtime variant. Retain its exact source hashes with the release proof.

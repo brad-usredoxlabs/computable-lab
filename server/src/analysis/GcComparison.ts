@@ -16,7 +16,7 @@ export const gcMatrixPolicy=()=>parse(readFileSync(new URL('../../../config/anal
 };
 type Peak=Record<string,unknown>;
 export interface GcMatrixMatch {sampleId:string;standardPeak:number;samplePeak:number|null;reason?:string}
-interface Target {standardPeak:number;label:string;compoundRef?:Record<string,unknown>;rtMin:number|null;rtWindowMin:number;supported:boolean;diagnostic:string}
+interface Target {standardPeak:number;label:string;compoundRef?:Record<string,unknown>;group?:Record<string,unknown>;rtMin:number|null;rtWindowMin:number;supported:boolean;diagnostic:string}
 interface Sample {id:string;label:string;state:string;rows:Peak[];diagnostic:string}
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 const area=(row:Peak|undefined)=>row&&!row.saturated&&finite(row.area_pa_min)&&row.area_pa_min>=0?row.area_pa_min:null;
@@ -37,12 +37,14 @@ async function comparisonContext(ctx:AppContext,actor:string,ref:unknown,full=fa
  if(full)await readAnnotatedStandard(ctx,actor,collection.payload.annotatedStandardRef);
  const standardRows=await peakTable(ctx,actor,standard.payload.sources.peaks,standard.payload.sources.integration.id,acl),targets:Target[]=[],samples:Sample[]=[];
  const identities=new Map<string,number>();
- for(const assignment of standard.payload.assignments){const id=object(assignment.compound_ref).id;if(typeof id==='string')identities.set(id,(identities.get(id)??0)+1)}
+ const identity=(assignment:Record<string,unknown>)=>{const compound=object(assignment.compound_ref),group=object(assignment.group);return typeof compound.id==='string'?'compound:'+compound.id:typeof group.id==='string'?'group:'+group.id:null};
+ for(const assignment of standard.payload.assignments){const id=identity(assignment);if(id)identities.set(id,(identities.get(id)??0)+1)}
  for(const assignment of standard.payload.assignments){
   const provenance=object(assignment.provenance),standardPeak=Number(provenance.source_peak_label),rows=standardRows.filter(row=>row.peak===standardPeak),compound=object(assignment.compound_ref);
   if(!Number.isFinite(standardPeak)||targets.some(t=>t.standardPeak===standardPeak)||rows.length!==1||object(provenance.source_run_ref).id!==standard.payload.sources.integration.id)throw new Error('A standard identity has no unique measured peak in its frozen integration.');
-  const row=rows[0]!,supported=typeof compound.id==='string'&&identities.get(compound.id)===1&&finite(row.rt_min)&&finite(assignment.rt_window_min)&&assignment.rt_window_min>0;
-  targets.push({standardPeak,label:assignment.label,...(compound.id?{compoundRef:compound}:{}),rtMin:finite(row.rt_min)?row.rt_min:null,rtWindowMin:assignment.rt_window_min,supported,diagnostic:supported?'':'Co-eluting group, duplicate compound identity or missing measured RT; individual compound matching is unavailable.'});
+  const group=object(assignment.group),id=identity(assignment),row=rows[0]!,supported=id!==null&&identities.get(id)===1&&finite(row.rt_min)&&finite(assignment.rt_window_min)&&assignment.rt_window_min>0;
+  // A group binds one measured peak. Its standard fractions never allocate a sample area.
+  targets.push({standardPeak,label:assignment.label,...(compound.id?{compoundRef:compound}:group.id?{group:structuredClone(group)}:{}),rtMin:finite(row.rt_min)?row.rt_min:null,rtWindowMin:assignment.rt_window_min,supported,diagnostic:supported?'':'Duplicate or missing identity, or missing measured RT; matching is unavailable.'});
  }
  for(const member of collection.payload.samples){
   let rows:Peak[]=[],diagnostic='';
@@ -78,7 +80,7 @@ export function buildGcComparisonMatrix(context:Pick<Context,'targets'|'samples'
  if(seen.size!==wanted.size)throw new Error('Each selected compound needs an explicit peak or unresolved decision for every sample.');
  const columns=[{id:'standard-reference',label:'Standard (reference)',role:'standard-reference' as const,denominator:null as number|null,diagnostic:''},...context.samples.map(s=>({id:s.id,label:s.label,role:'sample' as const,denominator:null as number|null,diagnostic:s.diagnostic}))];
  type Cell={peak:number|null;state:'matched'|'unresolved'|'awaiting-integration'|'unusable';diagnostic:string;selected_area_percent:number|null;area_pa_min:number|null;rt_min:number|null;height_pa:number|null;area_percent:number|null};
- const rows=targets.map(t=>({standardPeak:t.standardPeak,label:t.label,...(t.compoundRef?{compoundRef:t.compoundRef}:{}),cells:{} as Record<string,Cell>}));
+ const rows=targets.map(t=>({standardPeak:t.standardPeak,label:t.label,...(t.compoundRef?{compoundRef:t.compoundRef}:t.group?{group:t.group}:{}),cells:{} as Record<string,Cell>}));
  for(const column of columns){
   const sample=context.samples.find(s=>s.id===column.id),table=sample?.rows??context.standardRows,used=new Set<number>();
   const allAreas=table.map(area),total=allAreas.length&&allAreas.every(a=>a!==null)?allAreas.reduce<number>((sum,a)=>sum+a!,0):null;
@@ -93,7 +95,7 @@ export function buildGcComparisonMatrix(context:Pick<Context,'targets'|'samples'
    const state:Cell['state']=sample?.diagnostic||!target.supported?'unusable':sample?.state==='awaiting-integration'?'awaiting-integration':!row?'unresolved':usable===null?'unusable':'matched';
    const count=sample?candidates(target,sample).length:0;
    const diagnostic=sample?.diagnostic||target.diagnostic||(state==='awaiting-integration'?'No successful integration is selected.':state==='unresolved'?(count>1?'Multiple RT candidates; choose a measured peak.':count===1?'No peak selected; review the candidate and any overlapping RT windows.':'No accepted peak selected in the RT window; absence is not established.'):state==='unusable'?'Saturated, negative or missing area.':match?.reason??'');
-   rows[index]!.cells[column.id]={peak,state,diagnostic,selected_area_percent:null,area_pa_min:usable,rt_min:row&&finite(row.rt_min)?row.rt_min:null,height_pa:row&&finite(row.height_pa)&&row.height_pa>=0?row.height_pa:null,area_percent:usable!==null&&total!==null&&Number.isFinite(total)&&total>0?100*(usable/total):null};
+   rows[index]!.cells[column.id]={peak,state,diagnostic:[diagnostic,...(target.group?['Co-eluting group: combined measured peak only; member amounts are not determined.']:[])].filter(Boolean).join(' '),selected_area_percent:null,area_pa_min:usable,rt_min:row&&finite(row.rt_min)?row.rt_min:null,height_pa:row&&finite(row.height_pa)&&row.height_pa>=0?row.height_pa:null,area_percent:usable!==null&&total!==null&&Number.isFinite(total)&&total>0?100*(usable/total):null};
   }
   const values=rows.map(row=>row.cells[column.id]!.area_pa_min),sum=values.every(value=>value!==null)?values.reduce<number>((n,value)=>n+value!,0):null;
   column.denominator=sum!==null&&Number.isFinite(sum)&&sum>0?sum:null;
@@ -132,7 +134,7 @@ export async function inspectGcComparison(ctx:AppContext,actor:string,runId:stri
  const matches=(input.matches??(input.selectedPeaks?undefined:saved?.payload.matches)??suggestGcMatrixMatches(context,selectedPeaks)) as GcMatrixMatch[];
  if(saved&&saved.payload.evidenceHash!==context.evidenceHash)throw new Error('Saved GC comparison source evidence changed; review a new version.');
  let matrix=null,matrixDiagnostic='';
- try{matrix=selectedPeaks.length?buildGcComparisonMatrix(context,selectedPeaks,matches):null}catch(error){matrixDiagnostic=(error as Error).message}
+ try{matrix=saved&&input.selectedPeaks===undefined&&input.matches===undefined?saved.payload.matrix as ReturnType<typeof buildGcComparisonMatrix>:selectedPeaks.length?buildGcComparisonMatrix(context,selectedPeaks,matches):null}catch(error){matrixDiagnostic=(error as Error).message}
  return {collectionRef:context.collection.ref,sources:{annotatedStandardRef:context.standard.ref,standardPeaks:context.standard.payload.sources.peaks,samples:context.collection.payload.samples.map(member=>({sampleId:member.id,measurementRef:member.measurementRef,integrationRef:member.integrationRef??null,peakArtifactRef:member.peakArtifactRef??null}))},evidenceHash:context.evidenceHash,compounds:context.targets,samples:context.samples,selectedPeaks,matches,matrix,matrixDiagnostic,policy:gcMatrixPolicy(),saved:saved?{ref:saved.ref,title:saved.payload.title,notes:saved.payload.notes,selectedPeaks:saved.payload.selectedPeaks,matches:saved.payload.matches}:null};
 }
 
@@ -155,7 +157,7 @@ export async function stageGcComparison(ctx:AppContext,actor:string,intent:Recor
  const id='GCCMP-'+contentHash([actor,request]).slice(0,24).toUpperCase(),policy=gcMatrixPolicy();
  const payload={kind:'gc-comparison',id,schemaVersion:1,title:intent.title,createdAt:now(),createdBy:actor,review:{draftId:request.slice(0,split),revision:Number(request.slice(split+1))},runRef:await gcPin(ctx,actor,run,now),collectionRef:context.collection.ref,annotatedStandardRef:context.collection.payload.annotatedStandardRef,evidenceHash:context.evidenceHash,selectedPeaks:intent.selectedPeaks,matches:intent.matches,notes:intent.notes,matrix,metrics:policy.metrics,interpretation:policy.interpretation,...(intent.previousRef?{previousRef:intent.previousRef}:{})};
  const record=await writeGcRecord(ctx,actor,{recordId:id,schemaId:GC_COMPARISON_SCHEMA,payload}),ref=await gcPin(ctx,actor,record,now);
- return {comparisonId:id,comparisonRef:ref,collectionRef:context.collection.ref,summary:'Save the reviewed multi-sample peak matches and within-sample selected-area matrix. Source integrations are unchanged.',recordFields:[{label:'Comparison',value:intent.title},{label:'Selected compounds',value:String(matrix.rows.length)},{label:'Samples',value:String(context.samples.length)},{label:'Percentage basis',value:policy.metrics[0]!.definition},{label:'Unresolved sample denominators',value:String(matrix.columns.filter(c=>c.role==='sample'&&c.denominator===null).length)},{label:'Review notes',value:intent.notes}]};
+ return {comparisonId:id,comparisonRef:ref,collectionRef:context.collection.ref,summary:'Save the reviewed multi-sample peak matches and within-sample selected-area matrix. Source integrations are unchanged.',recordFields:[{label:'Comparison',value:intent.title},{label:'Selected compounds / groups',value:String(matrix.rows.length)},{label:'Samples',value:String(context.samples.length)},{label:'Percentage basis',value:policy.metrics[0]!.definition},{label:'Unresolved sample denominators',value:String(matrix.columns.filter(c=>c.role==='sample'&&c.denominator===null).length)},{label:'Review notes',value:intent.notes}]};
 }
 
 export async function listGcComparisons(ctx:AppContext,actor:string,runId:string,acl:AclSnapshot){

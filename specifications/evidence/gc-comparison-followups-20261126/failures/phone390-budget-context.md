@@ -1,0 +1,290 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: gc-full-journey.spec.ts >> complete GC journey at 390px
+- Location: app/e2e/gc-full-journey.spec.ts:8:35
+
+# Error details
+
+```
+Test timeout of 900000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e3]:
+      - button "Computable Lab" [ref=e4] [cursor=pointer]
+      - button "Open menu" [ref=e5] [cursor=pointer]: ☰
+    - tablist [ref=e7]:
+      - generic [ref=e8]:
+        - button "Back" [ref=e9] [cursor=pointer]: ←
+        - button "Forward" [disabled] [ref=e10]: →
+      - tab "GC · Stage 5 synthetic workflow 390 Close GC · Stage 5 synthetic workflow 390" [ref=e11] [cursor=pointer]:
+        - generic [ref=e12]: R
+        - generic [ref=e13]: GC · Stage 5 synthetic workflow 390
+        - button "Close GC · Stage 5 synthetic workflow 390" [ref=e14]: ×
+      - tab "GC analysis · Stage 5 synthetic workflow 390 Close GC analysis · Stage 5 synthetic workflow 390" [selected] [ref=e15] [cursor=pointer]:
+        - generic [ref=e16]: R
+        - generic [ref=e17]: GC analysis · Stage 5 synthetic workflow 390
+        - button "Close GC analysis · Stage 5 synthetic workflow 390" [ref=e18]: ×
+      - button "Open new tab" [ref=e20] [cursor=pointer]: +
+    - generic [ref=e22]:
+      - generic "event-graph editing" [ref=e24]: Run · Design
+      - generic "RUN-stage5-GCF1B-390" [ref=e25]: Run RUN-stage5-GCF1B-390
+  - generic [ref=e27]:
+    - main [ref=e29]:
+      - heading "Saved GC Analysis" [level=1] [ref=e30]
+      - paragraph [ref=e31]: Inspect the retained standard, collection, matches and report. Current work remains with its original owner.
+      - region "Journey Map" [ref=e32]:
+        - generic [ref=e33]:
+          - generic [ref=e34]:
+            - heading "Journey Map" [level=2] [ref=e35]
+            - paragraph [ref=e36]: GC sample analysis
+          - generic [ref=e37]: Journey complete
+        - navigation "Journey steps" [ref=e38]:
+          - list "GC Analysis" [ref=e40]:
+            - listitem [ref=e41]:
+              - button "Select standard Done" [ref=e42] [cursor=pointer]:
+                - generic [ref=e43]: ✓
+                - generic [ref=e44]: Select standard
+                - generic [ref=e45]: Done
+            - listitem [ref=e46]:
+              - button "Collect samples Done" [ref=e47] [cursor=pointer]:
+                - generic [ref=e48]: ✓
+                - generic [ref=e49]: Collect samples
+                - generic [ref=e50]: Done
+            - listitem [ref=e51]:
+              - button "Prepare integrations Done" [ref=e52] [cursor=pointer]:
+                - generic [ref=e53]: ✓
+                - generic [ref=e54]: Prepare integrations
+                - generic [ref=e55]: Done
+            - listitem [ref=e56]:
+              - button "Review peak matches Done" [ref=e57] [cursor=pointer]:
+                - generic [ref=e58]: ✓
+                - generic [ref=e59]: Review peak matches
+                - generic [ref=e60]: Done
+            - listitem [ref=e61]:
+              - button "Compare samples Done" [ref=e62] [cursor=pointer]:
+                - generic [ref=e63]: ✓
+                - generic [ref=e64]: Compare samples
+                - generic [ref=e65]: Done
+            - listitem [ref=e66]:
+              - button "Publish and export Done" [pressed] [ref=e67] [cursor=pointer]:
+                - generic [ref=e68]: ✓
+                - generic [ref=e69]: Publish and export
+                - generic [ref=e70]: Done
+        - 'region "Viewing: Publish and export" [ref=e71]':
+          - 'heading "Viewing: Publish and export" [level=3] [ref=e73]'
+          - paragraph [ref=e74]: Save or discard matching edits, publish a complete or partial report, and reopen saved sources and downloads.
+          - paragraph [ref=e75]: "Complete GC report: 2 selected compound / group row(s), 3 sample(s), Percent of selected compound areas (%); 0 unresolved or unusable cell(s)."
+          - group [ref=e76]:
+            - generic "Saved records and revisions (1)" [ref=e77]
+          - button "Open Publish and export" [ref=e78] [cursor=pointer]
+      - button "Return to current work" [ref=e79] [cursor=pointer]
+      - generic [ref=e80]:
+        - heading "Selected standard version" [level=2] [ref=e81]
+        - paragraph [ref=e82]: GCSTD-22B49DF32F26323E560AD0C7 · REV-5EBF0098C9C393B348D0C09C34297A3D
+        - region "Saved standard identities" [ref=e83]:
+          - heading "STANDARD.D acquisition package (signal collection) · reviewed standard" [level=3] [ref=e84]
+          - paragraph
+          - table [ref=e86]:
+            - rowgroup [ref=e87]:
+              - row "Peak Identity Measured RT (min) Review state Window (min)" [ref=e88]:
+                - columnheader "Peak" [ref=e89]
+                - columnheader "Identity" [ref=e90]
+                - columnheader "Measured RT (min)" [ref=e91]
+                - columnheader "Review state" [ref=e92]
+                - columnheader "Window (min)" [ref=e93]
+            - rowgroup [ref=e94]:
+              - row "1 Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting) · co-eluting group 0.9997332888814803 Confirmed by scientist 0.15" [ref=e95]:
+                - cell "1" [ref=e96]
+                - cell "Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting) · co-eluting group" [ref=e97]
+                - cell "0.9997332888814803" [ref=e98]
+                - cell "Confirmed by scientist" [ref=e99]
+                - cell "0.15" [ref=e100]
+              - row "2 Methyl octanoate — C8:0 2.99986664444074 Confirmed by scientist 0.15" [ref=e101]:
+                - cell "2" [ref=e102]
+                - cell "Methyl octanoate — C8:0" [ref=e103]
+                - cell "2.99986664444074" [ref=e104]
+                - cell "Confirmed by scientist" [ref=e105]
+                - cell "0.15" [ref=e106]
+          - paragraph [ref=e107]: Reviewed peak identities and measured retention times apply to these acquisition conditions.
+          - paragraph [ref=e108]: Unavailable or unassigned components are unresolved, not zero quantities.
+          - paragraph [ref=e109]: This handoff does not establish calibration, absolute concentration or original-sample composition.
+      - generic [ref=e110]:
+        - heading "Saved sample collection" [level=2] [ref=e111]
+        - paragraph [ref=e112]: GCCOL-3A23B620D27550D27E25AC1B · REV-0408B7C80752B7FC85CEC858410DAF91
+        - paragraph [ref=e113]: Stage 5 three samples
+        - list [ref=e114]:
+          - listitem [ref=e115]: Saved sample A · ready · MSR-GC-F9C861B402A4F4C79AA64BFD
+          - listitem [ref=e116]: RAWB.D · ready · MSR-GC-4DA2F130E52B13BAAC5DF832
+          - listitem [ref=e117]: RAWC.D · ready · MSR-GC-95D42155F015C323B258DF1A
+      - generic [ref=e118]:
+        - heading "Selected integration evidence" [level=2] [ref=e119]
+        - generic [ref=e120]:
+          - text: Inspect sample
+          - combobox "Inspect saved GC sample" [ref=e121]:
+            - option "Saved sample A" [selected]
+            - option "RAWB.D"
+            - option "RAWC.D"
+        - paragraph [ref=e122]: "Selected integration: ANR-GC-6FC2C9CAC015E2C83C2640D3 · REV-C7A554FC99E21F9A2DE3FCB66EC11CD5"
+        - paragraph [ref=e123]: "Saved status: succeeded · engine: ENG-PEAKINTEG-2-1"
+        - group [ref=e124]:
+          - generic "Saved integration settings" [ref=e125]
+        - group [ref=e126]:
+          - generic "Saved output artifacts" [ref=e127]
+        - paragraph [ref=e128]: "Attempt ANR-GC-6FC2C9CAC015E2C83C2640D3: succeeded · selected"
+      - region "Multi-sample GC comparison" [ref=e129]:
+        - heading "Compare sample compounds" [level=2] [ref=e130]
+        - paragraph [ref=e131]: Match measured peaks to the annotated standard, then review and save the comparison. RT suggestions are provisional identities.
+        - generic [ref=e132]:
+          - text: Saved comparison
+          - combobox "Saved GC comparison" [disabled] [ref=e133]:
+            - option "New comparison" [selected]
+        - button "Reload matching suggestions" [disabled] [ref=e134]
+        - group "Selected compound and group areas" [ref=e135]:
+          - generic [ref=e136]: Selected compound and group areas
+          - paragraph [ref=e137]: Each percentage is the compound or combined group area divided by the sum of the selected areas in that same sample, × 100. Every selected area must be usable. Missing peaks are not zeros.
+          - generic [ref=e138]:
+            - checkbox "Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting) · co-eluting group (combined area)" [checked] [disabled] [ref=e139]
+            - text: Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting) · co-eluting group (combined area)
+          - generic [ref=e140]:
+            - checkbox "Methyl octanoate — C8:0" [checked] [disabled] [ref=e141]
+            - text: Methyl octanoate — C8:0
+        - paragraph [ref=e142]: "Co-eluting group: Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting). One measured peak; member amounts are not determined. Standard basis: declared-fraction. Members: Methyl caproate — C6:0 (standard declared fraction 0.6); Methyl decanoate — C10:0 (standard declared fraction 0.4)."
+        - group [ref=e143]:
+          - generic "Peak matches · Saved sample A" [ref=e144]
+          - group "Measured peak choices" [ref=e145]:
+            - generic [ref=e146]: Measured peak choices
+            - generic [ref=e148]:
+              - text: Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting) · 0.9997 ± 0.15 min
+              - 'combobox "Saved sample A: peak for Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting)" [disabled] [ref=e149]':
+                - option "Unresolved / no peak selected" [disabled]
+                - option "Peak 1 · 0.9997 min · 0.3915765527089386 pA·min" [disabled] [selected]
+                - option "Peak 2 · 2.9999 min · 0.19572483316010786 pA·min" [disabled]
+            - generic [ref=e151]:
+              - text: Methyl octanoate — C8:0 · 2.9999 ± 0.15 min
+              - 'combobox "Saved sample A: peak for Methyl octanoate — C8:0" [disabled] [ref=e152]':
+                - option "Unresolved / no peak selected" [disabled]
+                - option "Peak 1 · 0.9997 min · 0.3915765527089386 pA·min" [disabled]
+                - option "Peak 2 · 2.9999 min · 0.19572483316010786 pA·min" [disabled] [selected]
+        - group [ref=e153]:
+          - generic "Peak matches · RAWB.D" [ref=e154]
+          - option "Unresolved / no peak selected" [disabled]
+          - option "Peak 1 · 0.9997 min · 0.16309977480851184 pA·min" [disabled] [selected]
+          - option "Peak 2 · 2.9999 min · 0.4894717115641521 pA·min" [disabled]
+          - option "Unresolved / no peak selected" [disabled]
+          - option "Peak 1 · 0.9997 min · 0.16309977480851184 pA·min" [disabled]
+          - option "Peak 2 · 2.9999 min · 0.4894717115641521 pA·min" [disabled] [selected]
+        - group [ref=e155]:
+          - generic "Peak matches · RAWC.D" [ref=e156]
+          - option "Unresolved / no peak selected" [disabled]
+          - option "Peak 1 · 0.9997 min · 0.48947348432064136 pA·min" [disabled] [selected]
+          - option "Peak 2 · 2.9999 min · 0.29361483490553403 pA·min" [disabled]
+          - option "Unresolved / no peak selected" [disabled]
+          - option "Peak 1 · 0.9997 min · 0.48947348432064136 pA·min" [disabled]
+          - option "Peak 2 · 2.9999 min · 0.29361483490553403 pA·min" [disabled] [selected]
+        - generic [ref=e157]:
+          - heading "Comparison matrix" [level=3] [ref=e158]
+          - generic [ref=e159]:
+            - text: Displayed field
+            - combobox "GC comparison field" [ref=e160]:
+              - option "Percent of selected compound areas (%)" [selected]
+              - option "Integrated area (pA·min)"
+              - option "Retention time (min)"
+              - option "Peak height (pA)"
+              - option "Percent of all accepted peak areas (%)"
+          - generic [ref=e161]:
+            - checkbox "Show standard reference column" [ref=e162]
+            - text: Show standard reference column
+        - paragraph [ref=e163]: 100 × this compound area / sum of all selected compound areas in the same column. Requires every selected area to be usable and a positive sum.
+        - region "GC comparison matrix" [ref=e164]:
+          - table "Saved comparison · Percent of selected compound areas (%)" [ref=e165]:
+            - caption [ref=e166]: Saved comparison · Percent of selected compound areas (%)
+            - rowgroup [ref=e167]:
+              - 'row "Compound Saved sample A Selected area: 0.58730 pA·min RAWB.D Selected area: 0.65257 pA·min RAWC.D Selected area: 0.78309 pA·min" [ref=e168]':
+                - columnheader "Compound" [ref=e169]
+                - 'columnheader "Saved sample A Selected area: 0.58730 pA·min" [ref=e170]':
+                  - text: Saved sample A
+                  - generic [ref=e171]: "Selected area: 0.58730 pA·min"
+                - 'columnheader "RAWB.D Selected area: 0.65257 pA·min" [ref=e172]':
+                  - text: RAWB.D
+                  - generic [ref=e173]: "Selected area: 0.65257 pA·min"
+                - 'columnheader "RAWC.D Selected area: 0.78309 pA·min" [ref=e174]':
+                  - text: RAWC.D
+                  - generic [ref=e175]: "Selected area: 0.78309 pA·min"
+            - rowgroup [ref=e176]:
+              - 'row "Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting) Co-eluting group · combined measured peak Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting), Saved sample A: 66.674 % Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting), RAWB.D: 24.993 % Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting), RAWC.D: 62.506 %" [ref=e177]':
+                - rowheader "Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting) Co-eluting group · combined measured peak" [ref=e178]:
+                  - text: Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting)
+                  - generic [ref=e179]: Co-eluting group · combined measured peak
+                - 'cell "Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting), Saved sample A: 66.674 %" [ref=e180]': "66.674"
+                - 'cell "Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting), RAWB.D: 24.993 %" [ref=e181]': "24.993"
+                - 'cell "Methyl caproate — C6:0 + Methyl decanoate — C10:0 (co-eluting), RAWC.D: 62.506 %" [ref=e182]': "62.506"
+              - 'row "Methyl octanoate — C8:0 Methyl octanoate — C8:0, Saved sample A: 33.326 % Methyl octanoate — C8:0, RAWB.D: 75.007 % Methyl octanoate — C8:0, RAWC.D: 37.494 %" [ref=e183]':
+                - rowheader "Methyl octanoate — C8:0" [ref=e184]
+                - 'cell "Methyl octanoate — C8:0, Saved sample A: 33.326 %" [ref=e185]': "33.326"
+                - 'cell "Methyl octanoate — C8:0, RAWB.D: 75.007 %" [ref=e186]': "75.007"
+                - 'cell "Methyl octanoate — C8:0, RAWC.D: 37.494 %" [ref=e187]': "37.494"
+        - paragraph [ref=e188]: Provisional measured retention-time correspondences to a reviewed annotated standard. Percentages describe only the selected compound areas within each sample. They are not standard-relative responses, concentrations or original-sample mass fractions. Missing, ambiguous, saturated or unusable selected areas leave the sample denominator unresolved.
+        - group "Save comparison" [ref=e189]:
+          - generic [ref=e190]: Save comparison
+          - generic [ref=e191]:
+            - text: Comparison name
+            - textbox "GC comparison name" [disabled] [ref=e192]: Stage 5 checked matrix
+          - generic [ref=e193]:
+            - text: Review notes and unresolved content
+            - textbox "GC comparison review notes" [disabled] [ref=e194]: Synthetic known traces; reviewed measured RT matches. Selected-area percentages only.
+          - button "Review comparison" [disabled] [ref=e195]
+        - group [ref=e196]:
+          - generic "Source evidence" [ref=e197]
+      - region "Saved GC Analysis reports" [ref=e198]:
+        - heading "Saved analysis reports" [level=2] [ref=e199]
+        - article [ref=e200]:
+          - heading "Stage 5 source-verified report" [level=3] [ref=e201]
+          - paragraph [ref=e202]: "Complete GC report: 2 selected compound / group row(s), 3 sample(s), Percent of selected compound areas (%); 0 unresolved or unusable cell(s)."
+          - paragraph [ref=e203]: Accepted 2026-11-27T04:41:17.811Z · Percent of selected compound areas (%)
+          - button "Download CSV" [disabled] [ref=e204]
+          - button "Download JSON" [disabled] [ref=e205]
+          - button "Download printable HTML" [disabled] [ref=e206]
+    - generic [ref=e207]:
+      - button "Show panel" [ref=e208] [cursor=pointer]: ‹
+      - complementary [ref=e211]:
+        - log "Conversation" [ref=e213]:
+          - generic [ref=e214]:
+            - generic [ref=e215]:
+              - strong [ref=e216]: You
+              - button "Copy prompt JSON" [ref=e218] [cursor=pointer]
+              - paragraph [ref=e219]: Review my GC standard
+            - generic [ref=e220]:
+              - strong [ref=e221]: Assistant
+              - paragraph [ref=e222]: The request is ready for review.
+            - navigation "Component continuation" [ref=e225]:
+              - generic [ref=e226]:
+                - button "View saved inputs" [ref=e227] [cursor=pointer]
+                - button "Return to GC standard and peak review edits" [ref=e228] [cursor=pointer]
+        - generic [ref=e229]:
+          - generic [ref=e230]:
+            - generic [ref=e231]: Message
+            - textbox "Message" [ref=e232]:
+              - /placeholder: Message…
+          - generic [ref=e233]:
+            - generic [ref=e234]:
+              - group [ref=e235]:
+                - generic "Conversation history" [ref=e236] [cursor=pointer]: History
+                - option "Threads…" [disabled]
+                - option "Review my GC standard — 2026-11-27 04:41" [selected]
+                - option "Open an independent GC comparison — 2026-11-27 04:27"
+              - button "New thread" [ref=e237] [cursor=pointer]: +
+            - group [ref=e238]:
+              - generic "Export conversation JSON" [ref=e239] [cursor=pointer]: Export JSON
+            - button "Send" [disabled] [ref=e240]
+```

@@ -42,3 +42,11 @@ it('shows an unresolved denominator as blank rather than zero',async()=>{
 it('ignores a pending inspection response after unmount without saving a draft',async()=>{
  let resolve!:(value:unknown)=>void;api.request.mockReturnValue(new Promise(r=>{resolve=r}));const p=setup();await waitFor(()=>expect(api.request).toHaveBeenCalled());p.unmount();await act(async()=>resolve(inspection()));expect(p.onDraft).not.toHaveBeenCalled();expect(p.onReview).not.toHaveBeenCalled()
 })
+
+it('offers a co-eluting group as one selectable row and preserves group-level peak review',async()=>{
+ api.request.mockImplementation(async()=>{const data=inspection() as any,group={id:'GRP-AB',basis:'declared-fraction',members:[{compound_ref:{id:'TEST:A',label:'Compound A'},declared_fraction:.6},{compound_ref:{id:'TEST:B',label:'Compound B'},declared_fraction:.4}]};data.compounds[0].group=group;data.matrix.rows[0].group=group;return data});
+ const p=setup();await screen.findByRole('table');expect(screen.getByRole('checkbox',{name:/co-eluting group \(combined area\)/})).toBeChecked();expect(screen.getByLabelText('Sample A: peak for C6:0 caproate')).toBeEnabled();
+ expect(screen.getByText(/Standard basis: declared-fraction/)).toHaveTextContent('member amounts are not determined');expect(screen.getByText(/Standard basis: declared-fraction/)).toHaveTextContent('Compound A (standard declared fraction 0.6)');
+ expect(screen.getAllByRole('row')).toHaveLength(2);expect(screen.getByRole('rowheader')).toHaveTextContent('Co-eluting group');
+ fireEvent.change(screen.getByLabelText('Sample A: peak for C6:0 caproate'),{target:{value:''}});expect(p.onDraft).toHaveBeenLastCalledWith(expect.objectContaining({selectedPeaks:[1],matches:[{...match,samplePeak:null}]}));
+});

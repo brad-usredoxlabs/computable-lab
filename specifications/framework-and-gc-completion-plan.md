@@ -119,3 +119,12 @@ Retain an actual configured-model smoke test of the scientist's saved-standard r
 Implement Stages 1 → 2 → 3 → 4 → 5. Stage 3 delivers the first complete GC handoff using existing GC Analysis behavior; Stage 4 completes the destination, and Stage 5 enforces the whole path for subsequent component authors. Each stage includes its own focused tests; final qualification does not postpone correctness checks until the end.
 
 Do not mark this plan complete on the basis of installed components or a successful isolated screen. Completion requires the full release scenario, source-verified persisted outputs, passing declared qualification and explicit remaining scientific limits. Absolute quantification, new integration algorithms, universal rollback and dynamic plugin loading require separate scope and are not prerequisites for this multi-sample workflow.
+
+
+## GC follow-up after the architecture stages
+
+The [multi-sample follow-up](gc-comparison-followups-20261126.md) adds combined-area
+co-eluting group comparisons and preserves their metadata in reports/exports. It also
+reconciles historical specification status and qualifies the pending GC runtime changes
+as a combined source, including Python, registries and chart styles in the dependency
+fingerprint. Group member quantities are not inferred from standard fractions.

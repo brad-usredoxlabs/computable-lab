@@ -1,5 +1,14 @@
 # GC-FID standard review — from endless bureaucracy to three scientist actions
 
+**Current status, 2026-11-26:** The simplification decisions below are historical context.
+The production workflow now continues from an accepted annotated-standard revision into
+GC Analysis: saved/raw sample collection → explicit integration → reviewed matches →
+within-sample matrix → saved report → CSV/JSON/printable HTML. The shared component
+transition retains the conversation, frozen standard and unfinished edits. The quick
+single-sample preview remains a separate, unsaved exploratory tool. See
+[the current comparison specification](gc-comparison-and-quantification.md) and
+[Stage 5 qualification](framework-gc-stage-5-20261126.md) for the current owners and evidence.
+
 **Date:** 2026-11-22
 **Scope:** the GC-FID standard-review surface (`/runs/:runId/gc`, `gc-review` adapter)
 **Status:** implemented and in daily dogfooding; Phase 4 (calibration + sample quantification) still open
@@ -133,20 +142,22 @@ Attach ──► Integrate ──► Match peaks ──► Save (one) ──► 
 
 ---
 
-## 7. What is still open
+## 7. Follow-up status
 
-- **Calibration and mass basis.** Absolute quantities need certified stock concentration, lot,
-  dilution and the FAME→fatty-acid conversion. The board currently says *"not calibrated"* rather
-  than implying it.
-- **Saved sample results.** The comparison is a read-only preview; no comparison record or export
-  package yet.
-- **Controller routing.** "Compare a sample to the peaks I just integrated" still produces a
-  workspace card instead of opening the comparison board — the operation is not in the AI's
-  discovery.
-- **A visible journey rail.** The user asked for a horizontal milestone strip ("where am I, what
-  does this board do, have I progressed?"). A component exists; it is not yet mounted.
-- **Long-save ergonomics.** The accept path re-hashes NAS files. Progress is now visible; caching
-  verified hashes is the remaining optimisation.
+- **Saved comparisons and exports — implemented.** GC Analysis publishes versioned
+  comparisons and reports with CSV, JSON and printable HTML; the quick preview is unsaved.
+- **Controller routing and journey boards — implemented.** “Compare multiple samples”
+  uses the shared native transition. The six GC Analysis milestones open their actual
+  active or historical boards, including after reporting.
+- **Co-eluting groups — implemented for combined areas.** One measured group peak is
+  one matrix/report row. Standard members and declared fractions remain provenance;
+  sample member amounts stay undetermined.
+- **Calibration and mass basis — separate scope.** Absolute quantities require certified
+  stock concentration, lot, dilution and the FAME→fatty-acid conversion.
+- **Long-save performance — separate optimisation.** Acceptance and exports verify
+  original source bytes. Current workflow qualification includes these waits.
+- **Engine v3 — proposed separately.** It is not a prerequisite for multi-sample comparison;
+  existing results retain their pinned producing engine and parameters.
 
 ---
 

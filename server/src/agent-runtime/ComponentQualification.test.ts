@@ -4,7 +4,7 @@ import {componentQualificationPlan,qualificationTestPaths} from './ComponentQual
 import {readFile} from 'node:fs/promises';
 import {parse} from 'yaml';
 import {fixtureSchema,enrollFixture,fixturePayloadSchema} from '../contracts/nativeProposalFixture.js';
-import {componentContractFingerprint,journeyQualificationPlan,checkJourneyEvidence} from './JourneyQualification.js';
+import {componentContractFingerprint,journeyQualificationPlan,checkJourneyEvidence,journeyFixturePath} from './JourneyQualification.js';
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 it('requires literal existing workspace test files and refuses missing, escaping and option-shaped paths',async()=>{
@@ -56,4 +56,9 @@ it('rejects altered, escaping and self-attested browser proof files',async()=>{
   await writeFile(join(directory,'proof.json'),'{}');await expect(verifyJourneyEvidenceFiles({contractHash:'current',journey:'fixture',cases:[item]},directory)).rejects.toThrow(/hash changed/);
   const attestation=JSON.stringify({verified:true});await writeFile(join(directory,'proof.json'),attestation);await expect(verifyJourneyEvidenceFiles({cases:[{...item,proofHash:createHash('sha256').update(attestation).digest('hex')}]},directory)).rejects.toThrow(/lacks passing execution/);
  }finally{await rm(directory,{recursive:true,force:true})}
+});
+
+it('binds Python engines, YAML registries and styles while rejecting unrelated or escaping fixture paths',async()=>{
+ for(const path of ['server/python-executor-service/src/computable_lab_analysis/gc_preview.py','schema/registry/compound-classes/restek-35077.yaml','app/src/analysis/ChromatogramView.css'])expect(await journeyFixturePath(path)).toContain(path);
+ for(const path of ['../config.yaml','schema/../config.yaml','/tmp/fixture.py','server/node_modules/fixture.ts','scripts/arbitrary.sh','app/src/analysis'])await expect(journeyFixturePath(path)).rejects.toThrow();
 });

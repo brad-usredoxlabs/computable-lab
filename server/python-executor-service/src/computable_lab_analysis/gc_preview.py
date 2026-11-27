@@ -92,11 +92,14 @@ def _segments_from_events(axis: List[float], events: List[Dict[str, Any]]) -> Li
     bounds = [0.0] + [float(e["at_min"]) for e in events] + [axis[-1] if axis else 0.0]
     states = ["on"] + [str(e["integration"]) for e in events]
     out: List[Dict[str, Any]] = []
+    regional_slope = None
     for i in range(len(states)):
+        if i > 0 and "slope_sensitivity" in events[i - 1]:
+            regional_slope = events[i - 1]["slope_sensitivity"]
         lo, hi = bounds[i], bounds[i + 1]
         if hi <= lo:
             continue
-        out.append({"state": states[i], "startMin": lo, "endMin": hi})
+        out.append({"state": states[i], "startMin": lo, "endMin": hi, "slopeSensitivity": regional_slope})
     return out
 
 
@@ -122,6 +125,7 @@ def _detection_diagnostics(
     n = len(values)
     floors: List[Dict[str, Any]] = []
     worst_floor = 0.0
+    local_floors = []
     for seg in segments:
         if seg["state"] != "on":
             continue
@@ -131,7 +135,8 @@ def _detection_diagnostics(
             continue
         segmax = max(values[i] for i in idxs)
         basemin = min(base[i] for i in idxs)
-        floor = slope_sensitivity * (segmax - basemin)
+        slope = seg.get("slopeSensitivity")
+        floor = (slope_sensitivity if slope is None else slope) * (segmax - basemin)
         floors.append(
             {
                 "startMin": round(lo, 2),
@@ -140,6 +145,7 @@ def _detection_diagnostics(
                 "segmentMaxPa": segmax,
             }
         )
+        local_floors.append((lo, hi, floor))
         worst_floor = max(worst_floor, floor)
 
     # Local maxima that exist but fell below the floor: the peaks a scientist
@@ -154,12 +160,36 @@ def _detection_diagnostics(
         height = v - base[i]
         if height <= 0:
             continue
-        if height > worst_floor:
+        local_floor = next((floor for lo, hi, floor in local_floors if lo <= axis[i] < hi), 0.0)
+        if height > local_floor:
             continue
         suppressed.append({"rtMin": axis[i], "heightPa": height})
     suppressed.sort(key=lambda item: -item["heightPa"])
     suppressed = suppressed[:10]
 
+    # Drift readout: residual (signal − baseline) level and local noise per band.
+    # A rising median with a small MAD is DRIFT, not peaks — the scientist can
+    # then declare a per-region threshold instead of lowering a global one.
+    drift: List[Dict[str, Any]] = []
+    if n > 0:
+        span = axis[-1] - axis[0]
+        bands = max(1, min(12, int(round(span / 5.0)) or 1))
+        width = span / bands if span > 0 else 1.0
+        for band in range(bands):
+            lo_t = axis[0] + band * width
+            hi_t = lo_t + width
+            idx = [i for i in range(n) if lo_t <= axis[i] < hi_t]
+            if len(idx) < 3:
+                continue
+            residual = sorted(values[i] - base[i] for i in idx)
+            median = residual[len(residual) // 2]
+            mad = sorted(abs(value - median) for value in residual)[len(residual) // 2] * 1.4826
+            drift.append({
+                "startMin": round(lo_t, 2),
+                "endMin": round(hi_t, 2),
+                "medianResidualPa": median,
+                "noisePa": mad,
+            })
     return {
         "prominenceFloorPa": worst_floor,
         "floors": floors,
@@ -167,6 +197,7 @@ def _detection_diagnostics(
         "suppressedCount": len(suppressed),
         "skippedInExcludedWindow": skipped_off,
         "truncatedAtExclusionBoundary": truncated,
+        "drift": drift,
     }
 
 
@@ -229,6 +260,20 @@ def handle_request(req: Dict[str, Any]) -> Dict[str, Any]:
             area_reject_pa_min = area_reject_pa_s / 60.0
 
         timed_events: List[Dict[str, Any]] = []
+        # Declared events first (they may carry per-region settings), then the
+        # solvent exclusions as off/on pairs.
+        for event in req.get("timedEvents") or []:
+            at_min = float(event.get("atMin", event.get("at_min")))
+            integration = str(event.get("integration", "on"))
+            entry: Dict[str, Any] = {"at_min": at_min, "integration": integration}
+            for key, source in (("slope_sensitivity", "slopeSensitivity"),
+                                ("peak_width_s", "peakWidthS"),
+                                ("area_reject_pa_min", "areaRejectPaMin"),
+                                ("height_reject_pa", "heightRejectPa")):
+                value = event.get(source, event.get(key))
+                if value is not None:
+                    entry[key] = float(value)
+            timed_events.append(entry)
         for ex in req.get("solventExclusions") or []:
             start_min = float(ex["startMin"])
             end_min = float(ex["endMin"])
@@ -250,6 +295,10 @@ def handle_request(req: Dict[str, Any]) -> Dict[str, Any]:
             "area_reject_pa_min": area_reject_pa_min,
             "height_reject_pa": float(req.get("heightRejectPa") or 0.0),
             "timed_events": timed_events,
+            "manual_splits": [
+                {"at_min": float(entry.get("atMin", entry.get("at_min")))}
+                for entry in (req.get("manualSplits") or [])
+            ],
         }
 
         # Engine parity: the declared recipe (config/analysis/gc-integration-v2.yaml)
@@ -280,8 +329,8 @@ def handle_request(req: Dict[str, Any]) -> Dict[str, Any]:
             })
 
         total_area_min = math.fsum(valid_areas_min) if valid_areas_min else 0.0
-        base_values = out.get("baseline") or [0.0] * len(values)
-        on_mask = out.get("on_mask") or [True] * len(values)
+        base_values = out.get("baseline") or [0.0] * len(signal)
+        on_mask = out.get("on_mask") or [True] * len(signal)
         rejected = out.get("rejected") or {}
         segments = _segments_from_events(axis, timed_events)
         diagnostics = _detection_diagnostics(

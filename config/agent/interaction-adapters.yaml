@@ -1465,7 +1465,7 @@ adapters:
     resultType: GcAnalysisReference
     selectionKinds: []
     discovery:
-      version: 1.4.0
+      version: 1.5.0
       continuation:
         version: 1
         outputs: {}
@@ -1490,7 +1490,10 @@ adapters:
           Use save-gc-comparison with the exact collectionRef and evidenceHash. Supply selectedPeaks
           and one match decision per selected standardPeak per sampleId; samplePeak null remains unresolved.
           A unique RT suggestion is provisional until reviewed; competing candidates require a choice.
-          Out-of-window corrections require a reason. Never reuse a sample peak for two compounds.
+          Out-of-window corrections require a reason. Never reuse a sample peak for two compounds or groups.
+          A co-eluting group is one measured peak and one matrix row with its frozen members and standard basis.
+          Review group-level RT matches explicitly. Compare its combined measured area only; never expand or apportion
+          sample areas using the standard’s declared fractions. Member identities and amounts remain unresolved in samples.
           Every selected area must be usable before that sample’s selected_area_percent is defined.
           Labels and compound IDs come from the frozen annotated standard. Do not supply nominal fractions
           or calibration assumptions for this within-sample area percentage operation.

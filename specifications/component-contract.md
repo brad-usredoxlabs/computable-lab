@@ -341,3 +341,19 @@ completion. Retained producer edits stay suspended until an explicit return;
 completion must not silently reactivate their writer. Keep unfinished task state
 distinct from completed scientific output. Read-only terminal chat and historical
 hydration must preserve the selected saved surface, including initial hydration.
+
+
+### Aggregate identities in analytical components
+
+When an identity describes several members of one measured feature, downstream consumers must
+retain the aggregate's identity, membership, basis and source pin. A consumer may compare the
+combined measured value without resolving member quantities. It must not duplicate that value
+into member rows or apply a producer's composition fractions to a different specimen. Derived
+member quantities require an explicit specimen-specific basis and separate provenance. Native
+save/report and every export must preserve this distinction; acceptance tests must cover both
+unresolved and declared-basis aggregates, missing/ambiguous/saturated matches and double counting.
+
+Whole-journey fingerprints must include declared non-TypeScript runtime dependencies too:
+Python executors, data registries/schemas and styles affecting the qualified controls. Dependency
+paths remain literal, repository-bound files with allowed source types; a source-only TypeScript
+fingerprint cannot qualify a changed engine, registry or rendered layout.
