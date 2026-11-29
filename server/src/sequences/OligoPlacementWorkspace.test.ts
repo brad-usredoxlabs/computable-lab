@@ -9,7 +9,7 @@ import {loadAllSchemas} from '../schema/SchemaLoader.js';
 import {createValidator} from '../validation/AjvValidator.js';
 import {LintEngine} from '../lint/LintEngine.js';
 import {PolicyBundleService} from '../policy/PolicyBundleService.js';
-import {createLocalRepoAdapter} from '../repo/LocalRepoAdapter.js';
+import {createTestGitRepoAdapter,canonicalRecords} from '../test-support/transactionFixtures.js';
 import {createRecordStore} from '../store/RecordStoreImpl.js';
 import {StorageService} from '../storage/StorageService.js';
 import type {AppContext} from '../server.js';
@@ -27,8 +27,8 @@ beforeAll(async()=>{
  root=await mkdtemp(join(tmpdir(),'cl-oligo-placement-'));const registry=createSchemaRegistry();const loaded=await loadAllSchemas({basePath:fileURLToPath(new URL('../../../schema',import.meta.url)),recursive:true});expect(loaded.errors).toEqual([]);registry.addSchemas(loaded.entries);
  const validator=createValidator();for(const id of registry.getTopologicalOrder()){const e=registry.getById(id);if(e)validator.addSchema(e.schema,id);}
  const policyBundleService=new PolicyBundleService();policyBundleService.loadFromDir(fileURLToPath(new URL('../../../schema/core/policy-bundles',import.meta.url)));
- ctx={store:createRecordStore(createLocalRepoAdapter({basePath:root}),validator,new LintEngine()),validator,schemaRegistry:registry,policyBundleService,storageService:new StorageService([{id:'test',label:'Test artifacts',kind:'local-mount',mountPath:join(root,'artifacts'),default:true}]),workspaceRoot:root,recordsDir:root} as AppContext;
- service=new SequenceService(ctx,'USR-test');
+ ctx={store:createRecordStore(await createTestGitRepoAdapter(root),validator,new LintEngine()),validator,schemaRegistry:registry,policyBundleService,storageService:new StorageService([{id:'test',label:'Test artifacts',kind:'local-mount',mountPath:join(root,'artifacts'),default:true}]),workspaceRoot:root,recordsDir:root} as AppContext;
+ service=new SequenceService(ctx,'USR-TEST');
  const project=await ctx.store.create({envelope:{recordId:'STU-placement',schemaId:common+'study.schema.yaml',payload:{kind:'study',recordId:'STU-placement',shortSlug:'placement',title:'Placement project'}}});expect(project.success).toBe(true);
  const inputs=[];for(const [i,residues] of [bases,bases.slice(0,49)+bases.slice(50)].entries())inputs.push(await service.apply({operation:'save_sequence',requestId:`reference-${i}`,sequence:{label:`Reference ${i}`,residues,alphabet:'iupac_dna',topology:'linear',links:{studyId:'STU-placement'}}}));
  const collection=await service.apply({operation:'save_collection',requestId:'references',label:'Fixed references',links:{studyId:'STU-placement'},members:inputs.map(i=>ref(i.recordId))});
@@ -44,7 +44,7 @@ beforeAll(async()=>{
 },30000);
 afterAll(async()=>{await rm(root,{recursive:true,force:true});});
 const intent=(alignmentId='ANR-base-fixture')=>({operation:'prepare_oligo_placement',label:'Primer and probe comparison',alignmentRef:ref(alignmentId,'analysis-run'),endpointRef:ref('EP-placement','sequence-endpoint'),oligos:[{ref:ref('OLIGO-placement','oligo-spec'),role:'probe'}]});
-const accept=(draft:any,actor='USR-test')=>new FormDraftService(ctx,actor).accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
+const accept=(draft:any,actor='USR-TEST')=>new FormDraftService(ctx,actor).accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
 describe('reviewed oligo placement',()=>{
  it('offers actual readable oligos and project DNA, while leaving the backbone out of the candidate list',async()=>{
   const data=await placementOptions(service,ctx,baseline.recordId);
@@ -52,12 +52,12 @@ describe('reviewed oligo placement',()=>{
   expect(data.candidates).toHaveLength(2);
  });
  it('compiles without engine execution or canonical writes, then accepts the exact pinned plan once',async()=>{
-  const before=(await ctx.store.list()).filter(r=>object(r.payload).kind!=='form-draft');
-  const draft=await new FormDraftService(ctx,'USR-test').compile({adapter:'oligo-placement',intent:intent()});
+  const before=await canonicalRecords(ctx.store);
+  const draft=await new FormDraftService(ctx,'USR-TEST').compile({adapter:'oligo-placement',intent:intent()});
   expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
-  expect((await ctx.store.list()).filter(r=>object(r.payload).kind!=='form-draft')).toEqual(before);
+  expect(await canonicalRecords(ctx.store)).toEqual(before);
   expect(draft.result.review).toMatchObject({oligos:[{recordId:'OLIGO-placement',role:'probe',residues:'GTAGCATCGCTAGCTACGTCGA',modifications:[{label:'FAM'}]}]});
-  await expect(accept(draft,'USR-other')).rejects.toThrow(/actor|access/i);
+  await expect(accept(draft,'USR-OTHER')).rejects.toThrow(/actor|access/i);
   const [a,b]=await Promise.all([accept(draft),accept(draft)]);expect(a).toEqual(b);
   const saved=await reopenPlacement(service,ctx,String(a.recordId));
   expect(saved.status).toBe('queued');expect(saved.alignmentRunId).toBe(baseline.recordId);
@@ -65,20 +65,20 @@ describe('reviewed oligo placement',()=>{
   expect(contentHash((await ctx.store.get(baseline.recordId))!.payload)).toBe(contentHash(baseline.payload));
  });
  it('blocks stale selections, invalid roles, failed backbones and inaccessible sources',async()=>{
-  const drafts=new FormDraftService(ctx,'USR-test');const draft=await drafts.compile({adapter:'oligo-placement',intent:intent()});
+  const drafts=new FormDraftService(ctx,'USR-TEST');const draft=await drafts.compile({adapter:'oligo-placement',intent:intent()});
   const source=(await ctx.store.get('OLIGO-placement'))!;await ctx.store.update({envelope:{...source,payload:{...object(source.payload),label:'Updated elsewhere'}}});
   await expect(accept(draft)).rejects.toThrow(/stale|changed/i);
   const invalid=await drafts.compile({adapter:'oligo-placement',intent:{...intent(),oligos:[{ref:ref('OLIGO-placement','oligo-spec'),role:'invented'}]}});expect(invalid.canAccept).toBe(false);
   const denied={...ctx,authorizationService:{ensureOwnerPolicy:async()=>({}),canAccess:async(_actor:string,_action:string,r:{recordId:string})=>r.recordId!=='OLIGO-placement'}} as unknown as AppContext;
-  const blocked=await new FormDraftService(denied,'USR-test').compile({adapter:'oligo-placement',intent:intent()});expect(blocked.canAccept).toBe(false);
+  const blocked=await new FormDraftService(denied,'USR-TEST').compile({adapter:'oligo-placement',intent:intent()});expect(blocked.canAccept).toBe(false);
   expect(blocked.diagnostics.some(d=>/access denied/i.test(d.message))).toBe(true);
   await service.save({...object(baseline.payload),id:'ANR-failed-base',status:'failed'},common+'analysis-run.schema.yaml');
   const failed=await drafts.compile({adapter:'oligo-placement',intent:intent('ANR-failed-base')});expect(failed.canAccept).toBe(false);expect(failed.diagnostics.some(d=>/successful saved alignment/i.test(d.message))).toBe(true);
  });
  it.skipIf(!process.env.CL_TEST_MAFFT)('executes real MAFFT fragment placement, keeps reference bytes fixed, saves artifacts and reopens without rerunning',async()=>{
-  const drafts=new FormDraftService(ctx,'USR-test');const draft=await drafts.compile({adapter:'oligo-placement',intent:intent()});const saved=await accept(draft);
+  const drafts=new FormDraftService(ctx,'USR-TEST');const draft=await drafts.compile({adapter:'oligo-placement',intent:intent()});const saved=await accept(draft);
   const before=contentHash((await ctx.store.get(baseline.recordId))!.payload);
-  const [first,duplicate]=await Promise.all([executePlacement(service,ctx,'USR-test',String(saved.recordId)),executePlacement(service,ctx,'USR-test',String(saved.recordId))]);expect(duplicate).toEqual(first);
+  const [first,duplicate]=await Promise.all([executePlacement(service,ctx,'USR-TEST',String(saved.recordId)),executePlacement(service,ctx,'USR-TEST',String(saved.recordId))]);expect(duplicate).toEqual(first);
   const result=await reopenPlacement(service,ctx,String(saved.recordId));expect(result.status).toBe('succeeded');
   expect(result.comparison.backbone).toEqual(object(object(baseline.payload).outputManifest).artifacts[0].value);
   expect(result.comparison.oligos[0].orientations).toHaveLength(2);
@@ -94,8 +94,8 @@ describe('reviewed oligo placement',()=>{
   await service.save({kind:'data-reference',id:'DREF-backbone',title:'Stored backbone',storageDeviceId:'test',path:'backbone.json',contentHash:createHash('sha256').update(bytes).digest('hex'),sizeBytes:bytes.length,dataKind:'alignment'},common+'data-reference.schema.yaml');
   const basePayload=object(baseline.payload);const manifest={...object(basePayload.outputManifest),artifacts:[{name:'alignment',dataKind:'alignment',dataReferenceRef:ref('DREF-backbone','data-reference')}]};
   const stored=await service.save({...basePayload,id:'ANR-storage-base',outputManifest:manifest},common+'analysis-run.schema.yaml');
-  const reopened=await reopenAlignment(ctx,'USR-test',stored.recordId);expect(reopened.manifest!.artifacts[0].value).toEqual(JSON.parse(bytes.toString()));
-  const draft=await new FormDraftService(ctx,'USR-test').compile({adapter:'oligo-placement',intent:intent(stored.recordId)});expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
+  const reopened=await reopenAlignment(ctx,'USR-TEST',stored.recordId);expect(reopened.manifest!.artifacts[0].value).toEqual(JSON.parse(bytes.toString()));
+  const draft=await new FormDraftService(ctx,'USR-TEST').compile({adapter:'oligo-placement',intent:intent(stored.recordId)});expect(draft.canAccept,JSON.stringify(draft.diagnostics)).toBe(true);
   const accepted=await accept(draft);const run=(await ctx.store.get(String(accepted.recordId)))!;
   expect(object(object(run.payload).inputs).alignmentData).toMatchObject({type:'record-revision'});
   const data=(await ctx.store.get('DREF-backbone'))!;await ctx.store.update({envelope:{...data,payload:{...object(data.payload),path:'moved-elsewhere.json'}}});

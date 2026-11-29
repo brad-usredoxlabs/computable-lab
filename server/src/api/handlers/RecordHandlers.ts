@@ -1,3 +1,4 @@
+import { RecordAuthoringBoundary } from './RecordAuthoringBoundary.js';
 /**
  * RecordHandlers — HTTP handlers for record CRUD operations.
  * 
@@ -57,7 +58,7 @@ interface RecordHandlerSecurityOptions {
   ownershipPolicyService?: OwnershipPolicyService;
   roleResolver?: RoleResolver;
   getPolicySettings?: () => { enforceTransitionRoles: PolicyDisposition; authoringGate?: PolicyDisposition };
-  /** Best-effort audit trail; appends never fail the business operation. */
+  /** Appends join Git authoring transactions; legacy filesystem appends remain best-effort. */
   auditService?: AuditEventService;
   /**
    * Kinds that can never be updated or deleted (append-only governance
@@ -394,7 +395,8 @@ export function createRecordHandlers(
     return policy.denyCode ?? 'AUTHORING_FORBIDDEN';
   };
 
-  return {
+  const boundary = new RecordAuthoringBoundary(store);
+  const handlers = {
     async listRevisions(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
       const user = await resolveRequestUser(request, reply);
       if (!user) return unauthenticatedError('A valid local user is required');
@@ -952,6 +954,7 @@ export function createRecordHandlers(
               });
             }
           } catch (attachErr) {
+            if (boundary.active()) throw attachErr;
             console.warn(`Failed to attach event graph to run ${linkedRunId}:`, attachErr);
           }
         }
@@ -965,7 +968,7 @@ export function createRecordHandlers(
         }
 
         // Update index after successful create
-        if (indexManager && result.envelope) {
+        if (indexManager && !boundary.active() && result.envelope) {
           try {
             // Path is available in result.envelope.meta?.path if needed
             await indexManager.rebuild(); // For now, rebuild to ensure consistency
@@ -1309,7 +1312,7 @@ export function createRecordHandlers(
         
         // Update record
         const result = await withPlacementInputs(store, envelope.payload, existing.payload, record => canAccess(user, 'read', record), () => store.update({
-          envelope,
+          envelope, actor: user.userId ?? 'service:record-api',
           ...((expectedSha ?? (presentedSignatures?.length ? token(existing) : undefined)) ? { expectedSha: expectedSha ?? token(existing)! } : {}),
           ...(message !== undefined ? { message } : {}),
           // lifecycleTransition is only set when checkLifecycleTransition ran,
@@ -1358,7 +1361,7 @@ export function createRecordHandlers(
         // explicit no-op (AM-3, fix cycle 1 / D1): a no-op wrote nothing, so
         // a full index rebuild would be wasted work for zero benefit;
         // real writes keep the existing rebuild behaviour unchanged.
-        if (indexManager && result.envelope && result.unchanged !== true) {
+        if (indexManager && !boundary.active() && result.envelope && result.unchanged !== true) {
           try {
             await indexManager.rebuild(); // For now, rebuild to ensure consistency
           } catch (indexErr) {
@@ -1371,8 +1374,8 @@ export function createRecordHandlers(
         // ['extraction-draft'] default) capture the SUPERSEDED snapshot
         // (previous-envelope capture, mirroring freezeProtocol's draft-
         // preservation pattern, RecordRevisionService.ts:93-94) and append a
-        // record_revised audit event. purpose 'edit' per OQ2. Best-effort: a
-        // revision/audit failure never fails the edit itself.
+        // record_revised audit event. Git saves commit them with the edit;
+        // legacy filesystem saves retain best-effort handling.
         // L1-RECORD-LOCK-GUARD-1 (AM-3, fix cycle 2 / F2): gate the whole
         // revision/audit block on the store's explicit no-op marker — a no-op
         // PUT wrote nothing, so it must mint NO revision and NO audit event
@@ -1400,17 +1403,16 @@ export function createRecordHandlers(
                 },
               });
             } catch (revisionErr) {
+              if (boundary.active()) throw revisionErr;
               console.error(`Failed to record revision/audit for ${id}:`, revisionErr);
             }
           }
         }
 
         // QMS7-2 (OQ2 ruling): a promoted seed write records its provenance.
-        // Handler-side so the actor is the REAL acting user (store.update is
-        // called without an actor on this path). Same discipline as the
-        // lifecycle_transition audit below and the record_revised audit
-        // above: AFTER durability, best-effort, never fails the business
-        // write. 'seed_record_promoted' is DATA flowing into the free-form
+        // Handler-side so the actor is the authenticated acting user. Git
+        // saves stage this provenance with the primary write; legacy filesystem
+        // saves retain best-effort handling. 'seed_record_promoted' is DATA flowing into the free-form
         // audit-event `action` string (schema/governance/audit-event.schema
         // .yaml enforces only ^[a-z][a-z0-9_]*$ — no enum), so this rides
         // existing machinery rather than adding vocabulary.
@@ -1429,13 +1431,14 @@ export function createRecordHandlers(
               },
             });
           } catch (promotionAuditErr) {
+            if (boundary.active()) throw promotionAuditErr;
             console.error(`Failed to append promotion audit event for ${id}:`, promotionAuditErr);
           }
         }
 
         // Record what the transition MEANT (append-only audit trail).
-        // AuditEventService.append swallows its own failures — this never
-        // fails the business operation.
+        // Failed scoped store writes abort the Git unit even when the legacy
+        // AuditEventService swallows the exception.
         if (lifecycleTransition && security?.auditService) {
           await security.auditService.append({
             actor: user.userId ?? 'anonymous',
@@ -1460,7 +1463,7 @@ export function createRecordHandlers(
           const linkedRunId = typeof links.runId === 'string' ? links.runId : undefined;
           if (linkedRunId) {
             try {
-              onEventGraphMutated(linkedRunId);
+              boundary.afterCommit(() => onEventGraphMutated(linkedRunId));
             } catch {
               // Warming is best-effort; never fail the update for it.
             }
@@ -1648,7 +1651,7 @@ export function createRecordHandlers(
         
         // Delete record
         const result = await store.delete({
-          recordId: id,
+          recordId: id, actor: user.userId ?? 'service:record-api',
           ...(expectedSha !== undefined ? { expectedSha } : {}),
         });
 
@@ -1681,7 +1684,7 @@ export function createRecordHandlers(
         }
 
         // Update index after successful delete
-        if (indexManager) {
+        if (indexManager && !boundary.active()) {
           try {
             await indexManager.rebuild(); // For now, rebuild to ensure consistency
           } catch (indexErr) {
@@ -1732,6 +1735,14 @@ export function createRecordHandlers(
       }
       return { dangling: visible, count: visible.length };
     },
+  };
+  return {
+    ...handlers,
+    createRecord: boundary.wrap('create',handlers.createRecord,resolveRequestUser),
+    updateRecord: boundary.wrap('update',handlers.updateRecord,resolveRequestUser),
+    deleteRecord: boundary.wrap('delete',handlers.deleteRecord,resolveRequestUser),
+    draftCopy: boundary.wrap('draft-copy',handlers.draftCopy,resolveRequestUser),
+    acceptGraph: boundary.wrap('accept-graph',handlers.acceptGraph,resolveRequestUser),
   };
 }
 

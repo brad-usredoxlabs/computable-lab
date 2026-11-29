@@ -9,7 +9,7 @@ import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
 import { loadAllLintSpecs } from '../lint/LintSpecLoader.js';
 import { createUISpecLoader, loadAllUISpecs } from '../ui/UISpecLoader.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { AuthorizationService } from '../security/AuthorizationService.js';
@@ -32,7 +32,7 @@ beforeAll(async () => {
   const lintEngine = new LintEngine();
   for (const {name,spec} of (await loadAllLintSpecs({basePath:schemaDir,recursive:true})).specs) lintEngine.addSpec(name,spec);
   const uiSpecLoader = createUISpecLoader(); await loadAllUISpecs(uiSpecLoader,schemaDir);
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter,validator,lintEngine);
   const policyBundleService = new PolicyBundleService(); policyBundleService.loadFromDir(join(schemaDir,'core/policy-bundles'));
   ctx = {store,validator,lintEngine,schemaRegistry:registry,repoAdapter,uiSpecLoader,policyBundleService,

@@ -1,6 +1,6 @@
 # App-wide record transactions and Git write batching
 
-Status: phases one, two and three implemented; application entry-point migration and rollout remain in phases four through six.
+Status: phases one through four implemented; remaining application writers and rollout remain in phases five and six.
 
 ## Decision
 
@@ -197,6 +197,10 @@ Exit: resource and policy are visible together; no regression in permissions,
 revision identity, append-only records, lifecycle checks or cascade deletion.
 
 ### 4. Migrate shared acceptance and ordinary authoring
+
+Implemented 2026-11-29: [shared acceptance, ordinary authoring and receipt recovery](transactions/phase4.md),
+with [five-sample GC and validation evidence](evidence/transactions-phase4-20261129/README.md).
+Remaining writers and rollout remain phases five and six.
 
 Replace `FormDraftService.accept`'s serial persistence loop with the record transaction.
 Keep its deterministic re-evaluation and reviewed identity checks. Commit accepted

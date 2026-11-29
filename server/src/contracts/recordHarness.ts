@@ -8,6 +8,7 @@ import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
 import { loadAllLintSpecs } from '../lint/LintSpecLoader.js';
 import { createUISpecLoader, loadAllUISpecs } from '../ui/UISpecLoader.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
@@ -33,11 +34,11 @@ async function loadCorpus() {
     policyBundleService.loadFromDir(join(schemaDir, 'core/policy-bundles'));
     return { schemaDir, schemaRegistry, validator, lintEngine, uiSpecLoader, policyBundleService };
 }
-export async function recordHarness(existingRoot?: string) {
+export async function recordHarness(existingRoot?: string, backend: 'git'|'local' = 'git') {
     const definitions = await (corpus ??= loadCorpus());
     const root = existingRoot ?? await mkdtemp(join(tmpdir(), 'cl-shared-contract-'));
-    const repoAdapter = createLocalRepoAdapter({ basePath: root });
-    const store = createRecordStore(repoAdapter, definitions.validator, definitions.lintEngine);
+    const repoAdapter = backend === 'local' ? createLocalRepoAdapter({ basePath: root }) : await createTestGitRepoAdapter(root);
+    const store = createRecordStore(repoAdapter, definitions.validator, definitions.lintEngine, {cascadePolicyPath: join(definitions.schemaDir,'store/reference-cascade.yaml')});
     // Services exercised here use the real store, schema/UI registries and policy
     // bundle; unrelated HTTP, index and integration services are not booted.
     const ctx = { ...definitions, store, repoAdapter, authorizationService: new AuthorizationService(store), workspaceRoot: root, recordsDir: root } as unknown as AppContext;

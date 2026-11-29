@@ -50,7 +50,7 @@ import { createSchemaRegistry } from '../schema/SchemaRegistry.js';
 import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { AuthorizationService } from '../security/AuthorizationService.js';
@@ -92,7 +92,7 @@ let ensureOwnerPolicyCalls: string[] = [];
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'cl-record-draft-lifecycle-'));
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter, validator, new LintEngine());
   const policyBundleService = new PolicyBundleService();
   policyBundleService.loadFromDir(join(schemaRoot, 'core/policy-bundles'));
@@ -251,8 +251,9 @@ describe('record-drafting adapter — compile→accept lifecycle (QMS7-7)', () =
     // The stored input carries the model's intent VERBATIM (the compiler
     // injects requestId into the evaluation copy only — FormDraftService.ts:106).
     expect(object(draft.input).intent).toEqual(INTENT);
-    // The accept body deep-equals the compile result (client can never resubmit).
-    expect(body).toEqual(compiled.result);
+    // The saved domain result matches the reviewed result, with a durable receipt.
+    expect(body).toMatchObject(compiled.result);
+    expect(body.transaction).toMatchObject({status:'committed'});
     // Exactly one new CANONICAL record — the only other new records are the
     // ensureOwnerPolicy access-policy records (the ACL machinery, by design:
     // one for the accepted training-material, one for the form-draft history).
@@ -262,7 +263,7 @@ describe('record-drafting adapter — compile→accept lifecycle (QMS7-7)', () =
     // Repeat accept: idempotent, no duplicate record (the accept-side recompile
     // reproduced the reviewHash — the deterministic staged-id discipline).
     const again = await accept(compiled);
-    expect(again).toEqual(compiled.result);
+    expect(again).toEqual(body);
     expect((await trainingMaterials()).length).toBe(1);
   });
 

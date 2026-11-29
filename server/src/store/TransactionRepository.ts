@@ -25,7 +25,7 @@ export class TransactionRepository implements RepoAdapter {
         return file;
     }
     async fileExists(path: string) { return (await this.getFile(path)) !== null; }
-    async getVerifiedCommit(path: string) { return this.staged.has(path) ? undefined : (await this.getFile(path))?.gitCommit; }
+    async getVerifiedCommit(path: string) { return this.staged.has(path) || !await this.getFile(path) ? undefined : this.backing.getVerifiedCommit?.(path, this.snapshot); }
     async listFiles(options: ListFilesOptions) {
         const paths = new Set(await this.backing.listFiles(options, this.snapshot));
         const directory = options.directory.replace(/\/+$/, '');

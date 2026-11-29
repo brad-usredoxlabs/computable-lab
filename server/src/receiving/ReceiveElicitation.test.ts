@@ -1,3 +1,4 @@
+import { withoutReadGeneration } from '../test-support/transactionFixtures.js';
 /**
  * MATRES-RECV §5.4 — elicitation (emission-side) tests.
  *
@@ -38,7 +39,7 @@ import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
 import { loadAllLintSpecs } from '../lint/LintSpecLoader.js';
 import { createUISpecLoader, loadAllUISpecs } from '../ui/UISpecLoader.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { AuthorizationService } from '../security/AuthorizationService.js';
@@ -105,7 +106,7 @@ async function seedVendorProduct(): Promise<void> {
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'cl-recv-elicitation-'));
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   // The append-only wall is the generic DATA knob (DEFAULT_CONFIG.server
   // .appendOnlyKinds carries 'material-receiving' — §2a one-line entry).
   const store = createRecordStore(repoAdapter, validator, lintEngine, {
@@ -146,7 +147,7 @@ async function canonical(): Promise<RecordEnvelope[]> {
   return (await ctx.store.list()).filter(r => {
     const kind = object(r.payload).kind;
     return kind !== 'form-draft' && kind !== 'access-policy';
-  });
+  }).map(withoutReadGeneration);
 }
 
 /** Case 4 utterance-shape: "the Sigma bottle that arrived last week, lot 09231". */

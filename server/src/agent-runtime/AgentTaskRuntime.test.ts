@@ -124,7 +124,8 @@ describe('durable conversation task runtime', () => {
     const before = await f.ctx.store.list({});
     await expect(f.send({ ...command, result: { ...command.result, review: { ...review, revision: review.revision + 1 } } })).rejects.toMatchObject({ status: 409 });
     const recorded = await f.send(command);
-    expect(recorded.state.tasks[0]?.actions[0]?.resolvedResult).toEqual(accepted);
+    expect(accepted.transaction).toMatchObject({status:'committed'});
+    expect(recorded.state.tasks[0]?.actions[0]?.resolvedResult).toEqual(draft.result);
     await f.send({ type: 'cancel-task', taskId, reason: 'Stop this task after saving the reviewed result' });
     expect((await f.ctx.store.get(draft.draftId))!.payload.status).toBe('accepted');
     expect(await f.ctx.store.list({})).toEqual(before);

@@ -79,8 +79,9 @@ export class NativeDraftController {
       this.emit({active:false,pending:false,saving:false,incomplete:false,compiled:null,intent:{}})
       return result
     }catch(error){
-      const status=(error as {status?:number}).status
-      this.emit({saving:false,incomplete:status===undefined||status>=500,error:(error as Error).message,...(status===409?{compiled:{...draft,canAccept:false}}:{})})
+      const {status,transaction}=error as {status?:number;transaction?:{status?:string}}
+      const unresolved=transaction?.status==='outcome-unknown'||transaction?.status!=='not-committed'&&(status===undefined||status>=500)
+      this.emit({saving:false,incomplete:unresolved,error:(error as Error).message,...(status===409?{compiled:{...draft,canAccept:false}}:{})})
       throw error
     }
   }

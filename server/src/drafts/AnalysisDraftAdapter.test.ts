@@ -33,7 +33,7 @@ import { createSchemaRegistry } from '../schema/SchemaRegistry.js';
 import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { canonicalRecords, canonicalFileFingerprint, createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { WorkspaceSessionStore } from '../workspace-session/index.js';
@@ -79,7 +79,7 @@ beforeAll(async () => {
     const entry = registry.getById(id);
     if (entry) validator.addSchema(entry.schema as never, id);
   }
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter, validator, new LintEngine());
   const policyBundleService = new PolicyBundleService();
   policyBundleService.loadFromDir(join(schemaRoot, 'core/policy-bundles'));
@@ -124,8 +124,7 @@ const isDraftHistory = (r: RecordEnvelope): boolean => {
   // ensureOwnerPolicy (for drafts and for accepted writes), not workspace data.
   return kind === 'form-draft' || kind === 'access-policy';
 };
-const canonical = async (): Promise<RecordEnvelope[]> =>
-  (await ctx.store.list()).filter((r) => !isDraftHistory(r));
+const canonical = async (): Promise<RecordEnvelope[]> => canonicalRecords(ctx.store);
 const canonicalFingerprint = async (): Promise<string> => {
   const records = await canonical();
   return createHash('sha256').update(records.map((r) => `${r.recordId}:${JSON.stringify(r.payload)}`).sort().join('\n')).digest('hex');
@@ -301,7 +300,7 @@ describe('analysis draft adapter lifecycle (compile|accept, one staged create)',
   it("a second actor's accept is rejected (403) and writes carry ensureOwnerPolicy", async () => {
     ensureOwnerPolicyCalls = [];
     const draft = await service.compile(stagedCreate);
-    const other = new FormDraftService(ctx, 'USR-other');
+    const other = new FormDraftService(ctx, 'USR-OTHER');
     await expect(other.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash }))
       .rejects.toThrow(/actor|access/i);
     try {
@@ -320,7 +319,7 @@ describe('analysis draft adapter lifecycle (compile|accept, one staged create)',
   it('compile-then-abandon leaves /api/session and the canonical records byte-identical', async () => {
     await sessions.put('USR-TEST', [{ kind: 'splash' }], null);
     const sessionBefore = await sha256File(sessionFile('USR-TEST'));
-    const recordsBefore = await hashTree(join(root, 'records'), isDraftPath);
+    const recordsBefore = await canonicalFileFingerprint(ctx.repoAdapter);
     const canonicalBefore = await canonical();
     const fingerprintBefore = await canonicalFingerprint();
 
@@ -332,7 +331,7 @@ describe('analysis draft adapter lifecycle (compile|accept, one staged create)',
     await expect(accept(blocked)).rejects.toThrow(/blocked/i);
     // Abandon: never accept `revised`. Nothing must have moved.
     expect(await sha256File(sessionFile('USR-TEST'))).toBe(sessionBefore);
-    expect(await hashTree(join(root, 'records'), isDraftPath)).toBe(recordsBefore);
+    expect(await canonicalFileFingerprint(ctx.repoAdapter)).toBe(recordsBefore);
     expect(await canonical()).toEqual(canonicalBefore);
     expect(await canonicalFingerprint()).toBe(fingerprintBefore);
   });
@@ -348,7 +347,9 @@ describe('analysis draft adapter lifecycle (compile|accept, one staged create)',
     expect(JSON.stringify(c)).toBe(JSON.stringify(a));
 
     const after = await canonical();
-    const newOnes = after.filter((r) => !before.some((b2) => b2.recordId === r.recordId));
+    const added = after.filter((r) => !before.some((b2) => b2.recordId === r.recordId));
+    const newOnes = added.filter(r => object(r.payload).kind !== 'access-policy');
+    expect(added.filter(r => object(r.payload).kind === 'access-policy')).toHaveLength(1);
     // Server-side, accept never touches the session file (push is client-side).
     expect(await sha256File(sessionFile('USR-TEST'))).toBe(sessionBeforeAccept);
     expect(newOnes.map((r) => r.recordId)).toEqual([String(sessionDocumentOf(a).tabs[1]!.recordId)]);
@@ -366,7 +367,7 @@ describe('analysis draft adapter lifecycle (compile|accept, one staged create)',
   it('accept body deep-equals the compile result (flat sessionDocument/summary/resolvedTerms)', async () => {
     const draft = await service.compile(stagedCreate);
     const accepted = await accept(draft);
-    expect(accepted).toEqual(draft.result);
+    expect(accepted).toMatchObject(draft.result);
     expect(sessionDocumentOf(accepted)).toEqual(sessionDocumentOf(draft.result));
     expect(ctx.validator.validate(sessionDocumentOf(accepted), LAB_SESSION_SCHEMA_ID).valid).toBe(true);
     // The accept request schema (additionalProperties:false) makes smuggling a

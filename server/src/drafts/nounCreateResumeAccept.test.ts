@@ -23,7 +23,7 @@ import { createSchemaRegistry } from '../schema/SchemaRegistry.js';
 import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { object, token } from '../revisions/RecordRevisionService.js';
@@ -48,19 +48,19 @@ beforeAll(async () => {
     const entry = registry.getById(id);
     if (entry) validator.addSchema(entry.schema, id);
   }
-  const store = createRecordStore(createLocalRepoAdapter({ basePath: root }), validator, new LintEngine());
+  const store = createRecordStore(await createTestGitRepoAdapter(root), validator, new LintEngine());
   const policyBundleService = new PolicyBundleService();
   policyBundleService.loadFromDir(fileURLToPath(new URL('../../../schema/core/policy-bundles', import.meta.url)));
   ctx = { store, validator, schemaRegistry: registry, policyBundleService, workspaceRoot: root, recordsDir: root } as AppContext;
-  service = new FormDraftService(ctx, 'USR-test');
+  service = new FormDraftService(ctx, 'USR-TEST');
 }, 30000);
 afterAll(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 
 const action = { operation: 'create_oligo', sequence: { label: 'FAM-QSY probe', residues: 'AATGGCATGACTGAGTCGATG', alphabet: 'dna', topology: 'linear' }, vendor: 'Thermo Fisher Scientific', modifications: [{ position: '5-prime', label: 'FAM', role: 'reporter' }, { position: '3-prime', label: 'QSY', role: 'quencher' }] };
 const input = () => ({ adapter: 'sequence-authoring', intent: action });
 const accept = (draft: any) => service.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
-const checkpointFile = (id: string) => join(threadsRoot, 'USR-test', ENDPOINT, '_', `${THREAD}.checkpoint.json.d`, `${createHash('sha256').update(id).digest('hex')}.json`);
-const storeFor = () => new PendingIntentStore({ rootDir: threadsRoot, userId: 'USR-test', endpoint: ENDPOINT, threadId: THREAD });
+const checkpointFile = (id: string) => join(threadsRoot, 'USR-TEST', ENDPOINT, '_', `${THREAD}.checkpoint.json.d`, `${createHash('sha256').update(id).digest('hex')}.json`);
+const storeFor = () => new PendingIntentStore({ rootDir: threadsRoot, userId: 'USR-TEST', endpoint: ENDPOINT, threadId: THREAD });
 /** Park the origin turn exactly as the journey checkpoint-creation leg does (the pure u1journey function). */
 async function park(messageId: string) {
   const build = buildNounCreateCheckpoint({ threadRef: THREAD, messageId, verbatimText: VERBATIM, intentId: `INT-${messageId}`, intentRevision: '1', originSurface: 'chat', originRoute: '/chat', activeTab: 'compose', originRecordRevisions: [], slotName: 'material_noun' });
@@ -74,7 +74,7 @@ async function link(draftId: string, checkpointId: string, materialRecordId: str
   const env = (await ctx.store.get(draftId))!;
   const rec = object(env.payload);
   rec.input = { ...object(rec.input), journey: { checkpointId, threadRef, endpoint: ENDPOINT, materialRecordId } };
-  await ctx.store.update({ envelope: { ...env, payload: rec }, actor: 'USR-test' });
+  await ctx.store.update({ envelope: { ...env, payload: rec }, actor: 'USR-TEST' });
 }
 const materialWrite = (draft: any) => { const w = draft.writes.find((x: any) => object(x.payload).kind === 'oligo-spec'); expect(w).toBeTruthy(); return w as any; };
 
@@ -94,12 +94,12 @@ describe('noun-create journey return at the draft-accept seam', () => {
     const resumed = await storeFor().load(cp.checkpoint_id);
     expect(resumed?.status).toBe('resumed');
     expect(resumed?.concurrency_version).toBe(2);
-    expect(resumed?.resume_receipt?.resumed_by).toBe('USR-test');
+    expect(resumed?.resume_receipt?.resumed_by).toBe('USR-TEST');
     expect(note?.receipt?.receipt_id).toBe(resumed?.resume_receipt?.receipt_id);
     // Identity at the record: the delta cites the committed record and its ACTUAL revision token.
     const committed = (await ctx.store.get(material.recordId))!;
     expect(resumed?.context_deltas).toEqual([note.delta]);
-    const reopened = new FormDraftService(ctx, 'USR-test');
+    const reopened = new FormDraftService(ctx, 'USR-TEST');
     const retried = await reopened.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
     expect(retried.journeyResume).toEqual(note);
     const entry = note.delta.entries[0];
@@ -118,7 +118,7 @@ describe('noun-create journey return at the draft-accept seam', () => {
     } finally { interrupted.mockRestore(); }
     const create = vi.spyOn(ctx.store, 'create');
     try {
-      const recovered = new FormDraftService(ctx, 'USR-test');
+      const recovered = new FormDraftService(ctx, 'USR-TEST');
       const result = await recovered.accept({ draftId: draft.draftId, revision: draft.revision, reviewHash: draft.reviewHash });
       expect(result.journeyResume).toMatchObject({ resumed: true, committedRecordId: material.recordId });
       expect(create).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe('noun-create journey return at the draft-accept seam', () => {
   });
   it('notes the already-resumed refusal and still accepts when the checkpoint is already resumed (one committed effect)', async () => {
     const cp = await park('MSG-C');
-    const first = await storeFor().resume(cp.checkpoint_id, { expectedVersion: 1, receiptId: 'RESUME-first', resumedAt: '2026-11-16T20:00:00.000Z', resumedBy: 'USR-other', outcome: 'concurrent resume won' });
+    const first = await storeFor().resume(cp.checkpoint_id, { expectedVersion: 1, receiptId: 'RESUME-first', resumedAt: '2026-11-16T20:00:00.000Z', resumedBy: 'USR-OTHER', outcome: 'concurrent resume won' });
     expect(first.ok).toBe(true);
     const afterFirst = await readFile(checkpointFile(cp.checkpoint_id), 'utf8');
     const draft = await service.compile(input());
@@ -151,7 +151,7 @@ describe('noun-create journey return at the draft-accept seam', () => {
     expect(note?.refusal?.code).toBe('already-resumed');
     expect(await readFile(checkpointFile(cp.checkpoint_id), 'utf8')).toBe(afterFirst); // the first resume's receipt stays authoritative
     const doc = await storeFor().load(cp.checkpoint_id);
-    expect(doc?.resume_receipt?.resumed_by).toBe('USR-other');
+    expect(doc?.resume_receipt?.resumed_by).toBe('USR-OTHER');
     expect(doc?.concurrency_version).toBe(2);
   });
   it('never throws a resume failure out of accept', async () => {

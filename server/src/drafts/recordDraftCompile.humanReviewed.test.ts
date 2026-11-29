@@ -52,7 +52,7 @@ import { createSchemaRegistry } from '../schema/SchemaRegistry.js';
 import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { AuthorizationService } from '../security/AuthorizationService.js';
@@ -114,7 +114,7 @@ let service: FormDraftService;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'cl-record-draft-regulated-'));
-  const repoAdapter = createLocalRepoAdapter({ basePath: root });
+  const repoAdapter = await createTestGitRepoAdapter(root);
   const store = createRecordStore(repoAdapter, validator, new LintEngine());
   const policyBundleService = new PolicyBundleService();
   policyBundleService.loadFromDir(join(schemaRoot, 'core/policy-bundles'));
@@ -263,7 +263,8 @@ describe('record-drafting humanReviewedCreate — DATA switch (QMS7-7 FIX-2, RUL
     } as typeof original;
     try {
       const body = await service.accept({ draftId: compiled.draftId, revision: compiled.revision, reviewHash: compiled.reviewHash });
-      expect(body).toEqual(compiled.result);
+      expect(body).toMatchObject(compiled.result);
+    expect(body.transaction).toMatchObject({status:'committed'});
       // Accept ran its OWN policy evaluation with the regulated settings —
       // never skipped "because the compile passed".
       expect(kernelCalls).toBeGreaterThan(0);

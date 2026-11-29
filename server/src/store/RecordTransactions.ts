@@ -1,3 +1,4 @@
+import type { RecordOperation } from '../transactions/recordOperation.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -46,6 +47,22 @@ function receiptResult(result: TransactionResult): TransactionResult {
 export class RecordTransactions {
     private readonly context = new AsyncLocalStorage<Context>();
     constructor(private readonly repo: RepoAdapter, private readonly factory: TransactionStoreFactory) { }
+    async verifyVersion(recordId: string, expectedSha: string|undefined, commit: string): Promise<string|undefined> {
+        if(!expectedSha)return;
+        try{const snapshot=this.context.getStore()?.snapshot??await this.repo.captureSnapshot!();
+            if(!await this.repo.isAncestorCommit?.(commit,snapshot))return;
+            const record=await this.readAt(snapshot.repositoryId,commit,store=>store.get(recordId));
+            return record&&(record.meta?.contentSha??record.meta?.commitSha)===expectedSha?commit:undefined;
+        }catch{return;}
+    }
+    async request(operation: RecordOperation): Promise<TransactionRequest> {
+        this.assertSupported();
+        const snapshot = await this.repo.captureSnapshot!(), caps = this.repo.transactionCapabilities!();
+        const durability = caps.durabilities.includes('embedded-bare') ? 'embedded-bare' : caps.durabilities.includes('local-commit') ? 'local-commit' : 'remote-ack';
+        return transactionRequestSchema.parse({version:1,repositoryId:snapshot.repositoryId,actorId:operation.actorId,operationId:operation.operationId,
+            requestFingerprint:contentHash({input:operation.input,durability}),message:operation.message,durability,nesting:'join',
+            limits:{maxRecords:1000,maxFiles:1500,maxBytes:32*1024*1024,maxDurationMs:60000}});
+    }
     current(): RecordStore | undefined {
         const context = this.context.getStore();
         if (!context)
@@ -67,7 +84,16 @@ export class RecordTransactions {
             get: id => store.get(id), getByPath: path => store.getByPath(path),
             getWithValidation: input => store.getWithValidation(input), list: filter => store.list(filter),
             exists: id => store.exists(id), validate: env => store.validate(env), lint: env => store.lint(env),
-            getVerifiedCommit: (id, sha) => store.getVerifiedCommit?.(id, sha) ?? Promise.resolve(undefined),
+            getVerifiedCommit: async (id, sha, ancestor) => {
+                if (ancestor) return this.verifyVersion(id,sha,ancestor);
+                const verified = await store.getVerifiedCommit?.(id,sha);
+                if (verified) return verified;
+                // An edit may capture its before-image after staging the new
+                // bytes. The pinned committed base still proves the old token;
+                // staged new versions have no containing commit of their own.
+                const context = this.context.getStore();
+                return context?.raw === store ? context.committed.getVerifiedCommit?.(id,sha) : undefined;
+            },
             create: input => store.create(input), update: input => store.update(input), delete: input => store.delete(input),
         };
     }

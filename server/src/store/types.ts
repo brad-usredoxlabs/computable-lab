@@ -1,3 +1,4 @@
+import type { RecordOperation } from '../transactions/recordOperation.js';
 import type { MintPrincipalRefusal } from '../security/AuthorizationService.js';
 import type { RecordTransactionOutcome, RecordTransactionNotification } from './transactionTypes.js';
 import type { TransactionRequest, TransactionResult } from '../transactions/contract.js';
@@ -173,6 +174,8 @@ export interface GetRecordOptions {
  * RecordStore interface.
  */
 export interface RecordStore {
+  /** Present on transactional stores; derive identity/durability from the configured backend. */
+  transactionRequest?(operation: RecordOperation): Promise<TransactionRequest>;
   transaction?<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>):Promise<RecordTransactionOutcome<T>>;
   withCommittedSnapshot?<T>(read:(store:RecordStore)=>Promise<T>):Promise<T>;
   recoverTransaction?(request:TransactionRequest):Promise<TransactionResult>;
@@ -182,7 +185,7 @@ export interface RecordStore {
    * Get a record by ID.
    */
   get(recordId: string): Promise<RecordEnvelope | null>;
-  getVerifiedCommit?(recordId: string, expectedSha?: string): Promise<string | undefined>;
+  getVerifiedCommit?(recordId: string, expectedSha?: string, ancestorCommit?: string): Promise<string | undefined>;
 
   /**
    * Get a record by its repo-relative file path. Skips the recordId→path

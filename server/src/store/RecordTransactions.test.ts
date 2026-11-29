@@ -38,7 +38,7 @@ describe('record transaction unit of work (real Git and schema corpus)', () => {
     return (await store.get(record.recordId))!;
   };
   beforeEach(async () => {
-    harness = await recordHarness();
+    harness = await recordHarness(undefined, 'local');
     repo = createEmbeddedGitRepoAdapter({ repoId: 'main', dataDir: join(harness.root, 'git'), branch: 'main', recordsDir: 'records', authorName: 'Test', authorEmail: 'test@example.test' });
     await repo.initialize();
     store = makeStore(); ordinal = 0; indexes = [];

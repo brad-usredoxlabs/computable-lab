@@ -43,10 +43,10 @@ it('rechecks every dependency at accept and never substitutes a newer graph head
  await expect(f.native.accept(tuple(draft))).rejects.toThrow(/changed/i);expect(await listPublishedMethods(f.ctx,actor)).toEqual([]);
  const recompile=await f.native.compile({adapter:'protocol-publication',intent:f.intent});expect(recompile.canAccept).toBe(false);expect(JSON.stringify(recompile.diagnostics)).toMatch(/changed|pin/i);
 },30000);
-it('hides partial publication, resumes the same review once and preserves reject',async()=>{
+it('rolls back publication, retries the same review once and preserves reject',async()=>{
  const f=await setup(),d=await f.native.compile({adapter:'protocol-publication',intent:f.intent});expect(d.canAccept).toBe(true);const original=f.ctx.store.create.bind(f.ctx.store);let fail=true;
  vi.spyOn(f.ctx.store,'create').mockImplementation(async input=>{if(input.envelope.recordId===d.result.localProtocolId&&fail){fail=false;return {success:false,error:'Injected storage interruption'}}return original(input)});
- await expect(f.native.accept(tuple(d))).rejects.toThrow(/incomplete/i);expect(await listPublishedMethods(f.ctx,actor)).toEqual([]);const accepted=await f.native.accept(tuple(d));expect(await f.native.accept(tuple(d))).toEqual(accepted);expect(await listPublishedMethods(f.ctx,actor)).toHaveLength(1);
+ await expect(f.native.accept(tuple(d))).rejects.toMatchObject({status:503,transaction:{status:'not-committed'}});expect((await f.ctx.store.get(d.draftId))!.payload.status).toBe('review');for(const write of d.writes)expect(await f.ctx.store.get(write.recordId)).toBeNull();expect(await listPublishedMethods(f.ctx,actor)).toEqual([]);const accepted=await f.native.accept(tuple(d));expect(await f.native.accept(tuple(d))).toEqual(accepted);expect(await listPublishedMethods(f.ctx,actor)).toHaveLength(1);
  const rejected=await f.native.compile({adapter:'protocol-publication',intent:{...f.intent,title:'Reject this version'}});await f.native.reject(tuple(rejected));await expect(f.native.accept(tuple(rejected))).rejects.toThrow(/rejected/i);expect(await listPublishedMethods(f.ctx,actor)).toHaveLength(1);
 },30000);
 it('attaches without graph replacement, then explicitly binds and appends a scoped run plan',async()=>{

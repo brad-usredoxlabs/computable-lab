@@ -754,6 +754,12 @@ export async function initializeApp(
   ctx.extractionRunner = extractionRunner;
   ctx.extractionMetrics = extractionMetrics;
 
+  if (repoAdapter.transactionCapabilities?.().atomicPublication) setImmediate(() => {
+    void import('./drafts/FormDraftService.js')
+      .then(module => module.replayAcceptedDraftSettlements(ctx))
+      .then(result => { if (result.pending) console.warn('Accepted draft settlements pending:',result.pending); })
+      .catch(error => console.warn('Accepted draft recovery pending:',error));
+  });
   return ctx;
 }
 

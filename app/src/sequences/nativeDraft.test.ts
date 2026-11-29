@@ -58,4 +58,14 @@ describe('native draft review state',()=>{
   expect(draft.state.active).toBe(true);expect(draft.state.incomplete).toBe(true)
   expect(()=>draft.edit({})).toThrow(/retry/i);await draft.accept();expect(save).toHaveBeenCalledTimes(2)
  })
+ it.each(['not-committed','outcome-unknown'])('uses the confirmed transaction outcome after a 503 (%s)',async(status)=>{
+  const failure=Object.assign(new Error('Storage interrupted'),{status:503,transaction:{status}})
+  const save=vi.fn().mockRejectedValue(failure),draft=new NativeDraftController(async b=>compiled(b),save)
+  draft.propose({},{sequence:{label:'probe'}});await draft.idle()
+  let caught:unknown;try{await draft.accept()}catch(error){caught=error}
+  expect(caught).toBe(failure);expect(draft.state.incomplete).toBe(status==='outcome-unknown')
+  if(status==='not-committed'){draft.edit({sequence:{label:'corrected'}});await draft.idle();expect(draft.state.compiled?.canAccept).toBe(true)}
+  else expect(()=>draft.edit({})).toThrow(/retry/i)
+ })
+
 })

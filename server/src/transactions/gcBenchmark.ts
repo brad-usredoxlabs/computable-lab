@@ -24,6 +24,8 @@ export async function benchmarkGcAcceptance(progress: (phase: string) => void = 
     try {
         const repo = createEmbeddedGitRepoAdapter({ repoId: 'benchmark', dataDir: directory, branch: 'main', recordsDir: 'records', authorName: 'Transaction benchmark', authorEmail: 'benchmark@example.test' });
         await repo.initialize();
+        const sourceRepo=sourceFixture.ctx.repoAdapter as typeof repo;
+        execFileSync('git',['--git-dir',repo.bareRepoPath,'fetch','--no-tags',sourceRepo.bareRepoPath,'refs/heads/main:refs/fixtures/seed'],{stdio:'pipe'});
         const files = await sourceFixture.ctx.repoAdapter.listFiles({ directory: 'records', recursive: true });
         const imported = await repo.commitFiles({ files: await Promise.all(files.map(async (path) => ({ path, operation: 'create' as const, content: (await sourceFixture.ctx.repoAdapter.getFile(path))!.content }))), message: 'Seed synthetic native acceptance benchmark' });
         if (!imported.success)
@@ -31,7 +33,7 @@ export async function benchmarkGcAcceptance(progress: (phase: string) => void = 
         const trace = new OperationTrace();
         index = new JsonLdIndex({ dbPath: join(directory, 'index.sqlite') });
         const projector = new JsonLdProjector({ getUiSpec: id => sourceFixture.ctx.uiSpecLoader.get(id) });
-        const store = createRecordStore(repo, sourceFixture.ctx.validator, sourceFixture.ctx.lintEngine, { writeHook: { onUpsert: envelope => traceOperationStep('indexing', () => index!.upsert(projector.project(envelope))), onDelete: id => traceOperationStep('indexing', () => index!.tombstone(id)) } });
+        const store = createRecordStore(repo, sourceFixture.ctx.validator, sourceFixture.ctx.lintEngine, { writeHook: { onCommit: notification => traceOperationStep('indexing',()=>index!.applyRecordTransaction(notification,record=>projector.project(record))), onUpsert: envelope => traceOperationStep('indexing', () => index!.upsert(projector.project(envelope))), onDelete: id => traceOperationStep('indexing', () => index!.tombstone(id)) } });
         const ctx = { ...sourceFixture.ctx, repoAdapter: repo, store, authorizationService: new AuthorizationService(store), workspaceRoot: repo.worktreePath, recordsDir: 'records' } as AppContext;
         const native = new FormDraftService(ctx, gcTestActor), samples: Array<{
             folder: {
@@ -73,8 +75,9 @@ export async function benchmarkGcAcceptance(progress: (phase: string) => void = 
         if (!draft.canAccept)
             throw new Error(JSON.stringify(draft.diagnostics));
         const before = count();
-        progress('accepting reviewed records with the current serial writer');
+        progress('accepting reviewed records with the shared record transaction');
         const result = await trace.run('accept', () => native.accept(gcTuple(draft))), after = count();
+        if(after-before!==1)throw new Error('Native acceptance must publish exactly once: '+(after-before));
         const saved = await readGcSampleCollection(ctx, gcTestActor, result.collectionRef);
         if (saved.payload.samples.length !== 5 || saved.payload.samples.some(sample => sample.state !== 'awaiting-integration'))
             throw new Error('Unexpected collection evidence');
@@ -95,7 +98,7 @@ export async function benchmarkGcAcceptance(progress: (phase: string) => void = 
         if (draft.writes.length !== 147)
             throw new Error('The frozen five-folder fixture no longer stages 147 records: ' + draft.writes.length);
         progress('baseline complete; removing private fixture');
-        return { version: 1, implementation: 'atomic-repository-serial-record-accept', fixture: { version: fixtureVersion, fingerprint: contentHash({ version: fixtureVersion, manifest }), files: manifest.length, bytes: manifest.reduce((sum, file) => sum + file.bytes, 0), manifest, operationalIdsAndTimestamps: 'Generated for the isolated run; source bytes and parameters are fixed.' }, plannedRecords: draft.writes.length, plannedByKind, pinnedReads: Object.keys(draft.reads).length, acceptCommits: after - before, dataCommits: commits.filter(message => message === 'Accept draft ' + draft.draftId).length, policyCommits: commits.filter(message => message.startsWith('Create access policy for ')).length, pushes: trace.metrics.accept?.synchronization?.calls ?? 0, metrics: trace.metrics, uiPaint: { status: 'not-measured', reason: 'The headless baseline times the real post-save data refresh, not browser rendering.' }, isolation: { temporaryRoot: true, liveConfigurationLoaded: false, integrationExecuted: false, removedOnCompletion: true }, notes: ['Publication measures atomic reference updates; object staging and record operations remain separate.', 'lock-wait measures the cross-process publication lock; this benchmark injects no competing writer.', 'Summed timings may overlap; end-to-end is authoritative wall duration.', 'Fixture setup/bootstrap commits are excluded from accept commit counts.'] };
+        return { version: 1, implementation: 'atomic-native-record-accept', fixture: { version: fixtureVersion, fingerprint: contentHash({ version: fixtureVersion, manifest }), files: manifest.length, bytes: manifest.reduce((sum, file) => sum + file.bytes, 0), manifest, operationalIdsAndTimestamps: 'Generated for the isolated run; source bytes and parameters are fixed.' }, plannedRecords: draft.writes.length, plannedByKind, pinnedReads: Object.keys(draft.reads).length, acceptCommits: after - before, dataCommits: commits.filter(message => message === 'Accept draft ' + draft.draftId).length, policyCommits: commits.filter(message => message.startsWith('Create access policy for ')).length, pushes: trace.metrics.accept?.synchronization?.calls ?? 0, metrics: trace.metrics, uiPaint: { status: 'not-measured', reason: 'The headless baseline times the real post-save data refresh, not browser rendering.' }, isolation: { temporaryRoot: true, liveConfigurationLoaded: false, integrationExecuted: false, removedOnCompletion: true }, notes: ['Records, policies and accepted draft status publish in one commit; derived indexes receive one durable batch.', 'lock-wait measures the cross-process publication lock; this benchmark injects no competing writer.', 'Summed timings may overlap; end-to-end is authoritative wall duration.', 'Fixture setup/bootstrap commits are excluded from accept commit counts.'] };
     }
     finally {
         for (const undo of restore.reverse())

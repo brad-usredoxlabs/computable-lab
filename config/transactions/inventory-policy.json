@@ -1,5 +1,47 @@
 [
   {
+    "prefix": "server/src/api/handlers/RecordAuthoringBoundary.ts",
+    "owner": "http-record-authoring",
+    "boundary": "One authenticated ordinary record create/edit/delete, draft copy or graph acceptance.",
+    "migration": "phase-4-complete",
+    "notes": "Git entry points bind the actor before validation and stage all associated records; post-commit warming is deferred. Filesystem ordinary APIs retain explicit weaker semantics."
+  },
+  {
+    "prefix": "server/src/api/handlers/RecordHandlers.ts",
+    "owner": "http-record-authoring",
+    "boundary": "One ordinary CRUD/lifecycle, draft-copy or graph-accept action including policies, snapshots and audits.",
+    "migration": "phase-4-complete",
+    "notes": "Git mutation handlers use RecordAuthoringBoundary. Derived index Git rebuilds are suppressed inside the unit. Read/list endpoints remain read-only; legacy filesystem APIs retain their old weaker boundary."
+  },
+  {
+    "prefix": "server/src/drafts/AcceptanceSettlement.ts",
+    "owner": "shared-draft-authoring",
+    "boundary": "One durable post-commit acknowledgement for controller/journey settlement.",
+    "migration": "phase-4-external-metadata",
+    "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+  },
+  {
+    "prefix": "server/src/drafts/FormDraftService.ts",
+    "owner": "shared-draft-authoring",
+    "boundary": "One reviewed acceptance, including revalidation, accept hooks and accepted draft status.",
+    "migration": "phase-4-complete",
+    "notes": "Stable actor-bound review identity; one Git publication with policies/revisions. Legacy incomplete recovery retains prior records and verifies ancestor pins. Compile/reject are separate draft decisions. Post-commit settlement replays without AI or scientific re-execution. New multi-record acceptance fails closed on filesystem adapters."
+  },
+  {
+    "prefix": "server/src/transactions/recordOperation.ts",
+    "owner": "transaction-infrastructure",
+    "boundary": "Build a trusted actor/operation request using configured repository durability.",
+    "migration": "phase-4-complete",
+    "notes": "Runtime request factory; no serial fallback and no publication of its own. Ordinary HTTP callers get new operation IDs; reviewed accepts use stable draft/revision identity."
+  },
+  {
+    "prefix": "server/src/test-support/transactionFixtures.ts",
+    "owner": "contract-fixtures",
+    "boundary": "Create and inspect a disposable real Git fixture.",
+    "migration": "test-support",
+    "notes": "Explicit test infrastructure, never live configuration. Canonical assertions exclude mutable draft metadata and read-generation decorations while retaining actual content/policy bytes."
+  },
+  {
     "prefix": "server/src/repo/LocalRepoAdapter.ts",
     "owner": "repository-storage",
     "boundary": "Legacy filesystem-only file mutation; transaction-required calls fail closed.",
@@ -31,7 +73,7 @@
     "prefix": "server/src/scripts/benchmarkTransactions.ts",
     "owner": "transaction-infrastructure",
     "boundary": "One isolated fixture benchmark invocation and report.",
-    "migration": "phase-1-tooling",
+    "migration": "phase-4-tooling",
     "notes": "No live configuration or scientific records are loaded; output is append-only CLI evidence."
   },
   {
@@ -95,7 +137,7 @@
     "owner": "repository-storage",
     "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers.",
     "migration": "phase-2-complete",
-    "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+    "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
   },
   {
     "prefix": "server/src/store/",

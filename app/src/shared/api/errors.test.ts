@@ -145,3 +145,13 @@ describe('describeApiError — lint refusal names the rule (WIDGET-R1 fix-run 1,
     expect(describeApiError('not an error object')).toBe('Something went wrong')
   })
 })
+
+
+describe('transaction outcome transport', () => {
+  it('keeps a proven rollback available to native acceptance clients', async () => {
+    const transaction = {status:'not-committed', error:{code:'storage',message:'Interrupted'}}
+    const error = await ApiError.fromResponse(new Response(JSON.stringify({error:'DRAFT_FAILED',message:'No changes were published.',transaction}), {status:503}))
+    expect(error.transaction).toEqual(transaction)
+    expect(error.status).toBe(503)
+  })
+})

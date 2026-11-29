@@ -32,7 +32,7 @@ import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
 import { loadAllLintSpecs } from '../lint/LintSpecLoader.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import type { AppContext } from '../server.js';
@@ -70,7 +70,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'cl-fame3-w6-edit-'));
-  store = createRecordStore(createLocalRepoAdapter({ basePath: root }), validator, new LintEngine());
+  store = createRecordStore(await createTestGitRepoAdapter(root), validator, new LintEngine());
 }, 60000);
 afterEach(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 
@@ -464,7 +464,7 @@ describe('record-drafting edit arm — lint gate (FAME-3 D2, OQ-4 W6 step 3)', (
       lintEngine.getRule('gcmethod-timed-events-require-executable-binding'),
       'the gc-method lint rule must be loaded from gc-method.lint.yaml',
     ).toBeDefined();
-    lintStore = createRecordStore(createLocalRepoAdapter({ basePath: lintRoot }), validator, lintEngine);
+    lintStore = createRecordStore(await createTestGitRepoAdapter(lintRoot), validator, lintEngine);
   }, 60000);
   afterEach(async () => { if (lintRoot) await rm(lintRoot, { recursive: true, force: true }); });
 

@@ -78,6 +78,7 @@ export class GitObjectRepository implements TransactionPublisher {
     private readonly trees = new Map<string, Promise<Map<string, Entry>>>();
     private readonly blobs = new Map<string, Buffer>();
     private blobBytes = 0;
+    private readonly fileCommits = new Map<string,string>();
     constructor(readonly options: GitObjectRepositoryOptions) { this.ref = relativeRepoPathSchema.parse('refs/heads/' + options.branch); }
     private async git(args: string[], input?: string | Buffer, env?: NodeJS.ProcessEnv): Promise<string> { return (await gitCommand(this.options.gitDirectory, args, input, env, this.options.commandCwd)).toString('utf8').trim(); }
     private async locked<T>(work: () => Promise<T>, timeoutMs?: number): Promise<T> {
@@ -203,6 +204,22 @@ export class GitObjectRepository implements TransactionPublisher {
             return null;
         const bytes = await this.bytes(entry);
         return { path, content: bytes.toString('utf8'), sha: sha(bytes).slice(0, 40), blobSha: entry.oid, gitCommit: snapshot.commit, size: bytes.length, encoding: 'utf-8' };
+    }
+    async isAncestorCommit(commit: string, input?: CommittedReadSnapshot): Promise<boolean> {
+        const snapshot = this.snapshot(input ?? await this.captureSnapshot());
+        gitOidSchema.parse(commit);
+        try { await this.git(['merge-base', '--is-ancestor', commit, snapshot.commit]); return true; }
+        catch { return false; } // Unverifiable ancestry never qualifies a historical pin.
+    }
+    /** Stable ancestor pin for this exact file version, independent of unrelated commits. */
+    async getVerifiedCommit(path: string, input?: CommittedReadSnapshot): Promise<string|undefined> {
+        const snapshot=this.snapshot(input??await this.captureSnapshot()),file=await this.getFile(path,snapshot);
+        if(!file)return;
+        const key=snapshot.commit+'\0'+path,cached=this.fileCommits.get(key);if(cached)return cached;
+        let commit=gitOidSchema.parse(await this.git(['--literal-pathspecs','rev-list','-1',snapshot.commit,'--',path]));
+        if((await this.getFile(path,{...snapshot,commit}))?.blobSha!==file.blobSha)commit=snapshot.commit;
+        if(this.fileCommits.size>=10000)this.fileCommits.delete(this.fileCommits.keys().next().value!);
+        this.fileCommits.set(key,commit);return commit;
     }
     async listFiles(options: ListFilesOptions, input?: CommittedReadSnapshot): Promise<string[]> {
         const directory = options.directory.replace(/\/+$/, '');

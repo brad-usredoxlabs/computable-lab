@@ -14,3 +14,10 @@ properties:
   status: {enum: [review, incomplete, accepted, rejected]}
   input: {type: object}
   compiled: {type: object}
+  acceptance:
+    type: object
+    additionalProperties: false
+    required: [version, request]
+    properties:
+      version: {const: 1}
+      request: {type: object}

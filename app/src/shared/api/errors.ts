@@ -8,6 +8,7 @@ export interface ApiErrorData {
   code: string
   message: string
   details?: unknown
+  transaction?: { status: string; [key: string]: unknown }
   validation?: {
     valid: boolean
     errors: Array<{ path: string; message: string; keyword?: string }>
@@ -22,6 +23,7 @@ export class ApiError extends Error {
   public readonly status: number
   public readonly code: string
   public readonly details?: unknown
+  public readonly transaction?: ApiErrorData['transaction']
   public readonly validation?: ApiErrorData['validation']
   public readonly lint?: ApiErrorData['lint']
 
@@ -31,6 +33,7 @@ export class ApiError extends Error {
     this.status = data.status
     this.code = data.code
     this.details = data.details
+    this.transaction = data.transaction
     this.validation = data.validation
     this.lint = data.lint
   }
@@ -71,6 +74,7 @@ export class ApiError extends Error {
       code: bodyObj?.code as string || `HTTP_${response.status}`,
       message,
       details: bodyObj?.details,
+      transaction: bodyObj?.transaction as ApiErrorData['transaction'],
       validation,
       lint: bodyObj?.lint as ApiErrorData['lint'],
     }

@@ -1,10 +1,11 @@
 # Record transactions
 
-Phases one through three are implemented: shared contracts, the checked inventory,
-reproducible evidence, the [repository publisher](phase2.md) and
-[shared record units of work](phase3.md). Native batch acceptance remains phase four of the
-[app-wide plan](../app-wide-record-transactions-plan-20261129.md). The current
-collection writer still performs individual record commits.
+Phases one through four are implemented: shared contracts, the checked inventory,
+reproducible evidence, the [repository publisher](phase2.md),
+[shared record units of work](phase3.md) and
+[shared acceptance and ordinary authoring](phase4.md). Remaining application
+writers and rollout are phases five and six of the
+[app-wide plan](../app-wide-record-transactions-plan-20261129.md).
 
 ## Contract
 
@@ -88,7 +89,7 @@ Do not regenerate mechanically to bless a new bypass.
 | --- | --- | --- |
 | Repository storage | One authoritative publication, snapshot reads and cross-process coordination | 2 |
 | Record store, authorization, revisions, governance | Join the caller; standalone edits include required policies, snapshots and audit records | 3 |
-| Native draft acceptance, attestation and chain acceptance | One reviewed save and its acceptance metadata | 4 |
+| Native draft acceptance, ordinary record CRUD/lifecycle, draft-copy and graph acceptance | One reviewed save or explicit authoring action with its associated metadata | 4 complete |
 | HTTP/MCP, materials, protocols, sequences, ingestion, vendor and lab sync | One explicit authoring decision or bounded resumable import event | 5 |
 | Analysis and execution | Separate queued/running/completed milestones; dispatch after commit | 5 |
 | Measurement and direct repository artifacts | One complete version-checked file/reference set | 5, with snapshot-reader prerequisites in 2 |
@@ -158,4 +159,7 @@ show two matching runs: 147 planned records, **296 commits and 296 pushes**, wit
 acceptance at **99.6 s and 100.2 s**. The count consists of 147 data commits, 147
 ownership-policy commits and 2 draft-state commits. Acquisition hashing and
 validation consume milliseconds; Git publication dominates. Phase two now supplies
-the repository primitive; shared acceptance migration later applies it to this save.
+the repository primitive; phase four now applies the shared record unit to this
+save: **one commit and zero pushes**. See
+[phase-four evidence](../evidence/transactions-phase4-20261129/README.md) for matching
+frozen inputs and timings.

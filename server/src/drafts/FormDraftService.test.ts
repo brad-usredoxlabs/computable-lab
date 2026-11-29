@@ -7,7 +7,7 @@ import { createSchemaRegistry } from '../schema/SchemaRegistry.js';
 import { loadAllSchemas } from '../schema/SchemaLoader.js';
 import { createValidator } from '../validation/AjvValidator.js';
 import { LintEngine } from '../lint/LintEngine.js';
-import { createLocalRepoAdapter } from '../repo/LocalRepoAdapter.js';
+import { canonicalRecords, withoutReadGeneration, createTestGitRepoAdapter } from '../test-support/transactionFixtures.js';
 import { createRecordStore } from '../store/RecordStoreImpl.js';
 import { PolicyBundleService } from '../policy/PolicyBundleService.js';
 import { object } from '../revisions/RecordRevisionService.js';
@@ -19,15 +19,15 @@ beforeAll(async()=>{
  const registry=createSchemaRegistry(); const loaded=await loadAllSchemas({basePath:fileURLToPath(new URL('../../../schema',import.meta.url)),recursive:true});
  expect(loaded.errors).toEqual([]);registry.addSchemas(loaded.entries);
  const validator=createValidator();for(const id of registry.getTopologicalOrder()){const entry=registry.getById(id);if(entry)validator.addSchema(entry.schema,id);}
- const store=createRecordStore(createLocalRepoAdapter({basePath:root}),validator,new LintEngine());
+ const store=createRecordStore(await createTestGitRepoAdapter(root),validator,new LintEngine());
  const policyBundleService=new PolicyBundleService();policyBundleService.loadFromDir(fileURLToPath(new URL('../../../schema/core/policy-bundles',import.meta.url)));
- ctx={store,validator,schemaRegistry:registry,policyBundleService,workspaceRoot:root,recordsDir:root} as AppContext;service=new FormDraftService(ctx,'USR-test');
+ ctx={store,validator,schemaRegistry:registry,policyBundleService,workspaceRoot:root,recordsDir:root} as AppContext;service=new FormDraftService(ctx,'USR-TEST');
 },30000);
 afterAll(async()=>{if(root)await rm(root,{recursive:true,force:true});});
 const action={operation:'create_oligo',sequence:{label:'FAM-QSY probe',residues:'AATGGCATGACTGAGTCGATG',alphabet:'dna',topology:'linear'},vendor:'Thermo Fisher Scientific',modifications:[{position:'5-prime',label:'FAM',role:'reporter'},{position:'3-prime',label:'QSY',role:'quencher'}]};
 const input=(intent:unknown=action)=>({adapter:'sequence-authoring',intent});
 const accept=(draft:any)=>service.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
-async function canonical(){return (await ctx.store.list()).filter(r=>object(r.payload).kind!=='form-draft');}
+async function canonical(){return canonicalRecords(ctx.store);}
 describe('native form compilation and acceptance',()=>{
  it('blocks an old probe replay against the latest request, then accepts the corrected primer',async()=>{
   const userRequest='Add a primer sequence ATGCGCGTAGGTCTGATGCTAGT that is a forward primer for F prausnitzii DNA gyrase starting at BP 1146';
@@ -51,7 +51,7 @@ describe('native form compilation and acceptance',()=>{
   expect(await canonical()).toEqual(before);expect(draft.projection).toMatchObject({sequence:action.sequence,modifications:action.modifications});
   expect(draft.trace.every(x=>x.status==='ok')).toBe(true);expect(draft.canAccept).toBe(true);
   const [a,b]=await Promise.all([accept(draft),accept(draft)]);expect(a).toEqual(b);
-  expect((await ctx.store.get(String(a.recordId)))?.payload).toMatchObject({modifications:action.modifications,vendor:action.vendor,createdBy:'USR-test'});
+  expect((await ctx.store.get(String(a.recordId)))?.payload).toMatchObject({modifications:action.modifications,vendor:action.vendor,createdBy:'USR-TEST'});
   expect((await ctx.store.get(String(a.sequenceId)))?.payload).toMatchObject({residues:action.sequence.residues,length:21});
   const after=await canonical();await accept(draft);expect(await canonical()).toEqual(after);
  });
@@ -66,7 +66,7 @@ describe('native form compilation and acceptance',()=>{
  });
  it('rejects a different actor, unknown adapters, and tool execution at compile',async()=>{
   const draft=await service.compile(input());
-  await expect(new FormDraftService(ctx,'USR-other').accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})).rejects.toThrow(/actor|access/i);
+  await expect(new FormDraftService(ctx,'USR-OTHER').accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})).rejects.toThrow(/actor|access/i);
   await expect(service.compile({adapter:'unknown',intent:action})).rejects.toThrow(/adapter/i);
   await expect(service.compile(input({operation:'deploy_endpoint'}))).rejects.toThrow(/authoring|operation/i);
  });
@@ -78,15 +78,15 @@ describe('native form compilation and acceptance',()=>{
   await ctx.store.update({envelope:{...source,payload:{...object(source.payload),label:'Changed elsewhere'}}});
   await expect(accept(draft)).rejects.toThrow(/changed|stale/i);
  });
- it('retains incomplete state on storage failure and retries the exact plan without duplicates',async()=>{
+ it('rolls back a failed save and retries the exact review without duplicates',async()=>{
   const draft=await service.compile(input());const create=ctx.store.create.bind(ctx.store);
   let fail=true;
   const spy=vi.spyOn(ctx.store,'create').mockImplementation(async options=>{
    if(object(options.envelope.payload).kind==='oligo-spec'&&fail){fail=false;return {success:false,error:'disk unavailable'};}
    return create(options);
   });
-  await expect(accept(draft)).rejects.toThrow(/incomplete.*disk unavailable/i);
-  expect(object((await ctx.store.get(draft.draftId))?.payload).status).toBe('incomplete');
+  await expect(accept(draft)).rejects.toThrow(/disk unavailable/i);
+  expect(object((await ctx.store.get(draft.draftId))?.payload).status).toBe('review');
   spy.mockRestore();const saved=await accept(draft);expect(saved.recordId).toBeTruthy();
   const after=await canonical();await accept(draft);expect(await canonical()).toEqual(after);
  });
@@ -112,12 +112,12 @@ it('does not silently rebase an AI revision after its source changed',async()=>{
 it('enforces reference authorization even when a draft is otherwise schema-valid',async()=>{
  const first=await service.compile(input({operation:'save_sequence',sequence:action.sequence}));const saved=await accept(first);
  const auth={canAccess:vi.fn(async()=>false),ensureOwnerPolicy:vi.fn(async()=>({recordId:'ACL-TEST'}))};
- const denied=new FormDraftService({...ctx,authorizationService:auth} as unknown as AppContext,'USR-denied');
+ const denied=new FormDraftService({...ctx,authorizationService:auth} as unknown as AppContext,'USR-DENIED');
  const before=await canonical();
  const draft=await denied.compile({...input({operation:'save_sequence',sequence:action.sequence}),target:{recordId:String(saved.recordId)}});
  expect(draft.canAccept).toBe(false);expect(draft.diagnostics.some(d=>/access denied/i.test(d.message))).toBe(true);expect(await canonical()).toEqual(before);
 });
-it('keeps owner-policy failures incomplete and recovers them on retry',async()=>{
+it('rolls back owner-policy failures and recovers them on retry',async()=>{
  const {AuthorizationService}=await import('../security/AuthorizationService.js');
  const authorizationService=new AuthorizationService(ctx.store);
  const secured=new FormDraftService({...ctx,authorizationService},'USR-ACLTEST');
@@ -128,7 +128,7 @@ it('keeps owner-policy failures incomplete and recovers them on retry',async()=>
   return original(record,actor);
  });
  const request={draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash};
- await expect(secured.accept(request)).rejects.toThrow(/incomplete.*access policy/i);
+ await expect(secured.accept(request)).rejects.toThrow(/access policy/i);
  spy.mockRestore();const result=await secured.accept(request);expect(result.recordId).toBeTruthy();
  expect(await authorizationService.canAccess('USR-OTHER','read',(await ctx.store.get(String(result.recordId)))!)).toBe(false);
 });
@@ -138,5 +138,5 @@ it('refreshes source authority between compilation and acceptance on the same se
  const creator=new FormDraftService(ctx,'USR-SNAPSHOT'),sourceDraft=await creator.compile(input({operation:'save_sequence',sequence:{...action.sequence,label:'Authority snapshot source'}})),saved=await creator.accept({draftId:sourceDraft.draftId,revision:sourceDraft.revision,reviewHash:sourceDraft.reviewHash}),source=(await ctx.store.get(String(saved.recordId)))!,authorizationService=new AuthorizationService(ctx.store),policy=await authorizationService.ensureOwnerPolicy(source,'USR-SNAPSHOT');expect(policy).toBeTruthy();
  const secured=new FormDraftService({...ctx,authorizationService},'USR-SNAPSHOT'),draft=await secured.compile({...input({operation:'save_sequence',sequence:{...action.sequence,label:'Reviewed authority edit'}}),target:{recordId:source.recordId}});expect(draft.canAccept).toBe(true);
  const changed=await ctx.store.update({envelope:{...policy!,payload:{...object(policy!.payload),ownerUserId:'USR-REVOKED',visibility:'private',grants:[]}}});expect(changed.success).toBe(true);
- await expect(secured.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})).rejects.toThrow(/access denied/i);expect(await ctx.store.get(source.recordId)).toEqual(source);
+ await expect(secured.accept({draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash})).rejects.toThrow(/access denied/i);expect(withoutReadGeneration((await ctx.store.get(source.recordId))!)).toEqual(withoutReadGeneration(source));
 });

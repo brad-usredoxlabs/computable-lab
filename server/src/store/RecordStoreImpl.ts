@@ -1,3 +1,4 @@
+import type { RecordOperation } from '../transactions/recordOperation.js';
 import { RecordTransactions } from './RecordTransactions.js';
 import type { TransactionRequest, TransactionResult } from '../transactions/contract.js';
 import type { RecordTransactionOutcome } from './transactionTypes.js';
@@ -104,6 +105,7 @@ export class RecordStoreImpl implements RecordStore {
   private readSeedText(path: string): string {
     return this.seedSnapshotReader ? this.seedSnapshotReader(path) : readFileSync(path, 'utf8');
   }
+  readonly transactionRequest?: (operation: RecordOperation) => Promise<TransactionRequest>;
   readonly withCommittedSnapshot?: <T>(read: (store: RecordStore) => Promise<T>) => Promise<T>;
 
   private readonly validator: AjvValidator;
@@ -149,6 +151,7 @@ export class RecordStoreImpl implements RecordStore {
           return scoped;
         },
       });
+      this.transactionRequest = operation => this.transactions!.request(operation);
       this.withCommittedSnapshot = read => this.transactions!.committed(read);
     }
 
@@ -639,8 +642,9 @@ export class RecordStoreImpl implements RecordStore {
   /**
    * Create a new record.
    */
-  async getVerifiedCommit(recordId: string, expectedSha?: string): Promise<string | undefined> {
+  async getVerifiedCommit(recordId: string, expectedSha?: string, ancestorCommit?: string): Promise<string | undefined> {
     if (this.transactions) {
+      if (ancestorCommit) return this.transactions.verifyVersion(recordId, expectedSha, ancestorCommit);
       const read = (store: RecordStore) => store.getVerifiedCommit?.(recordId, expectedSha) ?? Promise.resolve(undefined);
       const scoped = this.transactions.current();
       return scoped ? read(scoped) : this.transactions.committed(read);

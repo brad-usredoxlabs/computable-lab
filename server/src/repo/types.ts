@@ -193,7 +193,8 @@ export interface RepoAdapter {
    */
   getHistory(options: HistoryOptions): Promise<CommitInfo[]>;
   /** Return a real commit only if its bytes equal the current file. */
-  getVerifiedCommit?(path: string): Promise<string | undefined>;
+  getVerifiedCommit?(path: string, snapshot?: CommittedReadSnapshot): Promise<string | undefined>;
+  isAncestorCommit?(commit: string, snapshot?: CommittedReadSnapshot): Promise<boolean>;
   
   /**
    * Initialize the adapter (optional).

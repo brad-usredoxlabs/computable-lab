@@ -21,7 +21,8 @@ export abstract class ObjectBackedRepoAdapter implements RepoAdapter {
     async getFileBytes(path: string, snapshot?: CommittedReadSnapshot) { return (await this.readRepository()).getFileBytes(path, snapshot); }
     async fileExists(path: string) { return (await this.getFile(path)) !== null; }
     async listFiles(options: ListFilesOptions, snapshot?: CommittedReadSnapshot) { return (await this.readRepository()).listFiles(options, snapshot); }
-    async getVerifiedCommit(path: string) { return (await this.getFile(path))?.gitCommit; }
+    async isAncestorCommit(commit: string, snapshot?: CommittedReadSnapshot) { return (await this.repository()).isAncestorCommit(commit,snapshot); }
+    async getVerifiedCommit(path: string, snapshot?: CommittedReadSnapshot) { return (await this.repository()).getVerifiedCommit(path,snapshot); }
     async getHistory(options: HistoryOptions): Promise<CommitInfo[]> { return (await this.repository()).getHistory(options); }
     private writable(branch?: string): FileOperationResult | undefined {
         if (branch && branch !== this.branch)

@@ -18,12 +18,12 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 1924,
-  "filesWithSites": 342,
+  "filesScanned": 1928,
+  "filesWithSites": 343,
   "counts": {
-    "filesystem-read": 347,
-    "filesystem-write": 299,
-    "git-process": 20,
+    "filesystem-read": 349,
+    "filesystem-write": 304,
+    "git-process": 21,
     "git-publication": 18,
     "record-write": 345,
     "repository-write": 26
@@ -4240,7 +4240,7 @@
     {
       "id": "be941a0eb1b681629efb-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 426,
+      "line": 428,
       "column": 30,
       "kind": "record-write",
       "method": "create",
@@ -4248,15 +4248,15 @@
       "resolution": "typed",
       "symbol": "draftCopy",
       "call": "store.create({ envelope: { recordId, schemaId: source.schemaId, payload }, message: `Draft from ${source.recordId}` })",
-      "owner": "http-api",
-      "boundary": "One authenticated handler decision; job/retrieval milestones use separate transactions. Entry: draftCopy.",
-      "migration": "phase-5",
-      "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+      "owner": "http-record-authoring",
+      "boundary": "One ordinary CRUD/lifecycle, draft-copy or graph-accept action including policies, snapshots and audits. Entry: draftCopy.",
+      "migration": "phase-4-complete",
+      "notes": "Git mutation handlers use RecordAuthoringBoundary. Derived index Git rebuilds are suppressed inside the unit. Read/list endpoints remain read-only; legacy filesystem APIs retain their old weaker boundary."
     },
     {
       "id": "93a773bfc64fc578a984-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 888,
+      "line": 890,
       "column": 135,
       "kind": "record-write",
       "method": "create",
@@ -4264,15 +4264,15 @@
       "resolution": "typed",
       "symbol": "createRecord",
       "call": "store.create({ envelope, ...(message !== undefined ? { message } : {}), })",
-      "owner": "http-api",
-      "boundary": "One authenticated handler decision; job/retrieval milestones use separate transactions. Entry: createRecord.",
-      "migration": "phase-5",
-      "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+      "owner": "http-record-authoring",
+      "boundary": "One ordinary CRUD/lifecycle, draft-copy or graph-accept action including policies, snapshots and audits. Entry: createRecord.",
+      "migration": "phase-4-complete",
+      "notes": "Git mutation handlers use RecordAuthoringBoundary. Derived index Git rebuilds are suppressed inside the unit. Read/list endpoints remain read-only; legacy filesystem APIs retain their old weaker boundary."
     },
     {
       "id": "adc54083a7ea4308442c-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 943,
+      "line": 945,
       "column": 21,
       "kind": "record-write",
       "method": "update",
@@ -4280,42 +4280,42 @@
       "resolution": "typed",
       "symbol": "createRecord",
       "call": "store.update({ envelope: { ...runEnvelope, payload: { ...runPayload, methodEventGraphId: extractRecordId(createdPayload), }, }, message: `Attach method ${extractRecordId(createdPayload)} to ${linkedRunId}`, })",
-      "owner": "http-api",
-      "boundary": "One authenticated handler decision; job/retrieval milestones use separate transactions. Entry: createRecord.",
-      "migration": "phase-5",
-      "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+      "owner": "http-record-authoring",
+      "boundary": "One ordinary CRUD/lifecycle, draft-copy or graph-accept action including policies, snapshots and audits. Entry: createRecord.",
+      "migration": "phase-4-complete",
+      "notes": "Git mutation handlers use RecordAuthoringBoundary. Derived index Git rebuilds are suppressed inside the unit. Read/list endpoints remain read-only; legacy filesystem APIs retain their old weaker boundary."
     },
     {
-      "id": "0b40e2ddd2ece62c078d-0",
+      "id": "5cd3dd4c51e5c45c1c92-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 1311,
+      "line": 1314,
       "column": 142,
       "kind": "record-write",
       "method": "update",
       "receiver": "store",
       "resolution": "typed",
       "symbol": "updateRecord",
-      "call": "store.update({ envelope, ...((expectedSha ?? (presentedSignatures?.length ? token(existing) : undefined)) ? { expectedSha: expectedSha ?? token(existing)! } : {}), ...(message !== undefined ? { message } : {}), // lifecycleTransition is onl",
-      "owner": "http-api",
-      "boundary": "One authenticated handler decision; job/retrieval milestones use separate transactions. Entry: updateRecord.",
-      "migration": "phase-5",
-      "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+      "call": "store.update({ envelope, actor: user.userId ?? 'service:record-api', ...((expectedSha ?? (presentedSignatures?.length ? token(existing) : undefined)) ? { expectedSha: expectedSha ?? token(existing)! } : {}), ...(message !== undefined ? { me",
+      "owner": "http-record-authoring",
+      "boundary": "One ordinary CRUD/lifecycle, draft-copy or graph-accept action including policies, snapshots and audits. Entry: updateRecord.",
+      "migration": "phase-4-complete",
+      "notes": "Git mutation handlers use RecordAuthoringBoundary. Derived index Git rebuilds are suppressed inside the unit. Read/list endpoints remain read-only; legacy filesystem APIs retain their old weaker boundary."
     },
     {
-      "id": "86cf3df8cf36e67951d1-0",
+      "id": "0db6ef4cf023c2521b9c-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 1650,
+      "line": 1653,
       "column": 30,
       "kind": "record-write",
       "method": "delete",
       "receiver": "store",
       "resolution": "typed",
       "symbol": "deleteRecord",
-      "call": "store.delete({ recordId: id, ...(expectedSha !== undefined ? { expectedSha } : {}), })",
-      "owner": "http-api",
-      "boundary": "One authenticated handler decision; job/retrieval milestones use separate transactions. Entry: deleteRecord.",
-      "migration": "phase-5",
-      "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+      "call": "store.delete({ recordId: id, actor: user.userId ?? 'service:record-api', ...(expectedSha !== undefined ? { expectedSha } : {}), })",
+      "owner": "http-record-authoring",
+      "boundary": "One ordinary CRUD/lifecycle, draft-copy or graph-accept action including policies, snapshots and audits. Entry: deleteRecord.",
+      "migration": "phase-4-complete",
+      "notes": "Git mutation handlers use RecordAuthoringBoundary. Derived index Git rebuilds are suppressed inside the unit. Read/list endpoints remain read-only; legacy filesystem APIs retain their old weaker boundary."
     },
     {
       "id": "cca4c498fde89bc18fc4-0",
@@ -6432,7 +6432,7 @@
     {
       "id": "d3d1e82a8fb2cb64f3e2-0",
       "file": "server/src/contracts/recordHarness.ts",
-      "line": 38,
+      "line": 39,
       "column": 40,
       "kind": "filesystem-write",
       "method": "mkdtemp",
@@ -6448,7 +6448,7 @@
     {
       "id": "89fa07919fec8bd6bc53-0",
       "file": "server/src/contracts/recordHarness.ts",
-      "line": 47,
+      "line": 48,
       "column": 19,
       "kind": "filesystem-write",
       "method": "rm",
@@ -6464,7 +6464,7 @@
     {
       "id": "a9d0b2bb9f953ce30783-0",
       "file": "server/src/contracts/recordHarness.ts",
-      "line": 51,
+      "line": 52,
       "column": 26,
       "kind": "record-write",
       "method": "create",
@@ -6542,9 +6542,121 @@
       "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
     },
     {
+      "id": "1275c76d3b0bed65ad08-0",
+      "file": "server/src/drafts/AcceptanceSettlement.ts",
+      "line": 20,
+      "column": 43,
+      "kind": "filesystem-read",
+      "method": "readFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "readSettlement",
+      "call": "readFile(pathFor(ctx,receipt),'utf8')",
+      "owner": "shared-draft-authoring",
+      "boundary": "One durable post-commit acknowledgement for controller/journey settlement. Entry: readSettlement.",
+      "migration": "phase-4-external-metadata",
+      "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+    },
+    {
+      "id": "ca80467f2ed6288c9959-0",
+      "file": "server/src/drafts/AcceptanceSettlement.ts",
+      "line": 32,
+      "column": 9,
+      "kind": "filesystem-write",
+      "method": "mkdir",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "acknowledgeSettlement",
+      "call": "mkdir(directory,{recursive:true})",
+      "owner": "shared-draft-authoring",
+      "boundary": "One durable post-commit acknowledgement for controller/journey settlement. Entry: acknowledgeSettlement.",
+      "migration": "phase-4-external-metadata",
+      "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+    },
+    {
+      "id": "d43cd7ba7bfd232773cb-0",
+      "file": "server/src/drafts/AcceptanceSettlement.ts",
+      "line": 34,
+      "column": 24,
+      "kind": "filesystem-write",
+      "method": "open",
+      "receiver": "<import>",
+      "resolution": "candidate",
+      "symbol": "acknowledgeSettlement",
+      "call": "open(temporary,'wx',0o600)",
+      "owner": "shared-draft-authoring",
+      "boundary": "One durable post-commit acknowledgement for controller/journey settlement. Entry: acknowledgeSettlement.",
+      "migration": "phase-4-external-metadata",
+      "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+    },
+    {
+      "id": "142332a8da5422602f7a-0",
+      "file": "server/src/drafts/AcceptanceSettlement.ts",
+      "line": 36,
+      "column": 13,
+      "kind": "filesystem-write",
+      "method": "writeFile",
+      "receiver": "file",
+      "resolution": "typed",
+      "symbol": "acknowledgeSettlement",
+      "call": "file.writeFile(JSON.stringify({version:1, commit:receipt.commit, transactionId:receipt.document.transactionId, ...(journeyResume ? {journeyResume} : {})})+'\\n')",
+      "owner": "shared-draft-authoring",
+      "boundary": "One durable post-commit acknowledgement for controller/journey settlement. Entry: acknowledgeSettlement.",
+      "migration": "phase-4-external-metadata",
+      "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+    },
+    {
+      "id": "dc917c284d832af9f23d-0",
+      "file": "server/src/drafts/AcceptanceSettlement.ts",
+      "line": 39,
+      "column": 11,
+      "kind": "filesystem-write",
+      "method": "rename",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "acknowledgeSettlement",
+      "call": "rename(temporary,path)",
+      "owner": "shared-draft-authoring",
+      "boundary": "One durable post-commit acknowledgement for controller/journey settlement. Entry: acknowledgeSettlement.",
+      "migration": "phase-4-external-metadata",
+      "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+    },
+    {
+      "id": "c833396417c4ece4d786-0",
+      "file": "server/src/drafts/AcceptanceSettlement.ts",
+      "line": 40,
+      "column": 23,
+      "kind": "filesystem-read",
+      "method": "open",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "acknowledgeSettlement",
+      "call": "open(directory,'r')",
+      "owner": "shared-draft-authoring",
+      "boundary": "One durable post-commit acknowledgement for controller/journey settlement. Entry: acknowledgeSettlement.",
+      "migration": "phase-4-external-metadata",
+      "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+    },
+    {
+      "id": "b05be0141ba8d8f3697c-0",
+      "file": "server/src/drafts/AcceptanceSettlement.ts",
+      "line": 42,
+      "column": 21,
+      "kind": "filesystem-write",
+      "method": "rm",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "acknowledgeSettlement",
+      "call": "rm(temporary,{force:true})",
+      "owner": "shared-draft-authoring",
+      "boundary": "One durable post-commit acknowledgement for controller/journey settlement. Entry: acknowledgeSettlement.",
+      "migration": "phase-4-external-metadata",
+      "notes": "Atomic fsynced sidecar under var/transactions/native-settlements; never a scientific repository write. Accepted Git draft and verified receipt drive restart replay; runtime command/checkpoint identities provide idempotency."
+    },
+    {
       "id": "8cb8538006894e87dc82-0",
       "file": "server/src/drafts/FormDraftService.ts",
-      "line": 39,
+      "line": 43,
       "column": 31,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -6553,14 +6665,14 @@
       "symbol": "adapters",
       "call": "readFileSync(new URL('../../../config/drafting/adapters.yaml', import.meta.url),'utf8')",
       "owner": "shared-draft-authoring",
-      "boundary": "One reviewed acceptance; compile-time staging stays read-only and draft creation is a separate decision. Entry: adapters.",
-      "migration": "phase-4",
-      "notes": "Preserve reviewed hashes, ownership, partial legacy recovery and idempotency."
+      "boundary": "One reviewed acceptance, including revalidation, accept hooks and accepted draft status. Entry: adapters.",
+      "migration": "phase-4-complete",
+      "notes": "Stable actor-bound review identity; one Git publication with policies/revisions. Legacy incomplete recovery retains prior records and verifies ancestor pins. Compile/reject are separate draft decisions. Post-commit settlement replays without AI or scientific re-execution. New multi-record acceptance fails closed on filesystem adapters."
     },
     {
       "id": "6d68ee7157cc087f5220-0",
       "file": "server/src/drafts/FormDraftService.ts",
-      "line": 72,
+      "line": 75,
       "column": 15,
       "kind": "record-write",
       "method": "update",
@@ -6569,57 +6681,57 @@
       "symbol": "FormDraftService.persist",
       "call": "this.ctx.store.update({envelope, ...(token(previous)?{expectedSha:token(previous)!}:{}),actor:this.actor})",
       "owner": "shared-draft-authoring",
-      "boundary": "One reviewed acceptance; compile-time staging stays read-only and draft creation is a separate decision. Entry: FormDraftService.persist.",
-      "migration": "phase-4",
-      "notes": "Preserve reviewed hashes, ownership, partial legacy recovery and idempotency."
+      "boundary": "One reviewed acceptance, including revalidation, accept hooks and accepted draft status. Entry: FormDraftService.persist.",
+      "migration": "phase-4-complete",
+      "notes": "Stable actor-bound review identity; one Git publication with policies/revisions. Legacy incomplete recovery retains prior records and verifies ancestor pins. Compile/reject are separate draft decisions. Post-commit settlement replays without AI or scientific re-execution. New multi-record acceptance fails closed on filesystem adapters."
     },
     {
-      "id": "e60d9dcf6d2f9ea28978-0",
+      "id": "8c867b00ea8b3f947ad7-0",
       "file": "server/src/drafts/FormDraftService.ts",
-      "line": 73,
+      "line": 76,
       "column": 15,
       "kind": "record-write",
       "method": "create",
       "receiver": "this.ctx.store",
       "resolution": "typed",
       "symbol": "FormDraftService.persist",
-      "call": "this.ctx.store.create({envelope})",
+      "call": "this.ctx.store.create({envelope,actor:this.actor})",
       "owner": "shared-draft-authoring",
-      "boundary": "One reviewed acceptance; compile-time staging stays read-only and draft creation is a separate decision. Entry: FormDraftService.persist.",
-      "migration": "phase-4",
-      "notes": "Preserve reviewed hashes, ownership, partial legacy recovery and idempotency."
+      "boundary": "One reviewed acceptance, including revalidation, accept hooks and accepted draft status. Entry: FormDraftService.persist.",
+      "migration": "phase-4-complete",
+      "notes": "Stable actor-bound review identity; one Git publication with policies/revisions. Legacy incomplete recovery retains prior records and verifies ancestor pins. Compile/reject are separate draft decisions. Post-commit settlement replays without AI or scientific re-execution. New multi-record acceptance fails closed on filesystem adapters."
     },
     {
-      "id": "6b33228faca64e56c0c1-0",
+      "id": "a64ec9d8d214cd3e6600-0",
       "file": "server/src/drafts/FormDraftService.ts",
-      "line": 280,
+      "line": 337,
       "column": 33,
       "kind": "record-write",
       "method": "update",
       "receiver": "this.ctx.store",
       "resolution": "typed",
-      "symbol": "FormDraftService.accept",
+      "symbol": "FormDraftService.stageAcceptance",
       "call": "this.ctx.store.update({envelope:write,...(token(prior)?{expectedSha:token(prior)!}:{}),actor:this.actor,message:`Accept draft ${id}`})",
       "owner": "shared-draft-authoring",
-      "boundary": "One reviewed acceptance; compile-time staging stays read-only and draft creation is a separate decision. Entry: FormDraftService.accept.",
-      "migration": "phase-4",
-      "notes": "Preserve reviewed hashes, ownership, partial legacy recovery and idempotency."
+      "boundary": "One reviewed acceptance, including revalidation, accept hooks and accepted draft status. Entry: FormDraftService.stageAcceptance.",
+      "migration": "phase-4-complete",
+      "notes": "Stable actor-bound review identity; one Git publication with policies/revisions. Legacy incomplete recovery retains prior records and verifies ancestor pins. Compile/reject are separate draft decisions. Post-commit settlement replays without AI or scientific re-execution. New multi-record acceptance fails closed on filesystem adapters."
     },
     {
-      "id": "3685c2df6ef4dadd3b3f-0",
+      "id": "27b732bdd36dd6ac133f-0",
       "file": "server/src/drafts/FormDraftService.ts",
-      "line": 286,
+      "line": 343,
       "column": 31,
       "kind": "record-write",
       "method": "create",
       "receiver": "this.ctx.store",
       "resolution": "typed",
-      "symbol": "FormDraftService.accept",
+      "symbol": "FormDraftService.stageAcceptance",
       "call": "this.ctx.store.create({envelope:write,message:`Accept draft ${id}`})",
       "owner": "shared-draft-authoring",
-      "boundary": "One reviewed acceptance; compile-time staging stays read-only and draft creation is a separate decision. Entry: FormDraftService.accept.",
-      "migration": "phase-4",
-      "notes": "Preserve reviewed hashes, ownership, partial legacy recovery and idempotency."
+      "boundary": "One reviewed acceptance, including revalidation, accept hooks and accepted draft status. Entry: FormDraftService.stageAcceptance.",
+      "migration": "phase-4-complete",
+      "notes": "Stable actor-bound review identity; one Git publication with policies/revisions. Legacy incomplete recovery retains prior records and verifies ancestor pins. Compile/reject are separate draft decisions. Post-commit settlement replays without AI or scientific re-execution. New multi-record acceptance fails closed on filesystem adapters."
     },
     {
       "id": "a85acc51bb515fa7d6f5-0",
@@ -13003,7 +13115,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: syncDirectory.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "a1aa8fa7407bb7ed3720-0",
@@ -13019,7 +13131,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: writeSynced.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "0556ddbca7c98023defa-0",
@@ -13035,7 +13147,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: writeSynced.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "56afd0ba4214e5e05f47-0",
@@ -13051,7 +13163,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: processIdentity.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "d1b20850557575026cfb-0",
@@ -13067,7 +13179,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: processIdentity.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "ae8458a6e453dd9fadb5-0",
@@ -13083,7 +13195,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: recoverGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "dff79cc2d87802493bb2-0",
@@ -13099,7 +13211,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: recoverGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "7fcc799108cdd9cb0121-0",
@@ -13115,7 +13227,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: recoverGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "4200f89d15c4e1daa313-0",
@@ -13131,7 +13243,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: recoverGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "623b432ebd733422cb94-0",
@@ -13147,7 +13259,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: compareAndSwapGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "45c80e5a46ce90e1f14e-0",
@@ -13163,7 +13275,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: compareAndSwapGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "c08f457721d8ff6ebf37-0",
@@ -13179,7 +13291,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: compareAndSwapGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "191730458144c6f7ce13-0",
@@ -13195,7 +13307,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: compareAndSwapGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "32212df7d26f873609dd-0",
@@ -13211,7 +13323,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: compareAndSwapGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "3ef3d98e5ef490ecf2fe-0",
@@ -13227,7 +13339,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: compareAndSwapGitReference.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "2c40dad7c525e9385a6d-0",
@@ -13243,7 +13355,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "f514325883c585b47931-0",
@@ -13259,7 +13371,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "4abbaaf7587dd3e95c5d-0",
@@ -13275,7 +13387,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "81bcccbb490006ceb2fa-0",
@@ -13291,7 +13403,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "452b14dbb2cff5b400b9-0",
@@ -13307,7 +13419,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "6329332c2b2c8034f974-0",
@@ -13323,7 +13435,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "27fb5af41029ca12300b-0",
@@ -13339,7 +13451,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "9fa1cf38fbc5e4da92dd-0",
@@ -13355,7 +13467,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "ba185700d9d9eb0d0f69-0",
@@ -13371,7 +13483,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: EmbeddedGitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "b3f1d32d344a21b1c80f-0",
@@ -13387,12 +13499,12 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: gitCommand.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "e41eb304e9b3dfef1f8b-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 96,
+      "line": 97,
       "column": 46,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -13403,12 +13515,12 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitObjectRepository.head.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "afc696e8bd7ecd8f6bf0-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 103,
+      "line": 104,
       "column": 39,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -13419,12 +13531,12 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitObjectRepository.head.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "91e1bd28a73780a3b26f-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 238,
+      "line": 255,
       "column": 33,
       "kind": "filesystem-write",
       "method": "mkdtemp",
@@ -13435,12 +13547,12 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitObjectRepository.prepareTree.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "3a78fc062ad0f5ebd78e-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 265,
+      "line": 282,
       "column": 19,
       "kind": "filesystem-write",
       "method": "rm",
@@ -13451,7 +13563,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitObjectRepository.prepareTree.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "63a53da961ffb63c823d-0",
@@ -13467,7 +13579,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "358558abce557c942286-0",
@@ -13483,7 +13595,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "c53387a5a799e63985d8-0",
@@ -13499,7 +13611,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "e3a1db1b7fb256824c15-0",
@@ -13515,7 +13627,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "6ca2d513e3859f56a87f-0",
@@ -13531,7 +13643,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "59aa732192da61b75ceb-0",
@@ -13547,7 +13659,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "0a5f174ae4f7b3433058-0",
@@ -13563,7 +13675,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "c438b6c88d6399cd090d-0",
@@ -13579,7 +13691,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "513840c0af002cbf37e2-0",
@@ -13595,7 +13707,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "48618351296c56c2fa87-0",
@@ -13611,7 +13723,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "6d97a19921f9bdb5312d-0",
@@ -13627,7 +13739,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "513840c0af002cbf37e2-1",
@@ -13643,7 +13755,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "cdaf52bc697f9e058063-0",
@@ -13659,7 +13771,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: GitRepoAdapter.initializeOnce.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "54a17966a29a18277da8-0",
@@ -13776,7 +13888,7 @@
     {
       "id": "af39a7314a212a46e753-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 34,
+      "line": 35,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -13787,12 +13899,12 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: ObjectBackedRepoAdapter.createFile.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "517dcce692f78910014d-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 37,
+      "line": 38,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -13803,12 +13915,12 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: ObjectBackedRepoAdapter.updateFile.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "10173761abfbde18cc89-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 40,
+      "line": 41,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -13819,12 +13931,12 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: ObjectBackedRepoAdapter.deleteFile.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "8b48e546f054bd15b3d4-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 53,
+      "line": 54,
       "column": 16,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -13835,7 +13947,7 @@
       "owner": "repository-storage",
       "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers. Entry: ObjectBackedRepoAdapter.commitFiles.",
       "migration": "phase-2-complete",
-      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
+      "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions. Per-file last-change pins are stable across unrelated commits; retained legacy pins require verified ancestor content."
     },
     {
       "id": "0cc7d84beb59e351e3cd-0",
@@ -14074,7 +14186,7 @@
       "call": "writeFile(args[1], JSON.stringify(report, null, 2) + '\\n', { flag: 'wx' })",
       "owner": "transaction-infrastructure",
       "boundary": "One isolated fixture benchmark invocation and report. Entry: <module>.",
-      "migration": "phase-1-tooling",
+      "migration": "phase-4-tooling",
       "notes": "No live configuration or scientific records are loaded; output is append-only CLI evidence."
     },
     {
@@ -15184,7 +15296,7 @@
     {
       "id": "a37f7638595604563f54-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 105,
+      "line": 106,
       "column": 70,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -15200,7 +15312,7 @@
     {
       "id": "b854958165066f3458f3-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 263,
+      "line": 266,
       "column": 19,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -15216,7 +15328,7 @@
     {
       "id": "89263b051d891d2c7426-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 520,
+      "line": 523,
       "column": 17,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -15232,7 +15344,7 @@
     {
       "id": "f5d6312bfd1a3491a520-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 659,
+      "line": 663,
       "column": 23,
       "kind": "record-write",
       "method": "create",
@@ -15248,7 +15360,7 @@
     {
       "id": "2b1cc3669919607c53ff-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 729,
+      "line": 733,
       "column": 26,
       "kind": "repository-write",
       "method": "createFile",
@@ -15264,7 +15376,7 @@
     {
       "id": "ce9b99a96aeafaa500f9-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 811,
+      "line": 815,
       "column": 23,
       "kind": "record-write",
       "method": "update",
@@ -15280,7 +15392,7 @@
     {
       "id": "f248e2c6dba07a706710-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 992,
+      "line": 996,
       "column": 15,
       "kind": "repository-write",
       "method": "createFile",
@@ -15296,7 +15408,7 @@
     {
       "id": "d3334cbaa286791ebee9-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 999,
+      "line": 1003,
       "column": 15,
       "kind": "repository-write",
       "method": "updateFile",
@@ -15312,7 +15424,7 @@
     {
       "id": "b100374d2995ebf04b7d-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1093,
+      "line": 1097,
       "column": 23,
       "kind": "record-write",
       "method": "delete",
@@ -15328,7 +15440,7 @@
     {
       "id": "07b943654da434bdb0cd-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1197,
+      "line": 1201,
       "column": 24,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -15344,7 +15456,7 @@
     {
       "id": "ca3f7bb23e9481ba3469-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1205,
+      "line": 1209,
       "column": 24,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15360,7 +15472,7 @@
     {
       "id": "f9f5a8da0f090a6b21e5-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1215,
+      "line": 1219,
       "column": 17,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15376,7 +15488,7 @@
     {
       "id": "ca3f7bb23e9481ba3469-1",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1257,
+      "line": 1261,
       "column": 26,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15392,7 +15504,7 @@
     {
       "id": "d0958a1d05a427ccd386-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 71,
+      "line": 97,
       "column": 30,
       "kind": "record-write",
       "method": "create",
@@ -15408,7 +15520,7 @@
     {
       "id": "c619cb21a9ad9453e31d-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 71,
+      "line": 97,
       "column": 68,
       "kind": "record-write",
       "method": "update",
@@ -15424,7 +15536,7 @@
     {
       "id": "d945a7337535d8466ff5-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 71,
+      "line": 97,
       "column": 106,
       "kind": "record-write",
       "method": "delete",
@@ -15440,7 +15552,7 @@
     {
       "id": "1a8e329baabb1c34ff0c-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 103,
+      "line": 129,
       "column": 50,
       "kind": "record-write",
       "method": "create",
@@ -15456,7 +15568,7 @@
     {
       "id": "66b71c82ddd26c45bdeb-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 103,
+      "line": 129,
       "column": 129,
       "kind": "record-write",
       "method": "update",
@@ -15472,7 +15584,7 @@
     {
       "id": "8f3335117faa4e4f668d-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 103,
+      "line": 129,
       "column": 188,
       "kind": "record-write",
       "method": "delete",
@@ -15488,7 +15600,7 @@
     {
       "id": "661776cad500fc094ad6-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 143,
+      "line": 169,
       "column": 29,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -15504,7 +15616,7 @@
     {
       "id": "ab0a43f7c011f402679d-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 278,
+      "line": 304,
       "column": 67,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -15520,7 +15632,7 @@
     {
       "id": "cca28fd8821ae6c7e98e-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 311,
+      "line": 337,
       "column": 78,
       "kind": "record-write",
       "method": "create",
@@ -15536,7 +15648,7 @@
     {
       "id": "2b974615c0e7248dde2d-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 311,
+      "line": 337,
       "column": 145,
       "kind": "record-write",
       "method": "update",
@@ -15552,7 +15664,7 @@
     {
       "id": "e11f08452551494357d5-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 311,
+      "line": 337,
       "column": 192,
       "kind": "record-write",
       "method": "delete",
@@ -15774,9 +15886,25 @@
       "notes": "These tools do not enable transaction publication. Filesystem reads are source/fixture/report I/O."
     },
     {
-      "id": "9f63d675f015ab1f07bb-0",
+      "id": "b336ddcc7b0b480caf66-0",
       "file": "server/src/transactions/gcBenchmark.ts",
       "line": 28,
+      "column": 9,
+      "kind": "git-process",
+      "method": "execFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "benchmarkGcAcceptance",
+      "call": "execFileSync('git',['--git-dir',repo.bareRepoPath,'fetch','--no-tags',sourceRepo.bareRepoPath,'refs/heads/main:refs/fixtures/seed'],{stdio:'pipe'})",
+      "owner": "transaction-infrastructure",
+      "boundary": "Inventory/benchmark invocation; synthetic fixture writes are isolated from application data. Entry: benchmarkGcAcceptance.",
+      "migration": "phase-1-tooling",
+      "notes": "These tools do not enable transaction publication. Filesystem reads are source/fixture/report I/O."
+    },
+    {
+      "id": "9f63d675f015ab1f07bb-0",
+      "file": "server/src/transactions/gcBenchmark.ts",
+      "line": 30,
       "column": 32,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -15792,7 +15920,7 @@
     {
       "id": "e06c7d24f6829a475483-0",
       "file": "server/src/transactions/gcBenchmark.ts",
-      "line": 49,
+      "line": 51,
       "column": 19,
       "kind": "filesystem-write",
       "method": "cp",
@@ -15808,7 +15936,7 @@
     {
       "id": "9c99b6645ad52d403d8e-0",
       "file": "server/src/transactions/gcBenchmark.ts",
-      "line": 50,
+      "line": 52,
       "column": 19,
       "kind": "filesystem-write",
       "method": "mkdir",
@@ -15824,7 +15952,7 @@
     {
       "id": "c2efb35c530104532e58-0",
       "file": "server/src/transactions/gcBenchmark.ts",
-      "line": 51,
+      "line": 53,
       "column": 19,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -15840,7 +15968,7 @@
     {
       "id": "30798d1773e0e80f216a-0",
       "file": "server/src/transactions/gcBenchmark.ts",
-      "line": 53,
+      "line": 55,
       "column": 23,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -15856,7 +15984,7 @@
     {
       "id": "37243130b4ce5623433b-0",
       "file": "server/src/transactions/gcBenchmark.ts",
-      "line": 58,
+      "line": 60,
       "column": 41,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -15872,7 +16000,7 @@
     {
       "id": "57669ea771ed71bbb7b2-0",
       "file": "server/src/transactions/gcBenchmark.ts",
-      "line": 70,
+      "line": 72,
       "column": 36,
       "kind": "git-process",
       "method": "execFileSync",
@@ -15888,7 +16016,7 @@
     {
       "id": "766043b17df24b67f963-0",
       "file": "server/src/transactions/gcBenchmark.ts",
-      "line": 89,
+      "line": 92,
       "column": 25,
       "kind": "git-process",
       "method": "execFileSync",
@@ -15904,7 +16032,7 @@
     {
       "id": "7a7b5e34d457c0e0d282-0",
       "file": "server/src/transactions/gcBenchmark.ts",
-      "line": 104,
+      "line": 107,
       "column": 15,
       "kind": "filesystem-write",
       "method": "rm",

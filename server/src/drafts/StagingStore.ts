@@ -5,6 +5,7 @@ import { contentHash, object, token } from '../revisions/RecordRevisionService.j
 export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set(), options: {
   allowUpdates?: boolean;
   baselines?: Map<string, RecordEnvelope>;
+  ancestorPins?: Map<string,{commit:string;token:string}>;
   canWrite?: (record: RecordEnvelope) => Promise<boolean>;
   sourceListingLimit?: number;
   canReadSource?: (record: RecordEnvelope) => Promise<boolean>;
@@ -32,7 +33,11 @@ export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set
       for(const record of records){if(hidden.has(record.recordId)||!await options.canReadSource(record))continue;const source=await get(record.recordId);if(source)visible.push(structuredClone(source))}
       return visible;
     },
-    getVerifiedCommit: async (id, sha) => writes.has(id) ? undefined : backing.getVerifiedCommit?.(id, sha),
+    getVerifiedCommit: async (id, sha) => {
+      if(writes.has(id))return;
+      const pin=options.ancestorPins?.get(id);
+      return pin&&pin.token===sha?backing.getVerifiedCommit?.(id,sha,pin.commit):backing.getVerifiedCommit?.(id,sha);
+    },
     validate: envelope => backing.validate(envelope), lint: envelope => backing.lint(envelope),
     update: async ({ envelope, expectedSha }) => {
       if (!options.allowUpdates) return prohibited();
@@ -44,7 +49,9 @@ export function stagingStore(backing: RecordStore, hidden: Set<string> = new Set
       if (!validation.valid) return { success: false, validation, error: 'Validation failed' };
       const lint = await backing.lint(envelope);
       if (!lint.valid) return { success: false, lint, error: `Lint failed: ${JSON.stringify(lint)}` };
-      updates.set(envelope.recordId, structuredClone(before));
+      const baseline=structuredClone(before),commit=await backing.getVerifiedCommit?.(before.recordId,token(before));
+      if(commit)baseline.meta={...baseline.meta,gitCommit:commit};
+      updates.set(envelope.recordId, baseline);
       writes.set(envelope.recordId, structuredClone(envelope));
       return { success: true, envelope: structuredClone(envelope) };
     }, delete: prohibited,
