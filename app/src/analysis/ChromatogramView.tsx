@@ -35,6 +35,7 @@
  *   - Reset button     = restore the FULL data extent
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import './ChromatogramView.css'
 import { apiClient } from '../shared/api/client'
 import type { RenderableArtifact } from './ViewRenderer'
@@ -66,6 +67,14 @@ export interface ChromatogramBindings {
    *  Free-form per view-spec.schema.yaml (bindings are free objects); this
    *  key is documented here, not in the schema (no schema edit). */
   markerSaturationFlags?: string[]
+  /** The marker's INTEGRATED values, as a declared field-name list (data).
+   *  Each name is read out of the marker row and shown in the peak tooltip
+   *  (and the marker's native title), with its unit taken from the artifact's
+   *  own declared columns. Absent ⇒ every column the marker artifact declares,
+   *  in its declared order, except the four the marker already speaks
+   *  (rt / label / saturated / flags). A declared-null value renders an
+   *  explicit gap; a column the row does not carry is not invented. */
+  markerTooltipFields?: string[]
 }
 
 interface Domain {
@@ -99,6 +108,36 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+/** One marker-row value as tooltip text. A DECLARED null (an unresolved area,
+ *  for instance) renders an explicit gap — never 0; a column the row does not
+ *  carry renders nothing at all (null), so no line is invented for it. */
+// The peak tooltip is drawn in a PORTAL at the document root, fixed to the
+// cursor. The chart lives inside a scrolling pane (`.gc-workflow` is
+// overflow:auto) beside the chat column, so a tooltip positioned inside the
+// chart is clipped at the pane edge and cannot paint over the chat. Placement
+// constants are geometry only (a box estimate for edge flipping, no data).
+const TOOLTIP_MAX_W = 300
+const TOOLTIP_OFFSET_X = 14
+const TOOLTIP_OFFSET_Y = 12
+
+/** Viewport coordinates for a tooltip that must never be clipped: right of the
+ *  cursor, flipped to its left when the viewport edge would cut it. */
+function tooltipPlacement(clientX: number, clientY: number): { left: number; top: number } {
+  const viewportW = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 0
+  const wantsRight = clientX + TOOLTIP_OFFSET_X
+  const left = viewportW > 0 && wantsRight + TOOLTIP_MAX_W > viewportW ? Math.max(0, clientX - TOOLTIP_MAX_W - TOOLTIP_OFFSET_X) : wantsRight
+  return { left, top: clientY + TOOLTIP_OFFSET_Y }
+}
+
+function markerValueText(value: unknown): string | null {
+  if (value === undefined) return null
+  if (value === null) return '—'
+  if (typeof value === 'number') return Number.isFinite(value) ? fmt(value) : String(value)
+  if (typeof value === 'string') return value.length > 0 ? value : '—'
+  if (Array.isArray(value)) return value.length > 0 ? value.map((item) => String(item)).join(', ') : '—'
+  return JSON.stringify(value)
+}
+
 export function ChromatogramView({
   artifact,
   markerArtifact,
@@ -107,6 +146,7 @@ export function ChromatogramView({
   selectedPeakId,
   onSelectPeak,
   showMarkerTable = true,
+  excludeRegions,
 }: {
   artifact: RenderableArtifact
   markerArtifact?: RenderableArtifact
@@ -115,9 +155,16 @@ export function ChromatogramView({
   selectedPeakId?: string | null
   onSelectPeak?: (peakId: string | null) => void
   showMarkerTable?: boolean
+  /** Declared integration-off regions (the solvent). They are shaded, and they
+   *  are EXCLUDED from the y autoscale so the analyte peaks are visible instead
+   *  of being flattened by the solvent front. Data in minutes (the trace axis). */
+  excludeRegions?: Array<{ startMin: number; endMin: number }>
 }) {
   const b = (bindings ?? {}) as ChromatogramBindings
   const svgRef = useRef<SVGSVGElement | null>(null)
+  // Peak identity is a TOOLTIP, not printed text: printed labels crowded the trace.
+  // `left`/`top` are VIEWPORT coordinates (the tooltip renders in a portal).
+  const [hoverMarker, setHoverMarker] = useState<{ peakId: string; label: string; rt: number; saturated: boolean; left: number; top: number } | null>(null)
 
   // ---- B1: the measured container width drives the viewBox
   //      WIDTH (1:1 CSS px per user unit). The svg is width="100%", so the
@@ -229,14 +276,32 @@ export function ChromatogramView({
   }
   const yExtent = useMemo(() => {
     if (!parsed) return { y0: 0, y1: 1 }
-    let y0 = Math.min(...parsed.values)
-    let y1 = Math.max(...parsed.values)
+    const regions = excludeRegions ?? []
+    const excluded = (x: number) => regions.some((r) => x >= r.startMin && x <= r.endMin)
+    let y0 = Infinity
+    let y1 = -Infinity
+    let fallback0 = Infinity
+    let fallback1 = -Infinity
+    for (let i = 0; i < parsed.axis.length; i++) {
+      const x = parsed.axis[i]!
+      const y = parsed.values[i]!
+      if (y < fallback0) fallback0 = y
+      if (y > fallback1) fallback1 = y
+      if (regions.length > 0 && excluded(x)) continue
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+    }
+    if (!Number.isFinite(y0) || !Number.isFinite(y1)) {
+      y0 = Number.isFinite(fallback0) ? fallback0 : 0
+      y1 = Number.isFinite(fallback1) ? fallback1 : 1
+    }
     if (y1 === y0) {
       y0 -= 0.5
       y1 += 0.5
     }
-    return { y0, y1 }
-  }, [parsed])
+    const span = y1 - y0
+    return { y0: y0 - span * 0.02, y1: y1 + span * 0.06 }
+  }, [parsed, excludeRegions])
   const yToPx = (y: number): number => PAD_T + PLOT_H - ((y - yExtent.y0) / (yExtent.y1 - yExtent.y0 || 1)) * PLOT_H
 
   // ---- Markers (from the sibling peak-table artifact) ----
@@ -291,6 +356,46 @@ export function ChromatogramView({
       ...(markerSaturationFlags ? { saturationFlags: markerSaturationFlags } : {}),
     })
   }, [resolvedMarkerArtifact, markerFields, markerSaturationFlags])
+
+  // ---- The marker's INTEGRATED values (the peak tooltip's data) ----
+  // The field list and the unit strings are DATA: the artifact's own declared
+  // column list (inline payload `columns`, each with its `units`) or, failing
+  // that, its declared `units` map. The component names no field and no unit,
+  // so a column appears in the tooltip because the ANALYSIS declared it.
+  const markerValues = useMemo<Array<{ field: string; unit?: string }>>(() => {
+    const ma = resolvedMarkerArtifact
+    const declared: Array<{ field: string; unit?: string }> = []
+    const inline = isRecord(ma?.inlineValue) ? ma.inlineValue : {}
+    const columns = Array.isArray(inline.columns) ? inline.columns : []
+    for (const column of columns) {
+      if (!isRecord(column) || typeof column.name !== 'string' || column.name.length === 0) continue
+      const unit = typeof column.units === 'string' && column.units.length > 0 ? column.units : undefined
+      declared.push({ field: column.name, ...(unit ? { unit } : {}) })
+    }
+    if (declared.length === 0 && ma?.units) {
+      for (const [field, unit] of Object.entries(ma.units)) {
+        declared.push({ field, ...(typeof unit === 'string' && unit.length > 0 ? { unit } : {}) })
+      }
+    }
+    const explicit = Array.isArray(b.markerTooltipFields)
+      ? b.markerTooltipFields.filter((f): f is string => typeof f === 'string' && f.length > 0)
+      : undefined
+    if (explicit) {
+      // A declared field the artifact never declared is kept (the row may still
+      // carry it): its unit is then simply absent, never invented.
+      return explicit.map((field) => declared.find((entry) => entry.field === field) ?? { field })
+    }
+    const base = new Set([markerFields.rt, markerFields.label, markerFields.saturated, markerFields.flags])
+    return declared.filter((entry) => !base.has(entry.field))
+  }, [resolvedMarkerArtifact, markerFields, b.markerTooltipFields])
+
+  /** The tooltip/title lines for one marker: the declared integrated values
+   *  that the row actually carries (field name verbatim + its declared unit). */
+  const markerValueLines = (row: MarkerRow): Array<{ field: string; unit?: string; text: string }> =>
+    markerValues.flatMap((entry) => {
+      const text = markerValueText(row.values[entry.field])
+      return text === null ? [] : [{ ...entry, text }]
+    })
 
   const skippedNoRt = markers.filter((m) => m.rt === null).length
 
@@ -382,9 +487,36 @@ export function ChromatogramView({
         role="img"
         data-testid="chromatogram-svg"
         onMouseDown={inter.svgHandlers.onMouseDown}
-        onMouseMove={inter.svgHandlers.onMouseMove}
+        onMouseMove={(event) => {
+          inter.svgHandlers.onMouseMove(event)
+          // Peak identity tooltip: the nearest marker within a few pixels.
+          const svg = svgRef.current
+          if (!svg) return
+          const rect = svg.getBoundingClientRect()
+          const scale = rect.width > 0 ? W / rect.width : 1
+          const svgX = (event.clientX - rect.left) * scale
+          const nearest = markers
+            .filter((m) => m.rt !== null)
+            .map((m) => ({ marker: m, px: xToPx(m.rt as number) }))
+            .filter((entry) => entry.px >= PAD_L && entry.px <= PAD_L + PLOT_W)
+            .sort((a, b) => Math.abs(a.px - svgX) - Math.abs(b.px - svgX))[0]
+          if (!nearest || Math.abs(nearest.px - svgX) > 8) {
+            setHoverMarker(null)
+            return
+          }
+          setHoverMarker({
+            peakId: nearest.marker.peakId,
+            label: nearest.marker.label,
+            rt: nearest.marker.rt as number,
+            saturated: nearest.marker.saturated,
+            ...tooltipPlacement(event.clientX, event.clientY),
+          })
+        }}
         onMouseUp={inter.svgHandlers.onMouseUp}
-        onMouseLeave={inter.svgHandlers.onMouseLeave}
+        onMouseLeave={() => {
+          inter.svgHandlers.onMouseLeave()
+          setHoverMarker(null)
+        }}
       >
         {/* plot frame */}
         <rect x={PAD_L} y={PAD_T} width={PLOT_W} height={PLOT_H} className="chromatogram__frame" />
@@ -414,14 +546,36 @@ export function ChromatogramView({
           {yUnit ?? 'y'}
         </text>
 
-        {/* markers (RT peaks) */}
+        {/* declared integration-off regions: shaded, and already excluded from
+            the y autoscale above — the analyte peaks stay visible. */}
+        {(excludeRegions ?? []).map((region, index) => {
+          const x1 = xToPx(region.startMin)
+          const x2 = xToPx(region.endMin)
+          if (x2 < PAD_L || x1 > PAD_L + PLOT_W) return null
+          return (
+            <rect
+              key={`excluded-${index}`}
+              x={Math.max(x1, PAD_L)}
+              y={PAD_T}
+              width={Math.max(0, Math.min(x2, PAD_L + PLOT_W) - Math.max(x1, PAD_L))}
+              height={PLOT_H}
+              className="chromatogram__excluded"
+              data-testid={`chromatogram-excluded-${index}`}
+            />
+          )
+        })}
+
+        {/* markers (RT peaks) — labels in a HERRINGBONE: each visible marker
+            takes the next of four label rows, so neighbouring fatty acids never
+            print on top of each other. */}
+        {/* markers (RT peaks) — the identity is a TOOLTIP on hover; nothing is
+            printed across the trace, so neighbouring fatty acids stay legible. */}
         {markers
           .filter((m) => m.rt !== null)
           .map((m) => {
             if (m.rt === null) return null
             const px = xToPx(m.rt)
-            const inView = px >= PAD_L && px <= PAD_L + PLOT_W
-            if (!inView) return null
+            if (px < PAD_L || px > PAD_L + PLOT_W) return null
             const active = activePeak === m.peakId
             return (
               <g
@@ -430,16 +584,19 @@ export function ChromatogramView({
                 className={`chromatogram__marker${m.saturated ? ' chromatogram__marker--saturated' : ''}${active ? ' chromatogram__marker--active' : ''}`}
                 onClick={() => setActivePeak(activePeak === m.peakId ? null : m.peakId)}
               >
+                {/* The same integrated values the hover tooltip shows, on the
+                    marker's native title (reachable without a pointer). */}
+                <title>
+                  {[m.label, ...markerValueLines(m).map((line) => `${line.unit ? `${line.field} (${line.unit})` : line.field} ${line.text}`), m.flags]
+                    .filter((part) => part.length > 0)
+                    .join(' · ')}
+                </title>
                 <line x1={px} y1={PAD_T} x2={px} y2={PAD_T + PLOT_H} className="chromatogram__markerline" />
-                <text x={px + 3} y={PAD_T + 10} className="chromatogram__markerlabel">
-                  {m.label}
-                </text>
-                {/* B3: the VISIBLE saturation indicator — a word on the
-                    trace (never colour alone; readable with CSS disabled /
-                    greyscale). The word is the data-carried field name of
-                    the boolean field (the markerSaturatedField data). */}
+                {active ? <circle cx={px} cy={PAD_T + 6} r={3} className="chromatogram__markerpulse" /> : null}
+                {/* B3: a saturation indicator is a WORD, never colour alone.
+                    Only saturated markers print (rare); compound names do not. */}
                 {m.saturated ? (
-                  <text x={px + 3} y={PAD_T + 21} className="chromatogram__markersat" data-testid={`chromatogram-marker-saturated-${m.peakId}`}>
+                  <text x={px + 3} y={PAD_T + 10} className="chromatogram__markersat" data-testid={`chromatogram-marker-saturated-${m.peakId}`}>
                     {markerFields.saturated}
                   </text>
                 ) : null}
@@ -460,6 +617,39 @@ export function ChromatogramView({
           <rect x={Math.min(sel.a, sel.b)} y={PAD_T} width={Math.abs(sel.b - sel.a)} height={PLOT_H} className="chromatogram__sel" data-testid="chromatogram-selection" />
         )}
       </svg>
+
+      {/* The tooltip is PORTALLED to the document root (fixed to the cursor),
+          so the scrolling review pane cannot clip it and it paints OVER the
+          chat column instead of being squeezed by it. */}
+      {hoverMarker &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          (() => {
+            const row = markers.find((m) => m.peakId === hoverMarker.peakId)
+            return (
+              <div
+                className="chromatogram__peak-tooltip chromatogram__peak-tooltip--fixed"
+                data-testid="chromatogram-peak-tooltip"
+                role="tooltip"
+                style={{ left: hoverMarker.left, top: hoverMarker.top }}
+              >
+                <strong>{hoverMarker.label}</strong>
+                <span>RT {fmt(hoverMarker.rt)}{xUnit ? ` ${xUnit}` : ''}</span>
+                {/* The INTEGRATED values (area first among them, in the analysis'
+                    own declared order and units) — the same numbers the peak
+                    table's rows carry, so the tooltip can never disagree with it. */}
+                {row ? markerValueLines(row).map((line) => (
+                  <span key={line.field} data-testid={`chromatogram-peak-tooltip-${line.field}`}>
+                    {line.unit ? `${line.field} (${line.unit})` : line.field}: {line.text}
+                  </span>
+                )) : null}
+                {hoverMarker.saturated ? <span>{markerFields.saturated}</span> : null}
+                {row && row.flags.length > 0 ? <span>{row.flags}</span> : null}
+              </div>
+            )
+          })(),
+          document.body,
+        )}
 
       {/* B3: the legend — a TEXTUAL line naming the visible saturation
           indicator (rendered only when at least one marker is marked; no

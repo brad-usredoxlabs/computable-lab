@@ -198,3 +198,70 @@ describe('ChromatogramCanvas — exclusion gestures', () => {
     expect(shownRange()).toContain('40.00')
   })
 })
+
+describe('ChromatogramCanvas — peak tooltip carries the INTEGRATED values', () => {
+  it('hovering a peak marker shows its area in pA·s and pA·min plus the area share', () => {
+    renderCanvas()
+    const svg = screen.getByTestId('gc-canvas-svg')
+    expect(screen.queryByTestId('gc-canvas-tooltip')).toBeNull()
+
+    fireEvent.mouseMove(svg, { clientX: clientXFor(0, 40, 8.5) })
+
+    const tip = screen.getByTestId('gc-canvas-tooltip')
+    expect(tip.getAttribute('role')).toBe('tooltip')
+    expect(tip.textContent).toContain('Peak 1')
+    // The integrated area reaches the tooltip in BOTH declared units (the
+    // peak table's two area columns), never a single ambiguous number.
+    expect(tip.textContent).toContain('Area 720.0 pA·s (12.00 pA·min)')
+    expect(tip.textContent).toContain('Area 40.00 % of trace area')
+    expect(tip.textContent).toContain('Height 400.0 pA')
+    // The native <title> carries the same values (reachable without a pointer).
+    expect(screen.getByTestId('gc-canvas-peak-1').querySelector('title')?.textContent).toContain('Area 720.0 pA·s')
+  })
+
+  it('the tooltip follows the cursor between peaks and disappears off any peak', () => {
+    renderCanvas()
+    const svg = screen.getByTestId('gc-canvas-svg')
+
+    fireEvent.mouseMove(svg, { clientX: clientXFor(0, 40, 8.5) })
+    expect(screen.getByTestId('gc-canvas-tooltip')).toBeTruthy()
+
+    // Far from every peak: no box (an empty hover target is not a stale one).
+    fireEvent.mouseMove(svg, { clientX: clientXFor(0, 40, 30) })
+    expect(screen.queryByTestId('gc-canvas-tooltip')).toBeNull()
+
+    fireEvent.mouseMove(svg, { clientX: clientXFor(0, 40, 8.5) })
+    expect(screen.getByTestId('gc-canvas-tooltip')).toBeTruthy()
+    fireEvent.mouseLeave(svg)
+    expect(screen.queryByTestId('gc-canvas-tooltip')).toBeNull()
+  })
+
+  it('an unresolved area renders an explicit gap — never 0', () => {
+    const unresolved: ChromatogramPeak = {
+      ...PEAKS[0]!,
+      areaPaMin: null,
+      areaPaS: null,
+      areaPercent: null,
+      heightPa: null,
+    }
+    renderCanvas({ peaks: [unresolved] })
+    fireEvent.mouseMove(screen.getByTestId('gc-canvas-svg'), { clientX: clientXFor(0, 40, 8.5) })
+
+    const text = screen.getByTestId('gc-canvas-tooltip').textContent ?? ''
+    expect(text).toContain('Area — pA·s (— pA·min)')
+    expect(text).toContain('Area — % of trace area')
+    expect(text).toContain('Height — pA')
+    expect(text).not.toContain('0.0 pA·s')
+  })
+
+  it('saturation and flags are stated in words (never colour alone)', () => {
+    renderCanvas({
+      peaks: [{ ...PEAKS[0]!, saturated: true, flags: ['UNRECOVERABLE_SATURATED'] }],
+    })
+    fireEvent.mouseMove(screen.getByTestId('gc-canvas-svg'), { clientX: clientXFor(0, 40, 8.5) })
+
+    const text = screen.getByTestId('gc-canvas-tooltip').textContent ?? ''
+    expect(text).toContain('Saturated — area unrecoverable')
+    expect(text).toContain('UNRECOVERABLE_SATURATED')
+  })
+})

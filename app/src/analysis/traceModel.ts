@@ -297,6 +297,11 @@ export interface MarkerRow {
   label: string
   saturated: boolean
   flags: string
+  /** The RAW row, exactly as the artifact carries it. Every other declared
+   *  column (an integrated area, a height, a peak window…) is read from here
+   *  by the SURFACE that declares it — nothing is dropped at parse time, and
+   *  nothing is invented: absent means absent, null means a declared gap. */
+  values: Record<string, unknown>
 }
 
 /**
@@ -334,6 +339,7 @@ export function parseMarkerRows(
       label,
       saturated: satVal === true || (typeof satVal === 'string' && satVal.toLowerCase() === 'true') || saturatedByFlag,
       flags: typeof flagVal === 'string' ? flagVal : flagList.join(', '),
+      values: r,
     }
   })
 }

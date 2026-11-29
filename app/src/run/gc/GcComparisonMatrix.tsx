@@ -30,7 +30,7 @@ export function GcComparisonMatrix({readOnly=false,reportTitle,reportNotes,onRep
   setError('');setSubmitting(true)
   try{await onReview({operation:'save-gc-comparison',runId,collectionRef,evidenceHash:inspection.evidenceHash,title:effective.title,notes:effective.notes,selectedPeaks:effective.selectedPeaks,matches:effective.matches,...(comparisonRef?{previousRef:comparisonRef}:{})})}catch(cause){setError((cause as Error).message)}finally{setSubmitting(false)}
  }
- return <section className="gc-matrix" aria-label="Multi-sample GC comparison" data-journey-board="gc-analysis-matches" tabIndex={-1}>
+ return <section className="gc-matrix" aria-label="Multi-sample GC comparison" data-journey-board="gc-analysis-integrate-compare" tabIndex={-1}>
   <h2>Compare sample compounds</h2>
   <p>Match measured peaks to the annotated standard, then review and save the comparison. RT suggestions are provisional identities.</p>
   <label>Saved comparison<select aria-label="Saved GC comparison" disabled={disabled||loading||readOnly} value={comparisonRef?.id??''} onChange={e=>onSelect(comparisons.find(c=>c.ref.id===e.target.value)?.ref??null)}><option value="">New comparison</option>{comparisons.filter(c=>c.collectionRef.id===collectionRef.id&&c.available).map(c=><option key={c.ref.id} value={c.ref.id}>{c.title}</option>)}</select></label>
@@ -56,7 +56,7 @@ export function GcComparisonMatrix({readOnly=false,reportTitle,reportNotes,onRep
      })}
     </fieldset>
    </details>)}
-   <div className="gc-matrix__controls" data-journey-board="gc-analysis-comparison" tabIndex={-1}><h3>Comparison matrix</h3><label>Displayed field<select aria-label="GC comparison field" disabled={disabled} value={selectedMetric?.id??''} onChange={e=>onMetric(e.target.value)}>{inspection.policy.metrics.map(m=><option key={m.id} value={m.id}>{m.label} ({m.unit})</option>)}</select></label><label><input type="checkbox" checked={showStandard} onChange={e=>onShowStandard(e.target.checked)}/>Show standard reference column</label></div>
+   <div className="gc-matrix__controls" tabIndex={-1}><h3>Comparison matrix</h3><label>Displayed field<select aria-label="GC comparison field" disabled={disabled} value={selectedMetric?.id??''} onChange={e=>onMetric(e.target.value)}>{inspection.policy.metrics.map(m=><option key={m.id} value={m.id}>{m.label} ({m.unit})</option>)}</select></label><label><input type="checkbox" checked={showStandard} onChange={e=>onShowStandard(e.target.checked)}/>Show standard reference column</label></div>
    {inspection.matrixDiagnostic&&<p role="alert">{inspection.matrixDiagnostic}</p>}
    <p>{selectedMetric?.definition}</p>
    {!loading&&inspection.matrix&&<div className="gc-matrix__scroll" tabIndex={0} role="region" aria-label="GC comparison matrix"><table>

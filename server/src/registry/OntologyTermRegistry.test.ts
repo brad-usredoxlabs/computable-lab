@@ -75,11 +75,14 @@ describe('OntologyTermRegistry', () => {
   it('resolves a Restek 35077 component term with its certificate metadata', () => {
     const term = registry.get('FAME-LOCAL:methyl-butyrate-n4');
     expect(term).toBeDefined();
-    expect(term!.label).toBe('Methyl butyrate');
+    // The label carries the structural nomenclature (the scientist's request).
+    expect(term!.label).toBe('Methyl butyrate — C4:0');
     expect(term!.meta).toMatchObject({
       cas: '623-42-7',
       chain: 'C4:0',
       standard_fraction_percent: 4,
+      reference_rt_min: 13.16,
+      concentration_mg_per_ml: 40,
     });
   });
 

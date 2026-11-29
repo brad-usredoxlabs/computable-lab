@@ -1,0 +1,12 @@
+server:
+  dataDir: /tmp/computable-gc-ui-data
+  workspaceDir: /tmp/computable-gc-ui-data/workspaces
+repositories:
+  - id: main
+    default: true
+    mode: local-filesystem
+    namespace:
+      baseUri: https://example.org/records/
+      prefix: example
+    records:
+      directory: /tmp/computable-gc-ui-data/records

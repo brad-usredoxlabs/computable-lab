@@ -2,8 +2,15 @@
  * ChromatogramCanvas — interactive GC-FID chromatogram viewer (FID response in pA
  * vs retention time in min). Supports click-and-drag solvent exclusion or region
  * zoom, shaded exclusion bands, and clickable peak overlays linked to PeakTable.
+ *
+ * Every peak marker carries a hover tooltip with the INTEGRATED values the peak
+ * table already owns (RT, window, height, area in pA·s and pA·min, area %,
+ * width, symmetry, saturation, flags) — the same numbers, in the same units, as
+ * the PeakTable row and the StackedChromatograms tooltip. A null integrated
+ * value renders '—', never 0 (an unresolved area is not an empty peak).
  */
 import { useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 export interface ChromatogramPeak {
   peak: number
@@ -39,6 +46,42 @@ interface ChromatogramCanvasProps {
   tEndMin: number
 }
 
+/** Fill a null/non-finite integrated value with an explicit gap (never 0). */
+function num(value: number | null, digits: number): string {
+  return value === null || !Number.isFinite(value) ? '—' : value.toFixed(digits)
+}
+
+/** The tooltip is portalled to the document root and fixed to the cursor, so
+ *  the scrolling review pane cannot clip it and it paints over the chat
+ *  column instead of being squeezed by it. Placement constants are geometry
+ *  only (a box estimate for edge flipping). */
+const TOOLTIP_MAX_W = 300
+const TOOLTIP_OFFSET_X = 14
+const TOOLTIP_OFFSET_Y = 12
+
+function tooltipPlacement(clientX: number, clientY: number): { left: number; top: number } {
+  const viewportW = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 0
+  const wantsRight = clientX + TOOLTIP_OFFSET_X
+  const left = viewportW > 0 && wantsRight + TOOLTIP_MAX_W > viewportW ? Math.max(0, clientX - TOOLTIP_MAX_W - TOOLTIP_OFFSET_X) : wantsRight
+  return { left, top: clientY + TOOLTIP_OFFSET_Y }
+}
+
+/** The hover/native-title summary of one integrated peak (one source of truth
+ *  for both the tooltip body and the marker's <title>). */
+function peakTooltipLines(peak: ChromatogramPeak): string[] {
+  const lines = [
+    `RT ${num(peak.rtMin, 3)} min`,
+    `Window ${num(peak.startMin, 2)}–${num(peak.endMin, 2)} min`,
+    `Height ${num(peak.heightPa, 1)} pA`,
+    `Area ${num(peak.areaPaS, 1)} pA·s (${num(peak.areaPaMin, 2)} pA·min)`,
+    `Area ${num(peak.areaPercent, 2)} % of trace area`,
+    `Width ${num(peak.widthMin, 3)} min · symmetry ${num(peak.symmetry, 2)}`,
+  ]
+  if (peak.saturated) lines.push('Saturated — area unrecoverable')
+  if (peak.flags.length > 0) lines.push(peak.flags.join(', '))
+  return lines
+}
+
 const VIEW_W = 920
 const VIEW_H = 320
 const PAD_L = 64
@@ -60,7 +103,10 @@ export function ChromatogramCanvas({
   tEndMin,
 }: ChromatogramCanvasProps) {
   const svgRef = useRef<SVGSVGElement | null>(null)
+  const boxRef = useRef<HTMLDivElement | null>(null)
   const [dragMode, setDragMode] = useState<'zoom' | 'exclude'>('zoom')
+  // Hover tooltip: the peak under the cursor and where to draw its box.
+  const [hover, setHover] = useState<{ peak: ChromatogramPeak; left: number; top: number } | null>(null)
   // Zoom is a STACK, not a single range: every zoom-in is one level, so the
   // scientist can always step back out instead of being trapped in a view.
   const [zoomStack, setZoomStack] = useState<Array<[number, number]>>([])
@@ -143,21 +189,41 @@ export function ChromatogramCanvas({
     return minX + plotFrac * (maxX - minX)
   }
 
+  /** A hover target is a few screen pixels converted to minutes; the nearest
+   *  integrated peak inside that tolerance owns the tooltip. */
+  const updateHover = (e: React.MouseEvent<SVGSVGElement>) => {
+    const time = clientXToMin(e.clientX)
+    const toleranceMin = (10 / PLOT_W) * (maxX - minX)
+    const nearest = peaks
+      .filter((p) => Math.abs(p.rtMin - time) <= Math.max(toleranceMin, 0.02))
+      .sort((a, b) => Math.abs(a.rtMin - time) - Math.abs(b.rtMin - time))[0]
+    if (!nearest) {
+      setHover(null)
+      return
+    }
+    setHover({ peak: nearest, ...tooltipPlacement(e.clientX, e.clientY) })
+  }
+
   const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
     if (e.button !== 0) return
     const t = clientXToMin(e.clientX)
+    setHover(null)
     setDragStartMin(t)
     setDragCurrentMin(t)
   }
 
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (dragStartMin === null) return
+    if (dragStartMin === null) {
+      updateHover(e)
+      return
+    }
     setDragCurrentMin(clientXToMin(e.clientX))
   }
 
   const cancelDrag = () => {
     setDragStartMin(null)
     setDragCurrentMin(null)
+    setHover(null)
   }
 
   const handleMouseUp = () => {
@@ -224,7 +290,7 @@ export function ChromatogramCanvas({
       : null
 
   return (
-    <div className="gc-canvas" data-testid="gc-chromatogram-canvas">
+    <div className="gc-canvas" data-testid="gc-chromatogram-canvas" ref={boxRef} style={{ position: 'relative' }}>
       <div className="gc-canvas__toolbar" data-testid="gc-canvas-toolbar">
         <span className="gc-canvas__mode-label">Drag on plot:</span>
         <button
@@ -376,11 +442,15 @@ export function ChromatogramCanvas({
               <g
                 key={p.peak}
                 style={{ cursor: 'pointer' }}
+                data-testid={`gc-canvas-peak-${p.peak}`}
                 onClick={(e) => {
                   e.stopPropagation()
                   onSelectPeak(isSel ? null : p.peak)
                 }}
               >
+                {/* Native title as well as the hover box: the integrated
+                    values stay reachable without a pointer. */}
+                <title>{`Peak ${p.peak} · ${peakTooltipLines(p).join(' · ')}`}</title>
                 <line
                   x1={toX(p.startMin)}
                   y1={PAD_T + PLOT_H}
@@ -433,6 +503,23 @@ export function ChromatogramCanvas({
         {/* Plot border */}
         <rect x={PAD_L} y={PAD_T} width={PLOT_W} height={PLOT_H} fill="none" stroke="var(--cl-border-strong, #3a4150)" />
       </svg>
+
+      {hover &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="gc-canvas__tooltip"
+            data-testid="gc-canvas-tooltip"
+            role="tooltip"
+            style={{ left: hover.left, top: hover.top }}
+          >
+            <strong>Peak {hover.peak.peak}</strong>
+            {peakTooltipLines(hover.peak).map((line, i) => (
+              <span key={i}>{line}</span>
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

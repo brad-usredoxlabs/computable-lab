@@ -34,3 +34,28 @@
 .chromatogram__rowflags { color: var(--cl-text-dim, #6b7280); font-family: ui-monospace, monospace; font-size: .72rem; }
 .chromatogram__empty { color: var(--cl-text-dim, #6b7280); font-size: .85rem; padding: 1rem 0; }
 
+
+/* The declared solvent region: shaded, and excluded from the y autoscale. */
+.chromatogram__excluded { fill: rgba(210, 153, 34, 0.14); stroke: rgba(210, 153, 34, 0.45); stroke-dasharray: 4 3; }
+/* Herringbone labels: the leader line ties a staggered label back to its peak. */
+.chromatogram__leader { stroke: currentColor; stroke-width: 0.5; opacity: 0.45; }
+
+/* Peak identity lives in a tooltip; the trace stays uncluttered. */
+.view-spec__chromatogram { position: relative; }
+.chromatogram__peak-tooltip {
+  pointer-events: none;
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 6px 9px; border-radius: 6px; min-width: 120px; max-width: 280px;
+  border: 1px solid var(--cl-border-strong, #3a4150);
+  background: var(--cl-bg-elev-2, #1c232c); color: var(--cl-text, #e6edf3);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+  font-size: 0.74rem; line-height: 1.35;
+}
+/* PORTALLED to the document root and fixed to the cursor: the review pane
+   scrolls (overflow:auto) and sits beside the chat column, so an
+   in-chart tooltip was clipped at the pane edge. Fixed positioning plus a
+   z-index above the shell chrome (chat pane included) draws it OVER the chat. */
+.chromatogram__peak-tooltip--fixed { position: fixed; z-index: 2147483000; }
+.chromatogram__peak-tooltip strong { font-size: 0.78rem; }
+.chromatogram__peak-tooltip span { color: var(--cl-text-dim, #8a93a0); }
+.chromatogram__markerpulse { fill: var(--cl-accent, #58a6ff); }
