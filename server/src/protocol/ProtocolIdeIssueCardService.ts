@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 /**
  * ProtocolIdeIssueCardService — generates on-demand issue cards from
  * user feedback, rolling issue summary, and system diagnostics.
@@ -516,6 +517,8 @@ export class ProtocolIdeIssueCardService {
   async generateIssueCards(
     sessionId: string,
   ): Promise<GenerateIssueCardsResponse> {
+    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.())return prepareRecordDecision(this.store,{input:{sessionId},message:'ProtocolIdeIssueCardService.generateIssueCards'},()=>this.generateIssueCards(sessionId));
+
     // Fetch the current session
     const envelope = await this.store.get(sessionId);
     if (!envelope) {

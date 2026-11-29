@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -448,6 +449,8 @@ export async function attachVendorDocumentExtraction(
   vendorProductId: string,
   upload: VendorDocumentUpload,
 ): Promise<VendorDocumentExtractionResult> {
+  if(store.transactionRequest&&!store.activeTransaction?.()&&!store.preparingRecords?.())return prepareRecordDecision(store,{input:{vendorProductId,upload},message:'attachVendorDocumentExtraction'},()=>attachVendorDocumentExtraction(store,vendorProductId,upload));
+
   const existing = await store.get(vendorProductId);
   const payload = existing?.payload && typeof existing.payload === 'object' ? existing.payload as Record<string, unknown> : null;
   if (!existing || !payload || payload.kind !== 'vendor-product') {

@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 /**
  * acquisitionPackage — register an instrument .D acquisition DIRECTORY that
  * lives on an EXTERNAL storage device (a read-only local-mount NAS) as an
@@ -361,6 +362,8 @@ export async function registerAcquisitionPackage(
   input: RegisterAcquisitionPackageInput,
   options?: {packageId: string; manifestId: string; referenceId: (path: string) => string; now: () => string},
 ): Promise<RegisterAcquisitionPackageResult> {
+  if(ctx.store.transactionRequest&&!ctx.store.activeTransaction?.()&&!ctx.store.preparingRecords?.())return prepareRecordDecision(ctx.store,{input:{input,options},message:'registerAcquisitionPackage'},()=>registerAcquisitionPackage(ctx,input,options));
+
   // S3 pre-check: the directoryKey is a safe RELATIVE key (belt to the
   // schema pattern; StorageError TRAVERSAL_BLOCKED when the provider raises
   // it first is the other accepted spelling).

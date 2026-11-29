@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 /**
  * ProtocolIdeSourceImportService — orchestrates source PDF import into a
  * Protocol IDE session.
@@ -344,6 +345,8 @@ export class ProtocolIdeSourceImportService {
    * @returns import result with refs and evidence
    */
   async importSource(request: SourceImportRequest): Promise<SourceImportResult> {
+    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.())return prepareRecordDecision(this.store,{input:{request},message:'ProtocolIdeSourceImportService.importSource'},()=>this.importSource(request));
+
     // 1. Load the session
     const sessionEnvelope = await this.store.get(request.sessionId);
     if (!sessionEnvelope) {
@@ -544,6 +547,8 @@ export class ProtocolIdeSourceImportService {
     sessionId: string,
     request: Omit<SourceImportRequest, 'sessionId'>,
   ): Promise<SourceImportResult> {
+    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.())return prepareRecordDecision(this.store,{input:{sessionId,request},message:'ProtocolIdeSourceImportService.refreshSourceWorkspace'},()=>this.refreshSourceWorkspace(sessionId,request));
+
     return this.importSource({ ...request, sessionId });
   }
 }

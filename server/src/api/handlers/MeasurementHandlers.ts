@@ -1,3 +1,6 @@
+import { contentHash } from '../../revisions/RecordRevisionService.js';
+import { recordDecision } from '../../transactions/recordOperation.js';
+import { recordRepository } from '../../transactions/recordOperation.js';
 /**
  * MeasurementHandlers — Stub HTTP handlers for measurement ingest and plate map export.
  *
@@ -119,11 +122,12 @@ async function writeInstrumentApplianceExecutionRecord(
     error?: InstrumentApplianceExecutionRecord['error'];
   },
 ): Promise<string> {
+  return recordDecision(ctx.store,{operationId:'instrument-appliance/audit/'+contentHash({jobId:input.job.jobId,requestedAt:input.requestedAt,status:input.status}),input,message:'Record instrument appliance execution audit'},async()=>{
   const timestamp = input.requestedAt.replace(/[:.]/g, '-');
   const base = `records/instrument-appliance-jobs/${safePathSegment(input.job.jobId)}-${timestamp}`;
   let path = `${base}.json`;
   let counter = 1;
-  while (await ctx.repoAdapter.fileExists(path)) {
+  while (await recordRepository(ctx).fileExists(path)) {
     path = `${base}-${counter}.json`;
     counter += 1;
   }
@@ -149,12 +153,13 @@ async function writeInstrumentApplianceExecutionRecord(
     ...(input.result ? { result: input.result } : {}),
     ...(input.error ? { error: input.error } : {}),
   };
-  await ctx.repoAdapter.createFile({
+  await recordRepository(ctx).createFile({
     path,
     content: `${JSON.stringify(record, null, 2)}\n`,
     message: `Record instrument appliance execution ${executionId}`,
   });
   return path;
+  });
 }
 
 export function createMeasurementHandlers(ctx: AppContext) {
@@ -229,11 +234,11 @@ export function createMeasurementHandlers(ctx: AppContext) {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         let path = `records/inbox/measurements/${runSegment}/${stamp}-${safeFileName}`;
         let counter = 1;
-        while (await ctx.repoAdapter.fileExists(path)) {
+        while (await recordRepository(ctx).fileExists(path)) {
           path = `records/inbox/measurements/${runSegment}/${stamp}-${counter}-${safeFileName}`;
           counter += 1;
         }
-        const result = await ctx.repoAdapter.createFile({
+        const result = await recordRepository(ctx).createFile({
           path,
           content: text,
           message: `Upload raw measurement file ${safeFileName}`,
@@ -330,7 +335,7 @@ export function createMeasurementHandlers(ctx: AppContext) {
             409,
           );
         }
-        const result = await activeControl.performActiveRead(job.request as ActiveReadRequestBody);
+        const result = await activeControl.performActiveRead(job.request as ActiveReadRequestBody,job.jobId);
         const applianceExecutionRecordPath = await writeInstrumentApplianceExecutionRecord(ctx, {
           job,
           readiness,
@@ -466,7 +471,7 @@ export function createMeasurementHandlers(ctx: AppContext) {
       reply: FastifyReply,
     ): Promise<{ success: boolean; measurementId?: string; logId?: string; rawDataPath?: string } | ApiError> {
       try {
-        const result = await activeControl.performActiveRead(request.body);
+        const result = await activeControl.performActiveRead(request.body,typeof request.headers['idempotency-key']==='string'?request.headers['idempotency-key']:undefined);
         reply.status(201);
         return {
           success: true,

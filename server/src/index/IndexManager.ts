@@ -159,6 +159,7 @@ export class IndexManager {
   // In-memory index cache
   private entries: Map<string, IndexEntry> = new Map();
   private loaded = false;
+  private generation = 0;
   
   constructor(repo: RepoAdapter, config: IndexManagerConfig = {}) {
     this.repo = repo;
@@ -170,6 +171,7 @@ export class IndexManager {
    * Load the index from disk into memory.
    */
   async load(): Promise<RecordIndex | null> {
+    if (this.repo.transactionCapabilities?.().atomicPublication) return this.rebuild();
     try {
       const file = await this.repo.getFile(this.indexPath);
       if (!file) {
@@ -213,25 +215,27 @@ export class IndexManager {
   async rebuild(seedDir?: string | null): Promise<RecordIndex> {
     console.log('Rebuilding record index...');
     
+    const generation = this.generation;
+    const snapshot = await this.repo.captureSnapshot?.();
+    const rebuilt = new Map<string,IndexEntry>();
     const files = await this.repo.listFiles({
       directory: this.baseDir,
       pattern: '*.yaml',
       recursive: true,
-    });
+    },snapshot);
     
-    this.entries.clear();
     const entries: IndexEntry[] = [];
     
     for (const filePath of files) {
       // Skip the index directory itself
-      if (filePath.includes('_index/')) {
+      if (filePath.includes('_index/') || filePath.endsWith('/workspace.yaml')) {
         continue;
       }
       
-      const entry = await this.extractEntry(filePath);
+      const entry = await this.extractEntry(filePath,(await this.repo.getFile(filePath,snapshot))?.content);
       if (entry) {
         entries.push(entry);
-        this.entries.set(entry.recordId, entry);
+        rebuilt.set(entry.recordId, entry);
       }
     }
     
@@ -246,9 +250,9 @@ export class IndexManager {
           const entry = await this.extractEntryFromContent(filePath);
           if (entry) {
             // Only add seed entry if no connected-lab record with same id exists
-            if (!this.entries.has(entry.recordId)) {
+            if (!rebuilt.has(entry.recordId)) {
               entries.push(entry);
-              this.entries.set(entry.recordId, entry);
+              rebuilt.set(entry.recordId, entry);
               seedCount++;
             }
           }
@@ -263,6 +267,9 @@ export class IndexManager {
       console.log('[index-manager] no seed records found');
     }
     
+    if (generation !== this.generation) return {version:INDEX_VERSION,generatedAt:new Date().toISOString(),entries:[...this.entries.values()]};
+    this.entries = rebuilt;
+    this.generation++;
     this.loaded = true;
     
     // Save to disk
@@ -362,6 +369,7 @@ export class IndexManager {
    * Save the index to disk in JSONL format.
    */
   private async save(entries: IndexEntry[]): Promise<void> {
+    if (this.repo.transactionCapabilities?.().atomicPublication) return; // Derived indexes never produce Git commits.
     // Sort by recordId for deterministic output
     const sorted = [...entries].sort((a, b) => a.recordId.localeCompare(b.recordId));
     
@@ -403,10 +411,12 @@ export class IndexManager {
       entries.set(record.recordId, buildIndexEntry(record.recordId, record.schemaId, serializeRecord(record), path, record.payload as Record<string, unknown>));
     }
     this.entries = entries;
+    this.generation++;
   }
 
   /** Update a single entry in the legacy persisted index. */
   async updateEntry(entry: IndexEntry): Promise<void> {
+    this.generation++;
     this.entries.set(entry.recordId, entry);
     
     // Save to disk
@@ -417,6 +427,7 @@ export class IndexManager {
    * Remove an entry from the index.
    */
   async removeEntry(recordId: string): Promise<void> {
+    this.generation++;
     this.entries.delete(recordId);
     
     // Save to disk

@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
@@ -110,6 +111,7 @@ export class RecordRevisionService {
     return record as RecordEnvelope<RevisionPayload>;
   }
   async capture(source: RecordEnvelope, actor: string, purpose: RevisionPayload['purpose'], version?: string): Promise<RecordEnvelope<RevisionPayload>> {
+    return recordDecision(this.store,{input:{source,actor,purpose,version},message:'RecordRevisionService.capture',...(!this.store.activeTransaction?.()&&actor.startsWith('USR-')?{actorId:actor}:{})},async()=>{
     const snapshot = structuredClone(object(source.payload));
     const hash = contentHash(snapshot);
     const recordId = `REV-${contentHash({ source: source.recordId, hash, purpose, version, ...(this.identityScope ? {scope:this.identityScope} : {}) }).slice(0, 32).toUpperCase()}`;
@@ -129,8 +131,11 @@ export class RecordRevisionService {
       throw new RevisionError('REVISION_SAVE_FAILED', result.error ?? 'Could not preserve the source revision.', 422);
     }
     return (result.envelope ?? { recordId, schemaId: REVISION_SCHEMA, payload }) as RecordEnvelope<RevisionPayload>;
+    });
   }
   async freezeProtocol(id: string, actor: string, expectedToken?: string): Promise<RecordEnvelope<RevisionPayload>> {
+    return recordDecision(this.store,{input:{id,actor,expectedToken},message:'RecordRevisionService.freezeProtocol',...(!this.store.activeTransaction?.()&&actor.startsWith('USR-')?{actorId:actor}:{})},async()=>{
+    const persistenceActor=this.store.activeTransaction?.()?.actorId??this.store.operationActor?.()??this.store.serviceIdentity?.()??actor;
     return withRecordLock(this.store, id, async () => {
       let source = await this.store.get(id);
       if (!source || object(source.payload).kind !== 'protocol') throw new RevisionError('PROTOCOL_NOT_FOUND', 'Protocol not found.', 404);
@@ -148,11 +153,12 @@ export class RecordRevisionService {
       // Preserve the draft used to generate the graph before assigning its public label.
       await this.capture(source, actor, 'derivation');
       if (!object(source.payload).lifecycleId && object(source.payload).version !== version) {
-        const saved = await this.store.update({ envelope: { ...source, payload: { ...object(source.payload), version } }, ...(token(source) ? { expectedSha: token(source)! } : {}), actor, message: `Version ${id} as ${version}` });
+        const saved = await this.store.update({ envelope: { ...source, payload: { ...object(source.payload), version } }, ...(token(source) ? { expectedSha: token(source)! } : {}), actor: persistenceActor, message: `Version ${id} as ${version}` });
         if (!saved.success) throw new RevisionError('STALE_PROTOCOL', saved.error ?? 'Protocol changed while freezing its version.');
         source = saved.envelope ?? (await this.store.get(id))!;
       }
       return this.capture(source, actor, 'research-use', version);
+    });
     });
   }
   async draftVersion(id: string, payload: unknown): Promise<string> {
@@ -161,6 +167,8 @@ export class RecordRevisionService {
     return !latest ? '0.1.1' : latest.payload.recipeHash === recipeHash(payload) ? latest.payload.version! : `1.${versionOrdinal(latest.payload.version) + 1}.0-draft`;
   }
   async pinInheritance(envelope: RecordEnvelope, actor: string): Promise<RecordEnvelope> {
+    return recordDecision(this.store,{input:{envelope,actor},message:'RecordRevisionService.pinInheritance',...(!this.store.activeTransaction?.()&&actor.startsWith('USR-')?{actorId:actor}:{})},async()=>{
+    const persistenceActor=this.store.activeTransaction?.()?.actorId??this.store.operationActor?.()??this.store.serviceIdentity?.()??actor;
     const payload = object(envelope.payload);
     const parent = object(payload.inherits_from);
     if (payload.kind !== 'local-protocol' || typeof parent.id !== 'string' || parent.revisionRef) return envelope;
@@ -169,11 +177,12 @@ export class RecordRevisionService {
     const revision = await this.capture(source, actor, 'derivation');
     const pinned = { ...envelope, payload: { ...payload, inherits_from: { ...parent, revisionRef: revisionRef(revision.recordId) } } };
     if (token(envelope)) {
-      const result = await this.store.update({ envelope: pinned, expectedSha: token(envelope)!, actor, message: `Pin inheritance of ${envelope.recordId}` });
+      const result = await this.store.update({ envelope: pinned, expectedSha: token(envelope)!, actor: persistenceActor, message: `Pin inheritance of ${envelope.recordId}` });
       if (!result.success) throw new RevisionError('INHERITANCE_PIN_FAILED', result.error ?? 'Could not pin protocol inheritance.');
       return result.envelope ?? (await this.store.get(envelope.recordId))!;
     }
     return pinned;
+    });
   }
   async resolve(ref: { id: string; revisionRef?: RevisionRef }): Promise<RecordEnvelope | null> {
     if (!ref.revisionRef) return this.store.get(ref.id);

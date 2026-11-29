@@ -1,3 +1,4 @@
+import { recordDecision } from '../../../transactions/recordOperation.js';
 /**
  * PlannedRunEventsEmitPass — Terminal pass for the run-plan-compile pipeline.
  *
@@ -301,6 +302,7 @@ export function createPlannedRunEventsEmitPass(
     family: 'project',
 
     async run(args: PassRunArgs): Promise<PassResult> {
+      return recordDecision(deps.recordStore,{input:{pass:'PlannedRunEventsEmitPass',outputs:[...args.state.outputs.entries()]},message:'Emit PlannedRunEventsEmitPass'},async()=>{
       // 1. Read RunPlanCompileResult from pipeline state
       const resultOutput = args.state.outputs.get(
         'project_result',
@@ -679,6 +681,8 @@ export function createPlannedRunEventsEmitPass(
         },
         ...(diagnostics.length > 0 ? { diagnostics } : {}),
       };
+
+      });
     },
   };
 }

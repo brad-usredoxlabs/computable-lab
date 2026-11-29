@@ -1,3 +1,7 @@
+import { prepareRecordDecision } from '../../transactions/recordOperation.js';
+import type { RecordStore } from '../../store/types.js';
+import type { RepoAdapter } from '../../repo/types.js';
+import { persistPromotion } from '../publishers/persistPromotion.js';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import YAML from 'yaml';
@@ -12,6 +16,8 @@ import type {
 const LABWARE_DEFINITION_SCHEMA_ID = 'https://computable-lab.com/schema/computable-lab/labware-definition.schema.yaml';
 
 export interface PromoteLabwareSpecCandidateInput {
+  store?:RecordStore;
+  repoAdapter?:RepoAdapter;
   workspaceRoot: string;
   candidatePath?: string;
   candidate?: LabwareSpecCandidateResult;
@@ -44,6 +50,10 @@ export interface LabwareSpecPromotionResult {
 export async function promoteLabwareSpecCandidate(
   input: PromoteLabwareSpecCandidateInput,
 ): Promise<LabwareSpecPromotionResult> {
+  if(input.store?.transactionRequest&&!input.store.activeTransaction?.()&&!input.store.preparingRecords?.()){
+    const {store,repoAdapter:_repo,validator:_validator,lintEngine:_lint,...identity}=input;
+    return prepareRecordDecision(store,{input:identity,message:'Publish imported candidate'},()=>promoteLabwareSpecCandidate(input));
+  }
   const loaded = await loadCandidate(input);
   const candidate = loaded.candidate;
   const recordId = input.recordId?.trim() || candidate.draftDefinition.recordId;
@@ -88,6 +98,11 @@ export async function promoteLabwareSpecCandidate(
       blockers,
       promotedDefinition,
     };
+  }
+
+  if(input.store){
+    const result=await persistPromotion(input.store,input.repoAdapter,{recordId,schemaId:LABWARE_DEFINITION_SCHEMA_ID,payload:promotedDefinition},input.overwrite===true,{kind:'labware-spec-candidate-promotion-sidecar',recordId,schemaId:LABWARE_DEFINITION_SCHEMA_ID,promotedAt:new Date().toISOString(),candidate,evidence:candidate.evidence});
+    return {kind:'labware-spec-candidate-promotion',status:result.exists?'blocked':'promoted',recordId,schemaId:LABWARE_DEFINITION_SCHEMA_ID,...(!result.exists?{outputPath:result.path,...(result.sidecarPath?{sidecarPath:result.sidecarPath}:{})}:{}),...(validation?{validation}:{}),...(lint?{lint}:{}),blockers:result.exists?[{code:'record_exists',message:'The record already exists. Request an explicit overwrite to replace it.'}]:[],promotedDefinition};
   }
 
   const outputPath = resolvePromotionOutputPath(input.workspaceRoot, input.outputDir, recordId);

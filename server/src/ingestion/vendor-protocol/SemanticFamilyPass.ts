@@ -1,3 +1,4 @@
+import { prepareRecordDecision, assertExternalWork } from '../../transactions/recordOperation.js';
 /**
  * W2-6-SEMANTIC-PASS — the service (spec §3-W1).
  *
@@ -127,7 +128,7 @@ export function buildSemanticFamilyPrompt(
 export interface SemanticPassDeps {
   schemaContext?: unknown;
   validateProtocol?: (draft: Record<string, unknown>) => ValidationResult;
-  store: Pick<RecordStore, 'get' | 'create'>;
+  store: Pick<RecordStore, 'get' | 'create'> & Partial<RecordStore>;
   client: InferenceClient;
   inference: InferenceConfig;
 }
@@ -156,6 +157,8 @@ export async function runSemanticFamilyPass(
   deps: SemanticPassDeps,
   input: { candidateRecordId: string; draftRecordId?: string; stream?: boolean },
 ): Promise<SemanticPassResult> {
+  if(deps.store.transactionRequest&&!deps.store.activeTransaction?.()&&!deps.store.preparingRecords?.())return prepareRecordDecision(deps.store as RecordStore,{input,message:'Prepare semantic family draft'},()=>runSemanticFamilyPass(deps,input));
+  assertExternalWork(deps.store as RecordStore,'Semantic family inference');
   const { store, client, inference } = deps;
   const candidateRecordId = input.candidateRecordId;
 

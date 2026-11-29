@@ -1,3 +1,4 @@
+import { recordChunks } from '../transactions/recordOperation.js';
 /**
  * migrateRecordLifecycles — QMS7-4 migration that brings existing working-data
  * records of the COVERED registry kinds under their declared lifecycle
@@ -165,6 +166,11 @@ function mappedState(
  * dir string. Returns the full report; prints as it goes.
  */
 export async function migrateRecordLifecycles(input: LifecycleMigrationInput): Promise<LifecycleMigrationReport> {
+  const queued: import('../store/types.js').UpdateRecordOptions[]=[];
+  const update: typeof input.store.update = async options => {
+    if(input.store.transactionRequest){const sha=options.expectedSha??options.envelope.meta?.contentSha??options.envelope.meta?.commitSha;queued.push({...options,...(sha&&sha!=='seed'?{expectedSha:sha}:{})});return {success:true};}
+    return input.store.update(options);
+  };
   const log = input.log ?? ((line: string) => console.log(line))
 
   // Requirement 1: name the dir FIRST. Never touch a dir we did not name.
@@ -242,7 +248,7 @@ export async function migrateRecordLifecycles(input: LifecycleMigrationInput): P
           const nextPayload: Record<string, unknown> = { ...payload }
           delete nextPayload.status
           const envelope: RecordEnvelope = { ...env, payload: nextPayload }
-          const result = await input.store.update({
+          const result = await update({
             envelope,
             ...(env.meta?.contentSha !== undefined ? { expectedSha: env.meta.contentSha } : {}),
             message: `Retire domain status on ${recordId} (${existingLifecycle}/${existingState}, QMS8-C migration)`,
@@ -292,7 +298,7 @@ export async function migrateRecordLifecycles(input: LifecycleMigrationInput): P
           delete nextPayload.status
         }
         const envelope: RecordEnvelope = { ...env, payload: nextPayload }
-        const result = await input.store.update({
+        const result = await update({
           envelope,
           ...(env.meta?.contentSha !== undefined ? { expectedSha: env.meta.contentSha } : {}),
           message: `Govern ${recordId} under ${lifecycleId} (QMS7-4 migration)`,
@@ -376,7 +382,7 @@ export async function migrateRecordLifecycles(input: LifecycleMigrationInput): P
       if (input.apply) {
         const nextPayload: Record<string, unknown> = { ...payload, state: status }
         const envelope: RecordEnvelope = { ...env, payload: nextPayload }
-        const result = await input.store.update({
+        const result = await update({
           envelope,
           ...(env.meta?.contentSha !== undefined ? { expectedSha: env.meta.contentSha } : {}),
           message: `Stamp ${recordId} lifecycle state from domain status (${instruction.lifecycleId}, QMS8-C migration)`,
@@ -393,6 +399,11 @@ export async function migrateRecordLifecycles(input: LifecycleMigrationInput): P
       }
     }
   }
+
+  if(queued.length)await recordChunks(input.store,{operationId:'migration/migrateRecordLifecycles/v1',input:{resolvedDir:input.resolvedDir},message:'migrateRecordLifecycles',...(input.actor?{actorId:input.actor}:{})},queued,async chunk=>{
+    for(const options of chunk){const result=await input.store.update(options);if(!result.success)throw new Error(result.error??'Migration chunk refused.');}
+    return chunk.map(options=>options.envelope.recordId);
+  });
 
   // Report lines keep the QMS7-4 wording for the covered-kind leg (its existing
   // consumers and tests read them verbatim); the QMS8-C stamp leg reports its

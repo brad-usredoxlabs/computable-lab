@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 import { createHash } from 'node:crypto';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { token } from '../revisions/RecordRevisionService.js';
@@ -76,6 +77,8 @@ export class ProtocolSourceWorkbench {
   }
 
   async acquire(actor: string, runId: string, request: SourceRequest, acquire: () => Promise<AcquisitionResult>): Promise<SourceWorkbench> {
+    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.())return prepareRecordDecision(this.store,{input:{actor,runId,request,acquire},message:'ProtocolSourceWorkbench.acquire',actorId:actor},()=>this.acquire(actor,runId,request,acquire));
+
     const { contentBase64, ...fields } = request;
     const selection: SourceSelection = {
       ...fields,

@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 import { randomUUID } from 'node:crypto';
 import type { AppContext } from '../server.js';
 import type { InferenceClient } from '../ai/types.js';
@@ -46,7 +47,9 @@ export function validateProductEvidence(candidate: ProductCandidate, sources: Pr
   }
   return errors;
 }
-export async function extractProductCandidate(ctx: AppContext, actor: string, input: { url: string; title: string }, sources: ProductSource[], ai: { client: InferenceClient; inference: InferenceConfig }, previousReview?: { mappings: ProductReview['mappings']; facts: ProductFact[] }) {
+export async function extractProductCandidate(ctx: AppContext, actor: string, input: { url: string; title: string }, sources: ProductSource[], ai: { client: InferenceClient; inference: InferenceConfig }, previousReview?: { mappings: ProductReview['mappings']; facts: ProductFact[] }):Promise<{extractionId:string;candidate:ProductCandidate;sources:ProductSource[];policy:ProductIntakePolicy;ontologyLinks:ProductReview['ontologyLinks'];suggestedMappings:ProductReview['mappings'];requiresReview?:boolean}> {
+  if(ctx.store.transactionRequest&&!ctx.store.activeTransaction?.()&&!ctx.store.preparingRecords?.())return prepareRecordDecision(ctx.store,{input:{actor,input,sources,previousReview},message:'extractProductCandidate',actorId:actor},()=>extractProductCandidate(ctx,actor,input,sources,ai,previousReview));
+
   const prompt = loadExtractionPrompt('vendor-product'), policy = productIntakePolicy();
   const thinking = resolveThinkingLevel(ai.inference.thinkingLevels, undefined, ai.inference.defaultThinkingLevel);
   if (!thinking.ok) throw new Error(thinking.error);

@@ -238,13 +238,12 @@ describe('IngestionWorker with ExtractionRunnerService', () => {
       return Promise.resolve({ success: true, envelope: args.envelope });
     });
 
-    // Mock store.create to fail on draft creation (4th call after job/artifact updates)
+    // Reject the sole extraction-draft write; no legacy duplicate bundle create follows.
     let createCallCount = 0;
     store.create = vi.fn((args: { envelope: RecordEnvelope; message: string; skipLint: boolean }) => {
       createCallCount++;
-      // First create is for the stub issue (if any), succeed
-      // Second create is for the extraction-draft - fail
-      if (createCallCount === 2) {
+      // The extraction draft is the first and only create.
+      if (createCallCount === 1) {
         return Promise.resolve({ success: false, error: 'Draft creation failed' });
       }
       return Promise.resolve({ success: true, envelope: args.envelope });
@@ -252,10 +251,11 @@ describe('IngestionWorker with ExtractionRunnerService', () => {
 
     store.list = vi.fn().mockResolvedValue([]);
 
-    // Should throw because bundle creation failed (draft was created but bundle failed)
+    // The draft refusal must stop the output milestone.
     await expect(worker.runJob('JOB-002', {
       fileName: 'unknown.pdf',
       contentBase64: Buffer.from('test content').toString('base64'),
-    })).rejects.toThrow('Failed to create bundle XDR-test-draft-002: Draft creation failed');
+    })).rejects.toThrow('Failed to persist extraction-draft: Draft creation failed');
+    expect(store.create).toHaveBeenCalledTimes(1);
   });
 });

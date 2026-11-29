@@ -1,8 +1,10 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { RecordRevisionService, RevisionError, contentHash, recipeHash, object, revisionRef, token, withRecordLock, type RevisionRef } from './RecordRevisionService.js';
 
 /** Pin a graph on explicit acceptance. Previews never call this service. */
 export async function acceptProtocolGraph(store: RecordStore, graphId: string, actor: string, expectedSha: string) {
+  return recordDecision(store,{actorId:actor,input:{graphId,expectedSha},message:'acceptProtocolGraph'},async()=>{
   return withRecordLock(store, graphId, async () => {
     const graph = await store.get(graphId);
     if (!graph || object(graph.payload).kind !== 'event-graph') throw new RevisionError('GRAPH_NOT_FOUND', 'Graph not found.', 404);
@@ -28,6 +30,8 @@ export async function acceptProtocolGraph(store: RecordStore, graphId: string, a
     });
     if (!updated.success) throw new RevisionError('GRAPH_ACCEPT_FAILED', updated.error ?? 'Could not accept graph. Retry after reloading.');
     return { record: updated.envelope ?? await store.get(graphId), revision };
+  });
+
   });
 }
 

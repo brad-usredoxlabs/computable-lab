@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { RecordStore } from '../store/types.js';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 import type { InferenceClient } from '../ai/types.js';
@@ -72,6 +73,7 @@ export class ProtocolAuthoringService {
   ) {}
 
   async createAuthoringSession(protocolId: string): Promise<ProtocolAuthoringSessionResponse> {
+    return recordDecision(this.store,{input:{protocolId},message:'ProtocolAuthoringService.createAuthoringSession'},async()=>{
     const protocol = await this.getProtocol(protocolId);
     const payload = asRecord(protocol.payload);
     const existingSessionId = getRecordRefId(asRecord(payload.authoring)?.sessionRef);
@@ -123,6 +125,8 @@ export class ProtocolAuthoringService {
     await this.updateProtocol(protocol, updatedPayload, `Link protocol ${protocolId} to authoring session ${sessionId}`);
 
     return { success: true, protocolId, sessionId, status: 'ready' };
+
+    });
   }
 
   async suggestStructure(protocolId: string): Promise<ProtocolSuggestionResponse> {
@@ -145,6 +149,7 @@ export class ProtocolAuthoringService {
     protocolId: string,
     suggestions: ProtocolStructureSuggestion[],
   ): Promise<ProtocolApplySuggestionsResponse> {
+    return recordDecision(this.store,{input:{protocolId,suggestions},message:'ProtocolAuthoringService.applySuggestions'},async()=>{
     const protocol = await this.getProtocol(protocolId);
     const payload = asRecord(protocol.payload);
     const roles = { ...asRecord(payload.roles) };
@@ -207,6 +212,8 @@ export class ProtocolAuthoringService {
       },
       protocol: updated,
     };
+
+    });
   }
 
   private async getProtocol(protocolId: string): Promise<RecordEnvelope> {

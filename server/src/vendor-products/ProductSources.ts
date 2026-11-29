@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -58,6 +59,10 @@ async function fetchDocument(url: string) {
   return { bytes, mediaType: pdf ? 'application/pdf' : reported || 'text/html', url: response.url || url };
 }
 async function saveSource(ctx: AppContext, actor: string, bytes: Buffer, input: { url?: string; title: string; mediaType: string; documentKind: string; fileName?: string; engine?: 'paste'; retrievalMethod?: 'exa-contents' | 'search-result' }) {
+  return prepareRecordDecision(ctx.store,{actorId:actor,input:{sha256:createHash('sha256').update(bytes).digest('hex'),input},message:'Capture vendor product source'},()=>saveSourceImpl(ctx,actor,bytes,input));
+}
+
+async function saveSourceImpl(ctx: AppContext, actor: string, bytes: Buffer, input: { url?: string; title: string; mediaType: string; documentKind: string; fileName?: string; engine?: 'paste'; retrievalMethod?: 'exa-contents' | 'search-result' }) {
   if (input.url) input = {...input, url: storedSourceUrl(input.url)};
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const actorKey = createHash('sha256').update(actor).digest('hex').slice(0, 8).toUpperCase();

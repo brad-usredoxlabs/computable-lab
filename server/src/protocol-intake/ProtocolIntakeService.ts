@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 /**
  * ProtocolIntakeService — turn ONE source protocol document into a reviewable
  * decision tree + the deterministic set of subgraph proposals.
@@ -327,6 +328,8 @@ export class ProtocolIntakeService {
   }
 
   async ingestDocument(input: IngestDocumentInput): Promise<IngestPdfResult> {
+    if(this.deps.store.transactionRequest&&!this.deps.store.activeTransaction?.()&&!this.deps.store.preparingRecords?.())return prepareRecordDecision(this.deps.store,{input,message:'Prepare protocol intake ingestDocument'},()=>this.ingestDocument(input));
+
     const diagnostics: IntakeDiagnostic[] = [];
     const { workspaceRoot } = this.deps;
 
@@ -577,6 +580,8 @@ export class ProtocolIntakeService {
    * choices + scale + reviewPrompt are the whole input — deterministic.
    */
   async redraftProposal(input: { proposalRecordId: string; now?: string }): Promise<IngestPdfResult> {
+    if(this.deps.store.transactionRequest&&!this.deps.store.activeTransaction?.()&&!this.deps.store.preparingRecords?.())return prepareRecordDecision(this.deps.store,{input,message:'Prepare protocol intake redraftProposal'},()=>this.redraftProposal(input));
+
     const diagnostics: IntakeDiagnostic[] = [];
     const { store, workspaceRoot } = this.deps;
 
@@ -669,6 +674,8 @@ export class ProtocolIntakeService {
     scaleLevel?: string;
     now?: string;
   }): Promise<IngestPdfResult> {
+    if(this.deps.store.transactionRequest&&!this.deps.store.activeTransaction?.()&&!this.deps.store.preparingRecords?.())return prepareRecordDecision(this.deps.store,{input,message:'Prepare protocol intake realizeBinding'},()=>this.realizeBinding(input));
+
     const diagnostics: IntakeDiagnostic[] = [];
     const { store, workspaceRoot } = this.deps;
 
@@ -825,6 +832,8 @@ export class ProtocolIntakeService {
    * stays on demand: refresh produces questions, not compile passes.
    */
   async refreshTree(input: { documentId: string; now?: string }): Promise<IngestPdfResult> {
+    if(this.deps.store.transactionRequest&&!this.deps.store.activeTransaction?.()&&!this.deps.store.preparingRecords?.())return prepareRecordDecision(this.deps.store,{input,message:'Prepare protocol intake refreshTree'},()=>this.refreshTree(input));
+
     const diagnostics: IntakeDiagnostic[] = [];
     const { workspaceRoot, store } = this.deps;
 
@@ -1114,7 +1123,7 @@ export class ProtocolIntakeService {
 
     const evgSuffix = revision > 1 ? `-r${revision}` : '';
     const promote = await promoteVendorProtocolEventGraph({
-      workspaceRoot,
+      workspaceRoot,store:this.deps.store,
       draft,
       recordId: `EVG-${tree.recordId}-b${bindingIndex}-s${scaleIndex}${evgSuffix}`,
       allowIncompleteCompile: true,

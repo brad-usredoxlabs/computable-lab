@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { ExecutionError } from './ExecutionOrchestrator.js';
 
@@ -245,6 +246,7 @@ export class ExecutionTaskService {
     parentExecutionRunId?: string;
     contractVersion?: string;
   }): Promise<{ executionRunId: string; taskId: string }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ExecutionTaskService.createQueuedTask'},async()=>{
     const robotPlanEnvelope = await this.ctx.store.get(input.robotPlanId);
     if (!robotPlanEnvelope) {
       throw new ExecutionError('NOT_FOUND', `Robot plan not found: ${input.robotPlanId}`, 404);
@@ -343,6 +345,8 @@ export class ExecutionTaskService {
     }
 
     return { executionRunId, taskId };
+
+    });
   }
 
   async claimTasks(input: {
@@ -351,6 +355,7 @@ export class ExecutionTaskService {
     maxTasks?: number;
     leaseDurationMs?: number;
   }): Promise<{ tasks: ClaimResultTask[]; claimed: number }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ExecutionTaskService.claimTasks'},async()=>{
     if (!input.executorId || input.executorId.trim().length === 0) {
       throw new ExecutionError('BAD_REQUEST', 'executorId is required', 400);
     }
@@ -410,6 +415,8 @@ export class ExecutionTaskService {
       tasks: claimedTasks,
       claimed: claimedTasks.length,
     };
+
+    });
   }
 
   async heartbeat(taskId: string, input: {
@@ -419,6 +426,7 @@ export class ExecutionTaskService {
     progress?: Record<string, unknown>;
     at?: string;
   }): Promise<{ accepted: boolean; task: { taskId: string; status: ExecutionTaskStatus; lastSequence: number } }> {
+    return recordDecision(this.ctx.store,{input:{taskId,input},message:'ExecutionTaskService.heartbeat'},async()=>{
     const env = await this.getTask(taskId);
     this.ensureOwnedByExecutor(env.payload, input.executorId);
     const seq = this.ensureSequence(env.payload, input.sequence);
@@ -453,6 +461,8 @@ export class ExecutionTaskService {
     }, `Update execution run ${next.executionRunRef.id} from heartbeat`);
 
     return { accepted: true, task: { taskId, status: next.status, lastSequence: input.sequence } };
+
+    });
   }
 
   async appendLogs(taskId: string, input: {
@@ -466,6 +476,7 @@ export class ExecutionTaskService {
       data?: Record<string, unknown>;
     }>;
   }): Promise<{ accepted: boolean; logId?: string; task: { taskId: string; status: ExecutionTaskStatus; lastSequence: number } }> {
+    return recordDecision(this.ctx.store,{input:{taskId,input},message:'ExecutionTaskService.appendLogs'},async()=>{
     if (!Array.isArray(input.entries) || input.entries.length === 0) {
       throw new ExecutionError('BAD_REQUEST', 'entries must contain at least one item', 400);
     }
@@ -525,6 +536,8 @@ export class ExecutionTaskService {
     }
 
     return { accepted: true, logId, task: { taskId, status: next.status, lastSequence: input.sequence } };
+
+    });
   }
 
   async updateStatus(taskId: string, input: {
@@ -535,6 +548,7 @@ export class ExecutionTaskService {
     external?: { runId?: string; protocolId?: string; rawStatus?: string };
     at?: string;
   }): Promise<{ accepted: boolean; task: { taskId: string; status: ExecutionTaskStatus; lastSequence: number } }> {
+    return recordDecision(this.ctx.store,{input:{taskId,input},message:'ExecutionTaskService.updateStatus'},async()=>{
     const env = await this.getTask(taskId);
     this.ensureOwnedByExecutor(env.payload, input.executorId);
     const seq = this.ensureSequence(env.payload, input.sequence);
@@ -576,6 +590,8 @@ export class ExecutionTaskService {
     await this.updateExecutionRun(next.executionRunRef.id, runPatch, `Update execution run ${next.executionRunRef.id} from task status`);
 
     return { accepted: true, task: { taskId, status: next.status, lastSequence: input.sequence } };
+
+    });
   }
 
   async complete(taskId: string, input: {
@@ -587,6 +603,7 @@ export class ExecutionTaskService {
     artifacts?: Array<{ role: string; uri: string; sha256?: string; mimeType?: string }>;
     measurements?: Array<Record<string, unknown>>;
   }): Promise<{ accepted: boolean; task: { taskId: string; status: ExecutionTaskStatus; lastSequence: number } }> {
+    return recordDecision(this.ctx.store,{input:{taskId,input},message:'ExecutionTaskService.complete'},async()=>{
     const statusResult = await this.updateStatus(taskId, {
       executorId: input.executorId,
       sequence: input.sequence,
@@ -609,5 +626,7 @@ export class ExecutionTaskService {
     await this.updateTask(taskId, next, `Finalize execution task ${taskId}`);
 
     return { accepted: true, task: { taskId, status: next.status, lastSequence: next.lastSequence ?? input.sequence } };
+
+    });
   }
 }

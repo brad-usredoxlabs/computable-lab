@@ -1,3 +1,4 @@
+import { recordChunks } from '../transactions/recordOperation.js';
 /**
  * SeedProtocols — Phase F: persist reusable seeded universal protocols into the
  * lab data store so they ARE selectable (Protocol tab / lab-wide protocols).
@@ -45,6 +46,21 @@ export async function ensureSeedProtocols(
   seedProtocolsDir: string,
   files: readonly string[] = SEED_PROTOCOL_FILES,
 ): Promise<SeedProtocolsResult> {
+  if(store.transactionRequest&&!store.activeTransaction?.()&&!store.preparingRecords?.()){
+    const records=files.map(file=>loadSeedProtocol(seedProtocolsDir,file)).filter((record):record is Record<string,unknown>=>Boolean(record));
+    const chunks=await recordChunks(store,{operationId:'bootstrap/protocols/v1',input:{seedProtocolsDir},message:'Materialize reusable protocol seeds'},records,async chunk=>{
+      const result:SeedProtocolsResult={created:[],reused:[]};
+      for(const payload of chunk){
+        const recordId=String(payload.recordId),existing=await store.get(recordId);
+        if(existing&&existing.meta?.commitSha!=='seed'){result.reused.push(recordId);continue;}
+        const saved=await store.create({envelope:{recordId,schemaId:PROTOCOL_SCHEMA_ID,payload,meta:{kind:'protocol'}},message:'Seed reusable protocol '+recordId});
+        if(!saved.success)throw new Error(saved.error??'Could not materialize protocol '+recordId);
+        result.created.push(recordId);
+      }
+      return result;
+    });
+    return {created:chunks.flatMap(chunk=>chunk.created),reused:chunks.flatMap(chunk=>chunk.reused)};
+  }
   const result: SeedProtocolsResult = { created: [], reused: [] };
   for (const file of files) {
     const record = loadSeedProtocol(seedProtocolsDir, file);

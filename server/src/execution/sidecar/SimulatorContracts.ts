@@ -1,15 +1,16 @@
+import { recordRepository } from '../../transactions/recordOperation.js';
 import type { AppContext } from '../../server.js';
 import { LABOS_BRIDGE_CONTRACT_VERSION } from './BridgeContracts.js';
 
 type SimulatorMetadata = Record<string, unknown>;
 
 async function upsertFile(ctx: AppContext, path: string, content: string, message: string): Promise<void> {
-  const existing = await ctx.repoAdapter.getFile(path);
+  const existing = await recordRepository(ctx).getFile(path);
   if (!existing) {
-    await ctx.repoAdapter.createFile({ path, content, message });
+    await recordRepository(ctx).createFile({ path, content, message });
     return;
   }
-  await ctx.repoAdapter.updateFile({
+  await recordRepository(ctx).updateFile({
     path,
     content,
     sha: existing.sha,

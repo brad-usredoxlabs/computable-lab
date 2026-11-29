@@ -105,6 +105,34 @@ export class RecordStoreImpl implements RecordStore {
   private readSeedText(path: string): string {
     return this.seedSnapshotReader ? this.seedSnapshotReader(path) : readFileSync(path, 'utf8');
   }
+  serviceIdentity() { return this.transactions?.serviceIdentity() ?? 'service:filesystem'; }
+  operationActor() { return this.transactions?.actor(); }
+  withActor<T>(actor:string,work:()=>Promise<T>):Promise<T> { return this.transactions ? this.transactions.withActor(actor,work) : work(); }
+  serviceTransaction<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>) {
+    if(!this.transactions)throw new Error('Service transactions require Git.');
+    return this.transactions.serviceRun(request,work);
+  }
+  preparingRecords() { return this.transactions?.isPreparing() ?? false; }
+  preparationDecision<T>(work:()=>Promise<T>):Promise<T> { if(!this.transactions)throw new Error('Record preparation requires Git.');return this.transactions.prepareDecision(work); }
+  findTransaction(request:TransactionRequest) {
+    if (!this.transactions) throw new Error('Transaction lookup requires a Git repository.');
+    return this.transactions.find(request);
+  }
+  prepareRecords<T>(prepare:(store:RecordStore)=>Promise<T>) {
+    if (!this.transactions) throw new Error('Prepared record decisions require a Git repository.');
+    return this.transactions.prepare(prepare);
+  }
+  stageTransactionValue(request:TransactionRequest,value:unknown) {
+    if (!this.transactions) throw new Error('Transaction results require a Git repository.');
+    return this.transactions.stageValue(request,value);
+  }
+  transactionValue(request:TransactionRequest,receipt:import('../transactions/contract.js').PublishedTransactionReceipt) {
+    if (!this.transactions) throw new Error('Transaction results require a Git repository.');
+    return this.transactions.value(request,receipt);
+  }
+  activeTransaction() { return this.transactions?.activeRequest(); }
+  transactionRepository() { return this.transactions?.repository(); }
+  hasTransactionWrites() { return this.transactions?.hasWrites() ?? false; }
   readonly transactionRequest?: (operation: RecordOperation) => Promise<TransactionRequest>;
   readonly withCommittedSnapshot?: <T>(read: (store: RecordStore) => Promise<T>) => Promise<T>;
 

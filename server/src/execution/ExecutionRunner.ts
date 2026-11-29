@@ -1,3 +1,6 @@
+import { durabilitySatisfied } from '../transactions/contract.js';
+import { RecordDecisionError } from '../transactions/recordOperation.js';
+import { recordDecision, recordRepository, assertDispatchReady } from '../transactions/recordOperation.js';
 import { ExecutionError } from './ExecutionOrchestrator.js';
 import type { AppContext } from '../server.js';
 import { SidecarRunner } from './sidecar/SidecarRunner.js';
@@ -192,6 +195,7 @@ export class ExecutionRunner {
     robotPlanId: string,
     options?: { parentExecutionRunId?: string; parameters?: Record<string, unknown> }
   ): Promise<{ executionRunId: string; logId: string; status: 'completed' | 'error' }> {
+    assertDispatchReady(this.ctx.store,'Device execution');
     const envelope = await this.ctx.store.get(robotPlanId);
     if (!envelope) {
       throw new ExecutionError('NOT_FOUND', `Robot plan not found: ${robotPlanId}`, 404);
@@ -225,6 +229,11 @@ export class ExecutionRunner {
       startedAt,
     };
 
+    const dispatch=await this.ctx.store.create({envelope:{recordId:executionRunId,schemaId:EXECUTION_RUN_SCHEMA_ID,payload:{...executionRunPayloadBase,status:'running',mode:'dispatch_pending'}},message:'Prepare dispatch '+executionRunId});
+    if(!dispatch.success)throw new ExecutionError('DISPATCH_NOT_SAVED',dispatch.error??'Could not commit the dispatch milestone',503);
+    if(dispatch.transaction&&dispatch.transaction.status!=='committed')throw new RecordDecisionError(dispatch.transaction);
+    if(dispatch.transaction?.status==='committed'&&!durabilitySatisfied(dispatch.transaction.receipt))throw new RecordDecisionError(dispatch.transaction);
+
     let sidecar: ExecutionResult;
     try {
       sidecar = await this.executeTarget(target, robotPlanId, artifact.fileRef.uri, runtimeParameters);
@@ -233,7 +242,7 @@ export class ExecutionRunner {
         mode: 'unknown',
         stderr: err instanceof Error ? err.message : String(err),
       });
-      await this.ctx.store.create({
+      await this.ctx.store.update({
         envelope: {
           recordId: executionRunId,
           schemaId: EXECUTION_RUN_SCHEMA_ID,
@@ -253,6 +262,7 @@ export class ExecutionRunner {
       });
       throw err;
     }
+    return recordDecision(this.ctx.store,{operationId:'execution/'+executionRunId+'/completed',input:{executionRunId,sidecar},message:'Complete execution '+executionRunId},async()=>{
     const completedAt = new Date().toISOString();
 
     const logId = await this.nextLogId();
@@ -270,15 +280,15 @@ export class ExecutionRunner {
       '',
     ].join('\n');
 
-    const existing = await this.ctx.repoAdapter.getFile(logFilePath);
+    const existing = await recordRepository(this.ctx).getFile(logFilePath);
     const fileResult = existing
-      ? await this.ctx.repoAdapter.updateFile({
+      ? await recordRepository(this.ctx).updateFile({
           path: logFilePath,
           content: logContent,
           sha: existing.sha,
           message: `Update log artifact ${logId}`,
         })
-      : await this.ctx.repoAdapter.createFile({
+      : await recordRepository(this.ctx).createFile({
           path: logFilePath,
           content: logContent,
           message: `Create log artifact ${logId}`,
@@ -289,7 +299,7 @@ export class ExecutionRunner {
 
     const status: 'completed' | 'error' = sidecar.ok ? 'completed' : 'error';
 
-    await this.ctx.store.create({
+    await this.ctx.store.update({
       envelope: {
         recordId: executionRunId,
         schemaId: EXECUTION_RUN_SCHEMA_ID,
@@ -387,6 +397,7 @@ export class ExecutionRunner {
     }
 
     return { executionRunId, logId, status };
+    });
   }
 
   private async executeTarget(
@@ -463,7 +474,7 @@ export class ExecutionRunner {
     parameters: Record<string, unknown>;
   }): Promise<ExecutionResult> {
     const artifactPath = input.artifactUri.startsWith('file:') ? input.artifactUri.slice('file:'.length) : input.artifactUri;
-    const artifactFile = await this.ctx.repoAdapter.getFile(artifactPath);
+    const artifactFile = await recordRepository(this.ctx).getFile(artifactPath);
     if (!artifactFile) {
       throw new ExecutionError('NOT_FOUND', `Artifact not found for INTEGRA API submission: ${artifactPath}`, 404);
     }
@@ -545,7 +556,7 @@ export class ExecutionRunner {
     parameters: Record<string, unknown>;
   }): Promise<ExecutionResult> {
     const artifactPath = input.artifactUri.startsWith('file:') ? input.artifactUri.slice('file:'.length) : input.artifactUri;
-    const artifactFile = await this.ctx.repoAdapter.getFile(artifactPath);
+    const artifactFile = await recordRepository(this.ctx).getFile(artifactPath);
     if (!artifactFile) {
       throw new ExecutionError('NOT_FOUND', `Artifact not found for API submission: ${artifactPath}`, 404);
     }
@@ -597,7 +608,7 @@ export class ExecutionRunner {
     parameters: Record<string, unknown>;
   }): Promise<ExecutionResult> {
     const artifactPath = input.artifactUri.startsWith('file:') ? input.artifactUri.slice('file:'.length) : input.artifactUri;
-    const artifactFile = await this.ctx.repoAdapter.getFile(artifactPath);
+    const artifactFile = await recordRepository(this.ctx).getFile(artifactPath);
     if (!artifactFile) {
       throw new ExecutionError('NOT_FOUND', `Artifact not found for API submission: ${artifactPath}`, 404);
     }

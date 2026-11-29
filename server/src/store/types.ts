@@ -174,6 +174,20 @@ export interface GetRecordOptions {
  * RecordStore interface.
  */
 export interface RecordStore {
+  /** Trusted application boundaries may join the current unit and stage non-record files. */
+  serviceIdentity?(): string;
+  operationActor?(): string | undefined;
+  withActor?<T>(actor:string,work:()=>Promise<T>):Promise<T>;
+  serviceTransaction?<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>):Promise<RecordTransactionOutcome<T>>;
+  preparingRecords?(): boolean;
+  preparationDecision?<T>(work:()=>Promise<T>):Promise<T>;
+  findTransaction?(request: TransactionRequest): Promise<TransactionResult|null>;
+  prepareRecords?<T>(prepare:(store:RecordStore)=>Promise<T>):Promise<{value:T;apply:()=>Promise<void>}>;
+  stageTransactionValue?(request: TransactionRequest, value: unknown): Promise<void>;
+  transactionValue?(request: TransactionRequest, receipt: import('../transactions/contract.js').PublishedTransactionReceipt): Promise<unknown>;
+  activeTransaction?(): TransactionRequest | undefined;
+  transactionRepository?(): import('../repo/types.js').RepoAdapter | undefined;
+  hasTransactionWrites?(): boolean;
   /** Present on transactional stores; derive identity/durability from the configured backend. */
   transactionRequest?(operation: RecordOperation): Promise<TransactionRequest>;
   transaction?<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>):Promise<RecordTransactionOutcome<T>>;

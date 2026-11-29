@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 /**
  * Persist the local plan event graph as ONE event-graph record and link it to
  * the run (D8.1). The projection layer stays pure — this module owns the
@@ -33,6 +34,7 @@ export type PersistLocalPlanEventGraphResult =
 export async function persistLocalPlanEventGraph(
   input: PersistLocalPlanEventGraphInput,
 ): Promise<PersistLocalPlanEventGraphResult> {
+  return recordDecision(input.store,{input:{runId:input.runId,runPayload:input.runPayload,documentResult:input.documentResult},message:'persistLocalPlanEventGraph'},async()=>{
   // Projection failed — no document, nothing to store.
   if (!input.documentResult.ok) {
     return input.documentResult;
@@ -90,4 +92,6 @@ export async function persistLocalPlanEventGraph(
   }
 
   return { ok: true, graphId: doc.id };
+
+  });
 }

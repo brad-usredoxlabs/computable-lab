@@ -1,3 +1,4 @@
+import { recordDecision } from '../../../transactions/recordOperation.js';
 /**
  * EventsEmitPass — Terminal pass for the Protocol IDE projection pipeline.
  *
@@ -175,6 +176,7 @@ export function createEventsEmitPass(deps: CreateEventsEmitPassDeps): Pass {
     family: 'project',
 
     async run(args: PassRunArgs): Promise<PassResult> {
+      return recordDecision(deps.recordStore,{input:{pass:'EventsEmitPass',outputs:[...args.state.outputs.entries()]},message:'Emit EventsEmitPass'},async()=>{
       // 1. Read expanded protocol from pipeline state
       const expandedOutput = args.state.outputs.get(
         'project_local_expanded_protocol',
@@ -342,6 +344,8 @@ export function createEventsEmitPass(deps: CreateEventsEmitPassDeps): Pass {
         },
         diagnostics: diagnostics.length > 0 ? diagnostics : undefined,
       };
+
+      });
     },
   };
 }

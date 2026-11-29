@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { ExecutionControlService } from './ExecutionControlService.js';
 import { ExecutionEvidenceService } from './ExecutionEvidenceService.js';
@@ -122,6 +123,7 @@ export class ExecutionRunService {
       notes?: string;
     }
   ): Promise<{ executionRunId: string; status: string }> {
+    return recordDecision(this.ctx.store,{input:{executionRunId,input},message:'ExecutionRunService.resolveExecutionRun'},async()=>{
     const run = await this.getExecutionRun(executionRunId);
     const nextPayload: Record<string, unknown> = {
       ...(run.payload as Record<string, unknown>),
@@ -144,6 +146,8 @@ export class ExecutionRunService {
       skipLint: true,
     });
     return { executionRunId, status: input.status };
+
+    });
   }
 
   async markRetryExhausted(executionRunId: string, maxAttempts: number): Promise<{ executionRunId: string; status: string }> {

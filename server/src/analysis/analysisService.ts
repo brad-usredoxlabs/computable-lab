@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 /**
  * analysisService — CRUD orchestration for analysis records
  * (analysis-revision, analysis-run).
@@ -205,6 +206,7 @@ export class AnalysisService {
   }
 
   async createRevision(input: CreateRevisionInput): Promise<{ recordId: string; payload: Record<string, unknown> }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'AnalysisService.createRevision'},async()=>{
     if (!input.title?.trim() || !input.entryScript?.trim() || !input.sdkVersion?.trim()) {
       throw new AnalysisServiceError('BAD_REQUEST', 'title, entryScript, and sdkVersion are required');
     }
@@ -244,9 +246,12 @@ export class AnalysisService {
     });
     if (!result.success) throw new AnalysisServiceError('CREATE_FAILED', result.error ?? 'failed', 400);
     return { recordId, payload };
+
+    });
   }
 
   async createRun(input: CreateRunInput): Promise<{ recordId: string; payload: Record<string, unknown> }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'AnalysisService.createRun'},async()=>{
     if (!input.title?.trim() || !input.revisionRef?.id) {
       throw new AnalysisServiceError('BAD_REQUEST', 'title and revisionRef are required');
     }
@@ -299,6 +304,8 @@ export class AnalysisService {
     });
     if (!result.success) throw new AnalysisServiceError('CREATE_FAILED', result.error ?? 'failed', 400);
     return { recordId, payload };
+
+    });
   }
 
   async getRevision(id: string): Promise<RecordEnvelope | null> {
@@ -346,6 +353,7 @@ export class AnalysisService {
   }
 
   async setRunStatus(recordId: string, status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'): Promise<void> {
+    return recordDecision(this.ctx.store,{input:{recordId,status},message:'AnalysisService.setRunStatus'},async()=>{
     const env = await this.ctx.store.get(recordId);
     if (!env) throw new AnalysisServiceError('NOT_FOUND', `analysis-run not found: ${recordId}`, 404);
     const payload = { ...(env.payload as Record<string, unknown>), status } as Record<string, unknown>;
@@ -354,5 +362,7 @@ export class AnalysisService {
       message: `Update analysis run ${recordId} → ${status}`,
     });
     if (!result.success) throw new AnalysisServiceError('UPDATE_FAILED', result.error ?? 'failed', 400);
+
+    });
   }
 }

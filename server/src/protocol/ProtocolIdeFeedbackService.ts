@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 /**
  * ProtocolIdeFeedbackService — manages feedback intake and rolling issue
  * summaries for Protocol IDE sessions.
@@ -286,6 +287,8 @@ export class ProtocolIdeFeedbackService {
     sessionId: string,
     request: SubmitFeedbackRequest,
   ): Promise<SubmitFeedbackResponse> {
+    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.())return prepareRecordDecision(this.store,{input:{sessionId,request},message:'ProtocolIdeFeedbackService.submitFeedback'},()=>this.submitFeedback(sessionId,request));
+
     // Validate the request body
     if (!request.body || request.body.trim().length === 0) {
       throw new Error('Feedback body must be a non-empty string');

@@ -1,3 +1,4 @@
+import { recordDecision } from '../../../transactions/recordOperation.js';
 /**
  * ProtocolRealizePass
  *
@@ -108,6 +109,7 @@ export function createProtocolRealizePass(
     id: 'protocol_realize',
     family: 'expand',
     async run(args: PassRunArgs): Promise<PassResult> {
+      return recordDecision(deps.recordStore,{input:{pass:'ProtocolRealizePass',outputs:[...args.state.outputs.entries()]},message:'Emit ProtocolRealizePass'},async()=>{
       const diagnostics: PassDiagnostic[] = [];
 
       // ------------------------------------------------------------------
@@ -337,6 +339,8 @@ export function createProtocolRealizePass(
         output,
         diagnostics,
       };
+
+      });
     },
   };
 }

@@ -1,3 +1,5 @@
+import { recordChunks } from '../transactions/recordOperation.js';
+import { contentHash, token } from '../revisions/RecordRevisionService.js';
 /**
  * MigrateTerms — root-anchor migration: concept records → canonical terms.
  *
@@ -129,7 +131,11 @@ export async function migrateConceptToTerms(
 
   for (const kind of targets) {
     const records = await store.list({ kind });
-    for (const env of records) {
+    const chunks=await recordChunks(store,{operationId:'migration/terms/concepts/v1/'+kind,input:{kind},message:'Migrate root concepts to terms'},records.map(envelope=>({envelope})),async chunk=>{
+      const mapping=new Map<string,{termId:string;kind:TermKind}>();
+      const result:MigrationResult={termsMinted:0,termsReused:0,repointed:0,skipped:[]};
+      for(const {envelope:env} of chunk){
+      if(store.transactionRequest){const current=await store.get(env.recordId);if(!current||contentHash(current.payload)!==contentHash(env.payload))throw new Error('The concept source changed while preparing term migration.');}
       const payload = asRecord(env.payload);
       const termKind = CONCEPT_KIND_TO_TERM[kind];
       if (termKind === undefined) continue; // mapped kind — defensive
@@ -178,7 +184,14 @@ export async function migrateConceptToTerms(
           reason: err instanceof Error ? err.message : String(err),
         });
       }
+      }
+      return {mapping:[...mapping.entries()],result};
+    });
+    for(const chunk of chunks){
+      for(const [id,value] of chunk.mapping)mapping.set(id,value);
+      result.termsMinted+=chunk.result.termsMinted;result.termsReused+=chunk.result.termsReused;result.skipped.push(...chunk.result.skipped);
     }
+
   }
 
   return { mapping, result };
@@ -193,7 +206,7 @@ export async function repointRoleRefs(
   mapping: Map<string, { termId: string; kind: TermKind }>,
   roleKinds: string[] = ['material-spec', 'material-instance', 'material-lot', 'aliquot'],
 ): Promise<number> {
-  let repointed = 0;
+  const updates:Array<import('../store/types.js').UpdateRecordOptions>=[];
   for (const roleKind of roleKinds) {
     const records = await store.list({ kind: roleKind });
     for (const env of records) {
@@ -217,12 +230,15 @@ export async function repointRoleRefs(
             : {}),
         };
         payload.material_ref = ref;
-        await store.update({ envelope: env, message: `re-point ${roleKind} root ref to term ${target.termId}` });
-        repointed += 1;
+        updates.push({envelope:env,...(token(env)?{expectedSha:token(env)!}:{}),message:`re-point ${roleKind} root ref to term ${target.termId}`});
       }
     }
   }
-  return repointed;
+  const chunks=await recordChunks(store,{operationId:'migration/terms/repoint/v1',input:{mapping:[...mapping.entries()]},message:'Repoint migrated term roots'},updates,async chunk=>{
+    for(const update of chunk){const result=await store.update(update);if(!result.success)throw new Error(result.error??'Could not migrate term reference.');}
+    return chunk.length;
+  });
+  return chunks.reduce((total,count)=>total+count,0);
 }
 
 /** Single entry point: convert concept records then re-point their role children. */

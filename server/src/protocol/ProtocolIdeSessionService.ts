@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 /**
  * ProtocolIdeSessionService — manages Protocol IDE session lifecycle.
  *
@@ -157,6 +158,7 @@ export class ProtocolIdeSessionService {
   async bootstrapSession(
     request: ProtocolIdeIntakeRequest,
   ): Promise<ProtocolIdeSessionShellResponse> {
+    return recordDecision(this.store,{input:{request},message:'ProtocolIdeSessionService.bootstrapSession'},async()=>{
     // Generate a unique session ID
     const sessionId = `PIS-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -186,6 +188,8 @@ export class ProtocolIdeSessionService {
       graphReviewRef: null,
       issueCardsRef: null,
     };
+
+    });
   }
 
   /**

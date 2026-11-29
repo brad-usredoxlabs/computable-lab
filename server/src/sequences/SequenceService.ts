@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type {AclSnapshot} from '../security/AuthorizationService.js';
 import {prepareSpecificity,saveSpecificityFindings} from './SpecificityWorkspace.js';
 import {preparePrimerDesign,savePrimerAssay} from './PrimerDesignWorkspace.js';
@@ -46,6 +47,7 @@ export class SequenceService {
     return revisionRef(revision.recordId);
   }
   async save(payload: Record<string,unknown>, schemaId: string): Promise<RecordEnvelope> {
+    return recordDecision(this.ctx.store,{actorId:this.actor,input:{payload,schemaId},message:'Save sequence record'},async()=>{
     this.writable();
     const id = String(payload.id); const prior = await this.ctx.store.get(id);
     const filedKinds = ['sequence','sequence-collection','oligo-spec','assay-definition','analysis-run','conservation-region-set','primer-design-decision','specificity-scope','specificity-decision','sequence-search-snapshot'];
@@ -71,6 +73,8 @@ export class SequenceService {
     const envelope = result.envelope ?? (await this.ctx.store.get(id))!;
     await this.ctx.authorizationService?.ensureOwnerPolicy(envelope,this.actor);
     return envelope;
+
+    });
   }
   /** A proposal has no effects until this handler is called by Accept. Retries reuse the receipt. */
   executionId(raw:unknown):string {
@@ -82,7 +86,7 @@ export class SequenceService {
     this.writable();
     const req=this.validate(defaultSequenceProject(this.validate(raw), context.activeProjectId)); const hash=contentHash(req);
     const receiptId=`SEQACT-${contentHash({actor:this.actor,requestId:req.requestId}).slice(0,24)}`;
-    return withRecordLock(this.ctx.store,receiptId,async()=>{
+    const apply=()=>withRecordLock(this.ctx.store,receiptId,async()=>{
       const prior=await this.ctx.store.get(receiptId);
       if(prior) {
         if(object(prior.payload).requestHash !== hash) throw new SequenceError('This request ID was already used for different content.',409);
@@ -92,6 +96,8 @@ export class SequenceService {
       await this.save({kind:'sequence-action-receipt',id:receiptId,requestHash:hash,result},SEQUENCE_SCHEMA+'sequence-action-receipt.schema.yaml');
       return result;
     });
+    const execute=()=>['run_virtual_pcr','run_mafft','run_blastn','deploy_endpoint','discover_endpoints'].includes(String(req.operation))?apply():recordDecision(this.ctx.store,{actorId:this.actor,operationId:'sequence/'+this.actor+'/'+req.requestId,input:req,message:'Save sequence action '+req.operation},apply);
+    return this.ctx.store.transactionRequest?this.ctx.store.withActor!(this.actor,execute):execute();
   }
   private async perform(req: Record<string,any>, hash: string): Promise<Record<string,unknown>> {
     const id=(prefix:string)=>`${prefix}-${hash.slice(0,24)}`;
@@ -191,11 +197,16 @@ export class SequenceService {
         return {recordId:record.recordId,...health};
       }
       case 'run_virtual_pcr': case 'run_mafft': case 'run_blastn': {
+        const endpointSource=await this.read(req.endpointRef.id),endpointPayload=object(endpointSource.payload);
+        const checkedEndpoint=(endpointPayload.kind==='record-revision'?object(endpointPayload.snapshot):endpointPayload) as unknown as Endpoint;
+        await inspectEndpoint(checkedEndpoint);
+        const recordId=await recordDecision(this.ctx.store,{actorId:this.actor,operationId:'sequence/'+this.actor+'/'+req.requestId+'/queue',input:req,message:'Queue sequence analysis'},async()=>{
         const endpointRef=await this.pin(req.endpointRef,['sequence-endpoint']);
         const endpoint=(await new RecordRevisionService(this.ctx.store, this.now).read(endpointRef)).payload.snapshot as unknown as Endpoint;
+        if(contentHash(endpoint)!==contentHash(checkedEndpoint))throw new SequenceError('The endpoint changed during preparation.',409);
         const operation=String(req.operation).slice(4).replace('_','-');
         if(endpoint.engine !== operation) throw new SequenceError(`Select an endpoint for ${operation}.`);
-        await inspectEndpoint(endpoint);
+
         const inputs: Record<string, {kind:'record';type:'record-revision';id:string}>={};
         for(const [name,ref] of Object.entries(req.inputs)) inputs[name]=await this.pin(ref as {id:string},['sequence','oligo-spec','sequence-collection']);
         const defaultInput=inputs.queries??inputs.references??inputs.forward;
@@ -212,6 +223,8 @@ export class SequenceService {
           const saved=await this.ctx.store.update({envelope:{...queued,payload:{...object(queued.payload),frozenExecutionRef:revisionRef(frozen.recordId)}},message:`Freeze analysis execution ${recordId}`});
           if(!saved.success)throw new SequenceError(saved.error ?? 'Could not freeze execution.');
         }
+          return recordId;
+        });
         let run;
         try {run=await new AnalysisRunner(this.ctx,undefined,undefined,this.ctx.authorizationService?this.actor:undefined).executeRun(recordId);}
         catch(error){const failed=await this.ctx.store.get(recordId);throw new SequenceError((error as Error).message,422,recordId,object(failed?.payload).status);}

@@ -1,10 +1,11 @@
 # Record transactions
 
-Phases one through four are implemented: shared contracts, the checked inventory,
+Phases one through five are implemented: shared contracts, the checked inventory,
 reproducible evidence, the [repository publisher](phase2.md),
 [shared record units of work](phase3.md) and
-[shared acceptance and ordinary authoring](phase4.md). Remaining application
-writers and rollout are phases five and six of the
+[shared acceptance and ordinary authoring](phase4.md), and
+[remaining application boundaries](phase5.md). App-wide qualification and rollout
+remain phase six of the
 [app-wide plan](../app-wide-record-transactions-plan-20261129.md).
 
 ## Contract
@@ -55,10 +56,14 @@ to implement `TransactionPublisher`.
 
 [`write-inventory.json`](write-inventory.json) is generated from production TS/JS
 under `server/src`, `server/scripts`, `scripts` and `app/src`. Each call site records
-its file, symbol, method, source excerpt, owner, proposed logical boundary and
-migration phase. Ownership labels identify code areas, not newly assigned people.
+its file, symbol, method, source excerpt, owner, reviewed logical boundary and
+migration disposition. Ownership labels identify code areas, not newly assigned people.
 The reviewed policies are in
-[`inventory-policy.json`](../../config/transactions/inventory-policy.json).
+[`inventory-policy.json`](../../config/transactions/inventory-policy.json), with
+symbol-specific writer decisions in
+[`writer-boundaries.json`](../../config/transactions/writer-boundaries.json). New
+scientific, repository, Git-process or filesystem writers cannot inherit a general
+external-I/O policy.
 
 The generated manifest records current counts. The original phase-one census
 covered 1,916 source files and 1,067 sites; phase two replaces the old Git file
@@ -97,6 +102,11 @@ Do not regenerate mechanically to bless a new bypass.
 | Derived indexes | Batched post-commit maintenance, replayable from receipt/commit cursor | 3–5 |
 | External storage, sessions, credentials, logs and UI state | Explicitly separate external state or coordinate overlapping repository paths | Classified individually in inventory |
 
+The phase-five ledger reconciles every current writer as a migrated decision,
+unpublished staging, a standalone/joined store unit, or an explicit infrastructure,
+external-state or tooling exception. The phase numbers above identify implementation
+sequence; phases 1–5 are complete.
+
 Snapshot-reader findings:
 
 - Embedded/remote adapters now read committed object snapshots. Multi-record
@@ -106,11 +116,12 @@ Snapshot-reader findings:
   Git metadata and bytes. Only legacy filesystem adapters retain the old direct
   fallback; the device blob arm stays outside the Git transaction.
 - `RecordStoreImpl` seed fallbacks and `IndexManager`'s direct YAML scans read bundled
-  seeds. Preserve that distinction; live record/index decisions still need pinned
-  repository reads and batch post-commit notifications.
-- `WorkspaceHandlers` writes a UI-state `workspace.yaml` sidecar under the records
-  root. Relocate/exclude it or coordinate it explicitly so repository publication
-  never stages an unrelated sidecar mutation.
+  seeds. Preserve that distinction; live record/index decisions now use pinned
+  repository reads and batch post-commit notifications. Git index rebuilds do not
+  write derived files back to Git.
+- `WorkspaceHandlers` retains a UI-state `workspace.yaml` sidecar under the records
+  root. Scientific indexing excludes it, and explicit publisher manifests/private
+  indexes never sweep it into an unrelated save.
 - Storage providers, blob intake, job logs and retained controller/session files
   are external state. Prepare artifacts before publishing references and use durable
   follow-up events for dispatch; Git alone cannot roll these back.

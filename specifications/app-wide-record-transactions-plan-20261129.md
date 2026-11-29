@@ -1,6 +1,6 @@
 # App-wide record transactions and Git write batching
 
-Status: phases one through four implemented; remaining application writers and rollout remain in phases five and six.
+Status: phases one through five implemented; phase six is app-wide workflow qualification and rollout.
 
 ## Decision
 
@@ -216,6 +216,9 @@ Exit: the captured GC acceptance produces one commit for records, policies and
 acceptance metadata; no per-record commit or push loop remains in that path.
 
 ### 5. Migrate remaining application write boundaries
+
+Implemented 2026-11-29: [application boundaries, preparation, chunking and exceptions](transactions/phase5.md),
+with [validation and repeated GC evidence](evidence/transactions-phase5-20261129/README.md).
 
 | Area | Logical transaction boundaries |
 | --- | --- |

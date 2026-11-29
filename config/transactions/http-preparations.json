@@ -1,0 +1,23 @@
+{
+  "protocolIdeHandlers": [
+    "setProtocolIdeLabContextOverride",
+    "createSession",
+    "draftGraph",
+    "selectVariant"
+  ],
+  "analysisHandlers": [
+    "createRevision",
+    "createRun",
+    "promoteArtifactHandler"
+  ],
+  "ingestionHandlers": [
+    "createJob",
+    "addArtifact",
+    "approveBundle",
+    "attachExtractionSpec"
+  ],
+  "vendorSearchHandlers": [
+    "ingestGraphLemurPdf",
+    "ingestGraphLemurPdfUpload"
+  ]
+}

@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope } from '../store/types.js';
 import { stagingStore } from '../drafts/StagingStore.js';
@@ -37,6 +38,7 @@ export class RoleAssignmentService {
   constructor(private ctx: Pick<AppContext, 'store'> & Partial<Pick<AppContext, 'authorizationService'>>, private actor: string) {}
 
   async accept(input: RoleDesignation) {
+  return recordDecision(this.ctx.store,{actorId:this.actor,input,operationId:'designation/'+(input.requestId??contentHash(input)),message:'accept'},async()=>{
     if (!input || !input.measurementContextRef?.id || !Array.isArray(input.subjectRefs) || !input.subjectRefs.length) {
       throw new DesignationError('BAD_REQUEST', 'Choose a measurement context and subjects.');
     }
@@ -62,7 +64,9 @@ export class RoleAssignmentService {
         : withRecordLock(this.ctx.store, `write:${ids[index]}`, () => lock(index + 1));
       return lock(0);
     });
-  }
+
+  });
+}
 
   private result(assignment: RecordEnvelope) {
     const p = object(assignment.payload);

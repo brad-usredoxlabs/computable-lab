@@ -1,0 +1,3055 @@
+[
+  {
+    "prefix": "server/src/transactions/recordBatchBenchmark.ts",
+    "symbols": [
+      "benchmarkRecordBatch",
+      "count",
+      "work"
+    ],
+    "kinds": [
+      "git-process",
+      "record-write",
+      "repository-write"
+    ],
+    "owner": "transaction-benchmarks",
+    "boundary": "One isolated synthetic benchmark fixture and evidence report; hardcoded disposable roots, no live data configuration or user collection accepted.",
+    "migration": "phase-5-tooling",
+    "notes": "Scientific fixture writes use the real transactional adapter and shared native acceptance. Git subprocesses only seed/inspect the private benchmark repository."
+  },
+  {
+    "prefix": "server/src/transactions/gcBenchmark.ts",
+    "symbols": [
+      "benchmarkGcAcceptance",
+      "count"
+    ],
+    "kinds": [
+      "git-process",
+      "repository-write"
+    ],
+    "owner": "transaction-benchmarks",
+    "boundary": "One isolated synthetic benchmark fixture and evidence report; hardcoded disposable roots, no live data configuration or user collection accepted.",
+    "migration": "phase-5-tooling",
+    "notes": "Scientific fixture writes use the real transactional adapter and shared native acceptance. Git subprocesses only seed/inspect the private benchmark repository."
+  },
+  {
+    "prefix": "scripts/plate-meaning/preview.mts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "git-process"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves.",
+    "migration": "phase-5-tooling",
+    "notes": "Reviewed phase 5: Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves."
+  },
+  {
+    "prefix": "scripts/qms-policy/preview.mts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "git-process",
+      "record-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves.",
+    "migration": "phase-5-tooling",
+    "notes": "Reviewed phase 5: Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves."
+  },
+  {
+    "prefix": "scripts/trunk-journeys/run-trunk-journeys.ts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "git-process"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves.",
+    "migration": "phase-5-tooling",
+    "notes": "Reviewed phase 5: Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves."
+  },
+  {
+    "prefix": "server/scripts/zymo-campaign-live-smoke.ts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "campaign-tools",
+    "boundary": "Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves.",
+    "migration": "phase-5-tooling",
+    "notes": "Reviewed phase 5: Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves."
+  },
+  {
+    "prefix": "server/src/agent-runtime/LocalCreationDraft.ts",
+    "symbols": [
+      "stageLocalCreation"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "native-controller",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/agent-runtime/MaterialTaskService.ts",
+    "symbols": [
+      "MaterialTaskService.rememberAlias"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "native-controller",
+    "boundary": "One learned material alias checkpoint after the scientific decision; store.create includes its policy.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: One learned material alias checkpoint after the scientific decision; store.create includes its policy."
+  },
+  {
+    "prefix": "server/src/analysis/GcReview.ts",
+    "symbols": [
+      "save"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "analysis-runtime",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/analysis/GcWorkflow.ts",
+    "symbols": [
+      "writeGcRecord"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "analysis-runtime",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/analysis/analysisRunner.ts",
+    "symbols": [
+      "AnalysisRunner.executeLocked",
+      "AnalysisRunner.persistArtifactRecord",
+      "AnalysisRunner.persistToStorage"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "analysis-runtime",
+    "boundary": "Commit running state before engine execution; prepare physical output bytes outside transactions, then publish the full artifact/view/data-reference set and completed manifest in one result unit.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Commit running state before engine execution; prepare physical output bytes outside transactions, then publish the full artifact/view/data-reference set and completed manifest in one result unit."
+  },
+  {
+    "prefix": "server/src/analysis/analysisService.ts",
+    "symbols": [
+      "AnalysisService.createRevision",
+      "AnalysisService.createRun",
+      "AnalysisService.setRunStatus"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "analysis-runtime",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/analysis/artifactPromotion.ts",
+    "symbols": [
+      "promoteArtifact"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "analysis-runtime",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/api/handlers/AiThreadHandlers.ts",
+    "symbols": [
+      "AiThreadHandlers.promote"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/EquipmentHandlers.ts",
+    "symbols": [
+      "createFromExa"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/EventEditorFixHandlers.ts",
+    "symbols": [
+      "dirtyFilesInWorktree",
+      "resetWorktree",
+      "runGit",
+      "syncWorktreeToRef",
+      "wtGit"
+    ],
+    "kinds": [
+      "git-process"
+    ],
+    "owner": "http-api",
+    "boundary": "Git subprocesses change isolated application SOURCE worktrees and copy reviewed source patches; these paths do not publish the scientific data repository.",
+    "migration": "phase-5-infrastructure-exception",
+    "notes": "Reviewed phase 5: Git subprocesses change isolated application SOURCE worktrees and copy reviewed source patches; these paths do not publish the scientific data repository."
+  },
+  {
+    "prefix": "server/src/api/handlers/ExtractHandlers.ts",
+    "symbols": [
+      "promoteCandidate",
+      "rejectCandidate",
+      "upload"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Upload is one artifact checkpoint; promote/reject use the declared HTTP authoring boundary and include revisions.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Upload is one artifact checkpoint; promote/reject use the declared HTTP authoring boundary and include revisions."
+  },
+  {
+    "prefix": "server/src/api/handlers/GitHandlers.ts",
+    "symbols": [
+      "GitHandlers.commitAndPush",
+      "GitHandlers.push"
+    ],
+    "kinds": [
+      "repository-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Explicit repository-maintenance operations use ObjectBackedRepoAdapter/GitObjectRepository commitFiles or sync with the same cross-process lock, private index and path/precondition checks; configured maintenance attribution, not a scientific save.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Explicit repository-maintenance operations use ObjectBackedRepoAdapter/GitObjectRepository commitFiles or sync with the same cross-process lock, private index and path/precondition checks; configured maintenance attribution, not a scientific save."
+  },
+  {
+    "prefix": "server/src/api/handlers/IdentityHandlers.ts",
+    "symbols": [
+      "addGroupMember",
+      "createGroup",
+      "createUser",
+      "putAccessPolicy",
+      "removeGroupMember",
+      "updateMe"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Profile/group/policy changes use HTTP decisions. Public registration saves one user before the separate credential/session store; no Git atomicity claim for credentials.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Profile/group/policy changes use HTTP decisions. Public registration saves one user before the separate credential/session store; no Git atomicity claim for credentials."
+  },
+  {
+    "prefix": "server/src/api/handlers/IngestionHandlers.ts",
+    "symbols": [
+      "attachExtractionSpec"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/IntentAcceptHandlers.ts",
+    "symbols": [
+      "accept"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/LibraryHandlers.ts",
+    "symbols": [
+      "promoteContext",
+      "promoteOntologyTerm"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/MaterialLifecycleHandlers.ts",
+    "symbols": [
+      "createDerivationFromBody",
+      "createRecord",
+      "updateMaterialStatus"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/MaterialPrepHandlers.ts",
+    "symbols": [
+      "createStoredRecord",
+      "executeRecipe"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/MeasurementHandlers.ts",
+    "symbols": [
+      "uploadRawMeasurementFile",
+      "writeInstrumentApplianceExecutionRecord"
+    ],
+    "kinds": [
+      "repository-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/OwnershipPolicyHandlers.ts",
+    "symbols": [
+      "putOwnershipPolicy"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/PlannedRunHandlers.ts",
+    "symbols": [
+      "attachProtocol",
+      "detachProtocol",
+      "setSampleMap",
+      "updateBindings"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/ProcurementHandlers.ts",
+    "symbols": [
+      "generateProcurementDraft"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/ProtocolBuilderHandlers.ts",
+    "symbols": [
+      "extractProtocolStream"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Streaming extraction saves one candidate after inference; runtime promotion uses the validated store plus provenance in its preparation unit.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Streaming extraction saves one candidate after inference; runtime promotion uses the validated store plus provenance in its preparation unit."
+  },
+  {
+    "prefix": "server/src/api/handlers/ProtocolIdeHandlers.ts",
+    "symbols": [
+      "createSessionStream",
+      "draftGraph",
+      "selectVariant",
+      "setProtocolIdeLabContextOverride"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Streaming session creation is a committed initial milestone; later projection uses a prepared unit. Ordinary saved settings and nonstreaming projections use the HTTP catalogue.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Streaming session creation is a committed initial milestone; later projection uses a prepared unit. Ordinary saved settings and nonstreaming projections use the HTTP catalogue."
+  },
+  {
+    "prefix": "server/src/api/handlers/ProtocolIntakeHandlers.ts",
+    "symbols": [
+      "setProposalPrompt"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/ProtocolPromotionHandlers.ts",
+    "symbols": [
+      "createProtocolFromDraft"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/RunDraftHandlers.ts",
+    "symbols": [
+      "acceptEventGraph",
+      "acceptEvidence",
+      "acceptMeaning",
+      "approveResults",
+      "createResults"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/RunSheetHandlers.ts",
+    "symbols": [
+      "register"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/SemanticsHandlers.ts",
+    "symbols": [
+      "createRecord"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/SignatureHandlers.ts",
+    "symbols": [
+      "mintSignature"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/TreeHandlers.ts",
+    "symbols": [
+      "applySnapshotResolutionToMethod",
+      "attachTemplateInternal",
+      "createRunFromTemplateInternal",
+      "createUpstreamRunForInput",
+      "fileRecord",
+      "promoteRunOutput",
+      "resolveDownstreamRunsFromOutput",
+      "useExistingPlateForInput"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/VendorExaHandlers.ts",
+    "symbols": [
+      "createEquipment",
+      "createLabware",
+      "createMaterialAndVendorProduct"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/VendorSearchHandlers.ts",
+    "symbols": [
+      "ingestGraphLemurPdf",
+      "ingestGraphLemurPdfUpload"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/VocabHandlers.ts",
+    "symbols": [
+      "mintTerm"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/handlers/buildInfo.ts",
+    "symbols": [
+      "resolveFromGit"
+    ],
+    "kinds": [
+      "git-process"
+    ],
+    "owner": "http-api",
+    "boundary": "Read-only git rev-parse for application build identity.",
+    "migration": "phase-5-infrastructure-exception",
+    "notes": "Reviewed phase 5: Read-only git rev-parse for application build identity."
+  },
+  {
+    "prefix": "server/src/api/routes/protocol-steps.ts",
+    "symbols": [
+      "registerProtocolStepsRoutes"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/api/routes/run-execution.ts",
+    "symbols": [
+      "registerRunExecutionRoutes"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared mutation in http-boundaries/http-preparations/http-actors, or a transactionRoutes module. Authenticate the request actor, prepare external inputs separately, buffer deterministic saves until their record decision commits."
+  },
+  {
+    "prefix": "server/src/attestation/AttestationAcceptService.ts",
+    "symbols": [
+      "AttestationAcceptService.accept"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "attestation-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/compiler/material/MaterialCompiler.ts",
+    "symbols": [
+      "MaterialCompilerService.resolveFormulation",
+      "MaterialCompilerService.resolveSemanticMaterial"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "compiler-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/compiler/pipeline/passes/EventsEmitPass.ts",
+    "symbols": [
+      "run"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "compiler-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/compiler/pipeline/passes/PlannedRunEventsEmitPass.ts",
+    "symbols": [
+      "run"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "compiler-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/compiler/pipeline/passes/ProtocolExtractPass.ts",
+    "symbols": [
+      "run"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "compiler-authoring",
+    "boundary": "Save one extracted protocol draft after inference; this is a separate pipeline checkpoint, with the following graph/preparation saves owning their own units.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Save one extracted protocol draft after inference; this is a separate pipeline checkpoint, with the following graph/preparation saves owning their own units."
+  },
+  {
+    "prefix": "server/src/compiler/pipeline/passes/ProtocolRealizePass.ts",
+    "symbols": [
+      "run"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "compiler-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/drafts/adapters.ts",
+    "symbols": [
+      "onAccept",
+      "stage"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "shared-draft-authoring",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/drafts/analysisCompile.ts",
+    "symbols": [
+      "compileAnalysisIntent"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "shared-draft-authoring",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/drafts/recordDraftCompile.ts",
+    "symbols": [
+      "compileRecordDraftIntent",
+      "compileRecordFieldEdit"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "shared-draft-authoring",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionControlService.ts",
+    "symbols": [
+      "ExecutionControlService.markExecutionRunCanceled",
+      "ExecutionControlService.markLatestLogAborted"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "External cancellation acknowledgement precedes one run/log cancellation unit.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: External cancellation acknowledgement precedes one run/log cancellation unit."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionEvidenceService.ts",
+    "symbols": [
+      "ExecutionEvidenceService.createRecord",
+      "ExecutionEvidenceService.recordPlanEvidence"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionIncidentService.ts",
+    "symbols": [
+      "ExecutionIncidentService.acknowledgeIncident",
+      "ExecutionIncidentService.createIncident",
+      "ExecutionIncidentService.resolveIncident"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionIncidentWorker.ts",
+    "symbols": [
+      "ExecutionIncidentWorker.persistState"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "Worker lease/status is one standalone record milestone; each incident uses ExecutionIncidentService, independently of scanning and timers.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Worker lease/status is one standalone record milestone; each incident uses ExecutionIncidentService, independently of scanning and timers."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionMaterializer.ts",
+    "symbols": [
+      "ExecutionMaterializer.materializeFromExecutionRun"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionOrchestrator.ts",
+    "symbols": [
+      "ExecutionOrchestrator.compilePlannedRun",
+      "ExecutionOrchestrator.createPlannedRun",
+      "ExecutionOrchestrator.emitExecutionPlan",
+      "ExecutionOrchestrator.writeArtifactFile"
+    ],
+    "kinds": [
+      "record-write",
+      "repository-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionPoller.ts",
+    "symbols": [
+      "ExecutionPoller.persistState",
+      "ExecutionPoller.pollOnceInternal"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "Query device status outside transactions, then publish each run status and its materialized graph together with an optimistic source check; worker state is a separate checkpoint.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Query device status outside transactions, then publish each run status and its materialized graph together with an optimistic source check; worker state is a separate checkpoint."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionRetryWorker.ts",
+    "symbols": [
+      "ExecutionRetryWorker.persistState"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "Worker lease/status is one standalone record milestone. A new queued retry task is a separate ExecutionTaskService decision before dispatch.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Worker lease/status is one standalone record milestone. A new queued retry task is a separate ExecutionTaskService decision before dispatch."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionRunService.ts",
+    "symbols": [
+      "ExecutionRunService.resolveExecutionRun"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionRunner.ts",
+    "symbols": [
+      "ExecutionRunner.executeRobotPlan"
+    ],
+    "kinds": [
+      "record-write",
+      "repository-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "Commit a dispatch-pending execution run before the external command. Completion groups raw log, execution record, materialization and instrument log. Ambiguous dispatch requires reconciliation.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Commit a dispatch-pending execution run before the external command. Completion groups raw log, execution record, materialization and instrument log. Ambiguous dispatch requires reconciliation."
+  },
+  {
+    "prefix": "server/src/execution/ExecutionTaskService.ts",
+    "symbols": [
+      "ExecutionTaskService.appendLogs",
+      "ExecutionTaskService.createQueuedTask",
+      "ExecutionTaskService.updateExecutionRun",
+      "ExecutionTaskService.updateTask"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/execution/RunExecution.ts",
+    "symbols": [
+      "create",
+      "save"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/execution/RunExecutionImprovement.ts",
+    "symbols": [
+      "stageExecutionImprovement"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/execution/SidecarContractConformanceService.ts",
+    "symbols": [
+      "SidecarContractConformanceService.selfTestAndPersist"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "Persist one completed contract self-test report after the external test has returned.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Persist one completed contract self-test report after the external test has returned."
+  },
+  {
+    "prefix": "server/src/execution/sidecar/SimulatorContracts.ts",
+    "symbols": [
+      "upsertFile"
+    ],
+    "kinds": [
+      "repository-write"
+    ],
+    "owner": "execution-runtime",
+    "boundary": "Prepare simulator fixture bytes before ingest. Each explicit fixture file is published by the coordinated repository adapter; related completion records use the later measurement unit.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Prepare simulator fixture bytes before ingest. Each explicit fixture file is published by the coordinated repository adapter; related completion records use the later measurement unit."
+  },
+  {
+    "prefix": "server/src/foundry/EventEditorFixItJobManager.ts",
+    "symbols": [
+      "runGit"
+    ],
+    "kinds": [
+      "git-process"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Git operations create or inspect isolated application-source worktrees; job artifacts/streams are retained external state.",
+    "migration": "phase-5-infrastructure-exception",
+    "notes": "Reviewed phase 5: Git operations create or inspect isolated application-source worktrees; job artifacts/streams are retained external state."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryCoderPatch.ts",
+    "symbols": [
+      "runGit"
+    ],
+    "kinds": [
+      "git-process"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Git diff/patch work is in an isolated source-code checkout, not the record repository.",
+    "migration": "phase-5-infrastructure-exception",
+    "notes": "Reviewed phase 5: Git diff/patch work is in an isolated source-code checkout, not the record repository."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryCritic.ts",
+    "symbols": [
+      "runFoundryPatchCritic"
+    ],
+    "kinds": [
+      "git-process"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Source-code diff inspection for a foundry patch; no scientific Git publication.",
+    "migration": "phase-5-infrastructure-exception",
+    "notes": "Reviewed phase 5: Source-code diff inspection for a foundry patch; no scientific Git publication."
+  },
+  {
+    "prefix": "server/src/foundry/FoundrySupervisor.ts",
+    "symbols": [
+      "sourceCodeDriftFiles"
+    ],
+    "kinds": [
+      "git-process"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Read-only source-code drift inspection; no scientific Git publication.",
+    "migration": "phase-5-infrastructure-exception",
+    "notes": "Reviewed phase 5: Read-only source-code drift inspection; no scientific Git publication."
+  },
+  {
+    "prefix": "server/src/governance/AuditEventService.ts",
+    "symbols": [
+      "AuditEventService.append"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "governance-audit",
+    "boundary": "Append an audit inside the enclosing record/lifecycle decision; an explicit audit-only call is one standalone store unit.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Append an audit inside the enclosing record/lifecycle decision; an explicit audit-only call is one standalone store unit."
+  },
+  {
+    "prefix": "server/src/index/IndexManager.ts",
+    "symbols": [
+      "IndexManager.save"
+    ],
+    "kinds": [
+      "repository-write"
+    ],
+    "owner": "record-indexing",
+    "boundary": "Git indexes rebuild from one committed snapshot in memory and consume committed batches without Git writes. Persisted JSONL is retained only for the explicitly weaker filesystem backend.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Git indexes rebuild from one committed snapshot in memory and consume committed batches without Git writes. Persisted JSONL is retained only for the explicitly weaker filesystem backend."
+  },
+  {
+    "prefix": "server/src/ingestion/ArtifactBlobStore.ts",
+    "symbols": [
+      "createArtifactBlobStoreRecorder"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Blob bytes are external prepared inputs; its data-reference recorder joins the current preparation/publication unit, or saves one standalone reference.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Blob bytes are external prepared inputs; its data-reference recorder joins the current preparation/publication unit, or saves one standalone reference."
+  },
+  {
+    "prefix": "server/src/ingestion/IngestionService.ts",
+    "symbols": [
+      "RecordBackedIngestionService.addArtifact",
+      "RecordBackedIngestionService.createJob"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/ingestion/IngestionWorker.ts",
+    "symbols": [
+      "IngestionWorker.approveBundle",
+      "IngestionWorker.finishPublish",
+      "IngestionWorker.markRunning",
+      "IngestionWorker.publishBundle",
+      "IngestionWorker.runJob",
+      "IngestionWorker.updateJobEnvelope"
+    ],
+    "kinds": [
+      "record-write",
+      "repository-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Commit running separately; extraction prepares outside a save. Small accepted publishes use one unit; large item sets use source-locked, resumable 16-item chunks and a final status/result unit.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Commit running separately; extraction prepares outside a save. Small accepted publishes use one unit; large item sets use source-locked, resumable 16-item chunks and a final status/result unit."
+  },
+  {
+    "prefix": "server/src/ingestion/ProtocolSourceWorkbench.ts",
+    "symbols": [
+      "ProtocolSourceWorkbench.save"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/ingestion/ProtocolWorkbenchAcceptance.ts",
+    "symbols": [
+      "ProtocolWorkbenchAcceptance.attach"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/ingestion/ProtocolWorkbenchDrafting.ts",
+    "symbols": [
+      "ProtocolWorkbenchDrafting.perform",
+      "ProtocolWorkbenchDrafting.save"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/ingestion/ProtocolWorkbenchSave.ts",
+    "symbols": [
+      "save"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/ingestion/__fixtures__/reviewedSource.ts",
+    "symbols": [
+      "semantic"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves.",
+    "migration": "phase-5-tooling",
+    "notes": "Reviewed phase 5: Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves."
+  },
+  {
+    "prefix": "server/src/ingestion/publishers/CaymanLibraryPublisher.ts",
+    "symbols": [
+      "ensureStandardLabware",
+      "publishCaymanLibraryBundle"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Join a small import unit, or independently publish source-verified 16-item chunks with cached result IDs for large imports.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Join a small import unit, or independently publish source-verified 16-item chunks with cached result IDs for large imports."
+  },
+  {
+    "prefix": "server/src/ingestion/publishers/VendorFormulationPublisher.ts",
+    "symbols": [
+      "publishVendorFormulationBundle"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Join a small import unit, or independently publish source-verified 16-item chunks with cached result IDs for large imports.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Join a small import unit, or independently publish source-verified 16-item chunks with cached result IDs for large imports."
+  },
+  {
+    "prefix": "server/src/ingestion/publishers/persistPromotion.ts",
+    "symbols": [
+      "persistPromotion"
+    ],
+    "kinds": [
+      "record-write",
+      "repository-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Runtime vendor-graph and labware promotion prepare outside the save, then publish the validated record and adjacent provenance JSON together. This private helper only joins those caller units.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Runtime vendor-graph and labware promotion prepare outside the save, then publish the validated record and adjacent provenance JSON together. This private helper only joins those caller units."
+  },
+  {
+    "prefix": "server/src/ingestion/vendor-protocol/SemanticFamilyPass.ts",
+    "symbols": [
+      "runSemanticFamilyPass"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/ingestion/vendor-protocol/VendorProtocolCandidateService.ts",
+    "symbols": [
+      "flagDraftsSupersededByReextract",
+      "upsertVendorProtocolCandidateRecord"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Candidate upsert is one record. Superseded draft flags join enclosing prepared intake/HTTP operations; direct maintenance flags form their own bounded decision.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Candidate upsert is one record. Superseded draft flags join enclosing prepared intake/HTTP operations; direct maintenance flags form their own bounded decision."
+  },
+  {
+    "prefix": "server/src/knowledge/verifyPlatingEvidence.ts",
+    "symbols": [
+      "createVerifyPlatingEvidence"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "knowledge",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/lab-sync/outbound/mint.ts",
+    "symbols": [
+      "OutboundMinter.mint"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "lab-sync",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/lab-sync/outbound/push.ts",
+    "symbols": [
+      "OutboundPusher.markStatus"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "lab-sync",
+    "boundary": "Network delivery follows a committed outbox entry. Each push acknowledgement/failure is a distinct single-record checkpoint; never rerun science on network failure.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Network delivery follows a committed outbox entry. Each push acknowledgement/failure is a distinct single-record checkpoint; never rerun science on network failure."
+  },
+  {
+    "prefix": "server/src/lab-sync/outbound/release.ts",
+    "symbols": [
+      "ReportReleaser.releaseSample"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "lab-sync",
+    "boundary": "Upload artifacts before the short release/outbox unit; recovery finds the committed result before uploading or reapplying release.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Upload artifacts before the short release/outbox unit; recovery finds the committed result before uploading or reapplying release."
+  },
+  {
+    "prefix": "server/src/lab-sync/translate/inbound.ts",
+    "symbols": [
+      "InboundTranslator.customerIdentityAssigned",
+      "InboundTranslator.customerUpdated",
+      "InboundTranslator.customerVerified",
+      "InboundTranslator.orderCancelRequested",
+      "InboundTranslator.orderCreated",
+      "InboundTranslator.orderUpdated",
+      "InboundTranslator.process",
+      "InboundTranslator.sampleRegistered",
+      "InboundTranslator.sampleShipped",
+      "InboundTranslator.upsertCustomer"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "lab-sync",
+    "boundary": "One stable event ID publishes all translated records and final inbox status together. Legacy pending partial events require reconciliation.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: One stable event ID publishes all translated records and final inbox status together. Legacy pending partial events require reconciliation."
+  },
+  {
+    "prefix": "server/src/materials/AddMaterialSupport.ts",
+    "symbols": [
+      "upsertImplicitAliquot",
+      "upsertImplicitMaterialInstance",
+      "upsertProposedCellsInstance",
+      "upsertProposedMaterialSpecFromComposition",
+      "upsertProposedMaterialSpecFromSingleActive"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "material-authoring",
+    "boundary": "Material normalization writes join the ordinary record create/update preparation. Production callers are RecordHandlers; native compilers use unpublished staging. Ontology retrieval finishes before the save transaction.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Material normalization writes join the ordinary record create/update preparation. Production callers are RecordHandlers; native compilers use unpublished staging. Ontology retrieval finishes before the save transaction."
+  },
+  {
+    "prefix": "server/src/materials/MaterialGrounding.ts",
+    "symbols": [
+      "ensureLocalMaterialForDraft",
+      "ensureLocalMaterialForOntology"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "material-authoring",
+    "boundary": "Ground a single semantic material through the store; nested grounding joins RecordAuthoringBoundary preparation or native draft staging.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Ground a single semantic material through the store; nested grounding joins RecordAuthoringBoundary preparation or native draft staging."
+  },
+  {
+    "prefix": "server/src/materials/PreparationDraft.ts",
+    "symbols": [
+      "create",
+      "get"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "material-authoring",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/materials/formulationGrounding.ts",
+    "symbols": [
+      "findOrAuthorFormulation"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "material-authoring",
+    "boundary": "Formulation and solvent grounding join ordinary record preparation or native compile staging; no direct repository writer.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Formulation and solvent grounding join ordinary record preparation or native compile staging; no direct repository writer."
+  },
+  {
+    "prefix": "server/src/mcp/tools/gitTools.ts",
+    "symbols": [
+      "registerGitTools"
+    ],
+    "kinds": [
+      "repository-write"
+    ],
+    "owner": "mcp-tools",
+    "boundary": "Explicit repository-maintenance tool uses coordinated commitFiles/sync. It does not silently stage the worktree; reserved .computable metadata cannot be supplied.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Explicit repository-maintenance tool uses coordinated commitFiles/sync. It does not silently stage the worktree; reserved .computable metadata cannot be supplied."
+  },
+  {
+    "prefix": "server/src/mcp/tools/libraryTools.ts",
+    "symbols": [
+      "registerLibraryTools"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "mcp-tools",
+    "boundary": "Declared MCP mutation joins decisionRegister using the configured stdio service identity, or joins an existing actor-bound unit; error tool results abort the decision.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared MCP mutation joins decisionRegister using the configured stdio service identity, or joins an existing actor-bound unit; error tool results abort the decision."
+  },
+  {
+    "prefix": "server/src/mcp/tools/ownershipPolicyTools.ts",
+    "symbols": [
+      "registerOwnershipPolicyTools"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "mcp-tools",
+    "boundary": "Declared MCP mutation joins decisionRegister using the configured stdio service identity, or joins an existing actor-bound unit; error tool results abort the decision.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared MCP mutation joins decisionRegister using the configured stdio service identity, or joins an existing actor-bound unit; error tool results abort the decision."
+  },
+  {
+    "prefix": "server/src/mcp/tools/recordTools.ts",
+    "symbols": [
+      "registerRecordTools"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "mcp-tools",
+    "boundary": "Declared MCP mutation joins decisionRegister using the configured stdio service identity, or joins an existing actor-bound unit; error tool results abort the decision.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared MCP mutation joins decisionRegister using the configured stdio service identity, or joins an existing actor-bound unit; error tool results abort the decision."
+  },
+  {
+    "prefix": "server/src/mcp/tools/treeTools.ts",
+    "symbols": [
+      "registerTreeTools"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "mcp-tools",
+    "boundary": "Declared MCP mutation joins decisionRegister using the configured stdio service identity, or joins an existing actor-bound unit; error tool results abort the decision.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Declared MCP mutation joins decisionRegister using the configured stdio service identity, or joins an existing actor-bound unit; error tool results abort the decision."
+  },
+  {
+    "prefix": "server/src/measurement/MeasurementActiveControlService.ts",
+    "symbols": [
+      "MeasurementActiveControlService.performActiveRead"
+    ],
+    "kinds": [
+      "record-write",
+      "repository-write"
+    ],
+    "owner": "measurement-authoring",
+    "boundary": "A durable dispatch intent precedes external hardware. Publish measurement plus instrument log in one prepared completion unit; recover completion or refuse ambiguous redispatch.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: A durable dispatch intent precedes external hardware. Publish measurement plus instrument log in one prepared completion unit; recover completion or refuse ambiguous redispatch."
+  },
+  {
+    "prefix": "server/src/measurement/MeasurementService.ts",
+    "symbols": [
+      "MeasurementService.ingest"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "measurement-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol-intake/ProtocolIntakeService.ts",
+    "symbols": [
+      "ProtocolIntakeService.draftOneProposal",
+      "ProtocolIntakeService.invalidatePositionalProposals",
+      "ProtocolIntakeService.persistTree"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-intake",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ComponentGraphService.ts",
+    "symbols": [
+      "ComponentGraphService.createDraft",
+      "ComponentGraphService.instantiate",
+      "ComponentGraphService.publish",
+      "ComponentGraphService.updateDraft",
+      "ComponentGraphService.upgradeInstance"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/LocalMethodSave.ts",
+    "symbols": [
+      "stageLocalMethod"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/protocol/PlannedRunFromLocalProtocolService.ts",
+    "symbols": [
+      "PlannedRunFromLocalProtocolService.createFromLocalProtocol"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolAuthoringService.ts",
+    "symbols": [
+      "ProtocolAuthoringService.createAuthoringSession",
+      "ProtocolAuthoringService.updateProtocol"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolContextService.ts",
+    "symbols": [
+      "ProtocolContextService.promoteRunMethod",
+      "ProtocolContextService.specializeForExperiment",
+      "ProtocolContextService.useProtocolInRun"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolExtractionService.ts",
+    "symbols": [
+      "ProtocolExtractionService.createDraftFromVendorPdf",
+      "ProtocolExtractionService.extractDraftFromEventGraph",
+      "ProtocolExtractionService.promoteDraft"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolIdeFeedbackService.ts",
+    "symbols": [
+      "ProtocolIdeFeedbackService.submitFeedback"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolIdeIssueCardService.ts",
+    "symbols": [
+      "ProtocolIdeIssueCardService.generateIssueCards",
+      "ProtocolIdeIssueCardService.replaceIssueCards"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolIdeProjectionService.ts",
+    "symbols": [
+      "ProtocolIdeProjectionService.executeProjection",
+      "ProtocolIdeProjectionService.persistAwaitingVariantSelectionSession",
+      "ProtocolIdeProjectionService.persistFailureSession",
+      "ProtocolIdeProjectionService.persistSuccessSession"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolIdeRalphExportService.ts",
+    "symbols": [
+      "ProtocolIdeRalphExportService.exportIssueCards",
+      "ProtocolIdeRalphExportService.rejectIssueCards"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "Write the external Ralph queue artifact before the separate single session-export-status update. Reject is one session update; no cross-filesystem atomicity claim.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Write the external Ralph queue artifact before the separate single session-export-status update. Reject is one session update; no cross-filesystem atomicity claim."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolIdeSessionService.ts",
+    "symbols": [
+      "ProtocolIdeSessionService.bootstrapSession"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolIdeSourceImportService.ts",
+    "symbols": [
+      "createExtractedTextRecord",
+      "updateSessionInPlace"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolInstantiation.ts",
+    "symbols": [
+      "stageProtocolInstantiation"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolLibrary.ts",
+    "symbols": [
+      "stageProtocolPublication"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/protocol/RunProtocolView.ts",
+    "symbols": [
+      "stageRunProtocolSelection"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/protocol/localPlanEventGraphStore.ts",
+    "symbols": [
+      "persistLocalPlanEventGraph"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/protocols/seedProtocols.ts",
+    "symbols": [
+      "ensureSeedProtocols"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "protocol-bootstrap",
+    "boundary": "Read bundled seed definitions first, then materialize bounded protocol chunks under the configured bootstrap service identity.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Read bundled seed definitions first, then materialize bounded protocol chunks under the configured bootstrap service identity."
+  },
+  {
+    "prefix": "server/src/revisions/ProtocolUseService.ts",
+    "symbols": [
+      "acceptProtocolGraph"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "record-revisions",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/revisions/RecordRevisionService.ts",
+    "symbols": [
+      "RecordRevisionService.capture",
+      "RecordRevisionService.freezeProtocol",
+      "RecordRevisionService.pinInheritance"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "record-revisions",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/scripts/applyOwnershipDefaults.ts",
+    "symbols": [
+      "applyOwnershipDefaults",
+      "update"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "operational-cli",
+    "boundary": "Plan first; publish bounded 32-update chunks using the configured service identity, original version preconditions and recoverable chunk IDs.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Plan first; publish bounded 32-update chunks using the configured service identity, original version preconditions and recoverable chunk IDs."
+  },
+  {
+    "prefix": "server/src/scripts/migrateRecordLifecycles.ts",
+    "symbols": [
+      "migrateRecordLifecycles",
+      "update"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "operational-cli",
+    "boundary": "Plan first; publish bounded 32-update chunks using the configured service identity, original version preconditions and recoverable chunk IDs.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Plan first; publish bounded 32-update chunks using the configured service identity, original version preconditions and recoverable chunk IDs."
+  },
+  {
+    "prefix": "server/src/security/AuthorizationService.ts",
+    "symbols": [
+      "AuthorizationService.ensureOwnerPolicy"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "authorization",
+    "boundary": "Automatic policies join the active record unit; explicit ensure-owner-policy is a single metadata decision under committed authority.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Automatic policies join the active record unit; explicit ensure-owner-policy is a single metadata decision under committed authority."
+  },
+  {
+    "prefix": "server/src/security/LocalIdentityService.ts",
+    "symbols": [
+      "LocalIdentityService.upsertAdminRecord"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "authorization",
+    "boundary": "Create the configured local admin as one explicit bootstrap record unit; credentials and sessions are external stores.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Create the configured local admin as one explicit bootstrap record unit; credentials and sessions are external stores."
+  },
+  {
+    "prefix": "server/src/semantics/RoleAssignmentService.ts",
+    "symbols": [
+      "RoleAssignmentService.write",
+      "put"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "semantic-authoring",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/sequences/SequenceService.ts",
+    "symbols": [
+      "SequenceService.perform",
+      "SequenceService.save"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "sequence-analysis",
+    "boundary": "Pure edits include linked snapshots and action receipt. External analyses first save their queue/input-pin unit, then run the engine, then record the action result.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Pure edits include linked snapshots and action receipt. External analyses first save their queue/input-pin unit, then run the engine, then record the action result."
+  },
+  {
+    "prefix": "server/src/sequences/primerDesignNativeFixture.ts",
+    "symbols": [
+      "designFixture"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "sequence-analysis",
+    "boundary": "Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves.",
+    "migration": "phase-5-tooling",
+    "notes": "Reviewed phase 5: Explicit fixture/evidence/qualification operation in a disposable or explicitly selected campaign workspace; any store operations use its configured store units. Source fixture/output files are not live scientific saves."
+  },
+  {
+    "prefix": "server/src/services/ProtocolEvolutionService.ts",
+    "symbols": [
+      "ProtocolEvolutionService.createProtocolVersion"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "application-services",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/storage/acquisition.ts",
+    "symbols": [
+      "acquireDataReference"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "external-storage",
+    "boundary": "Hash/read the external acquisition before saving one data reference. Package registration/native acceptance provides the encompassing multi-reference unit.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Hash/read the external acquisition before saving one data reference. Package registration/native acceptance provides the encompassing multi-reference unit."
+  },
+  {
+    "prefix": "server/src/storage/acquisitionPackage.ts",
+    "symbols": [
+      "registerAcquisitionPackage"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "external-storage",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/terms/EnsureTerm.ts",
+    "symbols": [
+      "ensureTermForLabel"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "term-authoring",
+    "boundary": "One canonical term create (or unchanged lookup); caller compound grounding and bootstrap chunk boundaries collect associated terms.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: One canonical term create (or unchanged lookup); caller compound grounding and bootstrap chunk boundaries collect associated terms."
+  },
+  {
+    "prefix": "server/src/terms/MigrateTerms.ts",
+    "symbols": [
+      "repointRoleRefs"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "term-authoring",
+    "boundary": "Explicit resumable term/root migration chunks, including canonical source identity and optimistic update versions.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: Explicit resumable term/root migration chunks, including canonical source identity and optimistic update versions."
+  },
+  {
+    "prefix": "server/src/ui/views/RecordEditController.ts",
+    "symbols": [
+      "RecordEditController.save"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "record-editor",
+    "boundary": "Exactly one create OR update branch through the standalone store unit; the model/UI never calls an adapter writer.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: Exactly one create OR update branch through the standalone store unit; the model/UI never calls an adapter writer."
+  },
+  {
+    "prefix": "server/src/vendor-documents/service.ts",
+    "symbols": [
+      "attachVendorDocumentExtraction"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "vendor-document-intake",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/vendor-products/ProductDraft.ts",
+    "symbols": [
+      "stageVendorProduct"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "vendor-product-intake",
+    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "migration": "phase-5-staged",
+    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+  },
+  {
+    "prefix": "server/src/vendor-products/ProductExtraction.ts",
+    "symbols": [
+      "extractProductCandidate"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "vendor-product-intake",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/vendor-products/ProductSources.ts",
+    "symbols": [
+      "saveSourceImpl"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "vendor-product-intake",
+    "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success.",
+    "migration": "phase-5-complete",
+    "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
+  },
+  {
+    "prefix": "server/src/workspace/ensureScratchStudy.ts",
+    "symbols": [
+      "ensureScratchStudy"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "workspace-services",
+    "boundary": "One configured bootstrap study create with its associated metadata; bundled seed YAML is read-only source data.",
+    "migration": "phase-5-standalone-or-joined",
+    "notes": "Reviewed phase 5: One configured bootstrap study create with its associated metadata; bundled seed YAML is read-only source data."
+  },
+  {
+    "prefix": "scripts/collect-journey-evidence.mjs",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/download-ontology.ts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/plate-meaning/preview.mts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/plate-meaning/verify.mjs",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/qms-policy/preview.mts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/qms-policy/verify.mjs",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/scaffold-journey-component.mjs",
+    "symbols": [
+      "scaffoldJourneyComponent"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/trunk-journeys/lib/fixtures.ts",
+    "symbols": [
+      "writeDotDTree"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/trunk-journeys/lib/stack.ts",
+    "symbols": [
+      "materializeRunDirs",
+      "spawnGroup"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "scripts/trunk-journeys/run-trunk-journeys.ts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "repository-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/scripts/cellrate-bless.mts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "campaign-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/scripts/check-sequence-drafting.mts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "campaign-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/scripts/live-smoke.ts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "campaign-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/scripts/mixfrac-bless.mts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "campaign-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/scripts/shqa3-mixture-replay.mts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "campaign-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/scripts/zymo-campaign-live-smoke.ts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "campaign-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/agent-runtime/AgentTaskRuntime.ts",
+    "symbols": [
+      "AgentTaskRuntime.locked",
+      "AgentTaskRuntime.write"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "native-controller",
+    "boundary": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest."
+  },
+  {
+    "prefix": "server/src/agent-runtime/MaterialTaskService.ts",
+    "symbols": [
+      "MaterialTaskService.locked"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "native-controller",
+    "boundary": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save."
+  },
+  {
+    "prefix": "server/src/ai-threads/AiThreadStore.ts",
+    "symbols": [
+      "AiThreadStore.append",
+      "AiThreadStore.clear",
+      "AiThreadStore.rotateSnapshot",
+      "AiThreadStore.writeAtomic",
+      "AiThreadStore.writeConversationAtomic"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ai-threads",
+    "boundary": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest."
+  },
+  {
+    "prefix": "server/src/ai-threads/PendingIntentStore.ts",
+    "symbols": [
+      "PendingIntentStore.withLock",
+      "PendingIntentStore.writeAtomic"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ai-threads",
+    "boundary": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest."
+  },
+  {
+    "prefix": "server/src/ai/shadowTelemetry.ts",
+    "symbols": [
+      "record"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ai",
+    "boundary": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save."
+  },
+  {
+    "prefix": "server/src/ai/warm/PromptWarmupManager.ts",
+    "symbols": [
+      "writeManifest"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ai",
+    "boundary": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save."
+  },
+  {
+    "prefix": "server/src/analysis/analysisAuthoring.ts",
+    "symbols": [
+      "checkPythonSyntax"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "analysis-runtime",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/analysis/analysisRunner.ts",
+    "symbols": [
+      "AnalysisRunner.executeLocked",
+      "AnalysisRunner.provisionInputs"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "analysis-runtime",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/api/handlers/EventEditorFixHandlers.ts",
+    "symbols": [
+      "commitFromWorktree",
+      "materializeFixture",
+      "reset",
+      "resetWorktree",
+      "runFixItDriver"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/api/handlers/VendorSearchHandlers.ts",
+    "symbols": [
+      "ingestGraphLemurPdfUpload"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/api/handlers/WorkspaceHandlers.ts",
+    "symbols": [
+      "putWorkspace"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "workspace-ui-state",
+    "boundary": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest."
+  },
+  {
+    "prefix": "server/src/api/handlers/configHandlers.ts",
+    "symbols": [
+      "writeConfigYaml"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "http-api",
+    "boundary": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise."
+  },
+  {
+    "prefix": "server/src/compiler/journey/journeyEvidenceStore.ts",
+    "symbols": [
+      "JourneyEvidenceStore.save"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "compiler-authoring",
+    "boundary": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save."
+  },
+  {
+    "prefix": "server/src/contracts/gcAnalysisHarness.ts",
+    "symbols": [
+      "gcAnalysisHarness",
+      "integration"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "contract-fixtures",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/contracts/recordHarness.ts",
+    "symbols": [
+      "close",
+      "recordHarness"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "contract-fixtures",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/corpus/shorthandCorpus.ts",
+    "symbols": [
+      "captureShorthandPairToLocal"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "corpus",
+    "boundary": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save."
+  },
+  {
+    "prefix": "server/src/corpus/surfaceContextCorpus.ts",
+    "symbols": [
+      "captureSurfaceContextPairToLocal"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "corpus",
+    "boundary": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save."
+  },
+  {
+    "prefix": "server/src/extract/DocxTextAdapter.ts",
+    "symbols": [
+      "extractDocxText"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "extract",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/extract/ImageTextAdapter.ts",
+    "symbols": [
+      "extractImageText"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "extract",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/extract/PdfTextAdapter.ts",
+    "symbols": [
+      "getPageCountFromPdf"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "extract",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/foundry/EventEditorFixItJobManager.ts",
+    "symbols": [
+      "EventEditorFixItJobManager.appendEvent",
+      "EventEditorFixItJobManager.enqueue",
+      "EventEditorFixItJobManager.releaseWorktree",
+      "EventEditorFixItJobManager.startJob",
+      "EventEditorFixItJobManager.writeSessionSnapshot",
+      "writeYamlText"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryAcquisitionJobManager.ts",
+    "symbols": [
+      "FoundryAcquisitionJobManager.appendEvent",
+      "FoundryAcquisitionJobManager.enqueue",
+      "FoundryAcquisitionJobManager.writeArtifact"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryArchitect.ts",
+    "symbols": [
+      "writePatchSpecs"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryArtifacts.ts",
+    "symbols": [
+      "writeYamlFile"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryCoderPatch.ts",
+    "symbols": [
+      "restoreSnapshot",
+      "runFoundryCoderPatch"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryHumanReview.ts",
+    "symbols": [
+      "FoundryHumanReviewService.promoteDraftSpec",
+      "FoundryHumanReviewService.runInnerLoop",
+      "FoundryHumanReviewService.synthesizeDraftSpec",
+      "FoundryHumanReviewService.synthesizeSpec"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryPdfCollector.ts",
+    "symbols": [
+      "writeCandidatePdf"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryPdfIntake.ts",
+    "symbols": [
+      "extractPdfText",
+      "ingestFoundryPdfs",
+      "writeTextFallback"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryReviewIndex.ts",
+    "symbols": [
+      "writeFoundryReviewIndex"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/FoundryToolAgent.ts",
+    "symbols": [
+      "edit_file",
+      "trace",
+      "write_file"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/ProtocolFoundryCompileRunner.ts",
+    "symbols": [
+      "writeYaml"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/foundry/RetrievalIndex.ts",
+    "symbols": [
+      "buildLexicalIndex"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-jobs",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  },
+  {
+    "prefix": "server/src/graph-query/GraphEdgeIndex.ts",
+    "symbols": [
+      "GraphEdgeIndex.open"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "graph-indexing",
+    "boundary": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Derived corpus/telemetry/cache/evidence files or coordination directories. These do not publish scientific records; post-commit follow-up is separate and cannot undo an acknowledged Git save."
+  },
+  {
+    "prefix": "server/src/ingestion/ArtifactBlobStore.ts",
+    "symbols": [
+      "LegacyArtifactBlobStore.save"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "External acquisition/artifact bytes on configured storage, prepared and checksummed before their record references publish. Git cannot roll back NAS/mount contents; the legacy blob filesystem remains explicitly weaker.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "External acquisition/artifact bytes on configured storage, prepared and checksummed before their record references publish. Git cannot roll back NAS/mount contents; the legacy blob filesystem remains explicitly weaker."
+  },
+  {
+    "prefix": "server/src/ingestion/adapters/caymanPlateMapSpreadsheet.ts",
+    "symbols": [
+      "extractCaymanPlateMapSpreadsheet"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/ingestion/documentIntake.ts",
+    "symbols": [
+      "intakeDocument",
+      "rasterizeAndOcrPage"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/ingestion/labware-spec/LabwareSpecCandidateService.ts",
+    "symbols": [
+      "writeCandidateArtifact"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/ingestion/labware-spec/LabwareSpecPromotionService.ts",
+    "symbols": [
+      "promoteLabwareSpecCandidate"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Filesystem arm is an explicit offline workspace exporter when no store is supplied. All runtime HTTP, MCP and intake callers supply the store and publish validated record plus provenance through prepareRecordDecision/persistPromotion.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Filesystem arm is an explicit offline workspace exporter when no store is supplied. All runtime HTTP, MCP and intake callers supply the store and publish validated record plus provenance through prepareRecordDecision/persistPromotion."
+  },
+  {
+    "prefix": "server/src/ingestion/labware-spec/OpentronsLabwareDefinitionService.ts",
+    "symbols": [
+      "writeOpentronsArtifact"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/ingestion/pdf/TableExtractionService.ts",
+    "symbols": [
+      "extractPdfLayoutText"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/ingestion/vendor-protocol/VendorProtocolCandidateService.ts",
+    "symbols": [
+      "writeCandidateArtifact"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/ingestion/vendor-protocol/VendorProtocolEventGraphDraftService.ts",
+    "symbols": [
+      "writeDraftArtifact"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/ingestion/vendor-protocol/VendorProtocolEventGraphPromotionService.ts",
+    "symbols": [
+      "promoteVendorProtocolEventGraph"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Filesystem arm is an explicit offline workspace exporter when no store is supplied. All runtime HTTP, MCP and intake callers supply the store and publish validated record plus provenance through prepareRecordDecision/persistPromotion.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Filesystem arm is an explicit offline workspace exporter when no store is supplied. All runtime HTTP, MCP and intake callers supply the store and publish validated record plus provenance through prepareRecordDecision/persistPromotion."
+  },
+  {
+    "prefix": "server/src/ingestion/vendor-protocol/VendorProtocolPdf.ts",
+    "symbols": [
+      "readVendorPdfIntake"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "ingestion-publishing",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/lab-sync/cursor.ts",
+    "symbols": [
+      "CursorStore.save"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "lab-sync",
+    "boundary": "Consumer delivery cursor is external atomic operational state. Each inbound scientific event and its inbox mirror commits before cursor advancement; retry deduplicates by event receipt.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Consumer delivery cursor is external atomic operational state. Each inbound scientific event and its inbox mirror commits before cursor advancement; retry deduplicates by event receipt."
+  },
+  {
+    "prefix": "server/src/protocol-intake/ProtocolIntakeService.ts",
+    "symbols": [
+      "ProtocolIntakeService.writeReport"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "protocol-intake",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/protocol/ProtocolIdeRalphExportService.ts",
+    "symbols": [
+      "ProtocolIdeRalphExportService.writeQueueBundle"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "protocol-authoring",
+    "boundary": "Ralph source-work queue bundles are external operational artifacts prepared before the separately saved session-export checkpoint; they are not a scientific repository transaction or instrument dispatch.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Ralph source-work queue bundles are external operational artifacts prepared before the separately saved session-export checkpoint; they are not a scientific repository transaction or instrument dispatch."
+  },
+  {
+    "prefix": "server/src/scripts/benchmarkRecordBatch.ts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "transaction-infrastructure",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/scripts/benchmarkTransactions.ts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "transaction-infrastructure",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/scripts/qualifyJourney.ts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "operational-cli",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/scripts/transactionInventory.ts",
+    "symbols": [
+      "<module>"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "transaction-infrastructure",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/security/CredentialStore.ts",
+    "symbols": [
+      "CredentialStore.persist"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "authorization",
+    "boundary": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise."
+  },
+  {
+    "prefix": "server/src/security/SessionStore.ts",
+    "symbols": [
+      "SessionStore.persist"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "authorization",
+    "boundary": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise."
+  },
+  {
+    "prefix": "server/src/sequences/PrimerDesignWorkspace.ts",
+    "symbols": [
+      "executePrimerMethod"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "sequence-analysis",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/sequences/oligoOrder.ts",
+    "symbols": [
+      "ingestOligoOrder"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "sequence-analysis",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/sequences/sequenceRuntime.ts",
+    "symbols": [
+      "command",
+      "executeOligoFragments",
+      "executeSequenceMethod"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "sequence-runtime",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/storage/LocalMountStorageProvider.ts",
+    "symbols": [
+      "LocalMountStorageProvider.delete",
+      "LocalMountStorageProvider.write"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "external-storage",
+    "boundary": "External acquisition/artifact bytes on configured storage, prepared and checksummed before their record references publish. Git cannot roll back NAS/mount contents; the legacy blob filesystem remains explicitly weaker.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "External acquisition/artifact bytes on configured storage, prepared and checksummed before their record references publish. Git cannot roll back NAS/mount contents; the legacy blob filesystem remains explicitly weaker."
+  },
+  {
+    "prefix": "server/src/tools/corpusIntake.ts",
+    "symbols": [
+      "runCorpusIntake"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "operational-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/tools/importOpentronsLabware.ts",
+    "symbols": [
+      "main"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "operational-tools",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/tools/protocolFoundryLoopControl.ts",
+    "symbols": [
+      "startFoundryLoop"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "foundry-operations",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/transactions/gcBenchmark.ts",
+    "symbols": [
+      "benchmarkGcAcceptance"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "transaction-infrastructure",
+    "boundary": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Explicit CLI fixture/export/evidence/source-generation outputs in the selected workspace, not an authoritative record Git writer. Live store operations, if requested by that tool, use the separately inventoried store boundaries."
+  },
+  {
+    "prefix": "server/src/vendor-documents/pdfAcquisition.ts",
+    "symbols": [
+      "downloadVendorPdf",
+      "extractVendorPdfText",
+      "rasterizeAndOcrPdf"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "vendor-document-intake",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/vendor-documents/service.ts",
+    "symbols": [
+      "extractTextPages"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "vendor-document-intake",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/vendor-products/ProductSources.ts",
+    "symbols": [
+      "saveSourceImpl"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "vendor-product-intake",
+    "boundary": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Prepared/downloaded/decoded external artifact bytes, temporary OCR/compiler/engine workspaces or operational reports. Canonical records use the separately declared store decision; no direct filesystem write is acknowledged as a Git record save."
+  },
+  {
+    "prefix": "server/src/workspace-session/WorkspaceSessionStore.ts",
+    "symbols": [
+      "WorkspaceSessionStore.put"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "workspace-session",
+    "boundary": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest."
+  },
+  {
+    "prefix": "server/src/workspace-session/WorkstateJournal.ts",
+    "symbols": [
+      "WorkstateJournal.captureInner",
+      "WorkstateJournal.prune"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "workspace-session",
+    "boundary": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained UI/session/controller metadata uses atomic sidecar replacement or append/journal semantics. Scientific acceptance is recovered from its Git receipt. workspace.yaml is excluded from scientific indexing and never auto-staged by the explicit Git manifest."
+  },
+  {
+    "prefix": "server/src/workspace/WorkspaceManager.ts",
+    "symbols": [
+      "WorkspaceManager.cleanup",
+      "WorkspaceManager.deleteWorkspace",
+      "WorkspaceManager.ensureBaseDir",
+      "WorkspaceManager.initWorkspace"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "workspace-services",
+    "boundary": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference.",
+    "migration": "phase-5-external-filesystem",
+    "notes": "Retained foundry/source-code worktrees, patches, review artifacts, job logs or workspace lifecycle. Separate application source repository and operational filesystem; never the scientific Git reference."
+  }
+]

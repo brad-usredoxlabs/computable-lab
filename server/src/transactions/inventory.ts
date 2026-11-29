@@ -17,6 +17,8 @@ export interface InventorySite {
 }
 export interface InventoryPolicy {
     prefix: string;
+    symbols?: string[];
+    kinds?: InventoryKind[];
     owner: string;
     boundary: string;
     migration: string;
@@ -178,7 +180,11 @@ export function scanTransactionInventory(root: string, onlyFiles?: string[]): {
     return { files: files.map(file => relative(root, file).replaceAll('\\', '/')), sites };
 }
 export function reviewInventory(sites: InventorySite[], policies: InventoryPolicy[]): ReviewedInventorySite[] {
-    return sites.map(site => { const policy = policies.find(rule => site.file.startsWith(rule.prefix)); if (!policy || ![policy.owner, policy.boundary, policy.migration, policy.notes].every(value => value.trim()))
+    return sites.map(site => { const policy = policies.find(rule => site.file.startsWith(rule.prefix)&&(!rule.symbols||rule.symbols.includes(site.symbol))&&(!rule.kinds||rule.kinds.includes(site.kind))); if (!policy || (['record-write','repository-write','git-process','git-publication','filesystem-write'].includes(site.kind)&&(policy.migration==='phase-5-external-or-declared-reader'||(!policy.symbols&&policy.prefix.endsWith('/')&&!['server/src/repo/','server/src/store/','server/src/test-support/','server/src/contracts/','server/src/jsonld-index/'].includes(policy.prefix)))) || ![policy.owner, policy.boundary, policy.migration, policy.notes].every(value => value.trim()))
         throw new Error('No reviewed ownership/boundary policy for ' + site.file); return { ...site, owner: policy.owner, boundary: policy.boundary + ' Entry: ' + site.symbol + '.', migration: policy.migration, notes: policy.notes }; });
 }
-export function loadInventoryPolicies(path: string): InventoryPolicy[] { return JSON.parse(readFileSync(path, 'utf8')) as InventoryPolicy[]; }
+export function loadInventoryPolicies(path: string): InventoryPolicy[] {
+    const general=JSON.parse(readFileSync(path,'utf8')) as InventoryPolicy[];
+    const writers=JSON.parse(readFileSync(resolve(path,'../writer-boundaries.json'),'utf8')) as InventoryPolicy[];
+    return [...writers,...general];
+}

@@ -462,7 +462,7 @@ export class GitObjectRepository implements TransactionPublisher {
                 const snapshot = await this.captureSnapshot(), paths = new Set<string>(), writes: TransactionWrite[] = [];
                 for (const file of files) {
                     relativeRepoPathSchema.parse(file.path);
-                    if (file.path === '.computable' || file.path.startsWith('.computable/transactions') || file.path.startsWith('.computable/record-transactions'))
+                    if (file.path === '.computable' || file.path.startsWith('.computable/'))
                         throw new TransactionContractError('forbidden', 'Legacy writes cannot modify transaction receipts.');
                     if (paths.has(file.path))
                         throw new TransactionContractError('invalid-plan', 'Duplicate write path.');

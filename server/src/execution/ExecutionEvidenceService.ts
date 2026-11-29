@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { PolicyProfileService } from '../policy/PolicyProfileService.js';
 import type { ActivePolicyScope, ApprovalAuthority, PolicyProfile, ResolvedPolicyProfile } from '../policy/types.js';
@@ -286,11 +287,14 @@ export class ExecutionEvidenceService {
   /** Native plan observations use the same evidence record family and the
    * registered validator. The supplied store is the ordinary draft staging store. */
   async recordPlanEvidence(kind:'observation'|'deviation',payload:Record<string,unknown>){
+    return recordDecision(this.ctx.store,{input:{kind,payload},message:'ExecutionEvidenceService.recordPlanEvidence'},async()=>{
     const schemaId=kind==='observation'?EXECUTION_OBSERVATION_SCHEMA_ID:EXECUTION_DEVIATION_SCHEMA_ID;
     const valid=this.ctx.validator.validate(payload,schemaId);if(!valid.valid)throw new ExecutionError('BAD_REQUEST',JSON.stringify(valid.errors),422);
     const result=await this.ctx.store.create({envelope:{recordId:String(payload.recordId),schemaId,payload}});
     if(!result.success)throw new ExecutionError('CREATE_FAILED',result.error??'Could not record execution evidence.',409);
     return {recordId:String(payload.recordId)};
+
+    });
   }
 
   private async nextRecordId(prefix: string, kind: string): Promise<string> {
@@ -575,6 +579,7 @@ export class ExecutionEvidenceService {
   }
 
   async recordRemediationDecision(executionRunId: string, input: RecordRemediationDecisionInput): Promise<EvidenceCreateResult> {
+    return recordDecision(this.ctx.store,{input:{executionRunId,input},message:'ExecutionEvidenceService.recordRemediationDecision'},async()=>{
     const context = await this.getPlanContext(executionRunId);
     const actor = normalizeActor(input.actor);
     const rationale = normalizeRationale(input.rationale);
@@ -611,9 +616,12 @@ export class ExecutionEvidenceService {
     );
 
     return { recordId };
+
+    });
   }
 
   async recordDeviation(executionRunId: string, input: RecordDeviationInput): Promise<EvidenceCreateResult> {
+    return recordDecision(this.ctx.store,{input:{executionRunId,input},message:'ExecutionEvidenceService.recordDeviation'},async()=>{
     const context = await this.getPlanContext(executionRunId);
     const actor = normalizeActor(input.actor);
     const rationale = normalizeRationale(input.rationale);
@@ -659,9 +667,12 @@ export class ExecutionEvidenceService {
     );
 
     return { recordId };
+
+    });
   }
 
   async recordObservation(executionRunId: string, input: RecordObservationInput): Promise<EvidenceCreateResult> {
+    return recordDecision(this.ctx.store,{input:{executionRunId,input},message:'ExecutionEvidenceService.recordObservation'},async()=>{
     const context = await this.getPlanContext(executionRunId);
     const actor = normalizeActor(input.actor);
     const outcomeCode = input.observedOutcome.outcomeCode.trim();
@@ -699,6 +710,8 @@ export class ExecutionEvidenceService {
     );
 
     return { recordId };
+
+    });
   }
 
   async listExecutionEvidence(executionRunId: string): Promise<{

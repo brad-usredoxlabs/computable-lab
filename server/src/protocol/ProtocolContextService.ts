@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import { RecordRevisionService, contentHash, revisionRef, token, type RevisionRef } from '../revisions/RecordRevisionService.js';
 import { randomUUID } from 'node:crypto';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
@@ -236,6 +237,7 @@ export class ProtocolContextService {
   }
 
   async useProtocolInRun(options: UseProtocolInRunOptions): Promise<UseProtocolInRunResult> {
+    return recordDecision(this.store,{input:{options},message:'ProtocolContextService.useProtocolInRun'},async()=>{
     let protocol = await this.store.get(options.protocolId);
     if (!protocol) throw new ProtocolContextError(404, 'NOT_FOUND', `Protocol not found: ${options.protocolId}`);
     const kind = recordKind(protocol);
@@ -361,9 +363,12 @@ export class ProtocolContextService {
     if (!runUpdate.success) throw new ProtocolContextError(422, 'UPDATE_FAILED', runUpdate.error ?? 'Failed to attach protocol to run.');
 
     return { plannedRunId, methodEventGraphId, runId: options.runId };
+
+    });
   }
 
   async specializeForExperiment(options: SpecializeForExperimentOptions): Promise<RecordEnvelope> {
+    return recordDecision(this.store,{input:{options},message:'ProtocolContextService.specializeForExperiment'},async()=>{
     if (!options.studyId) throw new ProtocolContextError(400, 'BAD_REQUEST', 'studyId is required.');
     if (!options.experimentId) throw new ProtocolContextError(400, 'BAD_REQUEST', 'experimentId is required.');
     const source = await this.store.get(options.protocolId);
@@ -420,9 +425,12 @@ export class ProtocolContextService {
     const created = await this.store.create({ envelope, message: `Specialize ${options.protocolId} for ${options.experimentId}` });
     if (!created.success || !created.envelope) throw new ProtocolContextError(422, 'CREATE_FAILED', created.error ?? 'Failed to create local-protocol.');
     return created.envelope;
+
+    });
   }
 
   async promoteRunMethod(options: PromoteRunMethodOptions): Promise<RecordEnvelope> {
+    return recordDecision(this.store,{input:{options},message:'ProtocolContextService.promoteRunMethod'},async()=>{
     const run = options.runId ? await this.store.get(options.runId) : null;
     const plannedRunId = options.plannedRunId ?? refId(asObject(run?.payload).plannedRunRef);
     const plannedRun = plannedRunId ? await this.store.get(plannedRunId) : null;
@@ -488,5 +496,7 @@ export class ProtocolContextService {
     const created = await this.store.create({ envelope, message: `Promote run method to project template ${recordId}` });
     if (!created.success || !created.envelope) throw new ProtocolContextError(422, 'CREATE_FAILED', created.error ?? 'Failed to create project template.');
     return created.envelope;
+
+    });
   }
 }

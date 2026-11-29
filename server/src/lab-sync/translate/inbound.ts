@@ -1,3 +1,4 @@
+import { recordDecision } from '../../transactions/recordOperation.js';
 /**
  * Inbound translator: website domain events -> CL record mutations.
  *
@@ -97,6 +98,7 @@ export class InboundTranslator {
   }
 
   async process(event: LabSyncWireEvent): Promise<ProcessedEvent> {
+    return recordDecision(this.store,{input:{event},message:'InboundTranslator.process',operationId:'lab-sync/inbound/'+event.event_id},async()=>{
     // 1. Dedupe BEFORE anything else: the mirror record is the dedupe anchor.
     const existing = await this.findMirror(event.event_id)
     if (existing) {
@@ -104,6 +106,7 @@ export class InboundTranslator {
       const affected = Array.isArray(processing?.affectedRecordIds)
         ? (processing.affectedRecordIds as string[])
         : []
+      if (this.store.transactionRequest && processing?.status === 'pending') throw new Error('Legacy partial inbound event needs reconciliation before replay.');
       return { status: 'duplicated', affectedRecordIds: affected }
     }
 
@@ -134,6 +137,7 @@ export class InboundTranslator {
     try {
       result = await this.dispatch(event)
     } catch (err) {
+      if (this.store.activeTransaction?.()) throw err;
       result = {
         status: 'unknown_type',
         affectedRecordIds: [],
@@ -157,6 +161,8 @@ export class InboundTranslator {
     })
 
     return result
+
+    });
   }
 
   private async findMirror(eventId: string): Promise<RecordEnvelope | null> {

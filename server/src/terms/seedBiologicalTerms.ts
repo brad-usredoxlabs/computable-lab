@@ -1,3 +1,4 @@
+import { recordChunks } from '../transactions/recordOperation.js';
 /**
  * SeedBiologicalTerms — inclusive identity spine for biological types & culture
  * systems (Phase A1 of the biological-types plan).
@@ -74,32 +75,30 @@ export async function seedBiologicalTermsFromRegistry(
   const organisms = registry.organisms();
   const strains = registry.strains();
   const conditions = registry.conditions();
-  for (const seed of organisms) {
-    const termId = await ensureSpecies(store, seed, preIds, result);
-    result.speciesTerms.set(seed.label, termId);
-  }
+  const species=await recordChunks(store,{operationId:'bootstrap/biology/organisms/v1',input:{},message:'Seed biological organisms'},organisms,async chunk=>{
+    const local:SeedResult={terms:0,strains:0,conditions:0,speciesTerms:new Map()};
+    const ids:Array<[string,string]>=[];
+    for(const seed of chunk)ids.push([seed.label,await ensureSpecies(store,seed,preIds,local)]);
+    return {ids,terms:local.terms};
+  });
+  for(const chunk of species){result.terms+=chunk.terms;for(const [label,id]of chunk.ids)result.speciesTerms.set(label,id);}
 
-  // Strains: kind organism + strain_of → species term ref.
-  for (const st of strains) {
-    const speciesTermId = result.speciesTerms.get(st.species);
-    if (!speciesTermId) continue;
-    const env = await ensureTermForLabel(store, st.label, 'organism', {
-      source: 'human',
-      ...(st.aliases.length > 0 ? { aliases: st.aliases } : {}),
-      strain: st.strain,
-      strain_of: { kind: 'record', id: speciesTermId, type: 'term', label: st.species },
-    });
-    if (!preIds.has(env.recordId)) result.strains += 1;
-  }
-
-  // Conditions: kind condition.
-  for (const c of conditions) {
-    const env = await ensureTermForLabel(store, c.label, 'condition', {
-      source: 'human',
-      ...(c.aliases.length > 0 ? { aliases: c.aliases } : {}),
-    });
-    if (!preIds.has(env.recordId)) result.conditions += 1;
-  }
+  const strainChunks=await recordChunks(store,{operationId:'bootstrap/biology/strains/v1',input:{species:[...result.speciesTerms.entries()]},message:'Seed biological strains'},strains,async chunk=>{
+    let created=0;
+    for(const st of chunk){
+      const speciesTermId=result.speciesTerms.get(st.species);if(!speciesTermId)continue;
+      const env=await ensureTermForLabel(store,st.label,'organism',{source:'human',...(st.aliases.length?{aliases:st.aliases}:{}),strain:st.strain,strain_of:{kind:'record',id:speciesTermId,type:'term',label:st.species}});
+      if(!preIds.has(env.recordId))created++;
+    }
+    return created;
+  });
+  result.strains=strainChunks.reduce((sum,count)=>sum+count,0);
+  const conditionChunks=await recordChunks(store,{operationId:'bootstrap/biology/conditions/v1',input:{},message:'Seed biological conditions'},conditions,async chunk=>{
+    let created=0;
+    for(const c of chunk){const env=await ensureTermForLabel(store,c.label,'condition',{source:'human',...(c.aliases.length?{aliases:c.aliases}:{})});if(!preIds.has(env.recordId))created++;}
+    return created;
+  });
+  result.conditions=conditionChunks.reduce((sum,count)=>sum+count,0);
 
   return result;
 }

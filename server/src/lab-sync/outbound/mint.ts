@@ -1,3 +1,4 @@
+import { recordDecision } from '../../transactions/recordOperation.js';
 /**
  * Outbound event minting (CL -> website).
  *
@@ -62,6 +63,7 @@ export class OutboundMinter {
    * Throws on event types outside OUTBOUND_EVENT_TYPES (nothing is written).
    */
   async mint(eventType: string, payload: Record<string, unknown>): Promise<LabSyncWireEvent> {
+    return recordDecision(this.deps.store,{input:{eventType,payload},message:'OutboundMinter.mint'},async()=>{
     if (!OUTBOUND_EVENT_TYPES.has(eventType)) {
       throw new Error(
         `Unknown outbound event type "${eventType}". Allowed: ${[...OUTBOUND_EVENT_TYPES].join(', ')} ` +
@@ -101,5 +103,7 @@ export class OutboundMinter {
     }
 
     return { event_id: eventId, type: eventType, occurred_at: occurredAt, payload }
+
+    });
   }
 }

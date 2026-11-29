@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AppContext } from '../../server.js';
 import type { ToolRegistry } from '../../ai/ToolRegistry.js';
-import { dualRegister } from './dualRegister.js';
+import { decisionRegister } from './decisionRegister.js';
 import { jsonResult, errorResult } from '../helpers.js';
 
 const LIBRARY_TYPES = ['material', 'labware', 'assay', 'reagent', 'buffer', 'cell_line', 'collection', 'context', 'operation_template'] as const;
@@ -25,7 +25,7 @@ const LIBRARY_SCHEMA_IDS: Record<string, string> = {
 
 export function registerLibraryTools(server: McpServer, ctx: AppContext, registry?: ToolRegistry): void {
   // library_search — Search library records
-  dualRegister(server, registry,
+  decisionRegister(ctx, server, registry,
     'library_search',
     `Generic search across library record types (materials, labware, assays, reagents, etc.). Valid types: ${LIBRARY_TYPES.join(', ')}. Do not use this as the primary tool for "what materials are available?" questions; prefer ranked addable-material or formulation tools for that.`,
     {
@@ -82,7 +82,7 @@ export function registerLibraryTools(server: McpServer, ctx: AppContext, registr
   );
 
   // library_promote — Promote an ontology term to a local library record
-  dualRegister(server, registry,
+  decisionRegister(ctx, server, registry,
     'library_promote',
     'Promote an ontology term to a local library record. Creates a new record from an ontology reference.',
     {

@@ -1,3 +1,5 @@
+import { recordChunks } from '../../transactions/recordOperation.js';
+import { token } from '../../revisions/RecordRevisionService.js';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -551,8 +553,9 @@ export async function flagDraftsSupersededByReextract(
   supersededAt: string,
 ): Promise<number> {
   const drafts = await store.list({ kind: 'extraction-draft' });
-  let flagged = 0;
-  for (const env of drafts) {
+  const results=await recordChunks(store,{operationId:'vendor-protocol/supersede/'+documentId+'/'+candidateRecordId+'/'+supersededAt,input:{documentId,candidateRecordId,supersededAt},message:'Flag superseded protocol drafts'},drafts.map(envelope=>({envelope})),async chunk=>{
+  let flagged=0;
+  for(const {envelope:env} of chunk){
     const payload = env.payload as Record<string, unknown> | undefined;
     if (!payload || payload.kind !== 'extraction-draft') continue;
     if (payload.status === 'promoted') continue;
@@ -576,9 +579,13 @@ export async function flagDraftsSupersededByReextract(
     };
     const result = await store.update({
       envelope: { recordId: env.recordId, schemaId: env.schemaId, payload: nextPayload },
+      ...(token(env)?{expectedSha:token(env)!}:{}),
       message: `VPDF-3: candidate ${candidateRecordId} re-extracted — flagged draft ${env.recordId} as built from a superseded candidate`,
     });
-    if (result.success) flagged++;
+    if(!result.success)throw new Error(result.error??'Could not mark the superseded draft.');
+    flagged++;
   }
   return flagged;
+  });
+  return results.reduce((sum,count)=>sum+count,0);
 }

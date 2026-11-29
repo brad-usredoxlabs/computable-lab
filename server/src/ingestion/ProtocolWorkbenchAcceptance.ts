@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { DraftError, FormDraftService, type CompiledDraft } from '../drafts/FormDraftService.js';
 import { object, token, withRecordLock, RecordRevisionService, type RevisionRef } from '../revisions/RecordRevisionService.js';
@@ -63,6 +64,7 @@ export class ProtocolWorkbenchAcceptance {
     return new FormDraftService(this.ctx, this.actor).reject(input);
   }
   async attach(input: Review, expectedRunToken: string) {
+    return recordDecision(this.ctx.store,{input:{input,expectedRunToken},message:'ProtocolWorkbenchAcceptance.attach'},async()=>{
     return withRecordLock(this.ctx.store, `write:${this.runId}`, async () => {
       const { draft, compiled } = await this.review(input.draftId);
       if (draft.status !== 'accepted') throw new DraftError('Finish saving this procedure before attaching it.', 409);
@@ -88,6 +90,8 @@ export class ProtocolWorkbenchAcceptance {
       const saved = await this.ctx.store.update({ envelope: { ...run, payload: next }, expectedSha: expectedRunToken, actor: this.actor, message: `Attach reviewed procedure ${id} to ${this.runId}` });
       if (!saved.success) throw new DraftError(saved.error ?? 'Attachment failed. Reload and retry.', 409);
       return this.get();
+    });
+
     });
   }
 }

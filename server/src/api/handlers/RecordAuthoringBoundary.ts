@@ -42,14 +42,17 @@ export class RecordAuthoringBoundary {
           input: {body:request.body, params:request.params, query:request.query},
           message: 'Record ' + operation,
         });
-        const outcome = await this.store.transaction!(transaction, () => this.scope.run(effects, async () => {
+        // Material normalization may retrieve ontology data. Prepare it without
+        // holding a save transaction, then revalidate against the same committed base.
+        const prepared = await this.store.withActor!(transaction.actorId,()=>this.store.prepareRecords!(() => this.scope.run(effects, async () => {
           const value = await handler(request, reply), body = object(value);
           if (body.success === false || body.error || reply.statusCode >= 400) {
             rejected = value;
             throw new Error(String(body.message ?? body.error ?? 'Record operation refused.'));
           }
           return value;
-        }));
+        })));
+        const outcome = await this.store.transaction!(transaction, async () => {await prepared.apply();return prepared.value;});
         if (outcome.status === 'unchanged') return outcome.value;
         if (outcome.status === 'not-committed') {
           if (rejected !== undefined) return rejected;
@@ -80,6 +83,7 @@ export class RecordAuthoringBoundary {
           transaction:{status:'committed', receipt:outcome.receipt, ...(outcome.postCommitError ? {diagnostic:outcome.postCommitError} : {})},
         } as T;
       } catch (error) {
+        if(rejected!==undefined)return rejected;
         if (published) return {...object(response), success:true, transaction:{status:'committed', receipt:published.receipt, diagnostic:(error as Error).message}} as T;
         reply.status(503);
         return {success:false, error:'RECORD_SAVE_FAILED', message:(error as Error).message} as T;

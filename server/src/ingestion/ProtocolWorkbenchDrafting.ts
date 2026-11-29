@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 import { createHash } from 'node:crypto';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import type { ValidationResult } from '../types/common.js';
@@ -80,7 +81,7 @@ export class ProtocolWorkbenchDrafting {
       if (pending.hash !== identity) throw new Error('Another authoring operation is already in progress');
       return pending.result;
     }
-    const result = this.perform(actor, runId, input);
+    const result = prepareRecordDecision(this.deps.store,{actorId:actor,input:{runId,input},message:'Prepare source protocol workbench'},()=>this.perform(actor,runId,input));
     this.pending.set(key, { hash: identity, result });
     try { return await result; } finally { this.pending.delete(key); }
   }

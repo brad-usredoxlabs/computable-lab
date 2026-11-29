@@ -1,3 +1,4 @@
+import { transactionRoutes } from '../../transactions/httpDecisions.js';
 /**
  * Protocol Steps API Routes
  *
@@ -294,6 +295,7 @@ export function registerProtocolStepsRoutes(
   fastify: FastifyInstance,
   ctx: AppContext,
 ) {
+  const decisions = transactionRoutes(fastify,ctx,'protocol-steps');
   // ========================================================================
   // GET /api/protocols/:protocolId/steps
   // ========================================================================
@@ -377,7 +379,7 @@ export function registerProtocolStepsRoutes(
   // ========================================================================
   // PATCH /api/protocols/:protocolId/steps/:stepId
   // ========================================================================
-  fastify.patch<
+  decisions.patch<
     { Params: { protocolId: string; stepId: string }; Body: UpdateStepRequest },
     StepResponse | ErrorResponse
   >('/protocols/:protocolId/steps/:stepId', async (
@@ -471,7 +473,7 @@ export function registerProtocolStepsRoutes(
   // ========================================================================
   // POST /api/protocols/:protocolId/steps
   // ========================================================================
-  fastify.post<
+  decisions.post<
     { Params: { protocolId: string }; Body: CreateStepRequest },
     StepResponse | ErrorResponse
   >('/protocols/:protocolId/steps', async (
@@ -563,7 +565,7 @@ export function registerProtocolStepsRoutes(
   // ========================================================================
   // DELETE /api/protocols/:protocolId/steps/:stepId
   // ========================================================================
-  fastify.delete<
+  decisions.delete<
     { Params: { protocolId: string; stepId: string } },
     { success: true; deletedStepId: string } | ErrorResponse
   >('/protocols/:protocolId/steps/:stepId', async (
@@ -714,7 +716,7 @@ export function registerProtocolStepsRoutes(
   // ========================================================================
   // PATCH /api/protocols/:protocolId/steps/:stepId/settings
   // ========================================================================
-  fastify.patch<
+  decisions.patch<
     { Params: { protocolId: string; stepId: string }; Body: UpdateSettingsRequest },
     SettingsResponse | ErrorResponse
   >('/protocols/:protocolId/steps/:stepId/settings', async (
@@ -780,7 +782,7 @@ export function registerProtocolStepsRoutes(
   // {events, labwares} and point the step's subGraphRef at it (concept →
   // realization). Replaces any prior committed realization.
   // ========================================================================
-  fastify.post<{
+  decisions.post<{
     Params: { protocolId: string; stepId: string };
     Body: { events?: unknown[]; labwares?: unknown[]; equipments?: unknown[] };
   }>(

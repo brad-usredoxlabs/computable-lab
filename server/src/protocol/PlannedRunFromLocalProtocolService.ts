@@ -1,3 +1,4 @@
+import { recordDecision } from '../transactions/recordOperation.js';
 /**
  * PlannedRunFromLocalProtocolService
  *
@@ -50,6 +51,7 @@ export class PlannedRunFromLocalProtocolService {
     localProtocolRef: string | string[],
     options: CreatePlannedRunOptions = {},
   ): Promise<CreatePlannedRunResult> {
+    return recordDecision(this.store,{input:{localProtocolRef,options},message:'PlannedRunFromLocalProtocolService.createFromLocalProtocol'},async()=>{
     // Normalise to ordered, de-duplicated array
     let refs: string[];
     if (typeof localProtocolRef === 'string') {
@@ -171,5 +173,7 @@ export class PlannedRunFromLocalProtocolService {
     await this.store.create({ envelope, message: 'plan from local-protocol' });
 
     return { ok: true, plannedRunRef: recordId, envelope };
+
+    });
   }
 }

@@ -1,3 +1,5 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
+import { recordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 import { extractAddMaterialVolume, normalizeRef, resolveAddMaterialRef } from '../materials/AddMaterialSupport.js';
@@ -456,6 +458,7 @@ export class ProtocolExtractionService {
     title?: string;
     tags?: string[];
   }): Promise<{ recordId: string; draft: ProtocolExtractionDraft }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ProtocolExtractionService.extractDraftFromEventGraph'},async()=>{
     if (typeof input.eventGraphId !== 'string' || input.eventGraphId.trim().length === 0) {
       throw new ProtocolExtractionError('BAD_REQUEST', 'eventGraphId is required', 400);
     }
@@ -522,6 +525,8 @@ export class ProtocolExtractionService {
       recordId: draftRecordId,
       draft: extractionDraft,
     };
+
+    });
   }
 
   /**
@@ -543,6 +548,7 @@ export class ProtocolExtractionService {
     auditRecordId: string;
     draftStatus: 'promoted' | 'partially_promoted';
   }> {
+    return recordDecision(this.ctx.store,{input:{draftId,candidateIndex},message:'ProtocolExtractionService.promoteDraft'},async()=>{
     // Load the extraction-draft
     const draftEnvelope = await this.ctx.store.get(draftId);
     if (!draftEnvelope) {
@@ -680,6 +686,8 @@ export class ProtocolExtractionService {
       auditRecordId: auditRecord.recordId as string,
       draftStatus: newStatus,
     };
+
+    });
   }
 
   /**
@@ -693,6 +701,7 @@ export class ProtocolExtractionService {
     title?: string;
     tags?: string[];
   }): Promise<{ recordId: string; envelope: RecordEnvelope }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ProtocolExtractionService.saveFromEventGraph'},async()=>{
     // Step 1: Extract draft
     const { recordId: draftId } = await this.extractDraftFromEventGraph(input);
 
@@ -709,6 +718,8 @@ export class ProtocolExtractionService {
       recordId: canonicalRecordId,
       envelope: canonicalEnvelope,
     };
+
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -731,6 +742,8 @@ export class ProtocolExtractionService {
     regenerate?: boolean;
     title?: string;
   }): Promise<{ recordId: string; draft: ProtocolExtractionDraft }> {
+    if(this.ctx.store.transactionRequest&&!this.ctx.store.activeTransaction?.()&&!this.ctx.store.preparingRecords?.())return prepareRecordDecision(this.ctx.store,{input:{input},message:'ProtocolExtractionService.createDraftFromVendorPdf'},()=>this.createDraftFromVendorPdf(input));
+
     if (typeof input.vendorPdfId !== 'string' || input.vendorPdfId.trim().length === 0) {
       throw new ProtocolExtractionError('BAD_REQUEST', 'vendorPdfId is required', 400);
     }

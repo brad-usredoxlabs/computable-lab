@@ -5,10 +5,34 @@ import type { RepoAdapter, RepoFile, ListFilesOptions, CreateFileOptions, Update
 import { relativeRepoPathSchema, TransactionContractError } from '../transactions/contract.js';
 const hash = (content: string) => createHash('sha256').update(content, 'utf8').digest('hex');
 export class TransactionRepository implements RepoAdapter {
+    readonly rawPaths = new Set<string>();
     readonly staged = new Map<string, string | null>();
     readonly reads = new Map<string, TransactionPlan['reads'][number]>();
     private writable = true;
     constructor(readonly backing: RepoAdapter, readonly snapshot: CommittedReadSnapshot, readonly onStage: () => void = () => { }) { }
+    /** Raw artifacts join the same publication, but cannot bypass record validation. */
+    files(): RepoAdapter {
+        const check = (path: string) => {
+            relativeRepoPathSchema.parse(path);
+            if (/\.ya?ml$/i.test(path) || path.startsWith('.computable/'))
+                throw new TransactionContractError('invalid-plan', 'Use the record store for YAML records; reserved transaction metadata cannot be supplied.');
+            this.rawPaths.add(path);
+        };
+        const checked=async(result:Promise<FileOperationResult>)=>{const value=await result;if(!value.success)throw new TransactionContractError('conflict',value.error??'Repository artifact mutation failed.');return value;};
+        return {
+            getFile: path => this.getFile(path), fileExists: path => this.fileExists(path), listFiles: options => this.listFiles(options),
+            getHistory: () => this.getHistory(),
+            createFile: options => { check(options.path); return checked(this.createFile(options)); },
+            updateFile: options => { check(options.path); return checked(this.updateFile(options)); },
+            deleteFile: options => { check(options.path); return checked(this.deleteFile(options)); },
+        };
+    }
+    async stageResult(path:string,content:string):Promise<void> {
+        this.assertWritable();
+        if (!/^\.computable\/operation-results\/TXN-[A-F0-9]+\.json$/.test(path) || await this.getFile(path))
+            throw new TransactionContractError('conflict','Operation results must be created once under their transaction identity.');
+        this.rawPaths.add(path); this.staged.set(path,content); this.onStage();
+    }
     close() { this.writable = false; }
     private assertWritable() {
         if (!this.writable)

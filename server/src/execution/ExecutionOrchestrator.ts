@@ -1,3 +1,5 @@
+import { recordRepository } from '../transactions/recordOperation.js';
+import { recordDecision } from '../transactions/recordOperation.js';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { AppContext } from '../server.js';
@@ -257,6 +259,7 @@ export class ExecutionOrchestrator {
     bindings?: unknown;
     compilerContext?: ProtocolCompilerContext;
   }): Promise<{ recordId: string; envelope: RecordEnvelope<PlannedRunPayload> }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ExecutionOrchestrator.createPlannedRun'},async()=>{
     if (typeof input.title !== 'string' || input.title.trim().length === 0) {
       throw new ExecutionError('BAD_REQUEST', 'title is required', 400);
     }
@@ -331,12 +334,15 @@ export class ExecutionOrchestrator {
     }
 
     return { recordId, envelope: result.envelope as RecordEnvelope<PlannedRunPayload> };
+
+    });
   }
 
   async compilePlannedRun(input: {
     plannedRunId: string;
     targetPlatform: string;
   }): Promise<{ robotPlanId: string; envelope: RecordEnvelope<RobotPlanPayload> }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ExecutionOrchestrator.compilePlannedRun'},async()=>{
     const plannedRunEnvelope = await this.ctx.store.get(input.plannedRunId);
     if (!plannedRunEnvelope) {
       throw new ExecutionError('NOT_FOUND', `Planned run not found: ${input.plannedRunId}`, 404);
@@ -437,6 +443,8 @@ export class ExecutionOrchestrator {
     });
 
     return { robotPlanId, envelope: result.envelope as RecordEnvelope<RobotPlanPayload> };
+
+    });
   }
 
   private extractExecutionPlanRef(bindings: PlannedRunBindings | undefined): string | undefined {
@@ -508,6 +516,7 @@ export class ExecutionOrchestrator {
     emitter?: string;
     emitterVersion?: string;
   }> {
+    return recordDecision(this.ctx.store,{input:{input},message:'ExecutionOrchestrator.emitExecutionPlan'},async()=>{
     const context = await this.resolveExecutionPlanContext(input.executionPlanId);
     const validation = this.planningValidator.validate({
       eventGraph: context.eventGraph,
@@ -618,6 +627,8 @@ export class ExecutionOrchestrator {
       ...(compiled.emitter ? { emitter: compiled.emitter } : {}),
       ...(compiled.emitterVersion ? { emitterVersion: compiled.emitterVersion } : {}),
     };
+
+    });
   }
 
   async getRobotPlanArtifact(robotPlanId: string, role?: string): Promise<{
@@ -652,7 +663,7 @@ export class ExecutionOrchestrator {
 
     const uri = artifact.fileRef.uri;
     const repoPath = uri.startsWith('file:') ? uri.slice('file:'.length) : uri;
-    const file = await this.ctx.repoAdapter.getFile(repoPath);
+    const file = await recordRepository(this.ctx).getFile(repoPath);
     if (!file) {
       throw new ExecutionError('NOT_FOUND', `Artifact file not found: ${repoPath}`, 404);
     }
@@ -940,7 +951,7 @@ export class ExecutionOrchestrator {
     for (const artifact of artifacts) {
       const uri = artifact.fileRef.uri;
       const repoPath = uri.startsWith('file:') ? uri.slice('file:'.length) : uri;
-      const file = await this.ctx.repoAdapter.getFile(repoPath);
+      const file = await recordRepository(this.ctx).getFile(repoPath);
       if (!file) {
         throw new ExecutionError('NOT_FOUND', `Artifact file not found: ${repoPath}`, 404);
       }
@@ -959,16 +970,16 @@ export class ExecutionOrchestrator {
     content: string;
     message: string;
   }): Promise<FileOperationResult> {
-    const existing = await this.ctx.repoAdapter.getFile(input.path);
+    const existing = await recordRepository(this.ctx).getFile(input.path);
     if (!existing) {
-      return this.ctx.repoAdapter.createFile({
+      return recordRepository(this.ctx).createFile({
         path: input.path,
         content: input.content,
         message: input.message,
       });
     }
 
-    return this.ctx.repoAdapter.updateFile({
+    return recordRepository(this.ctx).updateFile({
       path: input.path,
       content: input.content,
       sha: existing.sha,

@@ -22,7 +22,7 @@ it('finds direct, bracketed, destructured and bound record writes rather than un
 it('refuses an inventoried site with no ownership and migration decision', () => {
     const site = { id: 'test', file: 'new/runtime.ts', line: 1, column: 1, kind: 'record-write' as const, method: 'create', receiver: 'store', symbol: 'save', call: 'store.create()', resolution: 'typed' as const };
     expect(() => reviewInventory([site], [])).toThrow(/No reviewed/);
-    expect(reviewInventory([site], [{ prefix: 'new/', owner: 'authoring', boundary: 'one save', migration: 'phase-5', notes: 'preserve actor' }])[0]).toMatchObject({ owner: 'authoring', migration: 'phase-5', boundary: 'one save Entry: save.' });
+    expect(reviewInventory([site], [{ prefix: 'new/', symbols:['save'], owner: 'authoring', boundary: 'one save', migration: 'phase-5-complete', notes: 'preserve actor' }])[0]).toMatchObject({ owner: 'authoring', migration: 'phase-5-complete', boundary: 'one save Entry: save.' });
 });
 it('keeps the complete source inventory synchronized with reviewed owners and boundaries', () => {
     const root = fileURLToPath(new URL('../../../', import.meta.url)), scan = scanTransactionInventory(root), reviewed = reviewInventory(scan.sites, loadInventoryPolicies(join(root, 'config/transactions/inventory-policy.json'))), saved = JSON.parse(readFileSync(join(root, 'specifications/transactions/write-inventory.json'), 'utf8'));
@@ -36,3 +36,9 @@ it('retains promisified Git calls, shell commands and dynamic adapter access as 
  writeFileSync(file, `declare const execFileAsync: Function; declare const execSync: Function; execFileAsync('git', ['reset', '--hard']); execSync('git rev-parse HEAD'); interface Repo {getFile():void;fileExists():void;listFiles():void;createFile():void;updateFile():void;deleteFile():void;getHistory():void};declare const repo:Repo;declare const method:keyof Repo;repo[method]();`);
  const sites=scanTransactionInventory(root,[file]).sites;expect(sites.map(site=>site.kind)).toEqual(['git-process','git-process','repository-write']);expect(sites[2].resolution).toBe('candidate');
 },30000);
+
+it('requires a reviewed symbol for a new scientific or filesystem writer in an existing area',()=>{
+ const policies=loadInventoryPolicies(fileURLToPath(new URL('../../../config/transactions/inventory-policy.json',import.meta.url)));
+ const base={id:'new',file:'server/src/ingestion/NewWriter.ts',line:1,column:1,method:'create',receiver:'store',symbol:'save',call:'store.create()',resolution:'typed' as const};
+ for(const kind of ['record-write','repository-write','filesystem-write'] as const)expect(()=>reviewInventory([{...base,kind}],policies)).toThrow(/No reviewed/);
+});

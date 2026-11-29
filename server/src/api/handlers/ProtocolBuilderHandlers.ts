@@ -1685,7 +1685,7 @@ export function createProtocolBuilderHandlers(
 
       try {
         const result = await promoteVendorProtocolEventGraph({
-          workspaceRoot,
+          workspaceRoot,...(store?{store}:{}),
           draft: draftResult,
           allowIncompleteCompile: true,
           allowEmptyEvents: false,

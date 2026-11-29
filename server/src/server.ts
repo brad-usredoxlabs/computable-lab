@@ -1,3 +1,4 @@
+import { installHttpDecisions } from './transactions/httpDecisions.js';
 import {createCompositionProposer} from './agent-runtime/CompositionProposer.js';
 import type {CompositionProposer} from './agent-runtime/compositionTypes.js';
 import {discoverComponents} from './agent-runtime/ComponentCatalogue.js';
@@ -1825,6 +1826,7 @@ export async function createServer(
     // Spec-sheet extraction: mounted unconditionally; Exa config is read live
     // per request so a key added in config takes effect without a restart.
     routeOpts.specSheetHandlers = createSpecSheetHandlers({ getAppConfig: () => ctx.appConfig });
+    installHttpDecisions(ctx,routeOpts);
     registerRoutes(instance, routeOpts);
     
     // Protocol Steps Routes (CRUD for protocol step sub-graphs, settings, etc.)

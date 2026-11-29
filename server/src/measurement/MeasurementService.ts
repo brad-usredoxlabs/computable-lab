@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { ParserRegistry } from './parsers/ParserRegistry.js';
 import { evaluateDeclaredCapabilityGate } from '../capabilities/DeclaredCapabilityGate.js';
@@ -120,6 +121,8 @@ export class MeasurementService {
     parserId?: string;
     rawData?: unknown;
   }): Promise<{ recordId: string }> {
+    if(this.ctx.store.transactionRequest&&!this.ctx.store.activeTransaction?.()&&!this.ctx.store.preparingRecords?.())return prepareRecordDecision(this.ctx.store,{input:{input},message:'MeasurementService.ingest'},()=>this.ingest(input));
+
     const parserId = input.parserId ?? 'generic_csv';
     const rawData = input.rawData;
     if (rawData === undefined || rawData === null || typeof rawData !== 'object') {

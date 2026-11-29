@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 /**
  * ProtocolIdeProjectionService — orchestrates Protocol IDE reruns through the
  * existing compiler pipeline.
@@ -175,6 +176,8 @@ export class ProtocolIdeProjectionService {
    * @returns ProjectionResponse with latest projection data
    */
   async executeProjection(request: ProjectionRequest): Promise<ProjectionResponse> {
+    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.())return prepareRecordDecision(this.store,{input:{request},message:'ProtocolIdeProjectionService.executeProjection'},()=>this.executeProjection(request));
+
     // 1. Load the session
     const sessionEnvelope = await this.store.get(request.sessionRef);
     if (!sessionEnvelope) {

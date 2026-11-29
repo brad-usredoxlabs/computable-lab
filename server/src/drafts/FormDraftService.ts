@@ -128,6 +128,11 @@ export class FormDraftService {
     // Only staged records get owner access; canonical reads use the ordinary authorization service.
     const context: AppContext = {...this.ctx,store:new Proxy(this.ctx.store,{
       get:(_target,key)=>{
+        // Capability probes are safe during compilation; publication methods remain unavailable.
+        if(key==='preparingRecords')return ()=>true;
+        if(key==='activeTransaction')return ()=>undefined;
+        if(key==='operationActor')return ()=>this.actor;
+        if(key==='transactionRequest'||key==='serviceIdentity')return undefined;
         if(key in stage.store)return stage.store[key as keyof typeof stage.store];
         throw new Error(`Store capability ${String(key)} is unavailable during compilation.`);
       },

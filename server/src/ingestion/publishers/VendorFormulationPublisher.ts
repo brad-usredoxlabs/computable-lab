@@ -1,3 +1,4 @@
+import { publishItems } from './publishChunks.js';
 import type { RecordEnvelope, RecordStore } from '../../store/types.js';
 import { createRecordRef } from '../records.js';
 import type { IngestionBundlePayload, IngestionCandidatePayload, IngestionPublishResult } from '../types.js';
@@ -32,7 +33,8 @@ export async function publishVendorFormulationBundle(args: {
     ? candidateData<{ items?: Array<{ id: string; name: string; domain: string }> }>(materialCandidate).items ?? []
     : [];
 
-  for (const item of materialItems) {
+  await publishItems(store,[bundle,...candidates],'materials',materialItems,[createdRecordIds,createdMaterialIds,createdMaterialSpecIds,createdRecipeIds],async chunk=>{
+  for (const item of chunk) {
     const existing = await store.get(item.id);
     if (existing) continue;
     const result = await store.create({
@@ -53,9 +55,11 @@ export async function publishVendorFormulationBundle(args: {
     if (!result.success) throw new Error(result.error ?? `Failed to create material ${item.id}`);
     createdRecordIds.push(item.id);
     createdMaterialIds.push(item.id);
-  }
+    }
+  });
 
-  for (const candidate of formulationCandidates) {
+  await publishItems(store,[bundle,...candidates],'formulations',formulationCandidates,[createdRecordIds,createdMaterialIds,createdMaterialSpecIds,createdRecipeIds],async chunk=>{
+  for (const candidate of chunk) {
     const payload = candidateData<{
       recordId: string;
       name: string;
@@ -94,9 +98,11 @@ export async function publishVendorFormulationBundle(args: {
     if (!result.success) throw new Error(result.error ?? `Failed to create material spec ${payload.recordId}`);
     createdRecordIds.push(payload.recordId);
     createdMaterialSpecIds.push(payload.recordId);
-  }
+    }
+  });
 
-  for (const candidate of recipeCandidates) {
+  await publishItems(store,[bundle,...candidates],'recipes',recipeCandidates,[createdRecordIds,createdMaterialIds,createdMaterialSpecIds,createdRecipeIds],async chunk=>{
+  for (const candidate of chunk) {
     const payload = candidateData<{
       recordId: string;
       name: string;
@@ -148,7 +154,8 @@ export async function publishVendorFormulationBundle(args: {
     if (!result.success) throw new Error(result.error ?? `Failed to create recipe ${payload.recordId}`);
     createdRecordIds.push(payload.recordId);
     createdRecipeIds.push(payload.recordId);
-  }
+    }
+  });
 
   return {
     bundleId: bundle.recordId,

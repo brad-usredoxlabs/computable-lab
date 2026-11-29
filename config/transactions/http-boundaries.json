@@ -1,0 +1,120 @@
+{
+  "equipmentHandlers": [
+    "createFromExa"
+  ],
+  "identityHandlers": [
+    "updateMe",
+    "putAccessPolicy",
+    "createGroup",
+    "addGroupMember",
+    "removeGroupMember"
+  ],
+  "libraryHandlers": [
+    "promoteOntologyTerm",
+    "promoteContext"
+  ],
+  "vocabHandlers": [
+    "mintTerm"
+  ],
+  "procurementHandlers": [
+    "generateProcurementDraft"
+  ],
+  "signatureHandlers": [
+    "mintSignature"
+  ],
+  "ownershipPolicyHandlers": [
+    "putOwnershipPolicy"
+  ],
+  "protocolPromotionHandlers": [
+    "createProtocolFromDraft",
+    "promoteFromRun"
+  ],
+  "extractHandlers": [
+    "promoteCandidate",
+    "rejectCandidate"
+  ],
+  "protocolIdeHandlers": [
+    "setProtocolIdeLabContextOverride"
+  ],
+  "protocolIntakeHandlers": [
+    "setProposalPrompt"
+  ],
+  "plannedRunHandlers": [
+    "createFromLocalProtocol",
+    "updateBindings",
+    "attachProtocol",
+    "detachProtocol",
+    "setSampleMap",
+    "compileRunPlan",
+    "buildPlanGraph"
+  ],
+  "materialLifecycleHandlers": [
+    "updateMaterialStatus",
+    "createMaterialInstance",
+    "splitMaterialInstance",
+    "createMaterialDerivation",
+    "promoteMaterialFromContext"
+  ],
+  "materialPrepHandlers": [
+    "createFormulation",
+    "executeRecipe"
+  ],
+  "runDraftHandlers": [
+    "acceptEventGraph",
+    "acceptMeaning",
+    "createResults",
+    "approveResults",
+    "acceptEvidence"
+  ],
+  "runSheetHandlers": [
+    "register"
+  ],
+  "semanticsHandlers": [
+    "createMeasurementContext",
+    "createWellGroup",
+    "createWellRoleAssignment"
+  ],
+  "vendorExaHandlers": [
+    "createFromExa"
+  ],
+  "treeHandlers": [
+    "attachTemplateToRunMethod",
+    "createRunFromTemplate",
+    "createUpstreamRunForInput",
+    "useExistingPlateForInput",
+    "promoteRunOutput",
+    "materializeTemplate",
+    "fileRecord"
+  ],
+  "ingestionHandlers": [
+    "approveBundle",
+    "attachExtractionSpec"
+  ],
+  "analysisHandlers": [
+    "createRevision",
+    "createRun",
+    "promoteArtifactHandler"
+  ],
+  "aiThreadHandlers": [
+    "promote"
+  ],
+  "componentHandlers": [
+    "createComponent",
+    "updateComponent",
+    "publishComponent",
+    "instantiateComponent",
+    "upgradeComponentInstance"
+  ],
+  "protocolHandlers": [
+    "useProtocolInRun",
+    "specializeForExperiment",
+    "promoteToProjectTemplate",
+    "saveFromEventGraph",
+    "extractProtocolDraft",
+    "promoteProtocolDraft",
+    "createAuthoringSession",
+    "applySuggestions",
+    "bindProtocol",
+    "compileMaterialIntents"
+  ]
+}

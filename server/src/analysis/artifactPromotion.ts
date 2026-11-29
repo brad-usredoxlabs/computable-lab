@@ -1,3 +1,4 @@
+import { prepareRecordDecision } from '../transactions/recordOperation.js';
 /**
  * artifactPromotion — turn any analysis-output-artifact into a `data-reference`
  * so a NEW analysis run can consume it directly as an input (A06 "Use Result in
@@ -39,6 +40,8 @@ export async function promoteArtifact(
   ctx: AppContext,
   artifactId: string,
 ): Promise<PromoteResult> {
+  if(ctx.store.transactionRequest&&!ctx.store.activeTransaction?.()&&!ctx.store.preparingRecords?.())return prepareRecordDecision(ctx.store,{input:{artifactId},message:'promoteArtifact'},()=>promoteArtifact(ctx,artifactId));
+
   const env: RecordEnvelope | null = await ctx.store.get(artifactId);
   if (!env) {
     throw new AnalysisServiceError('NOT_FOUND', `analysis-output-artifact not found: ${artifactId}`, 404);

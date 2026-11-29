@@ -1,0 +1,159 @@
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+stdout | src/api/handlers/RecordHandlers.authoring.test.ts
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/api/handlers/RecordHandlers.authoring.test.ts > QMS8-B update leg fires only on declared guardWhenChanged keys > a no-op update never fires the gate (undeclared change ⇒ no actor check)
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+ ✓ src/api/handlers/RecordHandlers.authoring.test.ts  (21 tests) 793ms
+stderr | src/store/RecordTransactions.test.ts > record transaction unit of work (real Git and schema corpus) > preserves response-level refusals when atomic policy planning strips an unresolved grant
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"STU-REFUSAL","principalType":"group","principalId":"GRP-MISSING","reason":"declared default grant 'group:GRP-MISSING' does not resolve on the group surface — the grant is REFUSED (stripped at mint), not stamped inert"}
+
+stderr | src/store/RecordTransactions.test.ts > record transaction unit of work (real Git and schema corpus) > preserves response-level refusals when atomic policy planning strips an unresolved grant
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"STU-REFUSAL","principalType":"group","principalId":"GRP-MISSING","reason":"declared default grant 'group:GRP-MISSING' does not resolve on the group surface — the grant is REFUSED (stripped at mint), not stamped inert"}
+
+stdout | src/store/RecordTransactions.test.ts > record transaction unit of work (real Git and schema corpus) > preserves append-only and declared content-lock walls for the complete staged unit
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/store/RecordTransactions.test.ts > record transaction unit of work (real Git and schema corpus) > stages lifecycle bypass audit and its policy alongside the state change
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Initializing app with base path: /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Loading schemas from: /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Failed to load predicate registry: ENOENT: no such file or directory, open '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/registry/predicates.registry.yaml'
+Failed to read lifecycle directory /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/core/lifecycles: ENOENT: no such file or directory, scandir '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/core/lifecycles'
+Failed to load registry-kind lifecycle coverage: ENOENT: no such file or directory, open '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/registry/registry-kinds.registry.yaml'
+Failed to load policy bundles: ENOENT: no such file or directory, scandir '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/core/policy-bundles'
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Loaded 4 schemas
+Added 4 schemas to validator
+Loaded 0 lint specs, 0 rules
+Loaded 0 lifecycle specs
+Loaded 0 policy bundles
+Loaded 6 material authoring profiles
+No repository configured; using durable embedded Git repository: main
+Repository storage mode: embedded-git
+  Data dir: /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/data
+Creating EmbeddedGitRepoAdapter for repository: main
+  Data dir: /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/data
+  Branch: main
+  Mode: durable local Git (no network remote)
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Scratch workspace initialization failed: Error: Cannot initialize the scratch study: Validation failed
+    at Module.ensureScratchStudy (/home/brad/Projects/computable-lab-cc/server/src/workspace/ensureScratchStudy.ts:22:26)
+    at Module.initializeApp (/home/brad/Projects/computable-lab-cc/server/src/server.ts:576:23)
+    at /home/brad/Projects/computable-lab-cc/server/src/execution/ExecutionTaskService.test.ts:90:11
+    at async Promise.all (index 0)
+    at callSuiteHook (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:700:23)
+    at runSuite (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:892:27)
+    at runSuite (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:909:15)
+    at runFiles (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:958:5)
+    at startTests (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:967:3)
+    at file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/vitest@1.6.1_@types+node@20.19.41_jsdom@29.1.1_lightningcss@1.32.0_supports-color@7.2.0_terser@5.48.0/node_modules/vitest/dist/chunks/runtime-runBaseTests.oAvMKtQC.js:116:7
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Failed to bootstrap local admin user: Validation failed
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Loaded 0 UI specs
+Loaded 4 platform manifests from fallback
+Rebuilding record index...
+[index-manager] merged 141 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 141 records
+Index built with 141 records
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+JSON-LD index seeded with 0 records
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Biology term seeding failed (non-fatal): Error: ENOENT: no such file or directory, open '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/registry/biological-types/biological-types.yaml'
+    at Proxy.readFileSync (node:fs:624:20)
+    at loadBiologicalTypesRegistry (/home/brad/Projects/computable-lab-cc/server/src/ontology/biologicalTypes.ts:352:24)
+    at Module.loadDefaultBiologicalTypesRegistry (/home/brad/Projects/computable-lab-cc/server/src/ontology/biologicalTypes.ts:357:10)
+    at Module.seedBiologicalTerms (/home/brad/Projects/computable-lab-cc/server/src/terms/seedBiologicalTerms.ts:62:20)
+    at Module.initializeApp (/home/brad/Projects/computable-lab-cc/server/src/server.ts:685:26)
+    at /home/brad/Projects/computable-lab-cc/server/src/execution/ExecutionTaskService.test.ts:90:11
+    at async Promise.all (index 0)
+    at callSuiteHook (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:700:23)
+    at runSuite (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:892:27)
+    at runSuite (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:909:15) {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/registry/biological-types/biological-types.yaml'
+}
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+App initialized
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Seed protocol materialization failed (non-fatal): Error: Migration stopped after 0 committed chunk(s). Validation failed
+    at /home/brad/Projects/computable-lab-cc/server/src/protocols/seedProtocols.ts:57:33
+    at /home/brad/Projects/computable-lab-cc/server/src/transactions/recordOperation.ts:83:21
+    at /home/brad/Projects/computable-lab-cc/server/src/store/RecordTransactions.ts:368:31
+    at recordDecision (/home/brad/Projects/computable-lab-cc/server/src/transactions/recordOperation.ts:81:19)
+    at Module.recordChunks (/home/brad/Projects/computable-lab-cc/server/src/transactions/recordOperation.ts:158:22)
+    at Module.ensureSeedProtocols (/home/brad/Projects/computable-lab-cc/server/src/protocols/seedProtocols.ts:51:18)
+    at Module.initializeApp (/home/brad/Projects/computable-lab-cc/server/src/server.ts:708:19)
+    at /home/brad/Projects/computable-lab-cc/server/src/execution/ExecutionTaskService.test.ts:90:11
+    at async Promise.all (index 0)
+    at callSuiteHook (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:700:23) {
+  transaction: {
+    status: 'not-committed',
+    error: { code: 'validation', message: 'Validation failed' },
+    recovery: 'correct-input'
+  },
+  completedChunks: 0,
+  completedResults: []
+}
+
+ ✓ src/execution/ExecutionTaskService.test.ts  (1 test) 4093ms
+ ✓ src/store/RecordTransactions.test.ts  (25 tests) 28102ms
+
+ Test Files  3 passed (3)
+      Tests  47 passed (47)
+   Start at  18:50:41
+   Duration  30.46s (transform 8.03s, setup 1ms, collect 13.24s, tests 32.99s, environment 1ms, prepare 2.10s)

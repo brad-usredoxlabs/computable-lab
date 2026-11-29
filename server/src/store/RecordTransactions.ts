@@ -1,4 +1,4 @@
-import type { RecordOperation } from '../transactions/recordOperation.js';
+import { operationResultPath, type RecordOperation } from '../transactions/recordOperation.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -45,6 +45,8 @@ function receiptResult(result: TransactionResult): TransactionResult {
 }
 /** Instance-scoped async context; no process-global current transaction. */
 export class RecordTransactions {
+    private readonly actors = new AsyncLocalStorage<string>();
+    private readonly preparation = new AsyncLocalStorage<{store:RecordStore;committed:RecordStore;overlay:TransactionRepository;pending:Set<Promise<unknown>>;fail:(error:unknown)=>void}>();
     private readonly context = new AsyncLocalStorage<Context>();
     constructor(private readonly repo: RepoAdapter, private readonly factory: TransactionStoreFactory) { }
     async verifyVersion(recordId: string, expectedSha: string|undefined, commit: string): Promise<string|undefined> {
@@ -63,10 +65,118 @@ export class RecordTransactions {
             requestFingerprint:contentHash({input:operation.input,durability}),message:operation.message,durability,nesting:'join',
             limits:{maxRecords:1000,maxFiles:1500,maxBytes:32*1024*1024,maxDurationMs:60000}});
     }
+    serviceIdentity():string { return this.factory.serviceActor; }
+    actor():string|undefined { return this.context.getStore()?.request.actorId ?? this.actors.getStore(); }
+    withActor<T>(actor:string,work:()=>Promise<T>):Promise<T> {
+        if(this.context.getStore() && this.context.getStore()!.request.actorId!==actor)throw new TransactionContractError('conflict','The authenticated actor cannot change inside a transaction.');
+        return this.actors.run(actor,work);
+    }
+    serviceRun<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>):Promise<RecordTransactionOutcome<T>> {
+        if(request.actorId!==this.factory.serviceActor)throw new TransactionContractError('forbidden','Only the configured internal service identity can use service authority.');
+        return this.run(request,work,{trusted:true,ownership:false});
+    }
+    isPreparing():boolean { return Boolean(this.preparation.getStore()); }
+    async prepareDecision<T>(work:()=>Promise<T>):Promise<T> {
+        const context=this.preparation.getStore();
+        if(!context)throw new TransactionContractError('conflict','No record preparation is active.');
+        const pending=work();context.pending.add(pending);
+        pending.then(()=>context.pending.delete(pending),error=>{context.pending.delete(pending);context.fail(error);});
+        return pending;
+    }
+    async find(input:TransactionRequest):Promise<TransactionResult|null> {
+        try { const request=transactionRequestSchema.parse(input); this.assertSupported(request);
+            return await this.repo.lookupReceipt!(identity(request)) ? this.recover(request) : null;
+        } catch(error) {
+            if(error instanceof TransactionContractError)return fail(error);
+            return {status:'outcome-unknown',identity:identity(input),diagnostic:String(error),recovery:'lookup-receipt'};
+        }
+    }
+    /** Pure staging for long preparation. No root async context, publication lock or transaction deadline is held. */
+    async prepare<T>(prepare:(store:RecordStore)=>Promise<T>):Promise<{value:T;apply:()=>Promise<void>}> {
+        if(this.context.getStore())throw new TransactionContractError('forbidden','External preparation cannot run in an open record transaction.');
+        const snapshot=await this.repo.captureSnapshot!(),overlay=new TransactionRepository(this.repo,snapshot);
+        const raw=this.factory.create(overlay,{onUpsert(){},onDelete(){}},true);
+        const options=new Map<string,Options>(),pending=new Set<Promise<unknown>>();let failure:unknown;
+        const stage=this.facade(raw,true);
+        stage.preparingRecords=()=>true;
+        stage.activeTransaction=()=>undefined;
+        stage.operationActor=()=>this.actor();
+        stage.serviceIdentity=()=>this.serviceIdentity();
+        stage.transactionRequest=operation=>this.request(operation);
+        stage.preparationDecision=work=>this.prepareDecision(work);
+        stage.transactionRepository=()=>overlay.files();
+        stage.transaction=async()=>{throw new TransactionContractError('forbidden','Preparation cannot publish records.');};
+        for(const kind of ['create','update','delete'] as const)(stage[kind] as unknown)=(input:Options)=>{
+            const operation=(async()=>{
+                const result=await Reflect.apply(raw[kind],raw,[input]);
+                options.set('recordId' in input?input.recordId:input.envelope.recordId,input);
+                if(!result.success)failure??=new Error(result.error??'A prepared mutation was refused.');
+                if(result.envelope?.meta?.path&&overlay.staged.has(result.envelope.meta.path))delete result.envelope.meta.gitCommit;
+                return result;
+            })();
+            pending.add(operation);operation.then(()=>pending.delete(operation),error=>{pending.delete(operation);failure??=error;});
+            return operation;
+        };
+        let value:T;
+        try { value=await this.preparation.run({store:stage,committed:this.readonlyStore(snapshot),overlay,pending,fail:error=>{failure??=error;}},()=>prepare(stage));
+            while(pending.size)await Promise.all([...pending]);
+        } catch(error) { overlay.close(); throw error; }
+        if(failure){overlay.close();throw failure;}
+        const writes=await overlay.writes();overlay.close();
+        return {value,apply:async()=>{
+            const current=this.context.getStore();
+            if(!current||current.phase!=='staging'||current.snapshot.commit!==snapshot.commit)
+                throw new TransactionContractError('conflict','Sources changed during preparation. Retain the prepared output and renew the save.');
+            for(const write of writes){
+                if(overlay.rawPaths.has(write.path)){
+                    const files=current.overlay.files(),before=await files.getFile(write.path);
+                    const result=write.operation==='delete'?before?await files.deleteFile({path:write.path,sha:before.sha,message:current.request.message}):{success:true}
+                        :before?await files.updateFile({path:write.path,sha:before.sha,content:write.content!,message:current.request.message})
+                        :await files.createFile({path:write.path,content:write.content!,message:current.request.message});
+                    if(!result.success)throw new TransactionContractError('storage',result.error??'Could not stage a prepared artifact.');
+                    continue;
+                }
+                const source=write.operation==='delete'?await this.repo.getFile(write.path,snapshot):{content:write.content};
+                const envelope=source&&parseRecord(source.content,write.path).envelope;
+                if(!envelope)throw new TransactionContractError('invalid-plan','Prepared output is not a validated record.');
+                const previous=await current.store.get(envelope.recordId),original=options.get(envelope.recordId);
+                const flags=original&&'envelope' in original?{...(original.skipValidation?{skipValidation:true}:{}),...(original.skipLint?{skipLint:true}:{}),...(original.actor?{actor:original.actor}:{})}:{};
+                const result=write.operation==='delete'?previous?await current.store.delete({recordId:envelope.recordId,...((previous.meta?.contentSha??previous.meta?.commitSha)?{expectedSha:(previous.meta?.contentSha??previous.meta?.commitSha)!}:{})}):{success:true}
+                    :previous?await current.store.update({envelope,...flags,...((previous.meta?.contentSha??previous.meta?.commitSha)?{expectedSha:(previous.meta?.contentSha??previous.meta?.commitSha)!}:{})})
+                    :await current.store.create({envelope,...flags});
+                if(!result.success)throw new TransactionContractError('validation',result.error??'Could not save prepared records.');
+            }
+        }};
+    }
+    async stageValue(request:TransactionRequest,value:unknown):Promise<void> {
+        const context=this.context.getStore();
+        if(!context || context.phase!=='staging' || transactionId(context.request)!==transactionId(request) || context.request.requestFingerprint!==request.requestFingerprint)
+            throw new TransactionContractError('conflict','Only the active decision can stage its result.');
+        await context.overlay.stageResult(operationResultPath(request),JSON.stringify({version:1,identity:{actorId:request.actorId,operationId:request.operationId,requestFingerprint:request.requestFingerprint},hasValue:value!==undefined,...(value!==undefined?{value}:{})})+'\n');
+    }
+    async value(request:TransactionRequest, receipt:PublishedTransactionReceipt):Promise<unknown> {
+        validatePublishedReceipt(receipt,request);
+        const path = operationResultPath(request), proof = receipt.document.writes.find(write => write.path === path);
+        const file = await this.repo.getFile(path,{repositoryId:request.repositoryId,commit:receipt.commit});
+        if (!file || !proof?.afterContentHash || createHash('sha256').update(file.content).digest('hex') !== proof.afterContentHash)
+            throw new TransactionContractError('conflict','The committed operation result could not be verified.');
+        const result = JSON.parse(file.content);
+        if (result.version !== 1 || result.identity?.actorId !== request.actorId || result.identity?.operationId !== request.operationId || result.identity?.requestFingerprint !== request.requestFingerprint)
+            throw new TransactionContractError('conflict','The operation result belongs to a different request.');
+        return result.hasValue ? result.value : undefined;
+    }
+    activeRequest(): TransactionRequest | undefined { return this.context.getStore()?.request; }
+    repository(): RepoAdapter | undefined {
+        const context = this.context.getStore();
+        if (!context) return this.preparation.getStore()?.overlay.files();
+        if (context.phase !== 'staging') throw new TransactionContractError('conflict', 'The record transaction is closed.');
+        return context.overlay.files();
+    }
+    hasWrites(): boolean { return Boolean(this.context.getStore()?.overlay.staged.size); }
     current(): RecordStore | undefined {
         const context = this.context.getStore();
         if (!context)
-            return undefined;
+            return this.preparation.getStore()?.store;
         if (context.phase !== 'staging')
             throw new TransactionContractError('conflict', 'The record transaction has finished staging.');
         return context.store;
@@ -79,7 +189,7 @@ export class RecordTransactions {
             throw new TransactionContractError('unsupported', 'Requested transaction durability is unavailable.');
     }
     private readonlyStore(snapshot: CommittedReadSnapshot, seedReader?: (path: string) => string): RecordStore { const overlay = new TransactionRepository(this.repo, snapshot); overlay.close(); const store = this.factory.create(overlay, { onUpsert() { }, onDelete() { } }, false, seedReader); return { ...this.facade(store), create: async () => { throw new Error('Committed snapshots are read-only.'); }, update: async () => { throw new Error('Committed snapshots are read-only.'); }, delete: async () => { throw new Error('Committed snapshots are read-only.'); } }; }
-    private facade(store: RecordStore): RecordStore {
+    private facade(store: RecordStore, preparationFallback=false): RecordStore {
         return {
             get: id => store.get(id), getByPath: path => store.getByPath(path),
             getWithValidation: input => store.getWithValidation(input), list: filter => store.list(filter),
@@ -92,7 +202,8 @@ export class RecordTransactions {
                 // bytes. The pinned committed base still proves the old token;
                 // staged new versions have no containing commit of their own.
                 const context = this.context.getStore();
-                return context?.raw === store ? context.committed.getVerifiedCommit?.(id,sha) : undefined;
+                if(context?.raw===store)return context.committed.getVerifiedCommit?.(id,sha);
+                return preparationFallback?this.preparation.getStore()?.committed.getVerifiedCommit?.(id,sha,ancestor):undefined;
             },
             create: input => store.create(input), update: input => store.update(input), delete: input => store.delete(input),
         };
@@ -104,6 +215,7 @@ export class RecordTransactions {
                 throw new Error('The transaction has closed.');
             return read(context.committed);
         }
+        if(this.preparation.getStore())return read(this.preparation.getStore()!.committed);
         this.assertSupported();
         return read(this.readonlyStore(await this.repo.captureSnapshot!()));
     }
@@ -183,6 +295,10 @@ export class RecordTransactions {
         context = { request, snapshot, overlay, raw, committed, store, phase: 'staging', pending: new Set(), owners: new Map(), mintRefusals: new Map(), seeds, trusted, ownership, metadata: committed, started: performance.now() };
         for (const kind of ['create', 'update', 'delete'] as const)
             (store[kind] as unknown) = (input: Options) => this.track(context, this.stage(context, kind, input));
+        store.stageTransactionValue = (request,value) => this.stageValue(request,value);
+        store.activeTransaction = () => { assertActive(); return context.request; };
+        store.transactionRepository = () => { assertActive(); return overlay.files(); };
+        store.hasTransactionWrites = () => { assertActive(); return Boolean(overlay.staged.size); };
         store.transaction = async (nested, work) => { assertActive(); return this.run(nested, work); };
         store.withCommittedSnapshot = async (read) => { assertActive(); return read(committed); };
         context.metadata = { ...this.facade(committed), create: input => this.track(context, this.stage(context, 'create', input, true)) };
@@ -192,6 +308,7 @@ export class RecordTransactions {
         trusted: boolean;
         ownership: boolean;
     }): Promise<RecordTransactionOutcome<T>> {
+        if(this.preparation.getStore())throw new TransactionContractError('forbidden','Preparation cannot publish scientific records.');
         const started = performance.now();
         let request: TransactionRequest;
         try {
@@ -260,6 +377,7 @@ export class RecordTransactions {
                     return { status: 'unchanged', value };
                 const changes: RecordChange[] = [];
                 for (const write of writes) {
+                    if (context.overlay.rawPaths.has(write.path)) { write.category = 'repository-file'; continue; }
                     const source = write.operation === 'delete' ? await this.repo.getFile(write.path, snapshot) : { content: write.content };
                     const record = source && parseRecord(source.content, write.path).envelope;
                     if (!record)
@@ -322,7 +440,7 @@ export class RecordTransactions {
             const transaction = fail(new TransactionContractError('unsupported', 'Standalone record saves require autoCommit; use an explicit transaction.'));
             return {success:false,error:'Standalone record saves require autoCommit; use an explicit transaction.',transaction};
         }
-        const explicit = 'actor' in options ? options.actor : undefined;
+        const explicit = options.actor ?? this.actors.getStore();
         const creator = 'envelope' in options ? options.envelope.meta?.createdBy : undefined;
         const actor = explicit ?? (kind === 'create' && creator?.startsWith('USR-') ? creator : undefined);
         const scientist = actor?.startsWith('USR-') ?? false;

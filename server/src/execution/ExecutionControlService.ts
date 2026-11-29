@@ -1,3 +1,4 @@
+import { recordDecision, assertDispatchReady } from '../transactions/recordOperation.js';
 import type { AppContext } from '../server.js';
 import { ExecutionError } from './ExecutionOrchestrator.js';
 import { SidecarRunner } from './sidecar/SidecarRunner.js';
@@ -283,6 +284,7 @@ export class ExecutionControlService {
   }
 
   async cancelRobotPlan(robotPlanId: string): Promise<Record<string, unknown>> {
+    assertDispatchReady(this.ctx.store,'Cancel device run');
     const status = await this.getRobotPlanStatus(robotPlanId);
     const runId = typeof status['opentronsRunId'] === 'string' ? status['opentronsRunId'] : undefined;
     const assistRunId = typeof status['assistRunId'] === 'string' ? status['assistRunId'] : undefined;
@@ -307,8 +309,10 @@ export class ExecutionControlService {
         throw new ExecutionError('EXTERNAL_ERROR', `Cancel failed (${response.status}): ${text}`, 502);
       }
       const cancelResponse = parseJsonMaybe(text) ?? text;
-      await this.markExecutionRunCanceled(robotPlanId, cancelResponse);
-      await this.markLatestLogAborted(robotPlanId);
+      await recordDecision(this.ctx.store,{input:{robotPlanId,cancelResponse},message:'Record execution cancellation'},async()=>{
+        await this.markExecutionRunCanceled(robotPlanId, cancelResponse);
+        await this.markLatestLogAborted(robotPlanId);
+      });
 
       return {
         robotPlanId,
@@ -362,8 +366,10 @@ export class ExecutionControlService {
       } catch (err) {
         throw new ExecutionError('BAD_SIDECAR_RESPONSE', err instanceof Error ? err.message : String(err), 502);
       }
-      await this.markExecutionRunCanceled(robotPlanId, cancelResponse);
-      await this.markLatestLogAborted(robotPlanId);
+      await recordDecision(this.ctx.store,{input:{robotPlanId,cancelResponse},message:'Record execution cancellation'},async()=>{
+        await this.markExecutionRunCanceled(robotPlanId, cancelResponse);
+        await this.markLatestLogAborted(robotPlanId);
+      });
       return {
         robotPlanId,
         assistRunId,
