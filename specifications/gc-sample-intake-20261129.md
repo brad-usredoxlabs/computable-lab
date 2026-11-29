@@ -30,3 +30,15 @@ acquisitions plus ten ordinary folders at 1440px, 390px and 320px, including lon
 checkbox geometry, modal focus, Escape/cancel, membership payloads and no scientific
 writes. The saved six-board analysis browser checks also pass. These are focused
 regressions, not a new full-workflow qualification campaign.
+
+Results: 20 app tests, 19 focused server tests and six Chromium cases pass. The app
+and browser checks also pass on the integration checkout with all 22 existing local
+files preserved byte for byte. App typechecking retains the ten unrelated baseline
+errors and reports none in changed files. [Validation logs and live readback](evidence/gc-sample-intake-20261129/)
+are retained with this change.
+
+Live inspection opened the picker against the original task's `machine1` storage
+listing at desktop and phone widths, filtered acquisition names and cancelled.
+The `202610-Butters` collection name, frozen standard revision and all action working
+values remain unchanged. No acquisition attachment, scientific save or integration
+was invoked.

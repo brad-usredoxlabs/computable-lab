@@ -1,0 +1,42 @@
+{
+  "timestamp": "2026-11-29T14:52:17.085Z",
+  "url": "http://127.0.0.1:5174/runs/RUN-2026-11-23-run-8jqo/analysis?agentConversation=CNV-db4fdfcf602378e3abc50857f4166ec5adfc3ea968d060d6c7cbda6203dedb7d&agentTask=TASK-a63f5f40-4296-4841-8707-2ff492ec2f1b&agentAction=component-3532d2ea92f02c4bc81b4b899c274944&prefillName=&journeyMap=gc-analysis%3ATASK-a63f5f40-4296-4841-8707-2ff492ec2f1b%3Acomponent-3532d2ea92f02c4bc81b4b899c274944&journeyStep=collection&ws=gc-review%3ARUN-2026-11-21-run-2tj3%2Crun%3ARUN-2026-11-23-run-8jqo%2Cgc-review%3ARUN-2026-11-23-run-8jqo%2Cgc-analysis%3ARUN-2026-11-23-run-8jqo&wsa=gc-analysis%3ARUN-2026-11-23-run-8jqo",
+  "sameTask": true,
+  "workingValuesUnchanged": true,
+  "collectionTitle": "202610-Butters",
+  "standard": {
+    "kind": "record",
+    "id": "GCSTD-298F4190C98CC8AFC275718A",
+    "type": "gc-annotated-standard",
+    "revisionRef": {
+      "kind": "record",
+      "type": "record-revision",
+      "id": "REV-1107199CC5A0732A0CB68C646623F974"
+    }
+  },
+  "layouts": [
+    {
+      "width": 1440,
+      "matching": 2,
+      "layout": {
+        "direction": "row",
+        "checkboxRight": 46.78125,
+        "labelLeft": 56.375
+      }
+    },
+    {
+      "width": 390,
+      "matching": 2,
+      "layout": {
+        "direction": "row",
+        "checkboxRight": 42.78125,
+        "labelLeft": 52.375
+      }
+    }
+  ],
+  "writes": [
+    "/api/session"
+  ],
+  "scientificWrites": [],
+  "errors": []
+}

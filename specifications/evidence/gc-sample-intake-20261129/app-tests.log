@@ -1,0 +1,29 @@
+
+> @computable/app@0.1.0 test
+> vitest run src/run/gc/GcFolderPicker.test.tsx src/run/gc/GcSampleCollection.test.tsx src/run/gc/GcAnalysisPage.test.tsx src/collections/useCreationField.durable.test.tsx --pool=forks --maxWorkers=1 --minWorkers=1
+
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-integration/app
+
+(node:3958097) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+stderr | src/run/gc/GcAnalysisPage.test.tsx > opens every completed journey board without mounting an editor or changing the selected task, and retains metric inspection and downloads
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/run/gc/GcAnalysisPage.test.tsx  (6 tests) 1019ms
+(node:3958585) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/run/gc/GcFolderPicker.test.tsx  (6 tests) 649ms
+(node:3958762) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/run/gc/GcSampleCollection.test.tsx  (6 tests) 394ms
+(node:3958892) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/collections/useCreationField.durable.test.tsx  (2 tests) 21ms
+
+ Test Files  4 passed (4)
+      Tests  20 passed (20)
+   Start at  09:51:19
+   Duration  8.11s (transform 990ms, setup 332ms, collect 1.62s, tests 2.08s, environment 2.90s, prepare 336ms)
+
