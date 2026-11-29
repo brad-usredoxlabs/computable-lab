@@ -34,3 +34,34 @@ for(const width of [1440,390,320])test(`GC saved-standard handoff, inspection an
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);expect(commands).toHaveLength(2);expect(state.state.tasks[0].actions).toHaveLength(2)
  expect(writes.every(path=>/\/(update|transition|resume)$/.test(path))).toBe(true)
 })
+
+// A lost streaming response leaves polling as the only record of the AI result.
+// These deliberately use an older bookmark with no agentAction query parameter.
+for(const width of [1440,390,320])for(const automatic of [false,true])test(`GC pending response ${automatic?'opens analysis through polling':'re-enables the comparison button'} at ${width}px`,async({page},info)=>{
+ const params='agentConversation=CNV-fixture&agentTask=TASK-fixture&gc=1',producer='/__component-transition/producer?'+params,consumer='/__component-transition/consumer?'+params+'&agentAction=consumer'
+ const source={taskId:'TASK-fixture',actionId:'producer',component:'gc-review',title:'Producer',status:'pending'}
+ const destination={id:'compare-multiple-samples',title:'Compare multiple samples',component:'fixture-consumer',status:'ready',transitionSupported:true,evidenceHash:'selected-evidence'}
+ const continuation={source,lifecycle:{contractHash:'contract',pendingReview:null,acceptedOutputs:{annotatedStandard:{status:'ready',value:{id:'GCSTD-existing',revisionRef:{id:'REV-selected'}}}},destinations:[destination]},outputLabels:{annotatedStandard:'Saved standard'},currentRoute:producer,inspectionRoute:'/__component-transition/inspect?'+params+'&agentInspect=producer',resumeAvailable:false}
+ const state:any={state:{conversationId:'CNV-fixture',revision:482,activeTaskId:'TASK-fixture',binding:{endpoint:'sequences',threadId:'retained-thread'},tasks:[{taskId:'TASK-fixture',status:'waiting',context:{},currentActionId:'producer',turns:[{phase:'compiling',messageId:'pending'}],actions:[{actionId:'producer',adapterId:'gc-review',status:'pending',input:{},workingValues:{fields:{note:'Saved producer work'}}}]}]},projection:{route:producer,originRoute:'/sequences',taskId:'TASK-fixture'}}
+ const writes:string[]=[],errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
+ const openConsumer=()=>{const task=state.state.tasks[0];task.actions[0].status='suspended';task.actions.push({actionId:'consumer',adapterId:'fixture-consumer',status:'pending',input:{},workingValues:{fields:{}},componentTransition:{sourceActionId:'producer',inputs:{annotatedStandard:{id:'GCSTD-existing',revisionRef:{id:'REV-selected'}}}}});task.currentActionId='consumer';state.state.revision++;state.projection.route=consumer}
+ await page.setViewportSize({width,height:900})
+ await page.route('**/__component-transition/**',r=>r.fulfill({contentType:'text/html',body:html}))
+ await page.route(url=>url.pathname.startsWith('/api/'),async r=>{
+  const path=new URL(r.request().url()).pathname
+  if(r.request().method()!=='GET')writes.push(path)
+  if(path.endsWith('/continuation'))return r.fulfill({json:new URL(r.request().url()).searchParams.get('actionId')==='producer'?continuation:{...continuation,source:{...source,actionId:'consumer'},lifecycle:{...continuation.lifecycle,destinations:[]}}})
+  if(path.endsWith('/transition')){expect(state.state.tasks[0].turns[0].phase).toBe('responded');expect(r.request().postDataJSON()).toMatchObject({expectedRevision:state.state.revision,transitionId:'compare-multiple-samples',evidenceHash:'selected-evidence'});openConsumer()}
+  return r.fulfill({json:structuredClone(state)})
+ })
+ await page.goto(producer)
+ const card=page.getByTestId('gc-standard-continuation'),button=card.getByRole('button',{name:'Compare multiple samples',exact:true})
+ await expect(card.getByText('REV-selected',{exact:true})).toBeVisible();await expect(button).toBeDisabled();await expect(card.getByRole('status')).toContainText('Preparing AI response')
+ await page.screenshot({path:info.outputPath('gc-pending-'+width+'.png')});expect(writes).toEqual([])
+ state.state.tasks[0].turns[0].phase='responded';state.state.revision++
+ if(automatic)openConsumer()
+ else{await expect(button).toBeEnabled({timeout:15000});await expect(card.getByRole('status')).toHaveCount(0);await button.focus();await button.press('Enter')}
+ await expect(page).toHaveURL(new RegExp('/consumer\\?'),{timeout:15000});await expect(page.getByRole('heading',{name:'Receiving component'})).toBeVisible()
+ expect(state.state.tasks[0].actions).toHaveLength(2);expect(state.state.tasks[0].actions[0].workingValues.fields.note).toBe('Saved producer work');expect(writes).toEqual(automatic?[]:['/api/agent/interactions/CNV-fixture/transition']);expect(errors).toEqual([])
+ await page.screenshot({path:info.outputPath('gc-recovered-'+width+'.png')})
+})

@@ -168,3 +168,18 @@ it('preserves an explicit historical inspection when initial chat hydration arri
  function Probe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="initial-history-route">{location.pathname}{location.search}</output><button onClick={()=>task?.observe(view)}>Hydrate owner</button></>}
  render(<MemoryRouter initialEntries={[url]}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>);fireEvent.click(screen.getByRole('button',{name:'Hydrate owner'}));expect(screen.getByTestId('initial-history-route').textContent).toBe(url);await act(async()=>resolve(view));expect(screen.getByTestId('initial-history-route').textContent).toBe(url);expect(agentTaskApi.save).not.toHaveBeenCalled();
 })
+
+it.each([false,true])('recovers a server-side component transition by polling a bookmark without an action ID (inspection=%s)',async(inspecting)=>{
+ const initial=structuredClone(view) as any;initial.state.tasks[0].turns=[{phase:'compiling',messageId:'pending'}]
+ vi.mocked(agentTaskApi.get).mockResolvedValue(initial)
+ const url=inspecting?view.projection.route+'&agentInspect=action-test':view.projection.route
+ function Probe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="poll-route">{location.pathname}{location.search}</output><output data-testid="chat-pending">{String(task?.chatPending)}</output><button onClick={()=>void task?.refresh()}>Poll task</button></>}
+ render(<MemoryRouter initialEntries={[url]}><AgentTaskProvider><Probe/></AgentTaskProvider></MemoryRouter>)
+ await waitFor(()=>expect(screen.getByTestId('chat-pending').textContent).toBe('true'))
+ const next=structuredClone(initial);next.state.revision++;next.state.tasks[0].turns[0].phase='responded';next.state.tasks[0].currentActionId='consumer';next.state.tasks[0].actions.push({...next.state.tasks[0].actions[0],actionId:'consumer'});next.projection.route='/receiving-component?agentConversation=CNV-test&agentTask=TASK-test&agentAction=consumer'
+ vi.mocked(agentTaskApi.get).mockResolvedValue(next)
+ fireEvent.click(screen.getByRole('button',{name:'Poll task'}))
+ await waitFor(()=>expect(screen.getByTestId('chat-pending').textContent).toBe('false'))
+ expect(screen.getByTestId('poll-route').textContent).toBe(inspecting?url:next.projection.route)
+ expect(agentTaskApi.save).not.toHaveBeenCalled();expect(agentTaskApi.update).not.toHaveBeenCalled()
+})

@@ -30,6 +30,7 @@ export function ComponentNavigation(){
  const destinations=context.lifecycle.destinations
  if(!destinations.length&&!source)return null
  return <nav aria-label="Component continuation" className="component-navigation">
+  {controller.chatPending&&<p role="status">Preparing AI response… Waiting for it to finish before continuing.</p>}
   {source&&<div className="component-navigation__actions"><button disabled={disabled} onClick={()=>act(()=>controller.inspectComponent(source.source))}>View saved inputs</button>{source.resumeAvailable&&<button disabled={disabled} onClick={()=>act(()=>controller.resumeComponent(source.source))}>Return to {source.source.title} edits</button>}</div>}
   {destinations.length>0&&<><p>Continue using saved inputs. Working edits and pending reviews are retained.</p>
    <ul className="component-navigation__versions">{Object.entries(context.lifecycle.acceptedOutputs).filter(([,output])=>output.status==='ready').map(([id,output])=><li key={id}>{context.outputLabels[id]??id}: <code>{referenceLabel(output.value)}</code></li>)}</ul>

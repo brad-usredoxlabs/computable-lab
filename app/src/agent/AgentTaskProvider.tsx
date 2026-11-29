@@ -42,6 +42,7 @@ interface TaskController {
 const Context=createContext<TaskController|null>(null)
 export const useAgentTask=()=>useContext(Context)
 const taskOf=(view:AgentTaskView)=>view.state.tasks.find(task=>task.taskId===view.state.activeTaskId)
+const ownerIdentity=(view:AgentTaskView|null)=>view&&[view.state.conversationId,view.state.activeTaskId,taskOf(view)?.currentActionId].join(':')
 const hasPendingChat=(task:ReturnType<typeof taskOf>)=>(task?.turns?.at(-1)??task?.chatTurn)?.phase==='compiling'
 const hasContinuation=(view:AgentTaskView)=>{const task=taskOf(view);return Boolean(task&&!task.currentActionId&&(view.projection.delivery?.mode==='preview'||task.actions.some(action=>action.continuation)))}
 /** The conversation controller alone projects task transitions. Surfaces send
@@ -69,8 +70,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   },[navigate])
   const observe=useCallback((next:AgentTaskView)=>{
     if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return
-    const identity=(value:AgentTaskView|null)=>value&&[value.state.conversationId,value.state.activeTaskId,taskOf(value)?.currentActionId].join(':')
-    const ownerChanged=identity(current.current)!==identity(next)
+    const ownerChanged=ownerIdentity(current.current)!==ownerIdentity(next)
     if(ownerChanged){observed.current++;editBase.current=null}
     // Chat hydration may deliver a newer frame for the same active owner while
     // its saved inputs are being inspected. Keep that read-only view open.
@@ -115,7 +115,10 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     const promise=(async()=>{
       const next=await agentTaskApi.get(conversation)
       if(new URLSearchParams(route.current.search).get('agentConversation')!==conversation)return current.current
-      const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');setError('');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId)))
+      // A completed chat transition may arrive only through polling after its
+      // stream disconnects. Older bookmarks have no agentAction to compare.
+      const ownerChanged=Boolean(current.current&&ownerIdentity(current.current)!==ownerIdentity(next))
+      const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');setError('');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(ownerChanged||!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId)))
       // Polling may predate a native compile adopted while the read was in flight.
       // Mutations use the newest adopted revision, never that stale reply.
       return current.current

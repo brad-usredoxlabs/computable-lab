@@ -50,3 +50,15 @@ it('binds continued dialogue to a completed saved producer without manufacturing
  await act(async()=>{expect(await hook.result.current!.prepareTurn(binding)).toEqual({conversationId:'CNV-fixture',taskId:'TASK-fixture',actionId:'producer',expectedRevision:2,purpose:'continue'})})
  expect(hook.result.current!.interaction).toBeUndefined();expect(agentTaskApi.resume).not.toHaveBeenCalled()
 })
+
+it('explains the AI lock and re-enables a ready destination after a response without a transition',async()=>{
+ const pending=structuredClone(view);pending.state.tasks[0]!.turns=[{phase:'compiling',messageId:'pending'} as any]
+ vi.mocked(agentTaskApi.get).mockResolvedValue(pending);vi.mocked(agentTaskApi.continuation).mockResolvedValue(context)
+ let controller:ReturnType<typeof useAgentTask>
+ function Probe(){controller=useAgentTask();return <div ref={controller?.setNoticeContainer}/>}
+ render(wrapper({children:<Probe/>}));expect(await screen.findByText('REV-selected')).toBeTruthy()
+ expect(screen.getByRole('button',{name:'Align reviewed collection'})).toBeDisabled();expect(screen.getByRole('status').textContent).toContain('Preparing AI response')
+ const finished=structuredClone(pending);finished.state.revision++;finished.state.tasks[0]!.turns![0]!.phase='responded'
+ act(()=>controller!.observe(finished))
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Align reviewed collection'})).toBeEnabled());expect(screen.queryByText(/Preparing AI response/)).toBeNull();expect(agentTaskApi.transition).not.toHaveBeenCalled()
+})
