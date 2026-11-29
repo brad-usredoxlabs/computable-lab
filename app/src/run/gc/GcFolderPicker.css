@@ -1,0 +1,19 @@
+.gc-folder-picker{width:min(48rem,calc(100vw - 2rem));max-width:calc(100vw - 2rem);max-height:calc(100dvh - 2rem);box-sizing:border-box;padding:1rem;border:1px solid var(--border-color,#94a3b8);border-radius:.65rem;background:var(--bg-primary,#fff);color:var(--text-primary,#17212b);overflow:auto;overflow-wrap:anywhere}
+.gc-folder-picker::backdrop{background:#0008}
+.gc-folder-picker .gc-folder-picker__header,.gc-folder-picker__actions,.gc-folder-picker__footer,.gc-folder-picker__pagination{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.gc-folder-picker .gc-folder-picker__header{margin:0}
+.gc-folder-picker__header h2{margin:0;flex:1;min-width:0}
+.gc-folder-picker__location{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:.75rem;align-items:start}
+.gc-folder-picker__location form{min-width:0}
+.gc-folder-picker__actions{justify-content:flex-start}
+.gc-folder-picker .gc-folder-picker__list{list-style:none;margin:.5rem 0;padding:0;max-height:19rem;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border-color,#cbd5e1);border-radius:.4rem}
+.gc-folder-picker__list li+li{border-top:1px solid var(--border-color,#cbd5e1)}
+.gc-folder-picker .gc-folder-picker__acquisition{display:flex;flex-direction:row;align-items:center;gap:.75rem;margin:0;padding:.7rem;min-height:2.75rem;box-sizing:border-box;cursor:pointer}
+.gc-folder-picker .gc-folder-picker__acquisition input[type=checkbox]{width:1.1rem;height:1.1rem;min-height:1.1rem;flex:0 0 1.1rem;margin:0;padding:0;align-self:center}
+.gc-folder-picker__acquisition span{min-width:0;overflow-wrap:anywhere}
+.gc-folder-picker__acquisition small{display:block;color:var(--text-muted,#57606a)}
+.gc-folder-picker__directories summary{cursor:pointer;font-weight:600}
+.gc-folder-picker__directories .gc-folder-picker__list button{width:100%;text-align:left;border:0;border-radius:0;margin:0;padding:.7rem}
+.gc-folder-picker__footer{position:sticky;bottom:-1rem;background:var(--bg-primary,#fff);border-top:1px solid var(--border-color,#cbd5e1);margin-top:1rem;padding:.75rem 0}
+.gc-folder-picker__pagination{justify-content:center}
+@media(max-width:520px){.gc-folder-picker{padding:.75rem;width:calc(100vw - 1rem);max-width:calc(100vw - 1rem);max-height:calc(100dvh - 1rem)}.gc-folder-picker__location{grid-template-columns:minmax(0,1fr);gap:0}.gc-folder-picker__footer{bottom:-.75rem}.gc-folder-picker__list{max-height:40dvh}}
