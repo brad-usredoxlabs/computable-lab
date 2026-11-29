@@ -500,3 +500,12 @@ it('binds a workspace compile to its current task and lets the accepted controll
  await act(async()=>{await result.current.acceptWorkstate()})
  expect(adopt).toHaveBeenCalledWith(accepted);expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled();expect(result.current.card?.phase).toBe('applied')
 })
+
+it('shows saving immediately and prevents repeated accepts, rejection and recompilation while the same save is pending',async()=>{
+ let finish!:(body:typeof COMPILED_OK.result)=>void;vi.mocked(apiClient.acceptWorkstateDraft).mockReturnValue(new Promise(resolve=>{finish=resolve}))
+ const hook=setup();await act(async()=>hook.current.proposeWorkstate('workstate',INTENT));expect(hook.current.card?.phase).toBe('review')
+ let saving!:Promise<void>;act(()=>{saving=hook.current.acceptWorkstate()});expect(hook.current.card?.phase).toBe('saving')
+ await act(async()=>{await hook.current.acceptWorkstate();hook.current.rejectWorkstate();await hook.current.proposeWorkstate('workstate',INTENT)})
+ expect(hook.current.card?.phase).toBe('saving');expect(apiClient.acceptWorkstateDraft).toHaveBeenCalledOnce();expect(apiClient.compileWorkstateDraft).toHaveBeenCalledOnce()
+ await act(async()=>{finish(COMPILED_OK.result);await saving});expect(hook.current.card?.phase).toBe('applied')
+})

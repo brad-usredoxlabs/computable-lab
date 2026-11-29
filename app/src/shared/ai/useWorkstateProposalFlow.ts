@@ -135,6 +135,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   const pendingAdapterRef = useRef<WorkstateAdapter|null>(null)
   const pendingDraftRef = useRef<{ draftId: string; revision: number; reviewHash: string } | null>(null)
   const compileSeqRef = useRef(0)
+  const acceptingRef = useRef(false)
 
   const setCard = useCallback((next: WorkstateProposalCardState | null) => {
     cardRef.current = next
@@ -298,7 +299,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
 
   const proposeWorkstate = useCallback(
     async (adapter: WorkstateAdapter, intent: Record<string, unknown>, target?: { recordId: string; expectedSha?: string }) => {
-      if (cardRef.current?.phase === 'incomplete') return
+      if (acceptingRef.current||cardRef.current?.phase === 'incomplete') return
       const seq = compileSeqRef.current + 1
       compileSeqRef.current = seq
       setCard({ adapter, phase: 'compiling' })
@@ -340,7 +341,12 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
   const acceptWorkstate = useCallback(async () => {
     const identity = pendingDraftRef.current
     const current = cardRef.current
-    if (!identity || !current || current.phase !== 'review' && current.phase !== 'incomplete') return
+    if (acceptingRef.current||!identity || !current || current.phase !== 'review' && current.phase !== 'incomplete') return
+    // Update the ref synchronously: a second click, rejection or late draft
+    // hydration must not submit another command while this identity is saving.
+    const seq=++compileSeqRef.current
+    acceptingRef.current=true
+    setCard({...current,phase:'saving'})
     try {
       const body = await (nativeTransport.current?.accept??apiClient.acceptWorkstateDraft)({
         draftId: identity.draftId,
@@ -350,6 +356,10 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
       const sink = acceptedSink.current
       if (sink) await sink(body)
       const handled=await invocationAccepted.current?.(body)
+      if(seq!==compileSeqRef.current){
+        if(pendingDraftRef.current===identity){pendingDraftRef.current=null;clearPendingProposal()}
+        return
+      }
       const outcome = sink || handled ? {ok: true, diagnostics: []} : executor.applyAcceptedWorkstate(body, { accepted: true }, identity)
       if (outcome.ok) {
         // Spent card: controls disappear (no dead buttons). The accepted apply
@@ -366,6 +376,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
         diagnostics: outcome.diagnostics.map((d) => ({ code: d.code, message: d.message })),
       })
     } catch (error) {
+      if(seq!==compileSeqRef.current)return
       const retryable = error instanceof NetworkError || ApiError.isApiError(error) && error.status === 503
       const failed: WorkstateProposalCardState = {
         ...current,
@@ -374,13 +385,13 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
       }
       setCard(failed)
       if (retryable) persistPendingProposal({ adapter: current.adapter, identity, cardView: failed })
-    }
+    } finally { acceptingRef.current=false }
   }, [executor, setCard, clearPendingProposal, persistPendingProposal])
 
   // Reject = abandon. There is NO reject endpoint (PB-CH-2 §6): zero store
   // calls, zero fetches, the pending identity cleared.
   const rejectWorkstate = useCallback(() => {
-    if (cardRef.current?.phase === 'incomplete') return
+    if (acceptingRef.current||cardRef.current?.phase === 'incomplete') return
     const native=nativeTransport.current
     const pending=pendingDraftRef.current,current=cardRef.current
     if(!native&&pending&&(current?.adapter==='protocol-publication'||current?.adapter==='protocol-instantiation'||current?.adapter==='run-execution')){
@@ -434,6 +445,7 @@ export function useWorkstateProposalFlow(options?: {storageKey?: string; transpo
 
   const invalidateWorkstate=useCallback(()=>{compileSeqRef.current++;clearPendingProposal();setCard(null)},[clearPendingProposal,setCard])
   const restoreNativeDraft=useCallback(async(draftId:string)=>{
+    if(acceptingRef.current&&pendingDraftRef.current?.draftId===draftId)return
     const seq=++compileSeqRef.current,saved=await apiClient.getNativeDraft(draftId);if(seq!==compileSeqRef.current)return
     if(saved.status==='rejected'){pendingDraftRef.current=null;clearPendingProposal();setCard(null);return}
     const adapter=saved.input.adapter as WorkstateAdapter;receiveCompiled(adapter,saved.compiled)

@@ -221,3 +221,13 @@ it('rejects a protocol review through native persistence and never executes a wo
  const hook=setup();await act(async()=>{await hook.result.current.restoreNativeDraft(compiled.draftId)});await act(async()=>{hook.result.current.rejectWorkstate()});
  await waitFor(()=>expect(apiClient.rejectNativeDraft).toHaveBeenCalledWith({draftId:compiled.draftId,revision:3,reviewHash:compiled.reviewHash}));expect(executorCalls.applyAcceptedWorkstate).not.toHaveBeenCalled();expect(hook.result.current.card).toBeNull();
 });
+
+it('keeps a native save in progress through draft hydration and lets its receipt clear the old review',async()=>{
+ let finish!:(body:typeof COMPILED_OK.result)=>void
+ const transport={compile:vi.fn(),accept:vi.fn(()=>new Promise<typeof COMPILED_OK.result>(resolve=>{finish=resolve})),restore:vi.fn(async()=>({adapter:'gc-review' as const,compiled:COMPILED_OK})),reject:vi.fn(async()=>{})}
+ let flow!:ReturnType<typeof useWorkstateProposalFlow>
+ const sink=vi.fn(async()=>flow.invalidateWorkstate()),hook=renderHook(()=>useWorkstateProposalFlow({transport,onAccepted:sink}));await waitFor(()=>expect(hook.result.current.card?.phase).toBe('review'));flow=hook.result.current
+ let pending!:Promise<void>;act(()=>{pending=flow.acceptWorkstate()});expect(hook.result.current.card?.phase).toBe('saving')
+ await act(async()=>hook.result.current.restoreNativeDraft(COMPILED_OK.draftId));expect(apiClient.getNativeDraft).not.toHaveBeenCalled();expect(hook.result.current.card?.phase).toBe('saving')
+ await act(async()=>{finish(COMPILED_OK.result);await pending});expect(hook.result.current.card).toBeNull();expect(transport.accept).toHaveBeenCalledOnce();expect(sessionStorage.getItem(KEY)).toBeNull()
+})

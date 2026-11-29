@@ -219,6 +219,7 @@ export function ChainProposalCard({
         </ul>
       ) : null}
 
+      {phase==='saving'&&<p role="status">Saving reviewed changes…</p>}
       {phase === 'applied' ? (
         <p className="chain-card__applied" data-testid="chain-card-applied">
           Accepted — the chain records were written as ONE reviewed act.

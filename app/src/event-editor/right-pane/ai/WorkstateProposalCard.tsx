@@ -14,7 +14,7 @@
 import { useSurfaceRegistry } from '../../../shared/surfaces/registry'
 import './WorkstateProposalCard.css'
 
-export type WorkstateCardPhase = 'compiling' | 'review' | 'blocked' | 'incomplete' | 'applied'
+export type WorkstateCardPhase = 'compiling' | 'review' | 'saving' | 'blocked' | 'incomplete' | 'applied'
 
 export interface WorkstateCardTab {
   kind: string
@@ -89,9 +89,9 @@ export function WorkstateProposalCard({
   }
 
   return (
-    <div className={`workstate-card workstate-card--${phase}`} data-testid="workstate-card" role="region" aria-label="Workstate proposal">
+    <div className={`workstate-card workstate-card--${phase}`} data-testid="workstate-card" role="region" aria-label="Workstate proposal" aria-busy={phase==='saving'}>
       <header className="workstate-card__header">
-        <span className="workstate-card__title">Proposed workspace</span>
+        <span className="workstate-card__title">{phase==='saving'?'Saving changes':phase==='applied'?'Accepted':'Proposed workspace'}</span>
         {draftId && revision != null ? (
           <span className="workstate-card__identity">
             {draftId} · revision {revision}
@@ -101,7 +101,7 @@ export function WorkstateProposalCard({
 
       {summary ? <p className="workstate-card__summary">{summary}</p> : null}
 
-      {phase === 'review' && tabs && tabs.length > 0 ? (
+      {(phase === 'review'||phase==='saving') && tabs && tabs.length > 0 ? (
         <ul className="workstate-card__tabs">
           {tabs.map((t, i) => (
             <li key={`${t.kind}-${i}`} className="workstate-card__tab">
@@ -146,6 +146,7 @@ export function WorkstateProposalCard({
         </ul>
       ) : null}
 
+      {phase==='saving'&&<p role="status" data-testid="workstate-card-saving"><span className="workstate-card__spinner" aria-hidden="true"/> Saving reviewed changes…</p>}
       {phase === 'applied' ? (
         // Spent card: controls disappear — no dead buttons (friction rule).
         <p className="workstate-card__applied" data-testid="workstate-card-applied">
