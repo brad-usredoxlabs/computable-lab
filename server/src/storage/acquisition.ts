@@ -8,6 +8,7 @@
  * memory; the hash is computed over a streaming read.
  */
 import { createHash } from 'node:crypto';
+import { traceOperationStep } from '../transactions/trace.js';
 import type { AppContext } from '../server.js';
 import { StorageError } from './types.js';
 import type { StorageProvider } from './types.js';
@@ -61,13 +62,15 @@ export async function hashStream(stream: NodeJS.ReadableStream): Promise<{
   contentHash: string;
   sizeBytes: number;
 }> {
-  const hash = createHash('sha256');
-  let size = 0;
-  for await (const chunk of stream as AsyncIterable<Buffer>) {
-    hash.update(chunk);
-    size += chunk.byteLength;
-  }
-  return { contentHash: hash.digest('hex'), sizeBytes: size };
+  return traceOperationStep('hashing', async () => {
+    const hash = createHash('sha256');
+    let size = 0;
+    for await (const chunk of stream as AsyncIterable<Buffer>) {
+      hash.update(chunk);
+      size += chunk.byteLength;
+    }
+    return { contentHash: hash.digest('hex'), sizeBytes: size };
+  });
 }
 
 /** Map a file extension to a conservative default format label. */

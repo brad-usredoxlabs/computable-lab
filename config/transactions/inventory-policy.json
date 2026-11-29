@@ -1,0 +1,506 @@
+[
+  {
+    "prefix": "server/src/graph-query/",
+    "owner": "graph-indexing",
+    "boundary": "One post-commit derived graph-index update or rebuild.",
+    "migration": "phase-3",
+    "notes": "SQLite directory creation and database writes are derived state, outside Git publication. Replay from committed receipts/cursors."
+  },
+  {
+    "prefix": "server/src/jsonld-index/",
+    "owner": "jsonld-indexing",
+    "boundary": "One post-commit batch of derived JSON-LD changes.",
+    "migration": "phase-3",
+    "notes": "SQLite directory creation is external derived state. Batch and replay index updates; authorization remains authoritative in committed records."
+  },
+  {
+    "prefix": "server/src/scripts/benchmarkTransactions.ts",
+    "owner": "transaction-infrastructure",
+    "boundary": "One isolated fixture benchmark invocation and report.",
+    "migration": "phase-1-tooling",
+    "notes": "No live configuration or scientific records are loaded; output is append-only CLI evidence."
+  },
+  {
+    "prefix": "server/src/scripts/transactionInventory.ts",
+    "owner": "transaction-infrastructure",
+    "boundary": "One explicitly requested inventory check or regenerated source manifest.",
+    "migration": "phase-1-tooling",
+    "notes": "Source/configuration evidence only; no application record writes."
+  },
+  {
+    "prefix": "server/src/measurement/rawFileResolver.ts",
+    "owner": "measurement-storage",
+    "boundary": "Resolve repository metadata and raw bytes from the same committed snapshot.",
+    "migration": "phase-2-reader-prerequisite",
+    "notes": "readRawRepoBytes currently bypasses the adapter using ctx.workspaceRoot. Must migrate with snapshot reads; device blob arm remains external storage."
+  },
+  {
+    "prefix": "server/src/api/handlers/WorkspaceHandlers.ts",
+    "owner": "workspace-ui-state",
+    "boundary": "One per-study UI-state sidecar replacement.",
+    "migration": "phase-5-sidecar-decision",
+    "notes": "workspace.yaml sits under the records root but is not a scientific record. Relocate/exclude or explicitly coordinate it so publication never stages unrelated UI state."
+  },
+  {
+    "prefix": "server/src/index/IndexManager.ts",
+    "owner": "record-indexing",
+    "boundary": "One derived index update or rebuild from a pinned committed source.",
+    "migration": "phase-3",
+    "notes": "recursiveYamlFiles/extractEntryFromContent read bundled seed records directly. Runtime record reads go through the adapter; retain seed semantics and batch derived index writes."
+  },
+  {
+    "prefix": "server/src/sequences/sequenceRuntime.ts",
+    "owner": "sequence-runtime",
+    "boundary": "One completed sequence output set, with external logs prepared before record publication.",
+    "migration": "phase-5",
+    "notes": "The candidate open(..., w) opens an external diagnostics file, not a record. Job logs/artifacts are outside Git atomicity."
+  },
+  {
+    "prefix": "server/src/tools/protocolFoundryLoopControl.ts",
+    "owner": "foundry-operations",
+    "boundary": "One explicitly requested foundry loop control transition.",
+    "migration": "phase-5",
+    "notes": "The candidate openSync(..., a) opens an external process log. State/record publication and process dispatch need separate durable milestones."
+  },
+  {
+    "prefix": "server/src/transactions/",
+    "owner": "transaction-infrastructure",
+    "boundary": "Inventory/benchmark invocation; synthetic fixture writes are isolated from application data.",
+    "migration": "phase-1-tooling",
+    "notes": "These tools do not enable transaction publication. Filesystem reads are source/fixture/report I/O."
+  },
+  {
+    "prefix": "server/src/contracts/",
+    "owner": "contract-fixtures",
+    "boundary": "One explicit fixture setup or contract operation.",
+    "migration": "test-support",
+    "notes": "Synthetic fixture data only; do not turn fixtures into production transaction entry points."
+  },
+  {
+    "prefix": "server/src/repo/",
+    "owner": "repository-storage",
+    "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers.",
+    "migration": "phase-2",
+    "notes": "Existing per-file methods and commitFiles do not advertise atomic transaction semantics."
+  },
+  {
+    "prefix": "server/src/store/",
+    "owner": "record-store",
+    "boundary": "Join the caller unit of work; standalone record mutations include their required metadata.",
+    "migration": "phase-3",
+    "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+  },
+  {
+    "prefix": "server/src/security/",
+    "owner": "authorization",
+    "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots.",
+    "migration": "phase-3",
+    "notes": "A staged permission grant cannot authorize its own mutation."
+  },
+  {
+    "prefix": "server/src/revisions/",
+    "owner": "record-revisions",
+    "boundary": "Join the caller unit of work for source edits and immutable snapshots.",
+    "migration": "phase-3",
+    "notes": "Retain real ancestor pins and content identities; do not invent the containing commit SHA."
+  },
+  {
+    "prefix": "server/src/governance/",
+    "owner": "governance-audit",
+    "boundary": "Join the caller mutation or enqueue an external audit effect by durable event ID.",
+    "migration": "phase-3",
+    "notes": "External audit sinks are outside the Git atomic boundary."
+  },
+  {
+    "prefix": "server/src/drafts/",
+    "owner": "shared-draft-authoring",
+    "boundary": "One reviewed acceptance; compile-time staging stays read-only and draft creation is a separate decision.",
+    "migration": "phase-4",
+    "notes": "Preserve reviewed hashes, ownership, partial legacy recovery and idempotency."
+  },
+  {
+    "prefix": "server/src/api/",
+    "owner": "http-api",
+    "boundary": "One authenticated handler decision; job/retrieval milestones use separate transactions.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/mcp/",
+    "owner": "mcp-tools",
+    "boundary": "One authenticated tool mutation or intentionally requested repository operation.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/analysis/",
+    "owner": "analysis-runtime",
+    "boundary": "One saved analysis decision or queued/running/completed output milestone; never span engine execution.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/execution/",
+    "owner": "execution-runtime",
+    "boundary": "One durable execution milestone and its output references; dispatch external work after commit.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/ingestion/",
+    "owner": "ingestion-publishing",
+    "boundary": "One reviewed publish or bounded import chunk; retrieval/artifact preparation is outside publication.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/protocol/",
+    "owner": "protocol-authoring",
+    "boundary": "One saved protocol/graph/run preparation decision; nested helpers join their caller.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/protocol-intake/",
+    "owner": "protocol-intake",
+    "boundary": "One accepted intake decision or bounded import chunk.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/protocols/",
+    "owner": "protocol-bootstrap",
+    "boundary": "One explicit bootstrap/migration chunk under a service actor.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/materials/",
+    "owner": "material-authoring",
+    "boundary": "One material/preparation decision including references, ownership and revisions.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/vendor-products/",
+    "owner": "vendor-product-intake",
+    "boundary": "One accepted product publication; retrieved artifacts are prepared separately.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/vendor-documents/",
+    "owner": "vendor-document-intake",
+    "boundary": "One accepted document publication; external download/cache writes are separately recoverable effects.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/sequences/",
+    "owner": "sequence-analysis",
+    "boundary": "One accepted sequence decision or result publication; external analysis and exports are separate effects.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/lab-sync/",
+    "owner": "lab-sync",
+    "boundary": "One inbound event or outbound receipt using stable event identity; no transaction spans delivery.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/measurement/",
+    "owner": "measurement-authoring",
+    "boundary": "One measurement/control decision and its linked records.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/compiler/",
+    "owner": "compiler-authoring",
+    "boundary": "Join the caller save; calls given a staging store must remain unpublished during compilation.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/terms/",
+    "owner": "term-authoring",
+    "boundary": "One term resolution/migration decision or explicit bounded migration chunk.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/semantics/",
+    "owner": "semantic-authoring",
+    "boundary": "One explicit semantic assertion or role assignment.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/ui/",
+    "owner": "record-editor",
+    "boundary": "One editor save; schema/UI-spec reads are immutable configuration inputs.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/services/",
+    "owner": "application-services",
+    "boundary": "One service decision; nested helpers join the authenticated caller.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/workspace/",
+    "owner": "workspace-services",
+    "boundary": "One explicit workspace/scratch creation decision; filesystem workspaces are separate from record publication.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/index/",
+    "owner": "record-index",
+    "boundary": "One batch of derived index work per committed transaction; coordinate direct record-file readers.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/jsonld/",
+    "owner": "jsonld-index",
+    "boundary": "One idempotent derived-index update batch per committed transaction.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/storage/",
+    "owner": "external-storage",
+    "boundary": "Prepare/checksum acquisition artifacts outside the publication lock; record references join the caller save.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/scripts/",
+    "owner": "operational-cli",
+    "boundary": "One explicitly identified CLI operation or resumable bounded chunk under a service actor.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/tools/",
+    "owner": "operational-tools",
+    "boundary": "One explicit tool operation or resumable chunk; classify local artifact/code-generation outputs separately.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/scripts/",
+    "owner": "campaign-tools",
+    "boundary": "One named campaign/fixture operation or resumable chunk; any real record writes need an explicit actor.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "scripts/",
+    "owner": "repository-tools",
+    "boundary": "One named maintenance/evidence operation; source-code generation and test reports are not scientific record saves.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/agent-runtime/",
+    "owner": "native-controller",
+    "boundary": "One native decision; controller filesystem metadata settles after committed receipts and is not part of the Git commit.",
+    "migration": "phase-5",
+    "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+  },
+  {
+    "prefix": "server/src/ai-threads/",
+    "owner": "ai-threads",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/workspace-session/",
+    "owner": "workspace-session",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/shared/",
+    "owner": "shared",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/ai/",
+    "owner": "ai",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/config/",
+    "owner": "config",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/schema/",
+    "owner": "schema",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/registry/",
+    "owner": "registry",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/lint/",
+    "owner": "lint",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/journeys/",
+    "owner": "journeys",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/surfaces/",
+    "owner": "surfaces",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/validation/",
+    "owner": "validation",
+    "boundary": "Configuration/retained state I/O; any record writes join the authenticated operation.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Retained filesystem conversation/session state is not a Git record transaction. Schema/config reads must remain separate from record snapshot reads."
+  },
+  {
+    "prefix": "server/src/server.ts",
+    "owner": "application-bootstrap",
+    "boundary": "One bootstrap/index setup decision or configuration read.",
+    "migration": "phase-5",
+    "notes": "Do not batch unrelated startup decisions or silently write live fixtures."
+  },
+  {
+    "prefix": "server/src/attestation/",
+    "owner": "attestation-authoring",
+    "boundary": "One reviewed attestation acceptance; preserve signature and revision authority.",
+    "migration": "phase-4",
+    "notes": "Preserve operation identity; Git source-code mutations use a separate repository transaction from scientific records."
+  },
+  {
+    "prefix": "server/src/chain/",
+    "owner": "chain-authoring",
+    "boundary": "Join the reviewed chain decision; preparation and arithmetic staging remain unpublished until acceptance.",
+    "migration": "phase-4",
+    "notes": "Preserve operation identity; Git source-code mutations use a separate repository transaction from scientific records."
+  },
+  {
+    "prefix": "server/src/foundry/",
+    "owner": "foundry-jobs",
+    "boundary": "One retained job milestone or explicitly reviewed source-code patch; external retrieval is separate from publication.",
+    "migration": "phase-5",
+    "notes": "Preserve operation identity; Git source-code mutations use a separate repository transaction from scientific records."
+  },
+  {
+    "prefix": "server/src/aiChannels/",
+    "owner": "aiChannels",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/corpus/",
+    "owner": "corpus",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/extract/",
+    "owner": "extract",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/fulfillment/",
+    "owner": "fulfillment",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/knowledge/",
+    "owner": "knowledge",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/labProfile/",
+    "owner": "labProfile",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/lifecycle/",
+    "owner": "lifecycle",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/ontology/",
+    "owner": "ontology",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/platform-registry/",
+    "owner": "platform-registry",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/policy/",
+    "owner": "policy",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/resolve/",
+    "owner": "resolve",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  },
+  {
+    "prefix": "server/src/run-workspace/",
+    "owner": "run-workspace",
+    "boundary": "Read definitions or prepare/check external artifacts for one named caller decision.",
+    "migration": "read-or-external-state-audit",
+    "notes": "Conservatively enumerate filesystem I/O; distinguish configuration, external artifacts and committed record reads before phase-two migration."
+  }
+]

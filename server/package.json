@@ -27,7 +27,10 @@
     "foundry:reviewed-spec-run": "npx tsx src/tools/protocolFoundryReviewedSpecRun.ts",
     "foundry:small-batch": "npx tsx src/tools/protocolFoundrySmallBatch.ts",
     "qualify:component": "npx tsx src/scripts/qualifyComponent.ts",
-    "qualify:journey": "npx tsx src/scripts/qualifyJourney.ts"
+    "qualify:journey": "npx tsx src/scripts/qualifyJourney.ts",
+    "transactions:inventory": "npx tsx src/scripts/transactionInventory.ts --check",
+    "transactions:inventory:update": "npx tsx src/scripts/transactionInventory.ts --write",
+    "transactions:benchmark": "npx tsx src/scripts/benchmarkTransactions.ts"
   },
   "keywords": [
     "lab",

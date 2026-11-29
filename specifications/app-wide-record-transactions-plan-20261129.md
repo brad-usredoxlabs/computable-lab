@@ -141,6 +141,10 @@ state or completed output set is another transaction.
 
 ### 1. Define the contract and inventory every writer
 
+Implemented 2026-11-29: [contract, inventory and tooling](transactions/README.md),
+with [two isolated baseline runs and validation](evidence/transactions-phase1-20261129/README.md).
+Publication and record-store migration remain in the later phases below.
+
 Add the shared transaction request, capability, result and receipt types. Specify
 conflict and post-commit failure states, durability boundaries, limits and nested
 behavior. Produce a caller inventory with an owner, logical boundary and migration
