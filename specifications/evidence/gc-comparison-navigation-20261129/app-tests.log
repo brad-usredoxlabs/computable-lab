@@ -1,0 +1,37 @@
+
+> @computable/app@0.1.0 test
+> vitest run src/agent/AgentTaskProvider.test.tsx src/agent/AgentTaskProvider.notifications.test.tsx src/agent/ComponentNavigation.test.tsx src/run/gc/GcStandardContinuation.test.tsx --pool=forks --maxWorkers=1 --minWorkers=1
+
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-integration/app
+
+(node:3882232) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+stderr | src/agent/AgentTaskProvider.test.tsx > sends explicit planning commands over HTTP when crypto.randomUUID is unavailable, preserving the original task
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/agent/AgentTaskProvider.test.tsx  (19 tests) 907ms
+(node:3882947) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+stderr | src/agent/ComponentNavigation.test.tsx > flushes buffered edits and queued writes before capturing revision; keeps the displayed saved-input hashes and follows only the server route
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/agent/ComponentNavigation.test.tsx  (6 tests) 349ms
+(node:3882982) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+stderr | src/agent/AgentTaskProvider.notifications.test.tsx > keeps the controller notice in the transcript and lets Dismiss reveal working journey controls
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/agent/AgentTaskProvider.notifications.test.tsx  (2 tests) 377ms
+(node:3883186) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/run/gc/GcStandardContinuation.test.tsx  (4 tests) 188ms
+
+ Test Files  4 passed (4)
+      Tests  31 passed (31)
+   Start at  09:22:33
+   Duration  8.12s (transform 759ms, setup 393ms, collect 1.78s, tests 1.82s, environment 3.07s, prepare 460ms)
+

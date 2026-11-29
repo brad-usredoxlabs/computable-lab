@@ -1,0 +1,29 @@
+(node:3882158) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+Running 12 tests using 2 workers
+
+(node:3882258) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3882259) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3882258) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:3882258) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3882259) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:3882259) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   2 [chromium] › app/e2e/component-transition.spec.ts:3:35 › continues, inspects and returns with buffered edits retained at 390px (927ms)
+  ✓   1 [chromium] › app/e2e/component-transition.spec.ts:3:35 › continues, inspects and returns with buffered edits retained at 1440px (952ms)
+  ✓   3 [chromium] › app/e2e/component-transition.spec.ts:3:35 › continues, inspects and returns with buffered edits retained at 320px (789ms)
+  ✓   4 [chromium] › app/e2e/gc-standard-component.spec.ts:3:35 › GC saved-standard handoff, inspection and return retain edits at 1440px (837ms)
+  ✓   5 [chromium] › app/e2e/gc-standard-component.spec.ts:3:35 › GC saved-standard handoff, inspection and return retain edits at 390px (791ms)
+  ✓   6 [chromium] › app/e2e/gc-standard-component.spec.ts:3:35 › GC saved-standard handoff, inspection and return retain edits at 320px (830ms)
+  ✓   7 [chromium] › app/e2e/gc-standard-component.spec.ts:40:71 › GC pending response re-enables the comparison button at 1440px (2.8s)
+  ✓   8 [chromium] › app/e2e/gc-standard-component.spec.ts:40:71 › GC pending response opens analysis through polling at 1440px (2.7s)
+  ✓  10 [chromium] › app/e2e/gc-standard-component.spec.ts:40:71 › GC pending response opens analysis through polling at 390px (2.8s)
+  ✓   9 [chromium] › app/e2e/gc-standard-component.spec.ts:40:71 › GC pending response re-enables the comparison button at 390px (2.8s)
+  ✓  11 [chromium] › app/e2e/gc-standard-component.spec.ts:40:71 › GC pending response re-enables the comparison button at 320px (2.7s)
+  ✓  12 [chromium] › app/e2e/gc-standard-component.spec.ts:40:71 › GC pending response opens analysis through polling at 320px (2.7s)
+
+  12 passed (11.6s)

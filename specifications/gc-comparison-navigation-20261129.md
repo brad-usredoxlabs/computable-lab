@@ -22,6 +22,11 @@ inspection/return, a pending response followed by a keyboard click, and an autom
 server transition recovered through polling without a stream response. The browser
 fixtures use intercepted native API responses; they do not constitute a new full
 scientific-workflow qualification. No integration or scientific save is invoked.
+The same 31 tests and 12 browser cases pass on the running integration checkout
+with its 22 existing local files preserved byte for byte. App typechecking still
+reports the ten previously recorded errors in unrelated form/test dependencies;
+none references the changed files. Logs are retained in
+[the evidence directory](evidence/gc-comparison-navigation-20261129/).
 
 Live readback confirms the original task already owns GC Analysis and retains
 `GCSTD-298F4190C98CC8AFC275718A` at
