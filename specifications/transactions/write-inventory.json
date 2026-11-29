@@ -18,15 +18,15 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 1919,
-  "filesWithSites": 339,
+  "filesScanned": 1924,
+  "filesWithSites": 342,
   "counts": {
-    "filesystem-read": 348,
-    "filesystem-write": 298,
-    "git-process": 19,
+    "filesystem-read": 347,
+    "filesystem-write": 299,
+    "git-process": 20,
     "git-publication": 18,
-    "record-write": 332,
-    "repository-write": 25
+    "record-write": 345,
+    "repository-write": 26
   },
   "sites": [
     {
@@ -4256,7 +4256,7 @@
     {
       "id": "93a773bfc64fc578a984-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 887,
+      "line": 888,
       "column": 135,
       "kind": "record-write",
       "method": "create",
@@ -4272,7 +4272,7 @@
     {
       "id": "adc54083a7ea4308442c-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 942,
+      "line": 943,
       "column": 21,
       "kind": "record-write",
       "method": "update",
@@ -4288,7 +4288,7 @@
     {
       "id": "0b40e2ddd2ece62c078d-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 1309,
+      "line": 1311,
       "column": 142,
       "kind": "record-write",
       "method": "update",
@@ -4304,7 +4304,7 @@
     {
       "id": "86cf3df8cf36e67951d1-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 1647,
+      "line": 1650,
       "column": 30,
       "kind": "record-write",
       "method": "delete",
@@ -9322,8 +9322,8 @@
       "call": "this.store.create({ envelope: { recordId, schemaId: 'https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml', payload: { kind: 'audit-event', recordId, actor: input.actor, action: input.action, subjectType: input.subjectTy",
       "owner": "governance-audit",
       "boundary": "Join the caller mutation or enqueue an external audit effect by durable event ID. Entry: AuditEventService.append.",
-      "migration": "phase-3",
-      "notes": "External audit sinks are outside the Git atomic boundary."
+      "migration": "phase-3-joining",
+      "notes": "Lifecycle bypass audits are awaited and staged with the scoped record mutation; ignored record failures abort the unit. Independent services/external sinks still need entry-point boundaries in later phases."
     },
     {
       "id": "47b61442d8bfb5a97208-0",
@@ -9344,7 +9344,7 @@
     {
       "id": "2fa91bf0a67313f4d16f-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 286,
+      "line": 288,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -9354,13 +9354,13 @@
       "call": "readdirSync(dir)",
       "owner": "record-indexing",
       "boundary": "One derived index update or rebuild from a pinned committed source. Entry: IndexManager.recursiveYamlFiles.",
-      "migration": "phase-3",
-      "notes": "recursiveYamlFiles/extractEntryFromContent read bundled seed records directly. Runtime record reads go through the adapter; retain seed semantics and batch derived index writes."
+      "migration": "phase-3-cache-batch-phase-5-legacy-rebuilds",
+      "notes": "Commit notifications replace the memory cache once without Git writes. Explicit legacy rebuild/save calls still write derived Git files and remain inventoried for authoring/remaining-boundary migration. Bundled seeds remain filesystem inputs."
     },
     {
       "id": "db3acd529807f7080b6f-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 313,
+      "line": 315,
       "column": 27,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -9370,13 +9370,13 @@
       "call": "readFileSync(filePath, 'utf-8')",
       "owner": "record-indexing",
       "boundary": "One derived index update or rebuild from a pinned committed source. Entry: IndexManager.extractEntryFromContent.",
-      "migration": "phase-3",
-      "notes": "recursiveYamlFiles/extractEntryFromContent read bundled seed records directly. Runtime record reads go through the adapter; retain seed semantics and batch derived index writes."
+      "migration": "phase-3-cache-batch-phase-5-legacy-rebuilds",
+      "notes": "Commit notifications replace the memory cache once without Git writes. Explicit legacy rebuild/save calls still write derived Git files and remain inventoried for authoring/remaining-boundary migration. Bundled seeds remain filesystem inputs."
     },
     {
       "id": "ebfaf6f1a0ca9be9e6df-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 375,
+      "line": 377,
       "column": 17,
       "kind": "repository-write",
       "method": "updateFile",
@@ -9386,13 +9386,13 @@
       "call": "this.repo.updateFile({ path: this.indexPath, content, sha: file.sha, message: 'Update record index', })",
       "owner": "record-indexing",
       "boundary": "One derived index update or rebuild from a pinned committed source. Entry: IndexManager.save.",
-      "migration": "phase-3",
-      "notes": "recursiveYamlFiles/extractEntryFromContent read bundled seed records directly. Runtime record reads go through the adapter; retain seed semantics and batch derived index writes."
+      "migration": "phase-3-cache-batch-phase-5-legacy-rebuilds",
+      "notes": "Commit notifications replace the memory cache once without Git writes. Explicit legacy rebuild/save calls still write derived Git files and remain inventoried for authoring/remaining-boundary migration. Bundled seeds remain filesystem inputs."
     },
     {
       "id": "a62be0e172b6ed865323-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 383,
+      "line": 385,
       "column": 15,
       "kind": "repository-write",
       "method": "createFile",
@@ -9402,8 +9402,8 @@
       "call": "this.repo.createFile({ path: this.indexPath, content, message: 'Create record index', })",
       "owner": "record-indexing",
       "boundary": "One derived index update or rebuild from a pinned committed source. Entry: IndexManager.save.",
-      "migration": "phase-3",
-      "notes": "recursiveYamlFiles/extractEntryFromContent read bundled seed records directly. Runtime record reads go through the adapter; retain seed semantics and batch derived index writes."
+      "migration": "phase-3-cache-batch-phase-5-legacy-rebuilds",
+      "notes": "Commit notifications replace the memory cache once without Git writes. Explicit legacy rebuild/save calls still write derived Git files and remain inventoried for authoring/remaining-boundary migration. Bundled seeds remain filesystem inputs."
     },
     {
       "id": "a90b21cc1485142b7b43-0",
@@ -10896,7 +10896,7 @@
     {
       "id": "071219afdbf75dcaac9c-0",
       "file": "server/src/jsonld-index/JsonLdIndex.ts",
-      "line": 50,
+      "line": 55,
       "column": 5,
       "kind": "filesystem-write",
       "method": "mkdirSync",
@@ -10906,8 +10906,8 @@
       "call": "mkdirSync(dirname(options.dbPath), { recursive: true })",
       "owner": "jsonld-indexing",
       "boundary": "One post-commit batch of derived JSON-LD changes. Entry: <module>.",
-      "migration": "phase-3",
-      "notes": "SQLite directory creation is external derived state. Batch and replay index updates; authorization remains authoritative in committed records."
+      "migration": "phase-3-complete",
+      "notes": "A cross-process projection lock precedes the current committed read. SQLite applies one write set and its receipt acknowledgement atomically; failed batches replay without scientific commits. Authorization reads committed records."
     },
     {
       "id": "6f79ba0ddad59c9647ad-0",
@@ -13776,7 +13776,7 @@
     {
       "id": "af39a7314a212a46e753-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 32,
+      "line": 34,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -13792,7 +13792,7 @@
     {
       "id": "517dcce692f78910014d-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 35,
+      "line": 37,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -13808,7 +13808,7 @@
     {
       "id": "10173761abfbde18cc89-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 38,
+      "line": 40,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -13824,7 +13824,7 @@
     {
       "id": "8b48e546f054bd15b3d4-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 51,
+      "line": 53,
       "column": 16,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -13930,8 +13930,8 @@
       "call": "store.update({ envelope: { ...graph, payload: { ...payload, protocolRevisionRef: revisionRef(revision.recordId) } }, expectedSha, actor, message: `Accept ${graphId} using ${source.recordId} v${revision.payload.version}`, })",
       "owner": "record-revisions",
       "boundary": "Join the caller unit of work for source edits and immutable snapshots. Entry: acceptProtocolGraph.",
-      "migration": "phase-3",
-      "notes": "Retain real ancestor pins and content identities; do not invent the containing commit SHA."
+      "migration": "phase-3-joining",
+      "notes": "Revision helpers using the bound root store join its instance-scoped transaction; content identities and verified ancestor pins remain intact. Standalone helpers without store actor attribution retain compatibility semantics until phase-four/five migration."
     },
     {
       "id": "de5902887142e87d85f7-0",
@@ -13946,8 +13946,8 @@
       "call": "this.store.create({ envelope: { recordId, schemaId: REVISION_SCHEMA, payload }, message: `Snapshot ${source.recordId}${version ? ` v${version}` : ''}` })",
       "owner": "record-revisions",
       "boundary": "Join the caller unit of work for source edits and immutable snapshots. Entry: RecordRevisionService.capture.",
-      "migration": "phase-3",
-      "notes": "Retain real ancestor pins and content identities; do not invent the containing commit SHA."
+      "migration": "phase-3-joining",
+      "notes": "Revision helpers using the bound root store join its instance-scoped transaction; content identities and verified ancestor pins remain intact. Standalone helpers without store actor attribution retain compatibility semantics until phase-four/five migration."
     },
     {
       "id": "86d379b4bbd7d42213ac-0",
@@ -13962,8 +13962,8 @@
       "call": "this.store.update({ envelope: { ...source, payload: { ...object(source.payload), version } }, ...(token(source) ? { expectedSha: token(source)! } : {}), actor, message: `Version ${id} as ${version}` })",
       "owner": "record-revisions",
       "boundary": "Join the caller unit of work for source edits and immutable snapshots. Entry: RecordRevisionService.freezeProtocol.",
-      "migration": "phase-3",
-      "notes": "Retain real ancestor pins and content identities; do not invent the containing commit SHA."
+      "migration": "phase-3-joining",
+      "notes": "Revision helpers using the bound root store join its instance-scoped transaction; content identities and verified ancestor pins remain intact. Standalone helpers without store actor attribution retain compatibility semantics until phase-four/five migration."
     },
     {
       "id": "3ecfe95757bfe1484320-0",
@@ -13978,8 +13978,8 @@
       "call": "this.store.update({ envelope: pinned, expectedSha: token(envelope)!, actor, message: `Pin inheritance of ${envelope.recordId}` })",
       "owner": "record-revisions",
       "boundary": "Join the caller unit of work for source edits and immutable snapshots. Entry: RecordRevisionService.pinInheritance.",
-      "migration": "phase-3",
-      "notes": "Retain real ancestor pins and content identities; do not invent the containing commit SHA."
+      "migration": "phase-3-joining",
+      "notes": "Revision helpers using the bound root store join its instance-scoped transaction; content identities and verified ancestor pins remain intact. Standalone helpers without store actor attribution retain compatibility semantics until phase-four/five migration."
     },
     {
       "id": "c285698dc6470f4599eb-0",
@@ -14044,6 +14044,22 @@
       "boundary": "One explicitly identified CLI operation or resumable bounded chunk under a service actor. Entry: applyOwnershipDefaults.",
       "migration": "phase-5",
       "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
+    },
+    {
+      "id": "54c3eb91cc9e4017b204-0",
+      "file": "server/src/scripts/benchmarkRecordBatch.ts",
+      "line": 7,
+      "column": 7,
+      "kind": "filesystem-write",
+      "method": "writeFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "writeFile(args[1], JSON.stringify(report, null, 2) + '\\n', { flag: 'wx' })",
+      "owner": "transaction-infrastructure",
+      "boundary": "One isolated fixture benchmark invocation and report. Entry: <module>.",
+      "migration": "phase-3-tooling",
+      "notes": "No live configuration or scientific records are loaded; output is append-only CLI evidence."
     },
     {
       "id": "c016729e8c6d22d04d70-0",
@@ -14176,7 +14192,7 @@
     {
       "id": "e7c1776ee3563d86d59c-0",
       "file": "server/src/security/AuthorizationService.ts",
-      "line": 331,
+      "line": 333,
       "column": 26,
       "kind": "record-write",
       "method": "create",
@@ -14186,8 +14202,8 @@
       "call": "this.store.create({ envelope, message: `Create access policy for ${resource.recordId}`, skipLint: true, })",
       "owner": "authorization",
       "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: AuthorizationService.ensureOwnerPolicy.",
-      "migration": "phase-3",
-      "notes": "A staged permission grant cannot authorize its own mutation."
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "54db567bb87b4c08b8a8-0",
@@ -14202,8 +14218,8 @@
       "call": "readFileSync(this.file, 'utf8')",
       "owner": "authorization",
       "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: CredentialStore.load.",
-      "migration": "phase-3",
-      "notes": "A staged permission grant cannot authorize its own mutation."
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "de269de1a545a075dfa1-0",
@@ -14218,8 +14234,8 @@
       "call": "mkdirSync(dir, { recursive: true })",
       "owner": "authorization",
       "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: CredentialStore.persist.",
-      "migration": "phase-3",
-      "notes": "A staged permission grant cannot authorize its own mutation."
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "d0b2598b7e168517ae94-0",
@@ -14234,8 +14250,8 @@
       "call": "writeFileSync( this.file, JSON.stringify( [...this.load().entries()].map(([userId, passwordHash]) => ({ userId, passwordHash })), null, 2, ) + '\\n', 'utf8', )",
       "owner": "authorization",
       "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: CredentialStore.persist.",
-      "migration": "phase-3",
-      "notes": "A staged permission grant cannot authorize its own mutation."
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "2a3407a08e2dfbf31902-0",
@@ -14250,8 +14266,8 @@
       "call": "this.store.create({ envelope, message: 'Bootstrap local admin user', skipLint: true, })",
       "owner": "authorization",
       "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: LocalIdentityService.upsertAdminRecord.",
-      "migration": "phase-3",
-      "notes": "A staged permission grant cannot authorize its own mutation."
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "6d432637258643a68090-0",
@@ -14266,8 +14282,8 @@
       "call": "readFileSync(this.file, 'utf8')",
       "owner": "authorization",
       "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: SessionStore.load.",
-      "migration": "phase-3",
-      "notes": "A staged permission grant cannot authorize its own mutation."
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "d2ebcf16afc0ca2b3584-0",
@@ -14282,8 +14298,8 @@
       "call": "mkdirSync(dir, { recursive: true })",
       "owner": "authorization",
       "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: SessionStore.persist.",
-      "migration": "phase-3",
-      "notes": "A staged permission grant cannot authorize its own mutation."
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "37c1571fb23b6db434b2-0",
@@ -14298,8 +14314,8 @@
       "call": "writeFileSync( this.file, JSON.stringify( [...this.load().entries()].map(([token, userId]) => ({ token, userId, createdAt: new Date().toISOString(), })), null, 2, ) + '\\n', 'utf8', )",
       "owner": "authorization",
       "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: SessionStore.persist.",
-      "migration": "phase-3",
-      "notes": "A staged permission grant cannot authorize its own mutation."
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "dd707bb720ed488612ee-0",
@@ -15166,9 +15182,25 @@
       "notes": "Filesystem sites are conservatively enumerated; distinguish committed-record readers from external artifacts/configuration before migration."
     },
     {
+      "id": "a37f7638595604563f54-0",
+      "file": "server/src/store/RecordStoreImpl.ts",
+      "line": 105,
+      "column": 70,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "RecordStoreImpl.readSeedText",
+      "call": "readFileSync(path, 'utf8')",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.readSeedText.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
       "id": "b854958165066f3458f3-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 224,
+      "line": 263,
       "column": 19,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -15178,61 +15210,13 @@
       "call": "readdirSync(dir)",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.findSeedRecordPath.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
-    },
-    {
-      "id": "529fb70d04d3599d354a-0",
-      "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 246,
-      "column": 38,
-      "kind": "filesystem-read",
-      "method": "readFileSync",
-      "receiver": "<import>",
-      "resolution": "typed",
-      "symbol": "RecordStoreImpl.findSeedRecordPath",
-      "call": "readFileSync(fullPath, 'utf-8')",
-      "owner": "record-store",
-      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.findSeedRecordPath.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
-    },
-    {
-      "id": "3bfdadb40291d02575e5-0",
-      "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 345,
-      "column": 23,
-      "kind": "filesystem-read",
-      "method": "readFileSync",
-      "receiver": "<import>",
-      "resolution": "typed",
-      "symbol": "RecordStoreImpl.readSeedCandidate",
-      "call": "readFileSync(seedPath, 'utf-8')",
-      "owner": "record-store",
-      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.readSeedCandidate.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
-    },
-    {
-      "id": "531515b1a6a56bf4c2a3-0",
-      "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 356,
-      "column": 34,
-      "kind": "filesystem-read",
-      "method": "readFileSync",
-      "receiver": "<import>",
-      "resolution": "typed",
-      "symbol": "RecordStoreImpl.getSeedRecord",
-      "call": "readFileSync(seedPath, 'utf-8')",
-      "owner": "record-store",
-      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.getSeedRecord.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "89263b051d891d2c7426-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 466,
+      "line": 520,
       "column": 17,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -15242,29 +15226,29 @@
       "call": "readdirSync(dir)",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.listSeedRecords.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
-      "id": "e0a5a18eab0a80d52d46-0",
+      "id": "f5d6312bfd1a3491a520-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 474,
-      "column": 25,
-      "kind": "filesystem-read",
-      "method": "readFileSync",
-      "receiver": "<import>",
+      "line": 659,
+      "column": 23,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "scoped",
       "resolution": "typed",
-      "symbol": "RecordStoreImpl.listSeedRecords",
-      "call": "readFileSync(fullPath, 'utf-8')",
+      "symbol": "RecordStoreImpl.create",
+      "call": "scoped.create(options)",
       "owner": "record-store",
-      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.listSeedRecords.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.create.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "2b1cc3669919607c53ff-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 660,
+      "line": 729,
       "column": 26,
       "kind": "repository-write",
       "method": "createFile",
@@ -15274,13 +15258,29 @@
       "call": "this.repo.createFile({ path, content, message: commitMessage, author: this.config.author, email: this.config.email, })",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.createUnlocked.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "ce9b99a96aeafaa500f9-0",
+      "file": "server/src/store/RecordStoreImpl.ts",
+      "line": 811,
+      "column": 23,
+      "kind": "record-write",
+      "method": "update",
+      "receiver": "scoped",
+      "resolution": "typed",
+      "symbol": "RecordStoreImpl.update",
+      "call": "scoped.update(options)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.update.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "f248e2c6dba07a706710-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 918,
+      "line": 992,
       "column": 15,
       "kind": "repository-write",
       "method": "createFile",
@@ -15290,13 +15290,13 @@
       "call": "this.repo.createFile({ path: promotionPath, content, message: commitMessage, author: this.config.author, email: this.config.email, })",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.updateUnlocked.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "d3334cbaa286791ebee9-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 925,
+      "line": 999,
       "column": 15,
       "kind": "repository-write",
       "method": "updateFile",
@@ -15306,13 +15306,29 @@
       "call": "this.repo.updateFile({ path: promotionPath, content, message: commitMessage, sha, author: this.config.author, email: this.config.email, })",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.updateUnlocked.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "b100374d2995ebf04b7d-0",
+      "file": "server/src/store/RecordStoreImpl.ts",
+      "line": 1093,
+      "column": 23,
+      "kind": "record-write",
+      "method": "delete",
+      "receiver": "scoped",
+      "resolution": "typed",
+      "symbol": "RecordStoreImpl.delete",
+      "call": "scoped.delete(options)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.delete.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "07b943654da434bdb0cd-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1117,
+      "line": 1197,
       "column": 24,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -15322,13 +15338,13 @@
       "call": "repoWithCommitFiles.commitFiles({ files: filesToDelete, message: commitMessage, push: false, })",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.deleteUnlocked.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "ca3f7bb23e9481ba3469-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1125,
+      "line": 1205,
       "column": 24,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15338,13 +15354,13 @@
       "call": "this.repo.deleteFile({ path: existing.path, sha, message: commitMessage, })",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.deleteUnlocked.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "f9f5a8da0f090a6b21e5-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1135,
+      "line": 1215,
       "column": 17,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15354,13 +15370,13 @@
       "call": "this.repo.deleteFile({ path: depPath, sha: depFile?.sha ?? '', message: commitMessage, })",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.deleteUnlocked.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "ca3f7bb23e9481ba3469-1",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1177,
+      "line": 1257,
       "column": 26,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15370,8 +15386,184 @@
       "call": "this.repo.deleteFile({ path: existing.path, sha, message: commitMessage, })",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordStoreImpl.deleteUnlocked.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "d0958a1d05a427ccd386-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 71,
+      "column": 30,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "create",
+      "call": "store.create(input)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: create.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "c619cb21a9ad9453e31d-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 71,
+      "column": 68,
+      "kind": "record-write",
+      "method": "update",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "update",
+      "call": "store.update(input)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: update.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "d945a7337535d8466ff5-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 71,
+      "column": 106,
+      "kind": "record-write",
+      "method": "delete",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "delete",
+      "call": "store.delete(input)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: delete.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "1a8e329baabb1c34ff0c-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 103,
+      "column": 50,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "context.raw",
+      "resolution": "typed",
+      "symbol": "RecordTransactions.stage",
+      "call": "context.raw.create(options as CreateRecordOptions)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordTransactions.stage.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "66b71c82ddd26c45bdeb-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 103,
+      "column": 129,
+      "kind": "record-write",
+      "method": "update",
+      "receiver": "context.raw",
+      "resolution": "typed",
+      "symbol": "RecordTransactions.stage",
+      "call": "context.raw.update(options as UpdateRecordOptions)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordTransactions.stage.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "8f3335117faa4e4f668d-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 103,
+      "column": 188,
+      "kind": "record-write",
+      "method": "delete",
+      "receiver": "context.raw",
+      "resolution": "typed",
+      "symbol": "RecordTransactions.stage",
+      "call": "context.raw.delete(options as DeleteRecordOptions)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordTransactions.stage.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "661776cad500fc094ad6-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 143,
+      "column": 29,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "seedReader",
+      "call": "readFileSync(path, 'utf8')",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: seedReader.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "ab0a43f7c011f402679d-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 278,
+      "column": 67,
+      "kind": "filesystem-read",
+      "method": "readFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "verify",
+      "call": "readFile(path)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: verify.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "cca28fd8821ae6c7e98e-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 311,
+      "column": 78,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "RecordTransactions.standalone",
+      "call": "store.create(options as CreateRecordOptions)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordTransactions.standalone.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "2b974615c0e7248dde2d-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 311,
+      "column": 145,
+      "kind": "record-write",
+      "method": "update",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "RecordTransactions.standalone",
+      "call": "store.update(options as UpdateRecordOptions)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordTransactions.standalone.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
+    },
+    {
+      "id": "e11f08452551494357d5-0",
+      "file": "server/src/store/RecordTransactions.ts",
+      "line": 311,
+      "column": 192,
+      "kind": "record-write",
+      "method": "delete",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "RecordTransactions.standalone",
+      "call": "store.delete(options as DeleteRecordOptions)",
+      "owner": "record-store",
+      "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: RecordTransactions.standalone.",
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "8cca386ad7a0c1764cad-0",
@@ -15386,8 +15578,8 @@
       "call": "readFileSync(yamlPath, 'utf-8')",
       "owner": "record-store",
       "boundary": "Join the caller unit of work; standalone record mutations include their required metadata. Entry: loadCascadePolicy.",
-      "migration": "phase-3",
-      "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+      "migration": "phase-3-complete",
+      "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
     },
     {
       "id": "65fc14e89d5c200183b3-0",
@@ -15738,6 +15930,54 @@
       "call": "readFileSync(path, 'utf8')",
       "owner": "transaction-infrastructure",
       "boundary": "Inventory/benchmark invocation; synthetic fixture writes are isolated from application data. Entry: loadInventoryPolicies.",
+      "migration": "phase-1-tooling",
+      "notes": "These tools do not enable transaction publication. Filesystem reads are source/fixture/report I/O."
+    },
+    {
+      "id": "f02cb451542ac13346fa-0",
+      "file": "server/src/transactions/recordBatchBenchmark.ts",
+      "line": 19,
+      "column": 36,
+      "kind": "repository-write",
+      "method": "commitFiles",
+      "receiver": "repo",
+      "resolution": "typed",
+      "symbol": "benchmarkRecordBatch",
+      "call": "repo.commitFiles({ files: await Promise.all((await fixture.ctx.repoAdapter.listFiles({ directory: 'records', recursive: true })).map(async (path) => ({ path, operation: 'create' as const, content: (await fixture.ctx.repoAdapter.getFile(path",
+      "owner": "transaction-infrastructure",
+      "boundary": "Inventory/benchmark invocation; synthetic fixture writes are isolated from application data. Entry: benchmarkRecordBatch.",
+      "migration": "phase-1-tooling",
+      "notes": "These tools do not enable transaction publication. Filesystem reads are source/fixture/report I/O."
+    },
+    {
+      "id": "2e75869ff3290a2f577e-0",
+      "file": "server/src/transactions/recordBatchBenchmark.ts",
+      "line": 29,
+      "column": 44,
+      "kind": "git-process",
+      "method": "execFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "count",
+      "call": "execFileSync('git', ['--git-dir', repo.bareRepoPath, 'rev-list', '--count', 'main'], { encoding: 'utf8' })",
+      "owner": "transaction-infrastructure",
+      "boundary": "Inventory/benchmark invocation; synthetic fixture writes are isolated from application data. Entry: count.",
+      "migration": "phase-1-tooling",
+      "notes": "These tools do not enable transaction publication. Filesystem reads are source/fixture/report I/O."
+    },
+    {
+      "id": "97cf3020a09cf3689f1a-0",
+      "file": "server/src/transactions/recordBatchBenchmark.ts",
+      "line": 33,
+      "column": 75,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "work",
+      "call": "store.create({ actor: 'USR-CONTRACT', envelope: { recordId, schemaId: BASE + 'study.schema.yaml', payload: { kind: 'study', recordId, title: 'Synthetic study ' + i, shortSlug: 'synthetic-' + i } } })",
+      "owner": "transaction-infrastructure",
+      "boundary": "Inventory/benchmark invocation; synthetic fixture writes are isolated from application data. Entry: work.",
       "migration": "phase-1-tooling",
       "notes": "These tools do not enable transaction publication. Filesystem reads are source/fixture/report I/O."
     },

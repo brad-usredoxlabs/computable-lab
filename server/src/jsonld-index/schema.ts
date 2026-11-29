@@ -20,7 +20,7 @@
 
 import type { Database } from 'better-sqlite3';
 
-export const CURRENT_VERSION = 1;
+export const CURRENT_VERSION = 2;
 
 const MIGRATIONS: Array<{ version: number; statements: string[] }> = [
   {
@@ -62,6 +62,11 @@ const MIGRATIONS: Array<{ version: number; statements: string[] }> = [
       `CREATE INDEX IF NOT EXISTS record_refs_target_idx ON record_refs(target_id)`,
     ],
   },
+  {version:2,statements:[`CREATE TABLE IF NOT EXISTS record_transaction_projections (
+    repository_id TEXT NOT NULL, transaction_id TEXT NOT NULL, commit_sha TEXT NOT NULL,
+    projection_commit TEXT NOT NULL, applied_at TEXT NOT NULL,
+    PRIMARY KEY(repository_id, transaction_id)
+  )`]},
 ];
 
 export function migrate(db: Database): number {

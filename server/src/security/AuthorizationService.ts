@@ -139,6 +139,7 @@ export class AuthorizationService {
   ) {}
 
   async canAccess(userId: string | null | undefined, action: AccessAction, record: RecordEnvelope, snapshot?: AclSnapshot): Promise<boolean> {
+    if(this.store.withCommittedSnapshot)return this.store.withCommittedSnapshot(async store=>new AuthorizationService(store).canAccess(userId,action,(await store.get(record.recordId))??record,snapshot));
     // OWN-15 (OQ3 adjudication) — the ONE declared delegation rule: the owner of
     // the record an access-policy row references satisfies `admin` on that ACL
     // row. Checked here (this service owns store access), never branched per
@@ -159,6 +160,7 @@ export class AuthorizationService {
    * rebuilds and write-visibility is automatic.
    */
   async buildAclSnapshot(): Promise<AclSnapshot> {
+    if(this.store.withCommittedSnapshot)return this.store.withCommittedSnapshot(store=>new AuthorizationService(store).buildAclSnapshot());
     const policyEnvelopes = await this.store.list({ kind: 'access-policy', limit: 10000 });
     const policyByResource = new Map<string, RecordEnvelope>();
     for (const env of policyEnvelopes) {

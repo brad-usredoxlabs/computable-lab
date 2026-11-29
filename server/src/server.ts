@@ -639,6 +639,7 @@ export async function initializeApp(
     getUiSpec: (id) => uiSpecLoader.get(id),
   });
   store.setWriteHook({
+    onCommit: notification=>jsonLdIndex.applyRecordTransaction(notification,record=>jsonLdProjector.project(record),batch=>indexManager.applyCommittedBatch(batch)),
     onUpsert: (env) => jsonLdIndex.upsert(jsonLdProjector.project(env)),
     onDelete: (id) => jsonLdIndex.tombstone(id),
   });
@@ -658,6 +659,10 @@ export async function initializeApp(
     }
   } else {
     console.log(`JSON-LD index already populated (${jsonLdIndex.size()} records)`);
+  }
+
+  if(repoAdapter.transactionCapabilities?.().atomicPublication){
+    try{await store.replayPendingIndexes();}catch(error){console.warn('Committed record index replay is pending:',error);}
   }
 
   // Graph Search Engine — one read-oriented query layer over the lab graph,

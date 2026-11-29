@@ -180,6 +180,9 @@ describe('atomic Git transactions', () => {
         limited.request.limits.maxBytes = 1;
         expect(await h.repo.publish(limited)).toMatchObject({ status: 'not-committed', error: { code: 'limit' } });
         expect(h.count()).toBe(before);
+        limited.request.limits.maxBytes = 100000;
+        expect(await h.repo.publish(limited, { elapsedMs: limited.request.limits.maxDurationMs + 1 })).toMatchObject({ status: 'not-committed', error: { code: 'limit' } });
+        expect(h.count()).toBe(before);
     });
     it.each([1, 20])('uses one authoritative publication for %s files and never pushes to the embedded bare repository', async (files) => {
         const h = await harness(), trace = new OperationTrace(), p = await makePlan(h.repo, 'bounded-' + files, Array.from({ length: files }, (_, index) => create('records/item-' + index, 'value'))), before = h.count();

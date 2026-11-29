@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "fixture": "twenty-studies-and-revisions-v1",
+  "isolation": "Temporary repositories and SQLite files only; no live configuration or GC acquisitions",
+  "scope": "Shared record unit of work. Native acceptance is still serial until phase four.",
+  "notes": [
+    "Both modes bind the scientist actor for revisions; per-record uses one transaction per revision helper and standalone study create. Batch joins all helpers into one transaction.",
+    "Timings include schema/lint checks, metadata planning, Git publication and SQLite projection; setup commits are excluded.",
+    "This is a shared-store qualification, not the five-sample native GC benchmark or a controlled cold/warm trial."
+  ],
+  "cases": [
+    {
+      "mode": "per-record",
+      "studies": 20,
+      "revisions": 20,
+      "policies": 40,
+      "projectedRecords": 80,
+      "commits": 40,
+      "pushes": 0,
+      "metrics": {
+        "save": {
+          "lock-wait": {
+            "calls": 120,
+            "totalMs": 3823.310640000001,
+            "selfMs": 3823.310640000001,
+            "maxMs": 46.662529999999606
+          },
+          "validation": {
+            "calls": 80,
+            "totalMs": 9.031266000009964,
+            "selfMs": 9.031266000009964,
+            "maxMs": 2.4589059999998426
+          },
+          "lint": {
+            "calls": 40,
+            "totalMs": 3.5567080000037095,
+            "selfMs": 3.5567080000037095,
+            "maxMs": 0.9614709999996194
+          },
+          "policy-planning": {
+            "calls": 40,
+            "totalMs": 284.03503200000205,
+            "selfMs": 279.7500259999956,
+            "maxMs": 29.061612999999852
+          },
+          "publication": {
+            "calls": 40,
+            "totalMs": 100.86373299999332,
+            "selfMs": 100.86373299999332,
+            "maxMs": 4.551666999999725
+          },
+          "indexing": {
+            "calls": 40,
+            "totalMs": 1825.3361540000046,
+            "selfMs": 549.0100950000051,
+            "maxMs": 58.282310999999936
+          },
+          "end-to-end": {
+            "calls": 1,
+            "totalMs": 10105.143989,
+            "selfMs": 5339.621520999992,
+            "maxMs": 10105.143989
+          }
+        }
+      }
+    },
+    {
+      "mode": "batch",
+      "studies": 20,
+      "revisions": 20,
+      "policies": 40,
+      "projectedRecords": 80,
+      "commits": 1,
+      "pushes": 0,
+      "metrics": {
+        "save": {
+          "lock-wait": {
+            "calls": 3,
+            "totalMs": 87.6325199999992,
+            "selfMs": 87.6325199999992,
+            "maxMs": 32.11892100000114
+          },
+          "validation": {
+            "calls": 80,
+            "totalMs": 1.5851390000007086,
+            "selfMs": 1.5851390000007086,
+            "maxMs": 0.051961999999548425
+          },
+          "lint": {
+            "calls": 40,
+            "totalMs": 1.1598400000020774,
+            "selfMs": 1.1598400000020774,
+            "maxMs": 0.06760299999950803
+          },
+          "policy-planning": {
+            "calls": 40,
+            "totalMs": 32.46771999999328,
+            "selfMs": 31.517637999992075,
+            "maxMs": 6.442623999999341
+          },
+          "publication": {
+            "calls": 1,
+            "totalMs": 2.44542999999976,
+            "selfMs": 2.44542999999976,
+            "maxMs": 2.44542999999976
+          },
+          "indexing": {
+            "calls": 1,
+            "totalMs": 71.31178199999886,
+            "selfMs": 44.058930999999575,
+            "maxMs": 71.31178199999886
+          },
+          "end-to-end": {
+            "calls": 1,
+            "totalMs": 1447.9522959999995,
+            "selfMs": 1279.552798000006,
+            "maxMs": 1447.9522959999995
+          }
+        },
+        "replay": {
+          "lock-wait": {
+            "calls": 3,
+            "totalMs": 76.70438500000091,
+            "selfMs": 76.70438500000091,
+            "maxMs": 26.75524200000109
+          },
+          "indexing": {
+            "calls": 1,
+            "totalMs": 57.447063999999955,
+            "selfMs": 30.691821999998865,
+            "maxMs": 57.447063999999955
+          },
+          "end-to-end": {
+            "calls": 1,
+            "totalMs": 188.0689510000011,
+            "selfMs": 80.67274400000133,
+            "maxMs": 188.0689510000011
+          }
+        }
+      }
+    }
+  ]
+}

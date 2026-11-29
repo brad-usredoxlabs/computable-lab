@@ -44,7 +44,7 @@ it('recovers a failed remote push using the existing receipt without another sci
     await rm(hook);
     const reopened = new GitObjectRepository(h.repo.options);
     expect(await reopened.lookupReceipt(p.request)).toMatchObject({ commit: result.receipt.commit });
-    expect(await reopened.publish(p)).toMatchObject({ status: 'committed', replayed: true, receipt: { syncState: 'complete' } });
+    expect(await reopened.resumeTransaction(p.request)).toMatchObject({ status: 'committed', replayed: true, receipt: { syncState: 'complete' } });
     expect((await gitCommand(h.directory, ['rev-list', '--count', 'main'])).toString()).toBe(before);
 });
 it('does not force-push or rebase over an unrelated remote advance', async () => {

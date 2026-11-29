@@ -279,10 +279,10 @@ export class GitObjectRepository implements TransactionPublisher {
         await checks?.verify?.({ snapshot: Object.freeze({ ...snapshot }), getFile: path => this.getFile(path, snapshot), getFileBytes: path => this.getFileBytes(path, snapshot), listFiles: options => this.listFiles(options, snapshot) }, plan.reads);
     }
     async publish(input: TransactionPlan, checks?: TransactionPublicationChecks): Promise<TransactionResult> {
-        const started = performance.now();
+        const started = performance.now() - (checks?.elapsedMs ?? 0);
         let plan: TransactionPlan;
         try {
-            plan = validateTransactionPlan(input).plan;
+            plan = validateTransactionPlan(input, checks?.elapsedMs ?? 0).plan;
             if (plan.request.repositoryId !== this.options.repositoryId)
                 throw new TransactionContractError('conflict', 'Transaction belongs to another repository.');
             if (!this.transactionCapabilities().durabilities.includes(plan.request.durability))
@@ -393,6 +393,11 @@ export class GitObjectRepository implements TransactionPublisher {
             return receipt;
         });
     }
+    async resumeTransaction(identityInput:TransactionIdentity):Promise<TransactionResult>{
+      const value=cleanIdentity(identityInput);
+      try{return await this.locked(async()=>{const receipt=await this.findReceipt(value);if(!receipt)throw new TransactionContractError('conflict','The transaction receipt was not found.');return this.finish(receipt,true);});}
+      catch(error){if(error instanceof ReferenceRecoveryPendingError)return {status:'outcome-unknown',identity:value,diagnostic:failure(error),recovery:'lookup-receipt'};return this.rejected(error);}
+    }
     private async remoteContains(commit: string): Promise<boolean> {
         try {
             const output = await this.git(['ls-remote', '--heads', 'origin', this.ref]), remote = output.split(/\s/)[0];
@@ -440,7 +445,7 @@ export class GitObjectRepository implements TransactionPublisher {
                 const snapshot = await this.captureSnapshot(), paths = new Set<string>(), writes: TransactionWrite[] = [];
                 for (const file of files) {
                     relativeRepoPathSchema.parse(file.path);
-                    if (file.path === '.computable' || file.path.startsWith('.computable/transactions'))
+                    if (file.path === '.computable' || file.path.startsWith('.computable/transactions') || file.path.startsWith('.computable/record-transactions'))
                         throw new TransactionContractError('forbidden', 'Legacy writes cannot modify transaction receipts.');
                     if (paths.has(file.path))
                         throw new TransactionContractError('invalid-plan', 'Duplicate write path.');

@@ -17,8 +17,15 @@
     "prefix": "server/src/jsonld-index/",
     "owner": "jsonld-indexing",
     "boundary": "One post-commit batch of derived JSON-LD changes.",
-    "migration": "phase-3",
-    "notes": "SQLite directory creation is external derived state. Batch and replay index updates; authorization remains authoritative in committed records."
+    "migration": "phase-3-complete",
+    "notes": "A cross-process projection lock precedes the current committed read. SQLite applies one write set and its receipt acknowledgement atomically; failed batches replay without scientific commits. Authorization reads committed records."
+  },
+  {
+    "prefix": "server/src/scripts/benchmarkRecordBatch.ts",
+    "owner": "transaction-infrastructure",
+    "boundary": "One isolated fixture benchmark invocation and report.",
+    "migration": "phase-3-tooling",
+    "notes": "No live configuration or scientific records are loaded; output is append-only CLI evidence."
   },
   {
     "prefix": "server/src/scripts/benchmarkTransactions.ts",
@@ -52,8 +59,8 @@
     "prefix": "server/src/index/IndexManager.ts",
     "owner": "record-indexing",
     "boundary": "One derived index update or rebuild from a pinned committed source.",
-    "migration": "phase-3",
-    "notes": "recursiveYamlFiles/extractEntryFromContent read bundled seed records directly. Runtime record reads go through the adapter; retain seed semantics and batch derived index writes."
+    "migration": "phase-3-cache-batch-phase-5-legacy-rebuilds",
+    "notes": "Commit notifications replace the memory cache once without Git writes. Explicit legacy rebuild/save calls still write derived Git files and remain inventoried for authoring/remaining-boundary migration. Bundled seeds remain filesystem inputs."
   },
   {
     "prefix": "server/src/sequences/sequenceRuntime.ts",
@@ -94,29 +101,29 @@
     "prefix": "server/src/store/",
     "owner": "record-store",
     "boundary": "Join the caller unit of work; standalone record mutations include their required metadata.",
-    "migration": "phase-3",
-    "notes": "Audit direct filesystem reads for committed records versus immutable seed/config reads; preserve lifecycle and cascade checks."
+    "migration": "phase-3-complete",
+    "notes": "Git stores stage through a pinned memory repository while reusing validation/lint/content-lock/cascade rules; one publication includes policies, revisions, audits and durable notifications. Seed/config reads remain explicit. Unattributed legacy service calls preserve existing ownership semantics; actor and compound boundaries migrate in phases four/five."
   },
   {
     "prefix": "server/src/security/",
     "owner": "authorization",
     "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots.",
-    "migration": "phase-3",
-    "notes": "A staged permission grant cannot authorize its own mutation."
+    "migration": "phase-3-committed-authority",
+    "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
   },
   {
     "prefix": "server/src/revisions/",
     "owner": "record-revisions",
     "boundary": "Join the caller unit of work for source edits and immutable snapshots.",
-    "migration": "phase-3",
-    "notes": "Retain real ancestor pins and content identities; do not invent the containing commit SHA."
+    "migration": "phase-3-joining",
+    "notes": "Revision helpers using the bound root store join its instance-scoped transaction; content identities and verified ancestor pins remain intact. Standalone helpers without store actor attribution retain compatibility semantics until phase-four/five migration."
   },
   {
     "prefix": "server/src/governance/",
     "owner": "governance-audit",
     "boundary": "Join the caller mutation or enqueue an external audit effect by durable event ID.",
-    "migration": "phase-3",
-    "notes": "External audit sinks are outside the Git atomic boundary."
+    "migration": "phase-3-joining",
+    "notes": "Lifecycle bypass audits are awaited and staged with the scoped record mutation; ignored record failures abort the unit. Independent services/external sinks still need entry-point boundaries in later phases."
   },
   {
     "prefix": "server/src/drafts/",

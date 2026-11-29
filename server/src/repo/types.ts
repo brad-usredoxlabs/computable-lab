@@ -130,6 +130,9 @@ export interface RepoAdapter {
   /** Absence means unsupported. Callers must gate transaction-required operations. */
   transactionCapabilities?(): TransactionCapabilities;
   publish?(plan: TransactionPlan, checks?: TransactionPublicationChecks): Promise<TransactionResult>;
+  /** Legacy autoCommit policy for standalone record saves; explicit transactions remain available. */
+  readonly standaloneWritesEnabled?: boolean;
+  resumeTransaction?(identity:TransactionIdentity):Promise<TransactionResult>;
   lookupReceipt?(identity: TransactionIdentity): Promise<import('../transactions/contract.js').PublishedTransactionReceipt | null>;
   captureSnapshot?(): Promise<CommittedReadSnapshot>;
   getFileBytes?(path: string, snapshot?: CommittedReadSnapshot): Promise<Buffer | null>;
@@ -239,5 +242,7 @@ export interface RepositorySnapshotReader {
   listFiles(options:ListFilesOptions):Promise<string[]>;
 }
 export interface TransactionPublicationChecks {
+  /** Time already spent staging in this process; publication shares the outer deadline. */
+  elapsedMs?: number;
   verify?(reader:RepositorySnapshotReader, dependencies:TransactionPlan['reads']):Promise<void>;
 }

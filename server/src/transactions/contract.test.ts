@@ -77,6 +77,16 @@ describe('phase-one transaction contract', () => {
         expect(() => validateTransactionPlan(p)).not.toThrow();
         expect(() => validateTransactionPlan({ ...p, writes: [{ ...p.writes[0], content: 'unexpected' }, p.writes[1]] })).toThrow();
     });
+    it('reserves an append-only, operation-bound record notification namespace', () => {
+        const path = '.computable/record-transactions/' + transactionId(request) + '.json';
+        const valid = {operation:'create' as const,category:'repository-file' as const,path,expected:{state:'absent' as const},content:'{}'};
+        expect(() => validateTransactionPlan(plan([valid]))).not.toThrow();
+        for(const write of [
+          {...valid,path:'.computable/record-transactions/another.json'},
+          {...valid,category:'record' as const},
+          {...valid,operation:'update' as const,expected:{state:'present' as const,version:{kind:'git-blob' as const,value:commit}}},
+        ]) expect(() => validateTransactionPlan(plan([write]))).toThrow(/notification/);
+    });
     it('keeps the containing commit outside the persisted receipt and rejects foreign receipts', () => {
         const r = receipt();
         expect(validatePublishedReceipt(r, request)).toEqual(r);

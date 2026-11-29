@@ -1,0 +1,53 @@
+
+ RUN  v1.6.1 /tmp/cl-transactions-phase3-baseline-0f9iSP/server
+
+ ❯ src/governance/AuditEventService.test.ts  (13 tests | 2 failed) 40ms
+   ❯ src/governance/AuditEventService.test.ts > RecordHandlers signature-ref validation (requires_signature guard) > allows the transition with a matching signature and appends a lifecycle_transition audit event
+     → expected undefined to be true // Object.is equality
+   ❯ src/governance/AuditEventService.test.ts > RecordHandlers append-only kinds > allows mutations when no accessor is configured (system works with config ripped out)
+     → expected undefined to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/governance/AuditEventService.test.ts > RecordHandlers signature-ref validation (requires_signature guard) > allows the transition with a matching signature and appends a lifecycle_transition audit event
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ src/governance/AuditEventService.test.ts:337:37
+    335|     const result = await handlers.updateRecord(makeUpdateRequest({ sig…
+    336|
+    337|     expect((result as any).success).toBe(true);
+       |                                     ^
+    338|     expect(store.update).toHaveBeenCalledTimes(1);
+    339|     expect(auditService.append).toHaveBeenCalledTimes(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/governance/AuditEventService.test.ts > RecordHandlers append-only kinds > allows mutations when no accessor is configured (system works with config ripped out)
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ src/governance/AuditEventService.test.ts:450:37
+    448|     );
+    449|
+    450|     expect((result as any).success).toBe(true);
+       |                                     ^
+    451|     expect(store.delete).toHaveBeenCalledTimes(1);
+    452|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 11 passed (13)
+   Start at  12:42:28
+   Duration  1.33s (transform 548ms, setup 0ms, collect 756ms, tests 40ms, environment 0ms, prepare 263ms)

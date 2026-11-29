@@ -1,8 +1,8 @@
 # Record transactions
 
-Phases one and two are implemented: shared contracts, the checked inventory,
-reproducible evidence and the [repository publisher](phase2.md). Record-store units
-of work and batch acceptance remain phases three and four of the
+Phases one through three are implemented: shared contracts, the checked inventory,
+reproducible evidence, the [repository publisher](phase2.md) and
+[shared record units of work](phase3.md). Native batch acceptance remains phase four of the
 [app-wide plan](../app-wide-record-transactions-plan-20261129.md). The current
 collection writer still performs individual record commits.
 
@@ -29,7 +29,7 @@ adapters now implement the repository primitive described in
 `createTransactionReceiptWrite` constructs the staged receipt without I/O.
 `validateTransactionPlan` verifies the receipt against the exact write set and
 checks budgets. `joinTransactionRequest` returns the effective bounded request;
-the future unit of work must retain its outer deadline rather than restart time
+the unit of work retains its outer deadline rather than restarting time
 measurement in a helper. These checks do not themselves provide isolation,
 authorization, locking or durable publication.
 

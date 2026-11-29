@@ -1,3 +1,6 @@
+import { withFileLock } from '../repo/withFileLock.js';
+import type { RecordTransactionNotification, RecordWriteBatch } from '../store/transactionTypes.js';
+import type { RecordEnvelope } from '../store/types.js';
 /**
  * JsonLdIndex — sqlite FTS5 store for the JSON-LD projection of records.
  *
@@ -45,8 +48,10 @@ export interface JsonLdIndexOptions {
 
 export class JsonLdIndex implements RecordIndexer {
   private readonly db: Db;
+  private readonly projectionLockPath:string;
 
   constructor(options: JsonLdIndexOptions) {
+    this.projectionLockPath=options.dbPath+'.projection.lock';
     mkdirSync(dirname(options.dbPath), { recursive: true });
     this.db = new Database(options.dbPath);
     this.db.pragma('journal_mode = WAL');
@@ -54,6 +59,22 @@ export class JsonLdIndex implements RecordIndexer {
     this.db.pragma('foreign_keys = ON');
     migrate(this.db);
   }
+
+  /** Serialize before loading current records, then atomically apply data and ack. */
+  async applyRecordTransaction(notification:RecordTransactionNotification,project:(record:RecordEnvelope)=>IndexableDoc,afterBatch?:(batch:RecordWriteBatch)=>void):Promise<void>{
+    await withFileLock(this.projectionLockPath,async()=>{
+      const receipt=notification.receipt,repository=receipt.document.identity.repositoryId,id=receipt.document.transactionId;
+      const previous=this.db.prepare('SELECT commit_sha FROM record_transaction_projections WHERE repository_id=? AND transaction_id=?').get(repository,id) as {commit_sha:string}|undefined;
+      if(previous&&previous.commit_sha!==receipt.commit)throw new Error('An index receipt identity resolved to another commit.');
+      const batch=await notification.loadCurrent();
+      if(!previous){const docs=batch.upserts.map(project);this.db.transaction(()=>{
+        for(const doc of docs)this.upsert(doc);for(const id of batch.deletes)this.tombstone(id);
+        this.db.prepare('INSERT INTO record_transaction_projections(repository_id,transaction_id,commit_sha,projection_commit,applied_at) VALUES (?,?,?,?,?)').run(repository,id,receipt.commit,batch.projectionCommit,new Date().toISOString());
+      })();}
+      afterBatch?.(batch);
+    }, {timeoutMs:10000});
+  }
+  hasRecordTransaction(repositoryId:string,id:string):boolean{return Boolean(this.db.prepare('SELECT 1 FROM record_transaction_projections WHERE repository_id=? AND transaction_id=?').get(repositoryId,id));}
 
   /** Close the underlying sqlite handle. */
   close(): void {
@@ -178,6 +199,7 @@ export class JsonLdIndex implements RecordIndexer {
       this.db.exec(`DELETE FROM record_facets`);
       this.db.exec(`DELETE FROM record_refs`);
       this.db.exec(`DELETE FROM records`);
+      this.db.exec(`DELETE FROM record_transaction_projections`);
     });
     tx();
   }

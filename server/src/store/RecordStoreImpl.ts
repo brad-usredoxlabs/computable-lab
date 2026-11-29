@@ -1,3 +1,6 @@
+import { RecordTransactions } from './RecordTransactions.js';
+import type { TransactionRequest, TransactionResult } from '../transactions/contract.js';
+import type { RecordTransactionOutcome } from './transactionTypes.js';
 /**
  * RecordStoreImpl — Implementation of RecordStore.
  * 
@@ -95,6 +98,14 @@ export class RecordStoreImpl implements RecordStore {
    */
   private readonly contentLockedStates: (lifecycleId: string) => ReadonlySet<string> | undefined;
   private readonly repo: RepoAdapter;
+  private readonly transactions?: RecordTransactions;
+  private transactionalAudit = false;
+  private seedSnapshotReader?: (path: string) => string;
+  private readSeedText(path: string): string {
+    return this.seedSnapshotReader ? this.seedSnapshotReader(path) : readFileSync(path, 'utf8');
+  }
+  readonly withCommittedSnapshot?: <T>(read: (store: RecordStore) => Promise<T>) => Promise<T>;
+
   private readonly validator: AjvValidator;
   private readonly lintEngine: LintEngine;
   private lifecycleBypassAudit?: LifecycleBypassAuditCollaborator;
@@ -123,7 +134,35 @@ export class RecordStoreImpl implements RecordStore {
     this.cascadePolicy = config.cascadePolicyPath
       ? loadCascadePolicy(config.cascadePolicyPath)
       : new Map();
+    if (repo.transactionCapabilities?.().atomicPublication) {
+      this.transactions = new RecordTransactions(repo, {
+        serviceActor: 'service:' + this.config.author,
+        hook: () => this.config.writeHook,
+        deleteError: record => this.appendOnlyWallError(record.payload as Record<string, unknown>)?.error,
+        create: (repository, hooks, staging, seedReader) => {
+          // The overlay has no publication capability. Reusing the original
+          // store preserves domain checks without recursively opening a unit.
+          const scoped = new RecordStoreImpl(repository, this.validator, this.lintEngine, { ...this.config, writeHook: hooks });
+          scoped.transactionalAudit = staging;
+          if (seedReader) scoped.seedSnapshotReader = seedReader;
+          if (this.lifecycleBypassAudit) scoped.lifecycleBypassAudit = this.lifecycleBypassAudit;
+          return scoped;
+        },
+      });
+      this.withCommittedSnapshot = read => this.transactions!.committed(read);
+    }
+
   }
+
+  async transaction<T>(request:TransactionRequest,work:(store:RecordStore)=>Promise<T>):Promise<RecordTransactionOutcome<T>>{
+    if(!this.transactions)return {status:'not-committed',error:{code:'unsupported',message:'This store has no transactional publisher; serial fallback is prohibited.'},recovery:'correct-input'};
+    return this.transactions.run(request,work);
+  }
+  async recoverTransaction(request:TransactionRequest):Promise<TransactionResult>{
+    if(!this.transactions)return {status:'not-committed',error:{code:'unsupported',message:'Transactions are unavailable.'},recovery:'correct-input'};
+    return this.transactions.recover(request);
+  }
+  async replayPendingIndexes():Promise<number>{if(!this.transactions)throw new Error('Transactions are unavailable.');return this.transactions.replayPendingIndexes();}
 
   /**
    * Attach (or detach with `null`) a write-side hook. Lets the server wire
@@ -243,7 +282,7 @@ export class RecordStoreImpl implements RecordStore {
         }
         if (!isFile || (!name.endsWith('.yaml') && !name.endsWith('.yml'))) continue;
         try {
-          const parsed = parseRecord(readFileSync(fullPath, 'utf-8'), fullPath);
+          const parsed = parseRecord(this.readSeedText(fullPath), fullPath);
           if (parsed.success && parsed.envelope?.recordId === recordId) {
             this.seedPathCache.set(recordId, fullPath);
             return fullPath;
@@ -342,7 +381,7 @@ export class RecordStoreImpl implements RecordStore {
     const seedPath = this.findSeedRecordPath(recordId);
     if (!seedPath) return null;
     try {
-      const content = readFileSync(seedPath, 'utf-8');
+      const content = this.readSeedText(seedPath);
       return { path: seedPath, content, fingerprint: RecordStoreImpl.contentFingerprint(content) };
     } catch {
       return null;
@@ -353,7 +392,7 @@ export class RecordStoreImpl implements RecordStore {
     const seedPath = this.findSeedRecordPath(recordId);
     if (!seedPath) return null;
     try {
-      const parsed = parseRecord(readFileSync(seedPath, 'utf-8'), seedPath);
+      const parsed = parseRecord(this.readSeedText(seedPath), seedPath);
       if (!parsed.success || !parsed.envelope) return null;
       return {
         ...parsed.envelope,
@@ -372,6 +411,11 @@ export class RecordStoreImpl implements RecordStore {
    * Get a record by ID.
    */
   async get(recordId: string): Promise<RecordEnvelope | null> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.get(recordId) : this.transactions.committed(store => store.get(recordId));
+    }
+
     const entry = await this.findRecordPath(recordId);
     if (!entry) {
       return this.getSeedRecord(recordId);
@@ -401,6 +445,11 @@ export class RecordStoreImpl implements RecordStore {
   }
 
   async getByPath(path: string): Promise<RecordEnvelope | null> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.getByPath(path) : this.transactions.committed(store => store.getByPath(path));
+    }
+
     const file = await this.repo.getFile(path);
     if (!file) {
       return null;
@@ -430,6 +479,11 @@ export class RecordStoreImpl implements RecordStore {
    * Get a record with validation/lint results.
    */
   async getWithValidation(options: GetRecordOptions): Promise<StoreResult> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.getWithValidation(options) : this.transactions.committed(store => store.getWithValidation(options));
+    }
+
     const envelope = await this.get(options.recordId);
     
     if (!envelope) {
@@ -471,7 +525,7 @@ export class RecordStoreImpl implements RecordStore {
       if (!name.endsWith('.yaml') && !name.endsWith('.yml')) continue;
       try {
         const fullPath = join(dir, name);
-        const content = readFileSync(fullPath, 'utf-8');
+        const content = this.readSeedText(fullPath);
         const parsed = parseRecord(content, fullPath);
         if (!parsed.success || !parsed.envelope) continue;
         if (existing.has(parsed.envelope.recordId)) continue;
@@ -494,6 +548,10 @@ export class RecordStoreImpl implements RecordStore {
    * List records.
    */
   async list(filter?: RecordFilter): Promise<RecordEnvelope[]> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.list(filter) : this.transactions.committed(store => store.list(filter));
+    }
     // Determine search directory. Most kinds live flat under `records/{kind}/`
     // and can be scanned non-recursively. Nested kinds (artifacts, event-graphs)
     // are stored inside parent record directories, so they need a recursive
@@ -582,6 +640,12 @@ export class RecordStoreImpl implements RecordStore {
    * Create a new record.
    */
   async getVerifiedCommit(recordId: string, expectedSha?: string): Promise<string | undefined> {
+    if (this.transactions) {
+      const read = (store: RecordStore) => store.getVerifiedCommit?.(recordId, expectedSha) ?? Promise.resolve(undefined);
+      const scoped = this.transactions.current();
+      return scoped ? read(scoped) : this.transactions.committed(read);
+    }
+
     const entry = await this.findRecordPath(recordId);
     if (!entry || !expectedSha) return undefined;
     if ((await this.repo.getFile(entry.path))?.sha !== expectedSha) return undefined;
@@ -590,6 +654,11 @@ export class RecordStoreImpl implements RecordStore {
   }
 
   async create(options: CreateRecordOptions): Promise<StoreResult> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.create(options) : this.transactions.standalone('create', options);
+    }
+
     return withRecordLock(this, `write:${options.envelope.recordId}`, () => this.createUnlocked(options));
   }
 
@@ -737,6 +806,11 @@ export class RecordStoreImpl implements RecordStore {
    * Update an existing record.
    */
   async update(options: UpdateRecordOptions): Promise<StoreResult> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.update(options) : this.transactions.standalone('update', options);
+    }
+
     return withRecordLock(this, `write:${options.envelope.recordId}`, () => this.updateUnlocked(options));
   }
 
@@ -943,9 +1017,9 @@ export class RecordStoreImpl implements RecordStore {
       this.pathCache.set(envelope.recordId, { path: promotionPath, sha: result.commit.sha });
     }
 
-    // Lifecycle-bypass self-report (spec §10 gap): the write committed, the
-    // gate was never consulted, and the lifecycle state flipped — record
-    // that fact. Fire-and-forget: never blocks or fails the business write.
+    // Lifecycle-bypass self-report (spec §10 gap): a managed state changed
+    // without the gate. A scoped store stages and awaits the audit in the
+    // same unit. The filesystem compatibility path remains best-effort.
     const collab = this.lifecycleBypassAudit;
     if (collab) {
       const nextPayload = envelope.payload;
@@ -971,7 +1045,8 @@ export class RecordStoreImpl implements RecordStore {
           recordId: envelope.recordId,
         });
         if (event) {
-          void collab.audit.append(event).catch(() => {});
+          if (this.transactionalAudit) await collab.audit.append(event);
+          else void collab.audit.append(event).catch(() => {});
         }
       }
     }
@@ -1013,6 +1088,11 @@ export class RecordStoreImpl implements RecordStore {
    * Delete a record.
    */
   async delete(options: DeleteRecordOptions): Promise<StoreResult> {
+    if (this.transactions) {
+      const scoped = this.transactions.current();
+      return scoped ? scoped.delete(options) : this.transactions.standalone('delete', options);
+    }
+
     return withRecordLock(this, `write:${options.recordId}`, () => this.deleteUnlocked(options));
   }
 

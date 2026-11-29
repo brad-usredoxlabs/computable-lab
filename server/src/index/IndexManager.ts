@@ -1,3 +1,5 @@
+import type { RecordWriteBatch } from '../store/transactionTypes.js';
+import { serializeRecord } from '../store/RecordParser.js';
 /**
  * IndexManager — Manages the record index for fast tree navigation and search.
  * 
@@ -391,9 +393,19 @@ export class IndexManager {
     }
   }
   
-  /**
-   * Update a single entry in the index.
-   */
+  /** Apply a committed write set to the local cache without writing derived Git files. */
+  applyCommittedBatch(batch: RecordWriteBatch): void {
+    const entries = new Map(this.entries);
+    for (const id of batch.deletes) entries.delete(id);
+    for (const record of batch.upserts) {
+      const path = record.meta?.path;
+      if (!path) throw new Error('A projected record has no source path.');
+      entries.set(record.recordId, buildIndexEntry(record.recordId, record.schemaId, serializeRecord(record), path, record.payload as Record<string, unknown>));
+    }
+    this.entries = entries;
+  }
+
+  /** Update a single entry in the legacy persisted index. */
   async updateEntry(entry: IndexEntry): Promise<void> {
     this.entries.set(entry.recordId, entry);
     

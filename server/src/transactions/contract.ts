@@ -93,6 +93,7 @@ export interface TransactionPublisher {
     transactionCapabilities(): TransactionCapabilities;
     publish(plan: TransactionPlan): Promise<TransactionResult>;
     lookupReceipt(identity: TransactionIdentity): Promise<PublishedTransactionReceipt | null>;
+    resumeTransaction(identity: TransactionIdentity): Promise<TransactionResult>;
 }
 export class TransactionContractError extends Error {
     constructor(public code: TransactionFailureCode, message: string) { super(message); this.name = 'TransactionContractError'; }
@@ -180,6 +181,8 @@ export function validateTransactionPlan(input: unknown, elapsedMs = 0): {
         }
         if (write.path.startsWith('.computable/transactions/') && write.category !== 'receipt')
             throw new TransactionContractError('invalid-plan', 'The receipt namespace is reserved.');
+        if (write.path.startsWith('.computable/record-transactions/') && (write.category !== 'repository-file' || write.operation !== 'create' || write.path !== '.computable/record-transactions/' + plan.transactionId + '.json'))
+            throw new TransactionContractError('invalid-plan', 'The record notification namespace is append-only and bound to the transaction.');
         if ('content' in write)
             bytes += Buffer.byteLength(write.content, 'utf8');
     }

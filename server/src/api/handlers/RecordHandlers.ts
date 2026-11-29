@@ -425,6 +425,7 @@ export function createRecordHandlers(
         }
         const result = await store.create({ envelope: { recordId, schemaId: source.schemaId, payload }, message: `Draft from ${source.recordId}` });
         if (!result.success) return reply.code(422).send({ error: result.error, validation: result.validation });
+        draftMintRefusals.push(...(result.mintRefusals ?? []));
         if (result.envelope && user.userId) {
           // OWN-15 FIX-2: mint refusals surface response-level here too (this
           // call site previously dropped them).
@@ -959,6 +960,7 @@ export function createRecordHandlers(
           // OWN-15 FIX-2: honest mint refusals (unresolvable declared principals
           // stripped at mint) surface response-level via `mintRefusals`, never
           // on the record and never as a silent drop.
+          mintRefusals.push(...(result.mintRefusals ?? []));
           await security?.authorizationService?.ensureOwnerPolicy(result.envelope, user.userId, mintRefusals);
         }
 
@@ -1472,6 +1474,7 @@ export function createRecordHandlers(
           ...(result.validation !== undefined ? { validation: result.validation } : {}),
           ...(result.lint !== undefined ? { lint: result.lint } : {}),
           ...(result.commit !== undefined ? { commit: result.commit } : {}),
+          ...(result.mintRefusals?.length ? { mintRefusals: result.mintRefusals } : {}),
         };
         return response;
       } catch (err) {

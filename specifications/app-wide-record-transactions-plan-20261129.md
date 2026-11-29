@@ -1,6 +1,6 @@
 # App-wide record transactions and Git write batching
 
-Status: implementation plan; no transaction runtime is implemented by this document.
+Status: phases one, two and three implemented; application entry-point migration and rollout remain in phases four through six.
 
 ## Decision
 
@@ -30,7 +30,7 @@ and 147 ownership-policy records. Git history places the first data commit at
 loop. Source files total about 5.4 MB. The [measured receipt](evidence/gc-accept-feedback-20261129/save-timing.json)
 contains the counts and timings. Acceptance invokes no model.
 
-Relevant existing seams:
+Relevant seams at planning time, before these implementation phases:
 
 - `RecordStoreImpl` validates and persists individual records, then invokes write
   hooks. It has no transaction API.
@@ -177,6 +177,9 @@ Exit: each supported transaction has zero or one authoritative publication commi
 contains exactly its intended files, and survives restart without partial visibility.
 
 ### 3. Implement the shared record unit of work
+
+Implemented 2026-11-29: [shared store, committed authority and replayable batch projection](transactions/phase3.md).
+Native acceptance and compound entry-point migration remain phase four.
 
 Build a transaction-scoped store using the existing staging concepts. Stage ownership
 policies, revision snapshots, lifecycle audit outputs and the receipt alongside the
