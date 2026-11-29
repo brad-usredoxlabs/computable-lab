@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-11-29T14:23:50.563Z",
-  "url": "http://127.0.0.1:5174/runs/RUN-2026-11-23-run-8jqo/analysis?agentConversation=CNV-db4fdfcf602378e3abc50857f4166ec5adfc3ea968d060d6c7cbda6203dedb7d&agentTask=TASK-a63f5f40-4296-4841-8707-2ff492ec2f1b&agentAction=component-3532d2ea92f02c4bc81b4b899c274944&prefillName=&ws=gc-review%3ARUN-2026-11-21-run-2tj3%2Crun%3ARUN-2026-11-23-run-8jqo%2Cgc-review%3ARUN-2026-11-23-run-8jqo%2Cgc-analysis%3ARUN-2026-11-23-run-8jqo&wsa=gc-review%3ARUN-2026-11-23-run-8jqo",
+  "timestamp": "2026-11-29T14:24:43.615Z",
+  "url": "http://127.0.0.1:5174/runs/RUN-2026-11-23-run-8jqo/analysis?agentConversation=CNV-db4fdfcf602378e3abc50857f4166ec5adfc3ea968d060d6c7cbda6203dedb7d&agentTask=TASK-a63f5f40-4296-4841-8707-2ff492ec2f1b&agentAction=component-3532d2ea92f02c4bc81b4b899c274944&prefillName=&ws=gc-review%3ARUN-2026-11-21-run-2tj3%2Crun%3ARUN-2026-11-23-run-8jqo%2Cgc-review%3ARUN-2026-11-23-run-8jqo%2Cgc-analysis%3ARUN-2026-11-23-run-8jqo&wsa=gc-analysis%3ARUN-2026-11-23-run-8jqo",
   "sameTask": true,
   "producerWorkingValuesUnchanged": true,
   "owner": "gc-analysis",
@@ -15,6 +15,7 @@
     }
   },
   "visible": true,
+  "sampleCollectionBoardVisible": true,
   "writes": [
     "/api/session"
   ],
