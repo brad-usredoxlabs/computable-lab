@@ -148,13 +148,13 @@ describe('device-stored raw binary readback (L2-GC-AIA-READBACK-1)', () => {
     });
     storedPath = saved.storedPath;
 
-    // The git arm must stay byte-identical: write the CSV where the repo
-    // adapter actually reads from (its worktree), then validate it below.
-    await mkdir(resolve(ctx.workspaceRoot, 'records/inbox'), { recursive: true });
-    await writeFile(
-      resolve(ctx.workspaceRoot, 'records/inbox/gemini.csv'),
-      ['well,channelId,metric,value,unit', 'A1,FITC,RFU,1234.5,RFU', 'A2,FITC,RFU,1100.1,RFU', ''].join('\n'),
-    );
+    // Repository reads are committed snapshots; worktree-only bytes are not data.
+    const seeded = await ctx.repoAdapter.createFile({
+      path: 'records/inbox/gemini.csv',
+      content: ['well,channelId,metric,value,unit', 'A1,FITC,RFU,1234.5,RFU', 'A2,FITC,RFU,1100.1,RFU', ''].join('\n'),
+      message: 'Seed committed CSV readback fixture',
+    });
+    expect(seeded.success).toBe(true);
   }, 30000);
 
   afterAll(async () => {

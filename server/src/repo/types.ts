@@ -1,7 +1,8 @@
+import type { CommittedReadSnapshot, TransactionIdentity, TransactionPlan, TransactionResult, TransactionCapabilities } from '../transactions/contract.js';
 /**
  * Types for Repository Adapter.
  * 
- * The Repository Adapter provides text in/out via GitHub API.
+ * The Repository Adapter exposes committed text/byte snapshots and file mutations.
  * It has NO domain semantics - just file operations.
  */
 
@@ -17,6 +18,8 @@ export interface RepoFile {
   sha: string;
   /** Verified commit whose file contents match this read. */
   gitCommit?: string;
+  /** Actual Git blob identity; sha retains the legacy content token. */
+  blobSha?: string;
   /** File size in bytes */
   size: number;
   /** File encoding (usually 'utf-8' or 'base64') */
@@ -121,16 +124,23 @@ export interface FileOperationResult {
  * Repository Adapter interface.
  * 
  * This interface abstracts the repository backend (GitHub, local filesystem, etc.)
- * All operations are text-based with no domain semantics.
+ * There are no domain semantics; publication checks are supplied by trusted callers.
  */
 export interface RepoAdapter {
+  /** Absence means unsupported. Callers must gate transaction-required operations. */
+  transactionCapabilities?(): TransactionCapabilities;
+  publish?(plan: TransactionPlan, checks?: TransactionPublicationChecks): Promise<TransactionResult>;
+  lookupReceipt?(identity: TransactionIdentity): Promise<import('../transactions/contract.js').PublishedTransactionReceipt | null>;
+  captureSnapshot?(): Promise<CommittedReadSnapshot>;
+  getFileBytes?(path: string, snapshot?: CommittedReadSnapshot): Promise<Buffer | null>;
+
   /**
    * Get a file from the repository.
    * 
    * @param path - File path relative to repo root
    * @returns RepoFile or null if not found
    */
-  getFile(path: string): Promise<RepoFile | null>;
+  getFile(path: string, snapshot?: CommittedReadSnapshot): Promise<RepoFile | null>;
   
   /**
    * Check if a file exists.
@@ -146,7 +156,7 @@ export interface RepoAdapter {
    * @param options - List options (directory, pattern, recursive)
    * @returns Array of file paths
    */
-  listFiles(options: ListFilesOptions): Promise<string[]>;
+  listFiles(options: ListFilesOptions, snapshot?: CommittedReadSnapshot): Promise<string[]>;
   
   /**
    * Create a new file.
@@ -216,4 +226,18 @@ export interface GitHubRepoConfig {
 export interface LocalRepoConfig {
   /** Base directory for the repository */
   basePath: string;
+}
+
+/** Trusted server callbacks run under the same cross-process publication lock.
+ * File dependencies are checked by the repository; domain/authority/discovery
+ * dependencies MUST be resolved here. Never accept this callback from a client.
+ */
+export interface RepositorySnapshotReader {
+  snapshot: CommittedReadSnapshot;
+  getFile(path:string):Promise<RepoFile|null>;
+  getFileBytes(path:string):Promise<Buffer|null>;
+  listFiles(options:ListFilesOptions):Promise<string[]>;
+}
+export interface TransactionPublicationChecks {
+  verify?(reader:RepositorySnapshotReader, dependencies:TransactionPlan['reads']):Promise<void>;
 }

@@ -3,7 +3,6 @@ import { mkdtemp, cp, writeFile, mkdir, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
 import { gcAnalysisHarness, gcTestActor, gcTuple } from '../contracts/gcAnalysisHarness.js';
 import { createEmbeddedGitRepoAdapter } from '../repo/EmbeddedGitRepoAdapter.js';
@@ -66,15 +65,9 @@ export async function benchmarkGcAcceptance(progress: (phase: string) => void = 
             samples.push({ folder: { deviceId: 'source', directoryKey: name }, label: 'Synthetic sample ' + i });
         }
         manifest.sort((a, b) => a.path.localeCompare(b.path));
-        for (const [target, method, label] of [[ctx.validator, 'validate', 'validation'], [ctx.lintEngine, 'lint', 'lint'], [ctx.authorizationService, 'buildAclSnapshot', 'authorization'], [ctx.authorizationService, 'canAccess', 'authorization'], [ctx.authorizationService, 'ensureOwnerPolicy', 'policy-planning'], [store, 'create', 'record-write'], [store, 'update', 'record-write'], [store, 'delete', 'record-write'], [native, 'evaluate', 'revalidation'], [repo, 'commitPaths', 'publication'], [repo, 'pushToBare', 'synchronization']] as const)
+        for (const [target, method, label] of [[ctx.validator, 'validate', 'validation'], [ctx.lintEngine, 'lint', 'lint'], [ctx.authorizationService, 'buildAclSnapshot', 'authorization'], [ctx.authorizationService, 'canAccess', 'authorization'], [ctx.authorizationService, 'ensureOwnerPolicy', 'policy-planning'], [store, 'create', 'record-write'], [store, 'update', 'record-write'], [store, 'delete', 'record-write'], [native, 'evaluate', 'revalidation']] as const)
             restore.push(trace.wrap(target, method, label));
-        // The private queue seam is measured only inside this disposable adapter.
-        const queue = repo as unknown as {
-            withWriteLock: <T>(fn: () => Promise<T>) => Promise<T>;
-        }, originalQueue = queue.withWriteLock;
-        queue.withWriteLock = function <T>(work: () => Promise<T>) { const start = performance.now(); return originalQueue.call(repo, () => { trace.record('lock-wait', performance.now() - start); return work(); }) as Promise<T>; };
-        restore.push(() => { queue.withWriteLock = originalQueue; });
-        const count = () => Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: repo.worktreePath, encoding: 'utf8' }).trim());
+        const count = () => Number(execFileSync('git', ['--git-dir', repo.bareRepoPath, 'rev-list', '--count', 'main'], {encoding:'utf8'}).trim());
         progress('compiling five-sample native review');
         const draft = await trace.run('compile', () => native.compile({ adapter: 'gc-review', intent: { operation: 'save-gc-sample-collection', runId: 'RUN-GCA-TEST', title: 'Synthetic five-sample transaction baseline', annotatedStandardRef: sourceFixture.standard.annotatedStandardRef, samples } }, fixtureVersion));
         if (!draft.canAccept)
@@ -93,7 +86,7 @@ export async function benchmarkGcAcceptance(progress: (phase: string) => void = 
         await trace.run('replay', () => native.accept(gcTuple(draft)));
         if (count() !== replayBefore)
             throw new Error('Idempotent replay created commits');
-        const commits = execFileSync('git', ['log', `-${after - before}`, '--format=%s'], { cwd: repo.worktreePath, encoding: 'utf8' }).trim().split('\n');
+        const commits = execFileSync('git', ['--git-dir',repo.bareRepoPath,'log', `-${after - before}`, '--format=%s','main'], { encoding: 'utf8' }).trim().split('\n');
         const plannedByKind: Record<string, number> = {};
         for (const write of draft.writes) {
             const kind = String(object(write.payload).kind);
@@ -102,7 +95,7 @@ export async function benchmarkGcAcceptance(progress: (phase: string) => void = 
         if (draft.writes.length !== 147)
             throw new Error('The frozen five-folder fixture no longer stages 147 records: ' + draft.writes.length);
         progress('baseline complete; removing private fixture');
-        return { version: 1, implementation: 'legacy-serial-writer', fixture: { version: fixtureVersion, fingerprint: contentHash({ version: fixtureVersion, manifest }), files: manifest.length, bytes: manifest.reduce((sum, file) => sum + file.bytes, 0), manifest, operationalIdsAndTimestamps: 'Generated for the isolated run; source bytes and parameters are fixed.' }, plannedRecords: draft.writes.length, plannedByKind, pinnedReads: Object.keys(draft.reads).length, acceptCommits: after - before, dataCommits: commits.filter(message => message === 'Accept draft ' + draft.draftId).length, policyCommits: commits.filter(message => message.startsWith('Create access policy for ')).length, pushes: trace.metrics.accept?.synchronization?.calls ?? 0, metrics: trace.metrics, uiPaint: { status: 'not-measured', reason: 'The headless baseline times the real post-save data refresh, not browser rendering.' }, isolation: { temporaryRoot: true, liveConfigurationLoaded: false, integrationExecuted: false, removedOnCompletion: true }, notes: ['Publication includes synchronization; selfMs excludes instrumented child spans.', 'lock-wait measures the adapter queue; no competing process is injected into this baseline.', 'Summed timings may overlap; end-to-end is authoritative wall duration.', 'Fixture setup/bootstrap commits are excluded from accept commit counts.'] };
+        return { version: 1, implementation: 'atomic-repository-serial-record-accept', fixture: { version: fixtureVersion, fingerprint: contentHash({ version: fixtureVersion, manifest }), files: manifest.length, bytes: manifest.reduce((sum, file) => sum + file.bytes, 0), manifest, operationalIdsAndTimestamps: 'Generated for the isolated run; source bytes and parameters are fixed.' }, plannedRecords: draft.writes.length, plannedByKind, pinnedReads: Object.keys(draft.reads).length, acceptCommits: after - before, dataCommits: commits.filter(message => message === 'Accept draft ' + draft.draftId).length, policyCommits: commits.filter(message => message.startsWith('Create access policy for ')).length, pushes: trace.metrics.accept?.synchronization?.calls ?? 0, metrics: trace.metrics, uiPaint: { status: 'not-measured', reason: 'The headless baseline times the real post-save data refresh, not browser rendering.' }, isolation: { temporaryRoot: true, liveConfigurationLoaded: false, integrationExecuted: false, removedOnCompletion: true }, notes: ['Publication measures atomic reference updates; object staging and record operations remain separate.', 'lock-wait measures the cross-process publication lock; this benchmark injects no competing writer.', 'Summed timings may overlap; end-to-end is authoritative wall duration.', 'Fixture setup/bootstrap commits are excluded from accept commit counts.'] };
     }
     finally {
         for (const undo of restore.reverse())

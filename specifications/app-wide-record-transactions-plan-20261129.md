@@ -161,6 +161,9 @@ Exit: contract tests and complete writer inventory; baseline is reproducible.
 
 ### 2. Implement the repository transaction primitive
 
+Implemented 2026-11-29: [repository publisher, snapshot reads and recovery qualification](transactions/phase2.md).
+The record unit of work and native acceptance migrations remain phases three and four.
+
 Formalize the multi-file operation in `RepoAdapter`, with create/update/delete
 preconditions, expected base, author/operation metadata and a real publication
 receipt. Harden embedded and remote adapters using isolated staging and cross-process

@@ -8,6 +8,7 @@
 import { readFile, writeFile, mkdir, unlink, readdir, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
+import { legacyTransactionCapabilities, type TransactionPlan, type TransactionResult } from '../transactions/contract.js';
 import type {
   RepoAdapter,
   RepoFile,
@@ -60,6 +61,9 @@ function matchesPattern(filename: string, pattern: string): boolean {
  * Local filesystem implementation of RepoAdapter.
  */
 export class LocalRepoAdapter implements RepoAdapter {
+  transactionCapabilities(){return legacyTransactionCapabilities('local-filesystem');}
+  async publish(_plan:TransactionPlan):Promise<TransactionResult>{return {status:'not-committed',error:{code:'unsupported',message:'The filesystem backend has no atomic generation publisher.'},recovery:'correct-input'};}
+
   private readonly basePath: string;
   private readonly author: string;
   private readonly email: string;

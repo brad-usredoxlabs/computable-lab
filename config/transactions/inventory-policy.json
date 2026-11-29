@@ -1,5 +1,12 @@
 [
   {
+    "prefix": "server/src/repo/LocalRepoAdapter.ts",
+    "owner": "repository-storage",
+    "boundary": "Legacy filesystem-only file mutation; transaction-required calls fail closed.",
+    "migration": "weaker-backend-explicit",
+    "notes": "No atomic generation/journal publisher exists. Capabilities advertise no transaction durability and publish returns unsupported without writing."
+  },
+  {
     "prefix": "server/src/graph-query/",
     "owner": "graph-indexing",
     "boundary": "One post-commit derived graph-index update or rebuild.",
@@ -31,8 +38,8 @@
     "prefix": "server/src/measurement/rawFileResolver.ts",
     "owner": "measurement-storage",
     "boundary": "Resolve repository metadata and raw bytes from the same committed snapshot.",
-    "migration": "phase-2-reader-prerequisite",
-    "notes": "readRawRepoBytes currently bypasses the adapter using ctx.workspaceRoot. Must migrate with snapshot reads; device blob arm remains external storage."
+    "migration": "phase-2-complete",
+    "notes": "Git metadata and raw bytes use one pinned committed snapshot. Direct filesystem fallback exists only for legacy/filesystem-only adapters; device storage remains external."
   },
   {
     "prefix": "server/src/api/handlers/WorkspaceHandlers.ts",
@@ -80,8 +87,8 @@
     "prefix": "server/src/repo/",
     "owner": "repository-storage",
     "boundary": "One authoritative repository publication; coordinate all processes and snapshot readers.",
-    "migration": "phase-2",
-    "notes": "Existing per-file methods and commitFiles do not advertise atomic transaction semantics."
+    "migration": "phase-2-complete",
+    "notes": "Git adapters publish isolated object trees with kernel locking, CAS, committed snapshots and verified receipts. Legacy file calls share publication coordination; filesystem backend remains explicitly unsupported for transactions."
   },
   {
     "prefix": "server/src/store/",

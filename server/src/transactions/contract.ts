@@ -1,4 +1,4 @@
-/** Phase-one contracts only. No function here publishes files or enables transactions. */
+/** Shared schemas and pure contract helpers. Git publication lives in repo/. */
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { contentHash } from '../revisions/RecordRevisionService.js';
@@ -88,7 +88,7 @@ export type PublicationEvidence = {
 };
 export const committedReadSnapshotSchema = z.object({ repositoryId: identifier, commit: gitOidSchema }).strict();
 export type CommittedReadSnapshot = z.infer<typeof committedReadSnapshotSchema>;
-/** A future backend implements this explicitly; phase one supplies no publisher. */
+/** Implementations must provide the complete publication/read/recovery guarantees. */
 export interface TransactionPublisher {
     transactionCapabilities(): TransactionCapabilities;
     publish(plan: TransactionPlan): Promise<TransactionResult>;

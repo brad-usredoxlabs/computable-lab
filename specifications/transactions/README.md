@@ -1,28 +1,30 @@
-# Record transactions: phase one
+# Record transactions
 
-Phase one supplies the shared contract, caller inventory, regression checks and a
-repeatable baseline. It **does not enable transactional persistence or batch the
-current writer**. Repository publication is phase two of the
-[app-wide plan](../app-wide-record-transactions-plan-20261129.md).
+Phases one and two are implemented: shared contracts, the checked inventory,
+reproducible evidence and the [repository publisher](phase2.md). Record-store units
+of work and batch acceptance remain phases three and four of the
+[app-wide plan](../app-wide-record-transactions-plan-20261129.md). The current
+collection writer still performs individual record commits.
 
 ## Contract
 
 The executable schemas and pure staging/recovery helpers live in
 [`contract.ts`](../../server/src/transactions/contract.ts); shared types are also
-exported through [`types.ts`](../../server/src/transactions/types.ts). There is no
-publisher implementation or adapter integration in this phase.
+exported through [`types.ts`](../../server/src/transactions/types.ts). The Git
+adapters now implement the repository primitive described in
+[phase two](phase2.md); filesystem transaction publication remains unsupported.
 
 | Concern | Required behavior |
 | --- | --- |
 | Identity | Require repository, actor and stable operation ID. Derive the transaction ID from those three; bind the reviewed input using a canonical JSON SHA-256 fingerprint. Reusing the ID with different input is a conflict. |
 | Input fingerprint | Callers must include the complete reviewed intent, source/review identities and requested durability. Exclude generated timestamps. Key order does not change the fingerprint; array order does. |
-| Reads | Pin an actual committed Git OID. Record positive and negative dependencies, including authority and discovery inputs. Final dependency and authorization checks belong inside the future protected publication step. |
+| Reads | Pin an actual committed Git OID. Record positive and negative dependencies, including authority and discovery inputs. Final dependency and authorization checks belong inside the protected publication step. |
 | Writes | Explicit create/update/delete with absence/version preconditions. Existing content requires a content hash or Git blob token. Reject traversal, Git metadata, duplicate paths and file/child overlaps. |
 | Receipt | Append one create-only document at `.computable/transactions/<transaction-id>.json` in the same publication. It binds identity, base commit, durability, result references and an exact sorted manifest of paths, operations, preconditions and SHA-256 hashes of the UTF-8 bytes. |
 | Commit pins | The receipt document excludes itself from its manifest and does not contain its own containing commit SHA. The published result wraps that document with the actual commit OID. |
 | Limits | Require finite positive record/file/UTF-8 byte/staging-time budgets. Policies, revision snapshots and the receipt count toward record and file limits. Reject before publication; do not split a reviewed operation silently. |
 | Nesting | Join the outer operation; no savepoints or independent nested commits. Keep identity, fingerprint, message, durability and original start time. Nested budgets can only tighten. There is no mutable global current transaction. |
-| Capabilities | A backend must explicitly advertise atomic publication, snapshot reads, CAS, cross-process coordination and durable receipts before accepting a durability mode. Legacy adapters remain unsupported; no serial fallback is allowed. |
+| Capabilities | A backend must explicitly advertise atomic publication, snapshot reads, CAS, cross-process coordination and durable receipts before accepting a durability mode. Legacy labels alone imply no capability; the filesystem publisher remains unsupported and no serial fallback is allowed. |
 
 `createTransactionReceiptWrite` constructs the staged receipt without I/O.
 `validateTransactionPlan` verifies the receipt against the exact write set and
@@ -43,7 +45,7 @@ lists reached durability separately from index and synchronization state.
 | `committed` | Retain the actual receipt even when indexing, controller settlement or synchronization fails. Resume that follow-up work; do not repeat the scientific mutation. A locally committed remote-required operation can still have synchronization pending/failed. |
 | `outcome-unknown` | Look up the durable receipt under the same identity before retrying. A missing response is not proof of an abort. Receipt lookup must reconcile the authoritative reference and in-flight publication protocol before declaring absence. |
 
-The future publisher must load and verify receipts from authoritative committed
+The Git publisher loads and verifies receipts from authoritative committed
 content. A structurally valid receipt supplied by a caller is not proof that Git
 contains it. A multi-file loop or an existing `commitFiles` method is not sufficient
 to implement `TransactionPublisher`.
@@ -57,11 +59,10 @@ migration phase. Ownership labels identify code areas, not newly assigned people
 The reviewed policies are in
 [`inventory-policy.json`](../../config/transactions/inventory-policy.json).
 
-The current census covers 1,916 source files and 1,067 sites in 336 files:
-332 store mutations, 21 repository mutations, 346 filesystem reads, 304 filesystem
-mutations, 46 simple-git calls and 18 Git subprocess calls. Three conservative
-candidates remain explicitly classified: a narrowed store interface and two
-external log-file opens. Tooling and fixture sites carry separate migration labels.
+The generated manifest records current counts. The original phase-one census
+covered 1,916 source files and 1,067 sites; phase two replaces the old Git file
+writers with shared infrastructure and marks their ownership entries complete.
+Tooling, fixtures and explicitly weaker storage retain separate migration labels.
 
 The scanner uses the TypeScript type checker, structural store/adapter shapes and
 explicit conservative candidates. It retains bracketed, destructured, bound and
@@ -97,12 +98,12 @@ Do not regenerate mechanically to bless a new bypass.
 
 Snapshot-reader findings:
 
-- Embedded/remote adapters read their mutable worktrees directly today. Phase two
-  must replace that behavior with committed snapshot reads before claiming atomic
-  multi-record visibility.
-- `measurement/rawFileResolver.ts:readRawRepoBytes` separately reads raw bytes from
-  `ctx.workspaceRoot` after reading adapter metadata. Both reads must use the same
-  commit; the device blob arm stays outside the Git transaction.
+- Embedded/remote adapters now read committed object snapshots. Multi-record
+  callers must pass one snapshot throughout their decision; the record-store
+  scoped integration follows in phase three.
+- `measurement/rawFileResolver.ts:resolveRawFile` uses one snapshot for
+  Git metadata and bytes. Only legacy filesystem adapters retain the old direct
+  fallback; the device blob arm stays outside the Git transaction.
 - `RecordStoreImpl` seed fallbacks and `IndexManager`'s direct YAML scans read bundled
   seeds. Preserve that distinction; live record/index decisions still need pinned
   repository reads and batch post-commit notifications.
@@ -122,7 +123,10 @@ npm --workspace server run transactions:benchmark -- --output /tmp/gc-baseline-n
 npm --workspace server run test:run -- src/transactions/contract.test.ts src/transactions/inventory.test.ts src/transactions/trace.test.ts
 ```
 
-The CLI accepts only a new output filename, not a live configuration, repository,
+The command measures the current implementation. The retained phase-one reports
+were produced at `da913a4ab`; phase-two runs use the same source fixture with the
+new repository publisher. The CLI accepts only a new output filename, not a live
+configuration, repository,
 collection or source folder. It refuses to overwrite a report. Each invocation
 builds a disposable fixture and real embedded Git repository, calls native
 `FormDraftService.compile/accept`, refreshes `readGcAnalysisView`, verifies five
@@ -144,13 +148,14 @@ methods only on its own isolated objects and restores them. It records validatio
 lint, authorization, hashing, policy planning, adapter queue wait, publication,
 synchronization, indexing and the real post-save analysis-data refresh. Inclusive
 spans can nest/overlap; use `selfMs` for instrumented child exclusion and end-to-end
-for wall time. Policy planning includes its legacy child writes. Queue wait is
-uncontended in this baseline; it does not qualify cross-process coordination.
+for wall time. Policy planning includes its legacy child writes. Lock wait is
+uncontended in the benchmark; separate phase-two process/crash tests qualify
+cross-process coordination.
 Browser paint is explicitly unmeasured and remains a later UI qualification check.
 
 [Recorded results and validation](../evidence/transactions-phase1-20261129/README.md)
 show two matching runs: 147 planned records, **296 commits and 296 pushes**, with
 acceptance at **99.6 s and 100.2 s**. The count consists of 147 data commits, 147
 ownership-policy commits and 2 draft-state commits. Acquisition hashing and
-validation consume milliseconds; Git publication dominates. Phase two must supply
+validation consume milliseconds; Git publication dominates. Phase two now supplies
 the repository primitive; shared acceptance migration later applies it to this save.

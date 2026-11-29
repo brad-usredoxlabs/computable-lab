@@ -58,7 +58,7 @@ export function isMeasurementDevicePath(path: string): boolean {
 
 /**
  * Raw bytes of a file the git arm just resolved, read from the repository
- * worktree — null when they cannot be read. The join matches the adapters'
+ * worktree for legacy filesystem-only adapters — null when they cannot be read. The join matches the adapters'
  * own resolvePath (same base via ctx.workspaceRoot, same path), so no new
  * trust boundary opens: whatever the adapter could read, this reads too.
  */
@@ -76,7 +76,9 @@ async function readRawRepoBytes(ctx: AppContext, path: string): Promise<Buffer |
  */
 export async function resolveRawFile(ctx: AppContext, path: string): Promise<ResolvedRawFile | null> {
   // Arm 1 — git repository.
-  const file = await ctx.repoAdapter.getFile(path);
+  const repo = ctx.repoAdapter;
+  const snapshot = repo.transactionCapabilities?.().snapshotReads ? await repo.captureSnapshot!() : undefined;
+  const file = await repo.getFile(path, snapshot);
   if (file) {
     // The adapters decode as utf-8 — lossless ONLY for valid UTF-8 text.
     // A binary .cdf is not: the decode replaces invalid bytes with U+FFFD,
@@ -84,14 +86,14 @@ export async function resolveRawFile(ctx: AppContext, path: string): Promise<Res
     // u2bind RED). The decode is byte-identical iff the utf-8 round-trip
     // equals the raw bytes; when it is not, hand the parser the raw bytes
     // latin1-mapped — the same byte-exact contract the device arm uses.
-    const bytes = await readRawRepoBytes(ctx, path);
+    const bytes = repo.getFileBytes ? await repo.getFileBytes(path, snapshot) : await readRawRepoBytes(ctx, path);
     if (bytes !== null) {
       if (Buffer.from(file.content, 'utf-8').equals(bytes)) {
         return { content: file.content, source: 'git' };
       }
       return { content: bytes.toString('latin1'), source: 'git' };
     }
-    // The raw read failed although the adapter just read it (a race) —
+    // A legacy filesystem-only read can still race its independent metadata read —
     // keep the adapter's content, exactly today's behaviour.
     return { content: file.content, source: 'git' };
   }

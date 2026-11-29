@@ -1,0 +1,17 @@
+
+> @computable/server@1.0.0 typecheck
+> tsc --noEmit
+
+src/api/handlers/AIHandlers.ts(336,31): error TS2339: Property 'parts' does not exist on type 'FastifyRequest<{ Body: DraftEventsBody; }, RawServerDefault, IncomingMessage, FastifySchema, FastifyTypeProviderDefault, unknown, FastifyBaseLogger, ResolveFastifyRequestType<...>>'.
+src/api/handlers/AIHandlers.ts(451,31): error TS2339: Property 'parts' does not exist on type 'FastifyRequest<{ Body: AssistBody; }, RawServerDefault, IncomingMessage, FastifySchema, FastifyTypeProviderDefault, unknown, FastifyBaseLogger, ResolveFastifyRequestType<...>>'.
+src/api/handlers/AIHandlers.ts(739,31): error TS2339: Property 'parts' does not exist on type 'FastifyRequest<{ Body: DraftEventsBody; }, RawServerDefault, IncomingMessage, FastifySchema, FastifyTypeProviderDefault, unknown, FastifyBaseLogger, ResolveFastifyRequestType<...>>'.
+src/api/handlers/AiIngestionHandlers.ts(291,42): error TS2339: Property 'parts' does not exist on type 'FastifyRequest<{ Body: AnalyzeIngestionRequest; }, RawServerDefault, IncomingMessage, FastifySchema, FastifyTypeProviderDefault, unknown, FastifyBaseLogger, ResolveFastifyRequestType<...>>'.
+src/api/handlers/ExtractProtocolHandler.ts(63,42): error TS2339: Property 'parts' does not exist on type 'FastifyRequest<RouteGenericInterface, RawServerDefault, IncomingMessage, FastifySchema, FastifyTypeProviderDefault, unknown, FastifyBaseLogger, ResolveFastifyRequestType<...>>'.
+src/sequences/sequenceRoutes.ts(91,60): error TS2339: Property 'file' does not exist on type 'FastifyRequest<RouteGenericInterface, RawServerDefault, IncomingMessage, FastifySchema, FastifyTypeProviderDefault, unknown, FastifyBaseLogger, ResolveFastifyRequestType<...>>'.
+npm error Lifecycle script `typecheck` failed with error:
+npm error code 2
+npm error path /home/brad/Projects/computable-lab-cc/server
+npm error workspace @computable/server@1.0.0
+npm error location /home/brad/Projects/computable-lab-cc/server
+npm error command failed
+npm error command sh -c tsc --noEmit
