@@ -1,0 +1,38 @@
+
+> @computable/app@0.1.0 test
+> vitest run src/shared/ai/useWorkstateProposalFlow.test.tsx src/shared/ai/useWorkstateProposalFlow.persist.test.tsx src/shared/ai/useWorkstateProposalFlow.chain.test.tsx src/event-editor/right-pane/ai/WorkstateProposalCard.test.tsx src/event-editor/right-pane/ai/WorkstateProposalCard.recordFields.test.tsx src/event-editor/right-pane/ai/ChainProposalCard.test.tsx src/run/gc/GcAnalysisPage.test.tsx --pool=forks --maxWorkers=1 --minWorkers=1
+
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-integration/app
+
+(node:4010143) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/shared/ai/useWorkstateProposalFlow.test.tsx  (25 tests) 1049ms
+(node:4011197) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/shared/ai/useWorkstateProposalFlow.persist.test.tsx  (11 tests) 491ms
+(node:4011258) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+stderr | src/run/gc/GcAnalysisPage.test.tsx > opens every completed journey board without mounting an editor or changing the selected task, and retains metric inspection and downloads
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/run/gc/GcAnalysisPage.test.tsx  (7 tests) 731ms
+(node:4011354) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/event-editor/right-pane/ai/ChainProposalCard.test.tsx  (8 tests) 64ms
+(node:4011421) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/shared/ai/useWorkstateProposalFlow.chain.test.tsx  (5 tests) 22ms
+(node:4011455) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/event-editor/right-pane/ai/WorkstateProposalCard.test.tsx  (6 tests) 120ms
+(node:4011532) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/event-editor/right-pane/ai/WorkstateProposalCard.recordFields.test.tsx  (4 tests) 39ms
+
+ Test Files  7 passed (7)
+      Tests  66 passed (66)
+   Start at  10:07:17
+   Duration  26.69s (transform 619ms, setup 2.96s, collect 3.62s, tests 2.52s, environment 15.35s, prepare 1.10s)
+

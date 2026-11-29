@@ -28,3 +28,14 @@ This fixes feedback and duplicate submissions. It does not batch record commits
 or remove source, policy or schema checks; the measured storage latency remains.
 The browser fixtures hold deterministic save responses to check visible progress,
 response loss, retry and accepted-draft recovery without calling an AI endpoint.
+
+Validation: 66 app tests and six Chromium cases pass on both the author checkout
+and the running integration checkout. The latter retains its 22 existing local
+files byte for byte. Typechecking reports the same ten unrelated baseline errors,
+with none in changed files. [Evidence and measured save timing](evidence/gc-accept-feedback-20261129/)
+are retained with this change; the controlled browser responses are not a new
+full scientific-workflow qualification campaign or a storage benchmark.
+
+Live read-only inspection displays “Saved collection 202610-Butters with 5 samples.”
+It leaves all action working values unchanged and invokes no scientific save or
+integration. The original accepted collection is reused throughout verification.

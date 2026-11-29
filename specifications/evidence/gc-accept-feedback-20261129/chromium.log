@@ -1,0 +1,23 @@
+(node:4009571) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+Running 6 tests using 2 workers
+
+(node:4009651) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4009652) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4009651) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:4009651) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4009652) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:4009652) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › app/e2e/proposal-save-feedback.spec.ts:3:74 › slow deterministic acceptance submits once with visible feedback at 1440px (759ms)
+  ✓  2 [chromium] › app/e2e/proposal-save-feedback.spec.ts:3:74 › slow deterministic acceptance recovers a dropped response with visible feedback at 1440px (835ms)
+  ✓  3 [chromium] › app/e2e/proposal-save-feedback.spec.ts:3:74 › slow deterministic acceptance submits once with visible feedback at 390px (627ms)
+  ✓  4 [chromium] › app/e2e/proposal-save-feedback.spec.ts:3:74 › slow deterministic acceptance recovers a dropped response with visible feedback at 390px (698ms)
+  ✓  5 [chromium] › app/e2e/proposal-save-feedback.spec.ts:3:74 › slow deterministic acceptance submits once with visible feedback at 320px (623ms)
+  ✓  6 [chromium] › app/e2e/proposal-save-feedback.spec.ts:3:74 › slow deterministic acceptance recovers a dropped response with visible feedback at 320px (698ms)
+
+  6 passed (3.0s)
