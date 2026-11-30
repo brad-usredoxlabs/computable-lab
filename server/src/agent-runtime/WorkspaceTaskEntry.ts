@@ -54,13 +54,13 @@ export async function acceptedWorkspaceTask(ctx:AppContext,actor:string,draft:{i
 
 /** A manual Analyze gesture can open its native owner without an AI turn or a
  * workspace card. Existing conversation ownership and retained edits survive. */
-export async function openGcAnalysisWorkspace(ctx:AppContext,root:string,actor:string,runId:string,raw:unknown){
+export async function openGcAnalysisWorkspace(ctx:AppContext,root:string,actor:string,runId:string,raw:unknown,component:'gc-analysis'|'gc-review'='gc-analysis'){
  const input=object(raw);
  if(Object.keys(input).some(k=>k!=='conversationId')||input.conversationId!==undefined&&typeof input.conversationId!=='string')throw new AgentRuntimeError('Invalid GC analysis entry.',400);
  const run=await ctx.store.get(runId);
  if(!run||object(run.payload).kind!=='run'||!await ctx.authorizationService.canAccess(actor,'read',run))throw new AgentRuntimeError('This run is unavailable.',403);
  const runtime=new AgentTaskRuntime(ctx,root,actor);
- let state=typeof input.conversationId==='string'?await runtime.get(input.conversationId):await runtime.attach({binding:{endpoint:'event-editor',scope:runId,threadId:'gc-analysis-'+contentHash([actor,runId]).slice(0,20)}});
- if(!state.activeTaskId)state=(await runtime.command(state.conversationId,{commandId:'open-'+contentHash([runId,state.revision]),expectedRevision:state.revision,command:{type:'start-task',requestId:'gc-analysis-'+contentHash([runId,state.revision]),prompt:'Compare GC samples',context:{originRoute:'/runs/'+encodeURIComponent(runId),surface:'analysis',editorContext:{runId}}}})).state;
- return new InteractionController(ctx,root,actor).nativeStart({adapterId:'gc-analysis',input:{taskOwner:{conversationId:state.conversationId,taskId:state.activeTaskId},runId}});
+ let state=typeof input.conversationId==='string'?await runtime.get(input.conversationId):await runtime.attach({binding:{endpoint:'event-editor',scope:runId,threadId:component+'-'+contentHash([actor,runId]).slice(0,20)}});
+ if(!state.activeTaskId)state=(await runtime.command(state.conversationId,{commandId:'open-'+contentHash([runId,state.revision]),expectedRevision:state.revision,command:{type:'start-task',requestId:component+'-'+contentHash([runId,state.revision]),prompt:component==='gc-review'?'Review GC standard':'Compare GC samples',context:{originRoute:'/runs/'+encodeURIComponent(runId),surface:'analysis',editorContext:{runId}}}})).state;
+ return new InteractionController(ctx,root,actor).nativeStart({adapterId:component,input:{taskOwner:{conversationId:state.conversationId,taskId:state.activeTaskId},runId}});
 }

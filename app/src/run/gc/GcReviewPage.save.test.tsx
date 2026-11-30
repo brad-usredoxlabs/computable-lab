@@ -5,7 +5,7 @@ import {AgentTaskProvider} from '../../agent/AgentTaskProvider'
 import {agentTaskApi} from '../../shared/api/agentTaskClient'
 import {apiClient,request} from '../../shared/api/client'
 import {gcReviewApi} from './gcReviewClient'
-import {GcReviewPage} from './GcReviewPage'
+import {GcReviewLegacyPage} from './GcReviewLegacyPage'
 
 vi.mock('../../shared/shell',()=>({AppShell:({leftPane}:any)=><>{leftPane}</>}))
 vi.mock('../../shared/shell/WorkspaceTabStrip',()=>({WorkspaceTabStrip:()=>null}))
@@ -58,7 +58,7 @@ beforeEach(()=>{
  sessionStorage.clear()
 })
 afterEach(()=>{cleanup();vi.resetAllMocks();sessionStorage.clear()})
-function mount(){return render(<MemoryRouter initialEntries={[state.projection.route]}><AgentTaskProvider><Routes><Route path="/runs/:runId/gc" element={<GcReviewPage/>}/></Routes></AgentTaskProvider></MemoryRouter>)}
+function mount(){return render(<MemoryRouter initialEntries={[state.projection.route]}><AgentTaskProvider><Routes><Route path="/runs/:runId/gc" element={<GcReviewLegacyPage/>}/></Routes></AgentTaskProvider></MemoryRouter>)}
 
 it('reopens a completed bookmarked review at the frozen standard version with saved statuses and no editable owner',async()=>{
  state.state.activeTaskId=null;state.state.tasks[0].status='completed';delete state.state.tasks[0].currentActionId;action().status='consumed';state.projection.route='/runs/RUN-GC/gc?agentConversation=CNV-GC&agentTask=TASK-GC';state.projection.componentSourceActionId='ACTION-GC'

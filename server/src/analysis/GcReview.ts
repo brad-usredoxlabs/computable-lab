@@ -52,6 +52,7 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
  }
  // A scientific operation cannot smuggle working evidence through nested sample
  // selections or reference objects. Only the trusted integration owner may use it.
+ if(intent.operation==='save-working-standard')return (await import('./GcStandardWorking.js')).stageWorkingStandardSave(ctx,actor,intent,now);
  const referenceIds=new Set<string>();
  const collect=(value:unknown):void=>{if(Array.isArray(value)){for(const child of value)collect(child);return}for(const [key,child]of Object.entries(object(value))){if(typeof child==='string'&&(key==='id'||key.endsWith('Id')))referenceIds.add(child);else if(typeof child==='object')collect(child)}};
  collect(intent);
@@ -215,7 +216,7 @@ function draftAssignments(actor:string,now:()=>string,intent:Record<string,unkno
  return [...retained,...drafted];
 }
 
-export async function stageGcStandardIdentities(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
+export async function stageGcStandardIdentities(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string,adoption?:Record<string,unknown>){
  const method=await read(ctx,actor,intent.methodId,'gc-method');
  if(intent.operation==='identify-gc-standard'&&intent.analysisRunId){
   const run=await read(ctx,actor,intent.analysisRunId,'analysis-run'),revision=await read(ctx,actor,object(object(run.payload).revisionRef).id,'analysis-revision'),binding=object(object(revision.payload).gcReview);
@@ -270,7 +271,7 @@ export async function stageGcStandardIdentities(ctx:AppContext,actor:string,inte
    if(!targetId)throw new Error('Finishing the standard needs its measurement reference.');
    if(!intent.analysisRunId)throw new Error('Finishing the standard needs the successful integration it was reviewed from.');
    const reason=String(complete.unassignedReason??'');
-   completion=await stageGcCompletion(ctx,actor,{operation:'finish-gc-review',measurementId:targetId,analysisRunId:String(intent.analysisRunId),...(intent.requestId?{requestId:String(intent.requestId)}:{}),...(reason?{unassignedReason:reason}:{})},now) as Record<string,unknown>;
+   completion=await stageGcCompletion(ctx,actor,{operation:'finish-gc-review',measurementId:targetId,analysisRunId:String(intent.analysisRunId),...(intent.requestId?{requestId:String(intent.requestId)}:{}),...(reason?{unassignedReason:reason}:{})},now,adoption) as Record<string,unknown>;
   }
   const namedCount=intent.analysisRunId?merged.filter(item=>object(object(item.provenance).source_run_ref).id===intent.analysisRunId).length:merged.length;
   return {methodId:method.recordId,methodRevisionId:revision.recordId,...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),assignmentCount:namedCount,unavailableCount:unavailable.length,...(completion?{completion}:{}),summary:completion?`Save ${namedCount} named peak(s) and finish this standard review.`:`Save the identification draft: ${namedCount} assigned peak(s), ${unavailable.length} declared unavailable.`,recordFields:[{label:'Library',value:String(intent.libraryId??'none declared')},{label:'Assignments',value:String(namedCount)},{label:'Unavailable components',value:(unavailable as Array<Record<string,unknown>>).map(item=>String(object(item).label)).join(', ')||'none'},{label:'Working method',value:method.recordId}]};

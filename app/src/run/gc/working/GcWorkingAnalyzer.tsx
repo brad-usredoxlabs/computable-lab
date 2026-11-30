@@ -40,7 +40,7 @@ const obj = (v: unknown): Record<string, any> =>
   v && typeof v === "object" ? (v as Record<string, any>) : {};
 const folderName = (path: string) =>
   path.replace(/\/$/, "").split("/").at(-1) ?? path;
-function Menu({
+export function Menu({
   label,
   children,
 }: {
@@ -1397,7 +1397,7 @@ function Settings({
   );
 }
 
-function GcDialog({
+export function GcDialog({
   label,
   onClose,
   children,

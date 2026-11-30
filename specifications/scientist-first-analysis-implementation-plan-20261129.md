@@ -4,7 +4,8 @@ Status: implementation plan based on the user's accepted recommendations of
 2026-11-29. The governing design policy is now documented in
 [Biologist intent and surface design](biologist-intent-and-surface-design.md) and
 [Foundational Principles](computable-lab-principles.md), principles 12/14.
-Phases 1–2 are implemented on 2026-11-29; Phases 3–6 remain pending.
+Phases 1–2 were implemented on 2026-11-29; Phases 3–4 are implemented on
+2026-11-30. Phases 5–6 remain pending.
 Phase 2 adds automatic pure workspace entry and a recoverable unreleased GC
 analysis path. Existing scientific GC operations retain explicit legacy admission
 until their scientific effects migrate. No active lab policy
@@ -295,6 +296,9 @@ Phase 3 implementation and qualification: [validation record](scientist-first-an
 Scientific adoption/signoff remains Phase 5.
 
 ## Phase 4 — Apply the same interaction to GC standard review
+
+**Status: implemented, 2026-11-30.** See the [design record](scientist-first-analysis-phase-4-design.md)
+and [validation record](scientist-first-analysis-phase-4-validation.md).
 
 Open the standard's actual chromatogram first. Keep integration trials, regional
 settings, splits, peak naming and AI assistance in the visual review with contextual

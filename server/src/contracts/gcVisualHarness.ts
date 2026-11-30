@@ -1,6 +1,7 @@
 /** Disposable synthetic acquisitions for real decoder/runner/visual contracts.
  * Never loads live configuration or actual laboratory evidence. */
 import Fastify from "fastify";
+import { getCompoundClassRegistry } from "../registry/CompoundClassRegistry.js";
 import { cp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gcAnalysisHarness, gcTestActor } from "./gcAnalysisHarness.js";
@@ -61,6 +62,9 @@ export async function gcVisualHarness() {
     async (routes) => {
       registerMaterialTaskRoutes(routes, f.ctx, root, () => undefined);
       registerGcReviewRoutes(routes, f.ctx);
+      routes.get("/compound-classes", async () => ({
+        classes: getCompoundClassRegistry().list(),
+      }));
       const storage = createStorageHandlers(f.ctx);
       routes.get("/storage/devices", storage.listDevices);
       routes.get("/storage/devices/:id/browse", storage.browse as any);

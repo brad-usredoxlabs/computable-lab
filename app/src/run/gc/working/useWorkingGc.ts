@@ -13,8 +13,12 @@ const key = (value: WorkingGcSession) =>
     value.version,
     value.selectedResults,
     value.previousResults,
+    (value as any).domainState,
   ]);
-export function useWorkingGc(runId: string) {
+export function useWorkingGc(
+  runId: string,
+  component: "gc-analysis" | "gc-review" = "gc-analysis",
+) {
   const task = useAgentTask(),
     controller = useRef(task);
   controller.current = task;
@@ -24,7 +28,7 @@ export function useWorkingGc(runId: string) {
     action = currentTask?.actions.find(
       (a) => a.actionId === currentTask.currentActionId,
     ),
-    owned = action?.adapterId === "gc-analysis" && action.input.runId === runId;
+    owned = action?.adapterId === component && action.input.runId === runId;
   const [session, setSession] = useState<WorkingGcSession | null>(null),
     sessionRef = useRef(session),
     [configuration, setConfiguration] = useState<GcWorkingConfiguration>({
@@ -77,7 +81,11 @@ export function useWorkingGc(runId: string) {
       return;
     if (value) {
       accept(value);
-      if (value.configuration.samples?.length && !restored.current) {
+      if (
+        (value.configuration.samples?.length ||
+          value.configuration.standardSource) &&
+        !restored.current
+      ) {
         setStage("view");
         restored.current = true;
       }
@@ -158,8 +166,10 @@ export function useWorkingGc(runId: string) {
       current = owner?.actions.find(
         (a) => a.actionId === owner.currentActionId,
       );
-    if (current?.adapterId !== "gc-analysis" || current.input.runId !== runId) {
-      const opened = await api.openGcAnalysis(runId);
+    if (current?.adapterId !== component || current.input.runId !== runId) {
+      const opened = await (
+        component === "gc-review" ? api.openGcReview : api.openGcAnalysis
+      )(runId);
       const value = (await agentTaskApi.workingAnalysis(
         opened.state.conversationId,
       )) as WorkingGcSession | null;
@@ -243,6 +253,37 @@ export function useWorkingGc(runId: string) {
     },
     [accept, runId],
   );
+  const identify = (identification: Record<string, unknown>) => {
+    pending.current++;
+    setEditPending(pending.current);
+    setError("");
+    const requestId = uuid();
+    const operation = queue.current
+      .catch(() => {})
+      .then(async () => {
+        const api = await ensureOwner();
+        const result = (await api.performOperation(
+          {
+            operation: "identify-working-standard",
+            expectedVersion: sessionRef.current?.version ?? 0,
+            identification,
+          },
+          requestId,
+        )) as WorkingGcSession;
+        accept(result);
+        return result;
+      });
+    queue.current = operation;
+    return operation
+      .catch((cause) => {
+        setError((cause as Error).message);
+        throw cause;
+      })
+      .finally(() => {
+        pending.current--;
+        setEditPending(pending.current);
+      });
+  };
   const edit = (
     change: (config: GcWorkingConfiguration) => GcWorkingConfiguration,
   ) => persist(change(structuredClone(configRef.current)));
@@ -332,6 +373,7 @@ export function useWorkingGc(runId: string) {
     error,
     retryRequest,
     seed,
+    identify,
     draft,
     edit,
     analyze,

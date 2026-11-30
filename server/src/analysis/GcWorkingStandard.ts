@@ -84,6 +84,50 @@ export async function readWorkingStandard(
   }
   const selected = config.standardSource;
   if (!selected) throw new Error("Choose a standard acquisition.");
+  if (config.review?.baseStandardRef) {
+    const saved = await readAnnotatedStandard(
+      ctx,
+      actor,
+      config.review.baseStandardRef,
+    );
+    if (
+      selected.source.measurementId !== saved.payload.sources.measurement.id ||
+      selected.source.analysisRunId !== saved.payload.sources.integration.id ||
+      selected.source.folder
+    )
+      throw new Error(
+        "Choose the exact acquisition and integration of this saved standard version.",
+      );
+    return {
+      method: saved.source.method,
+      parameters: selected.parameters ?? saved.payload.parameters,
+      assignments: saved.payload.assignments,
+      unavailable: saved.payload.unavailable,
+      label: saved.payload.title,
+      status: "provisional" as const,
+      source: saved.source,
+      pins: [
+        workingPin(saved.record),
+        workingPin(
+          await readGcRecord(
+            ctx,
+            actor,
+            saved.ref.revisionRef.id,
+            "record-revision",
+          ),
+        ),
+        ...(await Promise.all(
+          [
+            saved.source.method.recordId,
+            saved.source.target.recordId,
+            saved.source.pkg.recordId,
+            saved.source.analysisRun.recordId,
+            ...Object.values(saved.source.artifacts).map((a) => a.recordId),
+          ].map(async (id) => workingPin((await ctx.store.get(id))!)),
+        )),
+      ],
+    };
+  }
   const source = selected.source.measurementId
     ? await gcReviewContext(ctx, actor, {
         measurementId: selected.source.measurementId,

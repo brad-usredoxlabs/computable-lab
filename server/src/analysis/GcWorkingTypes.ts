@@ -17,6 +17,7 @@ export interface WorkingSample {
   }>;
 }
 export interface GcWorkingConfiguration extends Record<string, unknown> {
+  review?:{libraryId?:string;referenceRevision?:string;baseStandardRef?:Record<string,unknown>};
   standardRef?: Record<string, unknown>;
   standardSource?: {
     source: GcWorkingSource;
@@ -82,6 +83,7 @@ export interface GcWorkingCell {
   area_percent: number | null;
 }
 export interface GcWorkingEvidence {
+  standardReview?:GcStandardReviewEvidence;
   presentation: {
     defaultMetric: string;
     metrics: Array<{
@@ -124,3 +126,6 @@ export interface GcWorkingEvidence {
   unavailable: Array<{ label: string; reason: string }>;
   parameterSchema: Record<string, unknown>;
 }
+
+export interface GcStandardDraft {analysisRunId:string;peakArtifactId:string;peakArtifactRevision:string;assignments:Record<string,any>[];standard:Record<string,any>;unassignedReason?:string}
+export interface GcStandardReviewEvidence {identitySearch?:Record<string,any>;draft:GcStandardDraft|null;editable:boolean;referenceTable?:Record<string,any>;identificationSchema:Record<string,any>;savePolicy:Record<string,any>;saved:Array<{ref:Record<string,any>;version:number;evidenceHash:string}>}

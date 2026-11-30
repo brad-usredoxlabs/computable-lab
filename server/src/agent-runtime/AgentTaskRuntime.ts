@@ -148,7 +148,8 @@ export class AgentTaskRuntime {
       if(receipt&&receipt.commandHash!==hash)throw new AgentRuntimeError('This transition command identity belongs to different input.');
       const task=stored.state.tasks.find(t=>t.taskId===input.taskId),source=task?.actions.find(a=>a.actionId===input.sourceActionId),prior=receipt?.actionId?task?.actions.find(a=>a.actionId===receipt.actionId):undefined;
       if(!task||!source||!['pending','suspended','consumed'].includes(source.status)||(stored.state.activeTaskId&&stored.state.activeTaskId!==task.taskId)||task.status==='cancelled')throw new AgentRuntimeError('The original producer task is unavailable or another objective is active.');
-      if(!receipt&&!chat&&(task.turns?.at(-1)?.phase==='compiling'||task.chatTurn?.phase==='compiling'))throw new AgentRuntimeError('Wait for the current AI response before changing components.');
+      // Accepted outputs are immutable transition inputs; background commentary cannot alter them.
+      if(!receipt&&!chat&&source.status!=='consumed'&&(task.turns?.at(-1)?.phase==='compiling'||task.chatTurn?.phase==='compiling'))throw new AgentRuntimeError('Wait for the current AI response before changing components.');
       const next=await prepare(stored.state,prior),existing=task.actions.find(a=>a.actionId===next.actionId);
       const finishChat=()=>{
         if(!chat)return;

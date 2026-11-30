@@ -1,3 +1,4 @@
+import {GcStandardWorking,readWorkingStandardEvidence,standardWorkingPolicy} from '../analysis/GcStandardWorking.js';
 import {readWorkingStandard,WORKING_STANDARD_ID} from '../analysis/GcWorkingStandard.js';
 import {readWorkingGcEvidence} from '../analysis/GcWorkingEvidence.js';
 import {inspectGcReport,readGcReport} from '../analysis/GcAnalysisReport.js';
@@ -100,7 +101,7 @@ export class GcTaskService {
   const session=await this.workingAnalysis(id);if(!session)return null;
   const query=object(raw),startMin=query.startMin===undefined?undefined:Number(query.startMin),endMin=query.endMin===undefined?undefined:Number(query.endMin);
   if((startMin!==undefined||endMin!==undefined)&&(!Number.isFinite(startMin)||!Number.isFinite(endMin)||endMin!<=startMin!))throw new AgentRuntimeError('Choose an increasing interval in minutes.',400);
-  const result=await readWorkingGcEvidence(this.ctx,this.actor,session,startMin!==undefined?{startMin,endMin:endMin!}:{});
+  const result=await (this.adapterId===standardWorkingPolicy(this.ctx).component?readWorkingStandardEvidence:readWorkingGcEvidence)(this.ctx,this.actor,session,startMin!==undefined?{startMin,endMin:endMin!}:{});
   await new WorkingAnalysisStore(this.ctx,this.actor).verifySources(session);return result;
  }
  async performOperation(id:string,raw:unknown){
@@ -119,10 +120,11 @@ export class GcTaskService {
   });
   const saved=(await new WorkingAnalysisStore(this.ctx,this.actor).read(selected)).session;
   const authorize=async()=>{const run=await readGcRecord(this.ctx,this.actor,saved.runId,'run'),payload=object(run.payload),scope={organizationId:String(payload.organizationId??this.ctx.appConfig?.lab?.policyBundleId??'POL-SANDBOX'),runId:run.recordId,...(typeof payload.projectId==='string'?{projectId:payload.projectId}:{}),...(typeof payload.labId==='string'?{labId:payload.labId}:{})},decision=await resolveOperationConsent(this.ctx,{component:this.adapterId,operation:input.intent.operation},{actor:this.actor,scope,trigger:'user-request'});if(!decision.automaticPathEligible)throw new AgentRuntimeError(decision.reasons.filter(r=>r.disposition!=='allow').map(r=>r.reason).join(' '),403);};
-  const working=await new GcWorkingAnalysis(this.ctx,this.actor,authorize).perform(selected,input.intent,input.requestId);
+  await authorize();
+  const working=input.intent.operation===standardWorkingPolicy(this.ctx).editOperation?await new GcStandardWorking(this.ctx,this.actor).identify(selected,input.intent as unknown as {expectedVersion:number;identification:Record<string,unknown>},input.requestId):await new GcWorkingAnalysis(this.ctx,this.actor,authorize).perform(selected,input.intent,input.requestId);
   return {view:projectAgentTask(this.ctx,await this.runtime.get(id)),working};
  }
- protected async workingChatContext(id:string){
+ protected async workingChatContext(id:string):Promise<Record<string,unknown>|null>{
   const session=await this.workingAnalysis(id);if(!session)return null;
   const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),displayedSources=[],selections:Record<string,GcTraceSelection>={},contracts:Record<string,unknown>={};
   const config=session.configuration as import('../analysis/GcWorkingTypes.js').GcWorkingConfiguration,reference=config.standardRef||config.standardSource?await readWorkingStandard(this.ctx,this.actor,config):null;
@@ -133,16 +135,25 @@ export class GcTaskService {
    for(const [artifactRole,key]of [['accepted-peaks','peakArtifactId'],['signal','signalArtifactId']]){const artifact=await readGcRecord(this.ctx,this.actor,selection[key!],'analysis-output-artifact');artifacts.push({role:artifactRole,recordId:artifact.recordId,revision:token(artifact)!})}
    displayedSources.push({role,recordId:run.recordId,revision:token(run)!,artifacts});selections[role]={analysisRunId:run.recordId,peakArtifactId:String(selection.peakArtifactId),signalArtifactId:String(selection.signalArtifactId),analysisRunRevision:token(run)!};contracts[role]=gcEngineContract(object(run.payload));
   }
-  return {contextVersion:1,runId:action.input.runId,fields:object(action.workingValues.fields),workingAnalysis:session,standard:standard?.payload??(reference?{status:reference.status,assignments:reference.assignments,parameters:reference.parameters}:null),proposalBasis:contentHash({version:session.version,selectedResults:session.selectedResults}),displayedSources,workingSelections:selections,analysisContracts:contracts,evidenceLimits:['Working results and matches are unreleased. No scientific confirmation or regulatory signature has been recorded.','The peak table is filtered evidence; saved signal remains independently inspectable.'],review:action.review??null};
+  return {contextVersion:1,runId:action.input.runId,fields:object(action.workingValues.fields),workingAnalysis:{id:session.id,component:session.component,version:session.version,configuration:session.configuration,selectedResults:session.selectedResults,desiredJobs:session.desiredJobs,jobs:Object.fromEntries(Object.values(session.jobs).filter(job=>session.desiredJobs[job.sampleId]===job.id).map(job=>[job.id,{sampleId:job.sampleId,status:job.status,error:job.error}]))},...(this.adapterId==='gc-review'?{standardReview:await (async()=>{const {identificationSchema:_schema,identitySearch:_search,...review}=(await readWorkingStandardEvidence(this.ctx,this.actor,session)).standardReview;return review})()}:{}),standard:standard?.payload??(reference?{status:reference.status,assignments:reference.assignments,parameters:reference.parameters}:null),proposalBasis:contentHash({version:session.version,selectedResults:session.selectedResults}),displayedSources,workingSelections:selections,analysisContracts:contracts,evidenceLimits:['Working results and matches are unreleased. No scientific confirmation or regulatory signature has been recorded.','The peak table is filtered evidence; saved signal remains independently inspectable.'],review:action.review??null};
  }
  private workingReadTools(id:string,snapshot:Record<string,unknown>):NativeReadTools{
   const before=object(snapshot.workingAnalysis),basis=snapshot.proposalBasis,selections=object(snapshot.workingSelections);
-  const definition={type:'function' as const,function:{name:'inspect_working_gc',description:'Read the displayed standard/sample peak table or a bounded saved signal interval. No writes or execution.',parameters:{type:'object',additionalProperties:false,required:['source','section'],properties:{source:{enum:['standard','sample']},sampleId:{type:'string'},section:{enum:['peaks','trace']},startMin:{type:'number'},endMin:{type:'number'},offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:1000}},allOf:[{if:{properties:{source:{const:'sample'}}},then:{required:['sampleId']}},{if:{properties:{section:{const:'trace'}}},then:{required:['startMin','endMin']}}]}}};
+  const definition={type:'function' as const,function:{name:'inspect_working_gc',description:'Read the displayed standard/sample peak table or a bounded saved signal interval. No writes or execution.',parameters:{type:'object',additionalProperties:false,required:['source','section'],properties:{source:{enum:['standard','sample']},sampleId:{type:'string'},section:{enum:['peaks','trace','graph','explain']},startMin:{type:'number'},endMin:{type:'number'},offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:1000}},allOf:[{if:{properties:{source:{const:'sample'}}},then:{required:['sampleId']}},{if:{properties:{section:{enum:['trace','explain']}}},then:{required:['startMin','endMin']}}]}}};
   const verifyCurrent=async()=>{const next=await this.workingChatContext(id);if(!next||object(next.workingAnalysis).id!==before.id||next.proposalBasis!==basis)throw new AgentRuntimeError('The displayed working evidence changed. Retry against the current selection.',409);};
   return {definitions:[definition],verifyCurrent,execute:async(name,args)=>{
    if(name!==definition.function.name||!this.ctx.validator.validateWithSchema(args,definition.function.parameters).valid)throw new AgentRuntimeError('Invalid working inspection query.',400);
    await verifyCurrent();const role=args.source==='standard'?'standard':'sample:'+String(args.sampleId),selection=selections[role] as GcTraceSelection|undefined;
-   if(!selection)throw new AgentRuntimeError('Choose a displayed working source.',400);
+   if(!selection){
+    const evidence=await this.workingEvidence(id,args.section==='trace'||args.section==='explain'?{startMin:args.startMin,endMin:args.endMin}:{}),trace=evidence?.traces.find(t=>t.id===(args.source==='standard'?WORKING_STANDARD_ID:String(args.sampleId)));
+    if(!trace?.raw)throw new AgentRuntimeError('Choose a displayed working source.',400);
+    if(args.section==='peaks'||args.section==='explain')return {source:role,raw:true,rows:[],diagnostic:'This is the original signal before integration. No detected-peak or rejection decisions exist yet.'};
+    const summary={source:role,raw:true,representation:trace.representation,sourceSampleCount:trace.sourceSampleCount,t0Min:trace.t0Min,tEndMin:trace.tEndMin,diagnostic:'Original acquisition signal. Display samples retain extrema; no integration or peak identities have been adopted.'};
+    if(args.section==='graph')return {...summary,displaySampleCount:trace.timeMin.length,signalRangePa:[Math.min(...trace.signalPa),Math.max(...trace.signalPa)]};
+    const offset=Number(args.offset??0),limit=Number(args.limit??1000);return {...summary,offset,total:trace.timeMin.length,truncated:offset+limit<trace.timeMin.length,timeMin:trace.timeMin.slice(offset,offset+limit),signalPa:trace.signalPa.slice(offset,offset+limit)};
+   }
+   if(args.section==='graph')return inspectGcGraph(this.ctx,this.actor,selection);
+   if(args.section==='explain')return explainGcPeaks(this.ctx,this.actor,selection,Number(args.startMin),Number(args.endMin));
    if(args.section==='trace')return inspectGcTrace(this.ctx,this.actor,selection,Number(args.startMin),Number(args.endMin));
    const artifact=await readGcRecord(this.ctx,this.actor,selection.peakArtifactId,'analysis-output-artifact'),data=object(object(artifact.payload).inlineValue??(await getAnalysisArtifactContent(this.ctx,artifact.recordId)).content),rows=Array.isArray(data.rows)?data.rows:[],offset=Number(args.offset??0),limit=Number(args.limit??1000);
    return {source:role,artifactId:artifact.recordId,columns:data.columns??[],rows:rows.slice(offset,offset+limit),total:rows.length,offset,truncated:offset+limit<rows.length};
@@ -188,6 +199,7 @@ export class GcTaskService {
   return contentHash({fields,review:action.review??null,execution:action.workingValues.execution??null});
  }
  async chatContext(id:string){
+  const working=await this.workingChatContext(id);if(working)return working;
   const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),fields=object(action.workingValues.fields),result:Record<string,unknown>={runId:action.input.runId,fields,proposalBasis:this.proposalBasis(action),review:action.review??null,execution:action.workingValues.execution??null};
   if(this.adapterId==='gc-review'&&!fields.measurementId&&!fields.entryId){
    const intake=await readGcRunReview(this.ctx,this.actor,String(action.input.runId)),records=[intake.run,...intake.methods,...intake.packages,...intake.measurements];

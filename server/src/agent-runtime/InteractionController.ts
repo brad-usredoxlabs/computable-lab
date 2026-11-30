@@ -253,7 +253,15 @@ export class InteractionController {
   }
   if(operation==='compileReview'){
    const spec=await interactionAdapter(this.ctx,adapterId);
-   if(spec.discovery?.nativeProposal)validateNativeProposalRequest(this.ctx,spec,state,task,action,input);
+   if(spec.discovery?.nativeProposal){
+    const request=object(input),intent=object(request.intent),declared=spec.discovery.operations?.find(op=>op.id===intent.operation);
+    // Deliberate UI Save can own an operation not exposed to AI proposal tools.
+    // The same task/version/payload checks still apply; AI membership is unchanged.
+    if(declared?.acceptance==='native-save'&&!spec.discovery.nativeProposal.operations.includes(String(intent.operation))){
+     if(!this.ctx.validator.validate(input,'https://computable-lab.com/schema/computable-lab/workflow/native-creation-task.schema.yaml').valid||request.taskId!==task.taskId||request.actionId!==action.actionId||request.expectedRevision!==state.revision||action.actionId!==task.currentActionId||action.status!=='pending')throw new AgentRuntimeError('The scientific Save is not bound to the current task and revision.',409);
+     if(!declared.payloadSchema||!this.ctx.validator.validate(intent,declared.payloadSchema).valid)throw new AgentRuntimeError('Invalid scientific Save input.',422);
+    }else validateNativeProposalRequest(this.ctx,spec,state,task,action,input);
+   }
   }
   const method=handler[operation];if(!method)throw new AgentRuntimeError('This operation is not owned by the native interaction.',422);return method.call(handler,id,input);
  }

@@ -46,6 +46,7 @@ export interface WorkingSession {
     state: 'unreleased';
     dirty: boolean;
     configuration: Record<string, unknown>;
+    domainState?:Record<string,unknown>;
     sources: WorkingPin[];
     sourceFingerprints: Record<string, string>;
     jobs: Record<string, WorkingJob>;
@@ -73,6 +74,7 @@ export function workingAnalysisPolicy(ctx: Pick<AppContext, 'validator'>) {
         throw new AgentRuntimeError('Working-analysis configuration is invalid.', 503);
     return raw as {
         version: 1;
+        components: Record<string,{minSamples:number;standardOnly:boolean}>;
         concurrency: number;
         prepareAttempts: number;
         untaggedKinds: string[];

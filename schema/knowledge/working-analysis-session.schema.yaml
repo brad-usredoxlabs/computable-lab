@@ -25,6 +25,7 @@ properties:
   checkpoint: {type: integer, minimum: 0}
   state: {const: unreleased}
   dirty: {type: boolean}
+  domainState: {type: object}
   configuration: {type: object}
   sources:
     type: array

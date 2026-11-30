@@ -1,5 +1,19 @@
 [
   {
+    "prefix": "server/src/analysis/GcStandardWorking.ts",
+    "symbols": [
+      "GcStandardWorking.identify",
+      "stageWorkingStandardSave"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "native-gc-standard-save",
+    "boundary": "Working identity edits evaluate the existing scientific writer in an unpublished prepared plan that is discarded; only a private WorkingAnalysisStore checkpoint publishes. Deliberate final Save joins the native FormDraftService transaction for the versioned standard and its private publication receipt.",
+    "migration": "scientist-first-phase-4",
+    "notes": "No engine executes inside either unit. Original results/artifact identities are retained. Actor/task/version/evidence pins and actual Save policy/authority are rechecked; the existing session ACL is preserved, not recreated by staging."
+  },
+  {
     "prefix": "server/src/analysis/GcWorkingAnalysis.ts",
     "symbols": [
       "GcWorkingAnalysis.prepare"

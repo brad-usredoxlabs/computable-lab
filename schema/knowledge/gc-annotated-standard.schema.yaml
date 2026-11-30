@@ -12,6 +12,18 @@ properties:
   title: {type: string, minLength: 1}
   createdBy: {type: string, minLength: 1}
   createdAt: {type: string, format: date-time}
+  adoption:
+    type: object
+    additionalProperties: false
+    required: [workingSessionId, workingVersion, evidenceHash, actorId, meaning, policy]
+    properties:
+      workingSessionId: {type: string, minLength: 1}
+      workingVersion: {type: integer, minimum: 0}
+      evidenceHash: {type: string, minLength: 1}
+      actorId: {type: string, minLength: 1}
+      meaning: {const: save-standard}
+      policy: {type: object}
+
   review:
     $ref: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/review
   sources:

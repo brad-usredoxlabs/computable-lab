@@ -32,11 +32,14 @@ export class GcWorkingAnalysis {
     async configure(id: string, expectedVersion: number, configuration: GcWorkingConfiguration, key: string, requestFingerprint?: string) {
         if (!this.ctx.validator.validate(configuration, WORKING_SCHEMA + '#/$defs/configuration').valid)
             throw new AgentRuntimeError('Invalid working GC selection or parameters.', 400);
+        const owner=(await this.sessions.read(id)).session,mode=workingAnalysisPolicy(this.ctx).components[owner.component];
+        if(!mode||mode.standardOnly&&(!configuration.standardSource||configuration.samples.length)||!mode.standardOnly&&configuration.review)throw new AgentRuntimeError('This selection does not belong to this working surface.',400);
         if(configuration.samples.some(s=>s.id===WORKING_STANDARD_ID))throw new AgentRuntimeError('That sample identity is reserved for the standard.',400);
         if (new Set(workingSamples(configuration).map(s => s.id)).size !== workingSamples(configuration).length)
             throw new AgentRuntimeError('Working sample identities must be unique.', 400);
         const standard=await readWorkingStandard(this.ctx,this.actor,configuration,true),next=structuredClone(configuration),pins=[...standard.pins];
         if(next.standardSource)next.standardSource.parameters=structuredClone(standard.parameters);
+        if(next.review?.libraryId){const reference=(await import('./GcFormProposal.js')).gcReferenceTable(next.review.libraryId);if(next.review.referenceRevision&&next.review.referenceRevision!==reference.revision)throw new AgentRuntimeError('The selected reference library changed. Choose its current version.',409);next.review.referenceRevision=reference.revision;}
         const standardPins = [...pins], sourceFingerprints: Record<string, string> = {};
         for (const sample of workingSamples(next)) {
             const samplePins: WorkingPin[] = [];
@@ -44,7 +47,7 @@ export class GcWorkingAnalysis {
             delete starting.manual_splits;
             if (sample.source.measurementId) {
                 const source = await gcReviewContext(this.ctx, this.actor, { measurementId: sample.source.measurementId });
-                if (object(source.target.payload).workingAnalysis)
+                if (object(source.target.payload).workingAnalysis && !(mode.standardOnly && sample.id===WORKING_STANDARD_ID && configuration.review?.baseStandardRef))
                     throw new AgentRuntimeError('Select an original acquisition rather than another private working copy.', 400);
                 samplePins.push(...[source.target, source.method, source.pkg].map(workingPin));
                 if (sample.source.analysisRunId) {
@@ -54,7 +57,8 @@ export class GcWorkingAnalysis {
                 }
             }
             pins.push(...samplePins);
-            sourceFingerprints[sample.id] = contentHash(sample.id===WORKING_STANDARD_ID?[...standardPins,...samplePins]:samplePins);
+            const sourcePins=sample.id===WORKING_STANDARD_ID?[...standardPins,...samplePins]:samplePins;
+            sourceFingerprints[sample.id] = mode.standardOnly?await (await import('./GcStandardWorking.js')).standardCalculationFingerprint(this.ctx,sourcePins):contentHash(sourcePins);
             sample.parameters = sample.parameters ?? starting;
             if (!this.ctx.validator.validate(sample.parameters, 'https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/parameters').valid)
                 throw new AgentRuntimeError('Working integration parameters are invalid.', 400);
@@ -138,7 +142,7 @@ export class GcWorkingAnalysis {
         }
         await this.authorize();
         const selection = await this.get(id), configuration = selection.configuration as GcWorkingConfiguration;
-        if (!(configuration.standardRef||configuration.standardSource) || !configuration.samples?.length)
+        if (!(configuration.standardRef||configuration.standardSource) || configuration.samples.length<(workingAnalysisPolicy(this.ctx).components[selection.component]?.minSamples??Infinity))
             throw new AgentRuntimeError('Choose a standard and sample acquisitions.', 400);
         let jobIds = prior?.phase === 'queued' ? prior.jobIds : undefined;
         if (!jobIds) {

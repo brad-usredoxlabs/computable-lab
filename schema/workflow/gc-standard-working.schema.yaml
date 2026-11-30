@@ -1,0 +1,66 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-working.schema.yaml
+title: Visual standard working and adoption contracts
+$defs:
+  identification:
+    type: object
+    additionalProperties: false
+    minProperties: 1
+    properties:
+      assignments: {$ref: 'gc-review.schema.yaml#/$defs/identification/properties/assignments'}
+      assignmentChanges: {$ref: 'gc-review.schema.yaml#/$defs/identification/properties/assignmentChanges'}
+      unassignedPeaks: {$ref: 'gc-review.schema.yaml#/$defs/identification/properties/unassignedPeaks'}
+      unavailable: {$ref: 'gc-review.schema.yaml#/$defs/identification/properties/unavailable'}
+      libraryId: {$ref: 'gc-review.schema.yaml#/$defs/identification/properties/libraryId'}
+      referenceRevision: {$ref: 'gc-review.schema.yaml#/$defs/identification/properties/referenceRevision'}
+      mapping: {$ref: 'gc-review.schema.yaml#/$defs/identification/properties/mapping'}
+      labelFormat: {$ref: 'gc-review.schema.yaml#/$defs/identification/properties/labelFormat'}
+      unassignedReason: {type: string}
+  edit:
+    type: object
+    additionalProperties: false
+    required: [operation, expectedVersion, identification]
+    properties:
+      operation: {const: identify-working-standard}
+      expectedVersion: {type: integer, minimum: 0}
+      identification: {$ref: '#/$defs/identification'}
+  save:
+    type: object
+    additionalProperties: false
+    required: [operation, workingSessionId, expectedVersion, evidenceHash]
+    properties:
+      operation: {const: save-working-standard}
+      workingSessionId: {type: string, minLength: 1}
+      expectedVersion: {type: integer, minimum: 0}
+      evidenceHash: {type: string, minLength: 1}
+      runId: {type: string, minLength: 1}
+      requestId: {type: string}
+  draft:
+    type: object
+    additionalProperties: false
+    required: [analysisRunId, peakArtifactId, peakArtifactRevision, assignments, standard]
+    properties:
+      analysisRunId: {type: string, minLength: 1}
+      peakArtifactId: {type: string, minLength: 1}
+      peakArtifactRevision: {type: string, minLength: 1}
+      assignments: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-method.schema.yaml#/properties/analysis/properties/compound_assignments'}
+      standard: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-method.schema.yaml#/properties/analysis/properties/standard'}
+      unassignedReason: {type: string}
+type: object
+additionalProperties: false
+required: [version, component, editOperation, saveOperation, authorities, calculationMetadata]
+properties:
+  version: {const: 1}
+  component: {const: gc-review}
+  editOperation: {const: identify-working-standard}
+  saveOperation: {const: save-working-standard}
+  calculationMetadata: {type: object, additionalProperties: {type: array, items: {type: string}}}
+  authorities:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [scopePaths, action]
+      properties:
+        scopePaths: {type: array, items: {type: string}}
+        action: {enum: [read, write, operate, quality-review, admin]}

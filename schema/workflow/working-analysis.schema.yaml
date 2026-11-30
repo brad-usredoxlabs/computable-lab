@@ -55,6 +55,13 @@ $defs:
     required: [samples]
     oneOf: [{required: [standardRef]}, {required: [standardSource]}]
     properties:
+      review:
+        type: object
+        additionalProperties: false
+        properties:
+          libraryId: {type: string, minLength: 1}
+          referenceRevision: {type: string, minLength: 1}
+          baseStandardRef: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference'}
       title: {type: string}
       excludedStandardPeaks: {type: array, uniqueItems: true, items: {type: integer, minimum: 1}}
       display:
@@ -109,8 +116,17 @@ $defs:
       intent: {type: object}
 type: object
 additionalProperties: false
-required: [version, concurrency, prepareAttempts, untaggedKinds, recordSchema, operations]
+required: [version, concurrency, prepareAttempts, untaggedKinds, recordSchema, operations, components]
 properties:
+  components:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [minSamples, standardOnly]
+      properties:
+        minSamples: {type: integer, minimum: 0}
+        standardOnly: {type: boolean}
   version: {const: 1}
   concurrency: {type: integer, minimum: 1, maximum: 8}
   prepareAttempts: {type: integer, minimum: 1, maximum: 16}

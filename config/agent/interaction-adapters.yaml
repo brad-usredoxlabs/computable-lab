@@ -1131,7 +1131,7 @@ adapters:
     resultType: GcStandardReference
     selectionKinds: []
     discovery:
-      interactionPolicy: {version: 1, mode: legacy-review}
+      interactionPolicy: {version: 1, mode: consequence-based}
       workflow:
         intent: Inspect a GC standard and save its intended peak identities.
         surfaces:
@@ -1155,9 +1155,17 @@ adapters:
         entry: {requiredInputs: []}
       conformanceProfile: native-ai-v1
       nativeProposal:
-        operations: [attach-gc-package, use-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, approve-gc-calibration, finish-gc-review]
+        operations: [update-working-analysis, analyze-working-samples, cancel-working-analysis, resume-working-analysis, identify-working-standard, attach-gc-package, use-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, approve-gc-calibration, finish-gc-review]
         instruction: >-
-          Continue the same GC standard review using its current fields and selected integration.
+          When workingAnalysis is present, use only private working operations: update-working-analysis for
+          settings or source selection, identify-working-standard for requested identities or captions.
+          Supply the current expectedVersion. Working integrations run only on an explicit user request.
+          Keep samples empty and standardSource selected. Identity edits use identification fields from the
+          native identity schema; source and method IDs are server-owned. Read working graph evidence first.
+          Questions and observations receive answers; keep unsolicited suggestions as nonblocking prose until chosen.
+          Working edits do not publish standards, confirm science or collect signatures. The biologist's
+          Save standard control owns publication. Never propose a publication merely to navigate.
+          When no workingAnalysis exists, continue the historical standard review using its current fields.
           For requested scientific edits use native_proposal with one declared operation. Native Save owns acceptance;
           integration is executed only through the explicit Integrate or Run control. Never execute from chat.
           Use integrate-gc with parameterChanges for only the requested keys; retain other parameters, splits,
@@ -1180,15 +1188,16 @@ adapters:
           The local single-sample preview is provisional and is separate from multi-sample analysis.
           Questions and observations receive concise evidence-based answers; read the graph before diagnosing
           a feature absent from the accepted-peak table. Producing-engine contracts define parameter behavior.
-        readyMessage: Review the proposed GC fields before saving. Integration requires its explicit Integrate action.
+        readyMessage: Working changes appear in the standard review. Use Save standard when its integration and identities express the intended scientific meaning.
       qualification:
         journeys: [gc-standard-to-analysis]
-        server: [src/agent-runtime/NativeGcInspection.test.ts, src/analysis/GcDialogueContext.test.ts, src/analysis/GcReview.test.ts, src/analysis/GcWorkflow.test.ts, src/agent-runtime/GcModernComponent.test.ts, src/agent-runtime/GcTaskService.test.ts, src/agent-runtime/GcConfirmationSave.test.ts, src/analysis/GcFormProposal.test.ts, src/analysis/GcStandardIdentities.test.ts, src/analysis/GcAnnotatedStandard.test.ts]
-        app: [src/run/gc/GcAttachment.test.tsx, src/shared/hooks/useAiChat.gcProposal.test.tsx, src/run/gc/GcStandardContinuation.test.tsx, src/run/gc/GcReviewPage.save.test.tsx, src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAssignmentChanges.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
+        server: [src/analysis/GcStandardWorking.test.ts, src/agent-runtime/NativeGcInspection.test.ts, src/analysis/GcDialogueContext.test.ts, src/analysis/GcReview.test.ts, src/analysis/GcWorkflow.test.ts, src/agent-runtime/GcModernComponent.test.ts, src/agent-runtime/GcTaskService.test.ts, src/agent-runtime/GcConfirmationSave.test.ts, src/analysis/GcFormProposal.test.ts, src/analysis/GcStandardIdentities.test.ts, src/analysis/GcAnnotatedStandard.test.ts]
+        app: [src/run/gc/working/GcWorkingStandardReview.test.tsx, src/run/gc/GcReviewPage.routing.test.tsx, src/run/gc/GcAttachment.test.tsx, src/shared/hooks/useAiChat.gcProposal.test.tsx, src/run/gc/GcStandardContinuation.test.tsx, src/run/gc/GcReviewPage.save.test.tsx, src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAssignmentChanges.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
         readTools:
+        - {name: inspect_working_gc, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_graph, effect: read-only, scope: displayed-sources}
         - {name: explain_gc_peaks, effect: read-only, scope: displayed-sources}
         - {name: inspect_gc_trace, effect: read-only, scope: displayed-sources}
@@ -1226,7 +1235,60 @@ adapters:
         description: Configured provider paths and original checksums remain valid at acceptance and execution.
         checkedBy: native-engine
       operations:
+      - id: update-working-analysis
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+        interactionPolicy: {version: 1, mode: consequence-based}
+        effects: [workflow_state_change]
+        consequences: [working-state]
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: analyze-working-samples
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+        interactionPolicy: {version: 1, mode: consequence-based}
+        effects: [domain_mutation, compute_submission]
+        consequences: [working-state, exploratory-compute]
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: cancel-working-analysis
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+        interactionPolicy: {version: 1, mode: consequence-based}
+        effects: [workflow_state_change]
+        consequences: [working-state]
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: resume-working-analysis
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+        interactionPolicy: {version: 1, mode: consequence-based}
+        effects: [domain_mutation, compute_submission]
+        consequences: [working-state, exploratory-compute]
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: identify-working-standard
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-working.schema.yaml#/$defs/edit
+        effects: [workflow_state_change]
+        consequences: [working-state]
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: save-working-standard
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-working.schema.yaml#/$defs/save
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-working.schema.yaml#/$defs/save
+        effects: [domain_mutation]
+        consequences: [scientific-commitment]
+        acceptance: native-save
+        completion: saved
+        produces: [annotatedStandard]
       - id: attach-gc-package
+        interactionPolicy: {version: 1, mode: legacy-review}
         consequences: [working-state, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
@@ -1238,6 +1300,7 @@ adapters:
         produces:
         - acquisition
       - id: use-gc-package
+        interactionPolicy: {version: 1, mode: legacy-review}
         consequences: [working-state, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
@@ -1247,6 +1310,7 @@ adapters:
         completion: saved
         produces: [acquisition]
       - id: integrate-gc
+        interactionPolicy: {version: 1, mode: legacy-review}
         consequences: [working-state, exploratory-compute, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-proposal.schema.yaml#/$defs/integration
@@ -1268,6 +1332,7 @@ adapters:
         - signal
         - peaks
       - id: assign-gc-peak
+        interactionPolicy: {version: 1, mode: legacy-review}
         consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
@@ -1278,6 +1343,7 @@ adapters:
         completion: saved
         produces: [methodRevision]
       - id: identify-gc-standard
+        interactionPolicy: {version: 1, mode: legacy-review}
         consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
@@ -1288,6 +1354,7 @@ adapters:
         completion: saved
         produces: [methodRevision]
       - id: approve-gc-calibration
+        interactionPolicy: {version: 1, mode: legacy-review}
         consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/calibrationApproval
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/calibrationApproval
@@ -1298,6 +1365,7 @@ adapters:
         completion: saved
         produces: [methodRevision]
       - id: finish-gc-review
+        interactionPolicy: {version: 1, mode: legacy-review}
         consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion

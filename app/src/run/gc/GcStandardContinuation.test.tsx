@@ -13,13 +13,9 @@ it('opens the declared multi-sample owner with the saved version even when no re
 it('keeps legacy reviews without an annotated artifact explicit instead of publishing during navigation',async()=>{
  mocks.read.mockResolvedValue({...context,lifecycle:{...context.lifecycle,acceptedOutputs:{annotatedStandard:{status:'missing'}},destinations:[{id:'compare-multiple-samples',status:'missing',transitionSupported:true,diagnostic:'An explicit publication review is required.'}]}});render(<GcStandardContinuation/>);expect(await screen.findByText('An explicit publication review is required.')).toBeTruthy();expect(screen.getByRole('button',{name:'Compare multiple samples'})).toBeDisabled();expect(mocks.continue).not.toHaveBeenCalled()
 })
-it('explains the pending AI response and enables the saved-standard button when it finishes',async()=>{
- mocks.chatPending=true;mocks.read.mockResolvedValue(context);mocks.continue.mockResolvedValue(undefined)
- const page=render(<GcStandardContinuation/>);expect(await screen.findByText('REV-frozen')).toBeTruthy()
- const button=screen.getByRole('button',{name:'Compare multiple samples'});expect(button).toBeDisabled();expect(screen.getByRole('status').textContent).toContain('Preparing AI response')
- fireEvent.click(button);expect(mocks.continue).not.toHaveBeenCalled()
- mocks.chatPending=false;page.rerender(<GcStandardContinuation/>);expect(button).toBeEnabled();expect(screen.queryByRole('status')).toBeNull()
- fireEvent.click(button);await waitFor(()=>expect(mocks.continue).toHaveBeenCalledWith(context,'compare-multiple-samples'))
+it('opens the saved-standard destination while unrelated AI commentary is pending',async()=>{
+ mocks.chatPending=true;mocks.continue.mockResolvedValue(undefined);mocks.read.mockResolvedValue(context);render(<GcStandardContinuation/>);
+ expect(await screen.findByText('REV-frozen')).toBeTruthy();const button=screen.getByRole('button',{name:'Compare multiple samples'});expect(button).toBeEnabled();fireEvent.click(button);await waitFor(()=>expect(mocks.continue).toHaveBeenCalledWith(context,'compare-multiple-samples'))
 })
 it('declares a provisional unresolved group without inventing fractions; declared fractions require a complete unit sum',async()=>{
  const add=vi.fn(),library={id:'fixture',candidates:[{compoundId:'FAME-LOCAL:a',name:'A'},{compoundId:'FAME-LOCAL:b',name:'B'}]} as any;render(<GcGroupEditor library={library} peak={1} disabled={false} onAdd={add}/>);fireEvent.click(screen.getByRole('button',{name:'Declare a co-eluting group…'}));fireEvent.click(screen.getByLabelText('A'));fireEvent.click(screen.getByLabelText('B'));fireEvent.change(screen.getByLabelText('Allocation basis'),{target:{value:'declared-fraction'}});fireEvent.click(screen.getByRole('button',{name:'Add group to the review'}));expect(screen.getByRole('alert').textContent).toContain('sum to 1');expect(add).not.toHaveBeenCalled();fireEvent.change(screen.getByLabelText('Allocation basis'),{target:{value:'unresolved'}});fireEvent.click(screen.getByRole('button',{name:'Add group to the review'}));expect(add).toHaveBeenCalledWith(expect.objectContaining({basis:'unresolved',members:[{compoundRef:expect.objectContaining({id:'FAME-LOCAL:a'})},{compoundRef:expect.objectContaining({id:'FAME-LOCAL:b'})}]}))

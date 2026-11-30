@@ -1,4 +1,7 @@
 version: 1
+components:
+  gc-analysis: {minSamples: 1, standardOnly: false}
+  gc-review: {minSamples: 0, standardOnly: true}
 concurrency: 2
 prepareAttempts: 8
 # Infrastructure records inherit working ownership through their parent and ACL.

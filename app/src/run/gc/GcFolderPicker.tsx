@@ -10,7 +10,7 @@ const isAcquisition=(name:string)=>/\.d$/i.test(name)
 const folderKey=(folder:GcFolder)=>JSON.stringify([folder.deviceId,folder.directoryKey])
 
 /** Browsing reads storage metadata; adding folders only changes the membership draft. */
-export function GcFolderPicker({existing,onAdd,onClose,purpose='collection',single=false}:{purpose?:'collection'|'comparison';single?:boolean;existing:GcFolder[];onAdd:(folders:GcFolder[])=>void;onClose:()=>void}){
+export function GcFolderPicker({existing,onAdd,onClose,purpose='collection',single=false}:{purpose?:'collection'|'comparison'|'standard review';single?:boolean;existing:GcFolder[];onAdd:(folders:GcFolder[])=>void;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),generation=useRef(0)
  const [device,setDevice]=useCreationField('analysis','collectionDeviceId',''),[path,setPath]=useCreationField('analysis','collectionBrowsePath','')
  const [devices,setDevices]=useState<Array<{id:string;label:string;default?:boolean}>>([]),[devicesLoaded,setDevicesLoaded]=useState(false)

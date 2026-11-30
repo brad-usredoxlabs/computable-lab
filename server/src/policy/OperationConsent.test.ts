@@ -146,9 +146,20 @@ describe('server-owned registered operation decision',()=>{
   for(const extra of [{consequences:['presentation']},{actor:'USR-OTHER'},{policyBundleId:'POL-SANDBOX'},{additionalReview:false}])await expect(resolveOperationConsent(h.ctx,{component:'gc-review',operation:'finish-gc-review',...extra},request)).rejects.toMatchObject({code:'INVALID_OPERATION_SELECTOR',status:400});
   await expect(resolveOperationConsent(h.ctx,{component:'gc-review',operation:'finish-gc-review'},{...request,actor:''})).rejects.toMatchObject({status:403});
  });
+ it('admits private standard trials under regulated policy and keeps final adoption and strict pre-run rules separate',async()=>{
+  const original=h.ctx.appConfig,bundle=h.ctx.policyBundleService.getBundle('POL-REGULATED')!,settings=structuredClone(bundle.settings);
+  try{
+   h.ctx.appConfig={...original,lab:{...original?.lab,policyBundleId:'POL-REGULATED'}} as typeof h.ctx.appConfig;
+   for(const operation of ['update-working-analysis','analyze-working-samples','identify-working-standard'])expect(await resolveOperationConsent(h.ctx,{component:'gc-review',operation},request)).toMatchObject({automaticPathEligible:true,additionalReview:false});
+   expect(await resolveOperationConsent(h.ctx,{component:'gc-review',operation:'save-working-standard'},request)).toMatchObject({automaticPathEligible:false,additionalReview:true,authority:'qa-reviewer',action:'scientific-save'});
+   bundle.settings.operationConsent!.analyticalPreRun=[{id:'strict-standard-trial',component:'gc-review',operation:'analyze-working-samples',disposition:'confirm',reason:'Validated procedure requires a pre-run review.'}];
+   expect(await resolveOperationConsent(h.ctx,{component:'gc-review',operation:'analyze-working-samples'},request)).toMatchObject({automaticPathEligible:false,additionalReview:true});
+   expect(await resolveOperationConsent(h.ctx,{component:'gc-review',operation:'identify-working-standard'},request)).toMatchObject({automaticPathEligible:true,additionalReview:false});
+  }finally{h.ctx.appConfig=original;bundle.settings=settings}
+ });
  it('enforces classifications at component installation and requires new components to declare workflow intent',async()=>{
   const registry=await loadInteractionAdapters(h.ctx);
-  registry.adapters['gc-review']!.discovery!.operations![0]!.consequences=['presentation'];
+  registry.adapters['gc-review']!.discovery!.operations!.find(op=>op.id==='attach-gc-package')!.consequences=['presentation'];
   const inspected=await interactionInstallation(h.ctx,registry);
   expect(inspected.components.find(c=>c.id==='gc-review')?.reasons).toContain('Operation consequence does not cover domain_mutation: attach-gc-package');
   expect(inspected.components.find(c=>c.id==='gc-analysis')?.reasons).toEqual([]);

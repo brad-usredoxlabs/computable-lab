@@ -253,7 +253,7 @@ reviewFields:
   finish-gc-analysis:
     unassignedReason: analysis.unassignedReason
 completionOperations:
-  gc-review: finish-gc-review
+  gc-review: [finish-gc-review, save-working-standard]
   gc-analysis: [finish-gc-analysis, finish-gc-comparison]
 executableOperations:
 - integrate-gc
@@ -268,6 +268,7 @@ acceptedFields:
   quantify-gc:
     analysisRunId: analysis.selectedRunId
 operationSchemas:
+  save-working-standard: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-working.schema.yaml#/$defs/save
   finish-gc-comparison: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
   save-gc-comparison: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
   save-gc-sample-collection: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml

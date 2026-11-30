@@ -10,6 +10,7 @@ export const GC_STANDARD_SCHEMA='https://computable-lab.com/schema/computable-la
 export type GcStandardPin=ReturnType<typeof gcRef>&{revisionRef:{kind:'record';type:'record-revision';id:string}};
 export interface GcAnnotatedStandard {
  kind:'gc-annotated-standard';id:string;schemaVersion:1;title:string;createdBy:string;createdAt:string;
+ adoption?:Record<string,unknown>;
  review:{draftId:string;revision:number};sources:Record<'measurement'|'method'|'acquisition'|'integration'|'integrationRevision'|'engine'|'peaks'|'signal',GcStandardPin>&Partial<Record<'peakData'|'signalData',GcStandardPin>>;
  parameters:Record<string,unknown>;engineProvenance:Record<string,unknown>;assignments:Record<string,any>[];assignmentHash:string;
  unavailable:Record<string,unknown>[];unassignedPeaks:number[];unassignedReason?:string;limitations:string[];
@@ -18,7 +19,7 @@ export interface GcAnnotatedStandard {
 
 /** Called only inside the native completion's staging store. Preview and reject
  * cannot publish a standard. The accepted native receipt is verified on use. */
-export async function stageAnnotatedStandard(ctx:AppContext,actor:string,source:Awaited<ReturnType<typeof gcHistoricalResult>>,assignments:Record<string,any>[],review:GcAnnotatedStandard['review'],unassignedReason:unknown,now:()=>string){
+export async function stageAnnotatedStandard(ctx:AppContext,actor:string,source:Awaited<ReturnType<typeof gcHistoricalResult>>,assignments:Record<string,any>[],review:GcAnnotatedStandard['review'],unassignedReason:unknown,now:()=>string,adoption?:Record<string,unknown>){
  const pin=(record:RecordEnvelope)=>gcPin(ctx,actor,record,now),analysis=object(object(source.method.payload).analysis),declared=object(analysis.standard);
  const engine=await readGcRecord(ctx,actor,object(object(source.revision.payload).engineRef).id,'analysis-engine');
  // Use the exact engine revision reviewed for the integration, even if its
@@ -35,7 +36,7 @@ export async function stageAnnotatedStandard(ctx:AppContext,actor:string,source:
   if(ref.id)artifactData[role]=await pin(await readGcRecord(ctx,actor,ref.id,'data-reference'));
  }
  const id='GCSTD-'+contentHash([actor,review]).slice(0,24).toUpperCase();
- const payload:GcAnnotatedStandard={kind:'gc-annotated-standard',id,schemaVersion:1,title:String(object(source.target.payload).title??'GC standard')+' · reviewed standard',createdBy:actor,createdAt:now(),review,
+ const payload:GcAnnotatedStandard={kind:'gc-annotated-standard',id,schemaVersion:1,title:String(object(source.target.payload).title??'GC standard')+' · reviewed standard',createdBy:actor,createdAt:now(),review,...(adoption?{adoption}:{}),
   sources:{...artifactData,measurement:await pin(source.target),method:await pin(source.method),acquisition:await pin(source.pkg),integration:await pin(source.analysisRun),integrationRevision:await pin(source.revision),engine:engineRef as GcStandardPin,peaks:await pin(source.artifacts[source.recipe.outputs.peaks]!),signal:await pin(source.artifacts[source.recipe.outputs.signal]!)},
   parameters:object(object(source.analysisRun.payload).parameters),engineProvenance:object(object(source.analysisRun.payload).engineProvenance),assignments,assignmentHash:contentHash(assignments),unavailable:Array.isArray(declared.unavailable)?declared.unavailable:[],
   unassignedPeaks:source.rows.filter(row=>!assignments.some(a=>object(a.provenance).source_peak_label===String(row[source.recipe.peakFields.id]))).map(row=>Number(row[source.recipe.peakFields.id])),

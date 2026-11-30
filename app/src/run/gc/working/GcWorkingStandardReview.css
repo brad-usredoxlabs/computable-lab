@@ -1,0 +1,15 @@
+.gc-standard section { margin-top: 1.25rem; border: 1px solid var(--gc-border); border-radius: .6rem; padding: 1rem; min-width: 0; }
+.gc-standard__source { display: grid; gap: 1rem; justify-items: start; }
+.gc-standard__source label,.gc-standard__library { display: grid; gap: .4rem; margin: .8rem 0; max-width: 32rem; }
+.gc-standard__bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .7rem 0; }
+.gc-standard small { display: block; font-size: .78rem; color: var(--gc-muted); max-width: 28rem; overflow-wrap: anywhere; }
+.gc-standard .gc-standard__peak { border: none; background: transparent; text-decoration: underline; }
+.gc-standard__focused { background: var(--bg-selected,#edf3ff); }
+.gc-standard__member { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .5rem 0; }
+.gc-standard__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.gc-standard .gc-visual__dialog label { display: grid; gap: .3rem; margin: .65rem 0; }
+.gc-standard textarea { width: 100%; min-height: 5rem; box-sizing: border-box; font: inherit; background: var(--gc-bg); color: inherit; border: 1px solid var(--gc-border); }
+.gc-standard .gc-visual__dialog dl > div { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); gap: 1rem; margin: .3rem 0; }
+.gc-standard dd { overflow-wrap: anywhere; margin: 0; }
+
+.gc-standard .gc-overlay svg { min-height: 12rem; max-height: 24rem; }

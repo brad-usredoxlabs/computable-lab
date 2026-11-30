@@ -6,12 +6,12 @@ export interface PeakFocus {
   peak: number;
 }
 const width = 1040,
-  height = 420,
+  defaultHeight = 420,
   pad = { left: 68, right: 20, top: 20, bottom: 46 },
-  plotWidth = width - pad.left - pad.right,
-  plotHeight = height - pad.top - pad.bottom;
+  plotWidth = width - pad.left - pad.right;
 export function GcOverlayPlot({
   traces,
+  single = false,
   hidden,
   normalization,
   shifts,
@@ -23,6 +23,7 @@ export function GcOverlayPlot({
   onWindow,
 }: {
   traces: GcWorkingTrace[];
+  single?: boolean;
   hidden: string[];
   normalization: "raw" | "normalized";
   shifts: Record<string, number>;
@@ -33,6 +34,8 @@ export function GcOverlayPlot({
   onNormalization: (mode: "raw" | "normalized") => void;
   onWindow: (window: [number, number] | null) => void;
 }) {
+  const height = single ? 300 : defaultHeight,
+    plotHeight = height - pad.top - pad.bottom;
   const svg = useRef<SVGSVGElement>(null),
     drag = useRef<number | null>(null),
     [band, setBand] = useState<[number, number] | null>(null),
@@ -146,10 +149,13 @@ export function GcOverlayPlot({
     [scaled, min, max, yRange, JSON.stringify(shifts)],
   );
   return (
-    <section className="gc-overlay" aria-label="Overlaid chromatograms">
+    <section
+      className="gc-overlay"
+      aria-label={single ? "Standard chromatogram" : "Overlaid chromatograms"}
+    >
       <header>
         <div>
-          <h2>Chromatograms</h2>
+          <h2>{single ? "Chromatogram" : "Chromatograms"}</h2>
           <p>
             {normalization === "raw"
               ? "Shared signal scale · pA"
@@ -174,88 +180,92 @@ export function GcOverlayPlot({
           >
             Reset zoom
           </button>
-          <details className="gc-menu">
-            <summary aria-label="Chromatogram options">⋯</summary>
-            <div
-              onClick={(event) => {
-                if (
-                  event.target instanceof HTMLElement &&
-                  event.target.closest("button")
-                )
-                  event.currentTarget.parentElement?.removeAttribute("open");
-              }}
+          {!single && (
+            <details className="gc-menu">
+              <summary aria-label="Chromatogram options">⋯</summary>
+              <div
+                onClick={(event) => {
+                  if (
+                    event.target instanceof HTMLElement &&
+                    event.target.closest("button")
+                  )
+                    event.currentTarget.parentElement?.removeAttribute("open");
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNormalization(
+                      normalization === "raw" ? "normalized" : "raw",
+                    )
+                  }
+                >
+                  {normalization === "raw"
+                    ? "Normalize trace heights"
+                    : "Show measured signal (pA)"}
+                </button>
+                <button type="button" onClick={() => onVisibility([])}>
+                  Show all traces
+                </button>
+              </div>
+            </details>
+          )}
+        </div>
+      </header>
+      {!single && (
+        <ul className="gc-overlay__legend" aria-label="Trace legend">
+          {traces.map((trace) => (
+            <li
+              key={trace.id}
+              onMouseEnter={() => setEmphasis(trace.id)}
+              onMouseLeave={() => setEmphasis(null)}
             >
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!hidden.includes(trace.id)}
+                  onChange={(e) =>
+                    onVisibility(
+                      e.target.checked
+                        ? hidden.filter((id) => id !== trace.id)
+                        : [...hidden, trace.id],
+                    )
+                  }
+                />
+                <span
+                  className="gc-swatch"
+                  style={{
+                    background: color(trace),
+                    borderTop:
+                      trace.role === "standard"
+                        ? "2px dashed currentColor"
+                        : undefined,
+                  }}
+                />
+                {trace.label}
+                {trace.raw && <small>raw</small>}
+              </label>
               <button
                 type="button"
+                aria-label={"Isolate " + trace.label}
+                title="Show only this trace"
                 onClick={() =>
-                  onNormalization(
-                    normalization === "raw" ? "normalized" : "raw",
+                  onVisibility(
+                    traces.filter((t) => t.id !== trace.id).map((t) => t.id),
                   )
                 }
               >
-                {normalization === "raw"
-                  ? "Normalize trace heights"
-                  : "Show measured signal (pA)"}
+                Only
               </button>
-              <button type="button" onClick={() => onVisibility([])}>
-                Show all traces
-              </button>
-            </div>
-          </details>
-        </div>
-      </header>
-      <ul className="gc-overlay__legend" aria-label="Trace legend">
-        {traces.map((trace) => (
-          <li
-            key={trace.id}
-            onMouseEnter={() => setEmphasis(trace.id)}
-            onMouseLeave={() => setEmphasis(null)}
-          >
-            <label>
-              <input
-                type="checkbox"
-                checked={!hidden.includes(trace.id)}
-                onChange={(e) =>
-                  onVisibility(
-                    e.target.checked
-                      ? hidden.filter((id) => id !== trace.id)
-                      : [...hidden, trace.id],
-                  )
-                }
-              />
-              <span
-                className="gc-swatch"
-                style={{
-                  background: color(trace),
-                  borderTop:
-                    trace.role === "standard"
-                      ? "2px dashed currentColor"
-                      : undefined,
-                }}
-              />
-              {trace.label}
-              {trace.raw && <small>raw</small>}
-            </label>
-            <button
-              type="button"
-              aria-label={"Isolate " + trace.label}
-              title="Show only this trace"
-              onClick={() =>
-                onVisibility(
-                  traces.filter((t) => t.id !== trace.id).map((t) => t.id),
-                )
-              }
-            >
-              Only
-            </button>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      )}
       <svg
         ref={svg}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${visible.length} overlaid GC traces, ${normalization === "raw" ? "pA" : "normalized signal"} versus retention time in minutes`}
+        aria-label={`${single ? "GC standard chromatogram" : `${visible.length} overlaid GC traces`}, ${normalization === "raw" ? "pA" : "normalized signal"} versus retention time in minutes`}
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === "Escape") changeZoom([]);
