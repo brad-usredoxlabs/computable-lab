@@ -16,6 +16,7 @@ import { recordDecision, recoverRecordDecision, committedDecision, assertDispatc
 import { RecordRevisionService, withRecordLock, contentHash } from '../revisions/RecordRevisionService.js';
 import { executeSequenceMethod, sequenceConfig } from '../sequences/sequenceRuntime.js';
 import { spawn } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -161,6 +162,7 @@ export interface OutputManifest {
 
 interface PreparedStorage {deviceId:string;storagePath:string;sha256:string;sizeBytes:number}
 export class AnalysisRunner {
+  private readonly executionSignal=new AsyncLocalStorage<AbortSignal|undefined>();
   constructor(
     private readonly ctx: AppContext,
     private readonly python = DEFAULT_PYTHON,
@@ -406,6 +408,7 @@ export class AnalysisRunner {
         interpreterPath,
         ['-m', 'computable_lab_analysis', 'run', entryScriptPath, '--inputs', inputsJson, '--parameters', parametersJson, '--input-dir', inputDir],
         {
+          ...(this.executionSignal.getStore()?{signal:this.executionSignal.getStore()}:{}),
           env: {
             ...process.env,
             PYTHONPATH: sdkDir,
@@ -782,8 +785,9 @@ export class AnalysisRunner {
   }
 
   /** Execute a run (assumes queued). Transitions status + persists outputs. */
-  async executeRun(runId: string): Promise<{ recordId: string; status: string; manifest: OutputManifest; artifactRefs: Record<string, { artifactRecordId: string; dataReferenceId?: string }> }> {
-    return withRecordLock(this.ctx.store, `analysis:${runId}`, () => this.executeLocked(runId));
+  async executeRun(runId: string,options?:{signal?:AbortSignal}): Promise<{ recordId: string; status: string; manifest: OutputManifest; artifactRefs: Record<string, { artifactRecordId: string; dataReferenceId?: string }> }> {
+    options?.signal?.throwIfAborted();
+    return this.executionSignal.run(options?.signal,()=>withRecordLock(this.ctx.store, `analysis:${runId}`, () => this.executeLocked(runId)));
   }
 
   private async executeLocked(runId: string): Promise<{
@@ -903,7 +907,7 @@ export class AnalysisRunner {
               })
             : await this.runPython(entryScriptPath, inputs, inputDir, runPayload.parameters);
       } catch (err) {
-        await service.setRunStatus(runId, 'failed');
+        await service.setRunStatus(runId, this.executionSignal.getStore()?.aborted?'cancelled':'failed');
         throw err;
       }
 
@@ -978,7 +982,7 @@ export class AnalysisRunner {
 
       return completed;
     } catch (err) {
-      if(!committedDecision(err))await service.setRunStatus(runId, 'failed');
+      if(!committedDecision(err))await service.setRunStatus(runId, this.executionSignal.getStore()?.aborted?'cancelled':'failed');
       throw err;
     } finally {
       await rm(inputDir, { recursive: true, force: true });

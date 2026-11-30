@@ -7,6 +7,7 @@ import {object,contentHash,RecordRevisionService,revisionRef,token} from '../rev
 import {registerAcquisitionPackage,verifyAcquisitionPackage} from '../storage/acquisitionPackage.js';
 import {acquireDataReference,hashStream} from '../storage/acquisition.js';
 import {getAnalysisArtifactContent} from './analysisArtifactContent.js';
+import type {WorkingTag} from './WorkingAnalysis.js';
 
 export const gcWorkflowPolicy=()=>parse(readFileSync(new URL('../../../config/analysis/gc-review-workflow.yaml',import.meta.url),'utf8'));
 // Snapshot content can be shared while its creator ACL stays private. Scope
@@ -25,8 +26,8 @@ export async function writeGcRecord(ctx:AppContext,actor:string,envelope:RecordE
 }
 export const gcRef=(id:string,type:string)=>({kind:'record' as const,id,type});
 export async function gcPin(ctx:AppContext,actor:string,record:RecordEnvelope,now:()=>string){return {...gcRef(record.recordId,String(object(record.payload).kind)),revisionRef:revisionRef((await gcRevisions(ctx,actor,now).capture(record,actor,'derivation')).recordId)}};
-export async function stageGcAttachment(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string,methodSource?:RecordEnvelope){
- const policy=gcWorkflowPolicy(),run=await readGcRecord(ctx,actor,intent.runId,'run');if(!await ctx.authorizationService.canAccess(actor,policy.attachmentRunAccess,run))throw new Error('Write access to the original run is required to attach data.');const currentMethod=await readGcRecord(ctx,actor,intent.methodId,'gc-method'),method=methodSource??currentMethod,seed=[actor,intent.requestId],identity=(prefix:string,value:unknown)=>prefix+contentHash([seed,value]).slice(0,24).toUpperCase();
+export async function stageGcAttachment(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string,methodSource?:RecordEnvelope,working?:WorkingTag){
+ const policy=gcWorkflowPolicy(),run=await readGcRecord(ctx,actor,intent.runId,'run');if(!await ctx.authorizationService.canAccess(actor,working?'read':policy.attachmentRunAccess,run))throw new Error('Write access to the original run is required to attach data.');const currentMethod=await readGcRecord(ctx,actor,intent.methodId,'gc-method'),method=methodSource??currentMethod,seed=[actor,intent.requestId],identity=(prefix:string,value:unknown)=>prefix+contentHash([seed,value]).slice(0,24).toUpperCase();
  if(method.recordId!==currentMethod.recordId)throw new Error('The attachment method snapshot belongs to another method.');
  let pkg:RecordEnvelope;
  if(intent.operation==='attach-gc-package'){
@@ -39,6 +40,7 @@ export async function stageGcAttachment(ctx:AppContext,actor:string,intent:Recor
  if(rp.activeExecutionRunRef){const {readExecutionAttempt}=await import('../execution/RunExecution.js'),attempt=await readExecutionAttempt(ctx,actor,run.recordId,String(object(rp.activeExecutionRunRef).id));if(attempt?.saveIncomplete||attempt&&!attempt.coherent)throw new Error('Finish or reconcile the incomplete execution save before attaching data.');if(attempt?.executionComplete){context.availability=policy.context.linked;context.actualExecutionRef=await gcPin(ctx,actor,await readGcRecord(ctx,actor,attempt.attemptId,'execution-run'),now);context.actualGraphRef=await gcPin(ctx,actor,await readGcRecord(ctx,actor,attempt.actual.id,'event-graph'),now)}}
  if(intent.measurementContextId)context.measurementContextRef=await gcPin(ctx,actor,await readGcRecord(ctx,actor,intent.measurementContextId,'measurement-context'),now);
  const source=object(method.payload),methodId=identity(policy.prefixes.method,'method'),copy=Object.fromEntries((policy.methodWorkingFields as string[]).filter(key=>source[key]!==undefined).map(key=>[key,structuredClone(source[key])]));
+ if(working){const analysis={...object(copy.analysis)};delete analysis.compound_assignments;delete analysis.standard;delete analysis.calibration;copy.analysis=analysis;}
  await writeGcRecord(ctx,actor,{recordId:methodId,schemaId:policy.schemas.method,payload:{...copy,kind:'gc-method',id:methodId,name:String(source.name)+' · '+String(object(pkg.payload).directoryKey),method_version:1,createdBy:actor,sourceMethodRef:await gcPin(ctx,actor,method,now)}});
  const measurementId=identity(policy.prefixes.measurement,'measurement'),payload={kind:'measurement',recordId:measurementId,title:String(object(pkg.payload).title),createdBy:actor,assayType:policy.assayType,sourceRunRef:gcRef(run.recordId,'run'),acquisitionPackageRef:gcRef(pkg.recordId,'acquisition-package'),gcMethodRef:gcRef(methodId,'gc-method'),gcSourceContext:context,...(context.actualGraphRef?{eventGraphRef:context.actualGraphRef}:{}),...(context.measurementContextRef?{measurementContextRef:context.measurementContextRef}:{}),gcRunRefs:[]};
  await writeGcRecord(ctx,actor,{recordId:measurementId,schemaId:policy.schemas.measurement,payload});
@@ -48,7 +50,7 @@ export async function stageGcAttachment(ctx:AppContext,actor:string,intent:Recor
 export async function readGcRunReview(ctx:AppContext,actor:string,runId:string){
  const acl=await ctx.authorizationService.buildAclSnapshot?.();
  const run=await readGcRecord(ctx,actor,runId,'run'),measurements:RecordEnvelope<Record<string,any>>[]=[],methods:RecordEnvelope<Record<string,any>>[]=[],packages:RecordEnvelope<Record<string,any>>[]=[],entries:RecordEnvelope<Record<string,any>>[]=[];
- for(const [kind,result] of [['measurement',measurements],['gc-method',methods],['acquisition-package',packages],['instrument-sequence-entry',entries]] as const)for(const record of await ctx.store.list({kind})){if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const p=object(record.payload);if(kind==='gc-method'||object(p.sourceRunRef).id===runId||object(p.runRef).id===runId)result.push({...record,payload:p})}
+ for(const [kind,result] of [['measurement',measurements],['gc-method',methods],['acquisition-package',packages],['instrument-sequence-entry',entries]] as const)for(const record of await ctx.store.list({kind})){if(object(record.payload).workingAnalysis||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const p=object(record.payload);if(kind==='gc-method'||object(p.sourceRunRef).id===runId||object(p.runRef).id===runId)result.push({...record,payload:p})}
  return {run,policy:{sourceDocumentRoles:gcWorkflowPolicy().sourceDocumentRoles},measurements:measurements.filter(record=>!!record.payload.gcMethodRef),methods,packages,entries};
 }
 export async function gcReviewContext(ctx:AppContext,actor:string,input:{entryId?:unknown;measurementId?:unknown;runId?:unknown},snapshot?:AclSnapshot){

@@ -131,6 +131,7 @@ export async function listGcSampleCollections(ctx:AppContext,actor:string,runId:
 export async function gcCollectionSourceOptions(ctx:AppContext,actor:string,measurements:RecordEnvelope[],snapshot?:AclSnapshot){
  const sources=[],acl=snapshot??await ctx.authorizationService.buildAclSnapshot();
  for(const record of measurements){
+  if(object(record.payload).workingAnalysis)continue;
   const runs=[];
   for(const raw of (object(record.payload).gcRunRefs??[]) as Array<{id:string}>){
    try{

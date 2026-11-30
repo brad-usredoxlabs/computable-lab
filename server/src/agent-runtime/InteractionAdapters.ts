@@ -21,13 +21,13 @@ export interface ComponentContract {
  qualification?:{server:string[];app:string[];journeys?:string[]};
  nativeProposal?:NativeProposalDeclaration;
  aiContext?:{schema:string;selection:'displayed-sources-at-observed-revisions';readTools:Array<{name:string;effect:'read-only';scope:'displayed-sources'}>};
- workspaceEntry?:{reviewAdapter:string;tabKind:string;scopeField:string};
+ workspaceEntry?:{reviewAdapter:string;tabKind:string;scopeField:string;admission?:'native-review'|'projection'};
  continuationEntry?:{adapter:string};
  directCreationKinds?:string[];
  version:string;title:string;purpose:string;useWhen:string[];limitations:string[];
  inputs?:Record<string,{schema:string;meaning:string;required:boolean;phase:'start'|'review'}>;
  prerequisites?:Array<{id:string;description:string;checkedBy:string}>;
- operations?:Array<{id:string;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];consequences?:Consequence[];acceptance:string;completion:string;produces:string[]}>;
+ operations?:Array<{id:string;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];consequences?:Consequence[];interactionPolicy?:InteractionConsentPolicy;acceptance:string;completion:string;produces:string[]}>;
  recovery?:Record<string,string>;
  composition?:{requestKind:string;doorId:string;completionOutputs:string[];completionStages:string[];coverageArguments?:string[]};
 }

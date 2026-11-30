@@ -9,11 +9,13 @@ import { MaterialTaskService, type MaterialTaskCompile } from '../../agent-runti
 import { ChatTaskService } from '../../agent-runtime/ChatTaskService.js';
 import type { ConversationBinding } from '../../agent-runtime/types.js';
 import {InteractionController} from '../../agent-runtime/InteractionController.js';
+import {OperationConsentError} from '../../policy/OperationConsent.js';
+import {RecordDecisionError} from '../../transactions/recordOperation.js';
 
 export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined, getProposer:()=>CompositionProposer|undefined=()=>undefined) {
   const interaction=async(request:FastifyRequest,reply:FastifyReply,work:(controller:InteractionController)=>Promise<unknown>)=>{
     try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await work(new InteractionController(ctx,root,actor.userId,getCompile()))}
-    catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'AGENT_INTERACTION',message:(error as Error).message})}
+    catch(error){const typed=error instanceof AgentRuntimeError||error instanceof OperationConsentError||error instanceof RecordDecisionError;return reply.code(typed?error.status:409).send({error:'AGENT_INTERACTION',message:(error as Error).message,...(error instanceof AgentRuntimeError&&'decision' in error?{decision:error.decision}:{})})}
   };
   for(const operation of ['compile','start','reject'] as const)app.post<{Params:{id:string}}>(`/agent/compositions/:id/${operation}`,async(request,reply)=>{
     try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await new CompositionService(ctx,root,actor.userId,getCompile(),getProposer())[operation](request.params.id,request.body);}
@@ -25,6 +27,8 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
   app.post<{Params:{id:string}}>('/agent/interactions/:id/resume',async(request,reply)=>interaction(request,reply,controller=>controller.resumeComponent(request.params.id,request.body)));
   app.post<{Params:{id:string}}>('/agent/interactions/:id/compile',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'compileReview',request.body)));
   app.get<{Params:{id:string}}>('/agent/interactions/:id/review',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'review')));
+  app.get<{Params:{id:string}}>('/agent/interactions/:id/working-analysis',async(request,reply)=>{reply.header('Cache-Control','no-store');return interaction(request,reply,controller=>controller.dispatch(request.params.id,'workingAnalysis'))});
+  app.post<{Params:{id:string}}>('/agent/interactions/:id/operations',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'performOperation',request.body)));
   for(const operation of ['update','select','save','advance','dependency','compileReview','reject','revise'] as const)app.post<{Params:{id:string}}>(`/agent/interactions/:id/${operation}`,async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,operation,request.body)));
   const run = async (request: FastifyRequest, reply: FastifyReply, action: (service: MaterialTaskService) => Promise<unknown>) => {
     try {

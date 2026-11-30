@@ -171,8 +171,9 @@ export function loadWorkstateTabKindMapping(surfaceId?: string): Record<string, 
  * EXACTLY rather than re-implementing a second canonical-store reader. No
  * behavior changed; only the `export` keyword was added.
  */
-export function canonicalReadStore(ctx: AppContext): RecordStore {
+export function canonicalReadStore(ctx: AppContext, readActor?: string): RecordStore {
   const backing = ctx.store;
+  const acl=readActor?ctx.authorizationService.buildAclSnapshot():undefined;
   const baseDir = 'records'; // RecordStoreConfig default (RecordStoreImpl.ts)
   let scan: Promise<RecordEnvelope[]> | null = null;
   const scanAll = (): Promise<RecordEnvelope[]> => {
@@ -188,6 +189,7 @@ export function canonicalReadStore(ctx: AppContext): RecordStore {
           if (!parsed.success || !parsed.envelope) continue;
           const kind = (parsed.envelope.payload as Record<string, unknown>).kind;
           if (kind === 'form-draft') continue;
+          if (readActor && !await ctx.authorizationService.canAccess(readActor,'read',parsed.envelope,await acl)) continue;
           envelopes.push(parsed.envelope);
         }
         return envelopes;
@@ -205,17 +207,18 @@ export function canonicalReadStore(ctx: AppContext): RecordStore {
     if (filter?.limit !== undefined) envelopes = envelopes.slice(0, filter.limit);
     return envelopes;
   };
+  const get=async(id:string)=>{const record=await backing.get(id);return record&&(!readActor||await ctx.authorizationService.canAccess(readActor,'read',record,await acl))?record:null};
   return {
-    get: (id: string) => backing.get(id),
-    exists: async (id: string) => !!(await backing.get(id)),
+    get,
+    exists: async (id: string) => !!(await get(id)),
     list,
     validate: (envelope: RecordEnvelope) => backing.validate(envelope),
     lint: (envelope: RecordEnvelope) => backing.lint(envelope),
   } as unknown as RecordStore;
 }
 
-export function workstateDepsFromContext(ctx: AppContext, actor?: string): WorkstateDeps {
-  const store = canonicalReadStore(ctx);
+export function workstateDepsFromContext(ctx: AppContext, actor?: string, options?: {readActor:string}): WorkstateDeps {
+  const store = canonicalReadStore(ctx,options?.readActor??actor);
   // The spine is composed from the SAME host providers createResolveSpineFromContext
   // uses (createTermProvider tier 0, createRecordProvider tier 1, the ontology
   // config), with one justified difference: createResolveSpineFromContext pins

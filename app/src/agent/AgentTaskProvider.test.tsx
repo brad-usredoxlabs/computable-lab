@@ -2,8 +2,9 @@ import {act,cleanup,fireEvent,render,renderHook,screen,waitFor} from '@testing-l
 import {MemoryRouter,useLocation} from 'react-router-dom'
 import {afterEach,expect,it,vi} from 'vitest'
 import {AgentTaskProvider,useAgentTask} from './AgentTaskProvider'
+import {OpenTabsProvider,useOpenTabs} from '../shared/shell/OpenTabsContext'
 import {agentTaskApi} from '../shared/api/agentTaskClient'
-vi.mock('../shared/api/agentTaskClient',()=>({agentTaskApi:{composition:vi.fn(),compileReview:vi.fn(),rejectReview:vi.fn(),nativeReview:vi.fn(),attach:vi.fn(),start:vi.fn(),get:vi.fn(),update:vi.fn(),advance:vi.fn(),select:vi.fn(),save:vi.fn(),settle:vi.fn()}}))
+vi.mock('../shared/api/agentTaskClient',()=>({agentTaskApi:{workingAnalysis:vi.fn(),performOperation:vi.fn(),composition:vi.fn(),compileReview:vi.fn(),rejectReview:vi.fn(),nativeReview:vi.fn(),attach:vi.fn(),start:vi.fn(),get:vi.fn(),update:vi.fn(),advance:vi.fn(),select:vi.fn(),save:vi.fn(),settle:vi.fn()}}))
 afterEach(()=>{cleanup();vi.resetAllMocks();vi.unstubAllGlobals()})
 const view={state:{conversationId:'CNV-test',revision:2,activeTaskId:'TASK-test',binding:{endpoint:'event-editor' as const,threadId:'original-thread',scope:'RUN-test'},tasks:[{taskId:'TASK-test',status:'waiting',context:{},currentActionId:'action-test',actions:[{actionId:'action-test',status:'pending' as const,input:{},workingValues:{query:'Saved query'}}]}]},projection:{route:'/ingestion/materials?agentConversation=CNV-test&agentTask=TASK-test',originRoute:'/runs/RUN-test',taskId:'TASK-test',binding:{endpoint:'event-editor' as const,threadId:'original-thread',scope:'RUN-test'}}}
 function Probe(){const task=useAgentTask(),location=useLocation();return <><output data-testid="route">{location.pathname}{location.search}</output><output>{task?.view?.state.binding.threadId}</output><output>{String(task?.interaction?.workingValues.query??'')}</output><button onClick={()=>task?.detach()}>Leave task</button><button onClick={()=>void task?.launch('/ingestion/materials?taskAdapter=material-acquisition&pendingCheckpoint='+encodeURIComponent(JSON.stringify({checkpointId:'cp-original',endpoint:'event-editor',threadId:'original-thread'}))+'&clarificationRequest=fact-one&door=add-from-vendor-or-ontology')}>Open interaction</button></>}
@@ -183,3 +184,33 @@ it.each([false,true])('recovers a server-side component transition by polling a 
  expect(screen.getByTestId('poll-route').textContent).toBe(inspecting?url:next.projection.route)
  expect(agentTaskApi.save).not.toHaveBeenCalled();expect(agentTaskApi.update).not.toHaveBeenCalled()
 })
+
+it('applies a workspace projection once without replacing an existing tab or its local state',async()=>{
+ const wrapper=({children}:{children:React.ReactNode})=><MemoryRouter initialEntries={['/runs/RUN-test']}><OpenTabsProvider userId="phase-two-tabs"><AgentTaskProvider>{children}</AgentTaskProvider></OpenTabsProvider></MemoryRouter>;
+ const hook=renderHook(()=>({task:useAgentTask(),tabs:useOpenTabs()}),{wrapper});
+ const original={id:'run:RUN-test',kind:'run',runId:'RUN-test',title:'My local title',protocolLibrary:{query:'Retain this local query'}} as any;
+ act(()=>{hook.result.current.tabs.openTab(original);hook.result.current.tabs.setRightPaneMode(original.id,'ai')});
+ const before=hook.result.current.tabs.state.tabs.find(t=>t.tab.id===original.id)!;
+ const projected={...view,projection:{...view.projection,workspaceProjection:{key:'projection-key',sessionDocument:{version:1 as const,activeTabId:'gc-analysis:RUN-test',tabs:[{kind:'run',runId:'RUN-test',title:'Projection title'},{kind:'gc-analysis',runId:'RUN-test',title:'Inspect samples'}]}}}};
+ vi.mocked(agentTaskApi.get).mockResolvedValue(projected)
+ act(()=>hook.result.current.task!.observe(projected));
+ await waitFor(()=>expect(hook.result.current.tabs.state.activeTabId).toBe('gc-analysis:RUN-test'));
+ expect(hook.result.current.tabs.state.tabs.find(t=>t.tab.id===original.id)).toEqual(before);expect(hook.result.current.tabs.state.tabs.find(t=>t.tab.id==='gc-analysis:RUN-test')?.conversation?.threadId).toBe('original-thread');
+ act(()=>hook.result.current.tabs.activateTab(original.id));
+ act(()=>hook.result.current.task!.observe({...projected,state:{...projected.state,revision:3}}));
+ expect(hook.result.current.tabs.state.activeTabId).toBe(original.id);expect(agentTaskApi.save).not.toHaveBeenCalled();
+});
+
+it('flushes edits before a direct working operation and retains the caller request identity for retry',async()=>{
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view);vi.mocked(agentTaskApi.update).mockResolvedValue({...view,state:{...view.state,revision:3}});
+ const working={id:'WKA-test',version:1,checkpoint:2,state:'unreleased',configuration:{},sources:[],jobs:{},selectedResults:{}} as any;
+ vi.mocked(agentTaskApi.performOperation).mockResolvedValue({view:{...view,state:{...view.state,revision:4}},working});
+ const hook=renderHook(()=>useAgentTask(),{wrapper:({children})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>});
+ await waitFor(()=>expect(hook.result.current?.interaction).toBeTruthy());
+ let flushed=false;hook.result.current!.registerWorkingFlush(async()=>{if(!flushed){flushed=true;await hook.result.current!.update({note:'Retained edit'})}});
+ const intent={operation:'analyze-working-samples',expectedVersion:0};
+ await act(async()=>{expect(await hook.result.current!.performOperation(intent,'stable-request')).toEqual(working)});
+ expect(agentTaskApi.performOperation).toHaveBeenCalledWith('CNV-test',{taskId:'TASK-test',actionId:'action-test',expectedRevision:3,requestId:'stable-request',intent});
+ await act(async()=>{await hook.result.current!.performOperation(intent,'stable-request')});
+ expect(vi.mocked(agentTaskApi.performOperation).mock.calls[1]![1].requestId).toBe('stable-request');expect(agentTaskApi.save).not.toHaveBeenCalled();
+});

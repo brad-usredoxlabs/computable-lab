@@ -1,11 +1,14 @@
 # AI assistance in native forms
 
 **Policy update 2026-11-29:** [Biologist intent and surface design](biologist-intent-and-surface-design.md)
-governs confirmation. Phase 1 implements shared consequence policy and authoring
-admission; the legacy GC transport described below has not yet migrated. Its
-review cards are not requirements for navigation, recoverable working data or
-requested analytical trials. New owners classify those effects separately from
-scientific commitment and obtain additional review under applicable policy.
+governs confirmation. Phases 1–2 implement shared consequence policy, authoring
+admission and recoverable working-analysis dispatch. GC Analysis now declares
+`user-request` operations for working selections, analytical trials, cancellation
+and recovery. These use the registered `performOperation` owner after server
+consent/source checks; they do not create acceptance cards. Its older scientific
+operations and the GC standard editor retain versioned legacy review until their
+later migration. The review UI described below applies to those legacy/scientific
+operations, not to ordinary presentation or unreleased trials.
 Compilation, source verification and real authorization remain mandatory.
 
 Implemented first for GC standard peak assignments and integration settings. Other components can use the same projection and review primitives with their native draft adapter; they do not need another writer or approval service.
@@ -20,7 +23,7 @@ Implemented first for GC standard peak assignments and integration settings. Oth
 
 ## Native dialogue
 
-A pending native task uses its own discussion mode even when the surrounding editor defaults to forced event-graph drafting. Questions and observations can return prose. Requested edits use only the intent declared by the current native owner in `chat-task.yaml`; compiler fallback and unrelated execution tools are unavailable in this mode. The existing native compiler still prepares every proposed edit for scientist review.
+A pending native task uses its own discussion mode even when the surrounding editor defaults to forced event-graph drafting. Questions and observations can return prose. Requested edits use only the intent declared by the current native owner in `chat-task.yaml`; compiler fallback and unrelated execution tools are unavailable in this mode. The installed operation determines dispatch: `native-save` prepares native scientific review; consequence-based `user-request` invokes the registered working-operation owner. Both validate the declared payload. A technical write or successful engine run confers no approval.
 
 The prompt includes the active component contract, server-owned working fields, pinned source identities and complete measured and reference tables. GC excludes unrelated protocol/execution context and projects its producing analysis run to settings, metrics, artifact references and failures instead of repeating engine logs and inline signal arrays. Saved records remain intact.
 
@@ -51,3 +54,27 @@ The two explicitly named Restek C20:3 isomers now have distinct reference IDs. T
 Tests cover the real 37-component Restek reference mapped onto 35 synthetic measured peaks; explicit unavailable components; source changes and range errors; native batch acceptance and duplicate submission; manual edits and exact rejection recovery; late AI responses; preservation of integration settings; and no execution during proposal or acceptance of queued settings. Browser fixtures exercise the actual native assignment and parameter controls at desktop and phone widths without writing scientific records or creating chat messages.
 
 Native dialogue regression tests cover the shipped forced-draft default, full measured-table context, ordinary prose and answer-tool responses, scoped native edit proposals, undeclared intents/tools, provider output allowances, streaming usage and truncation without compiler fallback. A read-only replay against the configured provider exercises an actual GC observation and a settings proposal without accepting either or writing chat messages.
+
+## Recoverable working analysis (Phase 2)
+
+The shared controller exposes `POST /agent/interactions/:id/operations` and
+`GET /agent/interactions/:id/working-analysis`. The authenticated task/action,
+stable request ID and expected working version bind mutations. Payloads cannot
+supply their own actor, consent classification or policy. Read-only inspection
+tools never dispatch computation.
+
+GC Analysis accepts a versioned annotated standard and original folders or saved
+measurements directly. Its owner retains an unreleased private session, prepares
+source manifests/integration trials with existing GC compilers and transactions,
+and invokes the existing runner. Selection, parameters, masks, provisional
+matches, source fingerprints, jobs and selected results survive reopening.
+Reopening reads saved state. A new explicit Analyze verifies original acquisition
+bytes before cache reuse; explicit re-integration creates a new trial. Cancel and
+resume are explicit requests. Unknown running attempts require reconciliation or
+a new trial, rather than an implicit second execution.
+
+Source edits invalidate only affected results. Desired job identities prevent
+older completions from replacing a newer trial, even with identical parameters.
+Frozen review views remain unchanged. These retained records do not publish an
+annotated standard, adopt a comparison, approve calibration or record a signature.
+The complete multi-sample viewer and final adoption flow are later phases.

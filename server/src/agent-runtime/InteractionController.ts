@@ -1,6 +1,7 @@
 import {readJourneyView} from '../journeys/JourneyViewService.js';
 import {taskJourneyDefinition} from '../journeys/TaskJourneyDefinition.js';
 import type {AppContext} from '../server.js';
+import type {ActivePolicyScope} from '../policy/types.js';
 import {AgentRuntimeError,AgentTaskRuntime,componentActionsConnected} from './AgentTaskRuntime.js';
 import {interactionAdapter,adapterForAction,type InteractionAdapter} from './InteractionAdapters.js';
 import type {MaterialTaskCompile} from './MaterialTaskService.js';
@@ -10,7 +11,9 @@ import {join} from 'node:path';
 import {interactionHandlers} from './InteractionHandlers.js';
 import {readAgentTask,projectAgentTask} from './TaskProjection.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
-import {nativeProposalContract,validateNativeProposalRequest,NATIVE_AI_PROFILE,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
+import {nativeProposalContract,validateNativeProposalRequest,validateNativeProposal,nativeOperationDispatch,NATIVE_AI_PROFILE,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
+import {resolveOperationConsent} from './OperationConsent.js';
+import {WORKING_SCHEMA} from '../analysis/WorkingAnalysis.js';
 import {inspectComponentContinuation,readContinuationSource,CONTINUATION_SCHEMA,type ContinuationNativeOwner,type ComponentLifecycle} from './ComponentContinuation.js';
 import {discoverComponents} from './ComponentCatalogue.js';
 import type {NativeReadTools} from '../ai/NativeReadTools.js';
@@ -19,6 +22,9 @@ import type {RuntimeTask,RuntimeAction,ChatTurn} from './types.js';
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
 export interface InteractionHandler extends ContinuationNativeOwner {
+ performOperation?(id:string,input:unknown):Promise<unknown>;
+ operationScope?(id:string):Promise<ActivePolicyScope>;
+ workingAnalysis?(id:string):Promise<unknown>;
  chatReadTools?(id:string,snapshot?:Record<string,unknown>):Promise<import('../ai/NativeReadTools.js').NativeReadTools|null>;
  revise?(id:string,input:unknown):Promise<unknown>;
  chatContext?(id:string):Promise<Record<string,unknown>>;
@@ -34,7 +40,7 @@ export interface InteractionHandler extends ContinuationNativeOwner {
  advance(conversationId:string,input:unknown):Promise<unknown>;
  dependency(conversationId:string,input:unknown):Promise<unknown>;
 }
-export type InteractionOperation=Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'|'verifyReusableOutput'|'inspectEntry'|'prepareTransitionEntry'>;
+export type InteractionOperation=Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'|'verifyReusableOutput'|'inspectEntry'|'prepareTransitionEntry'|'operationScope'>;
 export class InteractionController {
  private readonly handlers:Record<string,InteractionHandler>;
  private readonly runtime:AgentTaskRuntime;
@@ -236,6 +242,14 @@ export class InteractionController {
   const adapterId=action.adapterId??await adapterForAction(this.ctx,action.capabilityId,action.surfaceId);
   if(!adapterId)throw new AgentRuntimeError('This interaction has no installed adapter.',422);
   const handler=await this.handler(adapterId);
+  if(operation==='performOperation'){
+   const spec=await interactionAdapter(this.ctx,adapterId),request=object(input),intent=object(request.intent);
+   if(!this.ctx.validator.validate(input,WORKING_SCHEMA+'#/$defs/request').valid||request.taskId!==task.taskId||request.actionId!==action.actionId||action.actionId!==task.currentActionId||action.status!=='pending')throw new AgentRuntimeError('The working operation is not bound to the current task.',409);
+   validateNativeProposal(this.ctx,spec,intent);const declared=spec.discovery!.operations!.find(op=>op.id===intent.operation)!;
+   if(nativeOperationDispatch(spec,declared)!=='performOperation'||!handler.operationScope)throw new AgentRuntimeError('This native operation has no direct admission owner.',422);
+   const consent=await resolveOperationConsent(this.ctx,{component:adapterId,operation:intent.operation},{actor:this.actor,scope:await handler.operationScope(id),trigger:'user-request'});
+   if(!consent.automaticPathEligible)throw Object.assign(new AgentRuntimeError(consent.reasons.filter(r=>r.disposition!=='allow').map(r=>r.reason).join(' ')||'Use this scientific operation’s review/Save path.',403),{decision:consent});
+  }
   if(operation==='compileReview'){
    const spec=await interactionAdapter(this.ctx,adapterId);
    if(spec.discovery?.nativeProposal)validateNativeProposalRequest(this.ctx,spec,state,task,action,input);

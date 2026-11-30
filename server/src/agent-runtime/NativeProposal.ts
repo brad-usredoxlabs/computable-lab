@@ -19,26 +19,35 @@ export interface NativeProposalContract {
  readyMessage:string;
  contextSources:Array<'protocolLibrary'|'runExecution'>;
  schema:Record<string,any>;
+ operations:Array<{id:string;dispatch:'compileReview'|'performOperation'}>;
 }
 
-/** Only reviewable native-save operations enter the model's proposal tool.
- * Queuing may be reviewed here; execution continues to use the native Run act. */
+export function nativeOperationDispatch(spec:InteractionAdapter,operation:NonNullable<ComponentContract['operations']>[number]){
+ if(operation.acceptance==='native-save')return 'compileReview' as const;
+ if(operation.acceptance==='user-request'&&(operation.interactionPolicy??spec.discovery?.interactionPolicy)?.mode==='consequence-based')return 'performOperation' as const;
+ throw new AgentRuntimeError('Native proposal operation has no admitted consent/dispatch boundary: '+operation.id,503);
+}
+
+/** Installed native-save and consequence-based user-request operations share
+ * a typed model envelope; the server retains distinct admission boundaries. */
 export function nativeProposalContract(ctx:Pick<AppContext,'validator'>,component:string,spec:InteractionAdapter):NativeProposalContract|null {
  const declaration=spec.discovery?.nativeProposal;if(!declaration)return null;
  const operations=declaration.operations.map(id=>{
   const operation=spec.discovery?.operations?.find(op=>op.id===id);
-  if(!operation?.payloadSchema||operation.acceptance!=='native-save'||operation.effects.some(effect=>['deployment','external_disclosure'].includes(effect)))throw new AgentRuntimeError('Native proposal operation is not an installed reviewable save: '+id,503);
+  if(!operation?.payloadSchema||operation.effects.some(effect=>['deployment','external_disclosure','physical_execution','destructive_write'].includes(effect)))throw new AgentRuntimeError('Native proposal operation is not an installed reviewable save or working operation: '+id,503);
+  nativeOperationDispatch(spec,operation);
   return operation;
  });
  const bundled=portableSchema(ctx,operations.map(op=>op.payloadSchema!));
  const schema={$defs:bundled.$defs,oneOf:operations.map((op,index)=>({allOf:[bundled.anyOf[index],{type:'object',required:['operation'],properties:{operation:{const:op.id}}}]}))};
- return {component,schema,fingerprint:contentHash({component,declaration,operations,schema}),instruction:declaration.instruction,readyMessage:declaration.readyMessage,contextSources:declaration.contextSources??[]};
+ return {component,schema,operations:operations.map(op=>({id:op.id,dispatch:nativeOperationDispatch(spec,op)})),fingerprint:contentHash({component,declaration,operations,schema}),instruction:declaration.instruction,readyMessage:declaration.readyMessage,contextSources:declaration.contextSources??[]};
 }
 
 export function validateNativeProposal(ctx:Pick<AppContext,'validator'>,spec:InteractionAdapter,raw:unknown){
  const intent=object(raw),declaration=spec.discovery?.nativeProposal;
  const operation=declaration?.operations.includes(String(intent.operation))?spec.discovery?.operations?.find(op=>op.id===intent.operation):undefined;
- if(!raw||typeof raw!=='object'||Array.isArray(raw)||!operation?.payloadSchema||operation.acceptance!=='native-save')throw new AgentRuntimeError('The proposal operation is not declared for this native review.',422);
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||!operation?.payloadSchema)throw new AgentRuntimeError('The proposal operation is not declared for this native review.',422);
+ nativeOperationDispatch(spec,operation);
  const checked=ctx.validator.validate(raw,operation.payloadSchema);
  if(!checked.valid)throw new AgentRuntimeError('Invalid native proposal: '+checked.errors.map(error=>error.path+' '+error.message).join('; '),422);
 }
@@ -56,6 +65,7 @@ export function nativeProfileReasons(ctx:Pick<AppContext,'validator'>,contract:C
  if(contract?.conformanceProfile!==NATIVE_AI_PROFILE)return [];
  const reasons:string[]=[];
  if(!contract.aiContext||!contract.nativeProposal||!contract.qualification)reasons.push('The native AI profile requires context, proposal and qualification declarations.');
+ if(contract.operations?.some(op=>op.acceptance==='user-request'))for(const name of ['performOperation','operationScope'])if(typeof handler?.[name]!=='function')reasons.push('Working operation admission owner is not installed: '+name);
  if(!ctx.validator.hasSchema(NATIVE_CONTEXT_SCHEMA))reasons.push('The shared native evidence schema is not installed.');
  for(const name of ['start','chatContext','chatReadTools','compileReview','review','update','reject','save','restoreRead'])if(typeof handler?.[name]!=='function')reasons.push('Native AI profile method is not installed: '+name);
  return reasons;

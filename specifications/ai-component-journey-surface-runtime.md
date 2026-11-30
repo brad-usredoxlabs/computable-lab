@@ -9,11 +9,13 @@ and scoped profiles supply `settings.operationConsent`. A strict analytical pre-
 rule names its component, operation and reason. The model/browser cannot select
 their own classification or downgrade protected effects.
 
-Existing GC owners are explicitly `legacy-review`, with no automatic eligibility.
-The diagrams and six-board walkthrough below describe that existing transport;
-they do not prescribe human stops for new workflows. Phase 2 migrates shared
-admission/recoverable analysis; later phases deliver the actual evidence-first
-GC viewer and exact final Save. One coherent biologist task governs each journey
+Phase 2 admits pure workspace projection without a draft acceptance and adds
+registered `user-request` working-analysis operations. GC Analysis uses
+consequence-based admission for those operations; its older scientific operations
+retain explicit `legacy-review` overrides. The GC standard editor remains legacy.
+The diagrams and six-board walkthrough below describe that legacy transport;
+they do not prescribe human stops for new workflows. Later phases deliver the
+complete evidence-first GC viewer and exact final Save. One coherent biologist task governs each journey
 surface, with clear evidence/primary action and contextual optional controls.
 
 **Updated:** 2026-11-26

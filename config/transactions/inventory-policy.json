@@ -1,5 +1,12 @@
 [
   {
+    "prefix": "server/src/analysis/WorkingAnalysis.ts",
+    "owner": "working-analysis-runtime",
+    "boundary": "One private unreleased session checkpoint under recordDecision; restricted workingContext writes join the native prepared plan or existing runner result unit.",
+    "migration": "scientist-first-phase-2",
+    "notes": "Authenticated owner, expected input version and stable request identities. Preparation and compute occur outside record transactions. Session persistence confers no scientific approval; adopted source updates and deletes are prohibited."
+  },
+  {
     "prefix": "scripts/transactions/qualify-browser.ts",
     "owner": "transaction-qualification",
     "boundary": "Explicit disposable transaction qualification and new evidence output.",

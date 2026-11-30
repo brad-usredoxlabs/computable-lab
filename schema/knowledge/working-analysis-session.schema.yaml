@@ -1,0 +1,66 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/working-analysis-session.schema.yaml
+title: Working analysis session
+description: Unreleased, recoverable analytical work. Persistence and engine success confer no scientific approval or signature.
+type: object
+unevaluatedProperties: false
+allOf:
+- $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
+required: [kind, id, owner, component, taskOwner, runId, version, checkpoint, state, dirty, configuration, sources, sourceFingerprints, jobs, desiredJobs, selectedResults, requests, frozenViews]
+properties:
+  kind: {const: working-analysis-session}
+  id: {type: string, pattern: '^WKA-[A-F0-9]+$'}
+  owner: {type: string, minLength: 1}
+  component: {type: string, minLength: 1}
+  taskOwner:
+    type: object
+    additionalProperties: false
+    required: [conversationId, taskId, actionId]
+    properties:
+      conversationId: {type: string, minLength: 1}
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+  runId: {type: string, minLength: 1}
+  version: {type: integer, minimum: 0}
+  checkpoint: {type: integer, minimum: 0}
+  state: {const: unreleased}
+  dirty: {type: boolean}
+  configuration: {type: object}
+  sources:
+    type: array
+    items: {$ref: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/pin}
+  sourceFingerprints: {type: object, additionalProperties: {type: string}}
+  jobs:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [id, sampleId, fingerprint, version, status]
+      properties:
+        id: {type: string, minLength: 1}
+        sampleId: {type: string, minLength: 1}
+        fingerprint: {type: string, minLength: 1}
+        version: {type: integer, minimum: 0}
+        status: {enum: [queued, running, succeeded, failed, cancelled, interrupted]}
+        analysisRunId: {type: string, minLength: 1}
+        measurementId: {type: string, minLength: 1}
+        packageId: {type: string, minLength: 1}
+        methodId: {type: string, minLength: 1}
+        reused: {type: boolean}
+        result: {type: object}
+        error: {type: string}
+  desiredJobs: {type: object, additionalProperties: {type: string}}
+  selectedResults: {type: object, additionalProperties: {type: object}}
+  requests: {type: object, additionalProperties: {type: object}}
+  frozenViews:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, version, configuration, sources, selectedResults]
+      properties:
+        id: {type: string, minLength: 1}
+        version: {type: integer, minimum: 0}
+        configuration: {type: object}
+        sources: {type: array, items: {$ref: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/pin}}
+        selectedResults: {type: object}

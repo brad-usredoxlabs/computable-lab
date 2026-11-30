@@ -46,7 +46,9 @@ it('recovers scratch-scoped chat after workspace initialization and pins its rea
  expect(execute).toHaveBeenCalledTimes(1);
  const study=(await f.ctx.store.get('STU-scratch'))!,view=(await f.make().attach(f.actor,f.binding))!;
  expect(view.state.tasks[0]!.chatTurn!.sources).toContainEqual({recordId:study.recordId,revision:token(study)});
- expect(await f.ctx.store.get('RUN-CHAT-TASK')).toEqual(before);
+ const after=await f.ctx.store.get('RUN-CHAT-TASK');
+ // Creating the scratch study advances the repository generation, not the run.
+ expect(after!.payload).toEqual(before!.payload);expect(token(after!)).toBe(token(before!));
  const replay=vi.fn();await f.make().run(f.actor,'add 100 uL of DMEM','run-workspace',context,replay,vi.fn());expect(replay).not.toHaveBeenCalled();
  await f.ctx.store.update({envelope:{...study,payload:{...study.payload,description:'Changed after the preview'}}});
  await expect(f.make().attach(f.actor,f.binding)).rejects.toThrow(/changed/i);

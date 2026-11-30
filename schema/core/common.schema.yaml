@@ -7,10 +7,20 @@ description: >
 type: object
 
 $defs:
+  workingAnalysisTag:
+    type: object
+    additionalProperties: false
+    required: [sessionId, owner, state]
+    properties:
+      sessionId: {type: string, pattern: '^WKA-[A-F0-9]+$'}
+      owner: {type: string, minLength: 1}
+      state: {const: unreleased}
   FAIRCommon:
     type: object
     description: "FAIR-ish common fields (mixin)."
     properties:
+      workingAnalysis:
+        $ref: '#/$defs/workingAnalysisTag'
       id:
         type: string
         description: "Persistent record identifier (URI or compact ID)."

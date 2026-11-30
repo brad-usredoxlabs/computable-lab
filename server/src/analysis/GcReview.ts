@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {FastifyInstance} from 'fastify';
 import type {AppContext} from '../server.js';
+import type {WorkingTag} from './WorkingAnalysis.js';
 import type {RecordEnvelope} from '../store/types.js';
 import {object,contentHash,revisionRef} from '../revisions/RecordRevisionService.js';
 import {packageAnalysisInputs} from '../storage/acquisitionPackage.js';
@@ -32,7 +33,7 @@ async function save(ctx:AppContext,envelope:RecordEnvelope,before?:RecordEnvelop
  const result=before?await ctx.store.update({envelope:write}):await ctx.store.create({envelope});
  if(!result.success)throw new Error(`GC review staging failed: ${JSON.stringify(result)}`);
 }
-export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
+export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string,working?:WorkingTag){
  // A group is declared with `group`, never smuggled through a compound ref.
  // Catching it here turns a wall of oneOf noise into one sentence.
  for(const raw of (Array.isArray(intent.assignments)?intent.assignments:[]) as Array<Record<string,unknown>>){
@@ -48,6 +49,17 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
   const picked=(specific.length?specific:all).slice(0,3);
   const message=picked.map(error=>`${String(error.path??'/')}: ${String(error.message??'invalid')}${error.suggestion?` — ${String(error.suggestion)}`:''}`).join('; ');
   throw new Error(`GC review: ${message||'the review did not validate'}`);
+ }
+ // A scientific operation cannot smuggle working evidence through nested sample
+ // selections or reference objects. Only the trusted integration owner may use it.
+ const referenceIds=new Set<string>();
+ const collect=(value:unknown):void=>{if(Array.isArray(value)){for(const child of value)collect(child);return}for(const [key,child]of Object.entries(object(value))){if(typeof child==='string'&&(key==='id'||key.endsWith('Id')))referenceIds.add(child);else if(typeof child==='object')collect(child)}};
+ collect(intent);
+ for(const id of referenceIds){
+  const source=await ctx.store.get(id),tag=object(object(source?.payload).workingAnalysis);
+  if(!tag.sessionId)continue;
+  if(!source||!await ctx.authorizationService.canAccess(actor,'read',source))throw new Error('GC source access denied.');
+  if(!working||tag.sessionId!==working.sessionId||tag.owner!==actor||intent.operation!=='integrate-gc')throw new Error('This working analysis is unreleased. Use its scientific Save workflow to adopt results.');
  }
  if(intent.operation==='finish-gc-comparison')return stageGcReport(ctx,actor,intent,now);
  if(intent.operation==='save-gc-comparison')return stageGcComparison(ctx,actor,intent,now);

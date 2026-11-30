@@ -22,5 +22,5 @@ export async function resolveOperationConsent(ctx:AppContext,raw:unknown,request
  if(!ctx.validator.validate(bundle.settings,'https://computable-lab.com/schema/computable-lab/policy-bundle.schema.yaml#/properties/settings').valid)throw new OperationConsentError('The active consent settings are invalid.');
  for(const profile of request.profiles??[])if(!ctx.validator.validate(profile.settings,'https://computable-lab.com/schema/computable-lab/policy-bundle.schema.yaml#/properties/settings').valid)throw new OperationConsentError('Scoped consent settings are invalid.');
  const profile=new PolicyProfileService().resolveActiveProfile([{id:bundle.id,scope:'organization',scopeId:request.scope.organizationId,priority:Number.MIN_SAFE_INTEGER,settings:bundle.settings},...request.profiles??[]],request.scope);
- return evaluateOperationConsent({policy,component,operation,interactionPolicy:contract.interactionPolicy,profile,actor:request.actor,trigger:request.trigger});
+ return evaluateOperationConsent({policy,component,operation,interactionPolicy:('interactionPolicy' in operation?operation.interactionPolicy:undefined)??contract.interactionPolicy,profile,actor:request.actor,trigger:request.trigger});
 }

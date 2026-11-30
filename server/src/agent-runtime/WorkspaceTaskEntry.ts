@@ -1,10 +1,12 @@
 import {join} from 'node:path';
 import type {AppContext} from '../server.js';
-import {object} from '../revisions/RecordRevisionService.js';
+import {object,contentHash,token} from '../revisions/RecordRevisionService.js';
 import {AgentTaskRuntime,AgentRuntimeError} from './AgentTaskRuntime.js';
 import {loadInteractionAdapters} from './InteractionAdapters.js';
 import {InteractionController} from './InteractionController.js';
-import {loadWorkstateTabKindMapping} from '../drafts/workstateCompile.js';
+import {loadWorkstateTabKindMapping,compileWorkstateIntent,workstateDepsFromContext} from '../drafts/workstateCompile.js';
+import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
+import {resolveOperationConsent} from './OperationConsent.js';
 import type {ComponentContract} from './InteractionAdapters.js';
 export const taskRoot=(ctx:AppContext)=>process.env.AI_THREADS_ROOT||join(ctx.workspaceRoot,'var/ai-threads');
 export function acceptedActiveTab(result:Record<string,unknown>,entry:NonNullable<ComponentContract['workspaceEntry']>,surface:string){
@@ -17,7 +19,32 @@ export async function validateTaskOwner(ctx:AppContext,actor:string,raw:unknown)
  if(state.activeTaskId!==owner.taskId)throw new AgentRuntimeError('The original conversation task changed. Review this request again.');
  return state;
 }
-/** Only an accepted native review can establish a declared workspace interaction. */
+/** Compile presentation without a draft or inference. Scientific bindings retain
+ * their existing review path; this grants no write or execution authority. */
+export async function projectWorkspaceTask(ctx:AppContext,root:string,actor:string,owner:{conversationId:string;taskId:string},raw:unknown,expectedActionId?:string){
+ const intent=object(raw),tabs=Array.isArray(intent.tabs)?intent.tabs.map(object):[];
+ if(intent.protocolHandoff||tabs.some(tab=>tab.protocol))return null;
+ const state=await new AgentTaskRuntime(ctx,root,actor).get(owner.conversationId),task=state.tasks.find(t=>t.taskId===owner.taskId);
+ if(state.activeTaskId!==owner.taskId||!task||task.currentActionId!==expectedActionId)throw new AgentRuntimeError('The working surface changed while this workspace was prepared.',409);
+ const consent=await resolveOperationConsent(ctx,{component:'workstate',operation:'compose-workstate'},{actor,scope:{organizationId:ctx.appConfig?.lab?.policyBundleId??'POL-SANDBOX'},trigger:'user-request'});
+ if(!consent.automaticPathEligible)throw new AgentRuntimeError('Workspace presentation is not admitted by the active policy.',403);
+ const compiled=await compileWorkstateIntent({...intent,operation:'compose-workstate'},workstateDepsFromContext(ctx,undefined,{readActor:actor}));
+ if(!compiled.ok)throw new AgentRuntimeError(compiled.diagnostics.map(d=>d.path+': '+d.message).join('; '),422);
+ if(compiled.result.protocolSelection)throw new AgentRuntimeError('A scientific protocol binding requires its native review.',409);
+ const document=compiled.result.sessionDocument,sources=[];
+ for(const tab of document.tabs)for(const map of Object.values(loadWorkstateTabKindMapping()))if(map.tabKind===tab.kind&&typeof tab[map.idField]==='string'){
+  const source=await ctx.store.get(String(tab[map.idField]));if(!source||!await ctx.authorizationService.canAccess(actor,'read',source))throw new AgentRuntimeError('Workspace source access denied.',403);
+  sources.push({recordId:source.recordId,revision:token(source)!});
+ }
+ const candidates=tabs.flatMap(tab=>Object.values(loadWorkstateTabKindMapping(String(tab.surface))).flatMap(map=>document.tabs.filter(t=>t.kind===map.tabKind&&(!document.activeTabId?t===document.tabs.at(-1):document.activeTabId===`${map.idPrefix}:${t[map.idField]}`)).map(projected=>({surfaceId:String(tab.surface),input:projected}))));
+ const index=object(intent.activeTab).index,preferred=typeof index==='number'?tabs[index]:undefined;
+ const active=candidates.find(c=>c.surfaceId===preferred?.surface)??candidates.at(-1);
+ if(!active||!loadDefaultSurfacesRegistry(ctx.schemaDir).get(active.surfaceId))throw new AgentRuntimeError('The requested workspace has no registered destination.',422);
+ const component=Object.entries((await loadInteractionAdapters(ctx)).adapters).find(([,spec])=>spec.implemented&&spec.surface===active.surfaceId&&spec.discovery?.workspaceEntry?.admission==='projection');
+ if(component){const entry=component[1].discovery!.workspaceEntry!;await new InteractionController(ctx,root,actor).nativeStart({adapterId:component[0],input:{taskOwner:owner,runId:active.input[entry.scopeField]}});}
+ return {sessionDocument:document,surfaceId:active.surfaceId,input:active.input,sources,key:contentHash([owner,document,active])};
+}
+/** Compatibility for scientific workspace drafts already using native Save. */
 export async function acceptedWorkspaceTask(ctx:AppContext,actor:string,draft:{id:string;revision:number;input:{adapter:string;taskOwner?:{conversationId:string;taskId:string}};compiled:{reviewHash:string;result:Record<string,unknown>}}){
  if(!draft.input.taskOwner)return;
  const registry=await loadInteractionAdapters(ctx),entry=Object.entries(registry.adapters).find(([,spec])=>spec.implemented&&spec.discovery?.workspaceEntry?.reviewAdapter===draft.input.adapter&&acceptedActiveTab(draft.compiled.result,spec.discovery.workspaceEntry,spec.surface));

@@ -3,10 +3,12 @@ $id: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.ya
 title: Conversation-owned GC standard review
 type: object
 additionalProperties: false
-required: [taskOwner, review]
+required: [taskOwner]
+oneOf: [{required: [review]}, {required: [runId]}]
 properties:
   taskOwner: {$ref: 'https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner'}
   review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review'}
+  runId: {type: string, minLength: 1}
 $defs:
   save:
     type: object

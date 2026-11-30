@@ -123,7 +123,7 @@ describe('server-owned registered operation decision',()=>{
   h.ctx.appConfig={...settings,lab:{...settings?.lab,policyBundleId:'POL-REGULATED'}} as typeof h.ctx.appConfig;
   const create=vi.spyOn(h.ctx.store,'create'),update=vi.spyOn(h.ctx.store,'update'),remove=vi.spyOn(h.ctx.store,'delete');
   try{
-   expect(await resolveOperationConsent(h.ctx,{component:'workstate',operation:'compose-workstate'},request)).toMatchObject({disposition:'allowed',action:'none',contractMode:'legacy-review',automaticPathEligible:false});
+   expect(await resolveOperationConsent(h.ctx,{component:'workstate',operation:'compose-workstate'},request)).toMatchObject({disposition:'allowed',action:'none',contractMode:'consequence-based',automaticPathEligible:true});
    expect(await resolveOperationConsent(h.ctx,{component:'gc-analysis',operation:'execute-integration'},request)).toMatchObject({disposition:'allowed',additionalReview:false,contractMode:'legacy-review',automaticPathEligible:false});
    for(const operation of ['integrate-gc','save-gc-sample-collection','save-gc-comparison','finish-gc-comparison'])expect(await resolveOperationConsent(h.ctx,{component:'gc-analysis',operation},request)).toMatchObject({disposition:'needs-confirmation',action:'scientific-save',automaticPathEligible:false});
    expect(create).not.toHaveBeenCalled();expect(update).not.toHaveBeenCalled();expect(remove).not.toHaveBeenCalled();
@@ -154,6 +154,6 @@ describe('server-owned registered operation decision',()=>{
   expect(inspected.components.find(c=>c.id==='gc-analysis')?.reasons).toEqual([]);
   const declaration=structuredClone(registry.adapters['gc-analysis']!.discovery!);delete declaration.workflow;
   expect(h.ctx.validator.validate(declaration,'https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml#/$defs/component').valid).toBe(false);
-  expect(operationConsentReasons(policy,registry.adapters['gc-analysis']!.discovery,false)).toContain('New components cannot enroll in legacy review consent.');
+  expect(operationConsentReasons(policy,registry.adapters['gc-analysis']!.discovery,false)).toContain('New component operations cannot enroll in legacy review consent: integrate-gc');
  });
 });

@@ -1,3 +1,4 @@
+import {projectWorkspaceTask} from './WorkspaceTaskEntry.js';
 import {CompositionService} from './CompositionService.js';
 import {discoverComponents} from './ComponentCatalogue.js';
 import type {CompositionProposer} from './compositionTypes.js';
@@ -67,8 +68,10 @@ export class ChatTaskService {
    await publishChatTurn(this.root,actor,state,task.taskId,thread.messageId);
    let currentTurn=followup?current.turns!.find(item=>item.messageId===thread.messageId)!:current.chatTurn!;
    let failure:unknown;
+   let workspaceProjection:unknown;
    if(!currentTurn.delivery){
     let result:AgentResult;
+
     try{
      const effectiveContext={...context};
      delete effectiveContext.recordFacets;
@@ -95,7 +98,7 @@ export class ChatTaskService {
      if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
      let streamedAnswer='';
-     result=await execute(event=>{if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract||facets.facets.length)return}if(facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     result=await execute(event=>{if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
      if(nativeSnapshot?.readOnly===true&&(result.nativeProposal||result.gcReviewProposal||result.sequenceProposal||hasNativeTaskProposal(result)))throw new AgentRuntimeError('This saved producer is read-only. Choose a declared next step or explicitly reopen its native review.',422);
@@ -138,22 +141,29 @@ export class ChatTaskService {
        const latest=await new InteractionController(this.ctx,this.root,actor).chatContext(state.conversationId);
        if(typeof nativeProposalBasis!=='string'||nativeProposalBasis!==object(latest).proposalBasis)throw new AgentRuntimeError('The native review changed while this request was being prepared. Review its current state.');
       }
-      const native=object(await new InteractionController(this.ctx,this.root,actor).dispatch(state.conversationId,'compileReview',{taskId:current.taskId,actionId:interaction.actionId,expectedRevision:fresh.revision,intent:proposal}));
-      if(object(native.compiled).canAccept!==true)throw new AgentRuntimeError('The native review needs attention in the main pane.');
+      const dispatch=nativeContract?.operations.find(op=>op.id===object(proposal).operation)?.dispatch??'compileReview';
+      const native=object(await new InteractionController(this.ctx,this.root,actor).dispatch(state.conversationId,dispatch,{taskId:current.taskId,actionId:interaction.actionId,expectedRevision:fresh.revision,...(dispatch==='performOperation'?{requestId:'chat-'+thread.messageId}:{}),intent:proposal}));
+      if(dispatch==='compileReview'&&object(native.compiled).canAccept!==true)throw new AgentRuntimeError('The native review needs attention in the main pane.');
+      if(dispatch==='performOperation')state=await runtime.get(state.conversationId);
       // Keep the scientific explanation alongside the native review action.
       // Replacing it with a stock acceptance sentence hides the diagnosis.
-      result={...result,notes:[...new Set([...(result.notes??[]).filter(note=>note.trim()),reviewPolicy.readyMessage])]};
+      result={...result,notes:[...new Set([...(result.notes??[]).filter(note=>note.trim()),...(dispatch==='compileReview'?[reviewPolicy.readyMessage]:['Updated the unreleased working analysis. Results and any failures are available in the analyzer.'])])]};
      }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>key==='componentTransition'||effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
-     if(result.success){for(const event of deferredEvents)emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
+     if(result.success&&result.workstateProposal){
+      workspaceProjection=await projectWorkspaceTask(this.ctx,this.root,actor,{conversationId:state.conversationId,taskId:current.taskId},result.workstateProposal,interaction?.actionId);
+      if(workspaceProjection){const {workstateProposal:_projection,...rest}=result;result={...rest,notes:['Opened the requested workspace. Your current work is retained.']};state=await runtime.get(state.conversationId);}
+     }
+
+     if(result.success){for(const event of deferredEvents.filter(event=>!workspaceProjection||event.type!=='workstate_proposal'))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;
     if(parked&&parked.request_anchor.message_id!==thread.messageId)throw new AgentRuntimeError('The creation checkpoint belongs to a different instruction.');
     const nativeCreationRequests:Array<{adapterId:string;creationIndex:number;name:string}>=[];
     if(result.recordCreations?.length===1&&!result.alsoPlace&&!result.events?.length&&!result.labwareAdditions?.length){const creation=result.recordCreations[0]!,component=(await discoverComponents(this.ctx)).components.find(c=>c.availability.installed&&c.contract?.directCreationKinds?.includes(creation.kind));if(component)nativeCreationRequests.push({adapterId:component.id,creationIndex:0,name:creation.name})}
-    const patch={...(checkpoint?{checkpoint,checkpoints:Object.fromEntries((result.clarificationRequests??[]).filter(request=>request.pendingCheckpoint).map(request=>[request.kind,request.pendingCheckpoint])),intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{}),nativeCreationRequests};
+    const patch={...(checkpoint?{checkpoint,checkpoints:Object.fromEntries((result.clarificationRequests??[]).filter(request=>request.pendingCheckpoint).map(request=>[request.kind,request.pendingCheckpoint])),intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{}),nativeCreationRequests,...(workspaceProjection?{workspaceProjection}:{})};
     const delivery={deliveryId:thread.messageId+'-reply',prompt,result};
     const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined);
     const already=await runtime.get(state.conversationId),delivered=already.tasks.find(t=>t.taskId===task.taskId)?.turns?.find(t=>t.messageId===thread.messageId)?.delivery;

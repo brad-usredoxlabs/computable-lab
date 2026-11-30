@@ -1,0 +1,9 @@
+uiVersion: 1
+schemaId: https://computable-lab.com/schema/computable-lab/working-analysis-session.schema.yaml
+form:
+  layout: sections
+  sections:
+  - title: Working analysis — unreleased
+    fields:
+    - {path: $.state, label: Scientific status, widget: text, readonly: true}
+    - {path: $.version, label: Working version, widget: text, readonly: true}

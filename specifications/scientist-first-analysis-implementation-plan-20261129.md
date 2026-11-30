@@ -4,9 +4,10 @@ Status: implementation plan based on the user's accepted recommendations of
 2026-11-29. The governing design policy is now documented in
 [Biologist intent and surface design](biologist-intent-and-surface-design.md) and
 [Foundational Principles](computable-lab-principles.md), principles 12/14.
-Phase 1's shared policy foundation is implemented on 2026-11-29; Phases 2–6 remain
-pending. Existing GC entry and execution paths retain explicit legacy admission
-until their actual working/scientific effects migrate. No active lab policy
+Phases 1–2 are implemented on 2026-11-29; Phases 3–6 remain pending.
+Phase 2 adds automatic pure workspace entry and a recoverable unreleased GC
+analysis path. Existing scientific GC operations retain explicit legacy admission
+until their scientific effects migrate. No active lab policy
 selection or deployed application lane is changed by this implementation task.
 
 Baseline: `a47e47491`. Scope: the shared interaction/confirmation framework,
@@ -202,6 +203,40 @@ Primary seams: `WorkspaceTaskEntry.ts`, `InteractionController.ts`,
 Exit: a real HTTP/controller path opens a working GC comparison and starts a
 requested provisional integration without a workspace/collection approval, while
 reload, duplicate requests, stale sources and access failures remain correct.
+
+### Phase 2 implementation record
+
+Status: complete. [Validation evidence and existing limitations](scientist-first-analysis-phase-2-validation.md).
+
+Pure workspace requests now pass the existing compiler and authorization checks
+and project registered tabs without an acceptance draft or streamed layout card.
+The controller preserves original task/conversation ownership and retained source
+edits while opening/resuming GC owners. Protocol-binding requests continue
+through their native scientific review. The client applies each workspace
+projection once and preserves existing tab state.
+
+GC Analysis declares separate working update, Analyze, cancel and resume
+operations. HTTP and native-chat admission validate registered schemas and
+server-owned scope against current consequence policy. The recoverable
+`working-analysis-session` stores input versions separately from background
+checkpoints, exact source fingerprints, standard/sample selection, parameters,
+masks/matches, request receipts, jobs/results and frozen review views. It needs
+no accepted workspace or saved collection.
+
+Original folder intake and private integration preparation reuse existing GC
+helpers under `prepareRecordDecision`. The working store refuses adopted-source
+updates/deletes. The existing runner keeps its execution claims, completion
+recovery and atomic result publication, with cancellation signals added. Work is
+bounded by the configured per-process concurrency. New Analyze requests verify
+acquisition bytes before cache reuse; unchanged sources reuse successful results.
+Explicit fresh trials retain older results, while desired-job identities prevent
+late completions from replacing newer selections. Unknown running attempts are
+retained as interrupted for reconciliation, never automatically run twice.
+
+Working results stay private and unreleased; these paths cannot publish a
+standard/comparison or manufacture a scientific confirmation. Native evidence
+inspection reads the actual selected artifacts. The complete graphical viewer,
+its streamlined screens and final scientific adoption are still Phases 3–6.
 
 ## Phase 3 — Deliver the actual multi-sample visual analyzer
 

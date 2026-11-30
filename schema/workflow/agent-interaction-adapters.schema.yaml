@@ -381,6 +381,8 @@ $defs:
           properties:
             consequences:
               $ref: operation-consent.schema.yaml#/$defs/classification
+            interactionPolicy:
+              $ref: operation-consent.schema.yaml#/$defs/interactionPolicy
             id:
               type: string
               minLength: 1
@@ -412,6 +414,7 @@ $defs:
               - scientist-selection
               - native-save
               - native-run
+              - user-request
             completion:
               enum:
               - selected
@@ -419,7 +422,9 @@ $defs:
               - queued
               - succeeded
             produces:
-              $ref: '#/$defs/textList'
+              type: array
+              uniqueItems: true
+              items: {type: string, minLength: 1}
       recovery:
         type: object
         additionalProperties: false
@@ -488,6 +493,8 @@ $defs:
         - tabKind
         - scopeField
         properties:
+          admission:
+            enum: [native-review, projection]
           reviewAdapter:
             type: string
             minLength: 1

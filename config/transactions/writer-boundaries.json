@@ -1,5 +1,32 @@
 [
   {
+    "prefix": "server/src/agent-runtime/GcTaskService.ts",
+    "symbols": [
+      "GcTaskService.performOperation"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "working-analysis-runtime",
+    "boundary": "Create or recover the deterministic owner-private working session through WorkingAnalysisStore.create before binding its pointer in existing controller metadata.",
+    "migration": "scientist-first-phase-2",
+    "notes": "This is a typed session-wrapper create, not a scientific direct store writer. WorkingAnalysisStore owns recordDecision persistence; native controller metadata remains atomically written by the existing runtime."
+  },
+  {
+    "prefix": "server/src/analysis/WorkingAnalysis.ts",
+    "symbols": [
+      "WorkingAnalysisStore.write",
+      "get"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "working-analysis-runtime",
+    "boundary": "One actor-bound private session checkpoint or restricted staging/runner mutation of newly created and session-owned working records.",
+    "migration": "scientist-first-phase-2",
+    "notes": "WorkingAnalysisStore.create/change establish short recordDecision units; workingContext preserves the accepting actor and joins prepareRecordDecision or AnalysisRunner publication. Own ACLs and revision metadata join the same unit. Adopted source mutation and deletion are refused."
+  },
+  {
     "prefix": "server/src/transactions/recordBatchBenchmark.ts",
     "symbols": [
       "benchmarkRecordBatch",
@@ -119,9 +146,9 @@
       "record-write"
     ],
     "owner": "analysis-runtime",
-    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "boundary": "Unpublished compiler staging owned by scientific FormDraftService.compile/accept or actor-bound prepareRecordDecision for unreleased working intake/integration; the complete plan publishes atomically through its owner.",
     "migration": "phase-5-staged",
-    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+    "notes": "Scientific changes retain native Save. Working preparation uses the same helpers with a trusted server-only session tag and a store restricted to new/private working records; original evidence remains read-only. These helpers do not dispatch engines."
   },
   {
     "prefix": "server/src/analysis/GcWorkflow.ts",
@@ -132,9 +159,9 @@
       "record-write"
     ],
     "owner": "analysis-runtime",
-    "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability.",
+    "boundary": "Unpublished compiler staging owned by scientific FormDraftService.compile/accept or actor-bound prepareRecordDecision for unreleased working intake/integration; the complete plan publishes atomically through its owner.",
     "migration": "phase-5-staged",
-    "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+    "notes": "Scientific changes retain native Save. Working preparation uses the same helpers with a trusted server-only session tag and a store restricted to new/private working records; original evidence remains read-only. These helpers do not dispatch engines."
   },
   {
     "prefix": "server/src/analysis/analysisRunner.ts",

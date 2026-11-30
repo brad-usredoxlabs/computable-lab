@@ -25,7 +25,7 @@ interface StoredState {
 }
 export function componentActionsConnected(task:RuntimeTask,from:string,to:string){
  const seen=new Set<string>(),queue=[from];
- while(queue.length){const id=queue.shift()!;if(id===to)return true;if(seen.has(id))continue;seen.add(id);for(const action of task.actions){const source=action.componentTransition?.sourceActionId;if(source&&(source===id||action.actionId===id))queue.push(source===id?action.actionId:source)}}
+ while(queue.length){const id=queue.shift()!;if(id===to)return true;if(seen.has(id))continue;seen.add(id);for(const action of task.actions){const source=action.componentTransition?.sourceActionId??action.workspaceSourceActionId;if(source&&(source===id||action.actionId===id))queue.push(source===id?action.actionId:source)}}
  return false;
 }
 interface Transition {
@@ -221,6 +221,26 @@ export class AgentTaskRuntime {
       stored.state.updatedAt = new Date().toISOString();
       await this.write(id, stored);
       return stored.state;
+    });
+  }
+
+  /** Metadata-only entry. A presentation edge retains the previous owner and
+   * never claims verified scientific output or human acceptance. */
+  async openWorkspace(id:string,input:{taskId:string;expectedRevision:number;actionId:string;capabilityId:string;surfaceId:string;input:Record<string,unknown>}){
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation not found.',404);
+      const task=stored.state.tasks.find(t=>t.taskId===input.taskId);
+      if(!task||stored.state.activeTaskId!==task.taskId||stored.state.revision!==input.expectedRevision)throw new AgentRuntimeError('The workspace task changed. Reload its current state.',409);
+      const source=task.actions.find(a=>a.actionId===task.currentActionId),target=task.actions.find(a=>a.actionId===input.actionId);
+      if(source?.actionId===target?.actionId&&target)return stored.state;
+      if(source&&(source.status!=='pending'||source.parent||source.revisionReturnTo||object(source.workingValues.pendingSave).key||['running','uncertain'].includes(String(object(source.workingValues.execution).phase))))throw new AgentRuntimeError('Finish the active native save or execution before changing its owner.',409);
+      if(target&&target.status!=='suspended')throw new AgentRuntimeError('Inspect the completed workspace or start a new objective.',409);
+      const now=new Date().toISOString();
+      if(source){source.status='suspended';source.revision=(source.revision??0)+1;source.updatedAt=now}
+      delete task.currentActionId;delete task.context.componentSourceActionId;task.status='active';
+      if(target){target.status='pending';target.revision=(target.revision??0)+1;target.updatedAt=now;task.currentActionId=target.actionId;task.status='waiting'}
+      else{await this.apply(stored.state,{type:'request-action',taskId:task.taskId,actionId:input.actionId,capabilityId:input.capabilityId,surfaceId:input.surfaceId,input:input.input},await this.lifecycle());if(source)task.actions.at(-1)!.workspaceSourceActionId=source.actionId;}
+      task.updatedAt=stored.state.updatedAt=now;stored.state.revision++;await this.write(id,stored);return stored.state;
     });
   }
 

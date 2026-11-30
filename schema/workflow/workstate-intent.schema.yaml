@@ -2,8 +2,8 @@ $schema: "https://json-schema.org/draft/2020-12/schema"
 $id: "https://computable-lab.com/schema/computable-lab/workflow/workstate-intent.schema.yaml"
 title: "Workstate Intent"
 description: >-
-  A tier-2 workstate PROPOSAL envelope for the drafts compile|accept lifecycle
-  (PB-CH-2). The model proposes TERMS for the workspace tabs it wants open; the
+  A tier-2 workspace intent. Pure presentation is compiled and projected directly
+  under consequence-based consent; scientific bindings retain native review. The model proposes TERMS for the workspace tabs it wants open; the
   server resolves them (ResolveSpine tiers [0,1], mint affordance excluded) and
   projects a valid version:1 lab-session document. Like agent-action.schema.yaml
   this is a TRANSPORT envelope, not a record kind: no lint/ui companion, and

@@ -1,0 +1,110 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml
+title: Recoverable working analysis operations
+$defs:
+  tag:
+    $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/workingAnalysisTag
+  pin:
+    type: object
+    additionalProperties: false
+    required: [recordId, revision, fingerprint]
+    properties:
+      recordId: {type: string, minLength: 1}
+      revision: {type: string, minLength: 1}
+      fingerprint: {type: string, minLength: 1}
+  sample:
+    type: object
+    additionalProperties: false
+    required: [id, label, source]
+    properties:
+      id: {type: string, minLength: 1}
+      label: {type: string, minLength: 1}
+      source:
+        type: object
+        additionalProperties: false
+        oneOf: [{required: [folder]}, {required: [measurementId]}]
+        properties:
+          folder:
+            type: object
+            additionalProperties: false
+            required: [deviceId, directoryKey]
+            properties:
+              deviceId: {type: string, minLength: 1}
+              directoryKey: {type: string, minLength: 1}
+          measurementId: {type: string, minLength: 1}
+          analysisRunId: {type: string, minLength: 1}
+      parameters:
+        $ref: gc-review.schema.yaml#/$defs/parameters
+      excludedPeaks:
+        type: array
+        uniqueItems: true
+        items: {type: integer, minimum: 1}
+      provisionalMatches:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [standardPeak, samplePeak]
+          properties:
+            standardPeak: {type: integer, minimum: 1}
+            samplePeak: {type: integer, minimum: 1}
+  configuration:
+    type: object
+    additionalProperties: false
+    required: [standardRef, samples]
+    properties:
+      title: {type: string}
+      standardRef:
+        $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+      samples:
+        type: array
+        maxItems: 100
+        items: {$ref: '#/$defs/sample'}
+  operation:
+    type: object
+    additionalProperties: false
+    required: [operation, expectedVersion]
+    properties:
+      operation: {enum: [update-working-analysis, analyze-working-samples, cancel-working-analysis, resume-working-analysis]}
+      expectedVersion: {type: integer, minimum: 0}
+      configuration: {$ref: '#/$defs/configuration'}
+      sampleIds:
+        type: array
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+      rerun: {type: boolean}
+      jobIds:
+        type: array
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+  request:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, expectedRevision, requestId, intent]
+    properties:
+      taskId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+      expectedRevision: {type: integer, minimum: 0}
+      requestId: {type: string, minLength: 1, maxLength: 160}
+      intent: {type: object}
+type: object
+additionalProperties: false
+required: [version, concurrency, prepareAttempts, untaggedKinds, recordSchema, operations]
+properties:
+  version: {const: 1}
+  concurrency: {type: integer, minimum: 1, maximum: 8}
+  prepareAttempts: {type: integer, minimum: 1, maximum: 4}
+  untaggedKinds:
+    type: array
+    uniqueItems: true
+    items: {enum: [access-policy, record-revision]}
+  recordSchema: {type: string, minLength: 1}
+  operations:
+    type: object
+    additionalProperties: false
+    required: [update, analyze, cancel, resume]
+    properties:
+      update: {const: update-working-analysis}
+      analyze: {const: analyze-working-samples}
+      cancel: {const: cancel-working-analysis}
+      resume: {const: resume-working-analysis}

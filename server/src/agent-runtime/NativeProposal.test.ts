@@ -31,7 +31,7 @@ it('builds an executable tool from a novel registered operation, and refuses wro
   expect(nativeProfileReasons(f.ctx,spec.discovery,{})).toContain('Native AI profile method is not installed: compileReview');
   const installed=await interactionInstallation(f.ctx,registry);expect(installed.components.find(c=>c.id==='gc-review')!.reasons).toEqual([]);
   const unavailable=structuredClone(spec);unavailable.discovery.nativeProposal.operations=['execute-undeclared'];expect(()=>nativeProposalContract(f.ctx,'fixture',unavailable)).toThrow(/reviewable save/);
-  spec.discovery.operations.at(-1).acceptance='native-run';expect(()=>nativeProposalContract(f.ctx,'fixture',spec)).toThrow(/reviewable save/);
+  spec.discovery.operations.at(-1).acceptance='native-run';expect(()=>nativeProposalContract(f.ctx,'fixture',spec)).toThrow(/consent\/dispatch boundary/);
  }finally{f.ctx.validator.removeSchema(fixtureSchema)}
 });
 it('distinguishes allowed operations even when their registered payload schemas overlap',async()=>{

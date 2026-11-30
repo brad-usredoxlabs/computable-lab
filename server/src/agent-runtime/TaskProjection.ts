@@ -30,6 +30,9 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const action=task.actions.find(action=>action.actionId===task.currentActionId);
  const latestSaved=task.actions.filter(a=>a.status==='consumed'&&a.continuation).sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)).at(-1),genomics=object(parse(readFileSync(new URL('../../../config/sequence-analysis/journey.yaml',import.meta.url),'utf8')).transitions);
  let route=String(task.context.originRoute??'');
+ const workspace=object(task.context.workspaceProjection),workspaceSurface=typeof workspace.surfaceId==='string'?loadDefaultSurfacesRegistry(ctx.schemaDir).get(workspace.surfaceId):undefined;
+ if(!action&&workspaceSurface){const input=object(workspace.input),pattern=[workspaceSurface.path,...(workspaceSurface.paths??[])].find(path=>[...path.matchAll(/:([A-Za-z0-9_]+)/g)].every(m=>typeof input[m[1]!] ==='string'));if(pattern)route=pattern.replace(/:([A-Za-z0-9_]+)/g,(_match,key:string)=>encodeURIComponent(String(input[key])));}
+
  if(!action&&task.status==='completed'&&latestSaved?.adapterId&&Object.hasOwn(genomics,latestSaved.adapterId)){const savedUrl=object(latestSaved.continuation?.nativeSelection).url;if(typeof savedUrl==='string')route=savedUrl;}
  // A component may retain its registered native surface after completion.
  // The route still comes from trusted surface metadata and saved input pins.
@@ -74,7 +77,7 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal),journeyDefinition=taskJourneyDefinition(task);
  const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
  const turnPurpose=action||componentSource||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
- return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
+ return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(workspace.sessionDocument?{workspaceProjection:workspace}:{}),...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
 }
 
 /** Shared restoration for chat and surface adapters. This reconciles metadata

@@ -120,8 +120,8 @@ async function finishGcAnalysis(ctx:AppContext,actor:string,intent:Record<string
  return {mode,measurementId:measurement.recordId,measurementRevisionId:pin.revisionRef.id,analysisRunId:job.run.recordId,analysisRunRevisionId:analysisRunRef.revisionRef.id,artifactId:artifact.record.recordId,artifactRevisionId:artifactRef.revisionRef.id,summary:entry.interpretation,recordFields:[{label:'Interpretation',value:entry.interpretation},{label:'Reviewed result rows',value:String(rows.length)},{label:'Unassigned content',value:intent.unassignedReason}]};
 }
 export async function readGcAnalysisView(ctx:AppContext,actor:string,runId:string){
- const acl=await ctx.authorizationService.buildAclSnapshot(),run=await readGcRecord(ctx,actor,runId,'run',acl),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
- for(const record of await ctx.store.list({kind:'analysis-run'})){if(!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const revision=await ctx.store.get(String(object(object(record.payload).revisionRef).id));if(object(object(object(revision?.payload).gcAnalysis).sourceRunRef).id===runId)jobs.push(record)}
+ const acl=await ctx.authorizationService.buildAclSnapshot(),run=await readGcRecord(ctx,actor,runId,'run',acl),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(p.workingAnalysis||!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
+ for(const record of await ctx.store.list({kind:'analysis-run'})){if(object(record.payload).workingAnalysis||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const revision=await ctx.store.get(String(object(object(record.payload).revisionRef).id));if(object(object(object(revision?.payload).gcAnalysis).sourceRunRef).id===runId)jobs.push(record)}
  return {run,measurements,jobs,reports:await listGcReports(ctx,actor,runId,acl),comparisons:await listGcComparisons(ctx,actor,runId,acl),sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements,acl),sampleCollections:await listGcSampleCollections(ctx,actor,runId,acl),annotatedStandards:await listAnnotatedStandards(ctx,actor,acl),policy:gcAnalysisPolicy()};
 }
 
@@ -129,7 +129,7 @@ export async function readGcAnalysisView(ctx:AppContext,actor:string,runId:strin
 export async function readGcAnalysisResults(ctx:AppContext,actor:string,runId:string){
  const policy=gcAnalysisPolicy(),results:Record<string,any>[]=[],snapshots=new RecordRevisionService(ctx.store);
  for(const measurement of await ctx.store.list({kind:'measurement'})){
-  const payload=object(measurement.payload);if(object(payload.sourceRunRef).id!==runId||!await ctx.authorizationService.canAccess(actor,'read',measurement))continue;
+  const payload=object(measurement.payload);if(payload.workingAnalysis||object(payload.sourceRunRef).id!==runId||!await ctx.authorizationService.canAccess(actor,'read',measurement))continue;
   for(const entry of (payload[policy.resultField]??[]) as Record<string,any>[]){
    let verified=false,reason='';try{
     const review=await acceptedReview(ctx,actor,object(entry.review),String(object(entry.analysisRunRef).id)),write=(object(review.compiled).writes as Record<string,any>[]).find(w=>w.recordId===measurement.recordId),accepted=(object(object(write).payload)[policy.resultField]??[]) as Record<string,any>[];

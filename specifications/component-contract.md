@@ -28,6 +28,14 @@ The scientist and AI MUST refer to the same selected evidence and observed revis
 
 ### Biologist workflow and consent
 
+Phase 2 adds `user-request` as an operation acceptance marker for declared
+working operations. Such owners MUST implement `performOperation` and
+`operationScope`; the controller validates their payload and evaluates the
+registered consequences against authenticated, source-derived scope. An empty
+`produces` list is valid for software work that asserts no scientific output.
+Legacy operation overrides are allowed only for owners already in the explicit
+compatibility baseline. They cannot be used to enroll a new component.
+
 Every journey surface MUST present one coherent workflow in biologist terms,
 relevant evidence and an obvious primary action. Free-form editors retain their
 purpose and preserve context through sidequests. Internal operation stages MUST
@@ -288,7 +296,7 @@ AI-requested and manual next-step controls MUST use the same declared, controlle
 
 The transition MUST preserve the originating conversation/task unless the scientist explicitly requests a new objective through the existing lifecycle. A producer's accepted output may remain reusable while its editing interaction is open. Pending edits and historical inspection MUST remain recoverable; a transition MUST NOT implicitly accept or discard them, republish an output, rerun science or certify task-wide completion.
 
-View-only navigation and changing the active native owner MUST have distinct declared effects. Any required native workspace-entry acceptance remains explicit. Duplicate transition requests and lost responses MUST restore the same consumer action and source version. A later producer revision MUST NOT silently replace a consumer's selected version. Missing or forbidden sources MUST produce a recovery action, not an alternative source selected without review.
+View-only navigation and changing the active native owner MUST have distinct declared effects. Pure workspace projection MUST NOT require layout acceptance. An entry that also changes a scientific binding retains its declared scientific review boundary. Duplicate transition requests and lost responses MUST restore the same consumer action and source version. A later producer revision MUST NOT silently replace a consumer's selected version. Missing or forbidden sources MUST produce a recovery action, not an alternative source selected without review.
 
 ## 9. Refusal behavior
 

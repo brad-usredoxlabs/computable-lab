@@ -9,7 +9,7 @@ export type ConsentScope = 'none'|'scientific-commitment'|'pre-execution';
 export type ConsentAction = 'none'|'scientific-save'|'protected-action';
 export interface InteractionConsentPolicy {version:1; mode:'legacy-review'|'consequence-based'}
 export interface WorkflowDesign {intent:string;surfaces:Array<{id:string;intent:string;evidence:string[];primaryAction:string;reason:string}>}
-export interface ConsentOperation {id:string;effects:string[];consequences?:Consequence[]}
+export interface ConsentOperation {id:string;effects:string[];consequences?:Consequence[];interactionPolicy?:InteractionConsentPolicy}
 type Setting = Exclude<keyof OperationConsentSettings,'analyticalPreRun'>|CompilerPolicyActionSettingKey;
 interface ConsequenceRule {scope:ConsentScope;action:ConsentAction;requiresRequest:boolean;setting?:Setting;analyticalPreRun?:boolean}
 export interface OperationConsentPolicy {
@@ -37,6 +37,7 @@ export function operationConsentReasons(policy:OperationConsentPolicy,contract:{
  if(!contract.workflow)reasons.push('Biologist workflow design is not declared.');
  const ids=new Set<string>();
  for(const operation of contract.operations??[]){
+  if(operation.interactionPolicy?.mode==='legacy-review'&&!legacyAllowed)reasons.push('New component operations cannot enroll in legacy review consent: '+operation.id);
   if(ids.has(operation.id))reasons.push('Duplicate operation identity: '+operation.id);
   ids.add(operation.id);
   reasons.push(...operationClassificationReasons(policy,operation));

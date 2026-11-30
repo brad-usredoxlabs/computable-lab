@@ -43,7 +43,7 @@ standalone:
   workstate:
     # Existing projection still uses a legacy draft receipt. This classification
     # does not remove its entry dependency; Phase 2 migrates the actual path.
-    interactionPolicy: {version: 1, mode: legacy-review}
+    interactionPolicy: {version: 1, mode: consequence-based}
     operations:
     - id: compose-workstate
       effects: [workflow_state_change]

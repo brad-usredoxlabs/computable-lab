@@ -18,14 +18,14 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 1938,
-  "filesWithSites": 349,
+  "filesScanned": 1940,
+  "filesWithSites": 350,
   "counts": {
-    "filesystem-read": 356,
+    "filesystem-read": 357,
     "filesystem-write": 313,
     "git-process": 22,
     "git-publication": 18,
-    "record-write": 356,
+    "record-write": 361,
     "repository-write": 36
   },
   "sites": [
@@ -1568,7 +1568,7 @@
     {
       "id": "c20412e1d0215cd52eb5-0",
       "file": "server/src/agent-runtime/AgentTaskRuntime.ts",
-      "line": 311,
+      "line": 331,
       "column": 55,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -1584,7 +1584,7 @@
     {
       "id": "e183fea188f2331ae81f-0",
       "file": "server/src/agent-runtime/ChatTaskService.ts",
-      "line": 34,
+      "line": 35,
       "column": 28,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -1646,9 +1646,25 @@
       "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
     },
     {
+      "id": "cba5072cf26dd6de3869-0",
+      "file": "server/src/agent-runtime/GcTaskService.ts",
+      "line": 107,
+      "column": 54,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "store",
+      "resolution": "candidate",
+      "symbol": "GcTaskService.performOperation",
+      "call": "store.create(scope)",
+      "owner": "working-analysis-runtime",
+      "boundary": "Create or recover the deterministic owner-private working session through WorkingAnalysisStore.create before binding its pointer in existing controller metadata. Entry: GcTaskService.performOperation.",
+      "migration": "scientist-first-phase-2",
+      "notes": "This is a typed session-wrapper create, not a scientific direct store writer. WorkingAnalysisStore owns recordDecision persistence; native controller metadata remains atomically written by the existing runtime."
+    },
+    {
       "id": "263768cca717f024e042-0",
       "file": "server/src/agent-runtime/GcTaskService.ts",
-      "line": 164,
+      "line": 242,
       "column": 154,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -1904,7 +1920,7 @@
     {
       "id": "28d8a5feee72dddbd79b-0",
       "file": "server/src/agent-runtime/TaskProjection.ts",
-      "line": 36,
+      "line": 39,
       "column": 75,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -1920,7 +1936,7 @@
     {
       "id": "95d0c6bc18e2103577e6-0",
       "file": "server/src/agent-runtime/TaskProjection.ts",
-      "line": 147,
+      "line": 150,
       "column": 25,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -2800,7 +2816,7 @@
     {
       "id": "c336b718b1d49173a077-0",
       "file": "server/src/analysis/GcReview.ts",
-      "line": 20,
+      "line": 21,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -2816,7 +2832,7 @@
     {
       "id": "a622d5dd792745fdd6cf-0",
       "file": "server/src/analysis/GcReview.ts",
-      "line": 21,
+      "line": 22,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -2832,7 +2848,7 @@
     {
       "id": "82d2f6ea745fc666e21f-0",
       "file": "server/src/analysis/GcReview.ts",
-      "line": 32,
+      "line": 33,
       "column": 28,
       "kind": "record-write",
       "method": "update",
@@ -2841,14 +2857,14 @@
       "symbol": "save",
       "call": "ctx.store.update({envelope:write})",
       "owner": "analysis-runtime",
-      "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability. Entry: save.",
+      "boundary": "Unpublished compiler staging owned by scientific FormDraftService.compile/accept or actor-bound prepareRecordDecision for unreleased working intake/integration; the complete plan publishes atomically through its owner. Entry: save.",
       "migration": "phase-5-staged",
-      "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+      "notes": "Scientific changes retain native Save. Working preparation uses the same helpers with a trusted server-only session tag and a store restricted to new/private working records; original evidence remains read-only. These helpers do not dispatch engines."
     },
     {
       "id": "4df48e735e5c295801db-0",
       "file": "server/src/analysis/GcReview.ts",
-      "line": 32,
+      "line": 33,
       "column": 69,
       "kind": "record-write",
       "method": "create",
@@ -2857,14 +2873,14 @@
       "symbol": "save",
       "call": "ctx.store.create({envelope})",
       "owner": "analysis-runtime",
-      "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability. Entry: save.",
+      "boundary": "Unpublished compiler staging owned by scientific FormDraftService.compile/accept or actor-bound prepareRecordDecision for unreleased working intake/integration; the complete plan publishes atomically through its owner. Entry: save.",
       "migration": "phase-5-staged",
-      "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+      "notes": "Scientific changes retain native Save. Working preparation uses the same helpers with a trusted server-only session tag and a store restricted to new/private working records; original evidence remains read-only. These helpers do not dispatch engines."
     },
     {
       "id": "b8c3c97edb79260d2477-0",
       "file": "server/src/analysis/GcWorkflow.ts",
-      "line": 11,
+      "line": 12,
       "column": 41,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -2880,7 +2896,7 @@
     {
       "id": "0f2a49acb8138d6c98ca-0",
       "file": "server/src/analysis/GcWorkflow.ts",
-      "line": 23,
+      "line": 24,
       "column": 28,
       "kind": "record-write",
       "method": "update",
@@ -2889,14 +2905,14 @@
       "symbol": "writeGcRecord",
       "call": "ctx.store.update({envelope:write,...(token(before)?{expectedSha:token(before)!}:{}),actor})",
       "owner": "analysis-runtime",
-      "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability. Entry: writeGcRecord.",
+      "boundary": "Unpublished compiler staging owned by scientific FormDraftService.compile/accept or actor-bound prepareRecordDecision for unreleased working intake/integration; the complete plan publishes atomically through its owner. Entry: writeGcRecord.",
       "migration": "phase-5-staged",
-      "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+      "notes": "Scientific changes retain native Save. Working preparation uses the same helpers with a trusted server-only session tag and a store restricted to new/private working records; original evidence remains read-only. These helpers do not dispatch engines."
     },
     {
       "id": "dd4e1f64d330569b9f57-0",
       "file": "server/src/analysis/GcWorkflow.ts",
-      "line": 23,
+      "line": 24,
       "column": 126,
       "kind": "record-write",
       "method": "create",
@@ -2905,14 +2921,14 @@
       "symbol": "writeGcRecord",
       "call": "ctx.store.create({envelope})",
       "owner": "analysis-runtime",
-      "boundary": "Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability. Entry: writeGcRecord.",
+      "boundary": "Unpublished compiler staging owned by scientific FormDraftService.compile/accept or actor-bound prepareRecordDecision for unreleased working intake/integration; the complete plan publishes atomically through its owner. Entry: writeGcRecord.",
       "migration": "phase-5-staged",
-      "notes": "Reviewed phase 5: Unpublished compiler staging owned by FormDraftService.compile/accept; one actor-bound reviewed acceptance publishes the complete write plan. This helper never has transaction publication capability."
+      "notes": "Scientific changes retain native Save. Working preparation uses the same helpers with a trusted server-only session tag and a store restricted to new/private working records; original evidence remains read-only. These helpers do not dispatch engines."
     },
     {
       "id": "f9824a5aceb759097689-0",
       "file": "server/src/analysis/GcWorkflow.ts",
-      "line": 68,
+      "line": 70,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -2924,6 +2940,86 @@
       "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary. Entry: measuredResult.",
       "migration": "phase-5-external-or-declared-reader",
       "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+    },
+    {
+      "id": "f01cc0cf497a0f186002-0",
+      "file": "server/src/analysis/WorkingAnalysis.ts",
+      "line": 69,
+      "column": 23,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "workingAnalysisPolicy",
+      "call": "readFileSync(new URL('../../../config/analysis/working-analysis.yaml', import.meta.url), 'utf8')",
+      "owner": "working-analysis-runtime",
+      "boundary": "One private unreleased session checkpoint under recordDecision; restricted workingContext writes join the native prepared plan or existing runner result unit. Entry: workingAnalysisPolicy.",
+      "migration": "scientist-first-phase-2",
+      "notes": "Authenticated owner, expected input version and stable request identities. Preparation and compute occur outside record transactions. Session persistence confers no scientific approval; adopted source updates and deletes are prohibited."
+    },
+    {
+      "id": "61ec3f90d315eac497a1-0",
+      "file": "server/src/analysis/WorkingAnalysis.ts",
+      "line": 127,
+      "column": 39,
+      "kind": "record-write",
+      "method": "update",
+      "receiver": "this.ctx.store",
+      "resolution": "typed",
+      "symbol": "WorkingAnalysisStore.write",
+      "call": "this.ctx.store.update({ envelope, expectedSha: token(before)!, actor: this.actor })",
+      "owner": "working-analysis-runtime",
+      "boundary": "One actor-bound private session checkpoint or restricted staging/runner mutation of newly created and session-owned working records. Entry: WorkingAnalysisStore.write.",
+      "migration": "scientist-first-phase-2",
+      "notes": "WorkingAnalysisStore.create/change establish short recordDecision units; workingContext preserves the accepting actor and joins prepareRecordDecision or AnalysisRunner publication. Own ACLs and revision metadata join the same unit. Adopted source mutation and deletion are refused."
+    },
+    {
+      "id": "bb7672e51eca19bc0eee-0",
+      "file": "server/src/analysis/WorkingAnalysis.ts",
+      "line": 127,
+      "column": 131,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "this.ctx.store",
+      "resolution": "typed",
+      "symbol": "WorkingAnalysisStore.write",
+      "call": "this.ctx.store.create({ envelope, actor: this.actor })",
+      "owner": "working-analysis-runtime",
+      "boundary": "One actor-bound private session checkpoint or restricted staging/runner mutation of newly created and session-owned working records. Entry: WorkingAnalysisStore.write.",
+      "migration": "scientist-first-phase-2",
+      "notes": "WorkingAnalysisStore.create/change establish short recordDecision units; workingContext preserves the accepting actor and joins prepareRecordDecision or AnalysisRunner publication. Own ACLs and revision metadata join the same unit. Adopted source mutation and deletion are refused."
+    },
+    {
+      "id": "45020f5b9c6361a7849e-0",
+      "file": "server/src/analysis/WorkingAnalysis.ts",
+      "line": 162,
+      "column": 42,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "target",
+      "resolution": "typed",
+      "symbol": "get",
+      "call": "target.create({ ...input, envelope, actor: tag.owner })",
+      "owner": "working-analysis-runtime",
+      "boundary": "One actor-bound private session checkpoint or restricted staging/runner mutation of newly created and session-owned working records. Entry: get.",
+      "migration": "scientist-first-phase-2",
+      "notes": "WorkingAnalysisStore.create/change establish short recordDecision units; workingContext preserves the accepting actor and joins prepareRecordDecision or AnalysisRunner publication. Own ACLs and revision metadata join the same unit. Adopted source mutation and deletion are refused."
+    },
+    {
+      "id": "b8ab16253754d1f5cb1c-0",
+      "file": "server/src/analysis/WorkingAnalysis.ts",
+      "line": 173,
+      "column": 28,
+      "kind": "record-write",
+      "method": "update",
+      "receiver": "target",
+      "resolution": "typed",
+      "symbol": "get",
+      "call": "target.update({ ...input, envelope: { ...input.envelope, payload: { ...object(input.envelope.payload), ...(workingAnalysisPolicy(ctx).untaggedKinds.includes(String(object(input.envelope.payload).kind)) ? {} : { workingAnalysis: tag }) } }, ",
+      "owner": "working-analysis-runtime",
+      "boundary": "One actor-bound private session checkpoint or restricted staging/runner mutation of newly created and session-owned working records. Entry: get.",
+      "migration": "scientist-first-phase-2",
+      "notes": "WorkingAnalysisStore.create/change establish short recordDecision units; workingContext preserves the accepting actor and joins prepareRecordDecision or AnalysisRunner publication. Own ACLs and revision metadata join the same unit. Adopted source mutation and deletion are refused."
     },
     {
       "id": "9dfe834231f6a5a5d03c-0",
@@ -2976,7 +3072,7 @@
     {
       "id": "beb53da2ca28fb23cee3-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 365,
+      "line": 367,
       "column": 13,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -2992,7 +3088,7 @@
     {
       "id": "a75925524e82858ee390-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 459,
+      "line": 462,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -3008,7 +3104,7 @@
     {
       "id": "afeb9f8f44992b59d28a-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 490,
+      "line": 493,
       "column": 26,
       "kind": "record-write",
       "method": "create",
@@ -3024,7 +3120,7 @@
     {
       "id": "5767fc083c71988cd057-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 565,
+      "line": 568,
       "column": 28,
       "kind": "record-write",
       "method": "create",
@@ -3040,7 +3136,7 @@
     {
       "id": "76b12e685ddc593fe2af-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 594,
+      "line": 597,
       "column": 13,
       "kind": "record-write",
       "method": "create",
@@ -3056,7 +3152,7 @@
     {
       "id": "acbc17852fa8b26e5607-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 877,
+      "line": 881,
       "column": 28,
       "kind": "filesystem-write",
       "method": "mkdtemp",
@@ -3072,7 +3168,7 @@
     {
       "id": "5b88fc1c39e4bae712e4-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 881,
+      "line": 885,
       "column": 13,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -3088,7 +3184,7 @@
     {
       "id": "a7934e68a60f94e57a93-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 958,
+      "line": 962,
       "column": 27,
       "kind": "record-write",
       "method": "update",
@@ -3104,7 +3200,7 @@
     {
       "id": "1b48fee35454a6915b6a-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 984,
+      "line": 988,
       "column": 13,
       "kind": "filesystem-write",
       "method": "rm",

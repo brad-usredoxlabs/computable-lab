@@ -30,6 +30,10 @@ import {projectAgentTask,readAgentTask} from './TaskProjection.js';
 import type {AgentTaskState,RuntimeTask,RuntimeAction,RuntimeCommand,ReviewReference} from './types.js';
 import {ComponentReadinessError,readContinuationSource,type ContinuationSource} from './ComponentContinuation.js';
 import type {AclSnapshot} from '../security/AuthorizationService.js';
+import {GcWorkingAnalysis,type WorkingIntent} from '../analysis/GcWorkingAnalysis.js';
+import {WorkingAnalysisStore,WORKING_SCHEMA} from '../analysis/WorkingAnalysis.js';
+import {resolveOperationConsent} from './OperationConsent.js';
+import {validateNativeProposal,nativeOperationDispatch} from './NativeProposal.js';
 const BASE='https://computable-lab.com/schema/computable-lab/workflow/';
 
 /** Own the conversation and recovery metadata. FormDraftService owns all
@@ -48,6 +52,18 @@ export class GcTaskService {
   if(draft.actor!==this.actor||draft.revision!==action.review.revision||compiled.reviewHash!==action.review.reviewHash||input.adapter!==gcWorkflowPolicy().adapter||contentHash(input.taskOwner)!==contentHash({conversationId:id,taskId}))throw new AgentRuntimeError('The native GC review changed.');if(object(input.intent).runId!==await this.reviewScope(action,object(input.intent)))throw new AgentRuntimeError('The native GC source scope changed.');return draft;
  }
  async start(raw:unknown){
+  const direct=object(raw);
+  if(typeof direct.runId==='string'){
+   const input=this.validate<{taskOwner:{conversationId:string;taskId:string};runId:string}>(raw,GcTaskService.compositionInputSchema),id=input.taskOwner.conversationId;
+   return this.locked(id,async()=>{
+    const state=await this.runtime.get(id),task=this.task(state,input.taskOwner.taskId),spec=await interactionAdapter(this.ctx,this.adapterId);
+    if(spec.discovery?.workspaceEntry?.admission!=='projection')throw new AgentRuntimeError('This workspace has no direct presentation entry.',422);
+    if(input.runId!==(object(task.context.editorContext).runId??state.binding.scope))throw new AgentRuntimeError('This workspace belongs to another run.',403);
+    await readGcRecord(this.ctx,this.actor,input.runId,'run');
+    const actionId='workspace-'+contentHash([task.taskId,this.adapterId,input.runId]).slice(0,32);
+    return projectAgentTask(this.ctx,await this.runtime.openWorkspace(id,{taskId:task.taskId,expectedRevision:state.revision,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{runId:input.runId,entryKind:'presentation'}}));
+   });
+  }
   const input=this.validate<{taskOwner:{conversationId:string;taskId:string};review:ReviewReference}>(raw,GcTaskService.compositionInputSchema),id=input.taskOwner.conversationId;
   return this.locked(id,async()=>{
    let state=await this.runtime.get(id);const task=this.task(state,input.taskOwner.taskId),draft=object((await readGcRecord(this.ctx,this.actor,input.review.draftId,'form-draft')).payload),compiled=object(draft.compiled),origin=object(draft.input),spec=await interactionAdapter(this.ctx,this.adapterId),entry=spec.discovery!.workspaceEntry!,tab=acceptedActiveTab(object(compiled.result),entry,spec.surface),runId=tab?.[entry.scopeField];
@@ -55,12 +71,73 @@ export class GcTaskService {
    if(runId!==(object(task.context.editorContext).runId??state.binding.scope))throw new AgentRuntimeError('The GC review belongs to a different run.');
    const run=await readGcRecord(this.ctx,this.actor,runId,'run'),pins=(task.turns?.at(-1)??task.chatTurn)?.sources??[];
    if(pins.some(pin=>pin.recordId===runId&&pin.revision!==token(run)))throw new AgentRuntimeError('The original run changed. Review the workspace request again.');
+   const existing=task.actions.find(a=>a.actionId===task.currentActionId);if(existing?.adapterId===this.adapterId&&existing.input.runId===runId)return projectAgentTask(this.ctx,state);
    const actionId='gc-'+contentHash([task.taskId,input.review]).slice(0,32);if(task.actions.some(action=>action.actionId===actionId)){if(task.currentActionId!==actionId)throw new AgentRuntimeError('This GC review has already finished.');return projectAgentTask(this.ctx,state)}
    if(task.currentActionId)throw new AgentRuntimeError('Finish the current interaction before opening GC review.');
    state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{runId,entryReview:input.review}});return projectAgentTask(this.ctx,state);
   });
  }
  get(id:string){return readAgentTask(this.ctx,this.root,this.actor,id)}
+ async operationScope(id:string){
+  const state=await this.runtime.get(id),action=this.action(this.task(state)),run=await readGcRecord(this.ctx,this.actor,action.input.runId,'run'),payload=object(run.payload);
+  return {organizationId:String(payload.organizationId??this.ctx.appConfig?.lab?.policyBundleId??'POL-SANDBOX'),runId:run.recordId,...(typeof payload.projectId==='string'?{projectId:payload.projectId}:{}),...(typeof payload.labId==='string'?{labId:payload.labId}:{})};
+ }
+ private async workingConsent(id:string,operation:string){
+  const decision=await resolveOperationConsent(this.ctx,{component:this.adapterId,operation},{actor:this.actor,scope:await this.operationScope(id),trigger:'user-request'});
+  if(!decision.automaticPathEligible)throw Object.assign(new AgentRuntimeError(decision.reasons.filter(r=>r.disposition!=='allow').map(r=>r.reason).join(' ')||'This operation requires its deliberate scientific review path.',403),{decision});
+ }
+ async workingAnalysis(id:string){
+  const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),pointer=action.workingValues.workingAnalysisId;
+  if(!pointer)return null;
+  const store=new WorkingAnalysisStore(this.ctx,this.actor),input={component:this.adapterId,runId:String(action.input.runId),taskOwner:{conversationId:id,taskId:task.taskId,actionId:action.actionId}};
+  if(pointer!==store.idFor(input))throw new AgentRuntimeError('The working analysis belongs to another task.',403);
+  await readGcRecord(this.ctx,this.actor,action.input.runId,'run');
+  return new GcWorkingAnalysis(this.ctx,this.actor,()=>this.workingConsent(id,'analyze-working-samples')).get(String(pointer));
+ }
+ async performOperation(id:string,raw:unknown){
+  const input=this.validate<{taskId:string;actionId:string;expectedRevision:number;requestId:string;intent:WorkingIntent}>(raw,WORKING_SCHEMA+'#/$defs/request');
+  const selected=await this.locked(id,async()=>{
+   let state=await this.runtime.get(id);const task=this.task(state,input.taskId),action=this.action(task,input.actionId),spec=await interactionAdapter(this.ctx,this.adapterId);
+   validateNativeProposal(this.ctx,spec,input.intent);
+   const operation=spec.discovery?.operations?.find(op=>op.id===input.intent.operation);
+   if(!operation||nativeOperationDispatch(spec,operation)!=='performOperation'||action.status!=='pending')throw new AgentRuntimeError('This is not an admitted working operation.',422);
+   await this.workingConsent(id,input.intent.operation);
+   const store=new WorkingAnalysisStore(this.ctx,this.actor),scope={component:this.adapterId,runId:String(action.input.runId),taskOwner:{conversationId:id,taskId:task.taskId,actionId:action.actionId}},sessionId=store.idFor(scope);
+   if(state.revision!==input.expectedRevision){const prior=await this.ctx.store.get(sessionId),receipt=object(object(object(prior?.payload).requests)[input.requestId]);if(receipt.fingerprint!==contentHash(input.intent)&&object(prior?.payload).version!==input.intent.expectedVersion)throw new AgentRuntimeError('The native working context changed. Reload its current version.',409);}
+   if(!action.workingValues.workingAnalysisId){await store.create(scope);state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId:action.actionId,workingValues:{...action.workingValues,workingAnalysisId:sessionId}});}
+   else if(action.workingValues.workingAnalysisId!==sessionId)throw new AgentRuntimeError('Working analysis scope mismatch.',403);
+   return sessionId;
+  });
+  const saved=(await new WorkingAnalysisStore(this.ctx,this.actor).read(selected)).session;
+  const authorize=async()=>{const run=await readGcRecord(this.ctx,this.actor,saved.runId,'run'),payload=object(run.payload),scope={organizationId:String(payload.organizationId??this.ctx.appConfig?.lab?.policyBundleId??'POL-SANDBOX'),runId:run.recordId,...(typeof payload.projectId==='string'?{projectId:payload.projectId}:{}),...(typeof payload.labId==='string'?{labId:payload.labId}:{})},decision=await resolveOperationConsent(this.ctx,{component:this.adapterId,operation:input.intent.operation},{actor:this.actor,scope,trigger:'user-request'});if(!decision.automaticPathEligible)throw new AgentRuntimeError(decision.reasons.filter(r=>r.disposition!=='allow').map(r=>r.reason).join(' '),403);};
+  const working=await new GcWorkingAnalysis(this.ctx,this.actor,authorize).perform(selected,input.intent,input.requestId);
+  return {view:projectAgentTask(this.ctx,await this.runtime.get(id)),working};
+ }
+ protected async workingChatContext(id:string){
+  const session=await this.workingAnalysis(id);if(!session)return null;
+  const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),displayedSources=[],selections:Record<string,GcTraceSelection>={},contracts:Record<string,unknown>={};
+  const standard=object(session.configuration).standardRef?await readAnnotatedStandard(this.ctx,this.actor,object(session.configuration).standardRef):null;
+  const selected={...(standard?{standard:{analysisRunId:standard.source.analysisRun.recordId,peakArtifactId:standard.source.artifacts[standard.source.recipe.outputs.peaks]!.recordId,signalArtifactId:standard.source.artifacts[standard.source.recipe.outputs.signal]!.recordId}}:{}),...Object.fromEntries(Object.entries(session.selectedResults).map(([sample,result])=>['sample:'+sample,result]))};
+  for(const [role,value]of Object.entries(selected)){
+   const selection=object(value),run=await readGcRecord(this.ctx,this.actor,selection.analysisRunId,'analysis-run'),artifacts=[];
+   for(const [artifactRole,key]of [['accepted-peaks','peakArtifactId'],['signal','signalArtifactId']]){const artifact=await readGcRecord(this.ctx,this.actor,selection[key!],'analysis-output-artifact');artifacts.push({role:artifactRole,recordId:artifact.recordId,revision:token(artifact)!})}
+   displayedSources.push({role,recordId:run.recordId,revision:token(run)!,artifacts});selections[role]={analysisRunId:run.recordId,peakArtifactId:String(selection.peakArtifactId),signalArtifactId:String(selection.signalArtifactId),analysisRunRevision:token(run)!};contracts[role]=gcEngineContract(object(run.payload));
+  }
+  return {contextVersion:1,runId:action.input.runId,fields:object(action.workingValues.fields),workingAnalysis:session,standard:standard?.payload??null,proposalBasis:contentHash({version:session.version,selectedResults:session.selectedResults}),displayedSources,workingSelections:selections,analysisContracts:contracts,evidenceLimits:['Working results and matches are unreleased. No scientific confirmation or regulatory signature has been recorded.','The peak table is filtered evidence; saved signal remains independently inspectable.'],review:action.review??null};
+ }
+ private workingReadTools(id:string,snapshot:Record<string,unknown>):NativeReadTools{
+  const before=object(snapshot.workingAnalysis),basis=snapshot.proposalBasis,selections=object(snapshot.workingSelections);
+  const definition={type:'function' as const,function:{name:'inspect_working_gc',description:'Read the displayed standard/sample peak table or a bounded saved signal interval. No writes or execution.',parameters:{type:'object',additionalProperties:false,required:['source','section'],properties:{source:{enum:['standard','sample']},sampleId:{type:'string'},section:{enum:['peaks','trace']},startMin:{type:'number'},endMin:{type:'number'},offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:1000}},allOf:[{if:{properties:{source:{const:'sample'}}},then:{required:['sampleId']}},{if:{properties:{section:{const:'trace'}}},then:{required:['startMin','endMin']}}]}}};
+  const verifyCurrent=async()=>{const next=await this.workingChatContext(id);if(!next||object(next.workingAnalysis).id!==before.id||next.proposalBasis!==basis)throw new AgentRuntimeError('The displayed working evidence changed. Retry against the current selection.',409);};
+  return {definitions:[definition],verifyCurrent,execute:async(name,args)=>{
+   if(name!==definition.function.name||!this.ctx.validator.validateWithSchema(args,definition.function.parameters).valid)throw new AgentRuntimeError('Invalid working inspection query.',400);
+   await verifyCurrent();const role=args.source==='standard'?'standard':'sample:'+String(args.sampleId),selection=selections[role] as GcTraceSelection|undefined;
+   if(!selection)throw new AgentRuntimeError('Choose a displayed working source.',400);
+   if(args.section==='trace')return inspectGcTrace(this.ctx,this.actor,selection,Number(args.startMin),Number(args.endMin));
+   const artifact=await readGcRecord(this.ctx,this.actor,selection.peakArtifactId,'analysis-output-artifact'),data=object(object(artifact.payload).inlineValue??(await getAnalysisArtifactContent(this.ctx,artifact.recordId)).content),rows=Array.isArray(data.rows)?data.rows:[],offset=Number(args.offset??0),limit=Number(args.limit??1000);
+   return {source:role,artifactId:artifact.recordId,columns:data.columns??[],rows:rows.slice(offset,offset+limit),total:rows.length,offset,truncated:offset+limit<rows.length};
+  }};
+ }
  /** Metadata-only verification of a previously accepted version. Detailed
   * acquisition-byte checks still belong to native selection/save/execution. */
  private async inspectSavedStandard(value:unknown,scope?:{acl:AclSnapshot}){
@@ -132,6 +209,7 @@ export class GcTaskService {
   return {...evidence,modelContext:gcDialogueContext(evidence)};
  }
  async chatReadTools(id:string,snapshot?:Record<string,unknown>):Promise<NativeReadTools|null>{
+  const working=snapshot??await this.workingChatContext(id);if(object(working?.workingAnalysis).id)return this.workingReadTools(id,working!);
   const context=snapshot??await this.chatContext(id),pins:Record<string,GcTraceSelection>={};
   for(const value of Array.isArray(context.displayedSources)?context.displayedSources:[]){
    const source=object(value),artifacts=(Array.isArray(source.artifacts)?source.artifacts:[]).map(object),signal=artifacts.find(a=>a.role==='signal'),peaks=artifacts.find(a=>a.role==='accepted-peaks'),decisions=artifacts.find(a=>a.role==='peak-decisions');
@@ -432,6 +510,6 @@ export class GcAnalysisTaskService extends GcTaskService {
   if(intent.operation==='integrate-gc'){const source=await gcReviewContext(this.ctx,this.actor,{measurementId:intent.measurementId});return super.verifyExecutionContext(intent,source.run.recordId,analysisRunId)}
   const job=await readGcAnalysisJob(this.ctx,this.actor,analysisRunId,runId);await verifyGcAnalysisJobSources(this.ctx,this.actor,job.binding)
  }
- override async chatContext(id:string){const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);if(!action)throw new AgentRuntimeError('No active GC sample analysis.');const fields=object(action.workingValues.fields),sources:Record<string,unknown>={};for(const [role,scope]of Object.entries(gcAnalysisPolicy().sourceScopes) as Array<[string,{field:string;runField:string}]>){if(!fields[scope.field]||!fields[scope.runField])continue;try{const annotated=role==='standard'&&fields['analysis.annotatedStandardRef']?await readAnnotatedStandard(this.ctx,this.actor,fields['analysis.annotatedStandardRef']):undefined,source=annotated?.source??await gcMeasuredResult(this.ctx,this.actor,{measurementId:fields[scope.field],analysisRunId:fields[scope.runField]});sources[role]={sourceRunId:source.run.recordId,measurementId:source.target.recordId,analysisRunId:source.analysisRun.recordId,methodId:source.method.recordId,peakArtifactId:source.artifacts[source.recipe.outputs.peaks]!.recordId,rows:source.rows,columns:source.columns,total:source.rows.length,truncated:false,...(annotated?{annotatedStandardRef:annotated.ref,unavailable:annotated.payload.unavailable,limitations:annotated.payload.limitations}:{}),assignments:annotated?.payload.assignments??object(object(source.method.payload).analysis).compound_assignments??[]}}catch(error){sources[role]={diagnostic:(error as Error).message}}}const view=await readGcAnalysisView(this.ctx,this.actor,String(action.input.runId)),sampleCollection=fields['analysis.collectionRef']?await readGcSampleCollectionView(this.ctx,this.actor,fields['analysis.collectionRef']):null;
- return this.aiEvidence({runId:action.input.runId,fields,proposalBasis:this.proposalBasis(action),sources,sampleCollection,comparison:{collectionRef:fields['analysis.collectionRef']??null,selectedComparisonRef:fields['analysis.matrixRef']??null,draft:fields['analysis.matrixDraft']??null,inspection:'inspect_gc_context section comparison returns complete accepted peak tables, RT candidates and matrix. These are provisional matching suggestions until a save-gc-comparison review is accepted.'},review:action.review??null,execution:action.workingValues.execution??null,gcAnalysis:{reports:view.reports,comparisons:view.comparisons,sampleSources:view.sampleSources,sampleCollections:view.sampleCollections.map(c=>({ref:c.ref,title:c.payload.title,samples:c.payload.samples.length})),annotatedStandards:view.annotatedStandards.map(s=>({ref:s.ref,title:s.payload.title,available:s.available})),jobs:view.jobs.map(r=>({id:r.recordId,status:object(r.payload).status}))},evidenceGuide:{collection:"Collection rows and candidate integration statuses are metadata. Only the selected sample and standard expose inspected signal evidence. A successful attempt is not selected collection evidence until its membership review is accepted.",signal:"Accepted peaks are a filtered result. Inspect saved signal samples to discuss a visible unaccepted feature.",referenceTimes:"Reference retention times are not aligned to this method unless explicitly declared."}})}
+ override async chatContext(id:string){const working=await this.workingChatContext(id);if(working)return working;const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);if(!action)throw new AgentRuntimeError('No active GC sample analysis.');const fields=object(action.workingValues.fields),sources:Record<string,unknown>={};for(const [role,scope]of Object.entries(gcAnalysisPolicy().sourceScopes) as Array<[string,{field:string;runField:string}]>){if(!fields[scope.field]||!fields[scope.runField])continue;try{const annotated=role==='standard'&&fields['analysis.annotatedStandardRef']?await readAnnotatedStandard(this.ctx,this.actor,fields['analysis.annotatedStandardRef']):undefined,source=annotated?.source??await gcMeasuredResult(this.ctx,this.actor,{measurementId:fields[scope.field],analysisRunId:fields[scope.runField]});sources[role]={sourceRunId:source.run.recordId,measurementId:source.target.recordId,analysisRunId:source.analysisRun.recordId,methodId:source.method.recordId,peakArtifactId:source.artifacts[source.recipe.outputs.peaks]!.recordId,rows:source.rows,columns:source.columns,total:source.rows.length,truncated:false,...(annotated?{annotatedStandardRef:annotated.ref,unavailable:annotated.payload.unavailable,limitations:annotated.payload.limitations}:{}),assignments:annotated?.payload.assignments??object(object(source.method.payload).analysis).compound_assignments??[]}}catch(error){sources[role]={diagnostic:(error as Error).message}}}const view=await readGcAnalysisView(this.ctx,this.actor,String(action.input.runId)),sampleCollection=fields['analysis.collectionRef']?await readGcSampleCollectionView(this.ctx,this.actor,fields['analysis.collectionRef']):null;
+ return this.aiEvidence({workingAnalysis:{version:0,state:'not-started'},runId:action.input.runId,fields,proposalBasis:this.proposalBasis(action),sources,sampleCollection,comparison:{collectionRef:fields['analysis.collectionRef']??null,selectedComparisonRef:fields['analysis.matrixRef']??null,draft:fields['analysis.matrixDraft']??null,inspection:'inspect_gc_context section comparison returns complete accepted peak tables, RT candidates and matrix. These are provisional matching suggestions until a save-gc-comparison review is accepted.'},review:action.review??null,execution:action.workingValues.execution??null,gcAnalysis:{reports:view.reports,comparisons:view.comparisons,sampleSources:view.sampleSources,sampleCollections:view.sampleCollections.map(c=>({ref:c.ref,title:c.payload.title,samples:c.payload.samples.length})),annotatedStandards:view.annotatedStandards.map(s=>({ref:s.ref,title:s.payload.title,available:s.available})),jobs:view.jobs.map(r=>({id:r.recordId,status:object(r.payload).status}))},evidenceGuide:{collection:"Collection rows and candidate integration statuses are metadata. Only the selected sample and standard expose inspected signal evidence. A successful attempt is not selected collection evidence until its membership review is accepted.",signal:"Accepted peaks are a filtered result. Inspect saved signal samples to discuss a visible unaccepted feature.",referenceTimes:"Reference retention times are not aligned to this method unless explicitly declared."}})}
 }
