@@ -1,5 +1,15 @@
 # Conversation-owned GC comparison and quantification (CC-13)
 
+**Design policy update 2026-11-29:** [Biologist intent and surface design](biologist-intent-and-surface-design.md)
+requires select standard/samples → inspect and refine actual chromatograms/tables
+→ deliberate scientific Save, with applicable final review. Additional samples,
+settings, exclusions and re-integration stay in the analyzer. Workspace layout,
+collection persistence and engine preparation do not justify approval cards.
+Phase 1 classifies the current operations and implements shared consent policy;
+both GC owners remain `legacy-review` until their actual effects migrate. The
+historical receipt/board descriptions below do not establish the target UX or
+prove human review/signature. See the [implementation plan](scientist-first-analysis-implementation-plan-20261129.md).
+
 **Coverage update 2026-11-26:** Stages 1–5 now provide the shared saved-standard
 handoff, modern GC Standard Review, independent GC Analysis entry, mixed-source
 sample collections, six active/historical boards, matching/matrices and pinned

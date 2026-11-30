@@ -4,9 +4,10 @@ Status: implementation plan based on the user's accepted recommendations of
 2026-11-29. The governing design policy is now documented in
 [Biologist intent and surface design](biologist-intent-and-surface-design.md) and
 [Foundational Principles](computable-lab-principles.md), principles 12/14.
-Implementation remains pending. Neither this plan nor those documents change
-runtime behavior or active regulatory settings; Phase 1 implements the shared
-policy machinery.
+Phase 1's shared policy foundation is implemented on 2026-11-29; Phases 2–6 remain
+pending. Existing GC entry and execution paths retain explicit legacy admission
+until their actual working/scientific effects migrate. No active lab policy
+selection or deployed application lane is changed by this implementation task.
 
 Baseline: `a47e47491`. Scope: the shared interaction/confirmation framework,
 future component authoring, GC multi-sample analysis and GC standard review.
@@ -71,6 +72,46 @@ Decisions fixed by this plan:
   or a hidden auto-accept loop as its new architecture.
 
 ## Phase 1 — Implement the shared consequence and consent policy
+
+**Status: implemented, 2026-11-29.** The shared
+[policy declaration](../config/agent/operation-consent.yaml) and
+[schema](../schema/workflow/operation-consent.schema.yaml) separate scientific
+consequence from machine save/run receipts. `resolveOperationConsent` uses trusted
+registered operation metadata, the authenticated native request scope and current
+bundle/scoped settings. It returns the decision scope, required action, authority
+and reasons without writing records or granting execution/signature authority.
+Missing classifications fail author admission; selector payloads cannot override
+actor, policy or consequences. Ordinary/normal regulated exploration is not gated
+by technical persistence or a blanket engine rule. Strict pre-run review is a
+named operation-specific rule. Protected effects accumulate with denial winning.
+
+New component admission requires workflow design and consequence declarations;
+the scaffold includes `WORKFLOW.md`, contextual workflow guidance and consent
+qualification cases. Shared qualification includes policy tests and fingerprints
+its schema, declarations, bundles and implementation. Existing GC operations and
+projection-only workstate composition are explicitly classified as legacy;
+none becomes automatically executable through metadata alone. Persistent method,
+collection and result writers retain scientific commitment classification until
+their actual working-state separation. No new scientific writer was introduced.
+
+The implementation below remains the phase's acceptance criteria and rationale.
+Phase 2 connects this foundation to working-analysis admission/recovery; this
+status does not claim that GC's approval cards or viewer have already migrated.
+
+Validation: 89 shared policy/admission/proposal/catalogue/scaffold tests passed,
+including 32 consent cases; eight GC native review/confirmation tests passed with
+serialized Git fixtures. An initial parallel GC run hit its 10-second timeout
+and a following stale-source failure; the isolated serial rerun passed. The
+transaction inventory check passed after regeneration: one configuration reader
+was added, with no new filesystem, record, repository or Git write sites.
+Documentation links and whitespace checks passed.
+
+Baseline limits: server typechecking still reports the same six multipart
+`parts`/`file` errors as the clean committed source, verified with a baseline
+compiler-host comparison. A broader journey-installation test finds the existing
+`gc-analysis-select` board in the manifest but absent from the client board-ID
+list; both files are unchanged from baseline. These are separate from Phase 1's
+passing consent checks and remain to be resolved before a full application release.
 
 Revise the component contract, runtime explanation, form-proposal guidance,
 component-authoring manual and scaffold requirements together. Explain the approved

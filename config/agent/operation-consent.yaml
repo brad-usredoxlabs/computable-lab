@@ -1,0 +1,50 @@
+version: 1
+# Policy, not a second writer/runner. All existing authorization, source checks
+# and scientific business rules still apply after this consent decision.
+defaults:
+  scientificCommitment: confirm
+  regulatedRelease: confirm
+  physicalCommand: confirm
+  destructiveEvidence: confirm
+  externalDisclosure: confirm
+  systemDeployment: deny
+  analyticalPreRun: []
+consequences:
+  presentation: {scope: none, action: none, requiresRequest: false}
+  working-state: {scope: none, action: none, requiresRequest: false}
+  exploratory-compute: {scope: none, action: none, requiresRequest: true, analyticalPreRun: true}
+  scientific-commitment: {scope: scientific-commitment, action: scientific-save, requiresRequest: true, setting: scientificCommitment}
+  # Existing auto-create policy governs machine-proposed scientific identities.
+  # Deliberate human authoring retains its qualified native authorization path;
+  # technical source/session/artifact records are not automatic entity creation.
+  automatic-entity-creation: {scope: scientific-commitment, action: scientific-save, requiresRequest: true, setting: allowAutoCreate}
+  substitution: {scope: scientific-commitment, action: scientific-save, requiresRequest: true, setting: allowSubstitutions}
+  placeholder: {scope: scientific-commitment, action: scientific-save, requiresRequest: true, setting: allowPlaceholders}
+  remediation: {scope: scientific-commitment, action: scientific-save, requiresRequest: true, setting: allowRemediation}
+  regulated-release: {scope: scientific-commitment, action: scientific-save, requiresRequest: true, setting: regulatedRelease}
+  physical-command: {scope: pre-execution, action: protected-action, requiresRequest: true, setting: physicalCommand}
+  destructive-evidence: {scope: pre-execution, action: protected-action, requiresRequest: true, setting: destructiveEvidence}
+  external-disclosure: {scope: pre-execution, action: protected-action, requiresRequest: true, setting: externalDisclosure}
+  system-deployment: {scope: pre-execution, action: protected-action, requiresRequest: true, setting: systemDeployment}
+# These are minimum semantic coverage requirements for machine effects.
+# Multiple declared consequences accumulate; a preview cannot mask disclosure,
+# physical execution, entity creation or destructive changes.
+effectRequirements:
+  read: [presentation, working-state, exploratory-compute, scientific-commitment, automatic-entity-creation, substitution, placeholder, remediation, regulated-release, physical-command, destructive-evidence, external-disclosure, system-deployment]
+  external_disclosure: [external-disclosure]
+  physical_execution: [physical-command]
+  destructive_write: [destructive-evidence]
+  automatic_entity_creation: [automatic-entity-creation]
+  deployment: [system-deployment]
+  compute_submission: [exploratory-compute, physical-command]
+  domain_mutation: [working-state, scientific-commitment, automatic-entity-creation, substitution, placeholder, remediation, regulated-release, physical-command, destructive-evidence]
+  workflow_state_change: [presentation, working-state, scientific-commitment, regulated-release, physical-command]
+standalone:
+  workstate:
+    # Existing projection still uses a legacy draft receipt. This classification
+    # does not remove its entry dependency; Phase 2 migrates the actual path.
+    interactionPolicy: {version: 1, mode: legacy-review}
+    operations:
+    - id: compose-workstate
+      effects: [workflow_state_change]
+      consequences: [presentation]

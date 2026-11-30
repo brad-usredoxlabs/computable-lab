@@ -1,5 +1,13 @@
 # AI assistance in native forms
 
+**Policy update 2026-11-29:** [Biologist intent and surface design](biologist-intent-and-surface-design.md)
+governs confirmation. Phase 1 implements shared consequence policy and authoring
+admission; the legacy GC transport described below has not yet migrated. Its
+review cards are not requirements for navigation, recoverable working data or
+requested analytical trials. New owners classify those effects separately from
+scientific commitment and obtain additional review under applicable policy.
+Compilation, source verification and real authorization remain mandatory.
+
 Implemented first for GC standard peak assignments and integration settings. Other components can use the same projection and review primitives with their native draft adapter; they do not need another writer or approval service.
 
 ## Component boundary

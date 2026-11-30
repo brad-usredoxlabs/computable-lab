@@ -4,6 +4,14 @@ label: "Sandbox"
 level: 0
 description: "Zero friction. All QMS checks allow. For demos, exploration, and first-time users."
 settings:
+  operationConsent:
+    scientificCommitment: allow
+    regulatedRelease: confirm
+    physicalCommand: confirm
+    destructiveEvidence: confirm
+    externalDisclosure: confirm
+    systemDeployment: deny
+    analyticalPreRun: []
   allowAutoCreate: allow
   allowSubstitutions: allow
   allowPlaceholders: allow

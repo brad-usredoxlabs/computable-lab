@@ -235,6 +235,15 @@ $defs:
     type: object
     additionalProperties: false
     allOf:
+    - if: {required: [interactionPolicy]}
+      then:
+        required: [workflow, operations]
+        properties:
+          operations:
+            type: array
+            items:
+              type: object
+              required: [consequences]
     - if: {required: [conformanceProfile]}
       then:
         required: [aiContext, nativeProposal, qualification, operations, recovery]
@@ -247,6 +256,10 @@ $defs:
     - useWhen
     - limitations
     properties:
+      interactionPolicy:
+        $ref: operation-consent.schema.yaml#/$defs/interactionPolicy
+      workflow:
+        $ref: operation-consent.schema.yaml#/$defs/workflow
       continuation:
         $ref: component-continuation.schema.yaml#/$defs/declaration
       conformanceProfile:
@@ -366,6 +379,8 @@ $defs:
           - completion
           - produces
           properties:
+            consequences:
+              $ref: operation-consent.schema.yaml#/$defs/classification
             id:
               type: string
               minLength: 1
@@ -389,6 +404,9 @@ $defs:
                 - domain_mutation
                 - compute_submission
                 - deployment
+                - physical_execution
+                - destructive_write
+                - automatic_entity_creation
             acceptance:
               enum:
               - scientist-selection

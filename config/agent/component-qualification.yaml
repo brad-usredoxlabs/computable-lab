@@ -1,5 +1,6 @@
 version: 1
 server:
+- src/policy/OperationConsent.test.ts
 - src/journeys/Scaffold.test.ts
 - src/agent-runtime/AgentTaskRuntime.test.ts
 - src/agent-runtime/InteractionContract.test.ts

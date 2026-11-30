@@ -1,5 +1,21 @@
 # How the AI works with components, journeys and surfaces
 
+**Interaction policy update 2026-11-29:** [Biologist intent and surface design](biologist-intent-and-surface-design.md)
+supersedes universal human approval of page invocation or engine preparation.
+Phase 1 adds scientific `consequences` alongside mechanical effects/save/run
+markers, a shared scoped consent evaluator and workflow-design admission for new
+owners. Its YAML authority is `config/agent/operation-consent.yaml`; active bundles
+and scoped profiles supply `settings.operationConsent`. A strict analytical pre-run
+rule names its component, operation and reason. The model/browser cannot select
+their own classification or downgrade protected effects.
+
+Existing GC owners are explicitly `legacy-review`, with no automatic eligibility.
+The diagrams and six-board walkthrough below describe that existing transport;
+they do not prescribe human stops for new workflows. Phase 2 migrates shared
+admission/recoverable analysis; later phases deliver the actual evidence-first
+GC viewer and exact final Save. One coherent biologist task governs each journey
+surface, with clear evidence/primary action and contextual optional controls.
+
 **Updated:** 2026-11-26
 
 **Implementation baseline:** `18ca8cbcc` — Conversation Controller, journey presentation, native form proposals, component evidence inspection and GC integration 2.1.
@@ -302,6 +318,7 @@ The review identity is `draftId`, revision and `reviewHash`, bound to the actor 
 |---|---|
 | Model returned valid JSON | A structurally readable proposal exists |
 | Compilation succeeded | A native proposal passed the applicable checks at compilation |
+| Internal draft acceptance succeeded | A technical lifecycle receipt exists; it does not establish human review or signature |
 | Scientist accepted | The exact reviewed native effects were authorized and applied or entered their declared save lifecycle |
 | Analysis was queued | A pinned execution request exists |
 | Engine succeeded | The native execution produced a successful result requiring its output verification |
@@ -309,7 +326,12 @@ The review identity is `draftId`, revision and `reviewHash`, bound to the actor 
 
 Acceptance rechecks the actor, review identity, sources, permissions and planned effects. It does not call the model again. Repeated identical acceptance uses native idempotency and receipts. Partial multi-record failures stay recoverable; the filesystem write set is not described as universally atomic.
 
-Scientific execution uses the existing native command and runner. GC separates preparing/saving an integration from `execute-integration`; a labelled **Accept and re-integrate** gesture can perform those commands sequentially and stop on failure. Opening, inspecting, proposing, rejecting or restoring does not run an engine.
+Scientific execution uses the existing native command and runner. Legacy GC
+separates preparing/saving an integration from `execute-integration`. Under the
+new consequence policy, one user-directed Analyze/re-integrate request may
+coordinate these machine stages without intermediate human reviews. Passive
+opening, inspection and restoration do not start unrelated computation or physical
+work. Current legacy dispatch retains its guards until migration.
 
 The controller accepts completion only from native verification and typed record/revision references. A browser “success” flag cannot return a completed scientific result. The next interaction consumes those references at the declared boundary.
 

@@ -1,5 +1,36 @@
 # Authoring a journey-aware component
 
+## Design before implementation
+
+Follow [Biologist intent and surface design](biologist-intent-and-surface-design.md).
+Complete the generated `WORKFLOW.md` and `discovery.workflow` first: one coherent
+biologist task per surface, initial evidence, an obvious primary action and a
+reason for each separate stop. Optional analytical choices stay in the viewer.
+Free-form editors retain their purpose and restore context after sidequests.
+
+New components declare `interactionPolicy: {version: 1, mode: consequence-based}`
+and classify every operation's `consequences` independently of machine lifecycle
+markers. Missing classification or protected effects disguised as presentation
+fail author admission. The explicit `legacyConsentComponents` list is migration
+compatibility, never an exemption for a new owner. GC is currently classified as
+legacy; its actual working-state paths migrate in later phases.
+
+Use shared `resolveOperationConsent` with the native owner's authenticated actor,
+source-derived scope and authorized profiles. Presentation and recoverable working
+writes need no approval card. A requested analysis can coordinate preparation and
+computation. Deliberate scientific Save and applicable final review/signature
+retain their boundaries; strict analytical pre-run rules name their operation
+and actual reason. Recheck consent at the consequence boundary alongside source,
+ACL, compiler, physical-operation and signature checks. Internal acceptance is
+not evidence of human review.
+
+The scaffold and shared qualification now include ordinary/normal regulated
+exploration without software approval cards, scoped strict rules, exact scientific
+Save, and each surface's purpose/primary action. The mechanics below describe
+existing explicit-review transport, not a universal confirmation requirement.
+
+## Existing runtime and authoring mechanics
+
 Contract: [Scientific component contract](component-contract.md), including the current-evidence snapshot and read-only AI inspection requirements for new components.
 
 Status: implemented contract and scaffold. GC and genomics are the initial production exemplars; CC-16 adds controller-owned intake, preparation and protocol source/handoff components. Per-family qualification remains explicit in `cc16-component-adoption-audit.yaml`.

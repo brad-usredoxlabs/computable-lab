@@ -1131,6 +1131,15 @@ adapters:
     resultType: GcStandardReference
     selectionKinds: []
     discovery:
+      interactionPolicy: {version: 1, mode: legacy-review}
+      workflow:
+        intent: Inspect a GC standard and save its intended peak identities.
+        surfaces:
+        - id: gc-review
+          intent: Inspect and refine the standard against its measured chromatogram.
+          evidence: [Measured signal, peak table, reference identities, working integration settings]
+          primaryAction: Save standard
+          reason: Adopt the reviewed standard meaning for subsequent sample comparisons.
       version: 1.1.0
       continuation:
         version: 1
@@ -1217,6 +1226,7 @@ adapters:
         checkedBy: native-engine
       operations:
       - id: attach-gc-package
+        consequences: [working-state, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         phase: review
@@ -1227,6 +1237,7 @@ adapters:
         produces:
         - acquisition
       - id: use-gc-package
+        consequences: [working-state, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         phase: review
@@ -1235,6 +1246,7 @@ adapters:
         completion: saved
         produces: [acquisition]
       - id: integrate-gc
+        consequences: [working-state, exploratory-compute, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-proposal.schema.yaml#/$defs/integration
         phase: review
@@ -1244,6 +1256,7 @@ adapters:
         completion: queued
         produces: [analysisRunRevision]
       - id: execute-integration
+        consequences: [exploratory-compute]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/execution
         phase: review
         effects:
@@ -1254,6 +1267,7 @@ adapters:
         - signal
         - peaks
       - id: assign-gc-peak
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
         phase: review
@@ -1263,6 +1277,7 @@ adapters:
         completion: saved
         produces: [methodRevision]
       - id: identify-gc-standard
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
         phase: review
@@ -1272,6 +1287,7 @@ adapters:
         completion: saved
         produces: [methodRevision]
       - id: approve-gc-calibration
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/calibrationApproval
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/calibrationApproval
         phase: review
@@ -1281,6 +1297,7 @@ adapters:
         completion: saved
         produces: [methodRevision]
       - id: finish-gc-review
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
         phase: review
@@ -1465,6 +1482,25 @@ adapters:
     resultType: GcAnalysisReference
     selectionKinds: []
     discovery:
+      interactionPolicy: {version: 1, mode: legacy-review}
+      workflow:
+        intent: Compare selected samples with a standard and save the intended analysis.
+        surfaces:
+        - id: select
+          intent: Choose the standard and sample acquisitions.
+          evidence: [Standard version, original acquisition folders, reusable saved results]
+          primaryAction: Analyze
+          reason: Establish the evidence to inspect together.
+        - id: analyze
+          intent: Inspect and refine the sample comparison.
+          evidence: [Aligned chromatograms, comparison table, provisional matches, exclusions]
+          primaryAction: Save
+          reason: Explore the actual evidence before committing scientific meaning.
+        - id: commit
+          intent: Commit the intended numbers and scientific scope when final review is required.
+          evidence: [Exact results, units, reference versions, assumptions, exclusions]
+          primaryAction: Save analysis
+          reason: Collect the scientific decision and applicable regulated signoff.
       version: 1.5.0
       continuation:
         version: 1
@@ -1553,6 +1589,7 @@ adapters:
         checkedBy: native-engine
       operations:
       - id: finish-gc-comparison
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-report.schema.yaml
         phase: review
@@ -1561,6 +1598,7 @@ adapters:
         completion: saved
         produces: [report, reportRevision, comparison]
       - id: save-gc-comparison
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml
         phase: review
@@ -1569,6 +1607,7 @@ adapters:
         completion: saved
         produces: [comparison]
       - id: save-gc-sample-collection
+        consequences: [working-state, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-sample-collection.schema.yaml
         phase: review
@@ -1577,6 +1616,7 @@ adapters:
         completion: saved
         produces: [sampleCollection]
       - id: attach-gc-package
+        consequences: [working-state, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/attachment
         phase: review
@@ -1587,6 +1627,7 @@ adapters:
         produces:
         - acquisition
       - id: integrate-gc
+        consequences: [working-state, exploratory-compute, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/integration
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-standard-proposal.schema.yaml#/$defs/integration
         phase: review
@@ -1597,6 +1638,7 @@ adapters:
         produces:
         - analysisRunRevision
       - id: execute-integration
+        consequences: [exploratory-compute]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/execution
         phase: review
         effects:
@@ -1607,6 +1649,7 @@ adapters:
         - signal
         - peaks
       - id: assign-gc-peak
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/assignment
         phase: review
@@ -1617,6 +1660,7 @@ adapters:
         produces:
         - methodRevision
       - id: identify-gc-standard
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification
         phase: review
@@ -1625,6 +1669,7 @@ adapters:
         completion: saved
         produces: [methodRevision]
       - id: finish-gc-review
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/completion
         phase: review
@@ -1640,6 +1685,7 @@ adapters:
         - peaks
         - acquisition
       - id: compare-gc
+        consequences: [exploratory-compute, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/relative
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/relative
         phase: review
@@ -1650,6 +1696,7 @@ adapters:
         produces:
         - analysisRunRevision
       - id: calibrate-gc
+        consequences: [exploratory-compute, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/calibration
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/calibration
         phase: review
@@ -1660,6 +1707,7 @@ adapters:
         produces:
         - analysisRunRevision
       - id: quantify-gc
+        consequences: [exploratory-compute, scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/quantification
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/quantification
         phase: review
@@ -1670,6 +1718,7 @@ adapters:
         produces:
         - analysisRunRevision
       - id: execute-gc-analysis
+        consequences: [exploratory-compute]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-task.schema.yaml#/$defs/execution
         phase: review
         effects:
@@ -1679,6 +1728,7 @@ adapters:
         produces:
         - resultArtifact
       - id: finish-gc-analysis
+        consequences: [scientific-commitment]
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/finish
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis.schema.yaml#/$defs/finish
         phase: review

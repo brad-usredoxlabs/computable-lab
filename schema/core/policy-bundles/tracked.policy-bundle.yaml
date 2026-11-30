@@ -4,6 +4,14 @@ label: "Tracked"
 level: 2
 description: "QMS issues require acknowledgment. Expired authorizations and stale calibrations need confirmation. For labs building toward compliance."
 settings:
+  operationConsent:
+    scientificCommitment: confirm
+    regulatedRelease: confirm
+    physicalCommand: confirm
+    destructiveEvidence: confirm
+    externalDisclosure: confirm
+    systemDeployment: deny
+    analyticalPreRun: []
   allowAutoCreate: confirm
   allowSubstitutions: confirm
   allowPlaceholders: deny

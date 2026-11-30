@@ -3,11 +3,15 @@ $id: https://computable-lab.com/schema/computable-lab/workflow/component-admissi
 title: Native component admission policy
 type: object
 additionalProperties: false
-required: [version, requiredProfile, legacyComponents]
+required: [version, requiredProfile, legacyComponents, legacyConsentComponents]
 properties:
   version: {const: 1}
   requiredProfile: {const: native-ai-v1}
   legacyComponents:
+    type: array
+    uniqueItems: true
+    items: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+  legacyConsentComponents:
     type: array
     uniqueItems: true
     items: {type: string, pattern: '^[a-z][a-z0-9-]*$'}

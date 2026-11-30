@@ -28,6 +28,8 @@ properties:
     type: object
     additionalProperties: false
     properties:
+      operationConsent:
+        $ref: https://computable-lab.com/schema/computable-lab/workflow/operation-consent.schema.yaml#/$defs/settings
       allowAutoCreate:
         type: string
         enum: [allow, confirm, deny]

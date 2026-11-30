@@ -4,6 +4,14 @@ label: "Lab Notebook"
 level: 1
 description: "Informational QMS checks. Issues are surfaced but never block. For labs wanting visibility."
 settings:
+  operationConsent:
+    scientificCommitment: allow
+    regulatedRelease: confirm
+    physicalCommand: confirm
+    destructiveEvidence: confirm
+    externalDisclosure: confirm
+    systemDeployment: deny
+    analyticalPreRun: []
   allowAutoCreate: allow
   allowSubstitutions: allow
   allowPlaceholders: confirm

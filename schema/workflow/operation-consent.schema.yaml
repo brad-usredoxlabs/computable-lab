@@ -1,0 +1,139 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/operation-consent.schema.yaml
+title: Scientific consequence and consent contract
+description: Trusted operation meaning, independent of mechanical save/run receipts. Not an execution grant.
+$defs:
+  consequence:
+    enum: [presentation, working-state, exploratory-compute, scientific-commitment, automatic-entity-creation, substitution, placeholder, remediation, regulated-release, physical-command, destructive-evidence, external-disclosure, system-deployment]
+  classification:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items: {$ref: '#/$defs/consequence'}
+  interactionPolicy:
+    type: object
+    additionalProperties: false
+    required: [version, mode]
+    properties:
+      version: {const: 1}
+      mode: {enum: [legacy-review, consequence-based]}
+  workflow:
+    type: object
+    additionalProperties: false
+    required: [intent, surfaces]
+    properties:
+      intent: {type: string, minLength: 1}
+      surfaces:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, intent, evidence, primaryAction, reason]
+          properties:
+            id: {type: string, minLength: 1}
+            intent: {type: string, minLength: 1}
+            evidence: {type: array, minItems: 1, items: {type: string, minLength: 1}}
+            primaryAction: {type: string, minLength: 1}
+            reason: {type: string, minLength: 1}
+  preRunRule:
+    type: object
+    additionalProperties: false
+    required: [id, component, operation, disposition, reason]
+    properties:
+      id: {type: string, minLength: 1}
+      component: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+      operation: {type: string, pattern: '^[a-z][a-z0-9_-]*$'}
+      disposition: {enum: [confirm, deny]}
+      reason: {type: string, minLength: 1}
+  settings:
+    type: object
+    additionalProperties: false
+    properties:
+      scientificCommitment: {enum: [allow, confirm, deny]}
+      regulatedRelease: {enum: [allow, confirm, deny]}
+      physicalCommand: {enum: [allow, confirm, deny]}
+      destructiveEvidence: {enum: [allow, confirm, deny]}
+      externalDisclosure: {enum: [allow, confirm, deny]}
+      systemDeployment: {enum: [allow, confirm, deny]}
+      analyticalPreRun:
+        type: array
+        items: {$ref: '#/$defs/preRunRule'}
+  request:
+    type: object
+    additionalProperties: false
+    required: [component, operation]
+    properties:
+      component: {type: string, minLength: 1}
+      operation: {type: string, minLength: 1}
+  rule:
+    type: object
+    additionalProperties: false
+    required: [scope, action, requiresRequest]
+    properties:
+      scope: {enum: [none, scientific-commitment, pre-execution]}
+      action: {enum: [none, scientific-save, protected-action]}
+      requiresRequest: {type: boolean}
+      setting: {enum: [scientificCommitment, regulatedRelease, physicalCommand, destructiveEvidence, externalDisclosure, systemDeployment, allowAutoCreate, allowSubstitutions, allowPlaceholders, allowRemediation]}
+      analyticalPreRun: {type: boolean}
+  unreviewedRule:
+    type: object
+    allOf: [{$ref: '#/$defs/rule'}]
+    properties:
+      scope: {const: none}
+      action: {const: none}
+      requiresRequest: {const: false}
+      setting: false
+      analyticalPreRun: false
+  exploratoryRule:
+    type: object
+    allOf: [{$ref: '#/$defs/rule'}]
+    required: [analyticalPreRun]
+    properties:
+      scope: {const: none}
+      action: {const: none}
+      requiresRequest: {const: true}
+      analyticalPreRun: {const: true}
+      setting: false
+type: object
+additionalProperties: false
+required: [version, defaults, consequences, effectRequirements, standalone]
+properties:
+  version: {const: 1}
+  defaults:
+    type: object
+    allOf:
+    - {$ref: '#/$defs/settings'}
+    - required: [scientificCommitment, regulatedRelease, physicalCommand, destructiveEvidence, externalDisclosure, systemDeployment, analyticalPreRun]
+  consequences:
+    type: object
+    required: [presentation, working-state, exploratory-compute, scientific-commitment, automatic-entity-creation, substitution, placeholder, remediation, regulated-release, physical-command, destructive-evidence, external-disclosure, system-deployment]
+    properties:
+      presentation: {$ref: '#/$defs/unreviewedRule'}
+      working-state: {$ref: '#/$defs/unreviewedRule'}
+      exploratory-compute: {$ref: '#/$defs/exploratoryRule'}
+    propertyNames: {$ref: '#/$defs/consequence'}
+    additionalProperties: {$ref: '#/$defs/rule'}
+  effectRequirements:
+    type: object
+    additionalProperties:
+      $ref: '#/$defs/classification'
+  standalone:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [interactionPolicy, operations]
+      properties:
+        interactionPolicy: {$ref: '#/$defs/interactionPolicy'}
+        operations:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, effects, consequences]
+            properties:
+              id: {type: string, minLength: 1}
+              effects: {type: array, items: {type: string}}
+              consequences: {$ref: '#/$defs/classification'}

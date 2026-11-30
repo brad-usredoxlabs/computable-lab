@@ -21,7 +21,26 @@ export type ApprovalAuthority =
   | 'qa-reviewer'
   | 'organization-admin';
 
+export interface AnalyticalPreRunRule {
+  id: string;
+  component: string;
+  operation: string;
+  disposition: 'confirm' | 'deny';
+  reason: string;
+}
+export interface OperationConsentSettings {
+  scientificCommitment: PolicyDisposition;
+  regulatedRelease: PolicyDisposition;
+  physicalCommand: PolicyDisposition;
+  destructiveEvidence: PolicyDisposition;
+  externalDisclosure: PolicyDisposition;
+  systemDeployment: PolicyDisposition;
+  analyticalPreRun: AnalyticalPreRunRule[];
+}
+
 export interface CompilerPolicySettings {
+  /** Scoped consequence policy. Absence uses the declared consent defaults. */
+  operationConsent?: Partial<OperationConsentSettings>;
   allowAutoCreate: PolicyDisposition;
   allowSubstitutions: PolicyDisposition;
   allowPlaceholders: PolicyDisposition;

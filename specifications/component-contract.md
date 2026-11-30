@@ -1,6 +1,12 @@
 # Scientific component contract
 
-**Version:** 1.4 · **Date:** 2026-11-25
+**Version:** 1.5 · **Date:** 2026-11-29
+
+**Interaction policy:** [Biologist intent and surface design](biologist-intent-and-surface-design.md)
+and foundational principles 12/14 govern this contract. Phase 1 implements the
+shared consequence declarations, evaluator, scoped settings and author admission.
+Existing GC/UI dispatch paths remain explicitly `legacy-review` until migrated;
+their technical receipt sequences are not universal human workflows.
 
 **Status:** normative contract for new AI-enabled components. Shared evidence inspection was introduced at `76d741d41`; producing-engine semantics and GC decision inspection are included at `18ca8cbcc`. Existing components require explicit adoption and qualification.
 
@@ -20,6 +26,53 @@ The scientist and AI MUST refer to the same selected evidence and observed revis
 
 ## 2. Ownership
 
+### Biologist workflow and consent
+
+Every journey surface MUST present one coherent workflow in biologist terms,
+relevant evidence and an obvious primary action. Free-form editors retain their
+purpose and preserve context through sidequests. Internal operation stages MUST
+NOT dictate compulsory screens. Show analytical evidence before peak/parameter
+choices; contextual and bulk controls belong in the viewer. Authors declare each
+surface's intent, evidence, primary action and reason in `discovery.workflow`.
+
+New components declare `interactionPolicy: {version: 1, mode: consequence-based}`
+and each operation's `consequences`, separately from technical save/run/completion
+markers. Only `legacyConsentComponents` in the admission policy may retain
+`legacy-review`. Missing classifications or incompatible machine effects are
+author errors, never fallback approval cards for the biologist.
+
+The [consent schema](../schema/workflow/operation-consent.schema.yaml) and
+[policy declaration](../config/agent/operation-consent.yaml) define the vocabulary
+and effect coverage. Presentation and recoverable working data need no human
+acceptance. A user request authorizes ordinary exploratory compute. Scientific
+commitment requires deliberate Save/Apply; additional review follows
+`settings.operationConsent` in the active bundle/scoped profiles. Strict analytical
+pre-run rules must name a component, operation and reason. Physical commands,
+destructive evidence operations, disclosure, actual scientific entity creation/
+substitution and release retain their applicable controls.
+
+`resolveOperationConsent` resolves trusted installed operations and current policy
+using the native owner's authenticated actor, source-derived scope and authorized
+profiles. Model/browser payloads supply neither classification nor consent.
+`automaticPathEligible` is a consent decision only; ACL, source, compiler/lint,
+execution and signature checks still apply. Legacy owners never become eligible
+merely by adding metadata. Migrate their real working/scientific effects first.
+Native owners re-evaluate policy at the commitment/execution boundary.
+
+Technical acceptance and engine success MUST NOT be recorded as human review or
+signature. A deliberate scientific Save can express consent. Additional review
+binds exact displayed numbers, units, scope, sources and assumptions, with no
+silent replacement by late computation. Historical receipts retain their meaning.
+
+Mixed operations retain every `requiredActions` and `decisionScopes` requirement;
+the summary chooses the pre-execution boundary when present. Scientific review
+cannot defer a protected physical/disclosure action until final result saving.
+`automatic-entity-creation` uses the existing `allowAutoCreate` policy for
+machine-proposed scientific entities; deliberate human authoring retains its
+qualified native authority. Technical working records are a different effect.
+
+### Runtime and package ownership
+
 | Shared runtime owns | Component package owns |
 |---|---|
 | Discovery, installation checks and routing to the registered owner | Capability, operation, schema, surface and restoration registrations |
@@ -36,7 +89,7 @@ The authoritative entry is in [interaction-adapters.yaml](../config/agent/intera
 
 - A stable adapter ID, owner, capability, surface, native review adapter, restoration owner and start-input schema.
 - Purpose, use cases, limitations, prerequisites and request readiness checks.
-- Operations with request/payload schemas, effects, acceptance boundary, completion condition and produced outputs. Saving queued work and executing it are distinct operations when the native owner separates them.
+- Operations with request/payload schemas, machine effects, scientific consequences, technical acceptance/completion markers and produced outputs. Separate machine commands do not imply separate human confirmations.
 - Typed input/output ports, their scientific meaning, requiredness, accepted receipt bindings, selection bindings and any relations or dependencies.
 - Workspace, continuation or composition entry as applicable, plus native recovery and revision behavior.
 - An AI evidence facet and any journey presentation/board declarations required for the component's supported surfaces.
@@ -201,7 +254,14 @@ The shared review identity is actor-bound draft ID, revision and review hash. Ac
 
 The default review presents a compact change summary, readable before/after values and one prominent action for the decision. Detailed settings and diagnostics remain available on demand. The scientist MUST NOT need to locate acceptance inside an unrelated settings menu. See [AI assistance in native forms](ai-form-proposals.md).
 
-Saving and running retain distinct native commands. A clearly labelled **Accept and run** action MAY invoke them sequentially in one scientist gesture, stopping if acceptance fails. Proposing, inspecting, editing, rejecting, restoring or navigating MUST NOT run an engine. Acceptance MUST NOT imply chemical confirmation, calibration or a regulated signature unless the native operation explicitly provides and qualifies that claim.
+Saving and running may retain distinct native commands while one Analyze request
+coordinates their ordinary exploratory sequence. Passive inspection, restoration
+and navigation MUST NOT start unrelated computation or physical work. Requested
+analytical trials may compute without intermediate review under the consequence
+policy. Existing legacy review paths retain their guards during migration.
+Technical acceptance MUST NOT imply chemical confirmation, calibration, human
+review or a regulated signature; those require their actual scientific evidence
+and applicable deliberate decision/signoff.
 
 ## 8. Results, journeys and recovery
 

@@ -18,10 +18,10 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 1936,
-  "filesWithSites": 348,
+  "filesScanned": 1938,
+  "filesWithSites": 349,
   "counts": {
-    "filesystem-read": 355,
+    "filesystem-read": 356,
     "filesystem-write": 313,
     "git-process": 22,
     "git-publication": 18,
@@ -672,7 +672,7 @@
     {
       "id": "c4e6747f4457fea4a88b-0",
       "file": "scripts/scaffold-journey-component.mjs",
-      "line": 31,
+      "line": 32,
       "column": 8,
       "kind": "filesystem-write",
       "method": "mkdir",
@@ -688,7 +688,7 @@
     {
       "id": "80631b8a74061f57cf45-0",
       "file": "scripts/scaffold-journey-component.mjs",
-      "line": 31,
+      "line": 32,
       "column": 102,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -704,7 +704,7 @@
     {
       "id": "f875ea016fe69806499e-0",
       "file": "scripts/scaffold-journey-component.mjs",
-      "line": 31,
+      "line": 32,
       "column": 172,
       "kind": "filesystem-write",
       "method": "rm",
@@ -1680,7 +1680,7 @@
     {
       "id": "aa57384e5e46eab24e7a-0",
       "file": "server/src/agent-runtime/InteractionAdapters.ts",
-      "line": 47,
+      "line": 50,
       "column": 22,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -1696,7 +1696,7 @@
     {
       "id": "87dcaf513c5bcb486f92-0",
       "file": "server/src/agent-runtime/InteractionAdapters.ts",
-      "line": 55,
+      "line": 58,
       "column": 30,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -1712,7 +1712,7 @@
     {
       "id": "f73494a86a0994454b65-0",
       "file": "server/src/agent-runtime/InteractionAdapters.ts",
-      "line": 59,
+      "line": 63,
       "column": 35,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -1760,7 +1760,7 @@
     {
       "id": "f5c8afde90b803924179-0",
       "file": "server/src/agent-runtime/JourneyQualification.ts",
-      "line": 65,
+      "line": 70,
       "column": 110,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -1776,7 +1776,7 @@
     {
       "id": "1ef0d1dbc2786574c165-0",
       "file": "server/src/agent-runtime/JourneyQualification.ts",
-      "line": 88,
+      "line": 93,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -12234,6 +12234,22 @@
       "call": "readFile(filePath, 'utf8')",
       "owner": "platform-registry",
       "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary. Entry: loadPlatformRegistry.",
+      "migration": "phase-5-external-or-declared-reader",
+      "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+    },
+    {
+      "id": "26b46d5d22862d1096fa-0",
+      "file": "server/src/policy/OperationConsent.ts",
+      "line": 26,
+      "column": 29,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "loadOperationConsentPolicy",
+      "call": "readFileSync(new URL('../../../config/agent/operation-consent.yaml',import.meta.url),'utf8')",
+      "owner": "policy",
+      "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary. Entry: loadOperationConsentPolicy.",
       "migration": "phase-5-external-or-declared-reader",
       "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
     },

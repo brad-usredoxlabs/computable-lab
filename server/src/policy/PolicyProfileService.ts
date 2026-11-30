@@ -87,6 +87,11 @@ function applySetting(
   key: CompilerPolicySettingKey,
 ): void {
   switch (key) {
+    case 'operationConsent': {
+      if (profile.settings.operationConsent === undefined) return;
+      settings.operationConsent = {...settings.operationConsent, ...structuredClone(profile.settings.operationConsent)};
+      break;
+    }
     case 'allowAutoCreate': {
       const value = profile.settings.allowAutoCreate;
       if (value === undefined) return;
@@ -182,6 +187,7 @@ export class PolicyProfileService {
       priority: Number.MIN_SAFE_INTEGER,
     };
     const origins: Record<CompilerPolicySettingKey, PolicySettingOrigin> = {
+      operationConsent: defaultOrigin,
       allowAutoCreate: defaultOrigin,
       allowSubstitutions: defaultOrigin,
       allowPlaceholders: defaultOrigin,

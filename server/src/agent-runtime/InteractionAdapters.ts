@@ -11,8 +11,11 @@ import type {ActionResult,BoundResult} from './types.js';
 import {interactionHandlers,nativeHandlerType} from './InteractionHandlers.js';
 import {nativeProposalContract,nativeProfileReasons,type NativeProposalDeclaration} from './NativeProposal.js';
 import type {ContinuationDeclaration} from './ComponentContinuation.js';
+import {loadOperationConsentPolicy,operationConsentReasons,type InteractionConsentPolicy,type WorkflowDesign,type Consequence} from '../policy/OperationConsent.js';
 
 export interface ComponentContract {
+ interactionPolicy?:InteractionConsentPolicy;
+ workflow?:WorkflowDesign;
  continuation?:ContinuationDeclaration;
  conformanceProfile?:'native-ai-v1';
  qualification?:{server:string[];app:string[];journeys?:string[]};
@@ -24,7 +27,7 @@ export interface ComponentContract {
  version:string;title:string;purpose:string;useWhen:string[];limitations:string[];
  inputs?:Record<string,{schema:string;meaning:string;required:boolean;phase:'start'|'review'}>;
  prerequisites?:Array<{id:string;description:string;checkedBy:string}>;
- operations?:Array<{id:string;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];acceptance:string;completion:string;produces:string[]}>;
+ operations?:Array<{id:string;requestSchema:string;payloadSchema?:string;phase?:string;effects:string[];consequences?:Consequence[];acceptance:string;completion:string;produces:string[]}>;
  recovery?:Record<string,string>;
  composition?:{requestKind:string;doorId:string;completionOutputs:string[];completionStages:string[];coverageArguments?:string[]};
 }
@@ -52,15 +55,17 @@ export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path
 /** Join the existing authorities once for both discovery and dispatch admission.
  * This inspects installation only: it never reads records or grants authority. */
 export async function interactionInstallation(ctx:Pick<Context,'validator'|'schemaDir'>,registry:InteractionRegistry){
- const admission=parse(await readFile(new URL('../../../config/agent/component-admission.yaml',import.meta.url),'utf8')) as {requiredProfile:string;legacyComponents:string[]};
+ const admission=parse(await readFile(new URL('../../../config/agent/component-admission.yaml',import.meta.url),'utf8')) as {requiredProfile:string;legacyComponents:string[];legacyConsentComponents:string[]};
  if(!ctx.validator.validate(admission,'https://computable-lab.com/schema/computable-lab/workflow/component-admission.schema.yaml').valid)throw new AgentRuntimeError('The component admission policy is unavailable.',503);
  const surfaces=loadDefaultSurfacesRegistry(ctx.schemaDir);
+ const consentPolicy=loadOperationConsentPolicy(ctx);
  const catalogue=await loadCapabilityCatalogueDir(new URL('../../../config/journey/capabilities',import.meta.url).pathname,new Set<string>(AGENT_ALLOWED_TOOLS));
  const reviews=object(parse(await readFile(new URL('../../../config/drafting/adapters.yaml',import.meta.url),'utf8'))).adapters;
  const components=Object.entries(registry.adapters).sort(([a],[b])=>a.localeCompare(b)).map(([id,spec])=>{
   const reasons:string[]=[],capability=catalogue.capabilities.find(cap=>cap.capability_id===spec.capability),surface=surfaces.get(spec.surface),review=object(object(reviews)[spec.nativeReviewAdapter]);
   if(!spec.implemented)reasons.push(`Not implemented; owner ${spec.owner}.`);
   else{
+   reasons.push(...operationConsentReasons(consentPolicy,spec.discovery,admission.legacyConsentComponents.includes(id)));
    if(!admission.legacyComponents.includes(id)&&spec.discovery?.conformanceProfile!==admission.requiredProfile)reasons.push('New components must enroll in '+admission.requiredProfile+'.');
    if(!capability)reasons.push('Capability is not admitted.');
    if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface))reasons.push('Surface does not match the admitted capability/interaction.');
