@@ -12,7 +12,7 @@ import {getAnalysisArtifactContent} from './analysisArtifactContent.js';
 export const GC_COMPARISON_SCHEMA='https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml';
 export const GC_COMPARISON_REQUEST='https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml';
 export const gcMatrixPolicy=()=>parse(readFileSync(new URL('../../../config/analysis/gc-comparison.yaml',import.meta.url),'utf8')) as {
- version:number;defaultMetric:string;interpretation:string;metrics:Array<{id:string;label:string;unit:string;definition:string}>;
+ version:number;defaultMetric:string;workingDefaultMetric:string;interpretation:string;metrics:Array<{id:string;label:string;unit:string;definition:string}>;
 };
 type Peak=Record<string,unknown>;
 export interface GcMatrixMatch {sampleId:string;standardPeak:number;samplePeak:number|null;reason?:string}

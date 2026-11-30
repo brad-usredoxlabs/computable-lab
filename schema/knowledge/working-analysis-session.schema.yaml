@@ -50,6 +50,7 @@ properties:
         result: {type: object}
         error: {type: string}
   desiredJobs: {type: object, additionalProperties: {type: string}}
+  previousResults: {type: object, additionalProperties: {type: object}}
   selectedResults: {type: object, additionalProperties: {type: object}}
   requests: {type: object, additionalProperties: {type: object}}
   frozenViews:
@@ -61,6 +62,7 @@ properties:
       properties:
         id: {type: string, minLength: 1}
         version: {type: integer, minimum: 0}
+        evidence: {type: object}
         configuration: {type: object}
         sources: {type: array, items: {$ref: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/pin}}
         selectedResults: {type: object}

@@ -12,8 +12,9 @@ New components declare `interactionPolicy: {version: 1, mode: consequence-based}
 and classify every operation's `consequences` independently of machine lifecycle
 markers. Missing classification or protected effects disguised as presentation
 fail author admission. The explicit `legacyConsentComponents` list is migration
-compatibility, never an exemption for a new owner. GC is currently classified as
-legacy; its actual working-state paths migrate in later phases.
+compatibility, never an exemption for a new owner. GC retains legacy scientific operations while its explicitly classified working
+operations use the shared consequence policy. See the Phase 2 working owner and
+Phase 3 visual analyzer; scientific adoption migrates separately in Phase 5.
 
 Use shared `resolveOperationConsent` with the native owner's authenticated actor,
 source-derived scope and authorized profiles. Presentation and recoverable working
@@ -230,3 +231,37 @@ Python executors, YAML registries/schemas and chart styles. The qualifier suppor
 repository-bound files in these source locations. Rerun the browser/model campaign and
 whole-journey gate on the combined pending source; core-only evidence does not qualify
 an uncommitted runtime variant. Retain its exact source hashes with the release proof.
+
+
+## GC analysis visual working path (scientist-first Phase 3)
+
+The active `gc-analysis` surface presents selection and then one visual analyzer.
+A manual Analyze gesture opens the existing native owner deterministically;
+workspace composition is not a scientific review. The owner retains the original
+task/sidequest context. Reading or restoring a session never dispatches jobs.
+
+`GcWorkingAnalyzer` overlays all samples in distinct colors and draws the standard
+as a dark dashed trace. The legend, shared zoom, compound table and measured peak
+inspection refer to the same acquisition/results. Measured pA and minutes are the
+default; display shifts and normalization do not alter retention-time matching or
+numerical values. Original acquisitions and actual `peak_table` and
+`signal_plus_baseline` outputs feed the viewer. A min/max display envelope retains
+extrema and measured peak apices; it never feeds calculations.
+
+Adding acquisitions, trying integration settings, excluding peaks and editing
+provisional matches stay inside that surface. Row and table three-dot menus and
+checkboxes expose optional work after the biologist can see the evidence. Preserve
+unknown/ambiguous values, group semantics, previous useful results and undo.
+Changing a reference must not silently rerun unaffected sample integrations.
+
+`save-working-view` freezes the displayed evidence hash, numerical matrix,
+provisional matches, configuration and artifact provenance in the actor's private
+unreleased session. It has no scientific report, calibration or signature effect.
+Final scientific adoption and applicable exact-value confirmation are Phase 5;
+never label this working receipt as human scientific approval. The existing
+scientific readers and historical saved-report pages retain their own semantics.
+
+Qualify the native owner and browser with real decoder/runner outputs, adding
+samples without replacing prior integrations, failure/retry/cancellation, visible
+raw data, exclusions without evidence deletion, and reload. A synthetic visual
+campaign is not analytical method validation or a complete regulated Save proof.

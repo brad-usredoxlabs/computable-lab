@@ -25,6 +25,7 @@ export interface InteractionHandler extends ContinuationNativeOwner {
  performOperation?(id:string,input:unknown):Promise<unknown>;
  operationScope?(id:string):Promise<ActivePolicyScope>;
  workingAnalysis?(id:string):Promise<unknown>;
+ workingEvidence?(id:string,input?:unknown):Promise<unknown>;
  chatReadTools?(id:string,snapshot?:Record<string,unknown>):Promise<import('../ai/NativeReadTools.js').NativeReadTools|null>;
  revise?(id:string,input:unknown):Promise<unknown>;
  chatContext?(id:string):Promise<Record<string,unknown>>;

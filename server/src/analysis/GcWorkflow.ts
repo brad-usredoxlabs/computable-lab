@@ -58,7 +58,7 @@ export async function gcReviewContext(ctx:AppContext,actor:string,input:{entryId
  if(object(object(pkg.payload).sourceRunRef).id!==run.recordId||input.runId&&input.runId!==run.recordId)throw new Error('GC input belongs to another run.');
  return {target,run,method,pkg,contextKey:input.entryId?'entryRef':'measurementRef',runList:input.entryId?'analysisRunRefs':'gcRunRefs',sourceContext:object(p.gcSourceContext)};
 }
-async function measuredResult(ctx:AppContext,actor:string,input:{entryId?:unknown;measurementId?:unknown;runId?:unknown;analysisRunId?:unknown},historical=false){
+async function measuredResult(ctx:AppContext,actor:string,input:{entryId?:unknown;measurementId?:unknown;runId?:unknown;analysisRunId?:unknown},historical=false,allowEmpty=false){
  const context=await gcReviewContext(ctx,actor,input),run=await readGcRecord(ctx,actor,input.analysisRunId,'analysis-run'),p=object(run.payload),revision=await readGcRecord(ctx,actor,object(p.revisionRef).id,'analysis-revision'),binding=object(object(revision.payload).gcReview),refs=object(object(p.outputManifest).artifactRefs);
  if(p.status!=='succeeded'||!((object(context.target.payload)[context.runList]??[]) as Array<{id:string}>).some(ref=>ref.id===run.recordId)||object(binding[context.contextKey]).id!==context.target.recordId||object(binding.methodRef).id!==context.method.recordId||object(binding.acquisitionPackageRef).id!==context.pkg.recordId)throw new Error('Choose a successful integration belonging to this acquisition and method.');
  if(historical){
@@ -69,8 +69,9 @@ async function measuredResult(ctx:AppContext,actor:string,input:{entryId?:unknow
  }else await verifyGcAnalysisSources(ctx,actor,context,revision);
  const recipe=parse(readFileSync(new URL('../../../config/analysis/gc-integration.yaml',import.meta.url),'utf8')),artifacts:Record<string,RecordEnvelope>={},values:Record<string,unknown>={};
  for(const name of [recipe.outputs.signal,recipe.outputs.peaks]){const artifact=await readGcRecord(ctx,actor,object(refs[name]).artifactRecordId,'analysis-output-artifact'),ap=object(artifact.payload);if(object(ap.runRef).id!==run.recordId||ap.name!==name)throw new Error('The GC artifact belongs to another integration.');if(ap.dataReferenceRef)await readGcRecord(ctx,actor,object(ap.dataReferenceRef).id,'data-reference');const content=ap.inlineValue!==undefined?ap.inlineValue:(await getAnalysisArtifactContent(ctx,artifact.recordId)).content;artifacts[name]=artifact;values[name]=content}
- const table=object(values[recipe.outputs.peaks]),rows=table.rows;if(!Array.isArray(rows)||!rows.length)throw new Error('The integration has no measured peak table.');return {...context,analysisRun:run,revision,artifacts,rows:rows as Record<string,unknown>[],columns:table.columns??[],recipe};
+ const table=object(values[recipe.outputs.peaks]),rows=table.rows;if(!Array.isArray(rows)||!allowEmpty&&!rows.length)throw new Error('The integration has no measured peak table.');return {...context,analysisRun:run,revision,artifacts,values,rows:rows as Record<string,unknown>[],columns:table.columns??[],recipe};
 }
+export const gcWorkingResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2])=>measuredResult(ctx,actor,input,false,true);
 export const gcMeasuredResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2])=>measuredResult(ctx,actor,input);
 /** Read-only historical evidence; never used to admit a new save or execution. */
 export const gcHistoricalResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2])=>measuredResult(ctx,actor,input,true);

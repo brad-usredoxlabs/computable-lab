@@ -6,6 +6,8 @@ const path=(id:string)=>'/agent/interactions/'+encodeURIComponent(id)
 const reviewRef=(review:TaskReview)=>({draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash})
 type NativeCompiled=Awaited<ReturnType<typeof import('./client').apiClient.compileWorkstateDraft>>
 export const agentTaskApi={
+  openGcAnalysis:(runId:string,conversationId?:string)=>request<AgentTaskView>('/runs/'+encodeURIComponent(runId)+'/gc-analysis/open',{method:'POST',body:JSON.stringify(conversationId?{conversationId}:{})}),
+  workingEvidence:(id:string,window?:[number,number])=>request<import('../../run/gc/working/types').GcWorkingEvidence|null>(path(id)+'/working-analysis/evidence'+(window?'?'+new URLSearchParams({startMin:String(window[0]),endMin:String(window[1])}):'')),
   workingAnalysis:(id:string)=>request<WorkingAnalysisView|null>(path(id)+'/working-analysis'),
   performOperation:(id:string,body:{taskId:string;actionId:string;expectedRevision:number;requestId:string;intent:Record<string,unknown>})=>request<{view:AgentTaskView;working:WorkingAnalysisView}>(path(id)+'/operations',{method:'POST',body:JSON.stringify(body)}),
   continuation:(id:string,source:ComponentSource)=>request<ComponentContext>(path(id)+'/continuation?'+new URLSearchParams({taskId:source.taskId,actionId:source.actionId,...(source.consumerActionId?{consumerActionId:source.consumerActionId}:{})})),

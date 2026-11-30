@@ -1,5 +1,6 @@
 version: 1
 defaultMetric: selected_area_percent
+workingDefaultMetric: area_pa_min
 interpretation: >-
   Provisional measured retention-time correspondences to a reviewed annotated standard.
   Percentages describe only the selected compound areas within each sample.

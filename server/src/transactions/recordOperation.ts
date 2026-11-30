@@ -160,3 +160,14 @@ export async function recordChunks<T,R>(store:RecordStore,operation:Omit<Paramet
   }
   return results;
 }
+
+/** Background checkpoints may race with other repository publications. Retry
+ * only a known, rolled-back conflict, re-running the owner's source/version
+ * checks. This does not retry committed/uncertain outcomes or execute engines. */
+export async function retryRecordDecision<T>(store:RecordStore,operation:Parameters<typeof recordDecision>[1],work:()=>Promise<T>,maxAttempts=8):Promise<T>{
+ if(store.activeTransaction?.()||store.preparingRecords?.())return recordDecision(store,operation,work);
+ const stable={...operation,operationId:operation.operationId??'checkpoint/'+randomUUID()};
+ for(let attempt=0;;attempt++)try{return await recordDecision(store,stable,work)}catch(error){
+  if(!(error instanceof RecordDecisionError)||error.transaction.status!=='not-committed'||error.transaction.error.code!=='conflict'||attempt+1>=maxAttempts)throw error;
+ }
+}

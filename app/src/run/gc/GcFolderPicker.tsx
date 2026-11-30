@@ -10,7 +10,7 @@ const isAcquisition=(name:string)=>/\.d$/i.test(name)
 const folderKey=(folder:GcFolder)=>JSON.stringify([folder.deviceId,folder.directoryKey])
 
 /** Browsing reads storage metadata; adding folders only changes the membership draft. */
-export function GcFolderPicker({existing,onAdd,onClose}:{existing:GcFolder[];onAdd:(folders:GcFolder[])=>void;onClose:()=>void}){
+export function GcFolderPicker({existing,onAdd,onClose,purpose='collection',single=false}:{purpose?:'collection'|'comparison';single?:boolean;existing:GcFolder[];onAdd:(folders:GcFolder[])=>void;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),generation=useRef(0)
  const [device,setDevice]=useCreationField('analysis','collectionDeviceId',''),[path,setPath]=useCreationField('analysis','collectionBrowsePath','')
  const [devices,setDevices]=useState<Array<{id:string;label:string;default?:boolean}>>([]),[devicesLoaded,setDevicesLoaded]=useState(false)
@@ -34,13 +34,13 @@ export function GcFolderPicker({existing,onAdd,onClose}:{existing:GcFolder[];onA
  useEffect(()=>{if(device)void browse(path)},[device])
  const resetBrowse=()=>{generation.current++;setBusy(false);setEntries([]);setHasBrowsed(false);setError('')}
  const needle=query.trim().toLocaleLowerCase(),filtered=entries.filter(e=>e.name.toLocaleLowerCase().includes(needle)),acquisitions=filtered.filter(e=>isAcquisition(e.name)),directories=filtered.filter(e=>!isAcquisition(e.name))
- const toggle=(folder:GcFolder,checked:boolean)=>setSelected(current=>checked?[...current,folder]:current.filter(f=>folderKey(f)!==folderKey(folder)))
+ const toggle=(folder:GcFolder,checked:boolean)=>setSelected(current=>checked?(single?[folder]:[...current,folder]):current.filter(f=>folderKey(f)!==folderKey(folder)))
  const add=(folders:GcFolder[])=>{const fresh=folders.filter(f=>!existingKeys.has(folderKey(f)));if(fresh.length){onAdd(fresh);onClose()}}
  const pagination=(count:number,current:number,change:(page:number)=>void,label:string)=>count>pageSize&&<nav className="gc-folder-picker__pagination" aria-label={label}><button type="button" disabled={busy||current===0} onClick={()=>change(current-1)}>Previous</button><span>{current*pageSize+1}–{Math.min(count,(current+1)*pageSize)} of {count}</span><button type="button" disabled={busy||(current+1)*pageSize>=count} onClick={()=>change(current+1)}>Next</button></nav>
  const currentFolder={deviceId:device,directoryKey:path.trim().replace(/\/$/,'')}
  return <dialog ref={dialog} className="gc-folder-picker" aria-labelledby="gc-folder-picker-title" onCancel={event=>{event.preventDefault();onClose()}}>
   <header className="gc-folder-picker__header"><h2 id="gc-folder-picker-title">Choose GC acquisition folders</h2><button type="button" onClick={onClose} aria-label="Close GC folder picker">Close</button></header>
-  <p>Select .D acquisition folders to add to this collection.</p>
+  <p>Select {single?'one .D reference acquisition folder':'.D acquisition folders'} to add to this {purpose}.</p>
   <div className="gc-folder-picker__location">
    <label>Storage device<select aria-label="GC collection storage device" value={device} onChange={e=>{resetBrowse();setPath('');setDevice(e.target.value)}}><option value="">Choose a storage device</option>{devices.map(d=><option key={d.id} value={d.id}>{d.label}</option>)}</select></label>
    <form onSubmit={event=>{event.preventDefault();void browse(path)}}><label>Folder path<input aria-label="GC collection folder path" value={path} onChange={e=>{resetBrowse();setPath(e.target.value)}}/></label><div className="gc-folder-picker__actions"><button type="submit" disabled={!device||busy}>Browse folders</button><button type="button" disabled={!device||!path||busy} onClick={()=>void browse(path.replace(/\/$/,'').split('/').slice(0,-1).join('/'))}>Up one folder</button>{isAcquisition(currentFolder.directoryKey)&&<button type="button" disabled={!device||busy||existingKeys.has(folderKey(currentFolder))} onClick={()=>add([currentFolder])}>Add this GC folder</button>}</div></form>
@@ -53,7 +53,7 @@ export function GcFolderPicker({existing,onAdd,onClose}:{existing:GcFolder[];onA
    <section aria-label="GC acquisition folders" aria-busy={busy}>
     <h3>Acquisitions (.D) · {acquisitions.length}</h3>
     {!acquisitions.length&&<p>{query?'No acquisition folders match this filter.':'No .D acquisition folders here. Browse a folder below to look inside it.'}</p>}
-    <ul className="gc-folder-picker__list">{acquisitions.slice(page*pageSize,(page+1)*pageSize).map(entry=>{const folder={deviceId:device,directoryKey:entry.path},key=folderKey(folder),added=existingKeys.has(key);return <li key={entry.path}><label className="gc-folder-picker__acquisition"><input type="checkbox" disabled={busy||added} checked={added||selectedKeys.has(key)} onChange={event=>toggle(folder,event.target.checked)}/><span>{entry.name}{added&&<small>Already in this collection</small>}</span></label></li>})}</ul>
+    <ul className="gc-folder-picker__list">{acquisitions.slice(page*pageSize,(page+1)*pageSize).map(entry=>{const folder={deviceId:device,directoryKey:entry.path},key=folderKey(folder),added=existingKeys.has(key);return <li key={entry.path}><label className="gc-folder-picker__acquisition"><input type="checkbox" disabled={busy||added} checked={added||selectedKeys.has(key)} onChange={event=>toggle(folder,event.target.checked)}/><span>{entry.name}{added&&<small>Already in this {purpose}</small>}</span></label></li>})}</ul>
     {pagination(acquisitions.length,page,setPage,'Acquisition pages')}
    </section>
    {directories.length>0&&<details className="gc-folder-picker__directories"><summary>Browse other folders ({directories.length})</summary><p>These are storage folders. Browsing opens their contents.</p><ul className="gc-folder-picker__list">{directories.slice(folderPage*pageSize,(folderPage+1)*pageSize).map(entry=><li key={entry.path}><button type="button" disabled={busy} aria-label={'Browse into '+entry.name} onClick={()=>void browse(entry.path)}><span aria-hidden="true">📁 </span>{entry.name}<span aria-hidden="true"> ›</span></button></li>)}</ul>{pagination(directories.length,folderPage,setFolderPage,'Folder pages')}</details>}

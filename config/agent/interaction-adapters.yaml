@@ -1494,7 +1494,7 @@ adapters:
           reason: Establish the evidence to inspect together.
         - id: analyze
           intent: Inspect and refine the sample comparison.
-          evidence: [Aligned chromatograms, comparison table, provisional matches, exclusions]
+          evidence: [Overlaid chromatograms with distinct sample colors, comparison table, provisional matches, exclusions]
           primaryAction: Save
           reason: Explore the actual evidence before committing scientific meaning.
         - id: commit
@@ -1511,7 +1511,7 @@ adapters:
         terminalReason: Accepted reporting concludes this analysis; later analyses explicitly select their own saved sources.
       conformanceProfile: native-ai-v1
       nativeProposal:
-        operations: [update-working-analysis, analyze-working-samples, cancel-working-analysis, resume-working-analysis, finish-gc-comparison, save-gc-comparison, save-gc-sample-collection, attach-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
+        operations: [update-working-analysis, analyze-working-samples, cancel-working-analysis, resume-working-analysis, save-working-view, finish-gc-comparison, save-gc-comparison, save-gc-sample-collection, attach-gc-package, integrate-gc, assign-gc-peak, identify-gc-standard, finish-gc-review, compare-gc, calibrate-gc, quantify-gc, finish-gc-analysis]
         instruction: >-
           Help the biologist inspect their samples in the same retained working analysis.
           Requested analytical work uses analyze-working-samples, including configuration with the exact
@@ -1524,6 +1524,7 @@ adapters:
           cancel-working-analysis stops selected working jobs; resume-working-analysis recovers requested jobs.
           These working operations run through the authorized native owner without intermediate approval cards.
           The server checks actual policy and sources; never invent an approval or bypass a strict pre-run rule.
+          save-working-view freezes the displayed evidenceHash for a saved analysis view; it does not adopt or release a scientific result.
           Results remain unreleased. Final scientific commitments still use their declared native review/Save paths.
           Legacy saved collections/comparisons and standard edits remain review proposals. Never publish a working
           result by accepting a technical receipt or claim chemical confirmation, calibration or a signature.
@@ -1591,6 +1592,15 @@ adapters:
         description: Configured provider paths and original checksums remain valid at acceptance and execution.
         checkedBy: native-engine
       operations:
+      - id: save-working-view
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation
+        interactionPolicy: {version: 1, mode: consequence-based}
+        effects: [workflow_state_change]
+        consequences: [working-state]
+        acceptance: user-request
+        completion: saved
+        produces: []
       - id: update-working-analysis
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation

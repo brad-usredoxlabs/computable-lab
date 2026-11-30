@@ -252,10 +252,12 @@ transparent starting settings from the selected method/standard, without blindly
 copying sample-specific splits or inventing experimental context. Reuse matching
 successful results instead of recomputing them.
 
-Show the standard plus all selected sample chromatograms with a shared retention
-time axis and linked zoom/selection, alongside the compound-by-sample values and
-accessible per-sample peak details. Generalize existing two-trace rendering for
-multiple samples. Distinguish display alignment from changes to measured RT, and
+Show one overlaid chromatogram by default: every sample has a distinct color,
+and the standard uses a dark dashed trace. All traces share the retention-time
+axis and zoom/selection, alongside the compound-by-sample values and accessible
+per-sample peak details. Legend controls hide, show and isolate traces; optional
+normalization changes the display only. Do not vertically stack one chart per
+sample as the main comparison view. Distinguish display alignment from changes to measured RT, and
 state the signal scales and metric/denominator clearly.
 
 Populate the initial useful table automatically from measured evidence and the
@@ -279,12 +281,18 @@ without becoming mandatory tasks or separate journey stops.
 Primary seams: `GcAnalysisPage`, `GcSampleCollection`, `GcFolderPicker`,
 `GcBatchIntegration`, `GcComparisonMatrix`, `StackedChromatograms`,
 `ChromatogramView`, `ChromatogramCanvas`, `PeakTable`, GC comparison calculations,
-source readers and journey presentation/fact declarations.
+source readers and journey presentation/fact declarations. The Phase 3 implementation
+uses `GcWorkingAnalyzer` and `GcOverlayPlot` over the shared private owner. Its Save
+retains a frozen numerical working view; final scientific adoption, review and
+regulated signoff are Phase 5.
 
 Exit: select a standard and ten samples, Analyze, see real aligned traces/tables,
 add two older acquisitions, exclude a peak and re-integrate without an intermediate
 approval or leaving the analyzer. This must work through real backend/runner
 paths, not only mocked component fixtures.
+
+Phase 3 implementation and qualification: [validation record](scientist-first-analysis-phase-3-validation.md).
+Scientific adoption/signoff remains Phase 5.
 
 ## Phase 4 — Apply the same interaction to GC standard review
 

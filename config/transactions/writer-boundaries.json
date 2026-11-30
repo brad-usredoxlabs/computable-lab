@@ -1,5 +1,18 @@
 [
   {
+    "prefix": "server/src/analysis/GcWorkingAnalysis.ts",
+    "symbols": [
+      "GcWorkingAnalysis.prepare"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "working-analysis-runtime",
+    "boundary": "Create a private baseline method only for an original provisional standard lacking a method, inside the existing unpublished prepared plan.",
+    "migration": "scientist-first-phase-3",
+    "notes": "Restricted workingContext stamps owner/session tags and refuses adopted record changes. Own policy and all queued integration records publish with the prepared plan. Serialized preparation does not hold a Git lock or record transaction during acquisition reads."
+  },
+  {
     "prefix": "server/src/agent-runtime/GcTaskService.ts",
     "symbols": [
       "GcTaskService.performOperation"

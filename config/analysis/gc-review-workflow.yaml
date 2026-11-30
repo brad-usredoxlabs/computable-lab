@@ -18,6 +18,10 @@ schemas:
   reference: https://computable-lab.com/schema/computable-lab/data-reference.schema.yaml
 assayType: gc_fid
 attachmentRunAccess: write
+workingMethod:
+  idSuffix: WORK-
+  name: Exploratory GC settings
+  methodVersion: 1
 methodWorkingFields:
 - method_name
 - acquisition

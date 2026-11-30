@@ -1,7 +1,7 @@
 import {cleanup,fireEvent,render,screen} from '@testing-library/react'
 import {MemoryRouter,Route,Routes} from 'react-router-dom'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
-import {GcAnalysisPage} from './GcAnalysisPage'
+import {GcAnalysisLegacyPage as GcAnalysisPage} from './GcAnalysisLegacyPage'
 import {apiClient} from '../../shared/api/client'
 const mock=vi.hoisted(()=>({controller:null as any,request:vi.fn(),getRecord:vi.fn(),send:vi.fn(),review:vi.fn(),save:vi.fn()}))
 vi.mock('../../agent/AgentTaskProvider',()=>({useAgentTask:()=>mock.controller}))

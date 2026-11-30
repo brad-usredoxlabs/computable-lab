@@ -1,3 +1,5 @@
+import {readWorkingStandard,WORKING_STANDARD_ID} from '../analysis/GcWorkingStandard.js';
+import {readWorkingGcEvidence} from '../analysis/GcWorkingEvidence.js';
 import {inspectGcReport,readGcReport} from '../analysis/GcAnalysisReport.js';
 import {inspectGcComparison,readGcComparison} from '../analysis/GcComparison.js';
 import {readGcSampleCollection,readGcSampleCollectionView,verifyGcCollectionMember,verifyGcCollectionIntegration} from '../analysis/GcSampleCollection.js';
@@ -94,6 +96,13 @@ export class GcTaskService {
   await readGcRecord(this.ctx,this.actor,action.input.runId,'run');
   return new GcWorkingAnalysis(this.ctx,this.actor,()=>this.workingConsent(id,'analyze-working-samples')).get(String(pointer));
  }
+ async workingEvidence(id:string,raw:unknown={}){
+  const session=await this.workingAnalysis(id);if(!session)return null;
+  const query=object(raw),startMin=query.startMin===undefined?undefined:Number(query.startMin),endMin=query.endMin===undefined?undefined:Number(query.endMin);
+  if((startMin!==undefined||endMin!==undefined)&&(!Number.isFinite(startMin)||!Number.isFinite(endMin)||endMin!<=startMin!))throw new AgentRuntimeError('Choose an increasing interval in minutes.',400);
+  const result=await readWorkingGcEvidence(this.ctx,this.actor,session,startMin!==undefined?{startMin,endMin:endMin!}:{});
+  await new WorkingAnalysisStore(this.ctx,this.actor).verifySources(session);return result;
+ }
  async performOperation(id:string,raw:unknown){
   const input=this.validate<{taskId:string;actionId:string;expectedRevision:number;requestId:string;intent:WorkingIntent}>(raw,WORKING_SCHEMA+'#/$defs/request');
   const selected=await this.locked(id,async()=>{
@@ -116,14 +125,15 @@ export class GcTaskService {
  protected async workingChatContext(id:string){
   const session=await this.workingAnalysis(id);if(!session)return null;
   const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),displayedSources=[],selections:Record<string,GcTraceSelection>={},contracts:Record<string,unknown>={};
-  const standard=object(session.configuration).standardRef?await readAnnotatedStandard(this.ctx,this.actor,object(session.configuration).standardRef):null;
-  const selected={...(standard?{standard:{analysisRunId:standard.source.analysisRun.recordId,peakArtifactId:standard.source.artifacts[standard.source.recipe.outputs.peaks]!.recordId,signalArtifactId:standard.source.artifacts[standard.source.recipe.outputs.signal]!.recordId}}:{}),...Object.fromEntries(Object.entries(session.selectedResults).map(([sample,result])=>['sample:'+sample,result]))};
+  const config=session.configuration as import('../analysis/GcWorkingTypes.js').GcWorkingConfiguration,reference=config.standardRef||config.standardSource?await readWorkingStandard(this.ctx,this.actor,config):null;
+  const standard=config.standardRef?await readAnnotatedStandard(this.ctx,this.actor,config.standardRef):null;
+  const selected={...(reference?.source?{standard:{analysisRunId:reference.source.analysisRun.recordId,peakArtifactId:reference.source.artifacts[reference.source.recipe.outputs.peaks]!.recordId,signalArtifactId:reference.source.artifacts[reference.source.recipe.outputs.signal]!.recordId}}:{}),...(session.selectedResults[WORKING_STANDARD_ID]?{standard:session.selectedResults[WORKING_STANDARD_ID]}:{}),...Object.fromEntries(Object.entries(session.selectedResults).filter(([sample])=>sample!==WORKING_STANDARD_ID).map(([sample,result])=>['sample:'+sample,result]))};
   for(const [role,value]of Object.entries(selected)){
    const selection=object(value),run=await readGcRecord(this.ctx,this.actor,selection.analysisRunId,'analysis-run'),artifacts=[];
    for(const [artifactRole,key]of [['accepted-peaks','peakArtifactId'],['signal','signalArtifactId']]){const artifact=await readGcRecord(this.ctx,this.actor,selection[key!],'analysis-output-artifact');artifacts.push({role:artifactRole,recordId:artifact.recordId,revision:token(artifact)!})}
    displayedSources.push({role,recordId:run.recordId,revision:token(run)!,artifacts});selections[role]={analysisRunId:run.recordId,peakArtifactId:String(selection.peakArtifactId),signalArtifactId:String(selection.signalArtifactId),analysisRunRevision:token(run)!};contracts[role]=gcEngineContract(object(run.payload));
   }
-  return {contextVersion:1,runId:action.input.runId,fields:object(action.workingValues.fields),workingAnalysis:session,standard:standard?.payload??null,proposalBasis:contentHash({version:session.version,selectedResults:session.selectedResults}),displayedSources,workingSelections:selections,analysisContracts:contracts,evidenceLimits:['Working results and matches are unreleased. No scientific confirmation or regulatory signature has been recorded.','The peak table is filtered evidence; saved signal remains independently inspectable.'],review:action.review??null};
+  return {contextVersion:1,runId:action.input.runId,fields:object(action.workingValues.fields),workingAnalysis:session,standard:standard?.payload??(reference?{status:reference.status,assignments:reference.assignments,parameters:reference.parameters}:null),proposalBasis:contentHash({version:session.version,selectedResults:session.selectedResults}),displayedSources,workingSelections:selections,analysisContracts:contracts,evidenceLimits:['Working results and matches are unreleased. No scientific confirmation or regulatory signature has been recorded.','The peak table is filtered evidence; saved signal remains independently inspectable.'],review:action.review??null};
  }
  private workingReadTools(id:string,snapshot:Record<string,unknown>):NativeReadTools{
   const before=object(snapshot.workingAnalysis),basis=snapshot.proposalBasis,selections=object(snapshot.workingSelections);

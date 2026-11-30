@@ -1,6 +1,6 @@
 version: 1
 concurrency: 2
-prepareAttempts: 3
+prepareAttempts: 8
 # Infrastructure records inherit working ownership through their parent and ACL.
 untaggedKinds: [access-policy, record-revision]
 recordSchema: https://computable-lab.com/schema/computable-lab/working-analysis-session.schema.yaml
@@ -9,3 +9,4 @@ operations:
   analyze: analyze-working-samples
   cancel: cancel-working-analysis
   resume: resume-working-analysis
+  save: save-working-view

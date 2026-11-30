@@ -7,11 +7,12 @@ title: GC sample analysis
 steps:
   select:
     label: Select standard and samples
-    description: Inspect the exact reviewed standard version and collect the
-      samples to compare from saved acquisitions and original GC folders.
+    description: Choose a standard and sample acquisitions, then Analyze to open their overlaid chromatograms.
     board: gc-analysis-select
     adapter: gc-analysis
     operations:
+      - update-working-analysis
+      - analyze-working-samples
       - save-gc-sample-collection
     completion:
       op: equals
@@ -43,12 +44,13 @@ steps:
       owner: gc-analysis
       annotationReuse: true
   integrate-compare:
-    label: Integrate and compare
-    description: Run missing sample integrations, match measured peaks to the
-      annotated standard, and review the compound-by-sample values table.
+    label: Inspect chromatograms and compounds
+    description: Inspect overlaid traces and compound-by-sample values; optionally adjust settings, exclude peaks or add acquisitions in the same analyzer.
     board: gc-analysis-integrate-compare
     adapter: gc-analysis
     operations:
+      - analyze-working-samples
+      - cancel-working-analysis
       - integrate-gc
       - execute-integration
       - save-gc-comparison
@@ -82,12 +84,12 @@ steps:
       owner: gc-analysis
       annotationReuse: true
   publish:
-    label: Publish and export
-    description: Save or discard matching edits, publish a complete or partial
-      report, and reopen saved sources and downloads.
+    label: Save analysis
+    description: Save the intended numerical view. Scientific adoption and any applicable signoff remain distinct from exploratory work.
     board: gc-analysis-publish
     adapter: gc-analysis
     operations:
+      - save-working-view
       - finish-gc-comparison
     completion:
       op: equals

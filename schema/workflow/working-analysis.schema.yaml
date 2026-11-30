@@ -47,13 +47,32 @@ $defs:
           required: [standardPeak, samplePeak]
           properties:
             standardPeak: {type: integer, minimum: 1}
-            samplePeak: {type: integer, minimum: 1}
+            samplePeak: {type: [integer, 'null'], minimum: 1}
+            reason: {type: string}
   configuration:
     type: object
     additionalProperties: false
-    required: [standardRef, samples]
+    required: [samples]
+    oneOf: [{required: [standardRef]}, {required: [standardSource]}]
     properties:
       title: {type: string}
+      excludedStandardPeaks: {type: array, uniqueItems: true, items: {type: integer, minimum: 1}}
+      display:
+        type: object
+        additionalProperties: false
+        properties:
+          hiddenSamples: {type: array, uniqueItems: true, items: {type: string}}
+          normalization: {enum: [raw, normalized]}
+          metric: {enum: [area_pa_min, selected_area_percent, area_percent, rt_min, height_pa]}
+          shifts: {type: object, additionalProperties: {type: number, minimum: -60, maximum: 60}}
+      standardSource:
+        type: object
+        additionalProperties: false
+        required: [source]
+        properties:
+          source: {$ref: '#/$defs/sample/properties/source'}
+          methodId: {type: string, minLength: 1}
+          parameters: {$ref: 'gc-review.schema.yaml#/$defs/parameters'}
       standardRef:
         $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
       samples:
@@ -65,13 +84,14 @@ $defs:
     additionalProperties: false
     required: [operation, expectedVersion]
     properties:
-      operation: {enum: [update-working-analysis, analyze-working-samples, cancel-working-analysis, resume-working-analysis]}
+      operation: {enum: [update-working-analysis, analyze-working-samples, cancel-working-analysis, resume-working-analysis, save-working-view]}
       expectedVersion: {type: integer, minimum: 0}
       configuration: {$ref: '#/$defs/configuration'}
       sampleIds:
         type: array
         uniqueItems: true
         items: {type: string, minLength: 1}
+      evidenceHash: {type: string, minLength: 1}
       rerun: {type: boolean}
       jobIds:
         type: array
@@ -93,7 +113,7 @@ required: [version, concurrency, prepareAttempts, untaggedKinds, recordSchema, o
 properties:
   version: {const: 1}
   concurrency: {type: integer, minimum: 1, maximum: 8}
-  prepareAttempts: {type: integer, minimum: 1, maximum: 4}
+  prepareAttempts: {type: integer, minimum: 1, maximum: 16}
   untaggedKinds:
     type: array
     uniqueItems: true
@@ -102,9 +122,10 @@ properties:
   operations:
     type: object
     additionalProperties: false
-    required: [update, analyze, cancel, resume]
+    required: [update, analyze, cancel, resume, save]
     properties:
       update: {const: update-working-analysis}
       analyze: {const: analyze-working-samples}
       cancel: {const: cancel-working-analysis}
       resume: {const: resume-working-analysis}
+      save: {const: save-working-view}

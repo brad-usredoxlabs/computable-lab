@@ -1,3 +1,4 @@
+import {WorkingAnalysisStore} from '../analysis/WorkingAnalysis.js';
 import type {AppContext} from '../server.js';
 import {AgentTaskRuntime,AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 import {contentHash,object} from '../revisions/RecordRevisionService.js';
@@ -18,6 +19,17 @@ export async function gcAnalysisFacts(ctx:AppContext,root:string,actor:string,in
  const [select,integrateCompare,publish]=steps as [FactStep,FactStep,FactStep];
  const evidence=(step:FactStep,ref:unknown,label:string)=>{const pin=object(ref);if(pin.id)step.sources.push({recordId:String(pin.id),revision:String(object(pin.revisionRef).id),label})};
  const unavailable=(step:FactStep,error:unknown)=>{step.freshness='unresolved';step.attention=(error as Error).message};
+ if(action.workingValues.workingAnalysisId){
+  const store=new WorkingAnalysisStore(ctx,actor),session=(await store.read(String(action.workingValues.workingAnalysisId))).session;
+  if(session.id!==store.idFor({component:'gc-analysis',runId:String(action.input.runId),taskOwner:{conversationId:state.conversationId,taskId:task.taskId,actionId:action.actionId}}))throw new AgentRuntimeError('The working view belongs to another GC task.',403);
+  await store.verifySources(session);
+  const config=object(session.configuration),samples=Array.isArray(config.samples)?config.samples:[],jobs=Object.values(session.jobs).filter(j=>session.desiredJobs[j.sampleId]===j.id),running=jobs.filter(j=>['queued','running'].includes(j.status));
+  select.verified=!!(config.standardRef||config.standardSource)&&samples.length>0;select.detail=`${samples.length} selected acquisitions; a saved collection is not required.`;
+  integrateCompare.verified=select.verified&&samples.every(sample=>!!session.selectedResults[String(object(sample).id)]);integrateCompare.execution=running.length?'running':jobs.some(j=>j.status==='failed')?'failed':jobs.length?'succeeded':'idle';integrateCompare.detail='Inspect the overlaid chromatograms and measured areas. Matches and unknowns remain provisional.';
+  publish.verified=session.frozenViews.length>0;publish.pendingChanges=session.dirty?1:0;publish.detail='A saved working view retains these numbers; it does not release a scientific report.';
+  (!select.verified?select:running.length||!integrateCompare.verified?integrateCompare:publish).current=true;
+  return {id:'gc-analysis:'+task.taskId+':'+action.actionId,title:'Compare GC samples',completed:false,cancelled:task.status==='cancelled',lanes:[{id:'main',label:'GC Analysis',steps}]};
+ }
  let collectionSaved:Awaited<ReturnType<typeof readGcSampleCollectionView>>|null=null;
  if(fields['analysis.annotatedStandardRef'])try{const saved=await readAnnotatedStandardRecord(ctx,actor,fields['analysis.annotatedStandardRef']);select.verified=true;evidence(select,saved.ref,'Selected annotated-standard version');select.detail=`${saved.payload.assignments.length} reviewed identities; states, assumptions and unavailable components retain this version.`}catch(error){unavailable(select,error)}
  if(fields['analysis.collectionRef'])try{

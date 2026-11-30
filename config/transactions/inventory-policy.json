@@ -1,5 +1,12 @@
 [
   {
+    "prefix": "scripts/gc/qualify-visual.ts",
+    "owner": "gc-visual-qualification",
+    "boundary": "One synthetic browser campaign in its owned disposable fixture and a new non-overwriting evidence directory.",
+    "migration": "scientist-first-phase-3",
+    "notes": "Real native owners, Git, decoder and runner; ephemeral browser/server. Never loads live app configuration or takes a live scientific root."
+  },
+  {
     "prefix": "server/src/analysis/WorkingAnalysis.ts",
     "owner": "working-analysis-runtime",
     "boundary": "One private unreleased session checkpoint under recordDecision; restricted workingContext writes join the native prepared plan or existing runner result unit.",

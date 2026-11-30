@@ -1,4 +1,4 @@
-import { recordDecision, recoverRecordDecision, committedDecision, assertDispatchReady } from '../transactions/recordOperation.js';
+import { retryRecordDecision, recoverRecordDecision, committedDecision, assertDispatchReady } from '../transactions/recordOperation.js';
 /**
  * analysisRunner — execute an analysis-revision against frozen run inputs.
  *
@@ -862,7 +862,7 @@ export class AnalysisRunner {
       try {
         engineGate = await this.engineGate(revPayload.engineRef, revPayload.requiredCapabilities);
       } catch (err) {
-        await recordDecision(this.ctx.store,{input:{runId,sourceHash:contentHash(runEnv.payload)},message:'Record failed analysis preflight'},async()=>{
+        await retryRecordDecision(this.ctx.store,{input:{runId,sourceHash:contentHash(runEnv.payload)},message:'Record failed analysis preflight'},async()=>{
           const latest=await service.getRun(runId);
           if(latest&&contentHash(latest.payload)===contentHash(runEnv.payload))await service.setRunStatus(runId,'failed');
         });
@@ -872,7 +872,7 @@ export class AnalysisRunner {
 
     // Claim execution under the publication protocol before dispatch. Two workers
     // cannot both turn the same queued source version into a running attempt.
-    await recordDecision(this.ctx.store,{input:{runId,sourceHash:contentHash(runEnv.payload)},message:'Claim analysis '+runId},async()=>{
+    await retryRecordDecision(this.ctx.store,{input:{runId,sourceHash:contentHash(runEnv.payload)},message:'Claim analysis '+runId},async()=>{
       const latest=await service.getRun(runId);
       if(!latest||contentHash(latest.payload)!==contentHash(runEnv.payload))throw new AnalysisServiceError('RUN_ALREADY_STARTED','The queued analysis changed while preparing execution. Reload its saved state.',409);
       await service.setRunStatus(runId,'running');
@@ -939,7 +939,7 @@ export class AnalysisRunner {
         const large=typeof page.value==='string'?page.value.length>=50000:page.value!==null&&typeof page.value==='object'?JSON.stringify(page.value).length>=50000:false;
         if(page.blob||large)prepared.set(page.name,await this.prepareStorage(runId,page));
       }
-      const completed=await recordDecision(this.ctx.store,completion,async()=>{
+      const completed=await retryRecordDecision(this.ctx.store,completion,async()=>{
       // Persist each artifact + its views
       const artifactRefs: Record<string, { artifactRecordId: string; dataReferenceId?: string }> = {};
       for (const artifact of manifest.artifacts) {

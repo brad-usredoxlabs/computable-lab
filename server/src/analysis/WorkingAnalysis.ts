@@ -3,7 +3,7 @@ import { parse } from 'yaml';
 import type { AppContext } from '../server.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { contentHash, object, token, withRecordLock } from '../revisions/RecordRevisionService.js';
-import { recordDecision } from '../transactions/recordOperation.js';
+import { retryRecordDecision } from '../transactions/recordOperation.js';
 import { AgentRuntimeError } from '../agent-runtime/AgentTaskRuntime.js';
 export const WORKING_SCHEMA = 'https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml';
 export interface WorkingPin {
@@ -51,6 +51,7 @@ export interface WorkingSession {
     jobs: Record<string, WorkingJob>;
     desiredJobs: Record<string, string>;
     selectedResults: Record<string, Record<string, unknown>>;
+    previousResults?:Record<string,Record<string,unknown>>;
     requests: Record<string, {
         fingerprint: string;
         version: number;
@@ -60,6 +61,7 @@ export interface WorkingSession {
     frozenViews: Array<{
         id: string;
         version: number;
+        evidence?:Record<string,unknown>;
         configuration: Record<string, unknown>;
         sources: WorkingPin[];
         selectedResults: Record<string, Record<string, unknown>>;
@@ -80,6 +82,7 @@ export function workingAnalysisPolicy(ctx: Pick<AppContext, 'validator'>) {
             analyze: string;
             cancel: string;
             resume: string;
+            save:string;
         };
     };
 }
@@ -107,7 +110,7 @@ export class WorkingAnalysisStore {
     }
     async create(input: Pick<WorkingSession, 'component' | 'runId' | 'taskOwner'>) {
         const id = this.idFor(input);
-        return recordDecision(this.ctx.store, { actorId: this.actor, operationId: 'working-analysis/' + id + '/create', input, message: 'Retain unreleased working analysis' }, async () => {
+        return retryRecordDecision(this.ctx.store, { actorId: this.actor, operationId: 'working-analysis/' + id + '/create', input, message: 'Retain unreleased working analysis' }, async () => {
             const prior = await this.ctx.store.get(id);
             if (prior)
                 return (await this.read(id)).session;
@@ -131,7 +134,7 @@ export class WorkingAnalysisStore {
             throw new AgentRuntimeError('Could not preserve working-analysis ownership.', 503);
     }
     async change<T>(id: string, key: string, input: unknown, work: (session: WorkingSession) => T | Promise<T>) {
-        return withRecordLock(this.ctx.store, 'working-analysis:' + id, () => recordDecision(this.ctx.store, { actorId: this.actor, operationId: 'working-analysis/' + id + '/' + key, input, message: 'Checkpoint unreleased working analysis' }, async () => {
+        return withRecordLock(this.ctx.store, 'working-analysis:' + id, () => retryRecordDecision(this.ctx.store, { actorId: this.actor, operationId: 'working-analysis/' + id + '/' + key, input, message: 'Checkpoint unreleased working analysis' }, async () => {
             const { record, session } = await this.read(id), value = await work(session);
             await this.write(session, record);
             return value;

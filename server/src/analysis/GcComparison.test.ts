@@ -55,8 +55,10 @@ async function setup(){
  return {f,collection,inspection,intent};
 }
 
+// Repository provenance advances when drafts/comparisons save. Compare the
+// scientific run identities and payloads, rather than their repository-head meta.
 it('inspects, previews and rejects without scientific writes; accepts a versioned matrix once and never reintegrates',async()=>{
- const {f,inspection,intent}=await setup(),run=vi.spyOn(AnalysisRunner.prototype,'executeRun'),before=contentHash(await f.ctx.store.list({kind:'analysis-run'})),records=contentHash(await f.ctx.store.list());
+ const {f,inspection,intent}=await setup(),run=vi.spyOn(AnalysisRunner.prototype,'executeRun'),before=contentHash((await f.ctx.store.list({kind:'analysis-run'})).map(({recordId,schemaId,payload})=>({recordId,schemaId,payload}))),records=contentHash(await f.ctx.store.list());
  const again=await inspectGcComparison(f.ctx,gcTestActor,'RUN-GCA-TEST',{collectionRef:intent.collectionRef});expect(again.evidenceHash).toBe(inspection.evidenceHash);expect(contentHash(await f.ctx.store.list())).toBe(records);
  const app=Fastify();f.ctx.localIdentityService={resolveRequestUser:async()=>({userId:gcTestActor})} as any;registerGcComparisonRoutes(app,f.ctx);
  try{const response=await app.inject({method:'POST',url:'/runs/RUN-GCA-TEST/gc-comparison/inspect',payload:{collectionRef:intent.collectionRef}});expect(response.statusCode,response.body).toBe(200);expect(response.headers['cache-control']).toBe('no-store');expect(response.json().sources.annotatedStandardRef).toEqual(f.standard.annotatedStandardRef);expect(contentHash(await f.ctx.store.list())).toBe(records);const invalid=await app.inject({method:'POST',url:'/runs/RUN-GCA-TEST/gc-comparison/inspect',payload:{collectionRef:intent.collectionRef,unknown:true}});expect(invalid.statusCode).toBe(422)}finally{await app.close()}
@@ -64,7 +66,7 @@ it('inspects, previews and rejects without scientific writes; accepts a versione
  const saved=await f.review(intent);expect(await f.native.accept(gcTuple(saved.draft))).toEqual(saved.result);
  const comparison=await readGcComparison(f.ctx,gcTestActor,saved.result.comparisonRef),matrix=object(comparison.payload.matrix);expect((matrix.rows as any[])[0].cells[inspection.samples[1]!.id].selected_area_percent).toBe(50);
  const reopened=await inspectGcComparison(f.ctx,gcTestActor,'RUN-GCA-TEST',{collectionRef:intent.collectionRef,comparisonRef:saved.result.comparisonRef});expect(reopened.matrix).toEqual(comparison.payload.matrix);
- expect(await f.ctx.store.list({kind:'gc-comparison'})).toHaveLength(1);expect(contentHash(await f.ctx.store.list({kind:'analysis-run'}))).toBe(before);expect(run).not.toHaveBeenCalled();
+ expect(await f.ctx.store.list({kind:'gc-comparison'})).toHaveLength(1);expect(contentHash((await f.ctx.store.list({kind:'analysis-run'})).map(({recordId,schemaId,payload})=>({recordId,schemaId,payload})))).toBe(before);expect(run).not.toHaveBeenCalled();
  const frozen=contentHash(comparison.payload);const revised=await f.review({...intent,previousRef:saved.result.comparisonRef,title:'Explicit subset revision',selectedPeaks:[1],matches:inspection.matches.filter(m=>m.standardPeak===1)});expect(revised.result.comparisonId).not.toBe(saved.result.comparisonId);expect(contentHash((await readGcComparison(f.ctx,gcTestActor,saved.result.comparisonRef)).payload)).toBe(frozen);
  await expect(inspectGcComparison(f.ctx,'USR-OTHER','RUN-GCA-TEST',{collectionRef:intent.collectionRef})).rejects.toThrow(/unavailable/);
  const access=f.ctx.authorizationService.canAccess.bind(f.ctx.authorizationService);

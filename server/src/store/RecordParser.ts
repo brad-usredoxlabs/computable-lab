@@ -11,6 +11,7 @@
  */
 
 import yaml from 'yaml';
+import { createHash } from 'node:crypto';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 
 /**
@@ -71,7 +72,34 @@ function extractField(payload: unknown, fields: string[]): string | undefined {
  * @param filePath - Optional file path (used for meta)
  * @returns ParseResult with envelope or error
  */
+// Parsing is pure. Cache only decoded bytes, never record existence, revisions,
+// ACL decisions or validation. Each caller receives an independent payload.
+// Reading different repository bytes/path always produces a different key.
+const decodedRecords = new Map<string, { result: ParseResult; weight: number }>();
+const decodedRecordLimit = 32 * 1024 * 1024;
+let decodedRecordBytes = 0;
 export function parseRecord(content: string, filePath?: string): ParseResult {
+  const weight = content.length * 4 + (filePath?.length ?? 0) * 2;
+  if (weight > decodedRecordLimit) return parseRecordBytes(content, filePath);
+  const key = createHash('sha256').update(JSON.stringify([filePath ?? null, content])).digest('hex');
+  const cached = decodedRecords.get(key);
+  if (cached) {
+    decodedRecords.delete(key); decodedRecords.set(key, cached);
+    return structuredClone(cached.result);
+  }
+  const result = parseRecordBytes(content, filePath);
+  if (result.success) {
+    while (decodedRecords.size >= 4096 || decodedRecordBytes + weight > decodedRecordLimit) {
+      const oldest = decodedRecords.keys().next().value!;
+      decodedRecordBytes -= decodedRecords.get(oldest)!.weight;
+      decodedRecords.delete(oldest);
+    }
+    decodedRecords.set(key, { result: structuredClone(result), weight });
+    decodedRecordBytes += weight;
+  }
+  return result;
+}
+function parseRecordBytes(content: string, filePath?: string): ParseResult {
   try {
     // Parse YAML
     const payload = yaml.parse(content);

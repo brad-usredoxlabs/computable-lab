@@ -9,6 +9,7 @@ import { MaterialTaskService, type MaterialTaskCompile } from '../../agent-runti
 import { ChatTaskService } from '../../agent-runtime/ChatTaskService.js';
 import type { ConversationBinding } from '../../agent-runtime/types.js';
 import {InteractionController} from '../../agent-runtime/InteractionController.js';
+import {openGcAnalysisWorkspace} from '../../agent-runtime/WorkspaceTaskEntry.js';
 import {OperationConsentError} from '../../policy/OperationConsent.js';
 import {RecordDecisionError} from '../../transactions/recordOperation.js';
 
@@ -27,6 +28,8 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
   app.post<{Params:{id:string}}>('/agent/interactions/:id/resume',async(request,reply)=>interaction(request,reply,controller=>controller.resumeComponent(request.params.id,request.body)));
   app.post<{Params:{id:string}}>('/agent/interactions/:id/compile',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'compileReview',request.body)));
   app.get<{Params:{id:string}}>('/agent/interactions/:id/review',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'review')));
+  app.post<{Params:{runId:string}}>('/runs/:runId/gc-analysis/open',async(request,reply)=>{try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await openGcAnalysisWorkspace(ctx,root,actor.userId,request.params.runId,request.body)}catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'GC_ANALYSIS_ENTRY',message:(error as Error).message})}});
+  app.get<{Params:{id:string}}>('/agent/interactions/:id/working-analysis/evidence',async(request,reply)=>{reply.header('Cache-Control','no-store');return interaction(request,reply,controller=>controller.dispatch(request.params.id,'workingEvidence',request.query))});
   app.get<{Params:{id:string}}>('/agent/interactions/:id/working-analysis',async(request,reply)=>{reply.header('Cache-Control','no-store');return interaction(request,reply,controller=>controller.dispatch(request.params.id,'workingAnalysis'))});
   app.post<{Params:{id:string}}>('/agent/interactions/:id/operations',async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,'performOperation',request.body)));
   for(const operation of ['update','select','save','advance','dependency','compileReview','reject','revise'] as const)app.post<{Params:{id:string}}>(`/agent/interactions/:id/${operation}`,async(request,reply)=>interaction(request,reply,controller=>controller.dispatch(request.params.id,operation,request.body)));

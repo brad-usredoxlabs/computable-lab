@@ -123,6 +123,14 @@ async function readAcquisitionFiles(
   };
 }
 
+/** Read/decode only: no intake, integration, drafts or record writes. */
+export async function readGcAcquisitionTrace(ctx:AppContext,deviceId:string,directoryKey:string,maxPoints=4000){
+ const files=await readAcquisitionFiles(ctx,deviceId,directoryKey,true);
+ const result=await runGcPreviewPython({mode:'trace',source:`${deviceId}:${directoryKey}/FID1A.CH`,maxPoints,...files});
+ if(!result.success)throw new Error(String(result.error??'The acquisition trace could not be decoded.'));
+ return result;
+}
+
 export function createGcPreviewHandlers(ctx: AppContext) {
   async function getTrace(
     request: FastifyRequest<{ Querystring: GcTraceQuery }>,

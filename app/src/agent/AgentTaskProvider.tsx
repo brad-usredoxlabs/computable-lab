@@ -13,6 +13,7 @@ import {stableTabId} from '../shared/session/tabId'
 import type {NativeDraftTransport} from '../shared/ai/useWorkstateProposalFlow'
 
 interface TaskController {
+  openGcAnalysis:(runId:string)=>Promise<AgentTaskView>
   performOperation:(intent:Record<string,unknown>,requestId:string)=>Promise<WorkingAnalysisView>
   workingAnalysis:()=>Promise<WorkingAnalysisView|null>
   continueComponent:(context:ComponentContext,transitionId:string)=>Promise<void>
@@ -218,6 +219,14 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     const scope={conversationId:state.state.conversationId,taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision??0}
     try{return await work(scope)}finally{const next=await agentTaskApi.get(scope.conversationId);if(generation===observed.current)adopt(next)}
   },[adopt])
+  const openGcAnalysis=useCallback(async(runId:string)=>{
+    await flushWorkingEdits();await writes.current
+    const state=current.current,editor=state?taskOf(state)?.context.editorContext as Record<string,unknown>|undefined:undefined
+    const sameRun=state&&(editor?.runId??state.state.binding.scope)===runId
+    const generation=observed.current,next=await agentTaskApi.openGcAnalysis(runId,sameRun?state.state.conversationId:undefined)
+    if(generation!==observed.current)throw new Error('The conversation changed while opening this analysis.')
+    observed.current++;editBase.current=null;adopt(next,true);return next
+  },[adopt,flushWorkingEdits])
   const workingAnalysis=useCallback(async()=>{
     await writes.current
     const state=current.current
@@ -274,7 +283,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const launchCreation=useCallback(async(adapterId:string,creationIndex:number)=>{await writes.current;const state=current.current,task=state&&taskOf(state);if(!state||!task)throw new Error('The original record-creation objective is unavailable.');const generation=++observed.current;setLoading(true);try{const next=await agentTaskApi.start({conversationId:state.state.conversationId,taskId:task.taskId,expectedRevision:state.state.revision,creationIndex},adapterId);if(generation===observed.current)adopt(next,true)}catch(error){setError((error as Error).message);throw error}finally{if(generation===observed.current)setLoading(false)}},[adopt])
   const task=view&&taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
   const interaction=view&&task&&action?{conversationId:view.state.conversationId,taskId:task.taskId,actionId:action.actionId,workingValues:action.workingValues,status:action.status,...(action.review?{review:action.review}:{}),...(action.boundInputs?{boundInputs:action.boundInputs}:{})}:undefined
-  const value=useMemo<TaskController>(()=>({performOperation,workingAnalysis,continueComponent,inspectComponent,resumeComponent,returnToCurrent,view,loading,error,chatPending:hasPendingChat(view?taskOf(view):undefined),interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,setNoticeContainer,registerWorkingFlush,flushWorkingEdits,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:async id=>{await perform('select',id)},saveReview:async review=>{await perform('save',review)},saveInput:async input=>{await perform('input',input)},defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[performOperation,workingAnalysis,continueComponent,inspectComponent,resumeComponent,returnToCurrent,view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation,registerWorkingFlush,flushWorkingEdits])
+  const value=useMemo<TaskController>(()=>({openGcAnalysis,performOperation,workingAnalysis,continueComponent,inspectComponent,resumeComponent,returnToCurrent,view,loading,error,chatPending:hasPendingChat(view?taskOf(view):undefined),interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,draftTransport,dependency,launchCreation,reportError:setError,setNoticeContainer,registerWorkingFlush,flushWorkingEdits,beginEdit:()=>{editGeneration.current++;if(!editBase.current&&current.current)editBase.current={revision:current.current.state.revision,actionRevision:taskOf(current.current)?.actions.find(action=>action.actionId===taskOf(current.current!)?.currentActionId)?.revision??0,generation:editGeneration.current}},select:async id=>{await perform('select',id)},saveReview:async review=>{await perform('save',review)},saveInput:async input=>{await perform('input',input)},defer:()=>{if(view){const url=new URL(view.projection.originRoute,window.location.origin);url.searchParams.set('agentConversation',view.state.conversationId);url.searchParams.set('agentTask',view.projection.taskId);navigate(url.pathname+url.search)}}}),[openGcAnalysis,performOperation,workingAnalysis,continueComponent,inspectComponent,resumeComponent,returnToCurrent,view,loading,error,interaction,connect,observe,owner,native,detach,launch,refresh,update,prepareTurn,compose,perform,navigate,draftTransport,dependency,launchCreation,registerWorkingFlush,flushWorkingEdits])
   const notice=error&&!errorDismissed?<ChatNotice key={error} data-testid="agent-task-notice" onDismiss={()=>setFailure(previous=>({...previous,dismissed:true}))} actions={<button type="button" onClick={()=>window.location.reload()}>Reload task</button>}>{error}</ChatNotice>:null
   return <Context.Provider value={value}>{children}{noticeContainer?createPortal(<>{notice}<ComponentNavigation /></>,noticeContainer):notice&&<div className="agent-task-notice-fallback">{notice}</div>}</Context.Provider>
 }

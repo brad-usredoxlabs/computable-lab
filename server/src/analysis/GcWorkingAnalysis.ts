@@ -1,37 +1,17 @@
 import type { AppContext } from '../server.js';
 import { contentHash, object, withRecordLock } from '../revisions/RecordRevisionService.js';
-import { prepareRecordDecision, RecordDecisionError } from '../transactions/recordOperation.js';
+import { prepareRecordDecision, retryRecordDecision, RecordDecisionError } from '../transactions/recordOperation.js';
 import { AgentRuntimeError } from '../agent-runtime/AgentTaskRuntime.js';
-import { readAnnotatedStandard } from './GcAnnotatedStandard.js';
-import { gcReviewContext, gcMeasuredResult, readGcRecord, stageGcAttachment, verifyGcAnalysisSources } from './GcWorkflow.js';
+import { gcReviewContext, gcWorkflowPolicy, gcWorkingResult, readGcRecord, stageGcAttachment, verifyGcAnalysisSources } from './GcWorkflow.js';
 import { stageGcReview, gcReviewPolicy } from './GcReview.js';
 import { verifyAcquisitionPackage } from '../storage/acquisitionPackage.js';
 import { AnalysisRunner } from './analysisRunner.js';
 import { AnalysisService } from './analysisService.js';
-import { WorkingAnalysisStore, WORKING_SCHEMA, workingAnalysisPolicy, workingContext, workingPin, withAnalysisSlot, type WorkingPin, type WorkingJob, type WorkingTag } from './WorkingAnalysis.js';
-export interface WorkingSample {
-    id: string;
-    label: string;
-    source: {
-        folder?: {
-            deviceId: string;
-            directoryKey: string;
-        };
-        measurementId?: string;
-        analysisRunId?: string;
-    };
-    parameters?: Record<string, unknown>;
-    excludedPeaks?: number[];
-    provisionalMatches?: Array<{
-        standardPeak: number;
-        samplePeak: number;
-    }>;
-}
-export interface GcWorkingConfiguration extends Record<string, unknown> {
-    standardRef: unknown;
-    samples: WorkingSample[];
-    title?: string;
-}
+import { WorkingAnalysisStore, WORKING_SCHEMA, workingAnalysisPolicy, workingContext, workingPin, withAnalysisSlot, type WorkingPin,type WorkingJob, type WorkingTag } from './WorkingAnalysis.js';
+export type {WorkingSample,GcWorkingConfiguration} from './GcWorkingTypes.js';
+import type {WorkingSample,GcWorkingConfiguration} from './GcWorkingTypes.js';
+import {readWorkingStandard,workingSamples,WORKING_STANDARD_ID} from './GcWorkingStandard.js';
+import {readWorkingGcEvidence} from './GcWorkingEvidence.js';
 export interface WorkingIntent extends Record<string, unknown> {
     operation: string;
     expectedVersion: number;
@@ -39,9 +19,10 @@ export interface WorkingIntent extends Record<string, unknown> {
     sampleIds?: string[];
     jobIds?: string[];
     rerun?: boolean;
+    evidenceHash?:string;
 }
 const active = new WeakMap<object, Map<string, AbortController>>();
-const fingerprint = (configuration: GcWorkingConfiguration, sample: WorkingSample, sourceFingerprint: string) => contentHash({ sourceFingerprint, standard: configuration.standardRef, source: sample.source, parameters: sample.parameters });
+const fingerprint = (configuration: GcWorkingConfiguration, sample: WorkingSample, sourceFingerprint: string) => contentHash({ sourceFingerprint, standard: sample.id===WORKING_STANDARD_ID?configuration.standardSource?.source:undefined, source: sample.source, parameters: sample.parameters });
 /** GC owner for unreleased work. It invokes ordinary acquisition/integration
  * preparation and the existing runner; it never accepts a scientific draft. */
 export class GcWorkingAnalysis {
@@ -51,13 +32,15 @@ export class GcWorkingAnalysis {
     async configure(id: string, expectedVersion: number, configuration: GcWorkingConfiguration, key: string, requestFingerprint?: string) {
         if (!this.ctx.validator.validate(configuration, WORKING_SCHEMA + '#/$defs/configuration').valid)
             throw new AgentRuntimeError('Invalid working GC selection or parameters.', 400);
-        if (new Set(configuration.samples.map(s => s.id)).size !== configuration.samples.length)
+        if(configuration.samples.some(s=>s.id===WORKING_STANDARD_ID))throw new AgentRuntimeError('That sample identity is reserved for the standard.',400);
+        if (new Set(workingSamples(configuration).map(s => s.id)).size !== workingSamples(configuration).length)
             throw new AgentRuntimeError('Working sample identities must be unique.', 400);
-        const standard = await readAnnotatedStandard(this.ctx, this.actor, configuration.standardRef), next = structuredClone(configuration), pins: WorkingPin[] = [workingPin(standard.record), workingPin(await readGcRecord(this.ctx, this.actor, standard.ref.revisionRef.id, 'record-revision'))];
+        const standard=await readWorkingStandard(this.ctx,this.actor,configuration,true),next=structuredClone(configuration),pins=[...standard.pins];
+        if(next.standardSource)next.standardSource.parameters=structuredClone(standard.parameters);
         const standardPins = [...pins], sourceFingerprints: Record<string, string> = {};
-        for (const sample of next.samples) {
+        for (const sample of workingSamples(next)) {
             const samplePins: WorkingPin[] = [];
-            let starting = { ...standard.payload.parameters };
+            let starting = { ...standard.parameters };
             delete starting.manual_splits;
             if (sample.source.measurementId) {
                 const source = await gcReviewContext(this.ctx, this.actor, { measurementId: sample.source.measurementId });
@@ -65,13 +48,13 @@ export class GcWorkingAnalysis {
                     throw new AgentRuntimeError('Select an original acquisition rather than another private working copy.', 400);
                 samplePins.push(...[source.target, source.method, source.pkg].map(workingPin));
                 if (sample.source.analysisRunId) {
-                    const measured = await gcMeasuredResult(this.ctx, this.actor, { measurementId: sample.source.measurementId, analysisRunId: sample.source.analysisRunId });
+                    const measured = await gcWorkingResult(this.ctx, this.actor, { measurementId: sample.source.measurementId, analysisRunId: sample.source.analysisRunId });
                     starting = object(measured.analysisRun.payload).parameters as typeof starting;
                     samplePins.push(workingPin(measured.analysisRun), ...Object.values(measured.artifacts).map(workingPin));
                 }
             }
             pins.push(...samplePins);
-            sourceFingerprints[sample.id] = contentHash([...standardPins, ...samplePins]);
+            sourceFingerprints[sample.id] = contentHash(sample.id===WORKING_STANDARD_ID?[...standardPins,...samplePins]:samplePins);
             sample.parameters = sample.parameters ?? starting;
             if (!this.ctx.validator.validate(sample.parameters, 'https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/parameters').valid)
                 throw new AgentRuntimeError('Working integration parameters are invalid.', 400);
@@ -92,8 +75,9 @@ export class GcWorkingAnalysis {
             session.version++;
             session.dirty = true;
             for (const sampleId of new Set([...Object.keys(session.selectedResults), ...Object.keys(session.desiredJobs)])) {
-                const before = old.samples?.find(s => s.id === sampleId), after = next.samples.find(s => s.id === sampleId);
+                const before = (old.samples?workingSamples(old):[]).find(s=>s.id===sampleId), after = workingSamples(next).find(s => s.id === sampleId);
                 if (!before || !after || fingerprint(old, before, oldFingerprints[sampleId]!) !== fingerprint(next, after, sourceFingerprints[sampleId]!)) {
+                    if(before&&after&&contentHash(before.source)===contentHash(after.source)&&oldFingerprints[sampleId]===sourceFingerprints[sampleId]){if(session.selectedResults[sampleId])(session.previousResults??={})[sampleId]=session.selectedResults[sampleId]!;}else if(session.previousResults)delete session.previousResults[sampleId];
                     delete session.selectedResults[sampleId];
                     delete session.desiredJobs[sampleId];
                 }
@@ -138,26 +122,36 @@ export class GcWorkingAnalysis {
                     await this.cancelQueuedRun(id, job.analysisRunId);
             return (await this.sessions.read(id)).session;
         }
+        if(intent.operation===policy.operations.save){
+            if(prior?.phase==='complete'){await this.sessions.change(id,'save-view/'+requestId,intent,()=>null);return this.get(id);}
+            const session=await this.get(id),evidence=await readWorkingGcEvidence(this.ctx,this.actor,session);
+            if(intent.evidenceHash!==evidence.evidenceHash)throw new AgentRuntimeError('The displayed analysis changed. Review the current values before saving.',409);
+            await this.sessions.change(id,'save-view/'+requestId,intent,current=>{
+                if(current.version!==evidence.version||contentHash(current.selectedResults)!==contentHash(session.selectedResults))throw new AgentRuntimeError('The analysis changed while saving this view.',409);
+                current.frozenViews.push({id:'GCVIEW-'+contentHash([id,requestId]).slice(0,24),version:current.version,configuration:structuredClone(current.configuration),sources:structuredClone(current.sources),selectedResults:structuredClone(current.selectedResults),evidence:{evidenceHash:evidence.evidenceHash,matrix:evidence.matrix,targets:evidence.targets,matches:evidence.matches,standardStatus:evidence.standardStatus,artifactPins:evidence.artifactPins,presentation:evidence.presentation,diagnostics:evidence.diagnostics,traceSources:evidence.traces.map(t=>({id:t.id,analysisRunId:t.analysisRunId,signalArtifactId:t.signalArtifactId,peakArtifactId:t.peakArtifactId,raw:t.raw??false}))}});
+                current.dirty=false;current.requests[requestId]={fingerprint:requestHash,version:current.version,jobIds:[],phase:'complete'};return null;
+            });return this.get(id);
+        }
         if (intent.operation === policy.operations.update) {
             await this.sessions.change(id, 'update/' + requestId, intent, session => { session.requests[requestId] = { fingerprint: requestHash, version: session.version, jobIds: [] }; return null; });
             return this.get(id);
         }
         await this.authorize();
         const selection = await this.get(id), configuration = selection.configuration as GcWorkingConfiguration;
-        if (!configuration.standardRef || !configuration.samples?.length)
+        if (!(configuration.standardRef||configuration.standardSource) || !configuration.samples?.length)
             throw new AgentRuntimeError('Choose a standard and sample acquisitions.', 400);
         let jobIds = prior?.phase === 'queued' ? prior.jobIds : undefined;
         if (!jobIds) {
             const expectedVersion = prior?.version ?? intent.expectedVersion;
             if (selection.version !== expectedVersion)
                 throw new AgentRuntimeError('The selection changed before analysis could be queued.', 409);
-            if (intent.sampleIds?.some(sampleId => !configuration.samples.some(sample => sample.id === sampleId)))
+            if (intent.sampleIds?.some(sampleId => !workingSamples(configuration).some(sample => sample.id === sampleId)))
                 throw new AgentRuntimeError('Choose samples from this working analysis.', 400);
             // An explicit new analysis revalidates original bytes before cached reuse.
             // A retry of the same request recovers its original jobs without re-running.
             const invalidCached = new Set<string>();
             for (const job of Object.values(selection.jobs).filter(j => j.status === 'succeeded')) {
-                const sample = configuration.samples.find(s => s.id === job.sampleId);
+                const sample = workingSamples(configuration).find(s => s.id === job.sampleId);
                 if (sample?.source.folder && job.packageId)
                     try {
                         await verifyAcquisitionPackage(this.ctx, job.packageId);
@@ -170,7 +164,7 @@ export class GcWorkingAnalysis {
                 if (session.version !== expectedVersion)
                     throw new AgentRuntimeError('The selection changed before analysis could be queued.', 409);
                 const config = session.configuration as GcWorkingConfiguration, ids: string[] = [];
-                for (const sample of config.samples.filter(s => !intent.sampleIds || intent.sampleIds.includes(s.id))) {
+                for (const sample of workingSamples(config).filter(s => !intent.sampleIds || intent.sampleIds.includes(s.id))) {
                     const hash = fingerprint(config, sample, session.sourceFingerprints[sample.id]!), cached = Object.values(session.jobs).find(j => !intent.rerun && !invalidCached.has(j.id) && j.sampleId === sample.id && j.fingerprint === hash && ['succeeded', 'queued', 'running', 'interrupted'].includes(j.status));
                     if (cached) {
                         session.desiredJobs[sample.id] = cached.id;
@@ -196,24 +190,35 @@ export class GcWorkingAnalysis {
     private async prepare(id: string, jobId: string) {
         const tag: WorkingTag = { sessionId: id, owner: this.actor, state: 'unreleased' };
         const operation = { actorId: this.actor, operationId: 'working-analysis/' + id + '/prepare/' + jobId, input: { id, jobId }, message: 'Prepare private GC integration trial' };
+        // Prepare one record plan at a time. Engines and evidence reads remain
+        // concurrent; a second long preparation must not starve the first
+        // through repeated repository-head invalidation. No Git lock or record
+        // transaction is held while acquisition bytes are staged.
+        return withRecordLock(this.ctx.store, 'working-analysis-prepare', async () => {
         for (let attempt = 0;; attempt++)
             try {
                 return await prepareRecordDecision(this.ctx.store, operation, async (store) => {
                     const { session } = await this.sessions.read(id);
                     await this.sessions.verifySources(session);
-                    const job = session.jobs[jobId]!, configuration = session.configuration as GcWorkingConfiguration, sample = configuration.samples.find(s => s.id === job.sampleId);
+                    const job = session.jobs[jobId]!, configuration = session.configuration as GcWorkingConfiguration, sample = workingSamples(configuration).find(s => s.id === job.sampleId);
                     if (!sample || job.status === 'cancelled' || fingerprint(configuration, sample, session.sourceFingerprints[sample.id]!) !== job.fingerprint)
                         return null;
-                    const standard = await readAnnotatedStandard(this.ctx, this.actor, configuration.standardRef), working = workingContext(this.ctx, store, tag), ctx = working.ctx;
+                    const standard = await readWorkingStandard(this.ctx,this.actor,configuration), working = workingContext(this.ctx, store, tag), ctx = working.ctx;
                     if (sample.source.measurementId && sample.source.analysisRunId) {
-                        const result = await gcMeasuredResult(this.ctx, this.actor, { measurementId: sample.source.measurementId, analysisRunId: sample.source.analysisRunId });
+                        const result = await gcWorkingResult(this.ctx, this.actor, { measurementId: sample.source.measurementId, analysisRunId: sample.source.analysisRunId });
                         if (contentHash(object(result.analysisRun.payload).parameters) === contentHash(sample.parameters)) {
                             const source = await gcReviewContext(this.ctx, this.actor, { measurementId: sample.source.measurementId });
                             return { analysisRunId: result.analysisRun.recordId, measurementId: sample.source.measurementId, methodId: source.method.recordId, packageId: source.pkg.recordId, reused: true };
                         }
                     }
+                    let method=standard.method;
+                    if(!method){
+                        const policy=gcWorkflowPolicy(),methodId=policy.prefixes.method+policy.workingMethod.idSuffix+contentHash([id,jobId]).slice(0,24).toUpperCase();
+                        if(!await ctx.store.get(methodId))await ctx.store.create({envelope:{recordId:methodId,schemaId:policy.schemas.method,payload:{kind:'gc-method',id:methodId,name:policy.workingMethod.name,method_version:policy.workingMethod.methodVersion,createdBy:this.actor}}});
+                        method=(await ctx.store.get(methodId))!;
+                    }
                     const source = sample.source.measurementId ? await gcReviewContext(this.ctx, this.actor, { measurementId: sample.source.measurementId }) : null;
-                    const attached = await stageGcAttachment(ctx, this.actor, { operation: source ? 'use-gc-package' : 'attach-gc-package', requestId: jobId, runId: source?.run.recordId ?? session.runId, methodId: standard.source.method.recordId, ...(source ? { packageId: source.pkg.recordId } : sample.source.folder) }, () => new Date().toISOString(), standard.source.method, tag);
+                    const attached = await stageGcAttachment(ctx, this.actor, { operation: source ? 'use-gc-package' : 'attach-gc-package', requestId: jobId, runId: source?.run.recordId ?? session.runId, methodId: method.recordId, ...(source ? { packageId: source.pkg.recordId } : sample.source.folder) }, () => new Date().toISOString(), method, tag);
                     const queued = object(await stageGcReview(ctx, this.actor, { operation: 'integrate-gc', requestId: jobId, measurementId: attached.measurementId, parameters: sample.parameters }, () => new Date().toISOString(), tag));
                     for (const recordId of working.created) {
                         const record = await store.get(recordId);
@@ -230,6 +235,7 @@ export class GcWorkingAnalysis {
                 if (attempt + 1 >= workingAnalysisPolicy(this.ctx).prepareAttempts || code !== 'conflict')
                     throw error;
             }
+        });
     }
     private async run(id: string, jobId: string) {
         return withRecordLock(this.ctx.store, 'working-analysis-job:' + jobId, async () => {
@@ -268,7 +274,7 @@ export class GcWorkingAnalysis {
                     await this.cancelQueuedRun(id, prepared.analysisRunId);
                     return;
                 }
-                const latestSample = (current.configuration as GcWorkingConfiguration).samples.find(s => s.id === job.sampleId);
+                const latestSample = workingSamples(current.configuration as GcWorkingConfiguration).find(s => s.id === job.sampleId);
                 if (!latestSample || fingerprint(current.configuration as GcWorkingConfiguration, latestSample, current.sourceFingerprints[latestSample.id]!) !== job.fingerprint) {
                     await this.checkpoint(id, jobId, 'cancelled');
                     await this.cancelQueuedRun(id, prepared.analysisRunId);
@@ -287,7 +293,7 @@ export class GcWorkingAnalysis {
                     else
                         await new AnalysisRunner(working.ctx, undefined, undefined, this.actor).executeRun(prepared.analysisRunId, { signal: controller.signal });
                 }
-                const measured = await gcMeasuredResult(this.ctx, this.actor, { measurementId: prepared.measurementId, analysisRunId: prepared.analysisRunId }), recipe = gcReviewPolicy().recipe;
+                const measured = await gcWorkingResult(this.ctx, this.actor, { measurementId: prepared.measurementId, analysisRunId: prepared.analysisRunId }), recipe = gcReviewPolicy().recipe;
                 const result = { analysisRunId: prepared.analysisRunId, measurementId: prepared.measurementId, parameters: object(measured.analysisRun.payload).parameters, peakArtifactId: measured.artifacts[recipe.outputs.peaks]!.recordId, signalArtifactId: measured.artifacts[recipe.outputs.signal]!.recordId, state: 'unreleased' };
                 await this.sessions.change(id, 'completed/' + jobId, result, latest => {
                     const item = latest.jobs[jobId]!;
@@ -295,9 +301,9 @@ export class GcWorkingAnalysis {
                     if (item.status === 'cancelled')
                         return null;
                     item.status = 'succeeded';
-                    const config = latest.configuration as GcWorkingConfiguration, sample = config.samples.find(s => s.id === item.sampleId);
+                    const config = latest.configuration as GcWorkingConfiguration, sample = workingSamples(config).find(s => s.id === item.sampleId);
                     if (sample && latest.desiredJobs[item.sampleId] === jobId && fingerprint(config, sample, latest.sourceFingerprints[sample.id]!) === item.fingerprint)
-                        latest.selectedResults[item.sampleId] = result;
+                        {latest.selectedResults[item.sampleId] = result;latest.dirty=true;}
                     return null;
                 });
             }
@@ -323,7 +329,7 @@ export class GcWorkingAnalysis {
             const run = await this.ctx.store.get(runId);
             if (run && object(run.payload).status === 'queued' && object(object(run.payload).workingAnalysis).sessionId === id) {
                 const working = workingContext(this.ctx, this.ctx.store, { sessionId: id, owner: this.actor, state: 'unreleased' });
-                await new AnalysisService(working.ctx).setRunStatus(runId, 'cancelled');
+                await retryRecordDecision(working.ctx.store,{input:{runId,status:'cancelled'},message:'Cancel queued working integration'},()=>new AnalysisService(working.ctx).setRunStatus(runId,'cancelled'));
             }
         });
     }
