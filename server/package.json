@@ -31,7 +31,9 @@
     "transactions:inventory": "npx tsx src/scripts/transactionInventory.ts --check",
     "transactions:inventory:update": "npx tsx src/scripts/transactionInventory.ts --write",
     "transactions:benchmark:records": "npx tsx src/scripts/benchmarkRecordBatch.ts",
-    "transactions:benchmark": "npx tsx src/scripts/benchmarkTransactions.ts"
+    "transactions:benchmark": "npx tsx src/scripts/benchmarkTransactions.ts",
+    "transactions:qualify": "npx tsx src/scripts/qualifyTransactions.ts",
+    "transactions:qualify:browser": "npx tsx ../scripts/transactions/qualify-browser.ts"
   },
   "keywords": [
     "lab",

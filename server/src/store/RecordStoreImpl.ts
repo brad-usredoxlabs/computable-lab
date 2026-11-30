@@ -105,6 +105,7 @@ export class RecordStoreImpl implements RecordStore {
   private readSeedText(path: string): string {
     return this.seedSnapshotReader ? this.seedSnapshotReader(path) : readFileSync(path, 'utf8');
   }
+  transactionStatus() { return this.transactions?.status() ?? { publicationMode: this.repo.publicationMode?.() ?? 'enabled', capabilities: this.repo.transactionCapabilities?.() ?? null, process: null }; }
   serviceIdentity() { return this.transactions?.serviceIdentity() ?? 'service:filesystem'; }
   operationActor() { return this.transactions?.actor(); }
   withActor<T>(actor:string,work:()=>Promise<T>):Promise<T> { return this.transactions ? this.transactions.withActor(actor,work) : work(); }

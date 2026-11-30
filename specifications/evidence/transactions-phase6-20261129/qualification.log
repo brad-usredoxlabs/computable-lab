@@ -1,0 +1,666 @@
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+ ✓ src/protocol-intake/ProtocolIntakeService.test.ts  (20 tests) 838ms
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Initializing app with base path: /tmp/cl-runner-eng-ws
+
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Loaded repository configuration: main
+Loading schemas from: /home/brad/Projects/computable-lab-cc/schema
+
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Loaded 296 schemas
+Added 296 schemas to validator
+Loaded 28 predicates from registry
+
+stderr | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Lint spec loading warnings:
+  - core/lab-state.lint.yaml: Invalid lint spec structure
+Storage is configured under /tmp; records may disappear after restart. Set server.dataDir to a durable path.
+
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Loaded 44 lint specs, 158 rules
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+Loaded 7 lifecycle specs
+Loaded 11 registry-kind lifecycle coverage entries (registry-ops)
+Loaded 4 policy bundles
+Loaded 7 material authoring profiles
+Repository storage mode: embedded-git
+  Data dir: /tmp/cl-runner-eng-ws/data
+Creating EmbeddedGitRepoAdapter for repository: main
+  Data dir: /tmp/cl-runner-eng-ws/data
+  Branch: main
+  Mode: durable local Git (no network remote)
+
+stderr | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+<empty line>
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Initialized the shared scratch workspace study
+
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+<empty line>
+stderr | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Failed to bootstrap local admin user: Validation failed
+
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Loaded 67 UI specs
+Loaded 4 platform manifests from fallback
+Rebuilding record index...
+[index-manager] merged 140 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 141 records
+Index built with 141 records
+
+stderr | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+UI spec loading warnings:
+  - /home/brad/Projects/computable-lab-cc/schema/core/lab-state.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/core/term.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/knowledge/mechanism-model.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/registry/constraint-vocabulary/constraint-vocabulary.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/extraction-draft.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/local-protocol.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/phase-template.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/protocol-foundry-review-inner-loop-trace.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/protocol-ide-session.ui.yaml: Validation failed
+
+stderr | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+<empty line>
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+JSON-LD index seeded with 1 records
+
+stderr | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+<empty line>
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Seeded biology terms: 5 species/cell-lines, 6 strains, 12 conditions
+Rebuilding record index...
+[index-manager] merged 140 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 164 records
+
+stderr | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+<empty line>
+stdout | src/analysis/analysisRunner.engine.test.ts > AnalysisRunner engine gate (GC-5 integration)
+Seed protocols: created [prt-seed-biological-transfer], reused []
+App initialized
+
+ ✓ src/analysis/analysisRunner.engine.test.ts  (14 tests) 26469ms
+stderr | src/store/RecordTransactions.test.ts > record transaction unit of work (real Git and schema corpus) > preserves response-level refusals when atomic policy planning strips an unresolved grant
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"STU-REFUSAL","principalType":"group","principalId":"GRP-MISSING","reason":"declared default grant 'group:GRP-MISSING' does not resolve on the group surface — the grant is REFUSED (stripped at mint), not stamped inert"}
+
+stderr | src/store/RecordTransactions.test.ts > record transaction unit of work (real Git and schema corpus) > preserves response-level refusals when atomic policy planning strips an unresolved grant
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"STU-REFUSAL","principalType":"group","principalId":"GRP-MISSING","reason":"declared default grant 'group:GRP-MISSING' does not resolve on the group surface — the grant is REFUSED (stripped at mint), not stamped inert"}
+
+stdout | src/store/RecordTransactions.test.ts > record transaction unit of work (real Git and schema corpus) > preserves append-only and declared content-lock walls for the complete staged unit
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/store/RecordTransactions.test.ts > record transaction unit of work (real Git and schema corpus) > stages lifecycle bypass audit and its policy alongside the state change
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+ ✓ src/store/RecordTransactions.test.ts  (25 tests) 15305ms
+stdout | src/api/handlers/RecordHandlers.authoring.test.ts
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/api/handlers/RecordHandlers.authoring.test.ts > QMS8-B update leg fires only on declared guardWhenChanged keys > a no-op update never fires the gate (undeclared change ⇒ no actor check)
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+ ✓ src/api/handlers/RecordHandlers.authoring.test.ts  (21 tests) 367ms
+stdout | src/scripts/migrateRecordLifecycles.test.ts > migrateRecordLifecycles: dry-run-by-default, coverage-driven (V1) > prints the resolved data dir FIRST and plans only covered-kind records the DATA says need a change
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/scripts/migrateRecordLifecycles.test.ts > migrateRecordLifecycles: dry-run-by-default, coverage-driven (V1) > apply reports store refusals as blocked WITH reason and leaves those records untouched (bait #2)
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/scripts/migrateRecordLifecycles.test.ts > migrateRecordLifecycles: dry-run-by-default, coverage-driven (V1) > writes go through the normal envelope path with expectedSha + viaLifecycleApi + actor and NEVER skipValidation/skipLint (bait #8)
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/scripts/migrateRecordLifecycles.test.ts > migrateRecordLifecycles: idempotent (V2) > after apply, a re-run dry plans ZERO changes and a second apply writes nothing
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/scripts/migrateRecordLifecycles.test.ts > migrateRecordLifecycles: strip leg retires domain status (QMS8-C D4) > plans a status-deleting write for exactly the governed records of kinds the DATA declares retired
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/scripts/migrateRecordLifecycles.test.ts > migrateRecordLifecycles: strip leg retires domain status (QMS8-C D4) > applies by DELETING the status key on a clone — never assigning undefined, never touching state (bait #1)
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/scripts/migrateRecordLifecycles.test.ts > migrateRecordLifecycles: strip leg retires domain status (QMS8-C D4) > the strip leg is idempotent: after apply, a re-run plans ZERO strips and a second apply writes nothing
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/scripts/migrateRecordLifecycles.test.ts > migrateRecordLifecycles: strip leg retires domain status (QMS8-C D4) > a strip the store REFUSES is reported blocked and the record keeps its status (bait #2, never forced)
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+ ✓ src/scripts/migrateRecordLifecycles.test.ts  (9 tests) 51ms
+ ✓ src/repo/GitTransactions.test.ts  (25 tests) 7538ms
+ ✓ src/ingestion/vendor-protocol/VendorProtocolCandidateService.test.ts  (10 tests) 22ms
+ ✓ src/ingestion/vendor-protocol/Wave2SemanticFamilyPass.test.ts  (15 tests) 566ms
+stdout | src/drafts/FormDraftTransactions.test.ts > phase-four native acceptance and ordinary authoring (real Git) > groups ordinary create, lifecycle/revision edit and cascade delete without a Git index rebuild
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/drafts/FormDraftTransactions.test.ts > phase-four native acceptance and ordinary authoring (real Git) > commits a declared lifecycle transition and its audit together
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+stdout | src/drafts/FormDraftTransactions.test.ts > phase-four native acceptance and ordinary authoring (real Git) > commits a declared lifecycle transition and its audit together
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+
+ ✓ src/drafts/FormDraftTransactions.test.ts  (14 tests) 13005ms
+stderr | src/materials/PreparationDraft.test.ts > stages a distinct ontology concept, formulation, recipe and attested stock without canonical writes, then accepts once
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-41f11ff3-8e7b-4c0c-871e-4b7fd3547f7f","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > stages a distinct ontology concept, formulation, recipe and attested stock without canonical writes, then accepts once
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MAT-997d4fabbb3d6768fdba74c6946405ca","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-FFC15BFADBF369B411B8A174A8D43EB4","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-FFC15BFADBF369B411B8A174A8D43EB4","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MDER-FFC15BFADBF369B411B8A174A8D43EB4","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MINST-FFC15BFADBF369B411B8A174A8D43EB4","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > saves a planning-only formulation and recipe without manufacturing a physical stock or derivation
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-a71bec2d-0700-4491-b48a-8aaa7d089c48","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > saves a planning-only formulation and recipe without manufacturing a physical stock or derivation
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-EC53AD96DF9BD9475A7B6B4D8AF1620A","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-EC53AD96DF9BD9475A7B6B4D8AF1620A","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > saves a planning-only formulation and recipe without manufacturing a physical stock or derivation
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-8977fcb9-d66a-4643-9176-5f01657cb73d","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > blocks absent quantity, preparation attestation or preparation date before domain writes
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-8b036884-93d8-4a04-a230-cb54c417bae6","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > blocks absent quantity, preparation attestation or preparation date before domain writes
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-0cb61ec2-3ef9-4413-8cc4-f471d116beff","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > blocks absent quantity, preparation attestation or preparation date before domain writes
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-473296b1-87be-4c46-b864-bb2b5238df37","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > rechecks a changed concept before accepting and rejects another actor
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-31a39bb3-ce83-433f-bcfe-d04614d4cf04","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > finishes an interrupted accept after reopening without duplicating the recipe or stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-7b4ef57e-f29c-4325-86e2-934ebd470fe4","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > finishes an interrupted accept after reopening without duplicating the recipe or stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-BAA861D51A10111FB886B032FBCE503B","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-BAA861D51A10111FB886B032FBCE503B","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MDER-BAA861D51A10111FB886B032FBCE503B","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > finishes an interrupted accept after reopening without duplicating the recipe or stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-BAA861D51A10111FB886B032FBCE503B","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-BAA861D51A10111FB886B032FBCE503B","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MDER-BAA861D51A10111FB886B032FBCE503B","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MINST-BAA861D51A10111FB886B032FBCE503B","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > compiles a two-ingredient batch with separate mixture identity and explicit amounts, then recovers the same accepted stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-bb605304-1e37-4865-87b1-cf877a61c8f2","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > compiles a two-ingredient batch with separate mixture identity and explicit amounts, then recovers the same accepted stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MAT-3474811485FF97A3CE1C527BC9EFDA1F","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MAT-3c3bdb345c53217b84a45cbe30f33373","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MAT-b7681581fc2283e0283342816d035548","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-3474811485FF97A3CE1C527BC9EFDA1F","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-3474811485FF97A3CE1C527BC9EFDA1F","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MDER-3474811485FF97A3CE1C527BC9EFDA1F","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MINST-3474811485FF97A3CE1C527BC9EFDA1F","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > blocks inconsistent batch totals, incomplete concepts and zero quantities without saving stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-f3dd4870-f673-4143-a95d-48880a656d3b","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > blocks inconsistent batch totals, incomplete concepts and zero quantities without saving stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-b8bea7ee-4f18-4c9c-b8a3-ecc56b5fd3ba","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > blocks inconsistent batch totals, incomplete concepts and zero quantities without saving stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-b451b8ae-eb25-4936-9016-0aa6703a410a","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > blocks inconsistent batch totals, incomplete concepts and zero quantities without saving stock
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-f97e3373-3892-464b-9b2f-b29d737e9776","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > refuses a component changed after review
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-bbd485ed-6415-4de0-8cf8-29946ce12560","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > prepares a protocol-linked cell suspension with explicit density origin and no invented culture history
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-32b4f598-74de-49f5-9303-e27efeacaefb","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > prepares a protocol-linked cell suspension with explicit density origin and no invented culture history
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-093b64d4-5cbf-4af4-8ab9-fecc3486827f","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > prepares a protocol-linked cell suspension with explicit density origin and no invented culture history
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-f30e7734-2c09-4088-b27e-c65cc5bf8399","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > prepares a protocol-linked cell suspension with explicit density origin and no invented culture history
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-4beffd31-6e07-4804-ae9b-ae2d03689419","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > prepares a protocol-linked cell suspension with explicit density origin and no invented culture history
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-bc94fa8d-819a-44ba-84a7-dd5275ea54c3","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > prepares a protocol-linked cell suspension with explicit density origin and no invented culture history
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MAT-0fcbb75e79805b0f300f5ae8aa4e3bd8","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-4B454E82609FB0D006ACECC9BE45A141","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-4B454E82609FB0D006ACECC9BE45A141","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MDER-4B454E82609FB0D006ACECC9BE45A141","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MINST-4B454E82609FB0D006ACECC9BE45A141","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > preserves declared cell state and assumed density in a plan source
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-5e8e2010-497c-40dc-86a0-fb78ed6dd47e","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > preserves declared cell state and assumed density in a plan source
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-633AAD3733B41829FD90D9F34CFC8A9D","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-633AAD3733B41829FD90D9F34CFC8A9D","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > preserves declared cell state and assumed density in a prepared source
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-f47590d7-874d-4726-a46e-78282d9435a3","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > preserves declared cell state and assumed density in a prepared source
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-D5371018AE836F9808553D961B4C81AC","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-D5371018AE836F9808553D961B4C81AC","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MDER-D5371018AE836F9808553D961B4C81AC","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MINST-D5371018AE836F9808553D961B4C81AC","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > dilutes the saved composition of a carrier formulation once when preparing a new batch
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-a0156dcb-73a4-48b3-a83f-d96cd4619e46","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > dilutes the saved composition of a carrier formulation once when preparing a new batch
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MAT-B77B16625A134E25C18CDB024A63F955","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MSP-B77B16625A134E25C18CDB024A63F955","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"RCP-B77B16625A134E25C18CDB024A63F955","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MDER-B77B16625A134E25C18CDB024A63F955","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"MINST-B77B16625A134E25C18CDB024A63F955","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/materials/PreparationDraft.test.ts > dilutes the saved composition of a carrier formulation once when preparing a new batch
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DRAFT-b3b32e9e-ac3b-406d-bc48-6e5027609779","principalType":"user","principalId":"USR-PREPARATION","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+ ✓ src/materials/PreparationDraft.test.ts  (12 tests) 9665ms
+ ✓ src/agent-runtime/GcAnalysisWorkflow.test.ts  (4 tests) 248907ms
+ ✓ src/config/loader.test.ts  (17 tests) 13ms
+ ✓ src/sequences/SequenceService.test.ts  (11 tests | 2 skipped) 1095ms
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Initializing app with base path: /tmp/cl-runner-ws
+Loaded repository configuration: main
+Loading schemas from: /home/brad/Projects/computable-lab-cc/schema
+
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Loaded 296 schemas
+Added 296 schemas to validator
+Loaded 28 predicates from registry
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Lint spec loading warnings:
+  - core/lab-state.lint.yaml: Invalid lint spec structure
+Storage is configured under /tmp; records may disappear after restart. Set server.dataDir to a durable path.
+
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Loaded 44 lint specs, 158 rules
+Loaded lifecycle: document-control from document-control.lifecycle.yaml
+Loaded lifecycle: document-controlled-signing from document-controlled-signing.lifecycle.yaml
+Loaded lifecycle: lab-sample from lab-sample.lifecycle.yaml
+Loaded lifecycle: lab-vocabulary-control from lab-vocabulary-control.lifecycle.yaml
+Loaded lifecycle: registry-ops from registry-ops.lifecycle.yaml
+Loaded lifecycle: service-request from service-request.lifecycle.yaml
+Loaded lifecycle: tyf-order from tyf-order.lifecycle.yaml
+Loaded 7 lifecycle specs
+Loaded 11 registry-kind lifecycle coverage entries (registry-ops)
+Loaded 4 policy bundles
+Loaded 7 material authoring profiles
+Repository storage mode: embedded-git
+  Data dir: /tmp/cl-runner-ws/data
+Creating EmbeddedGitRepoAdapter for repository: main
+  Data dir: /tmp/cl-runner-ws/data
+  Branch: main
+  Mode: durable local Git (no network remote)
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+<empty line>
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Initialized the shared scratch workspace study
+
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+<empty line>
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Failed to bootstrap local admin user: Validation failed
+
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Loaded 67 UI specs
+Loaded 4 platform manifests from fallback
+Rebuilding record index...
+[index-manager] merged 140 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 141 records
+Index built with 141 records
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+UI spec loading warnings:
+  - /home/brad/Projects/computable-lab-cc/schema/core/lab-state.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/core/term.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/knowledge/mechanism-model.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/registry/constraint-vocabulary/constraint-vocabulary.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/extraction-draft.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/local-protocol.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/phase-template.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/protocol-foundry-review-inner-loop-trace.ui.yaml: Validation failed
+  - /home/brad/Projects/computable-lab-cc/schema/workflow/protocol-ide-session.ui.yaml: Validation failed
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+<empty line>
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+JSON-LD index seeded with 1 records
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+<empty line>
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Seeded biology terms: 5 species/cell-lines, 6 strains, 12 conditions
+Rebuilding record index...
+[index-manager] merged 140 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 164 records
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+<empty line>
+stdout | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration)
+Seed protocols: created [prt-seed-biological-transfer], reused []
+App initialized
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration) > runs a GC-like script end-to-end and commits a manifest + artifact records
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"AOUT-000001","principalType":"user","principalId":"USR-RUNNER-OWNER","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"VSPEC-000001","principalType":"user","principalId":"USR-RUNNER-OWNER","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration) > persists an emitted model file to storage as a data-reference (not git)
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DREF-000002","principalType":"user","principalId":"USR-RUNNER-OWNER","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"AOUT-000002","principalType":"user","principalId":"USR-RUNNER-OWNER","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration) > chains: a downstream run consumes a prior run's model artifact as input
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"DREF-000003","principalType":"user","principalId":"USR-RUNNER-OWNER","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"AOUT-000003","principalType":"user","principalId":"USR-RUNNER-OWNER","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+stderr | src/analysis/analysisRunner.test.ts > AnalysisRunner (integration) > chains: a downstream run consumes a prior run's model artifact as input
+[acl-mint-refusal] {"kind":"unresolvable-principal","resourceRecordId":"AOUT-000004","principalType":"user","principalId":"USR-RUNNER-OWNER","reason":"the stamped owner has no active user record on the users surface; the ACL is still minted creator-owned (never ownerless)"}
+
+ ✓ src/analysis/analysisRunner.test.ts  (5 tests) 10089ms
+ ✓ src/repo/RepoAdapter.test.ts  (50 tests) 8ms
+ ✓ src/transactions/contract.test.ts  (26 tests) 23ms
+ ✓ src/transactions/applicationBoundaries.test.ts  (6 tests) 10009ms
+ ✓ src/ingestion/IngestionWorker.extractionRunner.test.ts  (2 tests) 2ms
+stdout | src/scripts/applyOwnershipDefaults.test.ts > applyOwnershipDefaults (opt-in defaults migration, §T13) > dry-run (default) plans the differing ACLs and writes NOTHING
+Data dir: /test-data-dir/never-real
+Access-policy records found: 1
+ACL-INST-1: visibility private -> public (kind instrument, rule OWN-LAB-DEFAULT)
+ACL-INST-1: owner USR-BRAD -> USR-LOCAL-ADMIN (kind instrument, rule OWN-LAB-DEFAULT)
+DRY RUN: 1 planned change(s). Nothing written. Re-run with --apply to write.
+
+stdout | src/scripts/applyOwnershipDefaults.test.ts > applyOwnershipDefaults (opt-in defaults migration, §T13) > --apply flips visibility and owner to the declared lab defaults, with the commit message
+Data dir: /test-data-dir/never-real
+Access-policy records found: 1
+ACL-INST-1: visibility private -> public (kind instrument, rule OWN-LAB-DEFAULT)
+ACL-INST-1: owner USR-BRAD -> USR-LOCAL-ADMIN (kind instrument, rule OWN-LAB-DEFAULT)
+APPLIED: 1 access-policy record(s) updated.
+
+ ✓ src/scripts/applyOwnershipDefaults.test.ts  (5 tests) 3ms
+stdout | src/scripts/applyOwnershipDefaults.test.ts > applyOwnershipDefaults (opt-in defaults migration, §T13) > idempotent: a second pass after --apply plans nothing
+Data dir: /test-data-dir/never-real
+Access-policy records found: 1
+ACL-INST-1: visibility private -> public (kind instrument, rule OWN-LAB-DEFAULT)
+ACL-INST-1: owner USR-BRAD -> USR-LOCAL-ADMIN (kind instrument, rule OWN-LAB-DEFAULT)
+APPLIED: 1 access-policy record(s) updated.
+Data dir: /test-data-dir/never-real
+Access-policy records found: 1
+No planned changes: every access-policy already matches the declared document (idempotent).
+Data dir: /test-data-dir/never-real
+Access-policy records found: 1
+No planned changes: every access-policy already matches the declared document (idempotent).
+
+stdout | src/scripts/applyOwnershipDefaults.test.ts > applyOwnershipDefaults (opt-in defaults migration, §T13) > SKIPs a record with no applicable rule and never guesses an owner
+Data dir: /test-data-dir/never-real
+Access-policy records found: 1
+SKIP ACL-INST-1: no applicable rule (kind instrument, no ownership-policy document) — not touched, no owner guessed
+No planned changes: every access-policy already matches the declared document (idempotent).
+SKIPPED: 1 record(s) with no applicable rule (never guessed an owner).
+
+stdout | src/scripts/applyOwnershipDefaults.test.ts > applyOwnershipDefaults (opt-in defaults migration, §T13) > takes the resolved data dir as an injected string (core never reads config)
+Data dir: /some/other/dir
+Access-policy records found: 1
+No planned changes: every access-policy already matches the declared document (idempotent).
+
+ ✓ src/terms/MigrateTerms.test.ts  (5 tests) 4ms
+stdout | src/transactions/recordOperation.test.ts > application record decisions > rebuilds derived Git indexes without an extra publication
+Rebuilding record index...
+[index-manager] merged 141 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 143 records
+
+ ✓ src/transactions/recordOperation.test.ts  (11 tests) 5591ms
+stdout | src/transactions/rollout.test.ts > fails startup on malformed admission without falling back to a writable repository
+Initializing app with base path: /tmp/cl-shared-contract-WnQnqp
+
+ ✓ src/transactions/rollout.test.ts  (8 tests) 5388ms
+ ✓ src/repo/RemoteTransactions.test.ts  (6 tests) 3526ms
+ ✓ src/transactions/workflowQualification.test.ts  (4 tests) 7486ms
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Initializing app with base path: /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test
+Loading schemas from: /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Failed to load predicate registry: ENOENT: no such file or directory, open '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/registry/predicates.registry.yaml'
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Loaded 4 schemas
+Added 4 schemas to validator
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Loaded 0 lint specs, 0 rules
+Loaded 0 lifecycle specs
+Loaded 0 policy bundles
+Loaded 6 material authoring profiles
+No repository configured; using durable embedded Git repository: main
+Repository storage mode: embedded-git
+  Data dir: /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/data
+Creating EmbeddedGitRepoAdapter for repository: main
+  Data dir: /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/data
+  Branch: main
+  Mode: durable local Git (no network remote)
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Failed to read lifecycle directory /home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/core/lifecycles: ENOENT: no such file or directory, scandir '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/core/lifecycles'
+Failed to load registry-kind lifecycle coverage: ENOENT: no such file or directory, open '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/registry/registry-kinds.registry.yaml'
+Failed to load policy bundles: ENOENT: no such file or directory, scandir '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/core/policy-bundles'
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Scratch workspace initialization failed: Error: Cannot initialize the scratch study: Validation failed
+    at Module.ensureScratchStudy (/home/brad/Projects/computable-lab-cc/server/src/workspace/ensureScratchStudy.ts:22:26)
+    at Module.initializeApp (/home/brad/Projects/computable-lab-cc/server/src/server.ts:578:23)
+    at /home/brad/Projects/computable-lab-cc/server/src/execution/ExecutionTaskService.test.ts:90:11
+    at async Promise.all (index 0)
+    at callSuiteHook (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:700:23)
+    at runSuite (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:892:27)
+    at runSuite (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:909:15)
+    at runFiles (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:958:5)
+    at startTests (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:967:3)
+    at file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/vitest@1.6.1_@types+node@20.19.41_jsdom@29.1.1_lightningcss@1.32.0_supports-color@7.2.0_terser@5.48.0/node_modules/vitest/dist/chunks/runtime-runBaseTests.oAvMKtQC.js:116:7
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Failed to bootstrap local admin user: Validation failed
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Loaded 0 UI specs
+Loaded 4 platform manifests from fallback
+Rebuilding record index...
+[index-manager] merged 141 seed records from /home/brad/Projects/computable-lab-cc/records/seed
+Index rebuilt: 141 records
+Index built with 141 records
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+JSON-LD index seeded with 0 records
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+<empty line>
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Biology term seeding failed (non-fatal): Error: ENOENT: no such file or directory, open '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/registry/biological-types/biological-types.yaml'
+    at Proxy.readFileSync (node:fs:624:20)
+    at loadBiologicalTypesRegistry (/home/brad/Projects/computable-lab-cc/server/src/ontology/biologicalTypes.ts:352:24)
+    at Module.loadDefaultBiologicalTypesRegistry (/home/brad/Projects/computable-lab-cc/server/src/ontology/biologicalTypes.ts:357:10)
+    at Module.seedBiologicalTerms (/home/brad/Projects/computable-lab-cc/server/src/terms/seedBiologicalTerms.ts:62:20)
+    at Module.initializeApp (/home/brad/Projects/computable-lab-cc/server/src/server.ts:687:26)
+    at /home/brad/Projects/computable-lab-cc/server/src/execution/ExecutionTaskService.test.ts:90:11
+    at async Promise.all (index 0)
+    at callSuiteHook (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:700:23)
+    at runSuite (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:892:27)
+    at runSuite (file:///mnt/vast/home/brad/git/computable-lab/node_modules/.pnpm/@vitest+runner@1.6.1/node_modules/@vitest/runner/dist/index.js:909:15) {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: '/home/brad/Projects/computable-lab-cc/server/tmp/execution-task-service-test/schema/registry/biological-types/biological-types.yaml'
+}
+
+stdout | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+App initialized
+
+stderr | src/execution/ExecutionTaskService.test.ts > ExecutionTaskService
+Seed protocol materialization failed (non-fatal): Error: Migration stopped after 0 committed chunk(s). Validation failed
+    at /home/brad/Projects/computable-lab-cc/server/src/protocols/seedProtocols.ts:57:33
+    at /home/brad/Projects/computable-lab-cc/server/src/transactions/recordOperation.ts:83:21
+    at /home/brad/Projects/computable-lab-cc/server/src/store/RecordTransactions.ts:379:31
+    at RecordTransactions.run (/home/brad/Projects/computable-lab-cc/server/src/store/RecordTransactions.ts:314:28)
+    at recordDecision (/home/brad/Projects/computable-lab-cc/server/src/transactions/recordOperation.ts:81:19)
+    at Module.recordChunks (/home/brad/Projects/computable-lab-cc/server/src/transactions/recordOperation.ts:158:22)
+    at Module.ensureSeedProtocols (/home/brad/Projects/computable-lab-cc/server/src/protocols/seedProtocols.ts:51:18)
+    at Module.initializeApp (/home/brad/Projects/computable-lab-cc/server/src/server.ts:710:19)
+    at /home/brad/Projects/computable-lab-cc/server/src/execution/ExecutionTaskService.test.ts:90:11
+    at async Promise.all (index 0) {
+  transaction: {
+    status: 'not-committed',
+    error: { code: 'validation', message: 'Validation failed' },
+    recovery: 'correct-input'
+  },
+  completedChunks: 0,
+  completedResults: []
+}
+
+ ✓ src/execution/ExecutionTaskService.test.ts  (1 test) 2058ms
+ ✓ src/repo/GitTransactionCrashes.test.ts  (5 tests) 9481ms
+ ✓ src/terms/seedBiologicalTerms.test.ts  (3 tests) 4ms
+ ✓ src/transactions/RecordDecisionCrashes.test.ts  (4 tests) 15271ms
+ ✓ src/transactions/httpDecisions.test.ts  (3 tests) 2907ms
+ ✓ src/transactions/inventory.test.ts  (5 tests) 38094ms
+ ✓ src/analysis/GcSampleCollectionIntegration.test.ts  (1 test) 29123ms
+ ✓ src/repo/EmbeddedGitRepoAdapter.test.ts  (1 test) 368ms
+ ✓ src/mcp/tools/decisionRegister.test.ts  (2 tests) 1435ms
+ ✓ src/transactions/trace.test.ts  (3 tests) 1ms
+ ✓ src/repo/withFileLock.test.ts  (2 tests) 31198ms
+
+ Test Files  35 passed (35)
+      Tests  353 passed | 2 skipped (355)
+   Start at  19:12:56
+   Duration  508.01s (transform 6.75s, setup 0ms, collect 11.38s, tests 495.91s, environment 0ms, prepare 272ms)
+
+JSON report written to /tmp/cl-transaction-qualification-824Owr/tests.json
+{"run":1,"phase":"building isolated synthetic fixture"}
+{"run":1,"phase":"compiling five-sample native review"}
+{"run":1,"phase":"accepting reviewed records with the shared record transaction"}
+{"run":1,"phase":"refreshing the native analysis data view"}
+{"run":1,"phase":"baseline complete; removing private fixture"}
+{"run":2,"phase":"building isolated synthetic fixture"}
+{"run":2,"phase":"compiling five-sample native review"}
+{"run":2,"phase":"accepting reviewed records with the shared record transaction"}
+{"run":2,"phase":"refreshing the native analysis data view"}
+{"run":2,"phase":"baseline complete; removing private fixture"}
+{"run":3,"phase":"building isolated synthetic fixture"}
+{"run":3,"phase":"compiling five-sample native review"}
+{"run":3,"phase":"accepting reviewed records with the shared record transaction"}
+{"run":3,"phase":"refreshing the native analysis data view"}
+{"run":3,"phase":"baseline complete; removing private fixture"}
+{"output":"/tmp/transactions-phase6-all.json","status":"passed","passed":355,"failed":0}

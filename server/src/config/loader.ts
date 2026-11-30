@@ -7,6 +7,7 @@
  * - Validation
  */
 
+import { publicationMode } from '../transactions/rollout.js';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -781,9 +782,13 @@ export async function loadConfig(options: LoadConfigOptions = {}): Promise<AppCo
     validateConfig(substituted);
   }
   
+  // Validate admission even when optional config validation is disabled.
+  const mode = publicationMode((substituted as Partial<AppConfig>)?.transactions);
+
   // Merge with defaults
   const partialConfig = substituted as Partial<AppConfig>;
   const config: AppConfig = {
+    transactions: { publicationMode: mode },
     server: deepMerge(DEFAULT_CONFIG.server, partialConfig.server ?? {}),
     schemas: deepMerge(DEFAULT_CONFIG.schemas, partialConfig.schemas ?? {}),
     repositories: (partialConfig.repositories ?? []).map(applyRepoDefaults),

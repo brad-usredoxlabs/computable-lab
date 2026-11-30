@@ -6,6 +6,7 @@
  * - local-filesystem → LocalRepoAdapter (plain files; dev/testing escape hatch)
  */
 
+import { publicationMode, type PublicationMode } from '../transactions/rollout.js';
 import type { RepositoryConfig } from '../config/types.js';
 import type { RepoAdapter } from './types.js';
 import { createGitRepoAdapter, GitRepoAdapter } from './GitRepoAdapter.js';
@@ -16,6 +17,7 @@ import { createEmbeddedGitRepoAdapter } from './EmbeddedGitRepoAdapter.js';
  * Options for creating a repo adapter.
  */
 export interface CreateRepoAdapterOptions {
+  publicationMode?: PublicationMode;
   /** Repository configuration from config.yaml */
   repoConfig: RepositoryConfig;
   /** Path where workspace will be created (remote Git) or base path (local filesystem) */
@@ -44,6 +46,7 @@ export async function createRepoAdapter(
   options: CreateRepoAdapterOptions
 ): Promise<RepoAdapter> {
   const { repoConfig, workspacePath, dataDir, authorName, authorEmail } = options;
+  const modeSetting = publicationMode({ publicationMode: options.publicationMode });
   const hasGitUrl = repoConfig.git?.url && repoConfig.git.url.trim().length > 0;
   const mode = repoConfig.mode ?? (hasGitUrl ? 'remote-git' : 'embedded-git');
 
@@ -62,6 +65,7 @@ export async function createRepoAdapter(
     const gitAdapter = createGitRepoAdapter({
       repoConfig,
       workspacePath,
+      publicationMode: modeSetting,
       authorName: authorName ?? 'computable-lab',
       authorEmail: authorEmail ?? 'computable-lab@localhost',
     });
@@ -81,6 +85,7 @@ export async function createRepoAdapter(
 
     const localAdapter = createLocalRepoAdapter({
       basePath: workspacePath,
+      publicationMode: modeSetting,
     });
 
     if (localAdapter.initialize) {
@@ -97,6 +102,7 @@ export async function createRepoAdapter(
 
   const embeddedAdapter = createEmbeddedGitRepoAdapter({
     repoId: repoConfig.id,
+    publicationMode: modeSetting,
     dataDir: dataDir ?? workspacePath,
     branch: repoConfig.git.branch,
     recordsDir: repoConfig.records?.directory,

@@ -1,12 +1,12 @@
 # Record transactions
 
-Phases one through five are implemented: shared contracts, the checked inventory,
+Phases one through six are implemented: shared contracts, the checked inventory,
 reproducible evidence, the [repository publisher](phase2.md),
-[shared record units of work](phase3.md) and
-[shared acceptance and ordinary authoring](phase4.md), and
-[remaining application boundaries](phase5.md). App-wide qualification and rollout
-remain phase six of the
-[app-wide plan](../app-wide-record-transactions-plan-20261129.md).
+[shared record units of work](phase3.md),
+[shared acceptance and ordinary authoring](phase4.md),
+[remaining application boundaries](phase5.md), and
+[default rollout, read-only recovery and qualification](phase6.md).
+See the [app-wide plan](../app-wide-record-transactions-plan-20261129.md).
 
 ## Contract
 

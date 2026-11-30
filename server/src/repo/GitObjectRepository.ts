@@ -1,4 +1,5 @@
 /** Atomic Git publication. Working trees and their indexes are never authoritative. */
+import { assertPublicationEnabled, publicationMode, type PublicationMode } from '../transactions/rollout.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import { committedReadSnapshotSchema, gitOidSchema, relativeRepoPathSchema, tran
 import type { CommitInfo, FileOperationResult, HistoryOptions, ListFilesOptions, RepoFile, TransactionPublicationChecks } from './types.js';
 export type PublicationPhase = 'prepared' | 'before-ref' | 'after-ref' | 'after-push' | ReferencePhase;
 export interface GitObjectRepositoryOptions {
+    publicationMode?: PublicationMode;
     repositoryId: string;
     gitDirectory: string;
     branch: string;
@@ -79,7 +81,7 @@ export class GitObjectRepository implements TransactionPublisher {
     private readonly blobs = new Map<string, Buffer>();
     private blobBytes = 0;
     private readonly fileCommits = new Map<string,string>();
-    constructor(readonly options: GitObjectRepositoryOptions) { this.ref = relativeRepoPathSchema.parse('refs/heads/' + options.branch); }
+    constructor(readonly options: GitObjectRepositoryOptions) { publicationMode({ publicationMode: options.publicationMode }); this.ref = relativeRepoPathSchema.parse('refs/heads/' + options.branch); }
     private async git(args: string[], input?: string | Buffer, env?: NodeJS.ProcessEnv): Promise<string> { return (await gitCommand(this.options.gitDirectory, args, input, env, this.options.commandCwd)).toString('utf8').trim(); }
     private async locked<T>(work: () => Promise<T>, timeoutMs?: number): Promise<T> {
         return withFileLock(join(await realpath(this.options.gitDirectory), 'computable-publication.lock'), async () => { try {
@@ -122,6 +124,7 @@ export class GitObjectRepository implements TransactionPublisher {
         await this.locked(async () => {
             if (await this.head())
                 return;
+            assertPublicationEnabled(this.options.publicationMode ?? 'enabled');
             if (initialCommit) {
                 gitOidSchema.parse(initialCommit);
                 await this.git(['cat-file', '-e', initialCommit + '^{commit}']);
@@ -320,6 +323,7 @@ export class GitObjectRepository implements TransactionPublisher {
                     const existing = await this.findReceipt(cleanIdentity(plan.request));
                     if (existing)
                         return this.finish(existing, true);
+                    assertPublicationEnabled(this.options.publicationMode ?? 'enabled');
                     const snapshot = await this.captureSnapshot();
                     if (snapshot.commit !== plan.baseCommit)
                         throw new TransactionContractError('conflict', 'Repository head changed; review against a new committed snapshot.');
@@ -459,6 +463,7 @@ export class GitObjectRepository implements TransactionPublisher {
         return this.locked(async () => {
             let published: CommitInfo | undefined;
             try {
+                if (files.length) assertPublicationEnabled(this.options.publicationMode ?? 'enabled');
                 const snapshot = await this.captureSnapshot(), paths = new Set<string>(), writes: TransactionWrite[] = [];
                 for (const file of files) {
                     relativeRepoPathSchema.parse(file.path);

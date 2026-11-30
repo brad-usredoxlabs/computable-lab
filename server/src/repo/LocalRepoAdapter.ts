@@ -5,6 +5,7 @@
  * It simulates commit info since local filesystem has no git semantics.
  */
 
+import { assertPublicationEnabled, publicationMode, type PublicationMode } from '../transactions/rollout.js';
 import { readFile, writeFile, mkdir, unlink, readdir, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -64,11 +65,14 @@ export class LocalRepoAdapter implements RepoAdapter {
   transactionCapabilities(){return legacyTransactionCapabilities('local-filesystem');}
   async publish(_plan:TransactionPlan):Promise<TransactionResult>{return {status:'not-committed',error:{code:'unsupported',message:'The filesystem backend has no atomic generation publisher.'},recovery:'correct-input'};}
 
+  private readonly mode: PublicationMode;
+  publicationMode() { return this.mode; }
   private readonly basePath: string;
   private readonly author: string;
   private readonly email: string;
   
   constructor(config: LocalRepoConfig) {
+    this.mode = publicationMode({ publicationMode: config.publicationMode });
     this.basePath = config.basePath;
     this.author = 'local-adapter';
     this.email = 'local@localhost';
@@ -189,6 +193,7 @@ export class LocalRepoAdapter implements RepoAdapter {
    * Create a new file.
    */
   async createFile(options: CreateFileOptions): Promise<FileOperationResult> {
+    try { assertPublicationEnabled(this.mode); } catch(error) { return {success:false,error:(error as Error).message}; }
     const { path, content, message } = options;
     const fullPath = this.resolvePath(path);
     
@@ -232,6 +237,7 @@ export class LocalRepoAdapter implements RepoAdapter {
    * Update an existing file.
    */
   async updateFile(options: UpdateFileOptions): Promise<FileOperationResult> {
+    try { assertPublicationEnabled(this.mode); } catch(error) { return {success:false,error:(error as Error).message}; }
     const { path, content, message, sha } = options;
     const fullPath = this.resolvePath(path);
     
@@ -280,6 +286,7 @@ export class LocalRepoAdapter implements RepoAdapter {
    * Delete a file.
    */
   async deleteFile(options: DeleteFileOptions): Promise<FileOperationResult> {
+    try { assertPublicationEnabled(this.mode); } catch(error) { return {success:false,error:(error as Error).message}; }
     const { path, message, sha } = options;
     const fullPath = this.resolvePath(path);
     

@@ -129,6 +129,8 @@ export interface FileOperationResult {
 export interface RepoAdapter {
   /** Absence means unsupported. Callers must gate transaction-required operations. */
   transactionCapabilities?(): TransactionCapabilities;
+  /** Operational admission, independent of backend atomicity. */
+  publicationMode?(): import('../transactions/rollout.js').PublicationMode;
   publish?(plan: TransactionPlan, checks?: TransactionPublicationChecks): Promise<TransactionResult>;
   /** Legacy autoCommit policy for standalone record saves; explicit transactions remain available. */
   readonly standaloneWritesEnabled?: boolean;
@@ -228,6 +230,7 @@ export interface GitHubRepoConfig {
  * Configuration for Local Repository Adapter.
  */
 export interface LocalRepoConfig {
+  publicationMode?: import('../transactions/rollout.js').PublicationMode;
   /** Base directory for the repository */
   basePath: string;
 }

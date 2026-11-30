@@ -1,5 +1,19 @@
 [
   {
+    "prefix": "scripts/transactions/qualify-browser.ts",
+    "owner": "transaction-qualification",
+    "boundary": "Explicit disposable transaction qualification and new evidence output.",
+    "migration": "phase-6-tooling",
+    "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+  },
+  {
+    "prefix": "server/src/scripts/qualifyTransactions.ts",
+    "owner": "transaction-qualification",
+    "boundary": "Explicit disposable transaction qualification and new evidence output.",
+    "migration": "phase-6-tooling",
+    "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+  },
+  {
     "prefix": "server/src/api/handlers/RecordAuthoringBoundary.ts",
     "owner": "http-record-authoring",
     "boundary": "One authenticated ordinary record create/edit/delete, draft copy or graph acceptance.",

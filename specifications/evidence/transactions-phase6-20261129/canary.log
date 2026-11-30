@@ -1,0 +1,19 @@
+
+ RUN  v1.6.1 /home/brad/Projects/computable-lab-cc/server
+
+stdout | src/transactions/rollout.test.ts > fails startup on malformed admission without falling back to a writable repository
+Initializing app with base path: /tmp/cl-shared-contract-Yf1QSH
+
+stdout | src/transactions/rollout.test.ts > fails startup on malformed admission without falling back to a writable repository
+Initializing app with base path: /tmp/cl-shared-contract-Yf1QSH
+
+ ✓ src/transactions/rollout.test.ts  (8 tests) 19389ms
+ ✓ src/transactions/workflowQualification.test.ts  (4 tests) 11629ms
+
+ Test Files  2 passed (2)
+      Tests  12 passed (12)
+   Start at  19:23:45
+   Duration  35.63s (transform 7.06s, setup 0ms, collect 3.43s, tests 31.02s, environment 0ms, prepare 772ms)
+
+JSON report written to /tmp/cl-transaction-qualification-bgVELn/tests.json
+{"output":"/tmp/transactions-phase6-canary-final.json","status":"passed","passed":12,"failed":0}

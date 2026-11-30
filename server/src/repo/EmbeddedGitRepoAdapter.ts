@@ -8,6 +8,7 @@ import { GitObjectRepository, gitCommand } from './GitObjectRepository.js';
 import { withFileLock } from './withFileLock.js';
 import type { GitStatus, SyncResult } from '../config/types.js';
 export interface EmbeddedGitRepoAdapterConfig {
+    publicationMode?: import('../transactions/rollout.js').PublicationMode;
     repoId: string;
     dataDir: string;
     branch?: string;
@@ -50,7 +51,7 @@ export class EmbeddedGitRepoAdapter extends ObjectBackedRepoAdapter {
                 await simpleGit().raw(['init', '--bare', '--initial-branch', this.branch, this.bareRepoPath]);
             const directory = await realpath(this.bareRepoPath), ref = 'refs/heads/' + this.branch;
             // Preserve any unpushed commits left by the legacy adapter. Never stage dirty files.
-            if (existsSync(join(this.worktreePath, '.git'))) {
+            if (this.publicationMode() === 'enabled' && existsSync(join(this.worktreePath, '.git'))) {
                 const legacy = simpleGit(this.worktreePath), local = await legacy.raw(['rev-parse', '--verify', ref]).then(value => value.trim()).catch(() => undefined);
                 const bare = await gitCommand(directory, ['rev-parse', '--verify', ref]).then(value => value.toString().trim()).catch(() => undefined);
                 if (local && local !== bare) {
@@ -64,7 +65,7 @@ export class EmbeddedGitRepoAdapter extends ObjectBackedRepoAdapter {
                     }
                 }
             }
-            const objects = new GitObjectRepository({ repositoryId: this.config.repoId, gitDirectory: directory, branch: this.branch, backend: 'embedded-git', authorName: this.config.authorName ?? 'computable-lab', authorEmail: this.config.authorEmail ?? 'computable-lab@localhost' });
+            const objects = new GitObjectRepository({ repositoryId: this.config.repoId, gitDirectory: directory, branch: this.branch, backend: 'embedded-git', publicationMode: this.publicationMode(), authorName: this.config.authorName ?? 'computable-lab', authorEmail: this.config.authorEmail ?? 'computable-lab@localhost' });
             await objects.initialize(join(this.config.recordsDir ?? 'records', '.gitkeep'));
             if (!existsSync(this.worktreePath))
                 await simpleGit().clone(this.bareRepoPath, this.worktreePath, ['--branch', this.branch]);
@@ -76,6 +77,7 @@ export class EmbeddedGitRepoAdapter extends ObjectBackedRepoAdapter {
             this.objects = objects;
         });
     }
+    override publicationMode() { return this.config.publicationMode ?? 'enabled'; }
     protected async repository(): Promise<GitObjectRepository> { await this.initialize(); return this.objects!; }
     async getStatus(): Promise<GitStatus> { await this.initialize(); const status = await simpleGit(this.worktreePath).status(); return { branch: status.current ?? this.branch, ahead: status.ahead, behind: status.behind, modified: status.modified, staged: status.staged, untracked: status.not_added, isClean: status.isClean() }; }
     async sync(): Promise<SyncResult> { await this.initialize(); return { success: true, pulledCommits: 0, pushedCommits: 0, status: 'clean' }; }

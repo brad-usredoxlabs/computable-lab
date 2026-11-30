@@ -370,6 +370,7 @@ export async function initializeApp(
   const configPath = findConfigPath(basePath);
 
   try {
+    if (process.env.CONFIG_PATH && !existsSync(configPath)) throw new Error('Configured application file does not exist: ' + configPath);
     appConfig = await loadConfig({ configPath });
     repoConfig = getDefaultRepository(appConfig) ?? undefined;
     
@@ -383,8 +384,9 @@ export async function initializeApp(
       }
     }
   } catch (err) {
-    console.log('No config.yaml found or error loading config, using local mode');
-    appConfig = { ...DEFAULT_APP_CONFIG };
+    // Missing files already receive defaults in loadConfig. Invalid configuration
+    // must never reopen publication by falling back to enabled defaults.
+    throw new Error('Refusing to start with invalid application configuration', { cause: err });
   }
   
   // Boot timestamp: /api/admin/reload uses it to decide whether a BOOT-ONLY surface
@@ -533,6 +535,7 @@ export async function initializeApp(
     repoConfig,
     workspacePath,
     dataDir,
+    publicationMode: appConfig?.transactions?.publicationMode ?? 'enabled',
   });
   const workspaceRoot =
     (repoAdapter as { worktreePath?: string }).worktreePath ??
@@ -586,7 +589,7 @@ export async function initializeApp(
   const credentialStore = new CredentialStore(authDir);
   const sessionStore = new SessionStore(authDir);
   const localIdentityService = new LocalIdentityService(store, sessionStore, (userId) => credentialStore.hasCredential(userId));
-  await localIdentityService.ensureLocalAdminUser();
+  if (repoAdapter.publicationMode?.() !== 'read-only') await localIdentityService.ensureLocalAdminUser();
   const ownershipPolicyService = new OwnershipPolicyService(store);
   const authorizationService = new AuthorizationService(store, ownershipPolicyService);
   // Backfill owner policies for pre-existing policy-root records that have no
@@ -1826,6 +1829,7 @@ export async function createServer(
     // Spec-sheet extraction: mounted unconditionally; Exa config is read live
     // per request so a key added in config takes effect without a restart.
     routeOpts.specSheetHandlers = createSpecSheetHandlers({ getAppConfig: () => ctx.appConfig });
+    instance.get('/transactions/status', async () => ctx.store.transactionStatus());
     installHttpDecisions(ctx,routeOpts);
     registerRoutes(instance, routeOpts);
     

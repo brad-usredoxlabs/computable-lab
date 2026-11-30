@@ -1,3 +1,4 @@
+import { assertPublicationEnabled, TransactionMonitor } from '../transactions/rollout.js';
 import { operationResultPath, type RecordOperation } from '../transactions/recordOperation.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID, createHash } from 'node:crypto';
@@ -45,6 +46,8 @@ function receiptResult(result: TransactionResult): TransactionResult {
 }
 /** Instance-scoped async context; no process-global current transaction. */
 export class RecordTransactions {
+    private readonly monitor = new TransactionMonitor();
+    status() { return this.monitor.snapshot(this.repo.publicationMode?.() ?? 'enabled', this.repo.transactionCapabilities?.()); }
     private readonly actors = new AsyncLocalStorage<string>();
     private readonly preparation = new AsyncLocalStorage<{store:RecordStore;committed:RecordStore;overlay:TransactionRepository;pending:Set<Promise<unknown>>;fail:(error:unknown)=>void}>();
     private readonly context = new AsyncLocalStorage<Context>();
@@ -94,6 +97,7 @@ export class RecordTransactions {
     /** Pure staging for long preparation. No root async context, publication lock or transaction deadline is held. */
     async prepare<T>(prepare:(store:RecordStore)=>Promise<T>):Promise<{value:T;apply:()=>Promise<void>}> {
         if(this.context.getStore())throw new TransactionContractError('forbidden','External preparation cannot run in an open record transaction.');
+        assertPublicationEnabled(this.repo.publicationMode?.() ?? 'enabled');
         const snapshot=await this.repo.captureSnapshot!(),overlay=new TransactionRepository(this.repo,snapshot);
         const raw=this.factory.create(overlay,{onUpsert(){},onDelete(){}},true);
         const options=new Map<string,Options>(),pending=new Set<Promise<unknown>>();let failure:unknown;
@@ -304,7 +308,13 @@ export class RecordTransactions {
         context.metadata = { ...this.facade(committed), create: input => this.track(context, this.stage(context, 'create', input, true)) };
         return context;
     }
-    async run<T>(input: TransactionRequest, work: (store: RecordStore) => Promise<T>, internal?: {
+    async run<T>(input: TransactionRequest, work: (store: RecordStore) => Promise<T>, internal?: {trusted:boolean;ownership:boolean}): Promise<RecordTransactionOutcome<T>> {
+        if (this.context.getStore()) return this.runUnit(input,work,internal);
+        const started=performance.now();
+        try { const result=await this.runUnit(input,work,internal);this.monitor.observe(result,performance.now()-started);return result; }
+        catch(error) { this.monitor.observe(fail(error),performance.now()-started);throw error; }
+    }
+    private async runUnit<T>(input: TransactionRequest, work: (store: RecordStore) => Promise<T>, internal?: {
         trusted: boolean;
         ownership: boolean;
     }): Promise<RecordTransactionOutcome<T>> {
@@ -344,7 +354,7 @@ export class RecordTransactions {
             existing = await this.repo.lookupReceipt!(identity(request));
             if (existing) {
                 validatePublishedReceipt(existing, request);
-                return await this.recover(request);
+                return await this.recoverUnit(request);
             }
         }
         catch (error) {
@@ -352,6 +362,7 @@ export class RecordTransactions {
                 return fail(error);
             return { status: 'outcome-unknown', identity: identity(request), diagnostic: error instanceof Error ? error.message : String(error), recovery: 'lookup-receipt' };
         }
+        try { assertPublicationEnabled(this.repo.publicationMode?.() ?? 'enabled'); } catch(error) { return fail(error); }
         let snapshot: CommittedReadSnapshot;
         try {
             snapshot = await this.repo.captureSnapshot!();
@@ -518,6 +529,10 @@ export class RecordTransactions {
         }
     }
     async recover(input: TransactionRequest): Promise<TransactionResult> {
+        const started=performance.now(),result=await this.recoverUnit(input);
+        this.monitor.observe(result,performance.now()-started);return result;
+    }
+    private async recoverUnit(input: TransactionRequest): Promise<TransactionResult> {
         let request: TransactionRequest;
         try {
             request = transactionRequestSchema.parse(input);

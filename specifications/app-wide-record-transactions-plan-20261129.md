@@ -1,6 +1,6 @@
 # App-wide record transactions and Git write batching
 
-Status: phases one through five implemented; phase six is app-wide workflow qualification and rollout.
+Status: phases one through six implemented; transactions are the default for Git repositories.
 
 ## Decision
 
@@ -236,6 +236,9 @@ the shared boundary; direct adapter mutations require a documented infrastructur
 exception. GC must not retain a special batching implementation.
 
 ### 6. Qualify and enable app-wide
+
+Implemented 2026-11-29: [default admission, rollback and workflow qualification](transactions/phase6.md),
+with [staged qualification and timing evidence](evidence/transactions-phase6-20261129/README.md).
 
 Use a shared rollout switch/capability, observe one representative service path,
 then expand by the inventory. Transactions become the default. Keep rollback and

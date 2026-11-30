@@ -8,6 +8,7 @@ import { GitObjectRepository } from './GitObjectRepository.js';
 import { withFileLock } from './withFileLock.js';
 import type { GitStatus, RepositoryConfig, SyncResult } from '../config/types.js';
 export interface GitRepoAdapterConfig {
+    publicationMode?: import('../transactions/rollout.js').PublicationMode;
     repoConfig: RepositoryConfig;
     workspacePath: string;
     authorName?: string;
@@ -55,7 +56,7 @@ export class GitRepoAdapter extends ObjectBackedRepoAdapter {
             if (!remotes.some(remote => remote.name === 'origin'))
                 await git.addRemote('origin', this.authenticatedUrl());
             const common = resolve(workspace, (await git.raw(['rev-parse', '--git-common-dir'])).trim());
-            const objects = new GitObjectRepository({ repositoryId: this.options.repoConfig.id, gitDirectory: common, commandCwd: workspace, branch: this.branch, backend: 'remote-git', authorName: this.options.authorName ?? 'computable-lab', authorEmail: this.options.authorEmail ?? 'computable-lab@localhost', minimumDurability: this.automaticPush ? 'remote-ack' : 'local-commit' });
+            const objects = new GitObjectRepository({ repositoryId: this.options.repoConfig.id, gitDirectory: common, commandCwd: workspace, branch: this.branch, backend: 'remote-git', publicationMode: this.publicationMode(), authorName: this.options.authorName ?? 'computable-lab', authorEmail: this.options.authorEmail ?? 'computable-lab@localhost', minimumDurability: this.automaticPush ? 'remote-ack' : 'local-commit' });
             const ref = 'refs/heads/' + this.branch, exists = await git.raw(['rev-parse', '--verify', ref]).then(() => true).catch(() => false);
             let initial: string | undefined;
             if (!exists) {
@@ -82,6 +83,7 @@ export class GitRepoAdapter extends ObjectBackedRepoAdapter {
             this.objects = objects;
         });
     }
+    override publicationMode() { return this.options.publicationMode ?? 'enabled'; }
     protected async repository(): Promise<GitObjectRepository> { await this.initialize(); return this.objects!; }
     protected override async readRepository(): Promise<GitObjectRepository> { const repo = await this.repository(), sync = this.options.repoConfig.sync; if (sync.mode !== 'manual' && Date.now() - this.lastPull > (sync.pullIntervalSeconds ?? 60) * 1000) {
         this.lastPull = Date.now();

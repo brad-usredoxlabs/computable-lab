@@ -13,6 +13,7 @@ export interface AppConfig {
   server: ServerConfig;
   schemas: SchemaConfig;
   repositories: RepositoryConfig[];
+  transactions?: { publicationMode?: 'enabled' | 'read-only' };
   /**
    * External storage devices (S3 bucket/NAS, or local mount such as a USB
    * stick). Large raw instrument data lives here, referenced from git records.
@@ -570,6 +571,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     bundledDir: './schema',
   },
   repositories: [],
+  transactions: { publicationMode: 'enabled' },
   storageDevices: [],
   execution: {
     mode: 'local',

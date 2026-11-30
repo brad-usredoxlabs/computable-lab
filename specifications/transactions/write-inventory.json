@@ -18,12 +18,12 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 1932,
-  "filesWithSites": 346,
+  "filesScanned": 1935,
+  "filesWithSites": 348,
   "counts": {
-    "filesystem-read": 353,
-    "filesystem-write": 304,
-    "git-process": 21,
+    "filesystem-read": 355,
+    "filesystem-write": 313,
+    "git-process": 22,
     "git-publication": 18,
     "record-write": 356,
     "repository-write": 36
@@ -764,6 +764,118 @@
       "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary. Entry: <module>.",
       "migration": "phase-5-external-or-declared-reader",
       "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+    },
+    {
+      "id": "d728be10d9a4087838e0-0",
+      "file": "scripts/transactions/qualify-browser.ts",
+      "line": 15,
+      "column": 158,
+      "kind": "filesystem-write",
+      "method": "mkdir",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "mkdir(output)",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "28c4b8479e5a3ddc90ea-0",
+      "file": "scripts/transactions/qualify-browser.ts",
+      "line": 25,
+      "column": 9,
+      "kind": "filesystem-write",
+      "method": "writeFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "writeFile(dirs.configPath,renderThrowawayConfig(dirs,ports).replace('id: journeys-mnt','id: source'))",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "e80d4353a89ff4cda072-0",
+      "file": "scripts/transactions/qualify-browser.ts",
+      "line": 34,
+      "column": 59,
+      "kind": "filesystem-write",
+      "method": "cp",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "cp(join(fixture.source,'SAMPLE.D'),join(fixture.source,name),{recursive:true})",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "5fb2c034c0b40fe2425b-0",
+      "file": "scripts/transactions/qualify-browser.ts",
+      "line": 45,
+      "column": 81,
+      "kind": "git-process",
+      "method": "execFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "count",
+      "call": "execFileSync('git',['--git-dir',repo.bareRepoPath,'rev-list','--count','main'],{encoding:'utf8'})",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: count.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "8b27b1b6aea82742d29a-0",
+      "file": "scripts/transactions/qualify-browser.ts",
+      "line": 65,
+      "column": 53,
+      "kind": "filesystem-write",
+      "method": "mkdir",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "mkdir(readOnlyLogs)",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "069ea802bab4086c0c90-0",
+      "file": "scripts/transactions/qualify-browser.ts",
+      "line": 66,
+      "column": 9,
+      "kind": "filesystem-write",
+      "method": "writeFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "writeFile(dirs.configPath,renderThrowawayConfig(dirs,ports).replace('id: journeys-mnt','id: source')+'\\ntransactions:\\n publicationMode: read-only\\n')",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "b8be4d02541ce913d592-0",
+      "file": "scripts/transactions/qualify-browser.ts",
+      "line": 86,
+      "column": 52,
+      "kind": "filesystem-write",
+      "method": "writeFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "writeFile(join(output,'report.json'),JSON.stringify(report,null,2)+'\\n',{flag:'wx'})",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
     },
     {
       "id": "f48c2a19775a998d7c12-0",
@@ -6256,7 +6368,7 @@
     {
       "id": "8af7baf40f7e8da0c620-0",
       "file": "server/src/config/loader.ts",
-      "line": 767,
+      "line": 768,
       "column": 25,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -13472,7 +13584,7 @@
     {
       "id": "2c40dad7c525e9385a6d-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 46,
+      "line": 47,
       "column": 15,
       "kind": "filesystem-write",
       "method": "mkdir",
@@ -13488,7 +13600,7 @@
     {
       "id": "f514325883c585b47931-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 47,
+      "line": 48,
       "column": 15,
       "kind": "filesystem-write",
       "method": "mkdir",
@@ -13504,7 +13616,7 @@
     {
       "id": "4abbaaf7587dd3e95c5d-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 50,
+      "line": 51,
       "column": 23,
       "kind": "git-publication",
       "method": "raw",
@@ -13520,7 +13632,7 @@
     {
       "id": "81bcccbb490006ceb2fa-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 54,
+      "line": 55,
       "column": 76,
       "kind": "git-publication",
       "method": "raw",
@@ -13536,7 +13648,7 @@
     {
       "id": "452b14dbb2cff5b400b9-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 62,
+      "line": 63,
       "column": 35,
       "kind": "git-publication",
       "method": "raw",
@@ -13552,7 +13664,7 @@
     {
       "id": "6329332c2b2c8034f974-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 63,
+      "line": 64,
       "column": 98,
       "kind": "git-publication",
       "method": "raw",
@@ -13568,7 +13680,7 @@
     {
       "id": "27fb5af41029ca12300b-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 70,
+      "line": 71,
       "column": 23,
       "kind": "git-publication",
       "method": "clone",
@@ -13584,7 +13696,7 @@
     {
       "id": "9fa1cf38fbc5e4da92dd-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 73,
+      "line": 74,
       "column": 23,
       "kind": "git-publication",
       "method": "init",
@@ -13600,7 +13712,7 @@
     {
       "id": "ba185700d9d9eb0d0f69-0",
       "file": "server/src/repo/EmbeddedGitRepoAdapter.ts",
-      "line": 74,
+      "line": 75,
       "column": 23,
       "kind": "git-publication",
       "method": "addRemote",
@@ -13616,7 +13728,7 @@
     {
       "id": "b3f1d32d344a21b1c80f-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 43,
+      "line": 45,
       "column": 23,
       "kind": "git-process",
       "method": "spawn",
@@ -13632,7 +13744,7 @@
     {
       "id": "e41eb304e9b3dfef1f8b-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 97,
+      "line": 99,
       "column": 46,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -13648,7 +13760,7 @@
     {
       "id": "afc696e8bd7ecd8f6bf0-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 104,
+      "line": 106,
       "column": 39,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -13664,7 +13776,7 @@
     {
       "id": "91e1bd28a73780a3b26f-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 255,
+      "line": 258,
       "column": 33,
       "kind": "filesystem-write",
       "method": "mkdtemp",
@@ -13680,7 +13792,7 @@
     {
       "id": "3a78fc062ad0f5ebd78e-0",
       "file": "server/src/repo/GitObjectRepository.ts",
-      "line": 282,
+      "line": 285,
       "column": 19,
       "kind": "filesystem-write",
       "method": "rm",
@@ -13696,7 +13808,7 @@
     {
       "id": "63a53da961ffb63c823d-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 48,
+      "line": 49,
       "column": 15,
       "kind": "filesystem-write",
       "method": "mkdir",
@@ -13712,7 +13824,7 @@
     {
       "id": "358558abce557c942286-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 50,
+      "line": 51,
       "column": 19,
       "kind": "filesystem-write",
       "method": "mkdir",
@@ -13728,7 +13840,7 @@
     {
       "id": "c53387a5a799e63985d8-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 53,
+      "line": 54,
       "column": 23,
       "kind": "git-publication",
       "method": "init",
@@ -13744,7 +13856,7 @@
     {
       "id": "e3a1db1b7fb256824c15-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 56,
+      "line": 57,
       "column": 23,
       "kind": "git-publication",
       "method": "addRemote",
@@ -13760,7 +13872,7 @@
     {
       "id": "6ca2d513e3859f56a87f-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 57,
+      "line": 58,
       "column": 54,
       "kind": "git-publication",
       "method": "raw",
@@ -13776,7 +13888,7 @@
     {
       "id": "59aa732192da61b75ceb-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 59,
+      "line": 60,
       "column": 69,
       "kind": "git-publication",
       "method": "raw",
@@ -13792,7 +13904,7 @@
     {
       "id": "0a5f174ae4f7b3433058-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 62,
+      "line": 63,
       "column": 43,
       "kind": "git-publication",
       "method": "raw",
@@ -13808,7 +13920,7 @@
     {
       "id": "c438b6c88d6399cd090d-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 64,
+      "line": 65,
       "column": 27,
       "kind": "git-publication",
       "method": "raw",
@@ -13824,7 +13936,7 @@
     {
       "id": "513840c0af002cbf37e2-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 67,
+      "line": 68,
       "column": 42,
       "kind": "git-publication",
       "method": "raw",
@@ -13840,7 +13952,7 @@
     {
       "id": "48618351296c56c2fa87-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 71,
+      "line": 72,
       "column": 52,
       "kind": "git-publication",
       "method": "raw",
@@ -13856,7 +13968,7 @@
     {
       "id": "6d97a19921f9bdb5312d-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 73,
+      "line": 74,
       "column": 31,
       "kind": "git-publication",
       "method": "raw",
@@ -13872,7 +13984,7 @@
     {
       "id": "513840c0af002cbf37e2-1",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 78,
+      "line": 79,
       "column": 35,
       "kind": "git-publication",
       "method": "raw",
@@ -13888,7 +14000,7 @@
     {
       "id": "cdaf52bc697f9e058063-0",
       "file": "server/src/repo/GitRepoAdapter.ts",
-      "line": 80,
+      "line": 81,
       "column": 23,
       "kind": "git-publication",
       "method": "raw",
@@ -13904,7 +14016,7 @@
     {
       "id": "54a17966a29a18277da8-0",
       "file": "server/src/repo/LocalRepoAdapter.ts",
-      "line": 81,
+      "line": 85,
       "column": 11,
       "kind": "filesystem-write",
       "method": "mkdir",
@@ -13920,7 +14032,7 @@
     {
       "id": "0f5944f128ef30b1198e-0",
       "file": "server/src/repo/LocalRepoAdapter.ts",
-      "line": 100,
+      "line": 104,
       "column": 29,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -13936,7 +14048,7 @@
     {
       "id": "136c016ef6e64ef6925e-0",
       "file": "server/src/repo/LocalRepoAdapter.ts",
-      "line": 165,
+      "line": 169,
       "column": 27,
       "kind": "filesystem-read",
       "method": "readdir",
@@ -13952,7 +14064,7 @@
     {
       "id": "fd81629ac004dc9b3fa0-0",
       "file": "server/src/repo/LocalRepoAdapter.ts",
-      "line": 206,
+      "line": 211,
       "column": 13,
       "kind": "filesystem-write",
       "method": "mkdir",
@@ -13968,7 +14080,7 @@
     {
       "id": "be0390cb4bb843cca002-0",
       "file": "server/src/repo/LocalRepoAdapter.ts",
-      "line": 209,
+      "line": 214,
       "column": 13,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -13984,7 +14096,7 @@
     {
       "id": "47aac05cc30ffa58d5af-0",
       "file": "server/src/repo/LocalRepoAdapter.ts",
-      "line": 257,
+      "line": 263,
       "column": 13,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -14000,7 +14112,7 @@
     {
       "id": "289ae00d463b2fd45314-0",
       "file": "server/src/repo/LocalRepoAdapter.ts",
-      "line": 305,
+      "line": 312,
       "column": 13,
       "kind": "filesystem-write",
       "method": "unlink",
@@ -14016,7 +14128,7 @@
     {
       "id": "af39a7314a212a46e753-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 35,
+      "line": 36,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -14032,7 +14144,7 @@
     {
       "id": "517dcce692f78910014d-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 38,
+      "line": 39,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -14048,7 +14160,7 @@
     {
       "id": "10173761abfbde18cc89-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 41,
+      "line": 42,
       "column": 49,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -14064,7 +14176,7 @@
     {
       "id": "8b48e546f054bd15b3d4-0",
       "file": "server/src/repo/ObjectBackedRepoAdapter.ts",
-      "line": 54,
+      "line": 55,
       "column": 16,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -14460,6 +14572,86 @@
       "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary. Entry: main.",
       "migration": "phase-5-external-or-declared-reader",
       "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+    },
+    {
+      "id": "98f70822e5409f5f53d8-0",
+      "file": "server/src/scripts/qualifyTransactions.ts",
+      "line": 32,
+      "column": 23,
+      "kind": "filesystem-write",
+      "method": "mkdtemp",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "mkdtemp(join(tmpdir(),'cl-transaction-qualification-'))",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "f235452c8cbd0f248c19-0",
+      "file": "server/src/scripts/qualifyTransactions.ts",
+      "line": 40,
+      "column": 33,
+      "kind": "filesystem-read",
+      "method": "readFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "readFile(json,'utf8')",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "0e4b1560f67243bb7d87-0",
+      "file": "server/src/scripts/qualifyTransactions.ts",
+      "line": 46,
+      "column": 37,
+      "kind": "filesystem-read",
+      "method": "readFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "readFile(resolve(root,'specifications/evidence/transactions-phase1-20261129/baseline-1.json'),'utf8')",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "639ee372e0119bfb4564-0",
+      "file": "server/src/scripts/qualifyTransactions.ts",
+      "line": 61,
+      "column": 58,
+      "kind": "filesystem-write",
+      "method": "writeFile",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "writeFile(output,JSON.stringify(report,null,2)+'\\n',{flag:'wx'})",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
+    },
+    {
+      "id": "8326285a5493fb7e0376-0",
+      "file": "server/src/scripts/qualifyTransactions.ts",
+      "line": 61,
+      "column": 129,
+      "kind": "filesystem-write",
+      "method": "rm",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "rm(directory,{recursive:true,force:true})",
+      "owner": "transaction-qualification",
+      "boundary": "Explicit disposable transaction qualification and new evidence output. Entry: <module>.",
+      "migration": "phase-6-tooling",
+      "notes": "Fixed test campaigns/fixtures only; never loads live configuration or accepts a live data root. Own child process cleanup; report paths cannot overwrite existing output."
     },
     {
       "id": "c5d413c0650cbfa7951c-0",
@@ -15504,7 +15696,7 @@
     {
       "id": "b854958165066f3458f3-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 294,
+      "line": 295,
       "column": 19,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -15520,7 +15712,7 @@
     {
       "id": "89263b051d891d2c7426-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 551,
+      "line": 552,
       "column": 17,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -15536,7 +15728,7 @@
     {
       "id": "f5d6312bfd1a3491a520-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 691,
+      "line": 692,
       "column": 23,
       "kind": "record-write",
       "method": "create",
@@ -15552,7 +15744,7 @@
     {
       "id": "2b1cc3669919607c53ff-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 761,
+      "line": 762,
       "column": 26,
       "kind": "repository-write",
       "method": "createFile",
@@ -15568,7 +15760,7 @@
     {
       "id": "ce9b99a96aeafaa500f9-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 843,
+      "line": 844,
       "column": 23,
       "kind": "record-write",
       "method": "update",
@@ -15584,7 +15776,7 @@
     {
       "id": "f248e2c6dba07a706710-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1024,
+      "line": 1025,
       "column": 15,
       "kind": "repository-write",
       "method": "createFile",
@@ -15600,7 +15792,7 @@
     {
       "id": "d3334cbaa286791ebee9-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1031,
+      "line": 1032,
       "column": 15,
       "kind": "repository-write",
       "method": "updateFile",
@@ -15616,7 +15808,7 @@
     {
       "id": "b100374d2995ebf04b7d-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1125,
+      "line": 1126,
       "column": 23,
       "kind": "record-write",
       "method": "delete",
@@ -15632,7 +15824,7 @@
     {
       "id": "07b943654da434bdb0cd-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1229,
+      "line": 1230,
       "column": 24,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -15648,7 +15840,7 @@
     {
       "id": "ca3f7bb23e9481ba3469-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1237,
+      "line": 1238,
       "column": 24,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15664,7 +15856,7 @@
     {
       "id": "f9f5a8da0f090a6b21e5-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1247,
+      "line": 1248,
       "column": 17,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15680,7 +15872,7 @@
     {
       "id": "ca3f7bb23e9481ba3469-1",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1289,
+      "line": 1290,
       "column": 26,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15696,7 +15888,7 @@
     {
       "id": "4613eed315e5d7792a46-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 133,
+      "line": 137,
       "column": 74,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -15712,7 +15904,7 @@
     {
       "id": "380c8d5f1d14348b9084-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 134,
+      "line": 138,
       "column": 39,
       "kind": "repository-write",
       "method": "updateFile",
@@ -15728,7 +15920,7 @@
     {
       "id": "6862eccc8bf2ba377543-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 135,
+      "line": 139,
       "column": 32,
       "kind": "repository-write",
       "method": "createFile",
@@ -15744,7 +15936,7 @@
     {
       "id": "2e64a2d9ef7031f4faf9-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 144,
+      "line": 148,
       "column": 72,
       "kind": "record-write",
       "method": "delete",
@@ -15760,7 +15952,7 @@
     {
       "id": "05b37cdbd3cb98e709ec-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 145,
+      "line": 149,
       "column": 37,
       "kind": "record-write",
       "method": "update",
@@ -15776,7 +15968,7 @@
     {
       "id": "0a8e4fcd3f3466ecac47-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 146,
+      "line": 150,
       "column": 28,
       "kind": "record-write",
       "method": "create",
@@ -15792,7 +15984,7 @@
     {
       "id": "d0958a1d05a427ccd386-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 208,
+      "line": 212,
       "column": 30,
       "kind": "record-write",
       "method": "create",
@@ -15808,7 +16000,7 @@
     {
       "id": "c619cb21a9ad9453e31d-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 208,
+      "line": 212,
       "column": 68,
       "kind": "record-write",
       "method": "update",
@@ -15824,7 +16016,7 @@
     {
       "id": "d945a7337535d8466ff5-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 208,
+      "line": 212,
       "column": 106,
       "kind": "record-write",
       "method": "delete",
@@ -15840,7 +16032,7 @@
     {
       "id": "1a8e329baabb1c34ff0c-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 241,
+      "line": 245,
       "column": 50,
       "kind": "record-write",
       "method": "create",
@@ -15856,7 +16048,7 @@
     {
       "id": "66b71c82ddd26c45bdeb-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 241,
+      "line": 245,
       "column": 129,
       "kind": "record-write",
       "method": "update",
@@ -15872,7 +16064,7 @@
     {
       "id": "8f3335117faa4e4f668d-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 241,
+      "line": 245,
       "column": 188,
       "kind": "record-write",
       "method": "delete",
@@ -15888,7 +16080,7 @@
     {
       "id": "661776cad500fc094ad6-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 281,
+      "line": 285,
       "column": 29,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -15904,7 +16096,7 @@
     {
       "id": "ab0a43f7c011f402679d-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 422,
+      "line": 433,
       "column": 67,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -15920,7 +16112,7 @@
     {
       "id": "cca28fd8821ae6c7e98e-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 455,
+      "line": 466,
       "column": 78,
       "kind": "record-write",
       "method": "create",
@@ -15936,7 +16128,7 @@
     {
       "id": "2b974615c0e7248dde2d-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 455,
+      "line": 466,
       "column": 145,
       "kind": "record-write",
       "method": "update",
@@ -15952,7 +16144,7 @@
     {
       "id": "e11f08452551494357d5-0",
       "file": "server/src/store/RecordTransactions.ts",
-      "line": 455,
+      "line": 466,
       "column": 192,
       "kind": "record-write",
       "method": "delete",
