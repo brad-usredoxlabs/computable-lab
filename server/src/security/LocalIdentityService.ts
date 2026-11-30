@@ -72,6 +72,7 @@ export class LocalIdentityService {
         username: 'local-admin',
         displayName: 'Local Admin',
         status: 'active',
+        email: 'admin@computable-lab.local',
         createdAt: now,
         updatedAt: now,
       },

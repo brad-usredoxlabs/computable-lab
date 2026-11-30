@@ -16,11 +16,7 @@ export function GcSampleCollection(props:Props){
  const source=sources.find(s=>s.measurementId===measurement)
  const act=async(work:()=>Promise<void>)=>{setError('');try{await work()}catch(e){setError((e as Error).message)}}
  const addFolders=(folders:GcFolder[])=>onDraft([...draft,...folders.map(folder=>({folder,label:folder.directoryKey.split('/').at(-1)||folder.directoryKey}))])
- const useResult=(row:GcCollectionRow,analysisRunId:string)=>{
-  const input={measurementId:row.measurementRef.id,analysisRunId,label:row.label},index=draft.findIndex(s=>s.measurementId===row.measurementRef.id)
-  onDraft(index<0?[...draft,input]:draft.map((item,i)=>i===index?input:item))
- }
- return <section className="gc-analysis__collection" aria-label="GC sample collection" data-journey-board="gc-analysis-collection" tabIndex={-1}>
+ return <section className="gc-analysis__collection" aria-label="GC sample collection" data-journey-board="gc-analysis-select" tabIndex={-1}>
   <h2>Sample collection</h2><p>Name your collection and choose the GC acquisition folders to include.</p>
   {error&&<p role="alert">{error}</p>}
   <label>Saved collection<select aria-label="Saved GC collection" disabled={disabled} value={String(collectionRef?.id??'')} onChange={e=>props.onSelect(collections.find(c=>c.recordId===e.target.value)?.ref??null)}><option value="">New collection</option>{collections.map(c=><option key={c.recordId} value={c.recordId}>{c.payload.title} · {c.payload.createdAt}</option>)}</select></label>
@@ -40,6 +36,6 @@ export function GcSampleCollection(props:Props){
    {!standardRef&&<p>Choose an accepted annotated standard before saving this collection.</p>}
    <button type="button" disabled={!standardRef||!title.trim()} onClick={()=>void act(()=>props.onReview({operation:'save-gc-sample-collection',runId,annotatedStandardRef:standardRef,title:title.trim(),samples:draft,...(collectionRef?{previousRef:collectionRef}:{})}))}>Review sample collection</button>
   </fieldset>
-  {selected&&<><h3>Saved samples and attempts</h3><div className="gc-analysis__collection-table"><table><thead><tr><th>Sample</th><th>Selected evidence</th><th>Integration attempts</th><th>Actions</th></tr></thead><tbody>{selected.payload.samples.map(row=><tr key={row.id} aria-current={props.selectedSampleId===row.id?'true':undefined}><th scope="row">{row.label}</th><td>{row.state==='ready'?'Ready: selected successful integration':'Needs integration'}{row.integrationRef&&<small> {row.integrationRef.id}</small>}{row.diagnostic&&<p role="alert">{row.diagnostic}</p>}</td><td>{row.attempts.map(attempt=><div key={attempt.analysisRunId}>{attempt.analysisRunId}: {attempt.status}{attempt.status==='succeeded'&&attempt.analysisRunId!==row.integrationRef?.id?' (not selected)':''}{!!attempt.error&&<p>{String(attempt.error)}</p>}{attempt.status==='queued'&&props.runnableRunIds.includes(attempt.analysisRunId)&&<button type="button" disabled={disabled||!row.available} onClick={()=>void act(()=>props.onRun(attempt.analysisRunId))}>Run reviewed integration for {row.label}</button>}{attempt.status==='succeeded'&&attempt.analysisRunId!==row.integrationRef?.id&&<button type="button" disabled={disabled||!row.available} onClick={()=>useResult(row,attempt.analysisRunId)}>Select result for {row.label}</button>}</div>)}</td><td><button type="button" disabled={disabled||!row.available} onClick={()=>props.onPrepare(row.id)}>Prepare {row.label}</button></td></tr>)}</tbody></table></div><p>Selecting a result updates the membership draft above. Review and save it to pin that result as collection evidence. A failed attempt keeps the earlier selected result.</p></>}
+  {selected&&<p>Saved collection has {selected.payload.samples.length} sample(s). Go to <strong>Integrate and compare</strong> to run missing integrations and review the value table.</p>}
  </section>
 }

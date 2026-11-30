@@ -26,7 +26,15 @@ export interface SampleComparisonProps {
   /** The standard's own acquisition, so both traces can be stacked on one time axis. */
   standardAcquisition?: { deviceId: string; directoryKey: string }
   /** The exact settings the standard was integrated with. */
-  timedEvents: Array<{ at_min: number; integration: 'on' | 'off' }>
+  timedEvents: Array<{
+    at_min: number
+    integration: 'on' | 'off'
+    /** Regional overrides declared on the standard's integration. */
+    slope_sensitivity?: number
+    peak_width_s?: number
+    area_reject_pa_min?: number
+    height_reject_pa?: number
+  }>
   areaRejectPaMin?: number
   /** The reviewed standard's named peaks (identity + measured RT). */
   assignments: GcAssignment[]
@@ -64,20 +72,25 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
   /** Compact row name: the fatty-acid chain designation + chemical name, e.g.
    *  "C8:0 · Methyl caprylate" — the chemical assignment must be visible, not
    *  only in the tooltip. */
+  const findCandidate = (compoundId: string) =>
+    library?.candidates.find(
+      (entry) => entry.compoundId === compoundId || (entry.aliases ?? []).includes(compoundId),
+    )
   const shortComponentName = (compoundId: string, fallback: string): string => {
-    const candidate = library?.candidates.find((entry) => entry.compoundId === compoundId)
+    const candidate = findCandidate(compoundId)
     if (!candidate) return fallback
-    return candidate.chain ? `${candidate.chain} · ${candidate.name}` : candidate.name
+    // The stored label already carries the nomenclature ("Methyl oleate — C18:1 (c9)").
+    return candidate.name
   }
 
   const fullComponentName = (compoundId: string, fallback: string): string => {
-    const candidate = library?.candidates.find((entry) => entry.compoundId === compoundId)
+    const candidate = findCandidate(compoundId)
     if (!candidate) return fallback
-    const parts: string[] = []
-    if (candidate.chain) parts.push(candidate.chain)
-    parts.push(candidate.name)
+    const parts: string[] = [candidate.name]
     if (candidate.cas) parts.push(`CAS ${candidate.cas}`)
-    if (typeof candidate.fractionPercent === 'number') parts.push(`${candidate.fractionPercent}% by weight`)
+    if (typeof candidate.concentrationMgPerMl === 'number') parts.push(`${candidate.concentrationMgPerMl} mg/mL`)
+    else if (typeof candidate.fractionPercent === 'number') parts.push(`${candidate.fractionPercent}% by weight`)
+    if (typeof candidate.referenceRtMin === 'number') parts.push(`supplier tR ${candidate.referenceRtMin.toFixed(2)} min`)
     return parts.join(' · ')
   }
   const [devices, setDevices] = useState<Device[] | null>(null)
@@ -129,6 +142,21 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
     }
   }
 
+  /**
+   * The declared timed events, WITH their regional settings. The sample must be
+   * integrated under the same regime as the standard (that is the whole point of
+   * a regional threshold), so these are sent as timedEvents — the solvent
+   * exclusions are already among them as off/on pairs.
+   */
+  const declaredEvents = timedEvents.map((event) => ({
+    atMin: Number(event.at_min),
+    integration: event.integration,
+    ...(event.slope_sensitivity !== undefined ? { slopeSensitivity: Number(event.slope_sensitivity) } : {}),
+    ...(event.peak_width_s !== undefined ? { peakWidthS: Number(event.peak_width_s) } : {}),
+    ...(event.area_reject_pa_min !== undefined ? { areaRejectPaMin: Number(event.area_reject_pa_min) } : {}),
+    ...(event.height_reject_pa !== undefined ? { heightRejectPa: Number(event.height_reject_pa) } : {}),
+  }))
+
   const compare = async () => {
     if (!sampleKey) return
     setBusy('Integrating the sample with the standard\'s settings…')
@@ -139,24 +167,28 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
        apiClient.previewGcIntegration({
         deviceId: selectedDevice,
         directoryKey: sampleKey,
-        solventExclusions: timedEvents
-          .filter((event) => event.integration === 'off')
-          .map((event) => {
-            const on = timedEvents.find((other) => other.integration === 'on' && other.at_min > event.at_min)
-            return { startMin: event.at_min, endMin: on?.at_min ?? event.at_min }
-          }),
+        ...(declaredEvents.length ? { timedEvents: declaredEvents } : {
+          solventExclusions: timedEvents
+            .filter((event) => event.integration === 'off')
+            .map((event) => {
+              const on = timedEvents.find((other) => other.integration === 'on' && other.at_min > event.at_min)
+              return { startMin: event.at_min, endMin: on?.at_min ?? event.at_min }
+            }),
+        }),
         areaRejectPaS: Number(sampleAreaRejectPaS) || 0,
        }),
        standardAcquisition
         ? apiClient.previewGcIntegration({
            deviceId: standardAcquisition.deviceId,
            directoryKey: standardAcquisition.directoryKey,
-           solventExclusions: timedEvents
-            .filter((event) => event.integration === 'off')
-            .map((event) => {
-             const on = timedEvents.find((other) => other.integration === 'on' && other.at_min > event.at_min)
-             return { startMin: event.at_min, endMin: on?.at_min ?? event.at_min }
-            }),
+           ...(declaredEvents.length ? { timedEvents: declaredEvents } : {
+             solventExclusions: timedEvents
+              .filter((event) => event.integration === 'off')
+              .map((event) => {
+               const on = timedEvents.find((other) => other.integration === 'on' && other.at_min > event.at_min)
+               return { startMin: event.at_min, endMin: on?.at_min ?? event.at_min }
+              }),
+           }),
            ...(areaRejectPaMin !== undefined ? { areaRejectPaMin } : {}),
           })
         : Promise.resolve(null),
@@ -166,8 +198,8 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
         : Promise.resolve(null),
       ])
       setSampleTrace({ timeMin: sampleSeries.timeMin, signalPa: sampleSeries.signalPa, t0Min: sampleSeries.t0Min, tEndMin: sampleSeries.tEndMin })
-      setSamplePeaksForPlot(preview.peaks ?? [])
-      setStandardPeaksForPlot(standardPreview?.peaks ?? [])
+      setSamplePeaksForPlot((preview.peaks ?? []) as ChromatogramPeak[])
+      setStandardPeaksForPlot((standardPreview?.peaks ?? []) as ChromatogramPeak[])
       if (standardSeries) {
         setStandardTrace({ timeMin: standardSeries.timeMin, signalPa: standardSeries.signalPa, t0Min: standardSeries.t0Min, tEndMin: standardSeries.tEndMin })
       }
@@ -176,6 +208,13 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
       const used = new Set<number>()
       const matched: MatchRow[] = assignments.map((assignment) => {
         const standardRt = assignment.expected_rt_min
+        // A group is matched as ONE peak: its label names the co-eluting set,
+        // and its id keys the row. It never pretends to be two compounds.
+        // The assignment's own label is the display label (it may carry the
+        // structural nomenclature); the ref id is the identity key.
+        const identity = assignment.group
+          ? { id: assignment.group.id, label: assignment.label }
+          : { id: assignment.compound_ref?.id ?? assignment.label, label: assignment.label }
         const candidates = samplePeaks.filter((peak) => Math.abs(peak.rtMin - standardRt) <= windowMin)
         const best = candidates.sort((a, b) => Math.abs(a.rtMin - standardRt) - Math.abs(b.rtMin - standardRt))[0]
         // The standard's own measured area for this component (same settings).
@@ -184,7 +223,7 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
           .sort((a, b) => Math.abs(a.rtMin - standardRt) - Math.abs(b.rtMin - standardRt))[0]
         if (!best) {
           return {
-            label: assignment.label, compoundId: assignment.compound_ref?.id??assignment.group?.id??'', standardRtMin: standardRt,
+            label: identity.label, compoundId: identity.id, standardRtMin: standardRt,
             sampleRtMin: null, deltaRtMin: null, standardAreaPaS: standardPeak?.areaPaS ?? null, areaPaS: null,
             ratioToStandard: null, shareOfMatchedPct: null, shareOfTotalSamplePct: null,
             state: 'outside-window' as const,
@@ -192,7 +231,7 @@ export function GcSampleComparison({ deviceId, standardAcquisition, timedEvents,
         }
         used.add(best.peak)
         return {
-          label: assignment.label, compoundId: assignment.compound_ref?.id??assignment.group?.id??'', standardRtMin: standardRt,
+          label: identity.label, compoundId: identity.id, standardRtMin: standardRt,
           sampleRtMin: best.rtMin, deltaRtMin: best.rtMin - standardRt,
           standardAreaPaS: standardPeak?.areaPaS ?? null, areaPaS: best.areaPaS,
           ratioToStandard: standardPeak?.areaPaS ? (best.areaPaS ?? 0) / standardPeak.areaPaS : null,

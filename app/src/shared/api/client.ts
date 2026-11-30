@@ -76,6 +76,14 @@ export interface GcCompoundClass {
     chain?: string
     cas?: string
     fractionPercent?: number
+    /** Structural (fatty-acid) nomenclature, e.g. "C18:2 (c9,c12)". */
+    structuralNomenclature?: string
+    /** Supplier reference elution time (a reference, not a measurement). */
+    referenceRtMin?: number
+    /** Labelled concentration of the component in the ampoule. */
+    concentrationMgPerMl?: number
+    /** Earlier ids this component was known by. */
+    aliases?: string[]
   }>
   standard?: {
     supplier?: string
@@ -88,6 +96,7 @@ export interface GcCompoundClass {
   unavailable?: Array<{ label: string; chain?: string; reason: string; note?: string }>
   elutionOrderAssumption?: string
   suggestedElutionOrder?: string[]
+  referenceTable?: { source?: string; note?: string }
   /** Declared STARTING settings for this standard (suggestions, never applied
    *  silently). The solvent region is intentionally absent — it is declared
    *  per analysis, not per library. */
@@ -2824,13 +2833,22 @@ export const apiClient = {
     peakWidthS?: number;
     slopeSensitivity?: number;
     solventExclusions?: Array<{ startMin: number; endMin: number }>;
+    manualSplits?: Array<{ atMin: number }>;
+    timedEvents?: Array<{
+      atMin: number;
+      integration: 'on' | 'off';
+      slopeSensitivity?: number;
+      peakWidthS?: number;
+      areaRejectPaMin?: number;
+      heightRejectPa?: number;
+    }>;
   }): Promise<{
     success: boolean;
     peaks: Array<{
       peak: number;
       rtMin: number;
-      startMin: number;
-      endMin: number;
+      startMin: number | null;
+      endMin: number | null;
       heightPa: number | null;
       areaPaMin: number | null;
       areaPaS: number | null;
@@ -2867,6 +2885,9 @@ export const apiClient = {
       suppressedCount: number;
       skippedInExcludedWindow: number;
       truncatedAtExclusionBoundary: number;
+      /** Residual level and local noise per time band: a rising median with a
+       *  small MAD is DRIFT, not peaks. */
+      drift?: Array<{ startMin: number; endMin: number; medianResidualPa: number; noisePa: number }>;
     };
   }> {
     return request('/gc/preview-integration', {

@@ -35,6 +35,17 @@ export interface GcPreviewIntegrationBody {
   minWidthFactor?: number;
   maxWidthFactor?: number;
   solventExclusions?: Array<{ startMin: number; endMin: number }>;
+  /** Pre-flight for a declared peak split (conjoined peak). */
+  manualSplits?: Array<{ atMin: number }>;
+  /** Fully declared timed events, including per-region settings. */
+  timedEvents?: Array<{
+    atMin: number;
+    integration: 'on' | 'off';
+    slopeSensitivity?: number;
+    peakWidthS?: number;
+    areaRejectPaMin?: number;
+    heightRejectPa?: number;
+  }>;
 }
 
 async function readStreamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
@@ -195,6 +206,8 @@ export function createGcPreviewHandlers(ctx: AppContext) {
         ...(body.minWidthFactor !== undefined ? { minWidthFactor: body.minWidthFactor } : {}),
         ...(body.maxWidthFactor !== undefined ? { maxWidthFactor: body.maxWidthFactor } : {}),
         ...(body.solventExclusions !== undefined ? { solventExclusions: body.solventExclusions } : {}),
+        ...(body.manualSplits !== undefined ? { manualSplits: body.manualSplits } : {}),
+        ...(body.timedEvents !== undefined ? { timedEvents: body.timedEvents } : {}),
       });
       if (!result.success) {
         return reply.status(422).send(result);

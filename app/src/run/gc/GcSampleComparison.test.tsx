@@ -108,7 +108,11 @@ describe('GcSampleComparison — stacked view', () => {
     // Two preview calls (sample + the standard's own areas), both ephemeral.
     expect(apiClient.previewGcIntegration).toHaveBeenCalledTimes(2)
     const call = vi.mocked(apiClient.previewGcIntegration).mock.calls[0]![0] as Record<string, unknown>
-    expect(call.solventExclusions).toEqual([{ startMin: 2.76, endMin: 6.79 }])
+    // The declared events (including the solvent window) are sent as timedEvents.
+    expect(call.timedEvents).toEqual([
+      { atMin: 2.76, integration: 'off' },
+      { atMin: 6.79, integration: 'on' },
+    ])
     // The sample carries its OWN minimum peak area (defaulting to the standard's).
     expect(call.areaRejectPaS).toBe(100)
   })
@@ -194,7 +198,7 @@ describe('GcSampleComparison — stacked view', () => {
       name: 'Restek 35077 Food Industry FAME Mix',
       gcLibrary: true,
       candidates: [
-        { compoundId: 'FAME-LOCAL:methyl-decanoate-n10', name: 'Methyl decanoate', chain: 'C10:0', cas: '110-42-9', fractionPercent: 4 },
+        { compoundId: 'FAME-LOCAL:methyl-decanoate-n10', name: 'Methyl decanoate — C10:0', chain: 'C10:0', cas: '110-42-9', fractionPercent: 4, concentrationMgPerMl: 40, referenceRtMin: 24.5 },
       ],
     }
     render(
@@ -209,10 +213,38 @@ describe('GcSampleComparison — stacked view', () => {
     fireEvent.click(await screen.findByRole('button', { name: /KERRYGOLD\.D/ }))
     fireEvent.click(screen.getByRole('button', { name: /Compare/ }))
     const cell = await screen.findByTestId('gc-compare-component-FAME-LOCAL:methyl-decanoate-n10')
-    // The chemical assignment (chain) is visible in the row itself…
-    expect(cell.textContent).toBe('C10:0 · Methyl decanoate')
+    // The structural nomenclature is part of the label itself…
+    expect(cell.textContent).toBe('Methyl decanoate — C10:0')
     // …and the full Restek record rides the tooltip.
-    expect(cell.getAttribute('title')).toBe('C10:0 · Methyl decanoate · CAS 110-42-9 · 4% by weight')
+    expect(cell.getAttribute('title')).toBe('Methyl decanoate — C10:0 · CAS 110-42-9 · 40 mg/mL · supplier tR 24.50 min')
+  })
+
+  it('integrates the SAMPLE under the standard\'s declared regional settings', async () => {
+    render(
+      <GcSampleComparison
+        deviceId="gc-fid-nas"
+        standardAcquisition={{ deviceId: 'gc-fid-nas', directoryKey: 'machine1/RESTEK.D' }}
+        timedEvents={[
+          { at_min: 2.76, integration: 'off' },
+          { at_min: 6.79, integration: 'on' },
+          // The late-region regime the scientist declared on the standard.
+          { at_min: 40, integration: 'on', slope_sensitivity: 0.002, peak_width_s: 30, area_reject_pa_min: 5 },
+        ]}
+        assignments={[assignment as never]}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }))
+    fireEvent.click(await screen.findByRole('button', { name: /KERRYGOLD\.D/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Compare/ }))
+    await screen.findByTestId('gc-compare-summary')
+    const sampleCall = vi.mocked(apiClient.previewGcIntegration).mock.calls[0]![0] as Record<string, any>
+    // The SAMPLE request carries the regional events — not just the solvent band.
+    expect(sampleCall.timedEvents).toHaveLength(3)
+    expect(sampleCall.timedEvents[2]).toMatchObject({ atMin: 40, integration: 'on', slopeSensitivity: 0.002, peakWidthS: 30, areaRejectPaMin: 5 })
+    expect(sampleCall.solventExclusions).toBeUndefined()
+    // The standard preview gets the same regime.
+    const standardCall = vi.mocked(apiClient.previewGcIntegration).mock.calls[1]![0] as Record<string, any>
+    expect(standardCall.timedEvents).toHaveLength(3)
   })
 
   it('matches a named standard component to the nearest sample peak inside the window', async () => {

@@ -54,21 +54,12 @@ boards:
 - id: protocol-handoff
   surface: protocol-handoff
   adapter: protocol-handoff
-- id: gc-analysis-standard
+- id: gc-analysis-select
   surface: gc-analysis
   adapter: gc-analysis
-- id: gc-analysis-collection
+- id: gc-analysis-integrate-compare
   surface: gc-analysis
   adapter: gc-analysis
-- id: gc-analysis-integrate
-  surface: gc-analysis
-  adapter: gc-analysis
-- id: gc-analysis-matches
-  surface: gc-analysis
-  adapter: gc-analysis
-- id: gc-analysis-comparison
-  surface: gc-analysis
-  adapter: gc-analysis
-- id: gc-analysis-report
+- id: gc-analysis-publish
   surface: gc-analysis
   adapter: gc-analysis

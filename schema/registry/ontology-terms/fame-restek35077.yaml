@@ -1,382 +1,446 @@
-# Restek 35077 Food Industry FAME Mix — component identities.
-#
-# Source: the Restek 35077 certificate composition transcription
-# (/mnt/vast/gc-fid/manual/restek35077-compounds.txt) — the printed line order
-# is the CERTIFICATE order, NOT a chromatographic elution order and NOT a
-# retention-time reference. Terms carry the CAS from the certificate; ChEBI
-# CURIEs are added only where verified.
-#
-# One local term per entity (the FAME methyl ester), never two ids for one
-# entity, mirroring fame-local.yaml's discipline.
 source: manual
 terms:
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-butyrate-n4
-    source: manual
-    label: "Methyl butyrate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C4:0 methyl ester."
-    meta:
-      cas: 623-42-7
-      chain: C4:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-caproate-n6
-    source: manual
-    label: "Methyl caproate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C6:0 methyl ester."
-    meta:
-      cas: 106-70-7
-      chain: C6:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-caprylate-n8
-    source: manual
-    label: "Methyl caprylate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C8:0 methyl ester."
-    meta:
-      cas: 111-11-5
-      chain: C8:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-decanoate-n10
-    source: manual
-    label: "Methyl decanoate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C10:0 methyl ester."
-    meta:
-      cas: 110-42-9
-      chain: C10:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-undecanoate-n11
-    source: manual
-    label: "Methyl undecanoate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C11:0 methyl ester."
-    meta:
-      cas: 1731-86-8
-      chain: C11:0
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-dodecanoate-n12
-    source: manual
-    label: "Methyl dodecanoate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C12:0 methyl ester."
-    meta:
-      cas: 111-82-0
-      chain: C12:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-tridecanoate-n13
-    source: manual
-    label: "Methyl tridecanoate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C13:0 methyl ester."
-    meta:
-      cas: 1731-88-0
-      chain: C13:0
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-myristate-n14
-    source: manual
-    label: "Methyl myristate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C14:0 methyl ester."
-    meta:
-      cas: 124-10-7
-      chain: C14:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-myristoleate-n14
-    source: manual
-    label: "Methyl myristoleate (cis-9)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C14:1 (cis-9) methyl ester."
-    meta:
-      cas: 56219-06-8
-      chain: C14:1 (cis-9)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-pentadecanoate-n15
-    source: manual
-    label: "Methyl pentadecanoate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C15:0 methyl ester."
-    meta:
-      cas: 7132-64-1
-      chain: C15:0
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-pentadecenoate-n15
-    source: manual
-    label: "Methyl pentadecenoate (cis-10)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C15:1 (cis-10) methyl ester."
-    meta:
-      cas: 90176-52-6
-      chain: C15:1 (cis-10)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-palmitate-n16
-    source: manual
-    label: "Methyl palmitate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C16:0 methyl ester."
-    meta:
-      cas: 112-39-0
-      chain: C16:0
-      species: methyl-ester
-      standard_fraction_percent: 6.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-palmitoleate-n16
-    source: manual
-    label: "Methyl palmitoleate (cis-9)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C16:1 (cis-9) methyl ester."
-    meta:
-      cas: 1120-25-8
-      chain: C16:1 (cis-9)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-heptadecanoate-n17
-    source: manual
-    label: "Methyl heptadecanoate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C17:0 methyl ester."
-    meta:
-      cas: 1731-92-6
-      chain: C17:0
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-heptadecenoate-n17
-    source: manual
-    label: "Methyl heptadecenoate (cis-10)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C17:1 (cis-10) methyl ester."
-    meta:
-      cas: 75190-82-8
-      chain: C17:1 (cis-10)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-stearate-n18
-    source: manual
-    label: "Methyl stearate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C18:0 methyl ester."
-    meta:
-      cas: 112-61-8
-      chain: C18:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-octadecenoate-n18
-    source: manual
-    label: "Methyl octadecenoate (trans-9)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C18:1 (trans-9) methyl ester."
-    meta:
-      cas: 1937-62-8
-      chain: C18:1 (trans-9)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-oleate-n18
-    source: manual
-    label: "Methyl oleate (cis-9)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C18:1 (cis-9) methyl ester."
-    meta:
-      cas: 112-62-9
-      chain: C18:1 (cis-9)
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-linolelaidate-n18
-    source: manual
-    label: "Methyl linolelaidate (all-trans-9,12)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C18:2 (all-trans-9,12) methyl ester."
-    meta:
-      cas: 2566-97-4
-      chain: C18:2 (all-trans-9,12)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-linoleate-n18
-    source: manual
-    label: "Methyl linoleate (all-cis-9,12)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C18:2 (all-cis-9,12) methyl ester."
-    meta:
-      cas: 112-63-0
-      chain: C18:2 (all-cis-9,12)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-gamma-linolenate-n18
-    source: manual
-    label: "Methyl gamma-linolenate (all-cis-6,9,12)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C18:3 (all-cis-6,9,12) methyl ester."
-    meta:
-      cas: 16326-32-2
-      chain: C18:3 (all-cis-6,9,12)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-linolenate-n18
-    source: manual
-    label: "Methyl linolenate (all-cis-9,12,15)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C18:3 (all-cis-9,12,15) methyl ester."
-    meta:
-      cas: 301-00-8
-      chain: C18:3 (all-cis-9,12,15)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-arachidate-n20
-    source: manual
-    label: "Methyl arachidate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:0 methyl ester."
-    meta:
-      cas: 1120-28-1
-      chain: C20:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-eicosenoate-n20
-    source: manual
-    label: "Methyl eicosenoate (cis-11)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:1 (cis-11) methyl ester."
-    meta:
-      cas: 2390-09-2
-      chain: C20:1 (cis-11)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-eicosadienoate-n20
-    source: manual
-    label: "Methyl eicosadienoate (all-cis-11,14,)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:2 (all-cis-11,14,) methyl ester."
-    meta:
-      cas: 2463-02-7
-      chain: C20:2 (all-cis-11,14,)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-eicosatrienoate-n20-8-11-14
-    source: manual
-    label: "Methyl eicosatrienoate (all-cis-8,11,14)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:3 (all-cis-8,11,14) methyl ester."
-    meta:
-      cas: 21061-10-9
-      chain: C20:3 (all-cis-8,11,14)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-eicosatrienoate-n20-11-14-17
-    source: manual
-    label: "Methyl eicosatrienoate (all-cis-11,14,17)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:3 (all-cis-11,14,17) methyl ester."
-    meta:
-      cas: 55682-88-7
-      chain: C20:3 (all-cis-11,14,17)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-arachidonate-n20
-    source: manual
-    label: "Methyl arachidonate (all-cis-5,8,11,14)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:4 (all-cis-5,8,11,14) methyl ester."
-    meta:
-      cas: 2566-89-4
-      chain: C20:4 (all-cis-5,8,11,14)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-eicosapentaenoate-n20
-    source: manual
-    label: "Methyl eicosapentaenoate (all-cis-5,8,11,14,17)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C20:5 (all-cis-5,8,11,14,17) methyl ester."
-    meta:
-      cas: 2734-47-6
-      chain: C20:5 (all-cis-5,8,11,14,17)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-heneicosanoate-n21
-    source: manual
-    label: "Methyl heneicosanoate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C21:0 methyl ester."
-    meta:
-      cas: 6064-90-0
-      chain: C21:0
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-behenate-n22
-    source: manual
-    label: "Methyl behenate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C22:0 methyl ester."
-    meta:
-      cas: 929-77-1
-      chain: C22:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-erucate-n22
-    source: manual
-    label: "Methyl erucate (cis-13)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C22:1 (cis-13) methyl ester."
-    meta:
-      cas: 1120-34-9
-      chain: C22:1 (cis-13)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-docosadienoate-n22
-    source: manual
-    label: "Methyl docosadienoate (all-cis-13,16)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C22:2 (all-cis-13,16) methyl ester."
-    meta:
-      cas: 61012-47-3
-      chain: C22:2 (all-cis-13,16)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-docosahexaenoate-n22
-    source: manual
-    label: "Methyl docosahexaenoate (all-cis-4,7,10,13,16,19)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C22:6 (all-cis-4,7,10,13,16,19) methyl ester."
-    meta:
-      cas: 2566-90-7
-      chain: C22:6 (all-cis-4,7,10,13,16,19)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-tricosanoate-n23
-    source: manual
-    label: "Methyl tricosanoate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C23:0 methyl ester."
-    meta:
-      cas: 2433-97-8
-      chain: C23:0
-      species: methyl-ester
-      standard_fraction_percent: 2.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-lignocerate-n24
-    source: manual
-    label: "Methyl lignocerate"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C24:0 methyl ester."
-    meta:
-      cas: 2442-49-1
-      chain: C24:0
-      species: methyl-ester
-      standard_fraction_percent: 4.0
-  - kind: ontology-term
-    id: FAME-LOCAL:methyl-nervonate-n24
-    source: manual
-    label: "Methyl nervonate (cis-15)"
-    definition: "FAME component of the Restek 35077 Food Industry FAME Mix; C24:1 (cis-15) methyl ester."
-    meta:
-      cas: 2733-88-2
-      chain: C24:1 (cis-15)
-      species: methyl-ester
-      standard_fraction_percent: 2.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-butyrate-n4
+  source: manual
+  label: Methyl butyrate — C4:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C4:0.'
+  meta:
+    cas: 623-42-7
+    chain: C4:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 13.16
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-caproate-n6
+  source: manual
+  label: Methyl caproate — C6:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C6:0.'
+  meta:
+    cas: 106-70-7
+    chain: C6:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 15.53
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-caprylate-n8
+  source: manual
+  label: Methyl octanoate — C8:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C8:0.'
+  meta:
+    cas: 111-11-5
+    chain: C8:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 19.43
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-decanoate-n10
+  source: manual
+  label: Methyl decanoate — C10:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C10:0.'
+  meta:
+    cas: 110-42-9
+    chain: C10:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 24.5
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-undecanoate-n11
+  source: manual
+  label: Methyl undecanoate — C11:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C11:0.'
+  meta:
+    cas: 1731-86-8
+    chain: C11:0
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 27.2
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-dodecanoate-n12
+  source: manual
+  label: Methyl dodecanoate — C12:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C12:0.'
+  meta:
+    cas: 111-82-0
+    chain: C12:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 29.87
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-tridecanoate-n13
+  source: manual
+  label: Methyl tridecanoate — C13:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C13:0.'
+  meta:
+    cas: 1731-88-0
+    chain: C13:0
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 32.47
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-myristate-n14
+  source: manual
+  label: Methyl myristate — C14:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C14:0.'
+  meta:
+    cas: 124-10-7
+    chain: C14:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 34.97
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-myristoleate-n14
+  source: manual
+  label: Methyl myristoleate — C14:1 (c9)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C14:1 (c9).'
+  meta:
+    cas: 56219-06-8
+    chain: C14:1 (c9)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 37.01
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-pentadecanoate-n15
+  source: manual
+  label: Methyl pentadecanoate — C15:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C15:0.'
+  meta:
+    cas: 7132-64-1
+    chain: C15:0
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 37.37
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-pentadecenoate-n15
+  source: manual
+  label: Methyl pentadecenoate — C15:1 (c10)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C15:1 (c10).'
+  meta:
+    cas: 90176-52-6
+    chain: C15:1 (c10)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 39.36
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-palmitate-n16
+  source: manual
+  label: Methyl palmitate — C16:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C16:0.'
+  meta:
+    cas: 112-39-0
+    chain: C16:0
+    species: methyl-ester
+    standard_fraction_percent: 6.0
+    reference_rt_min: 39.68
+    concentration_mg_per_ml: 60.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-palmitoleate-n16
+  source: manual
+  label: Methyl palmitoleate — C16:1 (c9)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C16:1 (c9).'
+  meta:
+    cas: 1120-25-8
+    chain: C16:1 (c9)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 41.3
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-heptadecanoate-n17
+  source: manual
+  label: Methyl heptadecanoate — C17:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C17:0.'
+  meta:
+    cas: 1731-92-6
+    chain: C17:0
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 41.86
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-heptadecenoate-n17
+  source: manual
+  label: Methyl heptadecenoate — C17:1 (c10)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C17:1 (c10).'
+  meta:
+    cas: 75190-82-8
+    chain: C17:1 (c10)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 43.45
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-stearate-n18
+  source: manual
+  label: Methyl stearate — C18:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C18:0.'
+  meta:
+    cas: 112-61-8
+    chain: C18:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 43.97
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-octadecenoate-n18
+  source: manual
+  label: Methyl octadecenoate — C18:1 (t9)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C18:1 (t9).'
+  meta:
+    cas: 1937-62-8
+    chain: C18:1 (t9)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 44.92
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-oleate-n18
+  source: manual
+  label: Methyl oleate — C18:1 (c9)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C18:1 (c9).'
+  meta:
+    cas: 112-62-9
+    chain: C18:1 (c9)
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 45.34
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-linolelaidate-n18
+  source: manual
+  label: Methyl linolelaidate — C18:2 (t9,t12)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C18:2 (t9,t12).'
+  meta:
+    cas: 2566-97-4
+    chain: C18:2 (t9,t12)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 46.39
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-linoleate-n18
+  source: manual
+  label: Methyl linoleate — C18:2 (c9,c12)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C18:2 (c9,c12).'
+  meta:
+    cas: 112-63-0
+    chain: C18:2 (c9,c12)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 47.32
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-gamma-linolenate-n18
+  source: manual
+  label: Methyl linolenate — C18:3 (c6,c9,c12)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C18:3 (c6,c9,c12).'
+  meta:
+    cas: 16326-32-2
+    chain: C18:3 (c6,c9,c12)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 48.77
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-linolenate-n18
+  source: manual
+  label: Methyl linolenate — C18:3 (c9,c12,c15)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C18:3 (c9,c12,c15).'
+  meta:
+    cas: 301-00-8
+    chain: C18:3 (c9,c12,c15)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 49.54
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-arachidate-n20
+  source: manual
+  label: Methyl arachidate — C20:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C20:0.'
+  meta:
+    cas: 1120-28-1
+    chain: C20:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 47.92
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-eicosenoate-n20
+  source: manual
+  label: Methyl eicosenoate — C20:1 (c11)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C20:1 (c11).'
+  meta:
+    cas: 2390-09-2
+    chain: C20:1 (c11)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 49.2
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-eicosadienoate-n20
+  source: manual
+  label: Methyl eicosadienoate — C20:2 (c11,c14)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C20:2 (c11,c14).'
+  meta:
+    cas: 2463-02-7
+    chain: C20:2 (c11,c14)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 51.09
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-eicosatrienoate-n20-8-11-14
+  source: manual
+  label: Methyl eicosatrienoate — C20:3 (c8,c11,c14)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C20:3 (c8,c11,c14).'
+  meta:
+    cas: 21061-10-9
+    chain: C20:3 (c8,c11,c14)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 52.52
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-eicosatrienoate-n20-11-14-17
+  source: manual
+  label: Methyl eicosatrienoate — C20:3 (c11,c14,c17)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C20:3 (c11,c14,c17).'
+  meta:
+    cas: 55682-88-7
+    chain: C20:3 (c11,c14,c17)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 53.28
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-arachidonate-n20
+  source: manual
+  label: Methyl arachidonate — C20:4 (c5,c8,c11,c14)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C20:4 (c5,c8,c11,c14).'
+  meta:
+    cas: 2566-89-4
+    chain: C20:4 (c5,c8,c11,c14)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 53.42
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-eicosapentaenoate-n20
+  source: manual
+  label: Methyl eicosapentaenoate — C20:5 (c5,c8,c11,c14,c17)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C20:5 (c5,c8,c11,c14,c17).'
+  meta:
+    cas: 2734-47-6
+    chain: C20:5 (c5,c8,c11,c14,c17)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 56.09
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-heneicosanoate-n21
+  source: manual
+  label: Methyl heneicosanoate — C21:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C21:0.'
+  meta:
+    cas: 6064-90-0
+    chain: C21:0
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 49.78
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-behenate-n22
+  source: manual
+  label: Methyl behenate — C22:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C22:0.'
+  meta:
+    cas: 929-77-1
+    chain: C22:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 51.6
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-erucate-n22
+  source: manual
+  label: Methyl erucate — C22:1 (c13)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C22:1 (c13).'
+  meta:
+    cas: 1120-34-9
+    chain: C22:1 (c13)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 52.88
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-docosadienoate-n22
+  source: manual
+  label: Methyl docosadienoate — C22:2 (c13,c16)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C22:2 (c13,c16).'
+  meta:
+    cas: 61012-47-3
+    chain: C22:2 (c13,c16)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 54.85
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-docosahexaenoate-n22
+  source: manual
+  label: Methyl docosahexaenoate — C22:6 (c4,c7,c10,c13,c16,c19)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C22:6 (c4,c7,c10,c13,c16,c19).'
+  meta:
+    cas: 2566-90-7
+    chain: C22:6 (c4,c7,c10,c13,c16,c19)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 62.17
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-tricosanoate-n23
+  source: manual
+  label: Methyl tricosanoate — C23:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C23:0.'
+  meta:
+    cas: 2433-97-8
+    chain: C23:0
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 53.65
+    concentration_mg_per_ml: 20.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-lignocerate-n24
+  source: manual
+  label: Methyl lignocerate — C24:0
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C24:0.'
+  meta:
+    cas: 2442-49-1
+    chain: C24:0
+    species: methyl-ester
+    standard_fraction_percent: 4.0
+    reference_rt_min: 55.32
+    concentration_mg_per_ml: 40.0
+- kind: ontology-term
+  id: FAME-LOCAL:methyl-nervonate-n24
+  source: manual
+  label: Methyl nervonate — C24:1 (c15)
+  definition: 'FAME component of the Restek 35077 Food Industry FAME Mix: C24:1 (c15).'
+  meta:
+    cas: 2733-88-2
+    chain: C24:1 (c15)
+    species: methyl-ester
+    standard_fraction_percent: 2.0
+    reference_rt_min: 56.74
+    concentration_mg_per_ml: 20.0

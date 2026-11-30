@@ -57,6 +57,12 @@ properties:
   #     markersFrom: "<sibling artifact NAME>"      # -> RT/peak markers
   #     markerRtField / markerLabelField            # property NAMES in the marker rows
   #     markerSaturatedField / markerFlagsField     # saturation + reason-code columns
+  #     markerSaturationFlags: ["<token>", …]       # DECLARED saturation tokens
+  #     markerTooltipFields: ["<row field NAME>", …] # OPTIONAL ordered selector for the
+  #         marker tooltip's INTEGRATED values (an area, a height, a peak window…).
+  #         Absent -> every column the marker artifact DECLARES, in declared
+  #         order, except the marker's own rt/label/saturated/flags columns;
+  #         units come from each declared column, never from code.
   #     baselineFrom / baselineField                # optional overlay baseline key
   #   trace-compare:
   #     artifactRef = the PRIMARY trace artifact (the schema-required field)

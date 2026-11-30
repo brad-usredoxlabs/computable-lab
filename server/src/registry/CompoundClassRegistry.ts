@@ -16,6 +16,12 @@ const Candidate = z.object({
   fractionPercent: z.number().optional(),
   /** The structural (fatty-acid) nomenclature, e.g. "C18:2 (c9,c12)". */
   structuralNomenclature: z.string().optional(),
+  /** Supplier reference elution time for the standard (NOT a measurement). */
+  referenceRtMin: z.number().optional(),
+  /** Labelled ampoule concentration of the component. */
+  concentrationMgPerMl: z.number().optional(),
+  /** Earlier ids this component was known by (older saved assignments). */
+  aliases: z.array(z.string()).optional(),
 });
 
 export const CompoundClassSchema = z.object({
@@ -53,6 +59,9 @@ export const CompoundClassSchema = z.object({
     .optional(),
   elutionOrderAssumption: z.string().optional(),
   suggestedElutionOrder: z.array(z.string()).optional(),
+  referenceTable: z
+    .object({ source: z.string().optional(), note: z.string().optional() })
+    .optional(),
   // Declared STARTING analysis settings for this standard. Suggestions with a
   // reason attached — the surface must show them, never apply them silently.
   // The solvent region is deliberately absent: it depends on the run's own

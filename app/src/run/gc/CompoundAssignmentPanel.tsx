@@ -49,6 +49,30 @@ interface CompoundAssignmentPanelProps {
   proposalPath?:string
   previousNames?:Record<string,string>
   concentrationFor?: (compoundId: string) => string | null
+  /** Per-peak note shown beside the status, e.g. "carried — not saved". */
+  notes?: Record<number, string>
+}
+
+/**
+ * The measured detail that belongs to a peak but not in a column: the identity
+ * decision needs names and retention times, while area/height/flags are
+ * reference facts. Shown as the row's tooltip — one table, no second grid.
+ */
+function detailFor(peak: ChromatogramPeak, assignment: DraftAssignment | undefined, note?: string): string {
+  const parts: Array<string | null> = [
+    `Peak ${peak.peak} · ${peak.rtMin.toFixed(3)} min`,
+    peak.heightPa === null ? null : `height ${peak.heightPa.toFixed(1)} pA`,
+    peak.areaPaS === null
+      ? null
+      : `area ${peak.areaPaS.toFixed(1)} pA·s${peak.areaPaMin === null ? '' : ` (${peak.areaPaMin.toFixed(3)} pA·min)`}`,
+    peak.areaPercent === null ? null : `${peak.areaPercent.toFixed(2)} % of trace area`,
+    peak.widthMin === null ? null : `width ${peak.widthMin.toFixed(3)} min`,
+    assignment?.label ? `identity ${assignment.label}` : 'identity not assigned',
+    note ?? null,
+    peak.saturated ? 'SATURATED — area unrecoverable' : null,
+    peak.flags.length > 0 ? `flags: ${peak.flags.join(', ')}` : null,
+  ]
+  return parts.filter((part): part is string => Boolean(part)).join(' · ')
 }
 
 function issueFor(assignment: DraftAssignment | undefined, peaks: ChromatogramPeak[]): string {
@@ -74,6 +98,7 @@ export function CompoundAssignmentPanel({
   unavailable,
   disabled = false,
   concentrationFor,
+  notes = {},
   proposalPath="gc",
   previousNames={},
 }: CompoundAssignmentPanelProps) {
@@ -156,21 +181,21 @@ export function CompoundAssignmentPanel({
         Clear all assignments
       </button>
 
-      {!library ? (
-        <p className="gc-workflow__hint">
-          Choose a declared standard library. Its composition is data — the peak count is never
-          tuned to match it.
-        </p>
-      ) : (
-        <>
-          <p className="gc-workflow__hint">
+      <>
+          {!library && (
+            <p className="gc-workflow__hint" data-testid="gc-no-library">
+              No declared library is selected, so the dropdown below has no components. Pick a library above, or
+              select a peak and name it from your own reference material in the single-peak editor.
+            </p>
+          )}
+          {library && <p className="gc-workflow__hint">
             <strong>{library.name}</strong>
             {library.standard?.fractionBasis ? ` · ${library.standard.fractionBasis}` : ''} ·{' '}
             {library.candidates.length} declared components.{' '}
             {library.elutionOrderAssumption
               ? `Elution order is a declared assumption (${library.elutionOrderAssumption}) — the certificate line order is NOT an elution order.`
               : 'No elution order has been declared for this library.'}
-          </p>
+          </p>}
 
           <div className="gc-assign__actions">
             <button
@@ -210,6 +235,9 @@ export function CompoundAssignmentPanel({
             </div>
           )}
 
+          <p className="gc-workflow__hint" style={{margin:'0 0 6px'}}>
+            Hover a row for its measured detail (area, height, width, review flags) and its assigned identity.
+          </p>
           <div className="gc-assign__table-wrap">
             <table className="gc-peak-table gc-assign__table">
               <thead>
@@ -234,10 +262,16 @@ export function CompoundAssignmentPanel({
                   return (
                     <tr
                       key={peak.peak}
+                      data-testid={`gc-assignment-row-${peak.peak}`}
+                      title={detailFor(peak, assignment, notes[peak.peak])}
                       className={isSel ? 'gc-peak-table__row--selected' : ''}
                       onClick={() => onSelectPeak(isSel ? null : peak.peak)}
                     >
-                      <td>{peak.peak}</td>
+                      <td>
+                        <button type="button" className="gc-assign__peakbtn" aria-label={`Select peak ${peak.peak}`} onClick={(event)=>{event.stopPropagation();onSelectPeak(isSel?null:peak.peak)}}>
+                          {peak.peak}
+                        </button>
+                      </td>
                       <td>{peak.rtMin.toFixed(3)}</td>
                       <td>
                         <FormProposalField path={proposalPath+'.draftNames.'+peak.peak+'.compoundRef.label'} value={assignment?.label??''} previous={previousNames[String(peak.peak)]??''}>
@@ -274,7 +308,12 @@ export function CompoundAssignmentPanel({
                           }}
                         >
                           <option value="">— unassigned —</option>
-                          {assignment?.compoundId&&!options.some(item=>item.compoundId===assignment.compoundId)&&<option value={assignment.compoundId}>{assignment.label} · outside the declared library</option>}
+                          {/* An identity that is NOT in the declared library (chosen
+                              from reference material in the single-peak editor) must
+                              still be visible here — never silently blank. */}
+                          {assignment?.compoundId && !options.some((c) => c.compoundId === assignment.compoundId) && (
+                            <option value={assignment.compoundId}>{assignment.label} · outside the declared library</option>
+                          )}
                           {options.map((c) => (
                             <option
                               key={c.compoundId}
@@ -309,6 +348,7 @@ export function CompoundAssignmentPanel({
                         ) : (
                           <span className="gc-assign__muted">unassigned</span>
                         )}
+                        {notes[peak.peak] ? <span className="gc-assign__note">{notes[peak.peak]}</span> : null}
                       </td>
                       <td>{concentration ?? <span className="gc-assign__muted">not calibrated</span>}</td>
                       <td className="gc-assign__issue">{issueFor(assignment, peaks)}</td>
@@ -333,7 +373,6 @@ export function CompoundAssignmentPanel({
             </table>
           </div>
         </>
-      )}
     </section>
   )
 }

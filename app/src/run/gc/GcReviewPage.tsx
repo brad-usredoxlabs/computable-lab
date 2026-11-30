@@ -214,7 +214,7 @@ export function GcAttachment({view,disabled,review,onRefresh,onLiveContext,libra
   setPreviewBusy(true);
   try{
    const res=await apiClient.previewGcIntegration({deviceId:devId,directoryKey:dirKey,areaRejectPaS:minAreaPaS,solventExclusions:exclusions,...(slope!==null?{slopeSensitivity:slope}:{})});
-   setPreviewPeaks(res.peaks??[]);
+   setPreviewPeaks((res.peaks??[]) as ChromatogramPeak[]);
    setPreviewDiagnostics(res.diagnostics);
    setEffectiveSlope(res.effectiveParams?.slopeSensitivity??null);
   }catch(cause){setTraceError((cause as Error).message)}
@@ -457,6 +457,27 @@ export function GcAttachment({view,disabled,review,onRefresh,onLiveContext,libra
          </ul>
          <span>Exclude the solvent region, or lower the detection sensitivity, and re-run the preview.</span>
         </div>
+       )}
+       {previewDiagnostics.drift&&previewDiagnostics.drift.length>1&&(
+        <details className="gc-workflow__drift" data-testid="gc-drift-readout">
+         <summary>Baseline drift by region ({previewDiagnostics.drift.length} bands)</summary>
+         <p className="gc-workflow__hint" style={{margin:'4px 0'}}>
+          Residual (signal − baseline) per band. A <strong>rising median with a small noise</strong> is baseline drift, not peaks —
+          declare a higher minimum peak area for that region instead of lowering it everywhere.
+         </p>
+         <table className="gc-peak-table" style={{fontSize:'0.75rem'}}>
+          <thead><tr><th>Region (min)</th><th>Residual median (pA)</th><th>Local noise (pA)</th></tr></thead>
+          <tbody>
+           {previewDiagnostics.drift.map(band=>(
+            <tr key={band.startMin}>
+             <td>{band.startMin.toFixed(1)}–{band.endMin.toFixed(1)}</td>
+             <td>{band.medianResidualPa.toFixed(2)}</td>
+             <td>{band.noisePa.toFixed(2)}</td>
+            </tr>
+           ))}
+          </tbody>
+         </table>
+        </details>
        )}
        {previewDiagnostics.skippedInExcludedWindow>0&&(
         <p className="gc-workflow__hint" style={{margin:0}} data-testid="gc-skipped-in-exclusion">

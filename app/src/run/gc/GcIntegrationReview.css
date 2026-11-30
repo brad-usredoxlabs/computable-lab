@@ -66,8 +66,11 @@
 .gc-compare__table thead th:first-child { z-index: 3; }
 .gc-compare__table td:first-child { border-right: 1px solid var(--cl-border, #2b3340); }
 
-.gc-stack__tooltip {
-  position: absolute; z-index: 5; pointer-events: none;
+/* One tooltip look for every GC trace surface: the peak tooltip on the
+   single-trace canvas and the stacked standard/sample comparison. */
+.gc-stack__tooltip,
+.gc-canvas__tooltip {
+  pointer-events: none;
   display: flex; flex-direction: column; gap: 1px;
   min-width: 170px; max-width: 280px;
   padding: 7px 9px; border-radius: 6px;
@@ -76,6 +79,50 @@
   box-shadow: 0 6px 18px rgba(0,0,0,0.45);
   font-size: 0.74rem; line-height: 1.35;
 }
-.gc-stack__tooltip strong { font-size: 0.78rem; }
-.gc-stack__tooltip span { color: var(--cl-text-dim, #8a93a0); }
+.gc-stack__tooltip { position: absolute; z-index: 5; }
+/* The single-trace canvas tooltip is PORTALLED to the document root: the review
+   pane scrolls and sits beside the chat column, so an in-pane tooltip was
+   clipped at the edge. Fixed + top-of-stack draws it OVER the chat. */
+.gc-canvas__tooltip { position: fixed; z-index: 2147483000; }
+.gc-stack__tooltip strong,
+.gc-canvas__tooltip strong { font-size: 0.78rem; }
+.gc-stack__tooltip span,
+.gc-canvas__tooltip span { color: var(--cl-text-dim, #8a93a0); }
 .gc-review > .journey-map {border:0; border-bottom:1px solid var(--cl-border); border-radius:0; background:transparent; margin:0 0 14px; padding:0 0 14px;}
+
+.gc-review__names-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 10px 0 6px; font-size: 0.85rem; }
+.gc-review__names-bar button { min-height: 30px; padding: 4px 10px; margin: 0; font-size: 0.8rem; }
+.gc-review__finish-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.gc-review__split { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--cl-border, #2b3340); }
+.gc-review__split h5 { margin: 0 0 4px; font-size: 0.85rem; }
+.gc-review__split-actions { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.gc-review__split-actions input { max-width: 120px; }
+.gc-review__split-list { margin: 8px 0 0; padding-left: 18px; font-size: 0.82rem; }
+.gc-review__split-list button { margin-left: 8px; min-height: 24px; padding: 2px 8px; font-size: 0.75rem; }
+
+.gc-review__split-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(210,153,34,0.45); background: rgba(210,153,34,0.10); font-size: 0.82rem; }
+.gc-review__split-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--cl-border, #2b3340); background: var(--cl-bg-elev, #161b22); font-family: monospace; }
+.gc-review__split-chip button { min-height: 20px; padding: 0 6px; font-size: 0.72rem; }
+.gc-review__split-clear { margin-left: auto; min-height: 28px; padding: 3px 10px; font-size: 0.78rem; }
+
+.gc-assign__peakbtn { min-height: 22px; padding: 0 6px; font: inherit; background: transparent; border: 1px solid transparent; color: inherit; cursor: pointer; }
+.gc-assign__peakbtn:hover, .gc-assign__peakbtn:focus-visible { border-color: var(--cl-border-strong, #3a4150); border-radius: 4px; }
+.gc-assign__note { display: block; margin-top: 2px; font-size: 0.7rem; color: var(--cl-warn, #d29922); font-style: italic; }
+
+.gc-review__group { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--cl-border, #2b3340); }
+.gc-review__group h5 { margin: 0 0 4px; font-size: 0.85rem; }
+.gc-review__group select[multiple] { min-height: 6rem; }
+.gc-review__group-actions { display: flex; gap: 10px; margin-top: 8px; }
+
+.gc-review__group-members { border: 1px solid var(--cl-border, #2b3340); border-radius: 6px; padding: 6px 8px; max-height: 12rem; overflow-y: auto; margin: 6px 0; }
+.gc-review__group-members legend { font-size: 0.8rem; color: var(--cl-text-dim, #8a93a0); }
+.gc-review__group-member { display: flex; align-items: center; gap: 8px; margin: 2px 0; font-size: 0.82rem; }
+
+
+.gc-review__regional { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--cl-border, #2b3340); border-radius: 6px; }
+.gc-review__regional > summary { cursor: pointer; font-weight: 600; font-size: 0.85rem; }
+.gc-review__regional-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.gc-workflow__drift { margin-top: 8px; }
+.gc-workflow__drift > summary { cursor: pointer; font-size: 0.8rem; }
+.gc-workflow__drift table { margin-top: 4px; }
