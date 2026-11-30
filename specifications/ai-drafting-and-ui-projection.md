@@ -1,6 +1,6 @@
 # AI drafting, declarative page invocation, and native UI projection
 
-Status: implementation contract for [Foundational Principles, principle 12](computable-lab-principles.md#12-declarative-page-invocation-ai-proposes-the-compiler-projects-the-scientist-accepts). Applies to every AI-driven workflow, including navigation and page composition. First form adapter: sequence/oligo authoring; universal adoption is an architectural requirement, not a claim that every surface is already implemented.
+Status: compiler and native-projection contract for [Foundational Principles, principle 12](computable-lab-principles.md#12-declarative-intent-is-compiled-consent-follows-scientific-consequence). Interaction policy revised 2026-11-29 under [Biologist intent and surface design](biologist-intent-and-surface-design.md). Compilation applies to every AI-driven invocation; human acceptance is not universal. The first form adapter and adoption inventory below describe existing mechanisms, not completed migration to the revised policy.
 
 ## Boundary
 
@@ -9,10 +9,12 @@ and workflow intent: the page or pages to invoke, context, layout, proposed valu
 and operations. It can select and compose the screens needed by the request,
 independently of the currently open page. The deterministic compiler resolves,
 normalizes, validates, evaluates policy, and projects that intent onto the native UI.
-The scientist reviews the actual editable fields, composed page, or established
-graph/diff surface. Only explicit acceptance can commit the invocation, materialize
-canonical records, or execute the proposed work. A schema-valid model response is
-not a compiled draft or permission to render an actionable proposal or save.
+The native surface serves one coherent biologist workflow and shows the relevant
+evidence and working values. Requested navigation, recoverable working changes
+and exploratory analysis use authorized paths without an intermediate acceptance
+card. Deliberate scientific commitment and applicable regulated signoff remain
+distinct. A schema-valid model response is not a compiled plan or authority to
+execute work.
 
 Use the existing CompilerKernel, CompilationResult, diagnostics, provenance, and YAML
 compile-pipeline runner. Domain adapters supply normalization, binding, projection,
@@ -23,23 +25,31 @@ Action vocabulary, field contracts, and domain rules live in schema/lint/UI YAML
 
 Page selection, composition, context binding, and action invocation belong to the
 same declarative contract. The compiler validates the complete invocation before
-the renderer redraws the page as a ghosted proposal. UI and operation definitions
+the renderer redraws the page. UI and operation definitions
 are extensible so requests can span workflows and pages. Unsupported capabilities
 or missing context produce diagnostics; the model cannot claim they were invoked.
 
-The preview must identify the requested context and effects and expose Accept,
-Reject, and revision through chat. Reject restores the previous working page,
-selection/context, and unsaved values. Direct edits recompile without inference;
-AI revisions include those edits and compiler diagnostics and are compiled again
-before projection. Neither preview rendering nor navigation into a preview executes
-the proposed work. Acceptance applies the reviewed invocation without another AI
-call, subject to the ordinary policy and concurrency checks.
+Identify the requested context and scientific effects. Do not ask the scientist
+to approve a page layout or an internal preparation stage. An Analyze request may
+authorize intake, preparation and exploratory computation as one workflow;
+navigation alone does not authorize unrelated work. Working changes remain
+revisable and recoverable, and unsolicited proposals remain optional.
 
-The lifecycle below is the first form adapter's implementation of this universal
-contract. Its endpoints and sequence-specific fields do not limit the page
-invocation model or require other editors to replace their existing review surfaces.
+Where explicit proposal review applies, show the actual editable fields or graph/
+diff, with apply, discard and revision through chat. Discard restores the prior
+unsaved baseline. Direct edits recompile without inference; AI revisions include
+those edits and compiler diagnostics and compile again. Apply saves exactly the
+reviewed proposal without another AI call, subject to current authority, policy
+and concurrency checks. A native Save/Apply can itself express the decision;
+additional review/signature follows the applicable rule, not the existence of a
+compiled draft or storage write.
 
-## Draft lifecycle
+The lifecycle below describes the first form adapter's explicit-review path.
+Its acceptance endpoint and sequence-specific fields are not prerequisites for
+opening a view or exploring data. Shared runtime migration remains planned in
+the [analysis implementation plan](scientist-first-analysis-implementation-plan-20261129.md).
+
+## Explicit-review draft lifecycle
 
 1. Capture the target and its version plus the current unsaved working form as a
    separate baseline. Submit the structured proposal to `POST /api/drafts/compile`.
@@ -130,11 +140,15 @@ Context publishers must restore their published slice when React replays mount
 effects; cleanup during that replay must not leave a mounted run without its
 required deck context.
 
-Prove no canonical records or revisions change before accept or on reject. Verify
+For the explicit-review adapter, prove no proposed scientific records or revisions
+change before apply or on discard. Recoverable working state and computational
+provenance are separate authorized effects. Verify
 exact FAM/QSY fields, direct-edit recompilation and acceptance without inference,
 actor isolation, stale draft/source rejection, superseded responses, partial failure
 and retry, retained unsaved baseline, visible review controls, keyboard operation,
 and readable light/dark inputs. For page invocation adapters, also prove compilation
-precedes the redraw, the requested context is visible, previewing a workflow does
-not execute it, rejection restores the previous working page, and revised page
-invocations recompile before rendering. Report unimplemented adapters as such.
+precedes the redraw, the requested context and primary task are visible, and
+ordinary navigation does not require approval. User-directed analytical requests
+may run their authorized exploration; passive navigation cannot launch unrelated
+work. Verify working-state recovery and revision compilation, and test scientific
+commitment and required signoff separately. Report unimplemented adapters as such.

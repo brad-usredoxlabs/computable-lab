@@ -4,6 +4,13 @@
 **Last Updated:** 2026-10-06
 **Authority:** Subordinate to [Foundational Principles](computable-lab-principles.md) and [AI drafting / UI projection contract](ai-drafting-and-ui-projection.md). Where this document and a spec disagree, the spec wins; where a spec and shipped code disagree, the code wins and the spec is a defect (Brad's rule: docs follow the shipped code — label the divergence).
 
+**Policy update, 2026-11-29:** [Biologist intent and surface design](biologist-intent-and-surface-design.md)
+and revised principles 12/14 govern new work. Every journey surface has one clear
+biologist workflow; compilation is mandatory, human acceptance is consequence-based.
+Historical adapter descriptions below do not mandate approval of navigation,
+working-state persistence or ordinary exploratory analysis. Runtime migration is
+planned; this reference does not claim it has shipped.
+
 This is the single recent architectural summary the pipeline was missing. It states what is implemented today, what is specified-but-unimplemented, and which earlier ideas are dead — so no profile re-litigates superseded decisions or re-reads 90 .hermes/plans files to reconstruct them.
 
 ---
@@ -14,7 +21,7 @@ computable-lab is a **schema-driven ledger of what happened in the lab**, where 
 
 ---
 
-## 1. First principles (unchanged — the anchor)
+## 1. First principles (the governing anchor)
 
 Everything below must be re-derivable from `specifications/computable-lab-principles.md`:
 
@@ -26,7 +33,8 @@ Everything below must be re-derivable from `specifications/computable-lab-princi
 6. YAML is king; data files over binary configs.
 7. The hard boundary: never hardcode; stop and ask rather than fabricate.
 8. Ajv is the single validation authority; code creates records, records are linted.
-9. **Principle 12** — AI proposes declarative page/workflow intent; the deterministic compiler projects it; the scientist accepts/rejects/revises. (Implementation contract: `ai-drafting-and-ui-projection.md`.)
+9. **Principle 12** — AI proposes declarative intent; the deterministic compiler validates and projects it; consent follows scientific consequence. (Implementation contract: `ai-drafting-and-ui-projection.md`.)
+10. **Principle 14** — biologist intent governs every surface: one coherent workflow per journey surface, evidence before analytical choices, a clear primary action and preserved context through sidequests.
 
 Brad's operating overlays (friction-first for biologists — snappy+acceptable beats correct-but-slow; loosen ontology enforcement UP-FRONT and confirm terms in the review dialogue, never a blocking pre-draft card; hard line that stays: never two local terms for one entity; AI belongs in the AI panel, never in deterministic surfaces; dead chrome is a defect).
 
@@ -57,9 +65,9 @@ Local tiers resolve synchronously; remote tiers are best-effort under short time
 
 This is the "AI can redraw the screen around the request" pillar, and it is three cooperating parts. Be precise about what exists: the *universal* cross-page page-composition runtime is **specified, not fully shipped** — do not describe it as implemented.
 
-### 3a. The compiler contract (Principle 12 — the law)
+### 3a. The compiler contract and existing explicit-review adapters
 
-`specifications/ai-drafting-and-ui-projection.md`: model proposes declarative intent → `POST /api/drafts/compile` (compile WITHOUT canonical writes; returns CompilationResult + draft id/revision/review hash + field projection + pipeline trace) → ghosted onto **native** controls (proposed fields get borders/labels, never low-opacity text) → Accept (server rechecks actor/source versions/policy; prevalidates the whole write set; no second AI call) / Reject (restores the exact unsaved baseline) / Revise (direct edits recompile deterministically; AI revisions receive prior proposal + diagnostics and recompile). The AI can *claim* navigation but never *perform* it or claim an unregistered capability — that produces compiler diagnostics.
+The existing explicit-review path in `specifications/ai-drafting-and-ui-projection.md`: model proposes declarative intent → `POST /api/drafts/compile` (compile WITHOUT canonical writes; returns CompilationResult + draft id/revision/review hash + field projection + pipeline trace) → ghosted onto **native** controls (proposed fields get borders/labels, never low-opacity text) → Accept (server rechecks actor/source versions/policy; prevalidates the whole write set; no second AI call) / Reject (restores the exact unsaved baseline) / Revise (direct edits recompile deterministically; AI revisions receive prior proposal + diagnostics and recompile). This path describes adapters that use explicit review; it is not the required interaction for every page invocation. AI navigation and actions must resolve through registered, compiled capabilities rather than unsupported model claims.
 
 Adoption status (per the contract's own inventory, grounded in code):
 - Sequence/oligo authoring — first native form adapter: `server/src/drafts/adapters.ts` (`sequence-authoring` — "registration attaches mechanics to YAML contracts, without schema-name dispatch"), served by `POST /api/drafts/compile` + `POST /api/drafts/accept` (`server/src/drafts/draftRoutes.ts`, `FormDraftService.ts`, `StagingStore.ts`).

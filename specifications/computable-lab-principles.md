@@ -2,7 +2,7 @@
 
 > The foundational principles that distinguish computable-lab from laboratory information management hacks. These principles govern how the system is designed, how data is captured, and how the AI reasons over experimental knowledge.
 
-**Last Updated:** 2026-10-04
+**Last Updated:** 2026-11-29
 **Author:** Brad (computable-lab founder)
 **Status:** Canonical — these are the principles that define the project.
 
@@ -21,6 +21,14 @@ These principles exist because biology is complicated, and vendor software treat
 ## The Point
 
 The whole point is to answer one question — **"what happened in the lab today?"** — in a way that is stimulating, not penalizing. There is no prewritten script; experiments are made up day to day, testing truth-for-the-day. Record each day faithfully, and as a few days become weeks, become months, become years, they compound into real knowledge.
+
+**Biologist intent comes first in every surface.** Make its purpose, evidence and
+next meaningful action clear. Each journey surface presents one coherent
+workflow; free-form work retains an understandable purpose. The AI and software
+coordinate the underlying complexity. Scientific commitment and applicable
+regulatory signoff have explicit boundaries; routine software mechanics do not
+become confirmation tasks. See principles 12 and 14 and their companion
+[surface-design policy](biologist-intent-and-surface-design.md).
 
 ---
 
@@ -72,30 +80,29 @@ The pipeline: Data → Schema → Lint → Code reads all three → Creates reco
 
 Every record type has three YAML specs: schema (structural validation), lint (business rules), UI (rendering hints). Before editing TypeScript, identify what belongs in schema/lint/UI specs. Specs first, code second. No hard-coded domain logic in TypeScript. No schema-name branching. No inline business rules.
 
-## 12. Declarative Page Invocation: AI Proposes; the Compiler Projects; the Scientist Accepts
+## 12. Declarative Intent Is Compiled; Consent Follows Scientific Consequence
 
 **In every workflow, the user should be able to tell the AI what they want, and the AI should be able to invoke the appropriate workflow and redraw the screen around that request.** This is foundational to computable-lab. It applies to page navigation, page composition, forms, event graphs, protocol editing, sequence analysis, tool setup, and every other AI-driven interaction. A request can span pages and operations, independently of the page currently open.
 
 The AI expresses the requested page invocation, context, layout, proposed values, and actions as declarative structured intent. The system's UI and operation definitions describe what can be invoked and rendered. New capabilities extend those definitions so both human and AI interactions can use them. The AI can select and compose the screens needed to fulfill the user's request; the deterministic compiler determines their valid interpretation.
 
-**Every AI return that invokes a page or proposes an action must pass through the deterministic compiler before it is ghosted onto the screen.** This applies equally to navigation and scientific operations. The compiler resolves references and context, normalizes intent, validates schemas and lint, applies policy, and produces the page projection and action plan. A schema-valid AI response alone does not authorize rendering an actionable proposal or executing it. Missing capabilities or facts become visible compiler diagnostics.
+**Every AI return that invokes a page or proposes an action must pass through the deterministic compiler before it is applied or projected.** This applies equally to navigation and scientific operations. The compiler resolves references and context, normalizes intent, validates schemas and lint, applies policy, and produces the page projection and action plan. A schema-valid AI response alone grants no execution authority. Missing capabilities or facts become visible compiler diagnostics. Deterministic validation is a machine responsibility; it is not itself a reason to ask the biologist for confirmation.
 
 ```
 User request → AI declarative page/workflow invocation → Deterministic compiler
-             → Ghosted native page → Accept / Reject / Revise with the AI
+             → Authorized view, working change or exploratory analysis
+When committing scientific meaning → Deliberate Save/Apply + required review/signoff
 ```
 
-The compiled proposal redraws the actual page: the user sees the requested sequence in its sequence controls, the proposed events in their graph, or the requested workflow in its appropriate native review surface. The page makes proposed values, context, and effects visible and keeps review controls accessible. Rendering this page is a preview of the requested invocation; it does not commit records or execute the proposed work.
+The user sees the requested workflow and its actual evidence in native controls. Opening or composing a workspace, retaining recoverable working state and running a requested exploratory analysis do not require an Accept/Reject card merely because software changes state, writes records or runs an engine. Authorization, validation, provenance and source/version checks still apply. An Analyze request can authorize its ordinary intake, preparation and computation; opening a page alone does not authorize unrelated work or physical execution.
 
-The user always has three paths:
+Working changes remain visible, revisable and recoverable. An unsolicited AI suggestion remains a suggestion until chosen. Trying parameters, matches, labels or exclusions in a working analysis does not silently change an adopted standard, an approved method or a saved scientific assertion. When committing scientific meaning, the deliberate, clearly scoped Save/Apply action expresses the user's decision. An additional review or signature is collected only when the applicable policy requires it, for the exact meaning being committed. Approval of software layout, navigation, internal storage or an engine receipt is never a substitute for that decision.
 
-1. **Accept:** invoke or commit exactly the compiled, reviewed proposal through the ordinary authorized paths. Recheck source versions and policy before applying it. Acceptance requires no additional AI round trip and never expands the reviewed action plan.
-2. **Reject:** discard the proposal and restore the prior working page, context, and unsaved values. No proposed records or operations are committed.
-3. **Revise:** edit the ghosted values directly or send the proposal back to the AI with modifications. Direct edits recompile deterministically. AI revisions receive the current proposal, user corrections, and compiler diagnostics, then pass through the compiler again before being ghosted for another review.
+Where explicit proposal review is appropriate, the scientist can apply exactly the displayed proposal, discard it while retaining the prior working state, or revise it directly or through chat. Direct revisions recompile deterministically. AI revisions include current edits and compiler diagnostics and compile again. Applying an already compiled proposal requires no additional AI round trip. A technical draft-accept receipt does not prove that a human reviewed or signed anything.
 
-Pending, invalid, stale, or policy-blocked proposals cannot be accepted. Superseded AI responses cannot redraw a newer working state. Existing authorization, provenance, immutable revision, and QMS signoff requirements remain authoritative; accepting an AI proposal does not grant a regulated approval.
+Pending, invalid, stale or policy-blocked actions cannot commit. Superseded AI responses cannot replace newer working state; late computations cannot silently change the values under final review. Recheck current authority, sources and policy before commitment, and save exactly the reviewed values. Physical commands, destructive evidence operations, external disclosure and regulated release retain their applicable controls. Ordinary regulated exploration remains distinct from release; any stricter analytical pre-run gate must come from an explicit rule for that operation.
 
-**Every new AI-driven workflow must implement this request → compile → ghost → review loop.** Existing native review surfaces, including event previews and the protocol ChangesPanel, implement the same principle in their own form. The universal requirement applies now; the adoption inventory must accurately identify surfaces still awaiting implementation. See [AI drafting, declarative page invocation, and native UI projection](ai-drafting-and-ui-projection.md) for implementation contracts and adoption status.
+**Every new AI-driven workflow must compile intent, expose the relevant evidence, and place consent at the meaningful scientific boundary.** This replaces the former universal requirement to ghost every page invocation behind Accept/Reject. Existing editor diffs and native reviews remain useful where they express a real scientific decision. See [Biologist intent and surface design](biologist-intent-and-surface-design.md) for the governing interaction policy and [AI drafting and native UI projection](ai-drafting-and-ui-projection.md) for adapter mechanics. This policy revision does not claim that existing runtimes have already migrated.
 
 ---
 
@@ -132,7 +139,7 @@ On phones, material confirmation stays within the visible task pane with a
 touch-sized action. Results and long review details scroll independently above
 it. Selecting a result dismisses the search keyboard; chat remains available.
 
-The conversation gets the screen space. Keep workspace tabs and a compact
+In the event editor, the conversation gets the screen space. Keep workspace tabs and a compact
 Working Focus header; run modes and deck tools belong in an on-demand menu,
 never persistent toolbar rows above the conversation. Do not put source intake,
 empty-source guidance or a thread picker above the transcript. Keep New thread,
@@ -141,6 +148,10 @@ messages, clarifiers and proposals share the scrollable conversation so pending
 reviews cannot squeeze replies out of view. Apply/Discard and any blocking
 diagnostics remain readable and reachable in that conversation.
 
+Conversation availability serves the current task. In an analysis viewer, the
+chromatograms and tables occupy the main working area; chat remains available
+without displacing the evidence or primary action.
+
 Returning focus to the browser checks the shared workspace quietly. An unchanged
 session, including a timestamp-only change from another client, must not replace
 the mounted workspace, reset local navigation history, refetch the editor or
@@ -148,6 +159,16 @@ interrupt the conversation. Adopting a real remote change does not echo it back
 as a new write. Hidden-page events do not refresh; overlapping focus/visibility
 checks share one request. A stale pull cannot overwrite a local change made
 while it was pending or waiting to save.
+
+## 14. Biologist Intent Governs Every Surface
+
+**Every journey surface must present one clearly defined, coherent workflow in the biologist's terms.** Its purpose, relevant evidence and next meaningful action must be apparent from the initial layout. Internal record types, compiler stages, engine preparation and persistence dependencies do not define the user's journey. Several coordinated charts, tables and controls can serve one workflow; each implementation step does not earn another screen.
+
+The biologist's intent is front and center in every design. Show the evidence needed for the current task before demanding analytical choices about it. Make the primary action obvious, use sensible visible defaults, and keep optional or advanced actions contextual. The AI and software handle the underlying coordination. Complexity may remain behind the scenes; scientific assumptions, uncertainty and consequential changes must remain visible.
+
+A free-form surface has one stable overarching purpose rather than a forced linear wizard. The event editor lets the biologist design an experiment or describe what happened in the lab, keeping planned and observed events distinct. Conversation, direct editing, interspersed journeys and sidequests support that purpose. A detour has its own clear task and return path and preserves the parent conversation, selection and unfinished work. It does not make the biologist reconstruct the experiment to continue.
+
+Signoffs belong to clearly described scientific commitments and specific policy requirements. They never ask the biologist to approve how the software draws a surface or coordinates its work. A successful design lets the biologist get to useful evidence and complete the intended scientific task with the fewest necessary decisions. These requirements govern specifications, shared components, AI instructions, authoring templates and design review. The companion [Biologist intent and surface design](biologist-intent-and-surface-design.md) spells out the contract and examples.
 
 ## Examples
 
@@ -195,7 +216,8 @@ The conditioned medium **is** the context. You can't describe the material witho
 6. **Propose evidence** by referencing complete context: "supports assertion because context contains all necessary components for [role] and measurement shows [quantitative result]"
 7. **Liberate data from vendor lock-in** — ingest from proprietary formats, export to open YAML, keep the scientist in control
 8. **Invoke pages and workflows declaratively** from the user's request, including the context, controls, and operations needed across pages
-9. **Compile every proposed invocation before ghosting it** into the native UI; let the user accept, reject, or revise it, and recompile every revision before review
+9. **Compile every proposed invocation before applying or projecting it**; distinguish requested exploration from scientific commitment, and obtain only the consent required for the actual consequence
+10. **Design around biologist intent** — one coherent workflow per journey surface, a stable purpose in free-form editors, evidence before analytical choices, and an obvious next meaningful action
 
 ---
 
@@ -203,6 +225,7 @@ The conditioned medium **is** the context. You can't describe the material witho
 
 - [Architecture of record](architecture-of-record.md) — what is implemented today vs specified-not-shipped, the four pillars, the superseded-ideas ledger, and the "where truth lives" index. Read before authoring or implementing against any pillar; §7 ledger items are dead ideas and must not be resurrected.
 - [AI drafting, declarative page invocation, and native UI projection](ai-drafting-and-ui-projection.md) — implementation contract and adoption inventory for principle 12
+- [Biologist intent and surface design](biologist-intent-and-surface-design.md) — governing interaction policy for principles 12 and 14; workflows, exploration, scientific commitment and regulatory signoff
 - `docs/knowledge-layer-canonical-example.md` — PPARα → ROS hypothesis worked through the full record graph
 - `schema/knowledge/` — knowledge layer schemas (claim, context, assertion, evidence, context-role)
 - `schema/lab/` — lab schemas (measurement-context, well-group)
