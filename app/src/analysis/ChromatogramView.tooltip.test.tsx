@@ -15,9 +15,11 @@
  *  - `markerTooltipFields` (a declared binding) selects and orders the lines;
  *  - the marker's native <title> carries the same values (no pointer needed).
  */
-import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ChromatogramView } from './ChromatogramView'
+
+afterEach(cleanup)
 
 const axis = Array.from({ length: 41 }, (_, i) => i)
 const values = axis.map((t) => (t % 5 === 0 ? 5 : 1))

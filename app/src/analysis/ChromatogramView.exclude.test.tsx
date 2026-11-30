@@ -9,9 +9,11 @@
  * Also pins the herringbone: neighbouring peak labels take different rows, so
  * fatty-acid names never print on top of each other.
  */
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
 import { ChromatogramView } from './ChromatogramView'
+
+afterEach(cleanup)
 
 const axis = Array.from({ length: 41 }, (_, i) => i)
 // A huge solvent front at 3 min (1000) and small analyte peaks (5) elsewhere.

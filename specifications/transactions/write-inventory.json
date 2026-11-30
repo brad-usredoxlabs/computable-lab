@@ -18,7 +18,7 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 1935,
+  "filesScanned": 1936,
   "filesWithSites": 348,
   "counts": {
     "filesystem-read": 355,
@@ -14752,7 +14752,7 @@
     {
       "id": "2a3407a08e2dfbf31902-0",
       "file": "server/src/security/LocalIdentityService.ts",
-      "line": 85,
+      "line": 86,
       "column": 27,
       "kind": "record-write",
       "method": "create",

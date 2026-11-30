@@ -1,7 +1,8 @@
-import {beforeEach,expect,it,vi} from 'vitest'
-import {fireEvent,render,screen} from '@testing-library/react'
+import {afterEach,beforeEach,expect,it,vi} from 'vitest'
+import {cleanup,fireEvent,render,screen} from '@testing-library/react'
 import {GcSampleCollection,type GcCollectionView} from './GcSampleCollection'
 import {CreationFieldsProvider} from '../../collections/CreationFieldsContext'
+afterEach(cleanup)
 const api=vi.hoisted(()=>({listStorageDevices:vi.fn(),browseStorage:vi.fn()}))
 vi.mock('../../shared/api/client',()=>({apiClient:api}))
 beforeEach(()=>{vi.clearAllMocks();api.listStorageDevices.mockResolvedValue({devices:[{id:'source',label:'GC folders'}]});api.browseStorage.mockResolvedValue({path:'machine',entries:[{name:'A.D',path:'machine/A.D',isDirectory:true},{name:'B.D',path:'machine/B.D',isDirectory:true}]})})
