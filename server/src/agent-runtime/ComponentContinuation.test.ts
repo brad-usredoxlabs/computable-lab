@@ -32,7 +32,7 @@ async function fixture(combined=false){
  return {...f,actor,value,review,receipt,source,action,task,spec,catalogue,consumer,owner,destination,inspect,writes};
 }
 it.each([false,true])('normalizes accepted output with review null in an open producer; combined save=%s',async combined=>{
- const f=await fixture(combined),before=contentHash({task:f.task,source:f.source}),snapshot=await f.inspect();
+ const f=await fixture(combined),before=contentHash({task:f.task,source:await f.ctx.store.get(f.source.recordId)}),snapshot=await f.inspect();
  expect(snapshot).toMatchObject({pendingReview:null,completion:{status:'available'},execution:null,position:{taskStatus:'waiting',sourceActionStatus:'pending',viewedActionId:null},acceptedOutputs:{identity:{status:'ready',value:f.value,receipt:f.review}},destinations:[{component:'formulation-preparation',installed:true,status:'ready',inputs:{material:f.value},executionAuthorized:false,transitionSupported:false}]});
  expect(snapshot.acceptedOutputs.identity!.sources).toEqual(expect.arrayContaining([{recordId:f.receipt.recordId,revision:token(f.receipt)!},{recordId:f.source.recordId,revision:token(f.source)!}]));
  expect(snapshot.acceptedOutputs.identity!.value).not.toEqual({id:'MAT-FORGED',revision:'forged'});

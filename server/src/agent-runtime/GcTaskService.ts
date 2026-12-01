@@ -1,3 +1,4 @@
+import {resolveWorkflow} from "./WorkflowAdmission.js";
 import {GcFinalization,gcFinalizationPolicy} from '../analysis/GcFinalization.js';
 import {GcStandardWorking,readWorkingStandardEvidence,standardWorkingPolicy} from '../analysis/GcStandardWorking.js';
 import {readWorkingStandard,WORKING_STANDARD_ID} from '../analysis/GcWorkingStandard.js';
@@ -64,6 +65,8 @@ export class GcTaskService {
     if(spec.discovery?.workspaceEntry?.admission!=='projection')throw new AgentRuntimeError('This workspace has no direct presentation entry.',422);
     if(input.runId!==(object(task.context.editorContext).runId??state.binding.scope))throw new AgentRuntimeError('This workspace belongs to another run.',403);
     await readGcRecord(this.ctx,this.actor,input.runId,'run');
+    const current=task.actions.find(a=>a.actionId===task.currentActionId);
+    if(current?.adapterId===this.adapterId&&current.input.runId===input.runId)return projectAgentTask(this.ctx,state);
     const actionId='workspace-'+contentHash([task.taskId,this.adapterId,input.runId]).slice(0,32);
     return projectAgentTask(this.ctx,await this.runtime.openWorkspace(id,{taskId:task.taskId,expectedRevision:state.revision,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{runId:input.runId,entryKind:'presentation'}}));
    });
@@ -78,7 +81,7 @@ export class GcTaskService {
    const existing=task.actions.find(a=>a.actionId===task.currentActionId);if(existing?.adapterId===this.adapterId&&existing.input.runId===runId)return projectAgentTask(this.ctx,state);
    const actionId='gc-'+contentHash([task.taskId,input.review]).slice(0,32);if(task.actions.some(action=>action.actionId===actionId)){if(task.currentActionId!==actionId)throw new AgentRuntimeError('This GC review has already finished.');return projectAgentTask(this.ctx,state)}
    if(task.currentActionId)throw new AgentRuntimeError('Finish the current interaction before opening GC review.');
-   state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{runId,entryReview:input.review}});return projectAgentTask(this.ctx,state);
+   state=await this.runtime.openWorkspace(id,{taskId:task.taskId,expectedRevision:state.revision,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{runId,entryReview:input.review},retainedWorkflow:resolveWorkflow(this.ctx,this.adapterId,{workingValues:{}})});return projectAgentTask(this.ctx,state);
   });
  }
  get(id:string){return readAgentTask(this.ctx,this.root,this.actor,id)}
@@ -109,6 +112,7 @@ export class GcTaskService {
   const input=this.validate<{taskId:string;actionId:string;expectedRevision:number;requestId:string;intent:WorkingIntent}>(raw,WORKING_SCHEMA+'#/$defs/request');
   const selected=await this.locked(id,async()=>{
    let state=await this.runtime.get(id);const task=this.task(state,input.taskId),action=this.action(task,input.actionId),spec=await interactionAdapter(this.ctx,this.adapterId);
+   if(resolveWorkflow(this.ctx,this.adapterId,action)?.presentation!=='evidence-first')throw new AgentRuntimeError('This retained task uses its legacy native review. Open a new workspace to use the visual workflow.',409);
    validateNativeUserOperation(this.ctx,spec,input.intent);
    const operation=spec.discovery?.operations?.find(op=>op.id===input.intent.operation);
    if(!operation||nativeOperationDispatch(spec,operation)!=='performOperation'||action.status!=='pending')throw new AgentRuntimeError('This is not an admitted working operation.',422);
@@ -127,7 +131,8 @@ export class GcTaskService {
   return {view:projectAgentTask(this.ctx,await this.runtime.get(id)),working,...(decision?{decision}:{})};
  }
  protected async workingChatContext(id:string):Promise<Record<string,unknown>|null>{
-  const session=await this.workingAnalysis(id);if(!session)return null;
+  const session=await this.workingAnalysis(id);
+  if(!session){const state=await this.runtime.get(id),action=this.action(this.task(state));if(resolveWorkflow(this.ctx,this.adapterId,action)?.presentation!=='evidence-first')return null;return {contextVersion:1,runId:action.input.runId,fields:object(action.workingValues.fields),workingAnalysis:{version:0,state:'unreleased',configuration:{},selectedResults:{},jobs:{},desiredJobs:{}},displayedSources:[],workingSelections:{},evidenceLimits:['No working session or analytical result has been created yet. Select original evidence using the working operations; do not introduce a legacy intake approval.']};}
   const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),displayedSources=[],selections:Record<string,GcTraceSelection>={},contracts:Record<string,unknown>={};
   const config=session.configuration as import('../analysis/GcWorkingTypes.js').GcWorkingConfiguration,reference=config.standardRef||config.standardSource?await readWorkingStandard(this.ctx,this.actor,config):null;
   const standard=config.standardRef?await readAnnotatedStandard(this.ctx,this.actor,config.standardRef):null;
@@ -337,6 +342,9 @@ export class GcTaskService {
   const input=this.validate<{taskId:string;actionId:string;expectedRevision:number;intent:Record<string,unknown>}>(raw,BASE+'native-creation-task.schema.yaml');
   return this.locked(id,async()=>{
    let state=await this.runtime.get(id);const task=this.task(state,input.taskId),action=this.action(task,input.actionId),fields=object(action.workingValues.fields),prior=await this.native(action,id,task.taskId);
+   const declaration=await interactionAdapter(this.ctx,this.adapterId),operation=declaration.discovery?.operations?.find(operation=>operation.id===input.intent.operation);
+   if(!operation)throw new AgentRuntimeError('This operation is not declared for the active GC interaction.');
+   if(operation.interactionPolicy?.mode==='legacy-review'&&resolveWorkflow(this.ctx,this.adapterId,action)?.presentation==='evidence-first')throw new AgentRuntimeError('This retained operation belongs to the legacy GC workflow. Continue in the visual workbench.',409);
    const sourceRunId=await this.reviewScope(action,input.intent);
    if(input.intent.runId&&input.intent.runId!==sourceRunId)throw new AgentRuntimeError('The proposal belongs to a different run.');
    if(action.status!=='pending'||object(action.workingValues.execution).phase==='running')throw new AgentRuntimeError('Finish the native operation first.');
@@ -346,7 +354,7 @@ export class GcTaskService {
     if(!turn||contentHash(expected)!==contentHash(intent))throw new AgentRuntimeError('The GC proposal is not bound to this action and its original delivery.');
     const linked=object(object(action.workingValues.proposalReviews)[String(proposalDeliveryId)]);if(linked.draftId){const saved=await new FormDraftService(this.ctx,this.actor).get(String(linked.draftId));return {view:projectAgentTask(this.ctx,state),compiled:object(saved.compiled) as unknown as CompiledDraft};}
    }
-   const declaration=await interactionAdapter(this.ctx,this.adapterId);if(!declaration.discovery?.operations?.some(operation=>operation.id===intent.operation))throw new AgentRuntimeError('This operation is not declared for the active GC interaction.');
+
    if(this.adapterId==='gc-analysis'&&Object.hasOwn(gcAnalysisPolicy().recipes,String(intent.operation))&&intent.annotatedStandardRef===undefined&&fields['analysis.annotatedStandardRef'])intent.annotatedStandardRef=fields['analysis.annotatedStandardRef'];
    if(this.adapterId==='gc-analysis'&&intent.operation==='integrate-gc'&&fields['analysis.collectionRef']&&intent.measurementId===fields['analysis.sampleMeasurementId']&&intent.collectionRef===undefined)intent.collectionRef=fields['analysis.collectionRef'];
    const fingerprint=contentHash(intent),pending=object(action.workingValues.pendingCompile);

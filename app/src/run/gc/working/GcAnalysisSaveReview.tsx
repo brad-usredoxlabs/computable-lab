@@ -10,7 +10,7 @@ export function FrozenAnalysisValues({review}:{review:AnalysisScientificReview})
 export function GcAnalysisSaveReview({review,busy,error,stale,retry,onBack,onSave}:{review:AnalysisScientificReview;busy:boolean;error:string;stale:boolean;retry:boolean;onBack:()=>void;onSave:(password:string)=>void}){
  const [password,setPassword]=useState('');
  const signatures=review.policy.signatureRequirements;
- return <GcDialog className="gc-visual__analysis-save" label="Save this GC analysis" onClose={onBack}>
+ return <GcDialog consentScope="scientific-commitment" className="gc-visual__analysis-save" label="Save this GC analysis" onClose={onBack}>
   <header><h2>Save this GC analysis</h2><button type="button" disabled={busy} onClick={onBack}>Back to analysis</button></header>
   <p><strong>{review.title}</strong> · {review.samples.length} samples · {review.completeness} results</p>
   <p>This Save records the numbers and scope below. You can continue exploring after saving.</p>

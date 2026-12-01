@@ -18,7 +18,7 @@ export interface ComponentContract {
  workflow?:WorkflowDesign;
  continuation?:ContinuationDeclaration;
  conformanceProfile?:'native-ai-v1';
- qualification?:{server:string[];app:string[];journeys?:string[]};
+ qualification?:{experience?:'scientist-first-v1';server:string[];app:string[];journeys?:string[]};
  nativeProposal?:NativeProposalDeclaration;
  aiContext?:{schema:string;selection:'displayed-sources-at-observed-revisions';readTools:Array<{name:string;effect:'read-only';scope:'displayed-sources'}>};
  workspaceEntry?:{reviewAdapter:string;tabKind:string;scopeField:string;admission?:'native-review'|'projection'};
@@ -55,7 +55,7 @@ export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path
 /** Join the existing authorities once for both discovery and dispatch admission.
  * This inspects installation only: it never reads records or grants authority. */
 export async function interactionInstallation(ctx:Pick<Context,'validator'|'schemaDir'>,registry:InteractionRegistry){
- const admission=parse(await readFile(new URL('../../../config/agent/component-admission.yaml',import.meta.url),'utf8')) as {requiredProfile:string;legacyComponents:string[];legacyConsentComponents:string[]};
+ const admission=parse(await readFile(new URL('../../../config/agent/component-admission.yaml',import.meta.url),'utf8')) as {requiredProfile:string;legacyComponents:string[];legacyConsentComponents:string[];legacyConsentOperations?:Record<string,string[]>};
  if(!ctx.validator.validate(admission,'https://computable-lab.com/schema/computable-lab/workflow/component-admission.schema.yaml').valid)throw new AgentRuntimeError('The component admission policy is unavailable.',503);
  const surfaces=loadDefaultSurfacesRegistry(ctx.schemaDir);
  const consentPolicy=loadOperationConsentPolicy(ctx);
@@ -65,7 +65,7 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
   const reasons:string[]=[],capability=catalogue.capabilities.find(cap=>cap.capability_id===spec.capability),surface=surfaces.get(spec.surface),review=object(object(reviews)[spec.nativeReviewAdapter]);
   if(!spec.implemented)reasons.push(`Not implemented; owner ${spec.owner}.`);
   else{
-   reasons.push(...operationConsentReasons(consentPolicy,spec.discovery,admission.legacyConsentComponents.includes(id)));
+   reasons.push(...operationConsentReasons(consentPolicy,spec.discovery,admission.legacyConsentComponents.includes(id),admission.legacyConsentOperations?.[id]??[]));
    if(!admission.legacyComponents.includes(id)&&spec.discovery?.conformanceProfile!==admission.requiredProfile)reasons.push('New components must enroll in '+admission.requiredProfile+'.');
    if(!capability)reasons.push('Capability is not admitted.');
    if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface))reasons.push('Surface does not match the admitted capability/interaction.');

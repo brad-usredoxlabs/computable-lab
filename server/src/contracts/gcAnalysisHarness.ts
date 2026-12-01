@@ -10,8 +10,10 @@ import {object} from '../revisions/RecordRevisionService.js';
 import {acquireDataReference} from '../storage/acquisition.js';
 export const gcTestActor='USR-CONTRACT';
 export const gcTuple=(d:{draftId:string;revision:number;reviewHash:string})=>({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash});
-export async function gcAnalysisHarness(groupBasis?:'unresolved'|'declared-fraction'){
- const h=await recordHarness(),ctx=h.ctx,source=join(h.root,'gc-source');await mkdir(source,{recursive:true});ctx.storageService=new StorageService([{id:'source',label:'Synthetic table contract inputs',kind:'local-mount',mountPath:source,default:true}]);
+export async function gcAnalysisHarness(groupBasis?:'unresolved'|'declared-fraction',workflowVersion:'legacy-v1'|'evidence-v2'='legacy-v1'){
+ const h=await recordHarness(),ctx=h.ctx,source=join(h.root,'gc-source');
+ // Legacy native contracts select their version explicitly; working fixtures opt into evidence-v2.
+ h.ctx.appConfig={...h.ctx.appConfig,analysis:{...h.ctx.appConfig?.analysis,workflowVersions:{'gc-review':workflowVersion,'gc-analysis':workflowVersion}}} as any;await mkdir(source,{recursive:true});ctx.storageService=new StorageService([{id:'source',label:'Synthetic table contract inputs',kind:'local-mount',mountPath:source,default:true}]);
  const owned=async(schema:string,payload:Record<string,unknown>)=>{const record=await create(ctx,schema,payload);await ctx.authorizationService.ensureOwnerPolicy(record,gcTestActor);return record};
  await owned('run',{kind:'run',recordId:'RUN-GCA-TEST',title:'Synthetic control-plane fixture',status:'planned'});await owned('gc-method',{kind:'gc-method',id:'GCM-GCA-TEST',name:'Synthetic table method',method_version:1});
  for(const id of ['ENG-PEAKINTEG-1','ENG-PEAKINTEG-2','ENG-PEAKINTEG-2-1','ENG-GCRELATIVE-1','ENG-GCCALIBRATION-1','ENG-GCQUANTREPORT-1']){const p=parse(await readFile(new URL('../../../records/seed/analysis-engine/'+id+'.yaml',import.meta.url),'utf8'));delete p.$schema;await owned('analysis-engine',p)}

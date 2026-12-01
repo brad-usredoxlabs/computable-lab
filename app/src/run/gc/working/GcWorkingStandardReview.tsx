@@ -1394,6 +1394,7 @@ function StandardSaveReview({
     policy = obj(values.policy);
   return (
     <GcDialog
+      consentScope="scientific-commitment"
       label="Confirm standard meaning"
       onClose={() => {
         if (!busy) onBack();

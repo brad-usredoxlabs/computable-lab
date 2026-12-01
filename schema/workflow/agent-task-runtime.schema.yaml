@@ -134,6 +134,7 @@ $defs:
     - createdAt
     - updatedAt
     properties:
+      workflow: {$ref: workflow-admission.schema.yaml#/$defs/binding}
       actionId:
         $ref: '#/$defs/identifier'
       revision:

@@ -297,7 +297,7 @@ export class FormDraftService {
       // hook keep byte-identical behavior (writes unchanged, exemptions
       // empty, the clock never read).
       const authoring = draftAdapters[draft.input.adapter]!;
-      await authoring.guardAccept?.(this.ctx,this.actor,structuredClone(draft.input.intent),compiled.writes);
+      await authoring.guardAccept?.(this.ctx,this.actor,structuredClone(draft.input.intent),compiled.writes,{...structuredClone(draft.input),review:body});
       let writes = compiled.writes;
       let volatile: Record<string,string[]> = {};
       if(authoring.onAccept){

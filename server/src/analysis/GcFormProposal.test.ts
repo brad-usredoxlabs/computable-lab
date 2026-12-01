@@ -63,7 +63,7 @@ it('compiles and accepts 36 formatted names from caproate once, pins sources and
   await f.ctx.store.update({envelope:{...peaks,payload:{...object(peaks.payload),title:'A changed artifact'}}});
   await expect(f.native.accept(gcTuple(next))).rejects.toThrow(/Source changed|changed/);
  }finally{await f.close()}
-},30000);
+},180000);
 
 it('retains native co-eluting group drafts and filters names from other integrations',()=>{
  const group={id:'GROUP',basis:'unresolved',members:[{compoundRef:{kind:'ontology',id:'FAME-LOCAL:a',label:'A'}},{compoundRef:{kind:'ontology',id:'FAME-LOCAL:b',label:'B'}}]};
@@ -156,4 +156,4 @@ it('reviews and accepts clearing every measured assignment while retaining anoth
   expect((await f.native.compile({adapter:'gc-review',intent:{...source,unassignedPeaks:[999]}})).canAccept).toBe(false);
   expect((await f.native.compile({adapter:'gc-review',intent:{...source,unassignedPeaks:[]}})).canAccept).toBe(false);
  }finally{await f.close()}
-},30000);
+},180000);

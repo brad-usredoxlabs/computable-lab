@@ -8,6 +8,7 @@ allOf:
 - $ref: https://computable-lab.com/schema/computable-lab/common.schema.yaml#/$defs/FAIRCommon
 required: [kind, id, owner, component, taskOwner, runId, version, checkpoint, state, dirty, configuration, sources, sourceFingerprints, jobs, desiredJobs, selectedResults, requests, frozenViews]
 properties:
+  schemaVersion: {const: 1}
   kind: {const: working-analysis-session}
   id: {type: string, pattern: '^WKA-[A-F0-9]+$'}
   owner: {type: string, minLength: 1}

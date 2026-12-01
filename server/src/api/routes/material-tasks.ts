@@ -1,3 +1,5 @@
+import {resolveWorkflow} from "../../agent-runtime/WorkflowAdmission.js";
+import {AgentTaskRuntime} from "../../agent-runtime/AgentTaskRuntime.js";
 import {readJourneyView} from '../../journeys/JourneyViewService.js';
 import {taskJourneyDefinition} from '../../journeys/TaskJourneyDefinition.js';
 import {CompositionService} from '../../agent-runtime/CompositionService.js';
@@ -21,6 +23,17 @@ export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext
   for(const operation of ['compile','start','reject'] as const)app.post<{Params:{id:string}}>(`/agent/compositions/:id/${operation}`,async(request,reply)=>{
     try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await new CompositionService(ctx,root,actor.userId,getCompile(),getProposer())[operation](request.params.id,request.body);}
     catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'AGENT_COMPOSITION',message:(error as Error).message});}
+  });
+  app.get<{Params:{component:string};Querystring:{conversationId?:string;actionId?:string}}>('/agent/workflows/:component',async(request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    try{
+      const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);
+      if(!ctx.validator.validate(request.query,'https://computable-lab.com/schema/computable-lab/workflow/workflow-admission.schema.yaml#/$defs/query').valid)throw new AgentRuntimeError('Invalid retained workflow selector.',400);
+      const {conversationId,actionId}=request.query;let action;
+      if(conversationId){const state=await new AgentTaskRuntime(ctx,root,actor.userId).get(conversationId);action=state.tasks.flatMap(t=>t.actions).find(a=>a.actionId===actionId&&a.adapterId===request.params.component);if(!action)throw new AgentRuntimeError('The retained workflow is unavailable.',404);}
+      else if(actionId)throw new AgentRuntimeError('Choose the original workflow conversation.',400);
+      return {workflow:resolveWorkflow(ctx,request.params.component,action)??null};
+    }catch(error){return reply.code(error instanceof AgentRuntimeError?error.status:409).send({error:'WORKFLOW_UNAVAILABLE',message:(error as Error).message});}
   });
   app.post('/agent/interactions/start',async(request,reply)=>interaction(request,reply,controller=>controller.start(request.body)));
   app.get<{Params:{id:string}}>('/agent/interactions/:id/continuation',async(request,reply)=>{reply.header('Cache-Control','no-store');return interaction(request,reply,controller=>controller.componentContext(request.params.id,request.query))});

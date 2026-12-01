@@ -1,3 +1,4 @@
+import {Menu} from './GcMenu';
 import { useMemo, useRef, useState } from "react";
 import type { GcWorkingTrace } from "./types";
 import { numberText, sampleColor } from "./types";
@@ -181,17 +182,7 @@ export function GcOverlayPlot({
             Reset zoom
           </button>
           {!single && (
-            <details className="gc-menu">
-              <summary aria-label="Chromatogram options">⋯</summary>
-              <div
-                onClick={(event) => {
-                  if (
-                    event.target instanceof HTMLElement &&
-                    event.target.closest("button")
-                  )
-                    event.currentTarget.parentElement?.removeAttribute("open");
-                }}
-              >
+            <Menu label="Chromatogram options">
                 <button
                   type="button"
                   onClick={() =>
@@ -207,8 +198,7 @@ export function GcOverlayPlot({
                 <button type="button" onClick={() => onVisibility([])}>
                   Show all traces
                 </button>
-              </div>
-            </details>
+            </Menu>
           )}
         </div>
       </header>

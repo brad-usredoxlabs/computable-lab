@@ -72,5 +72,5 @@ export function useGcAnalysisSave(model:ReturnType<typeof useWorkingGc>){
   catch(cause){setError((cause as Error).message)}finally{flight.current=false;setBusy(false)}
  };
  const review=compiled?reviewOf(compiled):undefined;
- return {start,confirm,back,busy,error,notice,saved,review,pendingReview:!!compiled,stale:!!review&&review.workingVersion!==model.session?.version,retry:!!pendingAcceptance.current};
+ return {start,confirm,back,busy,error,notice,saved,review:review?.policy.additionalReview?review:undefined,pendingReview:!!compiled,stale:!!review&&review.workingVersion!==model.session?.version,retry:!!pendingAcceptance.current};
 }

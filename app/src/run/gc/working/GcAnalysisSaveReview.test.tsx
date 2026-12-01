@@ -34,3 +34,11 @@ it('retains the exact Save receipt on a lost response and returns to the working
 it('invalidates changed input versions and restores the same viewer on Back',async()=>{
  const ui=render(<Harness/>);fireEvent.click(screen.getByText('Save from viewer'));await screen.findByRole('dialog');await act(async()=>{mock.model.session.version=2;ui.rerender(<Harness/>)});expect(screen.getByRole('button',{name:'Save analysis'})).toBeDisabled();expect(screen.getByRole('alert').textContent).toContain('inputs changed');fireEvent.click(screen.getAllByRole('button',{name:'Back to analysis'})[0]!);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());expect(mock.task.draftTransport.reject).toHaveBeenCalledTimes(1);expect(mock.model.session.version).toBe(2);expect(mock.task.draftTransport.accept).not.toHaveBeenCalled();
 });
+
+it('never renders a transient confirmation while ordinary Save is pending',async()=>{
+ const {compiled}=setup(false);let finish!:(value:any)=>void;mock.task.draftTransport.accept.mockImplementation(()=>new Promise(resolve=>{finish=resolve}));
+ render(<Harness/>);fireEvent.click(screen.getByText('Save from viewer'));
+ await waitFor(()=>expect(mock.task.draftTransport.accept).toHaveBeenCalledTimes(1));
+ expect(screen.queryByRole('dialog')).toBeNull();await act(async()=>finish(compiled.result));
+ await screen.findByText(/Analysis saved/);expect(screen.queryByRole('dialog')).toBeNull();
+});

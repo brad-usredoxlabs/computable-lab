@@ -30,3 +30,55 @@ journeys:
     browser: e2e/sequence-library-transition.spec.ts
     cases: [desktop, phone-390, reload-restart, lost-response, independent-entry]
     scientificLimits: Native sequence and alignment fixtures qualify source binding and workflow recovery. Biological interpretation requires separate validation.
+  gc-evidence-first:
+    experience: scientist-first-v1
+    producer: gc-review
+    transition: compare-multiple-samples
+    server:
+    - src/agent-runtime/WorkingAnalysis.test.ts
+    - src/analysis/GcFinalization.test.ts
+    - src/analysis/GcStandardWorking.test.ts
+    - src/agent-runtime/WorkflowAdmission.test.ts
+    - src/agent-runtime/DnaAlignmentTaskService.test.ts
+    app:
+    - src/run/gc/working/useWorkingGc.test.tsx
+    - src/run/gc/working/GcWorkingAnalyzer.test.tsx
+    - src/run/gc/working/GcWorkingStandardReview.test.tsx
+    - src/run/gc/working/GcAnalysisSaveReview.test.tsx
+    - src/shared/workflow/useWorkflowAdmission.test.tsx
+    browser: e2e/gc-evidence-first.spec.ts
+    fixtures:
+    - server/src/agent-runtime/GcTaskService.ts
+    - app/src/run/gc/working/useWorkingGc.ts
+    - scripts/gc/qualify-visual.ts
+    - scripts/gc/qualify-standard.ts
+    - scripts/qualification/experienceProbe.ts
+    - server/src/contracts/gcVisualHarness.ts
+    - server/src/analysis/GcWorkingEvidence.ts
+    - server/src/analysis/GcFinalization.ts
+    - app/src/run/gc/working/useGcAnalysisSave.ts
+    - server/src/analysis/WorkingAnalysis.ts
+    - server/src/analysis/GcWorkingAnalysis.ts
+    - server/src/analysis/GcStandardWorking.ts
+    - app/src/run/gc/working/GcWorkingAnalyzer.tsx
+    - app/src/run/gc/working/GcWorkingStandardReview.tsx
+    - app/src/run/gc/working/GcOverlayPlot.tsx
+    - app/src/run/gc/working/GcMenu.tsx
+    - server/python-executor-service/src/computable_lab_analysis/peak_integration_v2_1.py
+    cases:
+    - desktop
+    - phone-390
+    - phone-320
+    - keyboard
+    - bulk-undo
+    - ordinary
+    - regulated
+    - strict-operation-rule
+    - ten-plus-two
+    - lost-response
+    - reload-restart
+    - native-standard-continuation
+    scientificLimits: Real synthetic acquisition decoding, integration, native adoption
+      and exact matrix/readback qualify the workflow. Chemical identities, calibration,
+      absolute quantities and instrument performance remain unvalidated. DNA coverage
+      is scoped policy adoption, not MAFFT numerical certification.

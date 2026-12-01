@@ -31,6 +31,7 @@ export interface WorkingJob {
     error?: string;
 }
 export interface WorkingSession {
+    schemaVersion?:1;
     kind: 'working-analysis-session';
     id: string;
     owner: string;
@@ -117,7 +118,7 @@ export class WorkingAnalysisStore {
             const prior = await this.ctx.store.get(id);
             if (prior)
                 return (await this.read(id)).session;
-            const session: WorkingSession = { kind: 'working-analysis-session', id, owner: this.actor, ...input, version: 0, checkpoint: 0, state: 'unreleased', dirty: true, configuration: {}, sources: [], sourceFingerprints: {}, jobs: {}, desiredJobs: {}, selectedResults: {}, requests: {}, frozenViews: [] };
+            const session: WorkingSession = { schemaVersion:1,kind: 'working-analysis-session', id, owner: this.actor, ...input, version: 0, checkpoint: 0, state: 'unreleased', dirty: true, configuration: {}, sources: [], sourceFingerprints: {}, jobs: {}, desiredJobs: {}, selectedResults: {}, requests: {}, frozenViews: [] };
             await this.write(session);
             return session;
         });

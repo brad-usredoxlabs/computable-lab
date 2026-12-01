@@ -1,5 +1,7 @@
 version: 1
 server:
+- src/agent-runtime/ScientistExperience.test.ts
+- src/agent-runtime/WorkflowAdmission.test.ts
 - src/policy/OperationConsent.test.ts
 - src/journeys/Scaffold.test.ts
 - src/agent-runtime/AgentTaskRuntime.test.ts
@@ -13,6 +15,7 @@ server:
 - src/ai/componentCatalogueGrounding.test.ts
 - src/ai/AgentOrchestrator.nativeDialogue.test.ts
 app:
+- src/shared/workflow/useWorkflowAdmission.test.tsx
 - src/shared/api/agentTaskClient.test.ts
 - src/collections/useCreationField.durable.test.tsx
 - src/agent/AgentTaskProvider.test.tsx

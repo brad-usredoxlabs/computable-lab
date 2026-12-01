@@ -23,7 +23,7 @@ async function main(){
   results.push({workspace,status:run.status===0&&!run.error?'passed':'failed'});if(run.status!==0||run.error)break;
  }
  const evidence=args[2]==='--evidence'?JSON.parse(await readFile(resolve(args[3]!),'utf8')):null;
- if(evidence)await verifyJourneyEvidenceFiles(evidence,dirname(resolve(args[3]!)));
+ if(evidence)await verifyJourneyEvidenceFiles(evidence,dirname(resolve(args[3]!)),{ctx,required:!!plan.campaign.experience});
  const browser=checkJourneyEvidence(plan,evidence),unchanged=(await journeyQualificationPlan(ctx,id)).contractHash===plan.contractHash,automated=unchanged&&results.length===2&&results.every(r=>r.status==='passed');
  if(!unchanged)browser.reasons.push('The contract or campaign files changed during qualification. Rerun on stable sources.');
  const dimensions={installation:'passed',component:automated?'passed':'failed',transition:automated?'passed':'failed',browser:browser.status,configuredModel:plan.campaign.modelPrompt?(browser.reasons.some(r=>r.includes('configured-model'))?'missing-or-failed':'passed'):'not-required',scientific:browser.scientific};

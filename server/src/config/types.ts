@@ -43,6 +43,7 @@ export interface AppConfig {
  * today.
  */
 export interface AnalysisConfig {
+  workflowVersions?: Record<string,string>;
   /**
    * Declared analysis interpreter path (e.g. a provisioned venv's python).
    * CONFIG DATA — the venv path itself is gitignored and never a code literal.

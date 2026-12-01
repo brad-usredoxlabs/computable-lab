@@ -18,12 +18,15 @@ import * as adapters from './InteractionAdapters.js';
 const actor='USR-CONTRACT',fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{vi.restoreAllMocks();await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 const tuple=(d:{draftId:string;revision:number;reviewHash:string})=>({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash});
-async function setup(){
- const f=await recordHarness();fixtures.push(f);for(const [schema,payload] of [['run',{kind:'run',recordId:'RUN-GC-TASK',title:'GC task contract',createdBy:actor,status:'planned'}],['gc-method',{kind:'gc-method',id:'GCM-GC-TASK',name:'Contract GC method',method_version:1}]] as const){const record=await create(f.ctx,schema,payload);await f.ctx.authorizationService.ensureOwnerPolicy(record,actor)}
+async function setup(rollout=false){
+ const f=await recordHarness();fixtures.push(f);
+ // These are retained native-review contracts; working-entry behavior is qualified separately.
+ f.ctx.appConfig={analysis:{workflowVersions:{'gc-review':'legacy-v1'}}} as any;
+ for(const [schema,payload] of [['run',{kind:'run',recordId:'RUN-GC-TASK',title:'GC task contract',createdBy:actor,status:'planned'}],['gc-method',{kind:'gc-method',id:'GCM-GC-TASK',name:'Contract GC method',method_version:1}]] as const){const record=await create(f.ctx,schema,payload);await f.ctx.authorizationService.ensureOwnerPolicy(record,actor)}
  const source=join(f.root,'source');await mkdir(join(source,'standard.D'),{recursive:true});await writeFile(join(source,'standard.D/FID1A.CH'),'Hashing fixture, not scientifically integrated.');await writeFile(join(source,'standard.D/SAMPLE.XML'),'<Sample/>');f.ctx.storageService=new StorageService([{id:'source',label:'Contract source',kind:'local-mount',mountPath:source,default:true}]);
  const root=taskRoot(f.ctx),chat=new ChatTaskService(f.ctx,root),binding={endpoint:'event-editor' as const,scope:'RUN-GC-TASK',threadId:'gc-contract'},intent={operation:'compose-workstate',tabs:[{surface:'gc-review',target:{recordId:'RUN-GC-TASK'}}],activeTab:{index:0}};
  await chat.run(actor,'Review this run’s attached GC standard','run-workspace',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'No execution asserted',journeyThread:{...binding,messageId:'gc-start',originRoute:'/runs/RUN-GC-TASK'}},async()=>({success:true,workstateProposal:intent}),()=>{});
- const task=(await chat.attach(actor,binding))!,owner={conversationId:task.state.conversationId,taskId:task.state.activeTaskId!},native=new FormDraftService(f.ctx,actor),review=await native.compile({adapter:'workstate',intent,taskOwner:owner});expect(review.canAccept,JSON.stringify(review.diagnostics)).toBe(true);const accepted=await native.accept(tuple(review));
+ const task=(await chat.attach(actor,binding))!,owner={conversationId:task.state.conversationId,taskId:task.state.activeTaskId!},native=new FormDraftService(f.ctx,actor),review=await native.compile({adapter:'workstate',intent,taskOwner:owner});expect(review.canAccept,JSON.stringify(review.diagnostics)).toBe(true);if(rollout)f.ctx.appConfig!.analysis!.workflowVersions!['gc-review']='evidence-v2';const accepted=await native.accept(tuple(review));
  const service=new GcTaskService(f.ctx,root,actor);return {...f,service,native,owner,accepted};
 }
 it('starts only after accepted workspace review, preserves the original task and restores typed fields and its exact native review',async()=>{
@@ -50,7 +53,7 @@ it('projects an AI proposal once, deterministically recompiles manual edits and 
  const chat=new ChatTaskService(f.ctx,taskRoot(f.ctx));
  const explanation='These are the original acquisition files; review the source before integration.';
  const response=await chat.run(actor,'Review these GC inputs','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'GC source review',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'gc-fields',originRoute:'/runs/RUN-GC-TASK/gc'}},async()=>({success:true,nativeProposal:proposal,notes:[explanation]}),()=>{});
- expect(response.notes).toContain(explanation);expect(response.notes!.some(note=>note.includes('Review the proposed GC fields'))).toBe(true);
+ expect(response.notes).toContain(explanation);expect(response.notes).toContain((await adapters.interactionAdapter(f.ctx,'gc-review')).discovery!.nativeProposal!.readyMessage);
  view=await f.service.get(f.owner.conversationId);action=view.state.tasks[0]!.actions[0]!;
  expect(action.review).toBeDefined();expect(action.workingValues.fields).toMatchObject({'intake.directoryKey':'standard.D','intake.note':'My unsaved note','gc.identityQuery':'manual query'});
  expect(action.workingValues.reviewBaseline).toEqual(baseline);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
@@ -190,3 +193,11 @@ it('withholds generic answer text when native fields change during inference',as
   expect(events.some(event=>event.type==='text_delta')).toBe(false);expect(await f.ctx.store.list({kind:'acquisition-package'})).toHaveLength(0);
  }finally{f.ctx.validator.removeSchema(fixtureSchema)}
 },30000);
+
+it('keeps a pending legacy workspace receipt on its compatible contract after the new default is enabled',async()=>{
+ const f=await setup(true),view=await f.service.get(f.owner.conversationId),action=view.state.tasks[0]!.actions[0]!;
+ expect(action.workflow).toMatchObject({contractVersion:'legacy-v1',consent:'legacy-review'});
+ expect(f.ctx.appConfig!.analysis!.workflowVersions!['gc-review']).toBe('evidence-v2');
+ expect(await f.service.chatContext(f.owner.conversationId)).toMatchObject({intake:{devices:[{id:'source'}]}});
+ expect(await f.ctx.store.list({kind:'measurement'})).toHaveLength(0);
+},90000);

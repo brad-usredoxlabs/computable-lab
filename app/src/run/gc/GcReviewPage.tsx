@@ -1,3 +1,4 @@
+import {useWorkflowAdmission} from "../../shared/workflow/useWorkflowAdmission";
 import { useParams, useSearchParams } from "react-router-dom";
 import { AppShell } from "../../shared/shell";
 import { WorkspaceTabStrip } from "../../shared/shell/WorkspaceTabStrip";
@@ -14,9 +15,9 @@ export function GcReviewPage() {
     [params] = useSearchParams(),
     task = useAgentTask(),
     active = task?.view?.state.tasks.find(
-      (t) => t.taskId === task.view?.state.activeTaskId,
+      (t) => t.taskId === (task.view?.state.activeTaskId??task.view?.projection?.taskId??params.get("agentTask")),
     ),
-    action = active?.actions.find((a) => a.actionId === active.currentActionId),
+    action = active?.actions.find((a) => a.actionId === (active.currentActionId??active.context?.componentSourceActionId)),
     requested = params.get("agentAction") ?? params.get("agentInspect"),
     historical = task?.view?.state.tasks
       .flatMap((t) => t.actions)
@@ -39,17 +40,12 @@ export function GcReviewPage() {
     },
     2,
   );
-  if (
-    params.has("agentInspect") ||
-    (["consumed", "cancelled", "result-ready"].includes(
-      (historical ?? action)?.status ?? "",
-    ) &&
-      (!!historical ||
-        (action?.adapterId === "gc-review" && action.input.runId === runId))) ||
-    (historical && historical.actionId !== action?.actionId) ||
-    (params.has("agentConversation") && action?.adapterId !== "gc-review")
-  )
-    return <GcReviewLegacyPage />;
+  const selected=(historical??action)?.adapterId==='gc-review'&&(historical??action)?.input.runId===runId?(historical??action):undefined;
+  const admission=useWorkflowAdmission('gc-review',task?.view?.state.conversationId,selected);
+  if(admission.pending)return <p role="status">Opening GC workspace…</p>;
+  if(admission.error)return <p role="alert">{admission.error}</p>;
+  if(admission.workflow?.presentation==='legacy')return <GcReviewLegacyPage/>;
+  if(params.has('agentInspect'))return <GcReviewLegacyPage/>;
   return (
     <AppShell
       brand="GC standard"

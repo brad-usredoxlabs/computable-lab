@@ -1,3 +1,4 @@
+import {useWorkflowAdmission} from "../../shared/workflow/useWorkflowAdmission";
 import { useParams, useSearchParams } from "react-router-dom";
 import { AppShell } from "../../shared/shell";
 import { WorkspaceTabStrip } from "../../shared/shell/WorkspaceTabStrip";
@@ -13,9 +14,9 @@ export function GcAnalysisPage() {
     [params] = useSearchParams(),
     task = useAgentTask(),
     active = task?.view?.state.tasks.find(
-      (t) => t.taskId === task.view?.state.activeTaskId,
+      (t) => t.taskId === (task.view?.state.activeTaskId??task.view?.projection?.taskId??params.get("agentTask")),
     ),
-    action = active?.actions.find((a) => a.actionId === active.currentActionId),
+    action = active?.actions.find((a) => a.actionId === (active.currentActionId??active.context?.componentSourceActionId)),
     requested = params.get("agentAction") ?? params.get("agentInspect"),
     historical = task?.view?.state.tasks
       .flatMap((t) => t.actions)
@@ -32,15 +33,12 @@ export function GcAnalysisPage() {
     },
     2,
   );
-  if (
-    params.has("agentInspect") ||
-    (["consumed", "cancelled", "result-ready"].includes(
-      (historical ?? action)?.status ?? "",
-    ) &&
-      (historical ||
-        (action?.adapterId === "gc-analysis" && action.input.runId === runId)))
-  )
-    return <GcAnalysisLegacyPage />;
+  const selected=(historical??action)?.adapterId==='gc-analysis'&&(historical??action)?.input.runId===runId?(historical??action):undefined;
+  const admission=useWorkflowAdmission('gc-analysis',task?.view?.state.conversationId,selected);
+  if(admission.pending)return <p role="status">Opening GC workspace…</p>;
+  if(admission.error)return <p role="alert">{admission.error}</p>;
+  if(admission.workflow?.presentation==='legacy')return <GcAnalysisLegacyPage/>;
+  if(params.has('agentInspect'))return <GcAnalysisLegacyPage/>;
   return (
     <AppShell
       brand="GC Analysis"

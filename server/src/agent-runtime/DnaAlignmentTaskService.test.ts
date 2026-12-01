@@ -13,13 +13,13 @@ import {contentHash,object} from '../revisions/RecordRevisionService.js';
 const actor='USR-CONTRACT',fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 const tuple=(d:{draftId:string;revision:number;reviewHash:string})=>({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash});
-async function setup(){
-  const f=await recordHarness();fixtures.push(f);
+async function setup(version='legacy-v1'){
+  const f=await recordHarness();fixtures.push(f);f.ctx.appConfig={analysis:{workflowVersions:{'dna-alignment':version}}} as any;
   const project=await create(f.ctx,'study',{kind:'study',recordId:'STU-DNA-TASK',title:'DNA controller contract',shortSlug:'dna-controller'});await f.ctx.authorizationService.ensureOwnerPolicy(project,actor);
   const storage=join(f.root,'source');await mkdir(storage);f.ctx.storageService=new StorageService([{id:'private',label:'Private test source',kind:'local-mount',mountPath:storage,default:true}]);
   const root=taskRoot(f.ctx),chat=new ChatTaskService(f.ctx,root),binding={endpoint:'sequences' as const,scope:project.recordId,threadId:'dna-contract'},intent={operation:'compose-workstate',tabs:[{surface:'sequence-alignment',target:{recordId:project.recordId}}],activeTab:{index:0}};
   await chat.run(actor,'Import these DNA sequences and align the reviewed collection','sequences',{studyId:project.recordId,labwares:[],availableVerbs:[],eventSummary:'Project DNA',journeyThread:{...binding,messageId:'dna-start',originRoute:'/ingestion/dna/'+project.recordId}},async()=>({success:true,workstateProposal:intent}),()=>{});
-  const view=(await chat.attach(actor,binding))!,owner={conversationId:view.state.conversationId,taskId:view.state.activeTaskId!},native=new FormDraftService(f.ctx,actor),review=await native.compile({adapter:'workstate',intent,taskOwner:owner});expect(review.canAccept,JSON.stringify(review.diagnostics)).toBe(true);await native.accept(tuple(review));
+  const view=(await chat.attach(actor,binding))!,owner={conversationId:view.state.conversationId,taskId:view.state.activeTaskId!},native=new FormDraftService(f.ctx,actor);if(version==='legacy-v1'){const review=await native.compile({adapter:'workstate',intent,taskOwner:owner});expect(review.canAccept,JSON.stringify(review.diagnostics)).toBe(true);await native.accept(tuple(review));}
   const service=new DnaAlignmentTaskService(f.ctx,root,actor),sequences=new SequenceService(f.ctx,actor);
   const current=async()=>{const view=await service.get(owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;return {view,task,action,scope:{taskId:task.taskId,actionId:action.actionId,expectedRevision:view.state.revision}}};
   const update=async(fields:Record<string,unknown>,source?:unknown)=>{const c=await current();return service.update(owner.conversationId,{...c.scope,expectedActionRevision:c.action.revision,workingValues:{fields,...(source?{source}:{})}})};
@@ -120,3 +120,43 @@ it('retains the collection and a recoverable failure when the endpoint disappear
   const again=await f.current();await expect(f.service.save(f.owner.conversationId,{...again.scope,input:{operation:'execute-mafft',newAttempt:true}})).rejects.toThrow();
   expect((await f.current()).action.workingValues.attemptHistory).toHaveLength(1);
 },30000);
+
+
+it('opens the migrated DNA surface deterministically, pins its version and blocks only the configured computation',async()=>{
+ const f=await setup('evidence-v2'),initial=await f.current();
+ expect(initial.action.workflow).toMatchObject({contractVersion:'evidence-v2',consent:'consequence-based'});
+ expect(await f.ctx.store.list({kind:'form-draft'})).toHaveLength(0);
+ const bundle=f.ctx.policyBundleService.getBundle('POL-SANDBOX')!;
+ const before=structuredClone(bundle.settings);try{
+  bundle.settings.operationConsent={...bundle.settings.operationConsent,analyticalPreRun:[{id:'dna-validated-run',component:'dna-alignment',operation:'execute-mafft',disposition:'confirm',reason:'This validated MAFFT run requires pre-execution review.'}]};
+  await expect(f.service.save(f.owner.conversationId,{...initial.scope,input:{operation:'execute-mafft'}})).rejects.toThrow(/validated MAFFT/);
+  expect(await f.service.chatContext(f.owner.conversationId)).toBeDefined();
+  expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);
+  expect((await f.current()).action.status).toBe('pending');
+ }finally{bundle.settings=before}
+},90000);
+
+it('enforces current scientific consent inside native DNA acceptance without stranding the pending task',async()=>{
+ const f=await setup('evidence-v2'),imported=await f.compile(importIntent);
+ expect(imported.compiled.canAccept).toBe(true);
+ const bundle=f.ctx.policyBundleService.getBundle('POL-SANDBOX')!,before=structuredClone(bundle.settings);
+ try{
+  bundle.settings.operationConsent={...bundle.settings.operationConsent,scientificCommitments:[{id:'dna-sign-import',component:'dna-alignment',operation:'import_sequences',reason:'Sign these imported sequences.',signature:{action:'reviewed',statement:'I confirm these sequence identities.'}}]};
+  await expect(f.save(imported.compiled)).rejects.toThrow(/signature/);
+  await expect(f.native.accept(tuple(imported.compiled))).rejects.toThrow(/policy changed/);
+  const current=await f.compile(importIntent);await expect(f.native.accept(tuple(current.compiled))).rejects.toThrow(/signature/);
+  expect((await f.current()).action.status).toBe('pending');
+  expect(await f.ctx.store.list({kind:'sequence'})).toHaveLength(0);
+ }finally{bundle.settings=before}
+ await f.save((await f.compile(importIntent)).compiled);
+ expect(await f.ctx.store.list({kind:'sequence'})).toHaveLength(2);
+},90000);
+
+it('keeps current protected-run rules effective for a retained legacy workflow',async()=>{
+ const f=await setup(),current=await f.current(),bundle=f.ctx.policyBundleService.getBundle('POL-SANDBOX')!,before=structuredClone(bundle.settings);
+ try{
+  bundle.settings.operationConsent={...bundle.settings.operationConsent,analyticalPreRun:[{id:'legacy-current-policy',component:'dna-alignment',operation:'execute-mafft',disposition:'deny',reason:'Current policy forbids this protected computation.'}]};
+  await expect(f.service.save(f.owner.conversationId,{...current.scope,input:{operation:'execute-mafft'}})).rejects.toThrow(/Current policy forbids/);
+  expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(0);expect((await f.current()).action.workflow?.contractVersion).toBe('legacy-v1');
+ }finally{bundle.settings=before}
+},90000);

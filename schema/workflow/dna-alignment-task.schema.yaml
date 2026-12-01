@@ -4,6 +4,7 @@ title: Conversation-owned DNA import, collection and alignment
 type: object
 additionalProperties: false
 properties:
+  studyId: {type: string, minLength: 1}
   taskOwner:
     $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
   review:
@@ -87,3 +88,5 @@ oneOf:
     - collectionRef
   - required:
     - library
+
+- required: [taskOwner, studyId]

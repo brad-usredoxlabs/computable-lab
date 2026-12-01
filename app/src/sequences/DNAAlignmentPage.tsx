@@ -108,7 +108,7 @@ export function DNAAlignmentPage() {
  }
  const previousAlignment=nativeOwner?.view?.state?.tasks.flatMap(t=>t.actions.map(a=>({task:t,action:a}))).find(item=>item.action.adapterId==='dna-alignment'&&item.action.status==='consumed'&&(item.action.continuation?.nativeSelection as any)?.alignmentRunId===saved?.runId)
  const reviseAlignment=async()=>{if(!nativeOwner?.view||!previousAlignment)return;setBusy(true);setError('');try{const body={taskId:previousAlignment.task.taskId,actionId:previousAlignment.action.actionId,expectedRevision:nativeOwner.view.state.revision,...(revisionCollection.trim()?{collectionRef:recordRef(revisionCollection.trim(),'record-revision')}:{})};nativeOwner.observe(await request<AgentTaskView>('/agent/interactions/'+encodeURIComponent(nativeOwner.view.state.conversationId)+'/revise',{method:'POST',body:JSON.stringify(body)}))}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- const proposeAnalysis=async(intent:Record<string,unknown>)=>{setBusy(true);setError('');try{setComponentReview(await task.compile({intent}))}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ const proposeAnalysis=async(intent:Record<string,unknown>)=>{setBusy(true);setError('');try{const compiled=await task.compile({intent});if(intent.operation==='review_alignment_settings'&&task.workflow?.consent==='consequence-based'&&compiled.canAccept)await task.accept({draftId:compiled.draftId,revision:compiled.revision,reviewHash:compiled.reviewHash});else setComponentReview(compiled)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  const collectionParam=search.get('collection');const alignmentParam=search.get('alignment');const comparisonParam=search.get('comparison')
  useEffect(()=>{
   if(!studyId||!catalog?.project)return
@@ -187,7 +187,7 @@ export function DNAAlignmentPage() {
  const surfaceChat=useSurfaceChat({aiContext,endpoint:'sequences',scope:task.owned?nativeOwner?.view?.state?.binding?.scope: savedId?'dna-alignment.'+savedId:studyId||'dna-alignment',onSequenceProposal:onProposal,proposalScopeKey:`alignment:${studyId}:${stage}:${savedId??''}`})
  const locked=busy||Boolean(componentReview)||draft.saving||draft.incomplete||!task.ready||['running','queued','not-started','uncertain'].includes(task.execution?.phase)
  const executionFailed=task.owned&&task.execution?.phase==='failed'
- const reviewBar=draft.active&&<div className="sequence-review-bar" aria-label="Review proposed sequences">
+ const reviewBar=draft.active&&<div className="sequence-review-bar" data-consent-scope="scientific-commitment" aria-label="Review proposed sequences">
   <span>{draft.pending?'Compiling review…':adapter==='sequence-ingestion'?`${draft.intent.sequences?.length??0} sequences ready for review`:`${draft.intent.members?.length??0} references in this collection`}</span>
   <button disabled={busy||draft.saving||draft.pending||!draft.compiled?.canAccept} onClick={()=>void accept()}>{draft.incomplete?'Retry acceptance':adapter==='sequence-ingestion'?`Accept and import ${draft.intent.sequences?.length??0} sequences`:'Accept and save collection'}</button>
   <button disabled={locked} onClick={rejectReview}>Reject</button>

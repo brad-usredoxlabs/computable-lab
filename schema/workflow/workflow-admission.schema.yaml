@@ -1,0 +1,51 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/workflow-admission.schema.yaml
+type: object
+additionalProperties: false
+required: [version, components]
+properties:
+  version: {const: 1}
+  components:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [default, unversioned, versions]
+      properties:
+        default: {type: string, minLength: 1}
+        unversioned: {type: string, minLength: 1}
+        retainedWorkingPath: {type: string, minLength: 1}
+        retainedWorkingVersion: {type: string, minLength: 1}
+        versions:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [presentation, consent]
+            properties:
+              presentation: {enum: [legacy, evidence-first]}
+              consent: {enum: [legacy-review, consequence-based]}
+$defs:
+  overrides:
+    type: object
+    additionalProperties: {type: string, minLength: 1}
+  query:
+    type: object
+    additionalProperties: false
+    properties:
+      conversationId: {type: string, minLength: 1}
+      actionId: {type: string, minLength: 1}
+    dependentRequired:
+      conversationId: [actionId]
+      actionId: [conversationId]
+  binding:
+    type: object
+    additionalProperties: false
+    required: [version, component, contractVersion, presentation, consent]
+    properties:
+      version: {const: 1}
+      component: {type: string, minLength: 1}
+      contractVersion: {type: string, minLength: 1}
+      presentation: {enum: [legacy, evidence-first]}
+      consent: {enum: [legacy-review, consequence-based]}

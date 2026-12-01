@@ -1,5 +1,8 @@
 /** Real browser -> native working owner -> real Git/decoder/Python -> overlay.
  * Disposable synthetic data only. Never opens a live app/configuration lane. */
+import {experienceProbe,experienceCampaign} from '../qualification/experienceProbe.js';
+import {qualifyScientistExperience} from '../../server/src/agent-runtime/ScientistExperience.js';
+import {contentHash} from '../../server/src/revisions/RecordRevisionService.js';
 import { chromium } from "playwright";
 import { createRequire } from "node:module";
 import { mkdir, writeFile, lstat, realpath } from "node:fs/promises";
@@ -37,6 +40,7 @@ const report: any = {
   },
   errors: string[] = [];
 try {
+  const campaign=await experienceCampaign(f.ctx,'gc-evidence-first');
   await f.app.listen({ port: 0, host: "127.0.0.1" });
   const apiPort = (f.app.server.address() as { port: number }).port;
   const frontend = join(f.root, "visual-browser");
@@ -88,6 +92,7 @@ try {
     viewport: { width: 1560, height: 1120 },
   });
   page.on("pageerror", (e) => errors.push(e.message));
+  const probe=await experienceProbe(page);
   await page.goto(base);
   const draftsBefore = (await f.ctx.store.list({ kind: "form-draft" })).length,
     standardsBefore = (
@@ -99,11 +104,12 @@ try {
   await page
     .getByRole("checkbox", { name: "SAMPLE-01.D", exact: true })
     .check();
+  const acquisitionStarted=Date.now();
   await page.getByRole("button", { name: "Add selected folders" }).click();
   await page
     .locator('path[data-testid="gc-overlay-trace-__standard"]')
     .waitFor({ timeout: 90000 });
-  report.rawTraceShown = true;
+  report.rawTraceShown = true;report.firstTraceMs=Date.now()-acquisitionStarted;
   const conversation = () =>
     new URL(page.url()).searchParams.get("agentConversation")!;
   const session = async () => {
@@ -126,6 +132,9 @@ try {
   };
   await page.getByRole("button", { name: "Integrate", exact: true }).click();
   const first = await waitSession((s) => !!s.selectedResults?.__standard);
+  report.analyticalCompletionMs=Date.now()-acquisitionStarted;
+  await page.locator('section[aria-label="Standard peak identities"] tbody tr').first().waitFor();
+  report.firstUsefulTableMs=Date.now()-acquisitionStarted;
   await page
     .getByRole("button", { name: "Re-integrate", exact: true })
     .waitFor();
@@ -228,6 +237,7 @@ try {
   await page
     .getByRole("button", { name: "Save standard", exact: true })
     .click();
+  const saveStarted=Date.now();
   const final = page.getByRole("dialog", { name: "Confirm standard meaning" });
   await final.waitFor({ timeout: 120000 });
   if (
@@ -248,6 +258,7 @@ try {
   await page
     .getByRole("button", { name: "Compare multiple samples", exact: true })
     .click();
+  report.saveMs=Date.now()-saveStarted;
   const current = await f.app.inject("/api/agent/chat-tasks/" + conversation());
   if (current.statusCode !== 200) throw new Error(current.body);
   const state = current.json().state,
@@ -268,10 +279,25 @@ try {
   report.newStandards =
     (await f.ctx.store.list({ kind: "gc-annotated-standard" })).length -
     standardsBefore;
+  const adopted=await f.ctx.store.get(report.savedStandard.id),catalog=await f.app.inject('/api/runs/RUN-GCA-TEST/gc-analysis');
+  if(catalog.statusCode!==200)throw new Error('Cannot reopen the saved standard through its native API.');
+  const reopened=catalog.json().annotatedStandards.find((s:any)=>s.ref.id===report.savedStandard.id);
+  if(!reopened)throw new Error('The saved standard is absent from its native readback.');
+  if(contentHash(reopened.payload)!==contentHash(Object.fromEntries(Object.keys(reopened.payload).map(k=>[k,(adopted!.payload as any)[k]]))))throw new Error('Native standard readback changed adopted values.');
+  const valuesHash=contentHash(reopened.payload);probe.record({kind:'committed',atMs:Date.now(),valuesHash});probe.record({kind:'exported',atMs:Date.now(),valuesHash:contentHash(reopened.payload)});
+  const proof={version:1 as const,component:'gc-review',contractVersion:'evidence-v2',observations:probe.observations.sort((a,b)=>a.atMs-b.atMs)};
+  report.experience=qualifyScientistExperience(f.ctx,proof);report.experienceEvidence=proof;
+  if(report.experience.confirmations!==1)throw new Error('Unexpected standard confirmation count.');
+  await writeFile(join(output,'scientist-experience.json'),JSON.stringify(proof,null,2));
+  report.browserVersion=browser.version();report.checks=['real-decoder-and-runner','native-standard-adoption','one-scientific-confirmation','continuation-pins-standard','native-standard-metadata-readback'];
+  report.phase=6;
   report.errors = errors;
   if (errors.length) throw new Error(errors.join("\n"));
-  report.status = "passed";
+  await campaign.finish(report,['native-standard-continuation']);
+  report.status="passed";
+
 } catch (error) {
+  report.status="failed";
   report.error = (error as Error).stack;
   report.errors = errors;
   const page = browser?.contexts()[0]?.pages()[0];

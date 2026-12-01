@@ -1,0 +1,24 @@
+version: 1
+components:
+  gc-review:
+    default: evidence-v2
+    unversioned: legacy-v1
+    retainedWorkingPath: workingValues.workingAnalysisId
+    retainedWorkingVersion: evidence-v2
+    versions:
+      legacy-v1: {presentation: legacy, consent: legacy-review}
+      evidence-v2: {presentation: evidence-first, consent: consequence-based}
+  gc-analysis:
+    default: evidence-v2
+    unversioned: legacy-v1
+    retainedWorkingPath: workingValues.workingAnalysisId
+    retainedWorkingVersion: evidence-v2
+    versions:
+      legacy-v1: {presentation: legacy, consent: legacy-review}
+      evidence-v2: {presentation: evidence-first, consent: consequence-based}
+  dna-alignment:
+    default: evidence-v2
+    unversioned: legacy-v1
+    versions:
+      legacy-v1: {presentation: legacy, consent: legacy-review}
+      evidence-v2: {presentation: evidence-first, consent: consequence-based}

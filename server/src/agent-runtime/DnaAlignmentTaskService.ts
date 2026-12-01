@@ -1,3 +1,5 @@
+import {resolveWorkflow} from './WorkflowAdmission.js';
+import {dnaOperationConsent} from "./DnaOperationConsent.js";
 import {inspectGenomicsHandoff} from '../sequences/GenomicsHandoff.js';
 import {affectedDependencies} from '../sequences/ConservationWorkspace.js';
 import {sequenceProjectIds} from '../sequences/SequenceProjectScope.js';
@@ -12,7 +14,7 @@ import {parse} from 'yaml';
 import type {AppContext} from '../server.js';
 import {object,contentHash,token,RecordRevisionService} from '../revisions/RecordRevisionService.js';
 import {withFileLock} from '../repo/withFileLock.js';
-import {FormDraftService,type CompiledDraft} from '../drafts/FormDraftService.js';
+import {FormDraftService,DraftError,type CompiledDraft} from '../drafts/FormDraftService.js';
 import {SequenceService} from '../sequences/SequenceService.js';
 import {reopenAlignment} from '../sequences/AlignmentWorkspace.js';
 import {ArtifactBlobStore} from '../ingestion/ArtifactBlobStore.js';
@@ -47,6 +49,7 @@ export class DnaAlignmentTaskService {
   private async command(id:string,command:RuntimeCommand){const state=await this.runtime.get(id);return(await this.runtime.command(id,{commandId:randomUUID(),expectedRevision:state.revision,command})).state}
   private task(state:AgentTaskState,id=state.activeTaskId){const task=state.tasks.find(t=>t.taskId===id);if(!task||state.activeTaskId!==id)throw new AgentRuntimeError('The original DNA task changed.');return task}
   private action(task:RuntimeTask,id=task.currentActionId){const action=task.actions.find(a=>a.actionId===id);if(!action||task.currentActionId!==id||action.adapterId!==dnaTaskPolicy().adapter)throw new AgentRuntimeError('The DNA interaction changed.');return action}
+  private consent(action:RuntimeAction,operation:string){return dnaOperationConsent(this.ctx,this.actor,action,operation)}
   private sequences(){return new SequenceService(this.ctx,this.actor)}
   private async native(action:RuntimeAction,id:string,taskId:string){
     if(!action.review)return null;
@@ -55,6 +58,18 @@ export class DnaAlignmentTaskService {
     return draft;
   }
   async start(raw:unknown){
+    if(typeof object(raw).studyId==='string'){
+      const input=this.validate<{taskOwner:{conversationId:string;taskId:string};studyId:string}>(raw,DnaAlignmentTaskService.compositionInputSchema),id=input.taskOwner.conversationId;
+      return this.locked(id,async()=>{
+        const state=await this.runtime.get(id),task=this.task(state,input.taskOwner.taskId),project=await this.sequences().read(input.studyId),spec=await interactionAdapter(this.ctx,dnaTaskPolicy().adapter);
+        if(object(project.payload).kind!=='study')throw new AgentRuntimeError('Choose an authorized project.',403);
+        if(object(task.context.editorContext).studyId&&object(task.context.editorContext).studyId!==input.studyId)throw new AgentRuntimeError('The DNA workspace belongs to another project.',403);
+        const current=task.actions.find(a=>a.actionId===task.currentActionId);
+        if(current?.adapterId===dnaTaskPolicy().adapter&&current.input.studyId===input.studyId)return projectAgentTask(this.ctx,state);
+        return projectAgentTask(this.ctx,await this.runtime.openWorkspace(id,{taskId:task.taskId,expectedRevision:state.revision,actionId:'dna-workspace-'+contentHash([task.taskId,input.studyId]).slice(0,32),capabilityId:spec.capability,surfaceId:spec.surface,input:{studyId:input.studyId,projectRevision:token(project)}}));
+      });
+    }
+
     if(object(raw).binding)return this.startCollection(this.validate<Record<string,any>>(raw,DnaAlignmentTaskService.compositionInputSchema));
     const input=this.validate<{taskOwner:{conversationId:string;taskId:string};review:ReviewReference}>(raw,DnaAlignmentTaskService.compositionInputSchema),id=input.taskOwner.conversationId;
     return this.locked(id,async()=>{
@@ -69,7 +84,7 @@ export class DnaAlignmentTaskService {
       const actionId='dna-'+contentHash([task.taskId,input.review]).slice(0,32),previous=task.actions.find(a=>a.actionId===actionId);
       if(previous){if(task.currentActionId!==actionId)throw new AgentRuntimeError('This DNA interaction already finished.');return projectAgentTask(this.ctx,state)}
       if(task.currentActionId)throw new AgentRuntimeError('Finish the current interaction before opening DNA ingestion.');
-      state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{studyId,projectRevision:token(project),entryReview:input.review}});
+      state=await this.runtime.openWorkspace(id,{taskId:task.taskId,expectedRevision:state.revision,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{studyId,projectRevision:token(project),entryReview:input.review},retainedWorkflow:resolveWorkflow(this.ctx,dnaTaskPolicy().adapter,{workingValues:{}})});
       return projectAgentTask(this.ctx,state);
     });
   }
@@ -184,7 +199,8 @@ export class DnaAlignmentTaskService {
       if(receipt)return projectAgentTask(this.ctx,state);
       if(contentHash(input.review)!==contentHash(action.review))throw new AgentRuntimeError('The DNA native review changed.');
       if(state.revision!==input.expectedRevision&&action.status!=='saving')throw new AgentRuntimeError('Another device changed the DNA review.');
-      await this.native(action,id,task.taskId);
+      const native=await this.native(action,id,task.taskId);
+      if(action.status==='pending'&&native)await this.consent(action,String(object(object(native.input).intent).operation));
       if(action.status==='pending')state=await this.command(id,{type:'begin-save',taskId:task.taskId,actionId:action.actionId});
       return this.advanceLocked(id,true);
     });
@@ -193,7 +209,10 @@ export class DnaAlignmentTaskService {
   private async advanceLocked(id:string,accept:boolean){
     let state=await this.runtime.get(id);if(!state.activeTaskId)return projectAgentTask(this.ctx,state);
     let task=this.task(state),action=this.action(task),draft=await this.native(action,id,task.taskId);
-    if(draft&&action.status==='saving'&&accept&&draft.status!=='accepted'){await new FormDraftService(this.ctx,this.actor).accept(action.review!);draft=await this.native(action,id,task.taskId)}
+    if(draft&&action.status==='saving'&&accept&&draft.status!=='accepted'){
+      try{await new FormDraftService(this.ctx,this.actor).accept(action.review!)}catch(error){if(error instanceof DraftError&&error.transaction?.status==='not-committed')await this.runtime.restoreUncommittedReview(id,task.taskId,action.actionId,action.review!,error.transaction,error.message);throw error}
+      draft=await this.native(action,id,task.taskId);
+    }
     if(draft?.status==='accepted'){
       if(action.status==='pending'){state=await this.command(id,{type:'begin-save',taskId:task.taskId,actionId:action.actionId});task=this.task(state);action=this.action(task)}
       const result=object(object(draft.compiled).result),intent=object(object(draft.input).intent),fields=object(action.workingValues.fields);
@@ -250,6 +269,7 @@ export class DnaAlignmentTaskService {
       let request:Record<string,unknown>={};
       await this.locked(id,async()=>{
         const state=await this.runtime.get(id),task=this.task(state,input.taskId),action=this.action(task,input.actionId),prior=object(action.workingValues.execution),collection=object(action.workingValues.collection),fields=object(action.workingValues.fields);
+        await this.consent(action,'execute-mafft');
         if(action.status!=='pending'||action.review)throw new AgentRuntimeError('Finish the current native DNA review before running MAFFT.');
         if(state.revision!==input.expectedRevision&&(!prior.request||input.input.newAttempt))throw new AgentRuntimeError('Another device changed this DNA review.');
         if(!collection.revisionRef)throw new AgentRuntimeError('Accept the immutable collection before running MAFFT.');

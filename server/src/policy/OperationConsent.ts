@@ -30,14 +30,14 @@ export function loadOperationConsentPolicy(ctx:Pick<AppContext,'validator'>):Ope
 }
 
 /** Admission diagnostics are for authors, never a fallback approval card. */
-export function operationConsentReasons(policy:OperationConsentPolicy,contract:{interactionPolicy?:InteractionConsentPolicy;workflow?:WorkflowDesign;operations?:ConsentOperation[]}|undefined,legacyAllowed:boolean):string[]{
+export function operationConsentReasons(policy:OperationConsentPolicy,contract:{interactionPolicy?:InteractionConsentPolicy;workflow?:WorkflowDesign;operations?:ConsentOperation[]}|undefined,legacyAllowed:boolean,legacyOperations:string[]=[]):string[]{
  if(!contract?.interactionPolicy)return legacyAllowed?[]:['New components must declare consequence-based interaction policy and workflow design.'];
  const reasons:string[]=[];
  if(contract.interactionPolicy.mode==='legacy-review'&&!legacyAllowed)reasons.push('New components cannot enroll in legacy review consent.');
  if(!contract.workflow)reasons.push('Biologist workflow design is not declared.');
  const ids=new Set<string>();
  for(const operation of contract.operations??[]){
-  if(operation.interactionPolicy?.mode==='legacy-review'&&!legacyAllowed)reasons.push('New component operations cannot enroll in legacy review consent: '+operation.id);
+  if(operation.interactionPolicy?.mode==='legacy-review'&&!legacyAllowed&&!legacyOperations.includes(operation.id))reasons.push('New component operations cannot enroll in legacy review consent: '+operation.id);
   if(ids.has(operation.id))reasons.push('Duplicate operation identity: '+operation.id);
   ids.add(operation.id);
   reasons.push(...operationClassificationReasons(policy,operation));

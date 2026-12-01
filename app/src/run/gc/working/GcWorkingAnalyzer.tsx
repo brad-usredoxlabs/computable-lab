@@ -1,3 +1,5 @@
+import {Menu} from './GcMenu';
+export {Menu} from './GcMenu';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { v4 as uuid } from "uuid";
 import { request } from "../../../shared/api/client";
@@ -41,38 +43,6 @@ export interface GcCatalog {
 }
 const folderName = (path: string) =>
   path.replace(/\/$/, "").split("/").at(-1) ?? path;
-export function Menu({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <details
-      className="gc-menu"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.currentTarget.removeAttribute("open");
-          event.currentTarget.querySelector("summary")?.focus();
-        }
-      }}
-    >
-      <summary aria-label={label}>⋯</summary>
-      <div
-        onClick={(event) => {
-          if (
-            event.target instanceof HTMLElement &&
-            event.target.closest("button")
-          )
-            event.currentTarget.parentElement?.removeAttribute("open");
-        }}
-      >
-        {children}
-      </div>
-    </details>
-  );
-}
 export function GcWorkingAnalyzer({
   runId,
   seedStandard,
@@ -1138,7 +1108,7 @@ export function GcWorkingAnalyzer({
       )}
       {finalSave.notice && <p role="status">{finalSave.notice}</p>}
       {finalSave.error && !finalSave.review && <p role="alert">{finalSave.error}</p>}
-      {finalSave.pendingReview && !finalSave.review && <button type="button" disabled={finalSave.busy} onClick={()=>void finalSave.back()}>Back to analysis</button>}
+      {finalSave.error && finalSave.pendingReview && !finalSave.review && <button type="button" disabled={finalSave.busy} onClick={()=>void finalSave.back()}>Back to analysis</button>}
       {finalSave.review && <GcAnalysisSaveReview review={finalSave.review} busy={finalSave.busy} error={finalSave.error} stale={finalSave.stale} retry={finalSave.retry} onBack={()=>void finalSave.back()} onSave={password=>void finalSave.confirm(password)}/>}
       {picker && (
         <GcFolderPicker
@@ -1397,11 +1367,13 @@ export function GcDialog({
   onClose,
   children,
   className,
+  consentScope,
 }: {
   label: string;
   onClose: () => void;
   children: React.ReactNode;
   className?:string;
+  consentScope?:"scientific-commitment";
 }) {
   const element = useRef<HTMLDialogElement>(null),
     close = useRef(onClose);
@@ -1418,6 +1390,7 @@ export function GcDialog({
   }, []);
   return (
     <dialog
+      data-consent-scope={consentScope}
       ref={element}
       className={["gc-visual__dialog",className].filter(Boolean).join(" ")}
       aria-label={label}

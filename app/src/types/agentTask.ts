@@ -19,6 +19,7 @@ export interface WorkingAnalysisView {
  sourceFingerprints:Record<string,string>;selectedResults:Record<string,Record<string,unknown>>;desiredJobs:Record<string,string>;
 }
 export interface TaskAction {
+  workflow?:import("../../../server/src/agent-runtime/WorkflowAdmissionTypes").WorkflowBinding
   workspaceSourceActionId?:string
   componentTransition?:{sourceActionId:string;transitionId:string;inputs:Record<string,unknown>}
   surfaceId?:string;compositionStep?:string;compositionId?:string

@@ -269,6 +269,7 @@ $defs:
         additionalProperties: false
         required: [server, app]
         properties:
+          experience: {const: scientist-first-v1}
           server: {$ref: '#/$defs/qualificationTests'}
           app: {$ref: '#/$defs/qualificationTests'}
           journeys:

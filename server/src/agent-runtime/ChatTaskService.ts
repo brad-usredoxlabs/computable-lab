@@ -156,7 +156,7 @@ export class ChatTaskService {
       if(workspaceProjection){const {workstateProposal:_projection,...rest}=result;result={...rest,notes:['Opened the requested workspace. Your current work is retained.']};state=await runtime.get(state.conversationId);}
      }
 
-     if(result.success){for(const event of deferredEvents.filter(event=>!workspaceProjection||event.type!=='workstate_proposal'))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
+     if(result.success){for(const event of deferredEvents.filter(event=>event.type!=='workstate_proposal'||!workspaceProjection&&result.workstateProposal&&contentHash(event.workstate)===contentHash(result.workstateProposal)))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;

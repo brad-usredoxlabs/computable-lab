@@ -15,3 +15,7 @@ properties:
     type: array
     uniqueItems: true
     items: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+
+  legacyConsentOperations:
+    type: object
+    additionalProperties: {type: array, uniqueItems: true, items: {type: string, minLength: 1}}

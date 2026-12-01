@@ -37,6 +37,7 @@ export function useWorkingGc(
     configRef = useRef(configuration);
   const [evidence, setEvidence] = useState<GcWorkingEvidence | null>(null),
     [error, setError] = useState(""),
+    [evidenceError, setEvidenceError] = useState(""),
     [stage, setStage] = useState<"select" | "view">("select"),
     [starting, setStarting] = useState(false),
     [saving, setSaving] = useState(false),
@@ -141,12 +142,12 @@ export function useWorkingGc(
           );
           if (request === evidenceFlight.current)
             setLoadedEvidenceKey(evidenceKey);
-          setError("");
+          setEvidenceError("");
         }
       })
       .catch((cause) => {
         if (request === evidenceFlight.current)
-          setError((cause as Error).message);
+          setEvidenceError((cause as Error).message);
       });
   }, [owned, evidenceKey, JSON.stringify(window)]);
   useEffect(
@@ -370,7 +371,7 @@ export function useWorkingGc(
     saving,
     editPending,
     canUndo,
-    error,
+    error: error || evidenceError,
     retryRequest,
     seed,
     identify,

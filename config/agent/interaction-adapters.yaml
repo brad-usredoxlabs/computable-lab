@@ -734,7 +734,9 @@ adapters:
         version: 1
         outputs: {}
         destinations: []
-        entry: {requiredInputs: [collectionRef]}
+        entry:
+          requiredInputs:
+          - collectionRef
         terminalReason: Further native genomics continuations retain their existing explicit lineage controls.
       title: Multiple Sequence Alignment
       purpose: Ingest actual sequences, review a pinned collection and use the existing explicit alignment execution
@@ -749,6 +751,7 @@ adapters:
         reviewAdapter: workstate
         tabKind: sequence-alignment
         scopeField: studyId
+        admission: projection
       prerequisites:
       - id: saved-project
         description: Any selected destination project is readable; unfiled native requests remain valid.
@@ -797,6 +800,8 @@ adapters:
         completion: saved
         produces:
         - sequenceRevision
+        consequences:
+        - scientific-commitment
       - id: save-alignment-collection
         requestSchema: https://computable-lab.com/schema/bio/sequence-action.schema.yaml
         effects:
@@ -805,6 +810,8 @@ adapters:
         completion: saved
         produces:
         - collectionRevision
+        consequences:
+        - scientific-commitment
       - id: execute-mafft
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml#/$defs/execution
         effects:
@@ -817,6 +824,9 @@ adapters:
         - alignmentRun
         - methodRevision
         - alignmentArtifact
+        consequences:
+        - working-state
+        - exploratory-compute
       - id: import_sequences
         requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/import_sequences
         payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/import_sequences
@@ -826,6 +836,8 @@ adapters:
         completion: saved
         produces:
         - sequenceRevision
+        consequences:
+        - scientific-commitment
       - id: save_collection
         requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/save_collection
         payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/save_collection
@@ -835,6 +847,8 @@ adapters:
         completion: saved
         produces:
         - collectionRevision
+        consequences:
+        - scientific-commitment
       - id: review_alignment_settings
         requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/review_alignment_settings
         payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/review_alignment_settings
@@ -844,6 +858,8 @@ adapters:
         completion: saved
         produces:
         - collectionRevision
+        consequences:
+        - working-state
       - id: use_saved_alignment
         requestSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/use_saved_alignment
         payloadSchema: https://computable-lab.com/schema/computable-lab/sequence-analysis/alignment-component.schema.yaml#/$defs/use_saved_alignment
@@ -856,12 +872,18 @@ adapters:
         - alignmentRun
         - methodRevision
         - alignmentArtifact
+        consequences:
+        - scientific-commitment
       - id: revise-alignment
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/dna-alignment-task.schema.yaml#/$defs/revise
-        effects: [domain_mutation]
+        effects:
+        - domain_mutation
         acceptance: scientist-selection
         completion: selected
-        produces: [collectionRevision]
+        produces:
+        - collectionRevision
+        consequences:
+        - scientific-commitment
       recovery:
         workingValues: conversation-action
         nativeReview: form-draft
@@ -877,7 +899,9 @@ adapters:
           effect: read-only
           scope: displayed-sources
       qualification:
-        journeys: [sequence-library-to-alignment]
+        experience: scientist-first-v1
+        journeys:
+        - sequence-library-to-alignment
         server:
         - src/agent-runtime/DnaAlignmentTaskService.test.ts
         - src/agent-runtime/SequenceAnalysisAdoption.test.ts
@@ -899,6 +923,19 @@ adapters:
           Run action.
         readyMessage: Review the proposed alignment fields before saving. Running MAFFT remains a separate explicit
           action.
+      interactionPolicy:
+        version: 1
+        mode: consequence-based
+      workflow:
+        intent: Inspect selected DNA, run an alignment, and deliberately save biological source or alignment selections.
+        surfaces:
+        - id: sequence-alignment
+          intent: Inspect and align selected DNA
+          evidence:
+          - Pinned sequence residues and collection membership
+          - Observed alignment rows, gaps, source coordinates and producing parameters
+          primaryAction: Run alignment
+          reason: One retained workspace owns source selection, exploratory alignment and explicit scientific adoption.
     outputs:
       sequenceRevision:
         recordKind: record-revision
@@ -947,7 +984,6 @@ adapters:
     - from: alignmentRun
       path: inputs.queries.id
       to: collectionRevision
-
   oligo-comparison:
     implemented: true
     owner: CC-11
@@ -1190,7 +1226,8 @@ adapters:
           a feature absent from the accepted-peak table. Producing-engine contracts define parameter behavior.
         readyMessage: Working changes appear in the standard review. Use Save standard when its integration and identities express the intended scientific meaning.
       qualification:
-        journeys: [gc-standard-to-analysis]
+        experience: scientist-first-v1
+        journeys: [gc-evidence-first]
         server: [src/analysis/GcStandardWorking.test.ts, src/agent-runtime/NativeGcInspection.test.ts, src/analysis/GcDialogueContext.test.ts, src/analysis/GcReview.test.ts, src/analysis/GcWorkflow.test.ts, src/agent-runtime/GcModernComponent.test.ts, src/agent-runtime/GcTaskService.test.ts, src/agent-runtime/GcConfirmationSave.test.ts, src/analysis/GcFormProposal.test.ts, src/analysis/GcStandardIdentities.test.ts, src/analysis/GcAnnotatedStandard.test.ts]
         app: [src/run/gc/working/GcWorkingStandardReview.test.tsx, src/run/gc/GcReviewPage.routing.test.tsx, src/run/gc/GcAttachment.test.tsx, src/shared/hooks/useAiChat.gcProposal.test.tsx, src/run/gc/GcStandardContinuation.test.tsx, src/run/gc/GcReviewPage.save.test.tsx, src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAssignmentChanges.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:
@@ -1610,7 +1647,8 @@ adapters:
           CSV/JSON/HTML exports of accepted reports read saved evidence and never integrate.
         readyMessage: Review the proposed GC fields before accepting. Running integration requires its explicit Run action.
       qualification:
-        journeys: [gc-standard-to-analysis]
+        experience: scientist-first-v1
+        journeys: [gc-evidence-first]
         server: [src/agent-runtime/GcAnalysisTaskService.test.ts, src/agent-runtime/GcAnalysisWorkflow.test.ts, src/analysis/GcSampleCollectionIntegration.test.ts, src/journeys/Installation.test.ts, src/analysis/GcAnalysisReport.test.ts, src/agent-runtime/GcReportTask.test.ts, src/agent-runtime/GcComparisonTask.test.ts, src/analysis/GcComparison.test.ts, src/analysis/GcSampleCollection.test.ts, src/agent-runtime/GcSampleCollectionTask.test.ts, src/analysis/GcAnalysis.test.ts]
         app: [src/run/gc/GcIntegrationReview.test.tsx, src/run/gc/GcAnalysisPage.test.tsx, src/run/gc/gcReportDownload.test.ts, src/run/gc/GcAnalysisReports.test.tsx, src/run/gc/GcComparisonMatrix.test.tsx, src/run/gc/GcSampleCollection.test.tsx, src/run/gc/useGcNativeReview.test.tsx]
       aiContext:

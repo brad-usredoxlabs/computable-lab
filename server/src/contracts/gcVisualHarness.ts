@@ -2,7 +2,7 @@
  * Never loads live configuration or actual laboratory evidence. */
 import Fastify from "fastify";
 import { getCompoundClassRegistry } from "../registry/CompoundClassRegistry.js";
-import { cp, writeFile } from "node:fs/promises";
+import { cp, writeFile, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { gcAnalysisHarness, gcTestActor } from "./gcAnalysisHarness.js";
 import { registerMaterialTaskRoutes } from "../api/routes/material-tasks.js";
@@ -39,9 +39,11 @@ export function visualChromatogram(sample = 0) {
   return Buffer.concat([header, body]);
 }
 export async function gcVisualHarness() {
-  const f = await gcAnalysisHarness(),
+  const f = await gcAnalysisHarness(undefined,'evidence-v2'),
     root = join(f.root, "var", "ai-threads"),
     actor = gcTestActor;
+  // Browser release qualification exercises the declared new-task default, without a fixture override.
+  delete f.ctx.appConfig!.analysis!.workflowVersions;
   f.ctx.appConfig = {
     ...f.ctx.appConfig,
     lab: { ...f.ctx.appConfig?.lab, policyBundleId: "POL-REGULATED" },
@@ -55,6 +57,9 @@ export async function gcVisualHarness() {
       recursive: true,
     });
     await writeFile(join(f.source, name, "FID1A.CH"), visualChromatogram(i));
+    // Storage dates are fixture evidence about older files, not inferred acquisition dates.
+    const date=new Date(i<10?'2026-11-29T12:00:00Z':'2020-10-24T12:00:00Z');
+    for(const path of [join(f.source,name,'FID1A.CH'),join(f.source,name,'SAMPLE.XML'),join(f.source,name)])await utimes(path,date,date);
   }
   const app = Fastify();
   // Same native/GC/storage owners as production; /api is the browser transport prefix.

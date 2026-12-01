@@ -1,3 +1,4 @@
+import {resolveWorkflow} from "./WorkflowAdmission.js";
 import {join} from 'node:path';
 import type {AppContext} from '../server.js';
 import {object,contentHash,token} from '../revisions/RecordRevisionService.js';
@@ -41,7 +42,7 @@ export async function projectWorkspaceTask(ctx:AppContext,root:string,actor:stri
  const active=candidates.find(c=>c.surfaceId===preferred?.surface)??candidates.at(-1);
  if(!active||!loadDefaultSurfacesRegistry(ctx.schemaDir).get(active.surfaceId))throw new AgentRuntimeError('The requested workspace has no registered destination.',422);
  const component=Object.entries((await loadInteractionAdapters(ctx)).adapters).find(([,spec])=>spec.implemented&&spec.surface===active.surfaceId&&spec.discovery?.workspaceEntry?.admission==='projection');
- if(component){const entry=component[1].discovery!.workspaceEntry!;await new InteractionController(ctx,root,actor).nativeStart({adapterId:component[0],input:{taskOwner:owner,runId:active.input[entry.scopeField]}});}
+ if(component&&resolveWorkflow(ctx,component[0])?.presentation==='evidence-first'){const entry=component[1].discovery!.workspaceEntry!;await new InteractionController(ctx,root,actor).nativeStart({adapterId:component[0],input:{taskOwner:owner,[entry.scopeField]:active.input[entry.scopeField]}});}
  return {sessionDocument:document,surfaceId:active.surfaceId,input:active.input,sources,key:contentHash([owner,document,active])};
 }
 /** Compatibility for scientific workspace drafts already using native Save. */

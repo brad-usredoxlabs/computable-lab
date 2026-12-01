@@ -367,6 +367,12 @@ change that decision or bypass its required review.
 
 ## Phase 6 — Qualify, migrate and make the new pattern the default
 
+Status: implemented. Versioned admission and compatibility, shared experience
+qualification, scoped DNA adoption and the real GC release campaign are covered
+by [the rollout guide](scientist-first-analysis-phase-6-rollout.md) and
+[validation](scientist-first-analysis-phase-6-validation.md).
+
+
 Deliver automated policy and browser campaigns covering:
 
 | Scenario | Required result |
@@ -428,5 +434,4 @@ the final rollout.
 
 Keep each phase reviewable and state its implemented versus pending behavior.
 Do not claim the UX is fixed after the policy documents change, after the cards
-are merely hidden, or after a synthetic preview renders. The foundational policy
-is documented; no runtime/configuration changes are applied by this planning task.
+are merely hidden, or after a synthetic preview renders. Implementation status and remaining limits are recorded for each phase and in its validation document.

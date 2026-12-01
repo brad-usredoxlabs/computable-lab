@@ -27,5 +27,6 @@ properties:
           type: array
           uniqueItems: true
           items: {type: string, minLength: 1}
+        experience: {const: scientist-first-v1}
         modelPrompt: {type: string, minLength: 1}
         scientificLimits: {type: string, minLength: 1}

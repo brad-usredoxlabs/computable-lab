@@ -1,3 +1,4 @@
+import {resolveWorkflow} from "./WorkflowAdmission.js";
 import type {CompositionState,CompositionReturn} from './compositionTypes.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -49,7 +50,7 @@ export class AgentRuntimeError extends Error {
 /** Durable lifecycle only. Domain writes, dispatch, projection and inference
  * remain with their existing owners; storing a request never executes it. */
 export class AgentTaskRuntime {
-  constructor(private readonly ctx: Pick<AppContext, 'validator' | 'store' | 'authorizationService' | 'schemaDir'>,
+  constructor(private readonly ctx: Pick<AppContext, 'validator' | 'store' | 'authorizationService' | 'schemaDir'> & Partial<Pick<AppContext,'appConfig'>>,
     private readonly rootDir: string, private readonly actor: string) {
     this.segment(actor);
   }
@@ -227,7 +228,7 @@ export class AgentTaskRuntime {
 
   /** Metadata-only entry. A presentation edge retains the previous owner and
    * never claims verified scientific output or human acceptance. */
-  async openWorkspace(id:string,input:{taskId:string;expectedRevision:number;actionId:string;capabilityId:string;surfaceId:string;input:Record<string,unknown>}){
+  async openWorkspace(id:string,input:{taskId:string;expectedRevision:number;actionId:string;capabilityId:string;surfaceId:string;input:Record<string,unknown>;retainedWorkflow?:NonNullable<RuntimeAction['workflow']>|undefined}){
     return this.locked(id,async()=>{
       const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation not found.',404);
       const task=stored.state.tasks.find(t=>t.taskId===input.taskId);
@@ -240,7 +241,7 @@ export class AgentTaskRuntime {
       if(source){source.status='suspended';source.revision=(source.revision??0)+1;source.updatedAt=now}
       delete task.currentActionId;delete task.context.componentSourceActionId;task.status='active';
       if(target){target.status='pending';target.revision=(target.revision??0)+1;target.updatedAt=now;task.currentActionId=target.actionId;task.status='waiting'}
-      else{await this.apply(stored.state,{type:'request-action',taskId:task.taskId,actionId:input.actionId,capabilityId:input.capabilityId,surfaceId:input.surfaceId,input:input.input},await this.lifecycle());if(source)task.actions.at(-1)!.workspaceSourceActionId=source.actionId;}
+      else{await this.apply(stored.state,{type:'request-action',taskId:task.taskId,actionId:input.actionId,capabilityId:input.capabilityId,surfaceId:input.surfaceId,input:input.input},await this.lifecycle());if(input.retainedWorkflow){const created=task.actions.at(-1)!;const retained=resolveWorkflow(this.ctx,created.adapterId!,{workingValues:{},workflow:input.retainedWorkflow});if(!retained)throw new AgentRuntimeError('The retained workflow implementation is unavailable.',409);created.workflow=retained;}if(source)task.actions.at(-1)!.workspaceSourceActionId=source.actionId;}
       task.updatedAt=stored.state.updatedAt=now;stored.state.revision++;await this.write(id,stored);return stored.state;
     });
   }
@@ -377,7 +378,8 @@ export class AgentTaskRuntime {
           if(depth>(lifecycle.maxInteractionDepth??1))throw new AgentRuntimeError('The declared interaction dependency depth was reached.',422);
           action.status='suspended';
         }
-        task.actions.push({ actionId: command.actionId, capabilityId: command.capabilityId, surfaceId: command.surfaceId,
+        const workflow=adapterId?resolveWorkflow(this.ctx,adapterId):undefined;
+        task.actions.push({ ...(workflow?{workflow}:{}),actionId: command.actionId, capabilityId: command.capabilityId, surfaceId: command.surfaceId,
           input: command.input, workingValues: {}, revision:0, status: lifecycle.initialActionStatus, createdAt: now, updatedAt: now,...(adapterId?{adapterId}:{}),...(command.parent?{parent:command.parent}:{}),...(!command.parent&&task.composition?.status==='running'?{compositionStep:task.composition.currentStep!,compositionId:task.composition.id}:{}) });
         task.currentActionId = command.actionId;
         break;

@@ -23,7 +23,7 @@ function chromatogram(){
  let prior=0,delta=0;for(let i=0;i<n;i++){const time=.05+4.95*i/(n-1),value=Math.round(10000+20000*Math.exp(-.5*((time-1)/.05)**2)+12000*Math.exp(-.5*((time-3)/.06)**2)),next=value-prior;body.writeInt16BE(next-delta,i*2);prior=value;delta=next;}return Buffer.concat([header,body]);
 }
 beforeAll(async()=>{
- f=await gcAnalysisHarness();root=join(f.root,'var','ai-threads');
+ f=await gcAnalysisHarness(undefined,'evidence-v2');root=join(f.root,'var','ai-threads');
  f.ctx.appConfig={...f.ctx.appConfig,lab:{...f.ctx.appConfig?.lab,policyBundleId:'POL-REGULATED'}} as typeof f.ctx.appConfig;
  f.ctx.localIdentityService={resolveRequestUser:async()=>({userId:actor})} as any;
  await cp(join(f.source,'SAMPLE.D'),join(f.source,'WORKING.D'),{recursive:true});await writeFile(join(f.source,'WORKING.D/FID1A.CH'),chromatogram());

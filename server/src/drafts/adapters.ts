@@ -34,7 +34,7 @@ export interface AcceptOutcome {
   volatileFields?: Record<string, string[]>;
 }
 export interface DraftAdapter {
-  guardAccept?(context:AppContext,actor:string,intent:Record<string,unknown>,writes:RecordEnvelope[]):Promise<void>;
+  guardAccept?(context:AppContext,actor:string,intent:Record<string,unknown>,writes:RecordEnvelope[],input?:Record<string,any>):Promise<void>;
   checkRequest?(intent: Record<string,unknown>, userRequest?: string): Array<{path:string; message:string}>;
   stage(context: AppContext, actor: string, intent: Record<string,unknown>, targetId: string|undefined, now: ()=>string): Promise<Record<string,unknown>>;
   project(projection: Record<string,unknown>, writes: RecordEnvelope[]): Record<string,unknown>;
@@ -83,6 +83,7 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
     project(projection) {return projection;},
   },
   'dna-alignment': {
+    async guardAccept(context,actor,intent,_writes,input){await (await import('../agent-runtime/DnaOperationConsent.js')).guardDnaNativeConsent(context,actor,intent,input);},
     stage(context,actor,intent,_target,now) {
       return ['review_alignment_settings','use_saved_alignment'].includes(String(intent.operation)) ? stageAlignmentReview(context,actor,intent,now) : intent.operation==='import_sequences'
         ? stageSequenceIngestion(context,actor,intent,now)
@@ -91,10 +92,12 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
     project(projection) { return projection; },
   },
   'sequence-ingestion': {
+    async guardAccept(context,actor,intent,_writes,input){await (await import('../agent-runtime/DnaOperationConsent.js')).guardDnaNativeConsent(context,actor,intent,input);},
     stage(context,actor,intent,_target,now) { return stageSequenceIngestion(context,actor,intent,now); },
     project(projection) { return projection; },
   },
   'sequence-collection': {
+    async guardAccept(context,actor,intent,_writes,input){await (await import('../agent-runtime/DnaOperationConsent.js')).guardDnaNativeConsent(context,actor,intent,input);},
     stage(context,actor,intent,_target,now) { return stageAlignmentCollection(context,actor,intent,now); },
     project(projection) { return projection; },
   },
