@@ -31,7 +31,7 @@ export interface SeedResult {
 }
 
 async function countNewTermIds(store: RecordStore): Promise<Set<string>> {
-  const preExisting = await store.list({ schemaId: TERM_SCHEMA_ID });
+  const preExisting = await store.list({ schemaId: TERM_SCHEMA_ID, idPrefix: 'TERM-' });
   return new Set(preExisting.map((e) => e.recordId));
 }
 

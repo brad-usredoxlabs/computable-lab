@@ -5,7 +5,7 @@
  * conditions (kind: condition). Each resolves as its own TERM in the tier-0
  * term provider of the resolve spine.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RecordEnvelope, RecordStore, RecordFilter, StoreResult } from '../store/types.js';
@@ -69,6 +69,13 @@ const TERMS = {
 } as const;
 
 describe('seedBiologicalTerms (inclusive identity spine)', () => {
+  it('restricts bootstrap reads to canonical term IDs before parsing payloads', async () => {
+    const store = new FakeStore();
+    const lists = vi.spyOn(store, 'list');
+    await seedBiologicalTermsFromRegistry(store, registry);
+    expect(lists.mock.calls.length).toBeGreaterThan(1);
+    expect(lists.mock.calls.every(([filter]) => filter?.idPrefix === 'TERM-' && filter.schemaId === TERM_SCHEMA_ID && !filter.kind)).toBe(true);
+  });
   it('seeds species, strains, cell lines, and conditions', async () => {
     const store = new FakeStore();
     const res = await seedBiologicalTermsFromRegistry(store, registry);
