@@ -215,11 +215,13 @@ export function createLibraryHandlers(store: RecordStore) {
       newIndex.set(type, []);
     }
     
-    // Scan all records and categorize by schema
+    // Scope the read before parsing payloads. A schema-only list scans the
+    // entire repository, including large analysis-output signal arrays.
     for (const type of LIBRARY_TYPES) {
       const schemaId = LIBRARY_SCHEMA_IDS[type];
+      const kind = schemaId.slice(schemaId.lastIndexOf('/') + 1).replace(/\.schema\.yaml$/, '');
       try {
-        const records = await store.list({ schemaId, limit: 10000 });
+        const records = await store.list({ kind, schemaId, limit: 10000 });
         const entries = records.map((envelope) => extractLibraryEntry(envelope, type));
         newIndex.set(type, entries);
       } catch {
