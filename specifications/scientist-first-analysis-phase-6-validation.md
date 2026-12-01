@@ -100,4 +100,22 @@ overlap; their counts are not additive. The legacy/context reruns passed all
 previously failing assertions. One real-MAFFT execution test and one optional
 configured-Python-environment test remain outside this release's executed scope.
 
-Lane rollout and final writer-inventory checks are recorded after the code commit.
+## Application rollout
+
+Implementation commit: `9fa573f97`. The main integration checkout and lane 2
+were fast-forwarded to the qualified implementation. The managed API services
+for `:5174` and `:5193` were restarted; `:5192` uses the development checkout.
+The main service's existing library-index rebuild made its cold startup slow.
+
+Read-only live browser smoke checks passed on `:5174`, `:5192` and `:5193`:
+all three workflow selectors return `evidence-v2`, the real application renders
+the analyzer and its primary action at desktop and 390px widths, no page errors
+or horizontal overflow occur, and opening the pages submits no engine or Save
+request. Each lane used a readable existing run; no scientific adoption was made
+in live data. Evidence: `/tmp/gc-phase6-lane-smoke/report.json` and screenshots
+in that directory.
+
+Writer inventory regeneration/check passed with 1,967 scanned files and 359
+files containing recorded sites. `git diff --check` passed. The qualification
+verifier independently accepted the current contract fingerprint and all 12
+required browser cases with their observed experience proofs.
