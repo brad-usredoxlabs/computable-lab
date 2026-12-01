@@ -1660,6 +1660,22 @@ adapters:
         description: Configured provider paths and original checksums remain valid at acceptance and execution.
         checkedBy: native-engine
       operations:
+      - id: freeze-working-analysis
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml#/$defs/freeze
+        effects: [workflow_state_change]
+        consequences: [working-state]
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: save-working-analysis
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml#/$defs/save
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml#/$defs/save
+        effects: [domain_mutation]
+        consequences: [scientific-commitment]
+        acceptance: native-save
+        completion: saved
+        produces: [report, reportRevision, comparison]
       - id: save-working-view
         requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
         payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/operation

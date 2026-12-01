@@ -1,0 +1,14 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/working-analysis-input.schema.yaml
+title: Working analysis input version
+description: Private concurrency guard for scientific inputs. Progress updates do not change this record.
+type: object
+additionalProperties: false
+required: [kind, id, owner, sessionId, version, configurationHash]
+properties:
+  kind: {const: working-analysis-input}
+  id: {type: string, pattern: '^WKIN-[A-F0-9]+$'}
+  owner: {type: string, minLength: 1}
+  sessionId: {type: string, minLength: 1}
+  version: {type: integer, minimum: 0}
+  configurationHash: {type: string, pattern: '^[a-f0-9]{64}$'}

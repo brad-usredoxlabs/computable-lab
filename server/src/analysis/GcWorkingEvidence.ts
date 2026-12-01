@@ -332,7 +332,7 @@ export async function readWorkingGcEvidence(
         : a
           ? "Provisional measured retention-time correspondence."
           : "Unassigned reference peak; no compound identity asserted.",
-      ...(group.id ? { group } : {}),
+      ...(group.id ? { group } : compound.id ? {compoundRef:compound} : {}),
     });
   }
   const samples = config.samples.map((sample) => ({
@@ -474,7 +474,7 @@ export async function readWorkingGcEvidence(
     version: session.version,
     configuration: config,
     selectedResults: session.selectedResults,
-    previousResults: session.previousResults,
+    previousResults: session.previousResults ?? {},
     artifactPins,
     matrix,
     matches,

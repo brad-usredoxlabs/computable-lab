@@ -97,6 +97,12 @@ function makeRequest(body: Record<string, unknown>) {
 // ---------------------------------------------------------------------------
 
 describe('SignatureHandlers.mintSignature', () => {
+  it('refuses a changed reviewed subject before capturing or minting a signature',async()=>{
+    const {store,credentialStore,identityService}=build(),handlers=createSignatureHandlers({store,credentialStore:credentialStore as any,identityService:identityService as any}),reply=makeMockReply();
+    const result=await handlers.mintSignature(makeRequest({expectedContentHash:'0'.repeat(64)}),reply as FastifyReply);
+    expect(reply.statusValue).toBe(409);expect((result as any).error).toBe('SUBJECT_CHANGED');expect(store.create).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
   });

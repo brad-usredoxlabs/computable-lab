@@ -415,3 +415,6 @@
     min-width: 12rem;
   }
 }
+
+.gc-visual__analysis-save { width: min(1200px, calc(100vw - 2rem)); }
+.gc-visual__analysis-save pre, .gc-visual__analysis-save dd { white-space: pre-wrap; overflow-wrap: anywhere; }

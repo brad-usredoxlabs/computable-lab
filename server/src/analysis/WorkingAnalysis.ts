@@ -79,6 +79,7 @@ export function workingAnalysisPolicy(ctx: Pick<AppContext, 'validator'>) {
         prepareAttempts: number;
         untaggedKinds: string[];
         recordSchema: string;
+        inputSchema: string;
         operations: {
             update: string;
             analyze: string;
@@ -121,6 +122,14 @@ export class WorkingAnalysisStore {
             return session;
         });
     }
+    inputId(sessionId:string){return 'WKIN-'+contentHash([this.actor,sessionId]).slice(0,32).toUpperCase()}
+    async ensureInput(session:WorkingSession){
+        const id=this.inputId(session.id),before=await this.ctx.store.get(id),payload={kind:'working-analysis-input',id,owner:this.actor,sessionId:session.id,version:session.version,configurationHash:contentHash(session.configuration)};
+        if(before){if(object(before.payload).owner!==this.actor||object(before.payload).sessionId!==session.id)throw new AgentRuntimeError('Working input ownership changed.',403);if(contentHash(before.payload)===contentHash(payload))return id;}
+        const envelope={recordId:id,schemaId:workingAnalysisPolicy(this.ctx).inputSchema,payload},saved=before?await this.ctx.store.update({envelope,expectedSha:token(before)!,actor:this.actor}):await this.ctx.store.create({envelope,actor:this.actor});
+        if(!saved.success||!await this.ctx.authorizationService.ensureOwnerPolicy(envelope,this.actor))throw new AgentRuntimeError('Could not retain the working input version.',409);
+        return id;
+    }
     async write(session: WorkingSession, before?: RecordEnvelope) {
         if (session.owner !== this.actor || session.state !== 'unreleased')
             throw new AgentRuntimeError('Working persistence cannot publish a scientific result.', 403);
@@ -134,6 +143,7 @@ export class WorkingAnalysisStore {
             throw new AgentRuntimeError('Could not retain working analysis: ' + JSON.stringify(result.error ?? result.validation ?? result.lint), 409);
         if (!await this.ctx.authorizationService.ensureOwnerPolicy(envelope, this.actor))
             throw new AgentRuntimeError('Could not preserve working-analysis ownership.', 503);
+        if(!before||object(before.payload).version!==session.version)await this.ensureInput(session);
     }
     async change<T>(id: string, key: string, input: unknown, work: (session: WorkingSession) => T | Promise<T>) {
         return withRecordLock(this.ctx.store, 'working-analysis:' + id, () => retryRecordDecision(this.ctx.store, { actorId: this.actor, operationId: 'working-analysis/' + id + '/' + key, input, message: 'Checkpoint unreleased working analysis' }, async () => {

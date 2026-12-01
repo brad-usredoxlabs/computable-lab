@@ -79,10 +79,10 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
     lastRun = useRef(""),
     ownerRef = useRef<{ taskId: string; actionId: string } | undefined>();
   const currentTask = task?.view?.state.tasks.find(
-      (t) => t.taskId === task.view?.state.activeTaskId,
+      (t) => t.taskId === (task.view?.state.activeTaskId??task.view?.projection.taskId),
     ),
     action = currentTask?.actions.find(
-      (a) => a.actionId === currentTask.currentActionId,
+      (a) => a.actionId === (currentTask.currentActionId??currentTask.context?.componentSourceActionId),
     ),
     fields = obj(action?.workingValues.fields),
     resultReady =
@@ -155,8 +155,10 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
     void task.draftTransport
       .restore()
       .then((value) => {
-        if (live && obj(value?.compiled.result).scientificReview)
+        if (live && obj(value?.compiled.result).scientificReview){
+          if(action.status==='saving')pendingStandardSave.current=value!.compiled;
           setCompiled(value!.compiled);
+        }
       })
       .catch((e) => {
         if (live) model.setError(e.message);
@@ -212,16 +214,29 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
     setNotice("");
     void model.edit(() => configuration).catch(() => {});
   };
-  const saveAccepted = async (value: any) => {
+  const pendingStandardSave=useRef<any>(null);
+  const saveAccepted = async (value: any,password="",confirmed=false) => {
     if (!task) return;
     setSaving(true);
     model.setError("");
     try {
+      if(pendingStandardSave.current)value=pendingStandardSave.current;
+      else if(confirmed){
+        const review=obj(value.result.scientificReview),signatureRefs:string[]=[];
+        for(const requirement of review.policy?.signatureRequirements??[]){const signature=await apiClient.createSignature({action:requirement.action,subjectRecordId:review.signatureSubjectId,expectedContentHash:review.decisionHash,statement:requirement.statement,password});signatureRefs.push(signature.signatureId)}
+        password="";
+        value=await task.draftTransport.compile({adapter:"gc-review",intent:{operation:"save-working-standard",workingSessionId:review.signatureSubjectId??session!.id,expectedVersion:review.version,evidenceHash:review.evidenceHash,acknowledgement:{decisionHash:review.decisionHash},signatureRefs}});
+        setCompiled(value);
+        if(!value.canAccept)throw new Error(value.diagnostics?.map((d:any)=>d.message).join(" ")||"This standard needs attention before Save.");
+        if(JSON.stringify(obj(value.result.scientificReview).policy)!==JSON.stringify(review.policy))throw new Error("The Save policy changed. Review its current requirements before saving.");
+      }
+      pendingStandardSave.current=value;
       await task.draftTransport.accept({
         draftId: value.draftId,
         revision: value.revision,
         reviewHash: value.reviewHash,
       });
+      pendingStandardSave.current=null;
       setCompiled(null);
       setSaved(true);
       setNotice("Standard saved. This version is ready for sample comparison.");
@@ -267,6 +282,7 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
     setSaving(true);
     try {
       await task.draftTransport.reject();
+      pendingStandardSave.current=null;
       setCompiled(null);
       setNotice("Continue editing the working standard.");
     } catch (e) {
@@ -849,7 +865,8 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
           error={model.error}
           busy={saving}
           onBack={() => void discardReview()}
-          onSave={() => void saveAccepted(compiled)}
+          retry={!!pendingStandardSave.current}
+          onSave={password => void saveAccepted(compiled,password,true)}
         />
       )}
     </main>
@@ -1363,13 +1380,16 @@ function StandardSaveReview({
   error,
   onBack,
   onSave,
+  retry,
 }: {
   compiled: any;
   busy: boolean;
   error?: string;
   onBack: () => void;
-  onSave: () => void;
+  onSave: (password:string) => void;
+  retry:boolean;
 }) {
+  const [password,setPassword]=useState("");
   const values = obj(compiled.result.scientificReview),
     policy = obj(values.policy);
   return (
@@ -1444,6 +1464,7 @@ function StandardSaveReview({
           ))}
         </dl>
       </details>
+      {policy.signatureRequirements?.length>0&&<section aria-label="Required scientific signature">{policy.signatureRequirements.map((r:any,i:number)=><p key={i}>{r.statement}</p>)}<label>Password to sign this standard<input type="password" autoComplete="current-password" disabled={busy} value={password} onChange={e=>setPassword(e.target.value)}/></label></section>}
       {error && <p role="alert">{error}</p>}
       <footer>
         <button type="button" disabled={busy} onClick={onBack}>
@@ -1452,10 +1473,10 @@ function StandardSaveReview({
         <button
           type="button"
           className="gc-visual__primary"
-          disabled={busy || !compiled.canAccept}
-          onClick={onSave}
+          disabled={busy || !compiled.canAccept || (!retry&&!!policy.signatureRequirements?.length&&!password)}
+          onClick={()=>{const value=password;setPassword("");onSave(value)}}
         >
-          {busy ? "Saving standard…" : "Save standard"}
+          {busy ? "Saving standard…" : retry ? "Retry original Save" : policy.signatureRequirements?.length ? "Sign and save standard" : "Save standard"}
         </button>
       </footer>
     </GcDialog>

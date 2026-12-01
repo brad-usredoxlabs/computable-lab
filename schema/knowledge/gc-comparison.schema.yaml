@@ -4,11 +4,17 @@ title: Reviewed multi-sample GC comparison
 description: Versioned measured peak correspondences and within-sample selected-area percentages. Unknown or unusable areas are never converted to zero.
 type: object
 additionalProperties: false
-required: [kind, id, schemaVersion, title, createdAt, createdBy, review, runRef, collectionRef, annotatedStandardRef, evidenceHash, selectedPeaks, matches, notes, matrix, metrics, interpretation]
+required: [kind, id, schemaVersion, title, createdAt, createdBy, review, runRef, collectionRef, evidenceHash, selectedPeaks, matches, notes, matrix, metrics, interpretation]
+allOf:
+- if: {properties: {schemaVersion: {const: 1}}}
+  then: {required: [annotatedStandardRef], properties: {notes: {type: string, minLength: 1}}}
+  else: {required: [adoption, standardSource]}
 properties:
+  adoption: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/scientific-commitment.schema.yaml#/$defs/adoption'}
+  standardSource: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-values.schema.yaml#/$defs/standard'}
   kind: {const: gc-comparison}
   id: {type: string, pattern: '^GCCMP-[A-F0-9]{24}$'}
-  schemaVersion: {const: 1}
+  schemaVersion: {enum: [1, 2]}
   title: {type: string, minLength: 1}
   createdAt: {type: string, format: date-time}
   createdBy: {type: string, minLength: 1}
@@ -20,7 +26,7 @@ properties:
   evidenceHash: {type: string, pattern: '^[a-f0-9]{64}$'}
   selectedPeaks: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml#/$defs/selection'}
   matches: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml#/$defs/matches'}
-  notes: {type: string, minLength: 1}
+  notes: {type: string}
   interpretation: {type: string, minLength: 1}
   metrics:
     type: array
@@ -75,7 +81,7 @@ properties:
                 required: [peak, state, diagnostic, selected_area_percent, area_pa_min, rt_min, height_pa, area_percent]
                 properties:
                   peak: {type: [number, 'null']}
-                  state: {enum: [matched, unresolved, awaiting-integration, unusable]}
+                  state: {enum: [matched, unresolved, awaiting-integration, unusable, excluded]}
                   diagnostic: {type: string}
                   selected_area_percent: {type: [number, 'null'], minimum: 0, maximum: 100}
                   area_pa_min: {type: [number, 'null'], minimum: 0}

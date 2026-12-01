@@ -1,3 +1,4 @@
+import type {RecordEnvelope} from "../store/types.js";
 import {afterEach,expect,it,vi} from 'vitest';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -59,10 +60,13 @@ it('blocks changed original bytes before report acceptance and before later expo
  await writeFile(join(f.source,'SAMPLE.D/FID1A.CH'),'Changed after report review.');await expect(f.native.accept(gcTuple(draft))).rejects.toThrow(/changed|hash|review|blocked/i);await expect(exportGcReport(f.ctx,gcTestActor,'RUN-GCA-TEST',String(saved.result.reportId),'csv')).rejects.toThrow(/changed|hash|integrity/i);expect(contentHash((await f.ctx.store.get(String(saved.result.reportId)))!.payload)).toBe(hash);expect((await readGcAnalysisResults(f.ctx,gcTestActor,'RUN-GCA-TEST')).verified).toBe(false);
 },120000);
 
+// Repository HEAD advances when a report is saved. Compare original record
+// content and source tokens, without treating that transport location as a run edit.
+function scientificRuns(rows:RecordEnvelope[]){return rows.map(raw=>{const record=structuredClone(raw);if(record.meta)delete record.meta.gitCommit;return record}).sort((a,b)=>a.recordId.localeCompare(b.recordId))}
 it.each(['unresolved','declared-fraction'] as const)('retains %s groups as one measured row across matching, native saves, reports and all exports',async basis=>{
  const f=await gcAnalysisHarness(basis);fixtures.push(f);const second=await f.integration('GROUP-SECOND',[5,15]);
  const collection=await f.review({operation:'save-gc-sample-collection',runId:'RUN-GCA-TEST',annotatedStandardRef:f.standard.annotatedStandardRef,title:'Grouped measurements',samples:[{measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId},{measurementId:second.measurementId,analysisRunId:second.analysisRunId}]});
- const before=contentHash(await f.ctx.store.list({kind:'analysis-run'})),i=await inspectGcComparison(f.ctx,gcTestActor,'RUN-GCA-TEST',{collectionRef:collection.result.collectionRef});
+ const before=contentHash(scientificRuns(await f.ctx.store.list({kind:'analysis-run'}))),i=await inspectGcComparison(f.ctx,gcTestActor,'RUN-GCA-TEST',{collectionRef:collection.result.collectionRef});
  expect(i.compounds.find(c=>c.standardPeak===1)).toMatchObject({supported:true,group:{id:'GRP-SYNTHETIC',basis}});expect([...i.selectedPeaks].sort()).toEqual([1,2]);
  const group=i.compounds.find(c=>c.standardPeak===1)!.group!;expect(group.members).toHaveLength(2);expect(i.matrix!.rows).toHaveLength(2);
  const comparison=await f.review({operation:'save-gc-comparison',runId:'RUN-GCA-TEST',collectionRef:collection.result.collectionRef,evidenceHash:i.evidenceHash,selectedPeaks:i.selectedPeaks,matches:i.matches,title:'Combined group areas',notes:'Reviewed group-level matches; member quantities are unknown.'});
@@ -73,5 +77,5 @@ it.each(['unresolved','declared-fraction'] as const)('retains %s groups as one m
  const json=JSON.parse((await exportGcReport(f.ctx,gcTestActor,'RUN-GCA-TEST',String(report.result.reportId),'json')).content);expect(json.report.rows).toHaveLength(2);expect(json.report.rows.find((r:any)=>r.group).group).toEqual(group);expect(json.comparison.matrix.rows.find((r:any)=>r.group).group).toEqual(group);expect(json.report.rows.find((r:any)=>r.group).cells[sampleId].value).toBe(row.cells[sampleId]!.value);
  const csv=(await exportGcReport(f.ctx,gcTestActor,'RUN-GCA-TEST',String(report.result.reportId),'csv')).content;expect(csv).toContain('group_members');expect(csv).toContain('GRP-SYNTHETIC');expect(csv).toContain('co-eluting-group');expect(csv).toContain(basis);
  const html=(await exportGcReport(f.ctx,gcTestActor,'RUN-GCA-TEST',String(report.result.reportId),'html')).content;expect(html).toContain('Co-eluting group: combined measured peak only');expect(html).toContain('Synthetic C');expect(html).toContain('Standard basis: '+basis);
- expect(contentHash(await f.ctx.store.list({kind:'analysis-run'}))).toBe(before);
+ expect(contentHash(scientificRuns(await f.ctx.store.list({kind:'analysis-run'})))).toBe(before);
 },120000);

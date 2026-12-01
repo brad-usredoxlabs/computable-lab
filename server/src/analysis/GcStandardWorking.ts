@@ -1,3 +1,4 @@
+import {gcPin} from "./GcWorkflow.js";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import type { AppContext } from "../server.js";
@@ -13,7 +14,7 @@ import {
   object,
   token,
 } from "../revisions/RecordRevisionService.js";
-import { gcWorkingResult, readGcRecord } from "./GcWorkflow.js";
+import { gcWorkingResult } from "./GcWorkflow.js";
 import { readWorkingGcEvidence } from "./GcWorkingEvidence.js";
 import { WORKING_STANDARD_ID } from "./GcWorkingStandard.js";
 import { readAnnotatedStandard } from "./GcAnnotatedStandard.js";
@@ -28,8 +29,7 @@ import {
   AgentRuntimeError,
 } from "../agent-runtime/AgentTaskRuntime.js";
 import { taskRoot } from "../agent-runtime/WorkspaceTaskEntry.js";
-import { resolveOperationConsent } from "../agent-runtime/OperationConsent.js";
-import type { AccessAction } from "../security/AccessControlService.js";
+import {scientificSavePolicy,verifyDecisionSignatures} from "./ScientificCommitment.js";
 export const STANDARD_WORKING_SCHEMA =
   "https://computable-lab.com/schema/computable-lab/workflow/gc-standard-working.schema.yaml";
 export function standardWorkingPolicy(ctx: Pick<AppContext, "validator">) {
@@ -52,12 +52,9 @@ export function standardWorkingPolicy(ctx: Pick<AppContext, "validator">) {
     editOperation: string;
     saveOperation: string;
     calculationMetadata: Record<string, string[]>;
-    authorities: Record<string, { scopePaths: string[]; action: AccessAction }>;
   };
 }
-function path(value: Record<string, any>, key: string): unknown {
-  return key.split(".").reduce<any>((v, k) => v?.[k], value);
-}
+
 export async function standardCalculationFingerprint(
   ctx: AppContext,
   pins: WorkingPin[],
@@ -201,65 +198,19 @@ export async function standardSavePolicy(
   actor: string,
   session: WorkingSession,
 ) {
-  const run = await readGcRecord(ctx, actor, session.runId, "run"),
-    payload: Record<string, any> = {
-      ...object(run.payload),
-      recordId: run.recordId,
-    },
-    policy = standardWorkingPolicy(ctx);
-  const decision = await resolveOperationConsent(
-    ctx,
-    { component: policy.component, operation: policy.saveOperation },
-    {
-      actor,
-      trigger: "user-request",
-      scope: {
-        organizationId: String(
-          payload.organizationId ??
-            ctx.appConfig?.lab?.policyBundleId ??
-            "POL-SANDBOX",
-        ),
-        runId: run.recordId,
-        ...(typeof payload.projectId === "string"
-          ? { projectId: payload.projectId }
-          : {}),
-        ...(typeof payload.labId === "string" ? { labId: payload.labId } : {}),
-      },
-    },
-  );
-  const rule = policy.authorities[decision.authority],
-    resourceId = rule?.scopePaths
-      .map((key) => path(payload, key))
-      .find((id) => typeof id === "string" && id),
-    resource =
-      typeof resourceId === "string"
-        ? await ctx.store.get(resourceId)
-        : undefined;
-  const authorized =
-    decision.authority === "none" ||
-    !!(
-      rule &&
-      resource &&
-      (await ctx.authorizationService.canAccess(actor, rule.action, resource))
-    );
-  return {
-    ...decision,
-    authorized,
-    canSave: decision.disposition !== "blocked" && authorized,
-    ...(resource ? { authorityRecordId: resource.recordId } : {}),
-    diagnostic:
-      decision.disposition === "blocked"
-        ? decision.reasons
-            .filter((r) => r.disposition === "deny")
-            .map((r) => r.reason)
-            .join(" ")
-        : !authorized
-          ? "This Save requires " +
-            decision.authority +
-            " authority on the configured scientific scope."
-          : "",
-  };
+  const policy=standardWorkingPolicy(ctx);
+  return scientificSavePolicy(ctx,actor,session.runId,{component:policy.component,operation:policy.saveOperation});
 }
+/** Standard trials must finish before Save. Its whole working record is frozen
+ * into a record-revision by the existing signature owner; acceptance verifies
+ * that exact original payload before applying the publication checkpoint. */
+export async function guardWorkingStandardSave(ctx:AppContext,actor:string,intent:Record<string,unknown>){
+ const store=new WorkingAnalysisStore(ctx,actor),session=await ownerSession(ctx,actor,String(intent.workingSessionId)),record=(await store.read(session.id)).record,policy=await standardSavePolicy(ctx,actor,session);
+ if(!policy.canSave)throw new AgentRuntimeError(policy.diagnostic,403);
+ if(policy.additionalReview&&object(intent.acknowledgement).decisionHash!==contentHash(record.payload))throw new AgentRuntimeError('Confirm the exact scientific standard in the final review before saving.',403);
+ await verifyDecisionSignatures(ctx,actor,record,policy.signatureRequirements,Array.isArray(intent.signatureRefs)?intent.signatureRefs as string[]:[]);
+}
+
 export async function readWorkingStandardEvidence(
   ctx: AppContext,
   actor: string,
@@ -568,6 +519,7 @@ export async function stageWorkingStandardSave(
       review.savePolicy.diagnostic || "Standard Save is blocked by policy.",
       403,
     );
+  const decisionHash=contentHash(session),workingRecord=(await new WorkingAnalysisStore(ctx,actor).read(session.id)).record,workingRevisionRef=await gcPin(ctx,actor,workingRecord,now);
   const result = await gcWorkingResult(ctx, actor, selected),
     nativeAssignments = draft.assignments.map((a) => {
       const group = object(a.group);
@@ -607,6 +559,7 @@ export async function stageWorkingStandardSave(
     evidenceHash: evidence.evidenceHash,
     actorId: actor,
     meaning: "save-standard",
+    decisionHash,workingRevisionRef,signatureRefs:Array.isArray(intent.signatureRefs)?intent.signatureRefs:[],...(intent.acknowledgement?{acknowledgement:intent.acknowledgement}:{}),
     policy: review.savePolicy,
   };
   const identified = await stageGcStandardIdentities(
@@ -692,6 +645,7 @@ export async function stageWorkingStandardSave(
   return {
     ...completion,
     scientificReview: {
+      decisionHash,signatureSubjectId:session.id,workingRevisionRef,
       evidenceHash: evidence.evidenceHash,
       version: session.version,
       assignments: draft.assignments,

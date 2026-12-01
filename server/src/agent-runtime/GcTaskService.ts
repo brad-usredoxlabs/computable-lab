@@ -1,3 +1,4 @@
+import {GcFinalization,gcFinalizationPolicy} from '../analysis/GcFinalization.js';
 import {GcStandardWorking,readWorkingStandardEvidence,standardWorkingPolicy} from '../analysis/GcStandardWorking.js';
 import {readWorkingStandard,WORKING_STANDARD_ID} from '../analysis/GcWorkingStandard.js';
 import {readWorkingGcEvidence} from '../analysis/GcWorkingEvidence.js';
@@ -19,7 +20,7 @@ import {join} from 'node:path';
 import type {AppContext} from '../server.js';
 import {object,contentHash,token} from '../revisions/RecordRevisionService.js';
 import {withFileLock} from '../repo/withFileLock.js';
-import {FormDraftService,type CompiledDraft} from '../drafts/FormDraftService.js';
+import {FormDraftService,DraftError,type CompiledDraft} from '../drafts/FormDraftService.js';
 import {AnalysisRunner} from '../analysis/analysisRunner.js';
 import {getAnalysisArtifactContent} from '../analysis/analysisArtifactContent.js';
 import {gcAnalysisPolicy,readGcAnalysisView,readGcAnalysisJob,verifyGcAnalysisJobSources} from '../analysis/GcAnalysis.js';
@@ -36,7 +37,7 @@ import type {AclSnapshot} from '../security/AuthorizationService.js';
 import {GcWorkingAnalysis,type WorkingIntent} from '../analysis/GcWorkingAnalysis.js';
 import {WorkingAnalysisStore,WORKING_SCHEMA} from '../analysis/WorkingAnalysis.js';
 import {resolveOperationConsent} from './OperationConsent.js';
-import {validateNativeProposal,nativeOperationDispatch} from './NativeProposal.js';
+import {validateNativeUserOperation,nativeOperationDispatch} from './NativeProposal.js';
 const BASE='https://computable-lab.com/schema/computable-lab/workflow/';
 
 /** Own the conversation and recovery metadata. FormDraftService owns all
@@ -108,7 +109,7 @@ export class GcTaskService {
   const input=this.validate<{taskId:string;actionId:string;expectedRevision:number;requestId:string;intent:WorkingIntent}>(raw,WORKING_SCHEMA+'#/$defs/request');
   const selected=await this.locked(id,async()=>{
    let state=await this.runtime.get(id);const task=this.task(state,input.taskId),action=this.action(task,input.actionId),spec=await interactionAdapter(this.ctx,this.adapterId);
-   validateNativeProposal(this.ctx,spec,input.intent);
+   validateNativeUserOperation(this.ctx,spec,input.intent);
    const operation=spec.discovery?.operations?.find(op=>op.id===input.intent.operation);
    if(!operation||nativeOperationDispatch(spec,operation)!=='performOperation'||action.status!=='pending')throw new AgentRuntimeError('This is not an admitted working operation.',422);
    await this.workingConsent(id,input.intent.operation);
@@ -121,8 +122,9 @@ export class GcTaskService {
   const saved=(await new WorkingAnalysisStore(this.ctx,this.actor).read(selected)).session;
   const authorize=async()=>{const run=await readGcRecord(this.ctx,this.actor,saved.runId,'run'),payload=object(run.payload),scope={organizationId:String(payload.organizationId??this.ctx.appConfig?.lab?.policyBundleId??'POL-SANDBOX'),runId:run.recordId,...(typeof payload.projectId==='string'?{projectId:payload.projectId}:{}),...(typeof payload.labId==='string'?{labId:payload.labId}:{})},decision=await resolveOperationConsent(this.ctx,{component:this.adapterId,operation:input.intent.operation},{actor:this.actor,scope,trigger:'user-request'});if(!decision.automaticPathEligible)throw new AgentRuntimeError(decision.reasons.filter(r=>r.disposition!=='allow').map(r=>r.reason).join(' '),403);};
   await authorize();
-  const working=input.intent.operation===standardWorkingPolicy(this.ctx).editOperation?await new GcStandardWorking(this.ctx,this.actor).identify(selected,input.intent as unknown as {expectedVersion:number;identification:Record<string,unknown>},input.requestId):await new GcWorkingAnalysis(this.ctx,this.actor,authorize).perform(selected,input.intent,input.requestId);
-  return {view:projectAgentTask(this.ctx,await this.runtime.get(id)),working};
+  const decision=input.intent.operation===gcFinalizationPolicy(this.ctx).freezeOperation?await new GcFinalization(this.ctx,this.actor).freeze(selected,input.intent as {expectedVersion:number;evidenceHash:string;operation:string},input.requestId):undefined;
+  const working=decision?await new GcWorkingAnalysis(this.ctx,this.actor,authorize).get(selected):input.intent.operation===standardWorkingPolicy(this.ctx).editOperation?await new GcStandardWorking(this.ctx,this.actor).identify(selected,input.intent as unknown as {expectedVersion:number;identification:Record<string,unknown>},input.requestId):await new GcWorkingAnalysis(this.ctx,this.actor,authorize).perform(selected,input.intent,input.requestId);
+  return {view:projectAgentTask(this.ctx,await this.runtime.get(id)),working,...(decision?{decision}:{})};
  }
  protected async workingChatContext(id:string):Promise<Record<string,unknown>|null>{
   const session=await this.workingAnalysis(id);if(!session)return null;
@@ -135,7 +137,7 @@ export class GcTaskService {
    for(const [artifactRole,key]of [['accepted-peaks','peakArtifactId'],['signal','signalArtifactId']]){const artifact=await readGcRecord(this.ctx,this.actor,selection[key!],'analysis-output-artifact');artifacts.push({role:artifactRole,recordId:artifact.recordId,revision:token(artifact)!})}
    displayedSources.push({role,recordId:run.recordId,revision:token(run)!,artifacts});selections[role]={analysisRunId:run.recordId,peakArtifactId:String(selection.peakArtifactId),signalArtifactId:String(selection.signalArtifactId),analysisRunRevision:token(run)!};contracts[role]=gcEngineContract(object(run.payload));
   }
-  return {contextVersion:1,runId:action.input.runId,fields:object(action.workingValues.fields),workingAnalysis:{id:session.id,component:session.component,version:session.version,configuration:session.configuration,selectedResults:session.selectedResults,desiredJobs:session.desiredJobs,jobs:Object.fromEntries(Object.values(session.jobs).filter(job=>session.desiredJobs[job.sampleId]===job.id).map(job=>[job.id,{sampleId:job.sampleId,status:job.status,error:job.error}]))},...(this.adapterId==='gc-review'?{standardReview:await (async()=>{const {identificationSchema:_schema,identitySearch:_search,...review}=(await readWorkingStandardEvidence(this.ctx,this.actor,session)).standardReview;return review})()}:{}),standard:standard?.payload??(reference?{status:reference.status,assignments:reference.assignments,parameters:reference.parameters}:null),proposalBasis:contentHash({version:session.version,selectedResults:session.selectedResults}),displayedSources,workingSelections:selections,analysisContracts:contracts,evidenceLimits:['Working results and matches are unreleased. No scientific confirmation or regulatory signature has been recorded.','The peak table is filtered evidence; saved signal remains independently inspectable.'],review:action.review??null};
+  return {contextVersion:1,runId:action.input.runId,fields:object(action.workingValues.fields),workingAnalysis:{id:session.id,state:session.state,component:session.component,version:session.version,configuration:session.configuration,selectedResults:session.selectedResults,desiredJobs:session.desiredJobs,jobs:Object.fromEntries(Object.values(session.jobs).filter(job=>session.desiredJobs[job.sampleId]===job.id).map(job=>[job.id,{sampleId:job.sampleId,status:job.status,error:job.error}]))},...(this.adapterId==='gc-review'?{standardReview:await (async()=>{const {identificationSchema:_schema,identitySearch:_search,...review}=(await readWorkingStandardEvidence(this.ctx,this.actor,session)).standardReview;return review})()}:{}),standard:standard?.payload??(reference?{status:reference.status,assignments:reference.assignments,parameters:reference.parameters}:null),proposalBasis:contentHash({version:session.version,selectedResults:session.selectedResults}),displayedSources,workingSelections:selections,analysisContracts:contracts,evidenceLimits:['Working state is separate from scientific adoption. Check the applicable saved decision and its acknowledgement/signature references before claiming confirmation or release.','The peak table is filtered evidence; saved signal remains independently inspectable.'],review:action.review??null};
  }
  private workingReadTools(id:string,snapshot:Record<string,unknown>):NativeReadTools{
   const before=object(snapshot.workingAnalysis),basis=snapshot.proposalBasis,selections=object(snapshot.workingSelections);
@@ -389,7 +391,11 @@ export class GcTaskService {
  async advance(id:string,raw:unknown){this.validate(raw,BASE+'agent-task-runtime.schema.yaml#/$defs/materialAdvance');return this.locked(id,()=>this.advanceLocked(id,true))}
  private async advanceLocked(id:string,resumeSave:boolean){
   let state=await this.runtime.get(id);if(!state.activeTaskId)return projectAgentTask(this.ctx,state);let task=this.task(state),action=this.action(task),draft=await this.native(action,id,task.taskId);
-  if(draft&&action.status==='saving'&&resumeSave&&draft.status!=='accepted'){await new FormDraftService(this.ctx,this.actor).accept(action.review!);draft=await this.native(action,id,task.taskId)}
+  if(draft&&action.status==='saving'&&resumeSave&&draft.status!=='accepted'){
+   try{await new FormDraftService(this.ctx,this.actor).accept(action.review!)}
+   catch(error){if(error instanceof DraftError&&error.transaction?.status==='not-committed')await this.runtime.restoreUncommittedReview(id,task.taskId,action.actionId,action.review!,error.transaction,error.message);throw error}
+   draft=await this.native(action,id,task.taskId)
+  }
   if(draft?.status==='accepted'){
    if(action.status==='pending'){state=await this.command(id,{type:'begin-save',taskId:task.taskId,actionId:action.actionId});task=this.task(state);action=this.action(task)}
    const result=object(object(draft.compiled).result),operation=object(object(draft.input).intent).operation;

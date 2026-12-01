@@ -5,6 +5,9 @@ import { ParameterForm } from "../../../analysis/ParameterForm";
 import { GcFolderPicker, type GcFolder } from "../GcFolderPicker";
 import type { AnnotatedStandardOption } from "../GcAnnotatedStandardPicker";
 import { GcOverlayPlot, type PeakFocus } from "./GcOverlayPlot";
+import {useGcAnalysisSave} from "./useGcAnalysisSave";
+import {GcAnalysisSaveReview,FrozenAnalysisValues} from "./GcAnalysisSaveReview";
+import {downloadGcReport} from "../gcReportDownload";
 import { useWorkingGc } from "./useWorkingGc";
 import {
   STANDARD_ID,
@@ -36,8 +39,6 @@ export interface GcCatalog {
     };
   }>;
 }
-const obj = (v: unknown): Record<string, any> =>
-  v && typeof v === "object" ? (v as Record<string, any>) : {};
 const folderName = (path: string) =>
   path.replace(/\/$/, "").split("/").at(-1) ?? path;
 export function Menu({
@@ -80,6 +81,7 @@ export function GcWorkingAnalyzer({
   seedStandard?: Record<string, unknown>;
 }) {
   const model = useWorkingGc(runId),
+    finalSave = useGcAnalysisSave(model),
     { configuration: config, session, evidence } = model,
     [catalog, setCatalog] = useState<GcCatalog | null>(null),
     [catalogError, setCatalogError] = useState(""),
@@ -391,7 +393,7 @@ export function GcWorkingAnalyzer({
     allIncluded = evidence?.targets.every(
       (t) => !config.excludedStandardPeaks?.includes(t.standardPeak),
     ),
-    savedView = session?.frozenViews?.at(-1);
+    savedView = finalSave.saved;
   return (
     <main className="gc-visual" data-testid="gc-visual-analyzer">
       <header className="gc-visual__header">
@@ -400,7 +402,7 @@ export function GcWorkingAnalyzer({
           <p>{catalog?.run.payload.title ?? runId}</p>
         </div>
         <div className="gc-visual__actions">
-          {savedView && !session?.dirty && <span role="status">Saved</span>}
+          {savedView && savedView.evidenceHash===evidence?.evidenceHash && <span role="status">Saved</span>}
           {model.stage === "view" && (
             <>
               <button
@@ -411,6 +413,8 @@ export function GcWorkingAnalyzer({
                 Undo
               </button>
               <Menu label="Analysis options">
+                <label>Analysis title<input aria-label="Analysis title" value={config.title??""} onChange={e=>change(c=>({...c,title:e.target.value}))}/></label>
+                <label>Analysis notes<textarea aria-label="Analysis notes" value={config.reporting?.notes??""} onChange={e=>change(c=>({...c,reporting:{...c.reporting,notes:e.target.value}}))}/></label>
                 <button
                   type="button"
                   onClick={() => setReferencePicker((v) => !v)}
@@ -452,13 +456,12 @@ export function GcWorkingAnalyzer({
                 disabled={
                   !evidence ||
                   model.evidencePending ||
-                  model.saving ||
-                  !!running.length ||
+                  finalSave.busy ||
                   !!model.editPending
                 }
-                onClick={() => void model.save()}
+                onClick={() => void finalSave.start()}
               >
-                {model.saving ? "Saving…" : "Save"}
+                {finalSave.busy ? "Saving analysis…" : "Save analysis"}
               </button>
             </>
           )}
@@ -1125,26 +1128,18 @@ export function GcWorkingAnalyzer({
               className="gc-visual__saved"
               data-journey-board="gc-analysis-publish"
             >
-              <h2>Saved analysis view</h2>
-              <p>
-                {session?.dirty
-                  ? "The current view has changes since this saved view."
-                  : "This view is saved."}{" "}
-                Matches remain provisional; saving this view does not claim
-                calibrated quantities or release a scientific report.
-              </p>
-              <details>
-                <summary>Inspect saved values</summary>
-                <SavedValues
-                  matrix={obj(savedView.evidence).matrix}
-                  metric={metric}
-                  label={metricNames[metric] ?? metric}
-                />
-              </details>
+              <h2>Saved analysis</h2>
+              <p>{savedView.evidenceHash===evidence?.evidenceHash ? "These displayed values are saved." : "The current view has changed. Exports retain the saved values."}</p>
+              <div className="gc-visual__actions">{(["csv","json","html"] as const).map(format=><button key={format} type="button" onClick={()=>void downloadGcReport(runId,savedView.reportId,format).catch(cause=>model.setError((cause as Error).message))}>Export {format.toUpperCase()}</button>)}</div>
+              <details><summary>Inspect saved values</summary><FrozenAnalysisValues review={savedView.scientificReview}/></details>
             </section>
           )}
         </>
       )}
+      {finalSave.notice && <p role="status">{finalSave.notice}</p>}
+      {finalSave.error && !finalSave.review && <p role="alert">{finalSave.error}</p>}
+      {finalSave.pendingReview && !finalSave.review && <button type="button" disabled={finalSave.busy} onClick={()=>void finalSave.back()}>Back to analysis</button>}
+      {finalSave.review && <GcAnalysisSaveReview review={finalSave.review} busy={finalSave.busy} error={finalSave.error} stale={finalSave.stale} retry={finalSave.retry} onBack={()=>void finalSave.back()} onSave={password=>void finalSave.confirm(password)}/>}
       {picker && (
         <GcFolderPicker
           purpose="comparison"
@@ -1401,10 +1396,12 @@ export function GcDialog({
   label,
   onClose,
   children,
+  className,
 }: {
   label: string;
   onClose: () => void;
   children: React.ReactNode;
+  className?:string;
 }) {
   const element = useRef<HTMLDialogElement>(null),
     close = useRef(onClose);
@@ -1422,7 +1419,7 @@ export function GcDialog({
   return (
     <dialog
       ref={element}
-      className="gc-visual__dialog"
+      className={["gc-visual__dialog",className].filter(Boolean).join(" ")}
       aria-label={label}
       onCancel={(e) => {
         e.preventDefault();
@@ -1431,45 +1428,5 @@ export function GcDialog({
     >
       {children}
     </dialog>
-  );
-}
-function SavedValues({
-  matrix,
-  metric,
-  label,
-}: {
-  matrix: any;
-  metric: string;
-  label: string;
-}) {
-  if (!matrix?.rows)
-    return <p>No measured compound values in this saved view.</p>;
-  return (
-    <div className="gc-visual__scroll">
-      <table>
-        <caption>Saved numerical values · {label}</caption>
-        <thead>
-          <tr>
-            <th>Compound / peak</th>
-            {matrix.columns.map((c: any) => (
-              <th key={c.id}>{c.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {matrix.rows.map((r: any) => (
-            <tr key={r.standardPeak}>
-              <th>{r.label}</th>
-              {matrix.columns.map((c: any) => (
-                <td key={c.id}>
-                  {numberText(r.cells[c.id]?.[metric])}
-                  {r.cells[c.id]?.state === "excluded" ? " · excluded" : ""}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }

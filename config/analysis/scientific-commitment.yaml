@@ -1,0 +1,12 @@
+version: 1
+authorities:
+  none: {scopePaths: [], action: read}
+  run-operator: {scopePaths: [recordId], action: operate}
+  supervisor: {scopePaths: [recordId], action: quality-review}
+  project-owner: {scopePaths: [projectId, studyId], action: admin}
+  lab-manager: {scopePaths: [labId], action: admin}
+  qa-reviewer: {scopePaths: [recordId], action: quality-review}
+  organization-admin: {scopePaths: [organizationId], action: admin}
+defaults:
+  partialResults: allow
+  signature: null

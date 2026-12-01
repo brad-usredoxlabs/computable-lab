@@ -11,7 +11,7 @@ import {join} from 'node:path';
 import {interactionHandlers} from './InteractionHandlers.js';
 import {readAgentTask,projectAgentTask} from './TaskProjection.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
-import {nativeProposalContract,validateNativeProposalRequest,validateNativeProposal,nativeOperationDispatch,NATIVE_AI_PROFILE,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
+import {nativeProposalContract,validateNativeProposalRequest,validateNativeUserOperation,nativeOperationDispatch,NATIVE_AI_PROFILE,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
 import {resolveOperationConsent} from './OperationConsent.js';
 import {WORKING_SCHEMA} from '../analysis/WorkingAnalysis.js';
 import {inspectComponentContinuation,readContinuationSource,CONTINUATION_SCHEMA,type ContinuationNativeOwner,type ComponentLifecycle} from './ComponentContinuation.js';
@@ -246,7 +246,7 @@ export class InteractionController {
   if(operation==='performOperation'){
    const spec=await interactionAdapter(this.ctx,adapterId),request=object(input),intent=object(request.intent);
    if(!this.ctx.validator.validate(input,WORKING_SCHEMA+'#/$defs/request').valid||request.taskId!==task.taskId||request.actionId!==action.actionId||action.actionId!==task.currentActionId||action.status!=='pending')throw new AgentRuntimeError('The working operation is not bound to the current task.',409);
-   validateNativeProposal(this.ctx,spec,intent);const declared=spec.discovery!.operations!.find(op=>op.id===intent.operation)!;
+   validateNativeUserOperation(this.ctx,spec,intent);const declared=spec.discovery!.operations!.find(op=>op.id===intent.operation)!;
    if(nativeOperationDispatch(spec,declared)!=='performOperation'||!handler.operationScope)throw new AgentRuntimeError('This native operation has no direct admission owner.',422);
    const consent=await resolveOperationConsent(this.ctx,{component:adapterId,operation:intent.operation},{actor:this.actor,scope:await handler.operationScope(id),trigger:'user-request'});
    if(!consent.automaticPathEligible)throw Object.assign(new AgentRuntimeError(consent.reasons.filter(r=>r.disposition!=='allow').map(r=>r.reason).join(' ')||'Use this scientific operation’s review/Save path.',403),{decision:consent});

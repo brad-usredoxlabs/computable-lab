@@ -609,6 +609,20 @@ export class AgentTaskRuntime {
     if (draft.revision !== review.revision || compiled.reviewHash !== review.reviewHash) throw new AgentRuntimeError('The native review changed. Reload the current review.');
     return { draft, compiled };
   }
+  /** Server-only recovery after a transaction has definitively rolled back.
+   * An uncertain or committed transaction must retain its original save. */
+  async restoreUncommittedReview(id:string,taskId:string,actionId:string,review:ReviewReference,outcome:import('../transactions/contract.js').TransactionResult,message:string){
+    if(outcome.status!=='not-committed')throw new AgentRuntimeError('The original save outcome must be resolved before returning to the viewer.');
+    return this.locked(id,async()=>{
+      const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
+      const task=stored.state.tasks.find(t=>t.taskId===taskId),action=task?.actions.find(a=>a.actionId===actionId);
+      if(stored.state.activeTaskId!==taskId||task?.currentActionId!==actionId||action?.status!=='saving'||contentHash(action.review)!==contentHash(review))throw new AgentRuntimeError('The native save changed before rollback recovery.');
+      const native=await this.readReview(review);if(native.draft.status==='accepted')throw new AgentRuntimeError('An accepted decision cannot be returned to pending.');
+      action.status='pending';task.status='waiting';action.workingValues={...action.workingValues,saveError:message};
+      action.updatedAt=task.updatedAt=stored.state.updatedAt=new Date().toISOString();action.revision=(action.revision??0)+1;stored.state.revision++;
+      await this.write(id,stored);return stored.state;
+    });
+  }
   private async checkActionReview(action:RuntimeAction,review:ReviewReference){
     const native=await this.readReview(review);
     if(action.adapterId&&object(native.draft.input).adapter!==(await interactionAdapter(this.ctx,action.adapterId)).nativeReviewAdapter)throw new AgentRuntimeError('This native review is not admitted by the interaction adapter.',422);

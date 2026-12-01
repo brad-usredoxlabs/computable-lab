@@ -1,0 +1,99 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/scientific-commitment.schema.yaml
+title: Scientific commitment authority mechanics
+$defs:
+  signature:
+    type: object
+    additionalProperties: false
+    required:
+    - action
+    - statement
+    properties:
+      action:
+        $ref: https://computable-lab.com/schema/computable-lab/signature.schema.yaml#/properties/action
+      statement:
+        type: string
+        minLength: 1
+  acknowledgement:
+    type: object
+    additionalProperties: false
+    required:
+    - decisionHash
+    properties:
+      decisionHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+  adoption:
+    type: object
+    additionalProperties: false
+    required:
+    - decisionRef
+    - decisionHash
+    - actorId
+    - meaning
+    - policy
+    - signatureRefs
+    properties:
+      decisionRef:
+        $ref: https://computable-lab.com/schema/computable-lab/analysis-decision.schema.yaml#/$defs/reference
+      decisionHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+      actorId:
+        type: string
+        minLength: 1
+      meaning:
+        const: save-analysis
+      policy:
+        type: object
+      acknowledgement:
+        $ref: '#/$defs/acknowledgement'
+      signatureRefs:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+          minLength: 1
+type: object
+additionalProperties: false
+required:
+- version
+- authorities
+- defaults
+properties:
+  version:
+    const: 1
+  authorities:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required:
+      - scopePaths
+      - action
+      properties:
+        scopePaths:
+          type: array
+          items:
+            type: string
+        action:
+          enum:
+          - read
+          - write
+          - operate
+          - quality-review
+          - admin
+  defaults:
+    type: object
+    additionalProperties: false
+    required:
+    - partialResults
+    - signature
+    properties:
+      partialResults:
+        enum:
+        - allow
+        - confirm
+        - deny
+      signature:
+        type: 'null'

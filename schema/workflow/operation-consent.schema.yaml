@@ -46,6 +46,17 @@ $defs:
       operation: {type: string, pattern: '^[a-z][a-z0-9_-]*$'}
       disposition: {enum: [confirm, deny]}
       reason: {type: string, minLength: 1}
+  commitmentRule:
+    type: object
+    additionalProperties: false
+    required: [id, component, operation, reason]
+    properties:
+      id: {type: string, minLength: 1}
+      component: {type: string, minLength: 1}
+      operation: {type: string, minLength: 1}
+      reason: {type: string, minLength: 1}
+      partialResults: {enum: [allow, confirm, deny]}
+      signature: {$ref: 'scientific-commitment.schema.yaml#/$defs/signature'}
   settings:
     type: object
     additionalProperties: false
@@ -56,6 +67,9 @@ $defs:
       destructiveEvidence: {enum: [allow, confirm, deny]}
       externalDisclosure: {enum: [allow, confirm, deny]}
       systemDeployment: {enum: [allow, confirm, deny]}
+      scientificCommitments:
+        type: array
+        items: {$ref: '#/$defs/commitmentRule'}
       analyticalPreRun:
         type: array
         items: {$ref: '#/$defs/preRunRule'}

@@ -29,6 +29,8 @@ $defs:
     additionalProperties: false
     required: [operation, workingSessionId, expectedVersion, evidenceHash]
     properties:
+      acknowledgement: {$ref: scientific-commitment.schema.yaml#/$defs/acknowledgement}
+      signatureRefs: {type: array, uniqueItems: true, items: {type: string, minLength: 1}}
       operation: {const: save-working-standard}
       workingSessionId: {type: string, minLength: 1}
       expectedVersion: {type: integer, minimum: 0}
@@ -48,19 +50,10 @@ $defs:
       unassignedReason: {type: string}
 type: object
 additionalProperties: false
-required: [version, component, editOperation, saveOperation, authorities, calculationMetadata]
+required: [version, component, editOperation, saveOperation, calculationMetadata]
 properties:
   version: {const: 1}
   component: {const: gc-review}
   editOperation: {const: identify-working-standard}
   saveOperation: {const: save-working-standard}
   calculationMetadata: {type: object, additionalProperties: {type: array, items: {type: string}}}
-  authorities:
-    type: object
-    additionalProperties:
-      type: object
-      additionalProperties: false
-      required: [scopePaths, action]
-      properties:
-        scopePaths: {type: array, items: {type: string}}
-        action: {enum: [read, write, operate, quality-review, admin]}

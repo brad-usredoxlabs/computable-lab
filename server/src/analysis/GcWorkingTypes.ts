@@ -17,6 +17,7 @@ export interface WorkingSample {
   }>;
 }
 export interface GcWorkingConfiguration extends Record<string, unknown> {
+  reporting?:{notes?:string;includeStandard?:boolean};
   review?:{libraryId?:string;referenceRevision?:string;baseStandardRef?:Record<string,unknown>};
   standardRef?: Record<string, unknown>;
   standardSource?: {
@@ -71,6 +72,7 @@ export interface GcWorkingTarget {
   supported: boolean;
   diagnostic: string;
   group?: Record<string, unknown>;
+  compoundRef?: Record<string, unknown>;
 }
 export interface GcWorkingCell {
   peak: number | null;

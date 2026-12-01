@@ -112,6 +112,7 @@ export async function readGcComparison(ctx:AppContext,actor:string,raw:unknown,a
  const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-comparison',acl);
  await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',acl);
  const frozen=await new RecordRevisionService(ctx.store).read(ref.revisionRef,ref.id),payload=object(frozen.payload.snapshot);
+ if(payload.schemaVersion===2)return (await import('./GcFrozenReports.js')).readFrozenGcResult(ctx,actor,raw,'comparison');
  if(!ctx.validator.validate(payload,GC_COMPARISON_SCHEMA).valid||contentHash(record.payload)!==frozen.payload.contentHash)throw new Error('The saved GC comparison changed.');
  const receipt=object((await readGcRecord(ctx,actor,object(payload.review).draftId,'form-draft',acl)).payload),writes=object(receipt.compiled).writes;
  if(receipt.status!=='accepted'||receipt.revision!==object(payload.review).revision||object(receipt.input).adapter!=='gc-review'||!Array.isArray(writes)||!writes.some(w=>object(w).recordId===ref.id&&contentHash(object(w).payload)===contentHash(payload)))throw new Error('The GC comparison has no matching accepted native review.');
@@ -140,7 +141,7 @@ export async function inspectGcComparison(ctx:AppContext,actor:string,runId:stri
 
 /** Verify the saved calculation's observed evidence without recomputing values. */
 export async function verifyGcComparisonSources(ctx:AppContext,actor:string,ref:unknown,full=false,snapshot?:AclSnapshot){
- const comparison=await readGcComparison(ctx,actor,ref,snapshot),context=await comparisonContext(ctx,actor,comparison.payload.collectionRef,full,snapshot);
+ const comparison=await readGcComparison(ctx,actor,ref,snapshot);if(comparison.payload.schemaVersion===2)throw new Error('Refine the saved analysis in the visual analyzer to create a new version.');const context=await comparisonContext(ctx,actor,comparison.payload.collectionRef,full,snapshot);
  if(comparison.payload.evidenceHash!==context.evidenceHash)throw new Error('The saved comparison evidence changed. Review a new comparison before reporting.');
  return {comparison,collection:context.collection,standard:context.standard};
 }

@@ -4,13 +4,20 @@ title: Accepted GC Analysis report
 description: Immutable completion of a reviewed comparison, with explicit reporting scope and source pins. Exporting never recalculates or integrates.
 type: object
 additionalProperties: false
-required: [kind, id, schemaVersion, title, notes, createdAt, createdBy, review, runRef, comparisonRef, collectionRef, annotatedStandardRef, evidenceHash, metric, includeStandard, completeness, unresolvedCells, summary, interpretation, columns, rows]
+required: [kind, id, schemaVersion, title, notes, createdAt, createdBy, review, runRef, comparisonRef, collectionRef, evidenceHash, metric, includeStandard, completeness, unresolvedCells, summary, interpretation, columns, rows]
+allOf:
+- if: {properties: {schemaVersion: {const: 1}}}
+  then: {required: [annotatedStandardRef], properties: {notes: {type: string, minLength: 1}}}
+  else: {required: [adoption, standardSource, scope]}
 properties:
+  scope: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-values.schema.yaml#/$defs/scope'}
+  adoption: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/scientific-commitment.schema.yaml#/$defs/adoption'}
+  standardSource: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-values.schema.yaml#/$defs/standard'}
   kind: {const: gc-analysis-report}
   id: {type: string, pattern: '^GCRPT-[A-F0-9]{24}$'}
-  schemaVersion: {const: 1}
+  schemaVersion: {enum: [1, 2]}
   title: {type: string, minLength: 1}
-  notes: {type: string, minLength: 1}
+  notes: {type: string}
   createdAt: {type: string, format: date-time}
   createdBy: {type: string, minLength: 1}
   review: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/review'}
@@ -62,7 +69,7 @@ properties:
             required: [value, state, peak, diagnostic]
             properties:
               value: {type: [number, 'null']}
-              state: {enum: [matched, unresolved, awaiting-integration, unusable]}
+              state: {enum: [matched, unresolved, awaiting-integration, unusable, excluded]}
               peak: {type: [number, 'null']}
               diagnostic: {type: string}
 $defs:

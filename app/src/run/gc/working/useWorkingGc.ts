@@ -382,6 +382,7 @@ export function useWorkingGc(
     save,
     undo: undoEdit,
     reload: load,
+    flush: async () => { await queue.current; },
     setWindow,
     setError,
   };

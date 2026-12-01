@@ -21,6 +21,10 @@ properties:
       workingVersion: {type: integer, minimum: 0}
       evidenceHash: {type: string, minLength: 1}
       actorId: {type: string, minLength: 1}
+      decisionHash: {type: string, pattern: "^[a-f0-9]{64}$"}
+      workingRevisionRef: {$ref: "#/$defs/pin"}
+      signatureRefs: {type: array, uniqueItems: true, items: {type: string, minLength: 1}}
+      acknowledgement: {$ref: "https://computable-lab.com/schema/computable-lab/workflow/scientific-commitment.schema.yaml#/$defs/acknowledgement"}
       meaning: {const: save-standard}
       policy: {type: object}
 

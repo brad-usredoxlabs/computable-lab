@@ -4,11 +4,23 @@ title: Reviewed GC sample collection
 description: Versioned sample membership and selected integration evidence. Attachment, queued execution, successful integration and selected evidence are distinct facts.
 type: object
 additionalProperties: false
-required: [kind, id, schemaVersion, title, createdAt, createdBy, review, runRef, annotatedStandardRef, samples]
+required: [kind, id, schemaVersion, title, createdAt, createdBy, review, runRef, samples]
+allOf:
+- if: {properties: {schemaVersion: {const: 1}}}
+  then:
+    required: [annotatedStandardRef]
+    properties:
+      samples: {type: array, items: {$ref: '#/$defs/member'}}
+  else:
+    required: [adoption, standardSource]
+    properties:
+      samples: {type: array, items: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-values.schema.yaml#/$defs/source'}}
 properties:
+  adoption: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/scientific-commitment.schema.yaml#/$defs/adoption'}
+  standardSource: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-values.schema.yaml#/$defs/standard'}
   kind: {const: gc-sample-collection}
   id: {type: string, pattern: '^GCCOL-[A-F0-9]{24}$'}
-  schemaVersion: {const: 1}
+  schemaVersion: {enum: [1, 2]}
   title: {type: string, minLength: 1}
   createdAt: {type: string, format: date-time}
   createdBy: {type: string, minLength: 1}
@@ -20,7 +32,7 @@ properties:
   previousRef: {$ref: '#/$defs/reference'}
   samples:
     type: array
-    items: {$ref: '#/$defs/member'}
+
 $defs:
   pin:
     $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/pin

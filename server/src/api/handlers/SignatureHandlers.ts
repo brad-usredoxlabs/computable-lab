@@ -8,7 +8,7 @@
  * Route registration lives in routes.ts (wired by the server bootstrap).
  */
 
-import { RecordRevisionService, revisionRef, RevisionError } from '../../revisions/RecordRevisionService.js';
+import { RecordRevisionService, revisionRef, RevisionError, contentHash } from '../../revisions/RecordRevisionService.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { RecordStore } from '../../store/types.js';
@@ -39,6 +39,7 @@ export interface MintSignatureBody {
   action: string;
   statement?: string;
   password: string;
+  expectedContentHash?:string;
 }
 
 function asString(value: unknown): string | undefined {
@@ -85,6 +86,13 @@ export function createSignatureHandlers(options: SignatureHandlerOptions) {
 
         if (options.authorizationService && !(await options.authorizationService.canAccess(user.userId, 'read', subject))) {
           reply.status(404); return { error: 'SUBJECT_NOT_FOUND', message: 'Subject record not found' };
+        }
+
+        // A mutable working subject must still contain the values shown in its
+        // final review. Capture the already-read subject below, never a newer
+        // replacement that arrives during password verification.
+        if(body.expectedContentHash!==undefined&&body.expectedContentHash!==contentHash(subject.payload)){
+          reply.status(409);return {error:'SUBJECT_CHANGED',message:'The reviewed subject changed. Review its current values before signing.'};
         }
 
         // Step-up re-auth: the password must verify against the CURRENT user's

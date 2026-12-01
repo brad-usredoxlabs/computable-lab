@@ -52,6 +52,7 @@ export async function stageGcReview(ctx:AppContext,actor:string,intent:Record<st
  }
  // A scientific operation cannot smuggle working evidence through nested sample
  // selections or reference objects. Only the trusted integration owner may use it.
+ if(intent.operation==='save-working-analysis')return (await import('./GcFinalization.js')).stageWorkingAnalysisSave(ctx,actor,intent,now);
  if(intent.operation==='save-working-standard')return (await import('./GcStandardWorking.js')).stageWorkingStandardSave(ctx,actor,intent,now);
  const referenceIds=new Set<string>();
  const collect=(value:unknown):void=>{if(Array.isArray(value)){for(const child of value)collect(child);return}for(const [key,child]of Object.entries(object(value))){if(typeof child==='string'&&(key==='id'||key.endsWith('Id')))referenceIds.add(child);else if(typeof child==='object')collect(child)}};

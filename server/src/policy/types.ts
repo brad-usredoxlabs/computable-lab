@@ -28,7 +28,13 @@ export interface AnalyticalPreRunRule {
   disposition: 'confirm' | 'deny';
   reason: string;
 }
+export interface ScientificCommitmentRule {
+  id:string;component:string;operation:string;reason:string;
+  partialResults?:PolicyDisposition;
+  signature?:{action:string;statement:string};
+}
 export interface OperationConsentSettings {
+  scientificCommitments?:ScientificCommitmentRule[];
   scientificCommitment: PolicyDisposition;
   regulatedRelease: PolicyDisposition;
   physicalCommand: PolicyDisposition;

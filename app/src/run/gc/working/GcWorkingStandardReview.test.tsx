@@ -339,3 +339,11 @@ it("can undo a working identity edit received through AI without publishing a sc
   );
   expect(mock.task.draftTransport.compile).not.toHaveBeenCalled();
 });
+
+it('restores the completed standard continuation after reloading without reopening acquisition selection',async()=>{
+ const owner={taskId:'task-standard',currentActionId:undefined,context:{componentSourceActionId:'saved-standard'},actions:[{actionId:'saved-standard',adapterId:'gc-review',status:'consumed',workingValues:{}}]};
+ mock.task.view={state:{activeTaskId:owner.taskId,tasks:[owner]},projection:{taskId:owner.taskId}};
+ mock.model.stage='select';mock.model.evidence=null;mock.model.session=null;
+ render(<GcWorkingStandardReview runId="RUN-one"/>);
+ await screen.findByText('Saved standard ready to compare');expect(screen.queryByText('Choose the standard acquisition')).toBeNull();
+});

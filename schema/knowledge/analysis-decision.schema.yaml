@@ -1,0 +1,138 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/analysis-decision.schema.yaml
+title: Frozen private analysis decision
+description: Immutable exact evidence/selection snapshot. Freezing it is not scientific
+  adoption or a signature.
+type: object
+additionalProperties: false
+required:
+- kind
+- id
+- schemaVersion
+- owner
+- component
+- runId
+- taskOwner
+- sessionId
+- workingVersion
+- configurationHash
+- evidenceHash
+- decisionHash
+- snapshotSchema
+- snapshot
+- sources
+- inputRef
+- requestId
+- requestFingerprint
+- workingRevisionRef
+properties:
+  kind:
+    const: analysis-decision
+  id:
+    type: string
+    pattern: ^ADCS-[A-F0-9]{32}$
+  schemaVersion:
+    const: 1
+  owner:
+    type: string
+    minLength: 1
+  component:
+    type: string
+    minLength: 1
+  runId:
+    type: string
+    minLength: 1
+  taskOwner:
+    type: object
+    additionalProperties: false
+    required:
+    - conversationId
+    - taskId
+    - actionId
+    properties:
+      conversationId:
+        type: string
+        minLength: 1
+      taskId:
+        type: string
+        minLength: 1
+      actionId:
+        type: string
+        minLength: 1
+  sessionId:
+    type: string
+    minLength: 1
+  workingVersion:
+    type: integer
+    minimum: 0
+  configurationHash:
+    type: string
+    pattern: ^[a-f0-9]{64}$
+  evidenceHash:
+    type: string
+    pattern: ^[a-f0-9]{64}$
+  decisionHash:
+    type: string
+    pattern: ^[a-f0-9]{64}$
+  snapshotSchema:
+    type: string
+    minLength: 1
+  snapshot:
+    type: object
+  sources:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - recordId
+      - revision
+      - fingerprint
+      properties:
+        recordId:
+          type: string
+          minLength: 1
+        revision:
+          type: string
+          minLength: 1
+        fingerprint:
+          type: string
+          minLength: 1
+  inputRef:
+    type: string
+    minLength: 1
+  requestId:
+    type: string
+    minLength: 1
+  requestFingerprint:
+    type: string
+    minLength: 1
+  workingRevisionRef:
+    allOf:
+    - $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    - type: object
+      required:
+      - kind
+      - type
+      - id
+      - revisionRef
+      properties:
+        kind:
+          const: record
+        type:
+          const: working-analysis-session
+$defs:
+  reference:
+    allOf:
+    - $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+    - type: object
+      required:
+      - kind
+      - type
+      - id
+      - revisionRef
+      properties:
+        kind:
+          const: record
+        type:
+          const: analysis-decision

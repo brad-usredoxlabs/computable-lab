@@ -52,6 +52,13 @@ export function validateNativeProposal(ctx:Pick<AppContext,'validator'>,spec:Int
  if(!checked.valid)throw new AgentRuntimeError('Invalid native proposal: '+checked.errors.map(error=>error.path+' '+error.message).join('; '),422);
 }
 
+/** Explicit native UI gestures may own capabilities intentionally absent from AI tools. */
+export function validateNativeUserOperation(ctx:Pick<AppContext,'validator'>,spec:InteractionAdapter,raw:unknown){
+ const intent=object(raw),operation=spec.discovery?.operations?.find(op=>op.id===intent.operation);
+ if(operation?.acceptance!=='user-request'||!operation.payloadSchema||!ctx.validator.validate(raw,operation.payloadSchema).valid)throw new AgentRuntimeError('Invalid or undeclared native working operation.',422);
+ nativeOperationDispatch(spec,operation);
+}
+
 export function validateNativeProposalRequest(ctx:Pick<AppContext,'validator'>,spec:InteractionAdapter,state:{revision:number;activeTaskId?:string|null},task:{taskId:string;currentActionId?:string},action:{actionId:string;status:string},raw:unknown){
  const request=object(raw),shape=ctx.validator.validate(raw,'https://computable-lab.com/schema/computable-lab/workflow/native-creation-task.schema.yaml');
  if(!shape.valid)throw new AgentRuntimeError('Invalid native review request.',400);

@@ -2,14 +2,6 @@ version: 1
 component: gc-review
 editOperation: identify-working-standard
 saveOperation: save-working-standard
-authorities:
-  none: {scopePaths: [], action: read}
-  run-operator: {scopePaths: [recordId], action: operate}
-  supervisor: {scopePaths: [recordId], action: quality-review}
-  project-owner: {scopePaths: [projectId, studyId], action: admin}
-  lab-manager: {scopePaths: [labId], action: admin}
-  qa-reviewer: {scopePaths: [recordId], action: quality-review}
-  organization-admin: {scopePaths: [organizationId], action: admin}
 # Naming/receipt metadata never changes what the integration computed. Exact
 # source payload pins and ACLs are still checked before reads, runs and Save.
 calculationMetadata:

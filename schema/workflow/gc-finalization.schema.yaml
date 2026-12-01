@@ -1,0 +1,252 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml
+title: Exact GC analysis freeze and final Save
+$defs:
+  freeze:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - expectedVersion
+    - evidenceHash
+    properties:
+      operation:
+        const: freeze-working-analysis
+      expectedVersion:
+        type: integer
+        minimum: 0
+      evidenceHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+  save:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - decisionRef
+    properties:
+      operation:
+        const: save-working-analysis
+      decisionRef:
+        $ref: https://computable-lab.com/schema/computable-lab/analysis-decision.schema.yaml#/$defs/reference
+      acknowledgement:
+        $ref: scientific-commitment.schema.yaml#/$defs/acknowledgement
+      signatureRefs:
+        type: array
+        uniqueItems: true
+        items:
+          type: string
+          minLength: 1
+      requestId:
+        type: string
+      runId:
+        type: string
+        minLength: 1
+  bindings:
+    $ref: gc-analysis-values.schema.yaml#/$defs/bindings
+  source:
+    $ref: gc-analysis-values.schema.yaml#/$defs/source
+  standard:
+    $ref: gc-analysis-values.schema.yaml#/$defs/standard
+  snapshot:
+    type: object
+    additionalProperties: false
+    required:
+    - title
+    - notes
+    - configuration
+    - standard
+    - samples
+    - matrix
+    - matches
+    - metric
+    - includeStandard
+    - interpretation
+    - completeness
+    - unresolvedCells
+    - issues
+    - unavailable
+    - resultSelection
+    - previousResults
+    properties:
+      title:
+        type: string
+        minLength: 1
+      notes:
+        type: string
+      configuration:
+        $ref: working-analysis.schema.yaml#/$defs/configuration
+      standard:
+        $ref: '#/$defs/standard'
+      samples:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/$defs/source'
+      matrix:
+        $ref: gc-analysis-values.schema.yaml#/$defs/matrix
+      matches:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - sampleId
+          - standardPeak
+          - samplePeak
+          properties:
+            sampleId:
+              type: string
+              minLength: 1
+            standardPeak:
+              type: integer
+              minimum: 1
+            samplePeak:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+            reason:
+              type: string
+      metric:
+        $ref: gc-analysis-values.schema.yaml#/$defs/metric
+      includeStandard:
+        type: boolean
+      interpretation:
+        type: string
+        minLength: 1
+      completeness:
+        enum:
+        - complete
+        - partial
+      unresolvedCells:
+        type: integer
+        minimum: 0
+      issues:
+        type: array
+        items:
+          type: string
+      unavailable:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - label
+          - reason
+          properties:
+            label:
+              type: string
+            reason:
+              type: string
+      resultSelection:
+        type: object
+        additionalProperties:
+          type: object
+      previousResults:
+        type: object
+        additionalProperties:
+          type: object
+type: object
+additionalProperties: false
+required:
+- version
+- component
+- freezeOperation
+- saveOperation
+- decisionSchema
+- snapshotSchema
+- defaultTitle
+- includeStandard
+- minimumSuccessfulSamples
+- minimumIncludedPeaks
+- interpretation
+- outputs
+properties:
+  version:
+    const: 1
+  component:
+    const: gc-analysis
+  freezeOperation:
+    const: freeze-working-analysis
+  saveOperation:
+    const: save-working-analysis
+  decisionSchema:
+    type: string
+    minLength: 1
+  snapshotSchema:
+    type: string
+    minLength: 1
+  defaultTitle:
+    type: string
+    minLength: 1
+  includeStandard:
+    type: boolean
+  minimumSuccessfulSamples:
+    type: integer
+    minimum: 1
+  minimumIncludedPeaks:
+    type: integer
+    minimum: 1
+  interpretation:
+    type: string
+    minLength: 1
+  outputs:
+    type: object
+    additionalProperties: false
+    required:
+    - collection
+    - comparison
+    - report
+    properties:
+      collection:
+        type: object
+        additionalProperties: false
+        required:
+        - schema
+        - kind
+        - prefix
+        properties:
+          schema:
+            type: string
+            minLength: 1
+          kind:
+            type: string
+            minLength: 1
+          prefix:
+            type: string
+            minLength: 1
+      comparison:
+        type: object
+        additionalProperties: false
+        required:
+        - schema
+        - kind
+        - prefix
+        properties:
+          schema:
+            type: string
+            minLength: 1
+          kind:
+            type: string
+            minLength: 1
+          prefix:
+            type: string
+            minLength: 1
+      report:
+        type: object
+        additionalProperties: false
+        required:
+        - schema
+        - kind
+        - prefix
+        properties:
+          schema:
+            type: string
+            minLength: 1
+          kind:
+            type: string
+            minLength: 1
+          prefix:
+            type: string
+            minLength: 1

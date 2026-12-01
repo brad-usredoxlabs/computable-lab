@@ -83,7 +83,7 @@ export function evaluateOperationConsent(input:{policy:OperationConsentPolicy;co
  const requiredActions=[...new Set(reasons.map(r=>r.action).filter(a=>a!=='none'))];
  const decisionScopes=[...new Set(reasons.map(r=>r.scope).filter(s=>s!=='none'))];
  const action=reasons.some(r=>r.action==='protected-action')?'protected-action':reasons.some(r=>r.action==='scientific-save')?'scientific-save':'none';
- return {version:1 as const,actor,scope:profile.scope,component,operation:operation.id,contractMode:interactionPolicy.mode,
+ return {version:1 as const,configuredAuthority:profile.settings.approvalAuthority,commitmentRules:(settings.scientificCommitments??[]).filter(rule=>rule.component===component&&rule.operation===operation.id),actor,scope:profile.scope,component,operation:operation.id,contractMode:interactionPolicy.mode,
   disposition:({allow:'allowed',confirm:'needs-confirmation',deny:'blocked'} as const)[decisive.disposition],
   decisionScope:decisionScopes.includes('pre-execution')?'pre-execution':decisionScopes.includes('scientific-commitment')?'scientific-commitment':'none',
   decisionScopes,action,requiredActions,authority:decisive.disposition==='confirm'?profile.settings.approvalAuthority:'none' as ApprovalAuthority,

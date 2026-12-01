@@ -243,9 +243,13 @@ try {
   await waitSession(
     (s) => s.configuration.display?.normalization === "normalized",
   );
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save analysis", exact: true }).click();
+  await page.getByRole("dialog",{name:"Save this GC analysis"}).waitFor({timeout:120000});
+  const reviewed=await page.getByRole("table",{name:"Exact analysis values to save"}).innerText();
+  await page.screenshot({path:join(output,"final-scientific-review.png"),fullPage:true});
+  await page.getByRole("button",{name:"Save analysis",exact:true}).last().click();
   await page
-    .getByRole("heading", { name: "Saved analysis view", exact: true })
+    .getByRole("heading", { name: "Saved analysis", exact: true })
     .waitFor({ timeout: 120000 });
   await page.screenshot({
     path: join(output, `overlay-${initialSamples + 2}-samples.png`),
@@ -278,7 +282,19 @@ try {
   }
   report.status = "passed";
   report.state = restored.state;
-  report.savedViews = restored.frozenViews.length;
+  const reports=await f.ctx.store.list({kind:'gc-analysis-report'});
+  if(reports.length!==1)throw new Error('Expected one coherent final analysis report.');
+  const payload=reports[0]!.payload as any;
+  const exported=await f.app.inject('/api/runs/RUN-GCA-TEST/gc-reports/'+payload.id+'/download?format=json');
+  if(exported.statusCode!==200||exported.json().report.evidenceHash!==payload.evidenceHash)throw new Error('The saved export does not match the accepted report.');
+  await page.getByText('Inspect saved values',{exact:true}).click();
+  const retained=await page.getByRole('table',{name:'Exact analysis values to save'}).innerText();
+  if(retained!==reviewed)throw new Error('Final saved values differ from the scientific review.');
+  report.savedReports=reports.length;
+  report.decisionHash=payload.adoption.decisionHash;
+  report.reportId=payload.id;
+  report.exactReviewAfterReload=true;
+  report.phase=5;
   report.errors = errors;
   if (errors.length) throw new Error(errors.join("\n"));
 } catch (error) {

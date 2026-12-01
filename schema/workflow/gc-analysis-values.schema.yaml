@@ -1,0 +1,264 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-values.schema.yaml
+title: Frozen GC analytical values and source scope
+$defs:
+  source:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - label
+    - selection
+    - state
+    - diagnostic
+    - jobStatus
+    - bindings
+    properties:
+      id:
+        type: string
+        minLength: 1
+      label:
+        type: string
+        minLength: 1
+      selection:
+        type: object
+        additionalProperties: false
+        oneOf:
+        - required:
+          - folder
+        - required:
+          - measurementId
+        properties:
+          folder:
+            type: object
+            additionalProperties: false
+            required:
+            - deviceId
+            - directoryKey
+            properties:
+              deviceId:
+                type: string
+                minLength: 1
+              directoryKey:
+                type: string
+                minLength: 1
+          measurementId:
+            type: string
+            minLength: 1
+          analysisRunId:
+            type: string
+            minLength: 1
+      state:
+        enum:
+        - current
+        - previous
+        - unresolved
+      diagnostic:
+        type: string
+      jobStatus:
+        type: string
+      parameters:
+        type: object
+      requestedParameters:
+        type: object
+      bindings:
+        $ref: '#/$defs/bindings'
+      attempt:
+        type: object
+        additionalProperties: false
+        required:
+        - jobId
+        - status
+        - diagnostic
+        properties:
+          jobId:
+            type: string
+          analysisRunId:
+            type: string
+          status:
+            type: string
+          diagnostic:
+            type: string
+  standard:
+    type: object
+    additionalProperties: false
+    required:
+    - status
+    - source
+    properties:
+      status:
+        enum:
+        - reviewed
+        - provisional
+      annotatedStandardRef:
+        $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+      source:
+        $ref: '#/$defs/source'
+  bindings:
+    type: object
+    additionalProperties:
+      $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/pin
+  metric:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - label
+    - unit
+    - definition
+    properties:
+      id:
+        enum:
+        - selected_area_percent
+        - area_pa_min
+        - rt_min
+        - height_pa
+        - area_percent
+      label:
+        type: string
+        minLength: 1
+      unit:
+        type: string
+        minLength: 1
+      definition:
+        type: string
+        minLength: 1
+  matrix:
+    type: object
+    additionalProperties: false
+    required:
+    - rows
+    - columns
+    properties:
+      columns:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - label
+          - role
+          - denominator
+          - diagnostic
+          properties:
+            id:
+              type: string
+            label:
+              type: string
+            role:
+              enum:
+              - standard-reference
+              - sample
+            denominator:
+              type:
+              - number
+              - 'null'
+              exclusiveMinimum: 0
+            diagnostic:
+              type: string
+      rows:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - standardPeak
+          - label
+          - cells
+          not:
+            required:
+            - compoundRef
+            - group
+          properties:
+            standardPeak:
+              type: number
+            label:
+              type: string
+            compoundRef:
+              $ref: https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml
+            group:
+              description: Frozen standard group identity. Values represent its combined
+                measured peak; member amounts are not allocated.
+              $ref: https://computable-lab.com/schema/computable-lab/gc-method.schema.yaml#/properties/analysis/properties/compound_assignments/items/properties/group
+            cells:
+              type: object
+              additionalProperties:
+                type: object
+                additionalProperties: false
+                required:
+                - peak
+                - state
+                - diagnostic
+                - selected_area_percent
+                - area_pa_min
+                - rt_min
+                - height_pa
+                - area_percent
+                properties:
+                  peak:
+                    type:
+                    - number
+                    - 'null'
+                  state:
+                    enum:
+                    - matched
+                    - unresolved
+                    - awaiting-integration
+                    - unusable
+                    - excluded
+                  diagnostic:
+                    type: string
+                  selected_area_percent:
+                    type:
+                    - number
+                    - 'null'
+                    minimum: 0
+                    maximum: 100
+                  area_pa_min:
+                    type:
+                    - number
+                    - 'null'
+                    minimum: 0
+                  rt_min:
+                    type:
+                    - number
+                    - 'null'
+                  height_pa:
+                    type:
+                    - number
+                    - 'null'
+                  area_percent:
+                    type:
+                    - number
+                    - 'null'
+                    minimum: 0
+                    maximum: 100
+  scope:
+    type: object
+    additionalProperties: false
+    required:
+    - standard
+    - samples
+    - issues
+    - unavailable
+    - configuration
+    properties:
+      standard:
+        $ref: '#/$defs/standard'
+      samples:
+        type: array
+        items:
+          $ref: '#/$defs/source'
+      issues:
+        type: array
+        items:
+          type: string
+      unavailable:
+        type: array
+        items:
+          type: object
+      configuration:
+        type: object

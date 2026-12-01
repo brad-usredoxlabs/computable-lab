@@ -34,6 +34,7 @@ export interface AcceptOutcome {
   volatileFields?: Record<string, string[]>;
 }
 export interface DraftAdapter {
+  guardAccept?(context:AppContext,actor:string,intent:Record<string,unknown>,writes:RecordEnvelope[]):Promise<void>;
   checkRequest?(intent: Record<string,unknown>, userRequest?: string): Array<{path:string; message:string}>;
   stage(context: AppContext, actor: string, intent: Record<string,unknown>, targetId: string|undefined, now: ()=>string): Promise<Record<string,unknown>>;
   project(projection: Record<string,unknown>, writes: RecordEnvelope[]): Record<string,unknown>;
@@ -68,6 +69,7 @@ export const draftAdapters: Readonly<Record<string,DraftAdapter>> = {
     project(projection){return projection},
   },
   'gc-review': {
+    async guardAccept(context,actor,intent){const {gcFinalizationPolicy,guardWorkingAnalysisSave}=await import('../analysis/GcFinalization.js');if(intent.operation===gcFinalizationPolicy(context).saveOperation)await guardWorkingAnalysisSave(context,actor,intent);if(intent.operation==='save-working-standard')await (await import('../analysis/GcStandardWorking.js')).guardWorkingStandardSave(context,actor,intent);},
     async onAccept(writes,_now,_store,input){verifyGcReference(input?.intent??{});return {writes};},
     stage(context,actor,intent,_target,now) { return stageGcReview(context,actor,intent,now); },
     project(projection) { return projection; },

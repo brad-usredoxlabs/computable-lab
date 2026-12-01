@@ -122,6 +122,7 @@ export interface SignatureSubject {
  * body only — never logged, never stashed, never echoed into errors.
  */
 export interface CreateSignatureInput {
+  expectedContentHash?: string
   action: string
   subjectRecordId: string
   lifecycleId?: string
@@ -2292,6 +2293,11 @@ export type NativeDraftCompileResponse = {
   }
 
 export type NativeDraftAcceptResponse = {
+    reportId?: string
+    reportRef?: import("../../../../server/src/analysis/GcDecisionTypes").DecisionPin
+    decisionHash?: string
+    evidenceHash?: string
+
     runExecutionSaved?:boolean
     attemptId?:string
     publicationIntent?:Record<string,unknown>
@@ -2959,6 +2965,7 @@ export const apiClient = {
           ...(input.targetState ? { targetState: input.targetState } : {}),
         },
         action: input.action,
+        ...(input.expectedContentHash ? {expectedContentHash:input.expectedContentHash} : {}),
         ...(input.statement ? { statement: input.statement } : {}),
         password: input.password,
       }),

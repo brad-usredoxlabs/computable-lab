@@ -1,3 +1,6 @@
+import Fastify from "fastify";
+import {createSignatureHandlers} from "../api/handlers/SignatureHandlers.js";
+import {CredentialStore,hashPassword} from "../security/CredentialStore.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { gcVisualHarness } from "../contracts/gcVisualHarness.js";
 import { AnalysisRunner } from "./analysisRunner.js";
@@ -215,6 +218,7 @@ it("opens real standard evidence, tries integrations privately, adopts once and 
         workingSessionId: renamed.working.id,
         expectedVersion: renamed.working.version,
         evidenceHash: final.evidenceHash,
+        acknowledgement:{decisionHash:contentHash((await f.ctx.store.get(renamed.working.id))!.payload)},
       });
     delete (request as any).requestId;
     const compiled = await f.app.inject({
@@ -441,6 +445,7 @@ it("reuses an accepted standard version for viewing, keeps working changes priva
       workingSessionId: working.id,
       expectedVersion: working.version,
       evidenceHash: current.evidenceHash,
+      acknowledgement:{decisionHash:contentHash((await f.ctx.store.get(working.id))!.payload)},
     });
     delete (request2 as any).requestId;
     const compiled2 = await f.app.inject({
@@ -487,3 +492,22 @@ it("reuses an accepted standard version for viewing, keeps working changes priva
 function sourcePeak(a: any) {
   return Number(a.provenance.source_peak_label);
 }
+
+it("binds required standard signatures to the exact retained identities and never treats its storage receipt as acknowledgement",async()=>{
+ const bundle=f.ctx.policyBundleService.getBundle('POL-REGULATED')!,before=structuredClone(bundle.settings),credentials=new CredentialStore(f.root+'/standard-private-auth');await credentials.setVerifier(f.actor,hashPassword('synthetic-standard-password'));
+ const signatures=Fastify();signatures.post('/signatures',createSignatureHandlers({store:f.ctx.store,credentialStore:credentials,identityService:f.ctx.localIdentityService!,authorizationService:f.ctx.authorizationService}).mintSignature);
+ try{
+  bundle.settings.operationConsent!.scientificCommitments=[{id:'standard-signoff',component:'gc-review',operation:'save-working-standard',reason:'Sign the exact adopted standard identities.',signature:{action:'approved',statement:'I approve these standard identities and stated limitations.'}}];
+  const view=await open(),base=await readAnnotatedStandard(f.ctx,f.actor,f.standard.annotatedStandardRef),configured=await operation(view,{operation:'update-working-analysis',expectedVersion:0,configuration:{samples:[],standardSource:{source:{measurementId:base.payload.sources.measurement.id,analysisRunId:base.payload.sources.integration.id}},review:{baseStandardRef:base.ref}}}),analyzed=await operation(configured.view,{operation:'analyze-working-samples',expectedVersion:configured.working.version}),shown=await evidence(analyzed.view);
+  const intent={operation:'save-working-standard',workingSessionId:analyzed.working.id,expectedVersion:analyzed.working.version,evidenceHash:shown.evidenceHash},request:any=body(analyzed.view,intent);delete request.requestId;
+  const preview=await f.app.inject({method:'POST',url:'/api/agent/interactions/'+view.state.conversationId+'/compile',payload:request});expect(preview.statusCode,preview.body).toBe(200);const compiled=preview.json();expect(compiled.compiled.canAccept,JSON.stringify(compiled.compiled.diagnostics)).toBe(true);
+  const owner:any=body(compiled.view,{});delete owner.intent;delete owner.requestId;const refused=await f.app.inject({method:'POST',url:'/api/agent/interactions/'+view.state.conversationId+'/save',payload:{...owner,review:{draftId:compiled.compiled.draftId,revision:compiled.compiled.revision,reviewHash:compiled.compiled.reviewHash}}});expect(refused.statusCode).toBeGreaterThanOrEqual(400);expect(refused.body).toContain('Confirm the exact scientific standard');
+  const fresh=await f.app.inject('/api/agent/chat-tasks/'+view.state.conversationId),next:any=body(fresh.json(),{});delete next.intent;delete next.requestId;const discarded=await f.app.inject({method:'POST',url:'/api/agent/interactions/'+view.state.conversationId+'/reject',payload:{...next,workingValues:{}}});expect(discarded.statusCode,discarded.body).toBe(200);
+  const signed=await signatures.inject({method:'POST',url:'/signatures',payload:{subject:{recordId:analyzed.working.id},expectedContentHash:compiled.compiled.result.scientificReview.decisionHash,action:'approved',statement:'I approve these standard identities and stated limitations.',password:'synthetic-standard-password'}});expect(signed.statusCode,signed.body).toBe(200);
+  const save:any=body(discarded.json(),{...intent,acknowledgement:{decisionHash:compiled.compiled.result.scientificReview.decisionHash},signatureRefs:[signed.json().signatureId]});delete save.requestId;
+  const final=await f.app.inject({method:'POST',url:'/api/agent/interactions/'+view.state.conversationId+'/compile',payload:save});expect(final.statusCode,final.body).toBe(200);const review=final.json();expect(review.compiled.canAccept,JSON.stringify(review.compiled.diagnostics)).toBe(true);
+  const acceptance:any=body(review.view,{});delete acceptance.intent;delete acceptance.requestId;
+  const saved=await f.app.inject({method:'POST',url:'/api/agent/interactions/'+view.state.conversationId+'/save',payload:{...acceptance,review:{draftId:review.compiled.draftId,revision:review.compiled.revision,reviewHash:review.compiled.reviewHash}}});expect(saved.statusCode,saved.body).toBe(200);
+  const standard=await readAnnotatedStandard(f.ctx,f.actor,review.compiled.result.annotatedStandardRef);expect(standard.payload.adoption?.signatureRefs).toEqual([signed.json().signatureId]);expect(standard.payload.adoption?.workingRevisionRef).toBeTruthy();expect(JSON.stringify(standard.payload)).not.toContain('synthetic-standard-password');
+ }finally{bundle.settings=before;await signatures.close()}
+},180000);

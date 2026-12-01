@@ -326,6 +326,8 @@ analysis with the exact intended standard version and original task.
 
 ## Phase 5 — Commit exactly the displayed scientific decision
 
+**Status: implemented, 2026-11-30.** See the [design record](scientist-first-analysis-phase-5-design.md) and [validation record](scientist-first-analysis-phase-5-validation.md). Both final Save paths enforce exact scientific acknowledgement and any configured authentic signature; the analysis viewer publishes its frozen collection/comparison/report atomically.
+
 Connect the viewer's Save to a frozen source/parameter/result/selection version.
 Where required, present one final review showing the actual numbers, selected
 samples/results, inclusions/exclusions, units, metric and denominator, consequential

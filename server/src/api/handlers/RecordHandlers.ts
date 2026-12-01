@@ -1056,7 +1056,7 @@ export function createRecordHandlers(
         // Append-only governance kinds (audit events, signatures) can never
         // be mutated through the record API.
         {
-          const appendOnlyKinds = ['record-revision', 'signature', 'audit-event', ...(security?.getAppendOnlyKinds?.() ?? [])];
+          const appendOnlyKinds = ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(security?.getAppendOnlyKinds?.() ?? [])];
           const existingKind = payloadKind(existing.payload);
           if (existingKind && appendOnlyKinds.includes(existingKind)) {
             reply.status(405);
@@ -1638,7 +1638,7 @@ export function createRecordHandlers(
         // Append-only governance kinds (audit events, signatures) can never
         // be deleted through the record API.
         {
-          const appendOnlyKinds = ['record-revision', 'signature', 'audit-event', ...(security?.getAppendOnlyKinds?.() ?? [])];
+          const appendOnlyKinds = ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(security?.getAppendOnlyKinds?.() ?? [])];
           const existingKind = payloadKind(existing.payload);
           if (existingKind && appendOnlyKinds.includes(existingKind)) {
             reply.status(405);

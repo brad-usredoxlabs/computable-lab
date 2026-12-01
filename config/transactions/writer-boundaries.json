@@ -1,5 +1,19 @@
 [
   {
+    "prefix": "server/src/analysis/GcFinalization.ts",
+    "symbols": [
+      "GcFinalization.freeze",
+      "stageWorkingAnalysisSave"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "native-gc-scientific-save",
+    "boundary": "Freeze creates only owner-private immutable decisions under recordDecision. Final collection, comparison, report, source revisions and accepted receipt publish together through FormDraftService.",
+    "migration": "scientist-first-phase-5",
+    "notes": "No integration is executed by Freeze or Save. The native guard verifies original working/source snapshots, exact scientific values, current input version, policy, authority, acknowledgement and any required authentic signatures. Mutable job progress is not a scientific dependency."
+  },
+  {
     "prefix": "server/src/analysis/GcStandardWorking.ts",
     "symbols": [
       "GcStandardWorking.identify",
@@ -10,8 +24,8 @@
     ],
     "owner": "native-gc-standard-save",
     "boundary": "Working identity edits evaluate the existing scientific writer in an unpublished prepared plan that is discarded; only a private WorkingAnalysisStore checkpoint publishes. Deliberate final Save joins the native FormDraftService transaction for the versioned standard and its private publication receipt.",
-    "migration": "scientist-first-phase-4",
-    "notes": "No engine executes inside either unit. Original results/artifact identities are retained. Actor/task/version/evidence pins and actual Save policy/authority are rechecked; the existing session ACL is preserved, not recreated by staging."
+    "migration": "scientist-first-phase-5",
+    "notes": "No engine executes inside either unit. Original results/artifact identities are retained. Actor/task/version/evidence pins and actual Save policy/authority are rechecked; the existing session ACL is preserved, not recreated by staging. Final acknowledgement and authentic password-backed signatures bind the immutable original working record revision before the publication checkpoint; storage receipts never substitute for them."
   },
   {
     "prefix": "server/src/analysis/GcWorkingAnalysis.ts",
@@ -43,15 +57,16 @@
     "prefix": "server/src/analysis/WorkingAnalysis.ts",
     "symbols": [
       "WorkingAnalysisStore.write",
-      "get"
+      "get",
+      "WorkingAnalysisStore.ensureInput"
     ],
     "kinds": [
       "record-write"
     ],
     "owner": "working-analysis-runtime",
     "boundary": "One actor-bound private session checkpoint or restricted staging/runner mutation of newly created and session-owned working records.",
-    "migration": "scientist-first-phase-2",
-    "notes": "WorkingAnalysisStore.create/change establish short recordDecision units; workingContext preserves the accepting actor and joins prepareRecordDecision or AnalysisRunner publication. Own ACLs and revision metadata join the same unit. Adopted source mutation and deletion are refused."
+    "migration": "scientist-first-phase-5",
+    "notes": "WorkingAnalysisStore.create/change establish short recordDecision units; workingContext preserves the accepting actor and joins prepareRecordDecision or AnalysisRunner publication. Own ACLs and revision metadata join the same unit. Adopted source mutation and deletion are refused. Input guards change only with scientific input versions; progress checkpoints cannot stale a frozen decision."
   },
   {
     "prefix": "server/src/transactions/recordBatchBenchmark.ts",

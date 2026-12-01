@@ -26,6 +26,7 @@ export async function readGcSampleCollection(ctx:AppContext,actor:string,raw:unk
  if(!ctx.validator.validate(raw,GC_COLLECTION_SCHEMA+'#/$defs/reference').valid)throw new Error('Choose a saved, revision-pinned GC sample collection.');
  const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-sample-collection',snapshot),snapshots=new RecordRevisionService(ctx.store);
  await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',snapshot);const frozen=await snapshots.read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcSampleCollection;
+ if(object(payload).schemaVersion===2)throw new Error('This frozen analysis is read through its saved analysis decision. Use the analysis viewer to create a new version.');
  if(!ctx.validator.validate(payload,GC_COLLECTION_SCHEMA).valid||contentHash(record.payload)!==frozen.payload.contentHash)throw new Error('The GC sample collection changed; select its accepted version again.');
  const receipt=object((await readGcRecord(ctx,actor,payload.review.draftId,'form-draft',snapshot)).payload),writes=object(receipt.compiled).writes;
  if(receipt.status!=='accepted'||receipt.revision!==payload.review.revision||object(receipt.input).adapter!=='gc-review'||!Array.isArray(writes)||!writes.some(w=>object(w).recordId===ref.id&&contentHash(object(w).payload)===contentHash(payload)))throw new Error('The GC sample collection has no matching accepted native review.');
