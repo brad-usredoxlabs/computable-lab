@@ -127,3 +127,57 @@ it("uses one drag zoom for every sample and exposes measured RT despite a displa
     document.querySelector('circle[aria-label^="Sample A,"]'),
   ).toHaveAttribute("aria-label", expect.stringContaining("1 min"));
 });
+
+const solventTrace = (id: string, role: "standard" | "sample" = "sample") => ({
+  ...trace(id, role),
+  timeMin: [0, 3, 5, 7, 8],
+  signalPa: [1, 10000, 20000, 20, 1],
+  tEndMin: 8,
+  sourceSampleCount: 5,
+  integrationOffRegions: [{ startMin: 2, endMin: 6.85 }],
+  peaks: [{ peak: 1, rt_min: 7, area_pa_min: 4, height_pa: 19 }],
+});
+const plotProps = {
+  hidden: [], shifts: {}, focus: null, onFocus: vi.fn(),
+  onVisibility: vi.fn(), onNormalization: vi.fn(), onWindow: vi.fn(),
+};
+for (const normalization of ["raw", "normalized"] as const) {
+  it(`fits ${normalization} analyte heights outside each trace's declared off windows, retaining the solvent signal`, () => {
+    const traces = [solventTrace("standard", "standard"), solventTrace("sample")];
+    const original = structuredClone(traces);
+    render(<GcOverlayPlot {...plotProps} traces={traces} normalization={normalization} />);
+    const marker = document.querySelector('circle[aria-label^="sample,"]')!;
+    expect(Number(marker.getAttribute("cy"))).toBeLessThan(100);
+    expect(screen.getByTestId("gc-overlay-excluded-0")).toBeVisible();
+    expect(screen.getByText(/Excluded regions omitted from height scaling/)).toBeVisible();
+    expect(screen.getByTestId("gc-overlay-trace-sample").getAttribute("d")).toMatch(/,-\d/);
+    expect(traces).toEqual(original);
+    fireEvent.click(screen.getByLabelText("Chromatogram options"));
+    fireEvent.click(screen.getByRole("button", { name: "Include excluded regions in scale" }));
+    expect(Number(marker.getAttribute("cy"))).toBeGreaterThan(350);
+    // The explicit full-signal view remains reversible.
+    fireEvent.click(screen.getByRole("button", { name: "Fit peaks outside excluded regions" }));
+    expect(Number(marker.getAttribute("cy"))).toBeLessThan(100);
+  });
+}
+it("keeps the full scale when no exclusion is declared, and honors trace-specific windows", () => {
+  const excluded = solventTrace("standard", "standard");
+  const included = { ...solventTrace("sample"), integrationOffRegions: [] };
+  const { rerender } = render(<GcOverlayPlot {...plotProps} traces={[excluded, included]} normalization="raw" />);
+  expect(Number(document.querySelector('circle[aria-label^="sample,"]')!.getAttribute("cy"))).toBeGreaterThan(350);
+  rerender(<GcOverlayPlot {...plotProps} hidden={["sample"]} traces={[excluded, included]} normalization="raw" />);
+  expect(Number(document.querySelector('circle[aria-label^="standard,"]')!.getAttribute("cy"))).toBeLessThan(100);
+});
+it("moves exclusion shading with display shifts and can inspect a zoom entirely inside an off window", () => {
+  vi.stubGlobal("PointerEvent", MouseEvent);
+  render(<GcOverlayPlot {...plotProps} traces={[solventTrace("sample")]} shifts={{sample: 1}} normalization="raw" />);
+  const plot = screen.getByRole("img");
+  vi.spyOn(plot, "getBoundingClientRect").mockReturnValue({ left: 0, width: 1040 } as DOMRect);
+  const band = screen.getByTestId("gc-overlay-excluded-0");
+  expect(Number(band.getAttribute("x"))).toBeCloseTo(306, 0);
+  // Display range 3.5–6.5 min contains only excluded samples.
+  fireEvent.pointerDown(plot, {button: 0, clientX: 365.5});
+  fireEvent.pointerUp(plot, {clientX: 722.5});
+  expect(screen.getByText(/Scale fitted to the excluded region/)).toBeVisible();
+  expect(screen.getByTestId("gc-overlay-trace-sample").getAttribute("d")).not.toMatch(/NaN|Infinity/);
+});

@@ -4,7 +4,7 @@ const html = `<html><head><meta name="viewport" content="width=device-width,init
 
 for (const width of [1440, 390]) {
   for (const standard of [false, true]) {
-    test(`GC ${standard ? 'standard' : 'analysis'} evidence scrolls inside its workspace at ${width}px`, async ({ page }) => {
+    test(`GC ${standard ? 'standard' : 'analysis'} evidence scrolls inside its workspace at ${width}px`, async ({ page }, info) => {
       const errors: string[] = []
       page.on('pageerror', error => errors.push(error.message))
       await page.setViewportSize({ width, height: 720 })
@@ -19,6 +19,15 @@ for (const width of [1440, 390]) {
       await page.mouse.wheel(0, graphBox!.y - box!.y - 50)
       await expect.poll(() => surface.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
       await expect(chromatograms).toBeInViewport()
+      await expect(page.getByTestId('gc-overlay-excluded-0')).toBeVisible()
+      const apex = page.locator('circle[aria-label^="Sample 10, peak 1,"]')
+      expect(Number(await apex.getAttribute('cy'))).toBeLessThan(100)
+      await page.screenshot({path: info.outputPath('gc-excluded-solvent.png')})
+      await page.getByLabel('Chromatogram options').click()
+      await page.getByRole('button', {name: 'Include excluded regions in scale'}).click()
+      expect(Number(await apex.getAttribute('cy'))).toBeGreaterThan(350)
+      await page.getByLabel('Chromatogram options').click()
+      await page.getByRole('button', {name: 'Fit peaks outside excluded regions'}).click()
 
       // Keyboard scrolling must reach the last table row without moving chrome.
       await surface.focus()

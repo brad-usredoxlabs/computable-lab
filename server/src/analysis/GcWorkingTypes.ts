@@ -52,6 +52,9 @@ export interface GcWorkingTrace {
   role: "standard" | "sample";
   timeMin: number[];
   signalPa: number[];
+  /** Declared integration-off intervals in measured minutes. A null end means
+   * off through the end of the acquisition. Signal samples remain intact. */
+  integrationOffRegions?: Array<{ startMin: number; endMin: number | null }>;
   baseline?: number[];
   t0Min: number;
   tEndMin: number;

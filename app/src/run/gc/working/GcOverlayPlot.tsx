@@ -41,6 +41,7 @@ export function GcOverlayPlot({
     drag = useRef<number | null>(null),
     [band, setBand] = useState<[number, number] | null>(null),
     [zoom, setZoom] = useState<Array<[number, number]>>([]),
+    [includeExcluded, setIncludeExcluded] = useState(false),
     [hover, setHover] = useState<number | null>(null),
     [emphasis, setEmphasis] = useState<string | null>(null);
   const visible = traces.filter((t) => !hidden.includes(t.id)),
@@ -59,14 +60,27 @@ export function GcOverlayPlot({
     trace.role === "standard"
       ? "var(--text-primary,#273241)"
       : (colors[trace.id] ?? sampleColor(trace.id));
+  const excluded = (trace: GcWorkingTrace, time: number) =>
+    !includeExcluded && (trace.integrationOffRegions ?? []).some(
+      (region) => time >= region.startMin && (region.endMin === null || time < region.endMin),
+    );
+  const hasExclusions = visible.some(trace => trace.integrationOffRegions?.length);
   const scaled = useMemo(
     () =>
       visible.map((trace) => {
         let low = Infinity,
           high = -Infinity;
-        for (const y of trace.signalPa) {
-          low = Math.min(low, y);
-          high = Math.max(high, y);
+        for (let i = 0; i < trace.signalPa.length; i++) {
+          if (excluded(trace, trace.timeMin[i]!)) continue;
+          low = Math.min(low, trace.signalPa[i]!);
+          high = Math.max(high, trace.signalPa[i]!);
+        }
+        // A zoom wholly inside an off window can still inspect the raw signal.
+        if (!Number.isFinite(low)) {
+          for (const y of trace.signalPa) {
+            low = Math.min(low, y);
+            high = Math.max(high, y);
+          }
         }
         return {
           trace,
@@ -78,24 +92,31 @@ export function GcOverlayPlot({
                 ),
         };
       }),
-    [traces, hidden.join("|"), normalization],
+    [traces, hidden.join("|"), normalization, includeExcluded],
   );
-  const yRange = useMemo(() => {
+  const { yRange, excludedOnly } = useMemo(() => {
     let low = normalization === "normalized" ? 0 : Infinity,
       high = normalization === "normalized" ? 100 : -Infinity;
+    let allLow = Infinity, allHigh = -Infinity, included = 0;
     for (const { trace, signal } of scaled)
       for (let i = 0; i < trace.timeMin.length; i++)
         if (
           trace.timeMin[i]! + shift(trace.id) >= min &&
           trace.timeMin[i]! + shift(trace.id) <= max
         ) {
+          allLow = Math.min(allLow, signal[i]!);
+          allHigh = Math.max(allHigh, signal[i]!);
+          if (excluded(trace, trace.timeMin[i]!)) continue;
+          included++;
           low = Math.min(low, signal[i]!);
           high = Math.max(high, signal[i]!);
         }
-    if (!Number.isFinite(low) || !Number.isFinite(high)) return [0, 1];
+    const excludedOnly = !included && Number.isFinite(allLow);
+    if (excludedOnly) { low = allLow; high = allHigh; }
+    if (!Number.isFinite(low) || !Number.isFinite(high)) return {yRange: [0, 1], excludedOnly};
     const span = Math.max(high - low, 1);
-    return [low - span * 0.04, high + span * 0.08];
-  }, [scaled, min, max, JSON.stringify(shifts), normalization]);
+    return {yRange: [low - span * 0.04, high + span * 0.08], excludedOnly};
+  }, [scaled, min, max, JSON.stringify(shifts), normalization, includeExcluded]);
   const x = (time: number) =>
       pad.left + ((time - min) / (max - min)) * plotWidth,
     y = (signal: number) =>
@@ -149,6 +170,17 @@ export function GcOverlayPlot({
       })),
     [scaled, min, max, yRange, JSON.stringify(shifts)],
   );
+  const regions = new Map<string, {start: number; end: number; labels: string[]}>();
+  for (const trace of visible) {
+    for (const region of trace.integrationOffRegions ?? []) {
+      const start = Math.max(min, region.startMin + shift(trace.id));
+      const end = Math.min(max, region.endMin === null ? trace.tEndMin + shift(trace.id) : region.endMin + shift(trace.id));
+      if (end <= start) continue;
+      const key = `${start}:${end}`, existing = regions.get(key);
+      if (existing) existing.labels.push(trace.label);
+      else regions.set(key, {start, end, labels: [trace.label]});
+    }
+  }
   return (
     <section
       className="gc-overlay"
@@ -181,8 +213,9 @@ export function GcOverlayPlot({
           >
             Reset zoom
           </button>
-          {!single && (
+          {(!single || hasExclusions) && (
             <Menu label="Chromatogram options">
+              {!single && <>
                 <button
                   type="button"
                   onClick={() =>
@@ -198,6 +231,10 @@ export function GcOverlayPlot({
                 <button type="button" onClick={() => onVisibility([])}>
                   Show all traces
                 </button>
+              </>}
+              {hasExclusions && <button type="button" onClick={() => setIncludeExcluded(!includeExcluded)}>
+                {includeExcluded ? "Fit peaks outside excluded regions" : "Include excluded regions in scale"}
+              </button>}
             </Menu>
           )}
         </div>
@@ -251,6 +288,11 @@ export function GcOverlayPlot({
           ))}
         </ul>
       )}
+      {hasExclusions && <p className="gc-overlay__exclusion-note">
+        {includeExcluded ? "Full signal sets the height scale." : excludedOnly
+          ? "Scale fitted to the excluded region for inspection."
+          : "Excluded regions omitted from height scaling."} Shaded signal is retained; display only.
+      </p>}
       <svg
         ref={svg}
         viewBox={`0 0 ${width} ${height}`}
@@ -342,6 +384,11 @@ export function GcOverlayPlot({
           {normalization === "raw" ? "FID signal (pA)" : "Relative signal (%)"}
         </text>
         <g clipPath="url(#gc-overlay-clip)">
+          {[...regions.values()].map((region, index) => <rect
+            key={`${region.start}:${region.end}`} data-testid={`gc-overlay-excluded-${index}`}
+            className="gc-overlay__excluded" x={x(region.start)} y={pad.top}
+            width={x(region.end) - x(region.start)} height={plotHeight}
+          ><title>{region.labels.join(', ')} · integration off · {numberText(region.start)}–{numberText(region.end)} min (display)</title></rect>)}
           {paths.map(({ trace, path, signal }) => (
             <g
               key={trace.id}

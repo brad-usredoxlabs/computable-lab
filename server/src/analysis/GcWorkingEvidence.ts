@@ -27,6 +27,24 @@ import type {
 } from "./GcWorkingTypes.js";
 const finite = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
+/** Project validated timed events without guessing a solvent cutoff. Integration
+ * resumes at the on-event time, matching the engine's half-open segments. */
+export function workingIntegrationOffRegions(parameters: Record<string, unknown>) {
+  const regions: NonNullable<GcWorkingTrace["integrationOffRegions"]> = [];
+  const events = (parameters.timed_events ?? []) as Array<{
+    at_min: number; integration: "off" | "on";
+  }>;
+  let start: number | null = null;
+  for (const event of events) {
+    if (event.integration === "off") start ??= event.at_min;
+    else if (start !== null) {
+      if (event.at_min > start) regions.push({ startMin: start, endMin: event.at_min });
+      start = null;
+    }
+  }
+  if (start !== null) regions.push({ startMin: start, endMin: null });
+  return regions;
+}
 /** Preserve extrema, boundaries and actual measured peak apices. Rendering
  * samples never feed integration, matching, areas or percentages. */
 export function workingTraceEnvelope(
@@ -127,6 +145,7 @@ async function resultTrace(
     id,
     label,
     role,
+    integrationOffRegions: workingIntegrationOffRegions(object(object(source.analysisRun.payload).parameters)),
     ...workingTraceEnvelope(
       signal.axis as number[],
       signal.values as number[],
@@ -182,6 +201,7 @@ async function rawTrace(
     representation: "Raw acquisition · peak-preserving display",
     peaks: [],
     raw: true,
+    integrationOffRegions: workingIntegrationOffRegions(sample.parameters ?? {}),
   } satisfies GcWorkingTrace;
 }
 /** Read-only visual projection of the retained session, actual manifests and
@@ -250,7 +270,9 @@ export async function readWorkingGcEvidence(
         diagnostics[sample.id] = (error as Error).message;
       }
     try {
-      traces.push(await rawTrace(ctx, actor, sample, role));
+      traces.push(await rawTrace(ctx, actor, {
+        ...sample, parameters: sample.parameters ?? standard.parameters,
+      }, role));
     } catch (error) {
       diagnostics[sample.id] = (error as Error).message;
       traces.push({
@@ -271,6 +293,7 @@ export async function readWorkingGcEvidence(
   const stdSample: WorkingSample = {
     id: WORKING_STANDARD_ID,
     label: "Standard · " + standard.label,
+    parameters: standard.parameters,
     source: config.standardSource?.source ?? {
       measurementId: standard.source!.target.recordId,
       analysisRunId: standard.source!.analysisRun.recordId,

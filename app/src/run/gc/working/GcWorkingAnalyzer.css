@@ -191,6 +191,13 @@
   stroke-dasharray: 4 3;
   pointer-events: none;
 }
+.gc-overlay__excluded {
+  fill: #d2992220;
+  stroke: #d2992270;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+.gc-overlay__exclusion-note { font-size: 0.83rem; }
 .gc-overlay__legend {
   display: flex;
   flex-wrap: wrap;

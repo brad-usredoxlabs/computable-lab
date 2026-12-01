@@ -12,8 +12,10 @@ import '../../src/run/gc/working/GcWorkingStandardReview.css'
 const standard = new URLSearchParams(location.search).has('standard')
 const traces = Array.from({ length: 10 }, (_, i) => ({
   id: `sample-${i}`, label: `Sample ${i + 1}`, role: 'sample' as const,
-  timeMin: [0, 1, 2], signalPa: [0, 8 + i, 0], t0Min: 0, tEndMin: 2,
-  sourceSampleCount: 3, representation: 'full-resolution' as const, peaks: [],
+  timeMin: [0, 0.5, 1, 1.5, 2], signalPa: [0, 10000, 0, 8 + i, 0], t0Min: 0, tEndMin: 2,
+  integrationOffRegions: [{startMin: 0.25, endMin: 1}],
+  sourceSampleCount: 5, representation: 'full-resolution' as const,
+  peaks: [{peak: 1, rt_min: 1.5, area_pa_min: 1, height_pa: 8 + i}],
 }))
 const noop = () => {}
 
