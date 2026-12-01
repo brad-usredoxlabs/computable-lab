@@ -2,7 +2,11 @@
   --gc-border: var(--border-color, #c9d1db);
   --gc-muted: var(--text-muted, #5c6978);
   --gc-bg: var(--bg-primary, #fff);
+  /* The resizable workspace pane clips overflow; each surface owns its scroll. */
+  flex: 1 1 auto;
+  min-height: 0;
   min-width: 0;
+  overflow: auto;
   padding: clamp(0.75rem, 2vw, 1.5rem);
   color: var(--text-primary, #17212b);
 }
