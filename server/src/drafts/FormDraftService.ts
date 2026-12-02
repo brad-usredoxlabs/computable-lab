@@ -22,6 +22,8 @@ import { resumeAfterMaterialCreation } from '../compiler/journey/nounCreateResum
 import { loadJourneyDocument, journeyRefFromDocument } from '../compiler/journey/journeyDeclarationDoors.js';
 import { restoreCheckpoint } from '../compiler/journey/checkpointRestoreCheck.js';
 import { PendingIntentStore } from '../ai-threads/PendingIntentStore.js';
+import {currentAction, nativeActionLinkage, withNativeLinkage, stageActionTransaction, settleActionTransaction, type NativeActionLinkage} from '../provenance/ActionContext.js';
+import {recordDecision} from '../transactions/recordOperation.js';
 
 export class DraftError extends Error {constructor(message:string,public status=422,public transaction?:TransactionResult){super(message)}}
 
@@ -33,6 +35,7 @@ interface DraftRecord {
   kind: 'form-draft'; id: string; actor: string; revision: number; createdAt: string;
   status: 'review'|'incomplete'|'accepted'|'rejected'; input: DraftInput; compiled: CompiledDraft;
   acceptance?: {version:1;request:TransactionRequest};
+  actionProvenance?: NativeActionLinkage;
 }
 export interface CompiledDraft extends CompilationResult {
   draftId: string; revision: number; reviewHash: string; canAccept: boolean;
@@ -70,18 +73,31 @@ export class FormDraftService {
     return {env,draft};
   }
   private async persist(draft: DraftRecord, previous?: RecordEnvelope) {
+    const work=async()=>{
     const envelope = {recordId:draft.id,schemaId,payload:draft};
     const result = previous
       ? await this.ctx.store.update({envelope, ...(token(previous)?{expectedSha:token(previous)!}:{}),actor:this.actor})
       : await this.ctx.store.create({envelope,actor:this.actor});
     if (!result.success) throw new DraftError(result.error ?? 'Could not save draft history.',409);
     if(this.ctx.authorizationService && !await this.ctx.authorizationService.ensureOwnerPolicy(envelope,this.actor))throw new DraftError('Could not preserve draft access policy.',503);
+    if(draft.status==='review')await this.ctx.actionProvenance?.recordCompiled(envelope);
+    };
+    if(currentAction()&&!this.ctx.store.activeTransaction?.())return recordDecision(this.ctx.store,{actorId:this.actor,operationId:'native-draft/history/'+draft.id+'/'+draft.revision+'/'+draft.status,input:{draftId:draft.id,revision:draft.revision,status:draft.status,reviewHash:draft.compiled.reviewHash},message:'Retain native draft history'},work);
+    return work();
   }
   private validate(raw:unknown, action:'compile'|'accept') {
     const result=this.ctx.validator.validate(raw,`https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/${action}`);
     if(!result.valid)throw new DraftError(result.errors?.map(e=>`${e.path}: ${e.message}`).join('; ')??'Invalid draft request.');
   }
   async compile(raw: unknown, idempotencyScope?: string): Promise<CompiledDraft> {
+    const provenance=this.ctx.actionProvenance,work=()=>this.compileCaptured(raw,idempotencyScope);
+    if(!provenance?.admits('native-drafts'))return work();
+    const body=object(raw),owner=object(body.taskOwner);
+    return provenance.withOperation(this.actor,{component:'native-drafts',operation:'compile',key:idempotencyScope??contentHash(raw),values:body,...(owner.conversationId&&owner.taskId?{binding:'task/'+owner.conversationId+'/'+owner.taskId}:{})},async()=>{
+      const result=await work();await provenance.bindCurrent('draft/'+result.draftId+'/'+result.revision);await provenance.bindResult(result.result);return result;
+    });
+  }
+  private async compileCaptured(raw: unknown, idempotencyScope?: string): Promise<CompiledDraft> {
     this.validate(raw,'compile');
     const body = object(raw);
     const adapter = adapters()[String(body.adapter)];
@@ -106,7 +122,8 @@ export class FormDraftService {
       if(prior && prior.draft.input.target?.recordId !== input.target?.recordId) throw new DraftError('Draft target changed. Start a new draft.',409);
       if(prior && contentHash(prior.draft.input.taskOwner)!==contentHash(input.taskOwner))throw new DraftError('Draft task owner changed. Start a new draft.',409);
       if(prior?.draft.input.target && input.target)input.target=prior.draft.input.target;
-      const draft = {kind:'form-draft' as const,id,actor:this.actor,revision:(prior?.draft.revision??0)+1,createdAt:prior?.draft.createdAt??new Date().toISOString(),status:'review' as const,input};
+      const linkage=nativeActionLinkage();
+      const draft = {kind:'form-draft' as const,id,actor:this.actor,revision:(prior?.draft.revision??0)+1,createdAt:prior?.draft.createdAt??new Date().toISOString(),status:'review' as const,input,...(linkage?{actionProvenance:linkage}:{})};
       const compiled = await this.evaluate(draft,adapter);
       if(input.target && !input.target.contentHash && compiled.reads[input.target.recordId])input.target.contentHash=compiled.reads[input.target.recordId]!;
       await this.persist({...draft,compiled},prior?.env);
@@ -115,6 +132,9 @@ export class FormDraftService {
     });
   }
   private async evaluate(draft: Omit<DraftRecord,'compiled'> & {compiled?:CompiledDraft}, adapter: AdapterSpec, hidden: Set<string> = new Set(), baselines = new Map<string, RecordEnvelope>()): Promise<CompiledDraft> {
+    return withNativeLinkage(draft.actionProvenance,()=>this.evaluateCaptured(draft,adapter,hidden,baselines));
+  }
+  private async evaluateCaptured(draft: Omit<DraftRecord,'compiled'> & {compiled?:CompiledDraft}, adapter: AdapterSpec, hidden: Set<string>, baselines: Map<string,RecordEnvelope>): Promise<CompiledDraft> {
     // One fresh authority snapshot per evaluation, including acceptance re-evaluation.
     // Native source discovery must not reparse the entire ACL collection for every reference.
     const aclSnapshot=await this.ctx.authorizationService?.buildAclSnapshot?.();
@@ -212,6 +232,13 @@ export class FormDraftService {
     return {...compilation!,draftId:draft.id,revision:draft.revision,reviewHash:contentHash(reviewIdentity),canAccept,projection,writes:stable.writes,reads:stable.reads,result,trace:pipeline.pass_statuses,...updates};
   }
   async accept(raw: unknown): Promise<Record<string,unknown>> {
+    const provenance=this.ctx.actionProvenance,work=()=>this.acceptCaptured(raw);
+    if(!provenance?.admits('native-drafts'))return work();
+    this.validate(raw,'accept');
+    const body=object(raw);await this.read(String(body.draftId));
+    return provenance.withOperation(this.actor,{component:'native-drafts',operation:'accept',key:contentHash(raw),values:body,sourceBinding:'draft/'+body.draftId+'/'+body.revision},work);
+  }
+  private async acceptCaptured(raw: unknown): Promise<Record<string,unknown>> {
     this.validate(raw,'accept');
     const body = object(raw), id = String(body.draftId);
     return withRecordLock(this.ctx.store,id,async()=>{
@@ -225,9 +252,12 @@ export class FormDraftService {
       catch (error) { throw new DraftError((error as Error).message,503); }
       let preparationError:unknown;
       const outcome = await this.ctx.store.transaction!(request,async()=>{
-        try { return await this.stageAcceptance(raw,request); }
+        try { const saved=await this.stageAcceptance(raw,request);if(currentAction())await stageActionTransaction(this.ctx.store,request);return saved; }
         catch (error) { preparationError = error; throw error; }
       });
+      if(currentAction()&&outcome.status!=='staged'&&outcome.status!=='unchanged'){
+        try {await settleActionTransaction(request,outcome);}catch(error){if(outcome.status==='committed'||outcome.status==='outcome-unknown')throw new DraftError('The save is durable; action history acknowledgement needs recovery.',503,outcome);throw error;}
+      }
       if (outcome.status === 'not-committed') {
         if (preparationError instanceof DraftError) throw new DraftError(preparationError.message,preparationError.status,outcome);
         throw new DraftError('No changes were published. '+outcome.error.message,transactionHttpStatus(outcome),outcome);
@@ -259,6 +289,7 @@ export class FormDraftService {
     const saved = env ?? (await this.read(draft.id)).env;
     if (!result.receipt.document.writes.some(write => write.path === saved.meta?.path && write.afterContentHash?.slice(0,40) === token(saved)))
       throw new DraftError('The saved review changed after acceptance. Its original receipt remains authoritative.',409);
+    if(currentAction())await settleActionTransaction(request,result);
     return result;
   }
 
@@ -353,6 +384,7 @@ export class FormDraftService {
         }
         const accepted: DraftRecord={...draft,status:'accepted',acceptance:{version:1,request}};
         await this.persist(accepted,env);
+        await this.ctx.actionProvenance?.recordScientificSave({recordId:id,schemaId,payload:accepted},draft.input.adapter,String(draft.input.intent.operation),draft.compiled.reviewHash,writes);
         // L2-NOUN-CREATION-JOURNEY-1 (u2resume-v2): the ONE committed effect is now
         // durable (accepted status persisted). A draft whose input declares the
         // noun-create journey link resumes the parked origin turn BY IDENTITY — the
@@ -373,6 +405,7 @@ export class FormDraftService {
       if (draft.status === 'rejected') {const {settleNativeDraftTask}=await import('./NativeDraftTask.js');const agentTaskView=await settleNativeDraftTask(this.ctx,this.actor,draft);return {rejected:true,...(agentTaskView?{agentTaskView}:{})}}
       if (draft.status !== 'review') throw new DraftError('A saved or incomplete save cannot be rejected. Finish the existing save first.', 409);
       await this.persist({ ...draft, status: 'rejected' }, env);
+      await this.ctx.actionProvenance?.recordExternal('cancelled',draft.id+'/'+draft.revision,{reason:'Native draft review rejected by its actor.'});
       const {settleNativeDraftTask}=await import('./NativeDraftTask.js'),agentTaskView=await settleNativeDraftTask(this.ctx,this.actor,{...draft,status:'rejected'});
       return { rejected: true,...(agentTaskView?{agentTaskView}:{}) };
     });

@@ -10,6 +10,8 @@ allOf:
   then: {required: [annotatedStandardRef], properties: {notes: {type: string, minLength: 1}}}
   else: {required: [adoption, standardSource]}
 properties:
+  actionProvenance:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/nativeLinkage
   adoption: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/scientific-commitment.schema.yaml#/$defs/adoption'}
   standardSource: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-values.schema.yaml#/$defs/standard'}
   kind: {const: gc-comparison}

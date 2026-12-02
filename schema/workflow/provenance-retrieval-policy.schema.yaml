@@ -15,7 +15,55 @@ required:
   - capabilities
   - budgets
   - measurements
+  - journal
 properties:
+  journal:
+    type: object
+    additionalProperties: false
+    required: [enabled, entryPoints, interactionOperations, maxCaptureBytes, maxEventsPerAction, nativeLinkageSchemas, scientificOperations, nativeResultBindings, nativeInputBindings, recoveryIntervalMs, maxRecoveryActors]
+    properties:
+      enabled: {type: boolean}
+      entryPoints:
+        type: array
+        uniqueItems: true
+        items: {enum: [chat-task, interaction-controller, native-drafts, analysis-runner]}
+      interactionOperations:
+        type: array
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+      maxCaptureBytes: {type: integer, minimum: 1}
+      maxEventsPerAction: {type: integer, minimum: 1}
+      recoveryIntervalMs: {type: integer, minimum: 1}
+      maxRecoveryActors: {type: integer, minimum: 1}
+      scientificOperations:
+        type: object
+        additionalProperties:
+          type: array
+          uniqueItems: true
+          items: {type: string, minLength: 1}
+      nativeResultBindings:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [path, namespace]
+          properties:
+            path: {type: string, pattern: '^[A-Za-z][A-Za-z0-9_.]*$'}
+            namespace: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+      nativeInputBindings:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [adapter, field, kind]
+          properties:
+            adapter: {type: string, minLength: 1}
+            field: {type: string, pattern: '^[A-Za-z][A-Za-z0-9_]*$'}
+            kind: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+      nativeLinkageSchemas:
+        type: array
+        uniqueItems: true
+        items: {type: string, minLength: 1}
   version:
     const: 1
   admission:
@@ -225,11 +273,13 @@ properties:
     type: object
     additionalProperties: false
     required:
+      - pathCase
       - hashOf
       - preserveMarkers
       - offsetUnit
       - rules
     properties:
+      pathCase: {enum: [sensitive, insensitive]}
       hashOf:
         const: captured-representation-utf8
       preserveMarkers:

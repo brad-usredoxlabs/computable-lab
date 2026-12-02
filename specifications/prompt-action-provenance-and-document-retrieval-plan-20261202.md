@@ -1,7 +1,8 @@
 # Prompt-to-action provenance and document retrieval implementation plan
 
-Status: Phase 1 contracts implemented, 2026-12-02. Phases 2–7 remain pending;
-live capture, indexing and new retrieval tools are disabled. Baseline:
+Status: Phases 1–2 implemented, 2026-12-02. Required actor-private journal capture
+and transactional linkage are implemented; Phases 3–7 remain pending. Live canonical
+publication, indexing and new retrieval tools are disabled. Baseline:
 `0277c4d8478094a34a5f7230c31d45c2ed79d393` in the
 `cc/conversation-controller` worktree. See the
 [Phase 1 contract and validation record](prompt-action-provenance-contracts-phase1-20261202.md).
@@ -173,6 +174,13 @@ request, a direct UI action, a private source behind a shared result, and an
 unavailable historical source without conflating their meanings.
 
 ## Phase 2 — Implement durable capture and transactional action linkage
+
+Implemented at the shared task, transaction and native-draft boundaries, with GC
+standard review and sample analysis qualified against isolated fixtures. See the
+[Phase 2 implementation and validation record](prompt-action-provenance-phase2-20261202.md).
+The actor-private journal is admitted at these boundaries; canonical publication
+remains disabled pending Phase 3. Other legacy writers retain explicit pending
+adoption in the inventory.
 
 Deliver:
 

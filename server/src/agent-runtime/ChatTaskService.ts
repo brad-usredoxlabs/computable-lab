@@ -26,6 +26,12 @@ export class ChatTaskService {
   return state.activeTaskId?readAgentTask(this.ctx,this.root,actor,state.conversationId):null;
  }
  async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
+  const provenance=this.ctx.actionProvenance,thread=context.journeyThread,reference=context.agentTaskTurn;
+  const work=()=>this.runCaptured(actor,prompt,surface,context,execute,emit);
+  if(!provenance?.admits('chat-task')||!thread||context.materialReturn||context.journeyReturn)return work();
+  return provenance.withRequest(actor,{key:thread.messageId,origin:{kind:'chat',endpoint:thread.endpoint,threadId:thread.threadId,messageId:thread.messageId,route:thread.originRoute,...(reference?{conversationId:reference.conversationId,taskId:reference.taskId}:{})},text:prompt,...(reference&&reference.purpose!=='new-task'?{binding:'task/'+reference.conversationId+'/'+reference.taskId,relation:reference.purpose==='revise'?'supersedes' as const:'continues' as const}:{})},work);
+ }
+ private async runCaptured(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
   const thread=context.journeyThread;
   // Older callers retain their existing contract; the native return controller
   // already owns legacy receipt delivery and must not be replaced by a new turn.
@@ -59,6 +65,7 @@ export class ChatTaskService {
   state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),begin);
   emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
   const task=state.tasks.find(task=>followup?task.taskId===reference!.taskId:task.requestId===requestId)!;
+  await this.ctx.actionProvenance?.bindCurrent('task/'+state.conversationId+'/'+task.taskId);
   // Separate from the flow lock: reads and newer turns remain responsive while
   // inference runs, but duplicate HTTP calls cannot execute the same turn twice.
   return withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.${task.taskId}.${contentHash(thread.messageId).slice(0,16)}.run.lock`),async()=>{

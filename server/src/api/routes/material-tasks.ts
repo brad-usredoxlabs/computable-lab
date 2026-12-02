@@ -14,10 +14,12 @@ import {InteractionController} from '../../agent-runtime/InteractionController.j
 import {openGcAnalysisWorkspace} from '../../agent-runtime/WorkspaceTaskEntry.js';
 import {OperationConsentError} from '../../policy/OperationConsent.js';
 import {RecordDecisionError} from '../../transactions/recordOperation.js';
+import {withUserDecision} from '../../provenance/ActionContext.js';
+import {object} from '../../revisions/RecordRevisionService.js';
 
 export function registerMaterialTaskRoutes(app: FastifyInstance, ctx: AppContext, root: string, getCompile: () => MaterialTaskCompile | undefined, getProposer:()=>CompositionProposer|undefined=()=>undefined) {
   const interaction=async(request:FastifyRequest,reply:FastifyReply,work:(controller:InteractionController)=>Promise<unknown>)=>{
-    try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);return await work(new InteractionController(ctx,root,actor.userId,getCompile()))}
+    try{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)throw new AgentRuntimeError('Select or sign in as a lab user.',401);const perform=()=>work(new InteractionController(ctx,root,actor.userId!,getCompile())),review=object(object(request.body).review);return request.method==='POST'&&request.routeOptions.url?.endsWith('/:id/save')?await withUserDecision(actor.userId,review,perform):await perform()}
     catch(error){const typed=error instanceof AgentRuntimeError||error instanceof OperationConsentError||error instanceof RecordDecisionError;return reply.code(typed?error.status:409).send({error:'AGENT_INTERACTION',message:(error as Error).message,...(error instanceof AgentRuntimeError&&'decision' in error?{decision:error.decision}:{})})}
   };
   for(const operation of ['compile','start','reject'] as const)app.post<{Params:{id:string}}>(`/agent/compositions/:id/${operation}`,async(request,reply)=>{

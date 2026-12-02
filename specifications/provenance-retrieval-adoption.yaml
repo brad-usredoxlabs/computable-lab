@@ -1,15 +1,15 @@
 version: 1
 contract: specifications/prompt-action-provenance-and-document-retrieval-plan-20261202.md
-baseline: 0277c4d8478094a34a5f7230c31d45c2ed79d393
+baseline: 870ae1c95254e011007ffd213833be90c782683e
 adoptionComplete: false
 writeInventory:
   path: specifications/transactions/write-inventory.json
-  contentHash: bf8531650e9589f929e386581360f1d7f1809a1dcb6aef42ea5a43dd3877e3ce
+  contentHash: a4d8f0b9b2242ee7ba4af3b6571b433e491f834d59b541a510eafd625f1eefa3
   kinds:
     - record-write
     - repository-write
     - git-publication
-  siteCount: 420
+  siteCount: 421
 families:
   - id: chat-tasks
     entryPoints:
@@ -18,7 +18,8 @@ families:
       - server/src/ai-threads/CreationJourneyCheckpoint.ts
     actorResolver: LocalIdentityService.resolveRequestUser at material-tasks routes; actor-bound ChatTaskService
       and AgentTaskRuntime.
-    transactionBoundary: Actor/task journal locks precede inference; canonical provenance transaction is Phase 2.
+    transactionBoundary: Required synced actor-private capture precedes dispatch; canonical materialization joins
+      an existing native transaction only under qualified admission.
     executionBoundary: ChatTaskService execute callback invokes the configured compile/inference path outside
       native record staging.
     sourceIdentity: conversationId/taskId/messageId/requestHash, original prompt, source revisions and checkpoint
@@ -26,9 +27,12 @@ families:
     tests:
       - server/src/agent-runtime/ChatTaskService.test.ts
       - server/src/ai-threads/AiThreadStore.threadScoped.test.ts
+      - server/src/provenance/ActionProvenance.test.ts
     captureStatus: pending
     qualification: not-run
-    note: Existing prompt retention is partial provenance, not complete action linkage.
+    note: Existing prompt retention is partial provenance, not complete action linkage. Phase 2 shared coverage is
+      recorded separately below; this entire family remains pending until its remaining legacy paths and
+      admission gates qualify.
   - id: native-drafts
     entryPoints:
       - server/src/drafts/FormDraftService.ts
@@ -36,12 +40,17 @@ families:
     actorResolver: draftRoutes resolves authenticated user and constructs FormDraftService with that actor.
     transactionBoundary: FormDraftService native compile/preparation, expected revisions and existing transactional accept.
     executionBoundary: Adapter engine/device work follows existing separate explicit runner boundary.
-    sourceIdentity: draftId/revision/reviewHash, input.userRequest/taskOwner, staged reads/writes and native receipt.
+    sourceIdentity: draftId/revision/reviewHash, input.userRequest/taskOwner, staged reads/writes and native
+      receipt. Frozen actionProvenance and actor-private draft-version binding preserve exact
+      request/input/output versions.
     tests:
       - server/src/drafts/FormDraftTransactions.test.ts
+      - server/src/provenance/ActionProvenance.test.ts
     captureStatus: pending
     qualification: not-run
-    note: The optional userRequest and taskOwner fields are not uniform request-event linkage.
+    note: The optional userRequest and taskOwner fields are not uniform request-event linkage. Phase 2 shared
+      coverage is recorded separately below; this entire family remains pending until its remaining legacy
+      paths and admission gates qualify.
   - id: gc-analysis
     entryPoints:
       - server/src/agent-runtime/GcTaskService.ts
@@ -58,9 +67,13 @@ families:
       - server/src/analysis/GcWorkingExclusions.test.ts
       - server/src/analysis/GcFinalization.test.ts
       - server/src/analysis/GcStandardWorking.test.ts
+      - server/src/provenance/ActionProvenance.test.ts
+      - server/src/provenance/GcActionProvenance.test.ts
     captureStatus: pending
     qualification: not-run
     note: First end-to-end adoption target; current scientific snapshots do not establish a verbatim prompt chain.
+      Phase 2 shared coverage is recorded separately below; this entire family remains pending until its
+      remaining legacy paths and admission gates qualify.
   - id: record-editors
     entryPoints:
       - server/src/api/handlers/RecordHandlers.ts
@@ -191,6 +204,8 @@ families:
       - server/src/store/RecordTransactions.ts
       - server/src/store/TransactionRepository.ts
       - server/src/revisions/RecordRevisionService.ts
+      - server/src/provenance/ActionProvenanceService.ts
+      - server/src/provenance/DurableActionJournal.ts
     actorResolver: Transaction request actor from trusted entry/service scope; record payload is not acting-user authority.
     transactionBoundary: recordDecision/prepareRecordDecision and the existing repository transaction contract and receipts.
     executionBoundary: assertExternalWork forbids external work inside record staging.
@@ -199,9 +214,12 @@ families:
     tests:
       - server/src/store/RecordTransactions.test.ts
       - server/src/transactions/recordOperation.test.ts
+      - server/src/provenance/ActionProvenance.test.ts
     captureStatus: pending
     qualification: not-run
     note: Join one logical operation; do not recursively emit provenance for every internal record/index write.
+      Phase 2 shared coverage is recorded separately below; this entire family remains pending until its
+      remaining legacy paths and admission gates qualify.
   - id: external-storage-sync
     entryPoints:
       - server/src/storage/acquisition.ts
@@ -258,6 +276,16 @@ families:
     qualification: not-run
     note: Secure generic records and JSON-LD alongside graph APIs before new private records are admitted.
 writerGroups:
+  - owner: action-provenance
+    boundaryFamilies:
+      - chat-tasks
+      - native-drafts
+      - gc-analysis
+      - record-infrastructure
+    status: verified
+    siteCount: 1
+    files:
+      - server/src/provenance/ActionProvenanceService.ts
   - owner: analysis-runtime
     boundaryFamilies:
       - gc-analysis
@@ -781,3 +809,41 @@ readSurfaces:
   - id: native-discussion
     entryPoint: server/src/agent-runtime/InteractionController.ts
     status: pending
+sharedCoverage:
+  - id: actor-task-journal
+    status: verified
+    scope: Required actor-private capture at actionable chat and declared controller entry points; immutable
+      corrections, redaction, durability refusal and live-thread preservation.
+    tests:
+      - server/src/provenance/ActionProvenance.test.ts
+      - server/src/agent-runtime/ChatTaskService.test.ts
+    limits: Canonical admission is off. Legacy requests without journey threads and legacy native return
+      controllers retain their previous contracts.
+  - id: transaction-linkage
+    status: verified
+    scope: Shared outer recordDecision hook joins request, revision, audit and ACL materialization to the existing
+      native transaction; bounded recovery never re-executes native work.
+    tests:
+      - server/src/provenance/ActionProvenance.test.ts
+      - server/src/transactions/recordOperation.test.ts
+    limits: Qualified in isolated transactional fixtures. Writers without a trusted action context, generic
+      API/MCP attribution and nontransactional canonical publication remain unadmitted.
+  - id: native-draft-linkage
+    status: verified
+    scope: Shared native compile/version bindings and acceptance, frozen linkage, exact source revisions and
+      recovery after lost journal acknowledgement.
+    tests:
+      - server/src/provenance/ActionProvenance.test.ts
+      - server/src/drafts/FormDraftTransactions.test.ts
+    limits: Only declared GC scientific operations emit scientific-save milestones. Other scientific owners still
+      require explicit semantic adoption.
+  - id: gc-standard-and-analysis
+    status: verified
+    scope: Published standard and actual sample decoder/runner through frozen review, linked report and explicit
+      Save; private prompt survives thread clearing; duplicate Save never reruns integration.
+    tests:
+      - server/src/provenance/GcActionProvenance.test.ts
+      - server/src/analysis/GcFinalization.test.ts
+      - server/src/analysis/GcStandardWorking.test.ts
+    limits: Synthetic native fixtures, not a new browser/model or scientific certification campaign. Phase 3 read
+      gates remain pending.

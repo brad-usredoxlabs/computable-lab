@@ -6,6 +6,8 @@ type: object
 additionalProperties: false
 required: [kind, id, schemaVersion, title, createdBy, createdAt, review, sources, parameters, engineProvenance, assignments, unavailable, unassignedPeaks, assignmentHash, limitations]
 properties:
+  actionProvenance:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/nativeLinkage
   kind: {const: gc-annotated-standard}
   id: {type: string, pattern: '^GCSTD-[A-F0-9]{24}$'}
   schemaVersion: {const: 1}

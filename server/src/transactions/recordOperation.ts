@@ -3,6 +3,7 @@ import type { RepoAdapter } from '../repo/types.js';
 import type { RecordStore } from '../store/types.js';
 import { contentHash } from '../revisions/RecordRevisionService.js';
 import { TransactionContractError, transactionRequestSchema, transactionId, durabilitySatisfied, type TransactionRequest, type TransactionResult, type PublishedTransactionReceipt } from './contract.js';
+import {assertActionActor, currentAction, stageActionTransaction, settleActionTransaction} from '../provenance/ActionContext.js';
 
 export interface RecordOperation {
   actorId: string;
@@ -48,6 +49,7 @@ class DecisionRefused extends Error {constructor(readonly value:unknown){super('
 
 /** Deterministic persistence only. Retrieval, inference and device execution stay outside. */
 export async function recordDecision<T>(store:RecordStore, operation:Omit<RecordOperation,'operationId'|'actorId'> & {operationId?:string;actorId?:string;onCommitted?:(receipt:PublishedTransactionReceipt)=>void}, work:()=>Promise<T>):Promise<T> {
+  assertActionActor(operation.actorId ?? store.activeTransaction?.()?.actorId ?? store.operationActor?.());
   if(store.preparingRecords?.()){
     // Compiler staging is already unpublished and has no transaction capability.
     if(!store.transactionRequest)return work();
@@ -75,7 +77,7 @@ export async function recordDecision<T>(store:RecordStore, operation:Omit<Record
   // Existing filesystem APIs remain explicitly weaker; native acceptance still
   // requires Git. A compiler's isolated staging store also publishes nothing.
   if (!store.transactionRequest) return work();
-  const request = await store.transactionRequest({ ...operation, actorId:operation.actorId ?? store.operationActor?.() ?? store.serviceIdentity?.() ?? 'service:application', operationId:operation.operationId ?? 'decision/'+randomUUID() });
+  const request = await store.transactionRequest({ ...operation, actorId:operation.actorId ?? store.operationActor?.() ?? currentAction()?.actor ?? store.serviceIdentity?.() ?? 'service:application', operationId:operation.operationId ?? 'decision/'+randomUUID() });
   let preparationError:unknown;
   const run = request.actorId===store.serviceIdentity?.()?store.serviceTransaction!.bind(store):store.transaction!.bind(store);
   const outcome = await run(request,async()=>{
@@ -84,10 +86,17 @@ export async function recordDecision<T>(store:RecordStore, operation:Omit<Record
       if(value&&typeof value==='object'&&(value as {ok?:boolean}).ok===false)throw new DecisionRefused(value);
       if (value && typeof value === 'object' && (value as {success?:boolean}).success === false)
         throw new Error('The application decision was refused.');
-      if (store.hasTransactionWrites?.()) await store.stageTransactionValue!(request,value);
+      if (store.hasTransactionWrites?.()) {
+        if(currentAction())await stageActionTransaction(store,request);
+        await store.stageTransactionValue!(request,value);
+      }
       return value;
     } catch (error) { preparationError = error; throw error; }
   });
+  if(currentAction()&&outcome.status!=='staged'&&outcome.status!=='unchanged') {
+    try {await settleActionTransaction(request,outcome);}
+    catch(error) {if(outcome.status==='committed'||outcome.status==='outcome-unknown')throw new RecordDecisionError(outcome);throw error;}
+  }
   if (outcome.status === 'unchanged' || outcome.status === 'staged') return outcome.value;
   if (outcome.status !== 'committed') {
     if(outcome.status==='not-committed'&&preparationError instanceof DecisionRefused)return preparationError.value as T;
@@ -115,7 +124,7 @@ export function assertExternalWork(store:RecordStore, name:string):void {
 /** Receipt lookup for workflows that must recover before doing external work or chunk dispatch. */
 export async function recoverRecordDecision<T>(store:RecordStore,operation:Parameters<typeof recordDecision>[1] & {operationId:string}):Promise<{found:false}|{found:true;value:T}> {
   if(!store.transactionRequest||store.activeTransaction?.()||store.preparingRecords?.())return {found:false};
-  const request=await store.transactionRequest({...operation,actorId:operation.actorId??store.operationActor?.()??store.serviceIdentity?.()??'service:application'});
+  const request=await store.transactionRequest({...operation,actorId:operation.actorId??store.operationActor?.()??currentAction()?.actor??store.serviceIdentity?.()??'service:application'});
   const existing=await store.findTransaction!(request);
   if(!existing)return {found:false};
   if(existing.status!=='committed'||!durabilitySatisfied(existing.receipt))throw new RecordDecisionError(existing);
@@ -129,7 +138,7 @@ export async function prepareRecordDecision<T>(store:RecordStore,operation:Param
   assertExternalWork(store,'External preparation');
   if(!store.transactionRequest)return prepare(store);
   const identified={...operation,operationId:operation.operationId??'prepared/'+randomUUID()};
-  const request=await store.transactionRequest({...identified,actorId:operation.actorId??store.operationActor?.()??store.serviceIdentity?.()??'service:application'});
+  const request=await store.transactionRequest({...identified,actorId:operation.actorId??store.operationActor?.()??currentAction()?.actor??store.serviceIdentity?.()??'service:application'});
   const existing=await store.findTransaction!(request);
   if(existing){
     if(existing.status!=='committed'||!durabilitySatisfied(existing.receipt))throw new RecordDecisionError(existing);

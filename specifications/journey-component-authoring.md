@@ -53,9 +53,12 @@ current actor's permission before returning a source, historical snapshot, graph
 path, count or cached excerpt. Result sharing does not grant source sharing.
 Tool registration alone does not prove availability inside a native discussion.
 
-Phase 1 supplies contracts and a manual-authoring denial for request records,
-not runtime capture, indexing or tools. Keep each entry point pending until its
-later-phase adoption tests pass. Qualify chat corrections, direct UI origins,
+Phase 1 supplies contracts and a manual-authoring denial for request records.
+[Phase 2](prompt-action-provenance-phase2-20261202.md) implements required actor-private
+journal capture, shared transaction/native-draft linkage and the GC example.
+Canonical publication and retrieval remain gated by Phase 3 authorization;
+indexing and new read tools are not enabled. The adoption inventory separates
+qualified shared boundaries from legacy entry points still pending. Qualify chat corrections, direct UI origins,
 failed/uncertain actions, private requests behind shared results, access revocation,
 missing history, exact source versions and bounded reads. Record performance
 measurements separately from configured targets. Do not add software approval

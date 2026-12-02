@@ -20,6 +20,7 @@ export async function readGcRecord(ctx:AppContext,actor:string,id:unknown,kind?:
  return record;
 }
 export async function writeGcRecord(ctx:AppContext,actor:string,envelope:RecordEnvelope,before?:RecordEnvelope){
+ envelope=ctx.actionProvenance?.attachLinkage(envelope)??envelope;
  const {meta:_oldMeta,...write}=envelope;
  const result=before?await ctx.store.update({envelope:write,...(token(before)?{expectedSha:token(before)!}:{}),actor}):await ctx.store.create({envelope});
  if(!result.success)throw new Error('GC save failed: '+JSON.stringify(result.validation??result.lint??result.error));return (await ctx.store.get(envelope.recordId))!;

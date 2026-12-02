@@ -1,5 +1,19 @@
 [
   {
+    "prefix": "server/src/provenance/ActionProvenanceService.ts",
+    "owner": "action-provenance",
+    "boundary": "Required request/revision/audit and private ACL writes join the existing native transaction; background materialization publishes bounded recovered batches.",
+    "migration": "prompt-provenance-phase-2",
+    "notes": "Canonical admission remains off until authorization qualification. Actor-private journal capture precedes dispatch; no inference, device execution, scientific permission or human confirmation is inferred from persistence."
+  },
+  {
+    "prefix": "server/src/provenance/DurableActionJournal.ts",
+    "owner": "action-provenance-journal",
+    "boundary": "Actor-private local journal under the existing task root: exclusive lock, synced 0600 temporary file, atomic rename and directory sync.",
+    "migration": "prompt-provenance-phase-2",
+    "notes": "Required capture propagates failures. Journal files and pending markers are outside Git; they are not scientific records and do not expose a file transport."
+  },
+  {
     "prefix": "scripts/gc/qualify-standard.ts",
     "owner": "gc-standard-qualification",
     "boundary": "One synthetic browser campaign in its owned disposable fixture and a new non-overwriting evidence directory.",

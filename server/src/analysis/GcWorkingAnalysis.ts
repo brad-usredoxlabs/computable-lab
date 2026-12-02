@@ -121,6 +121,7 @@ export class GcWorkingAnalysis {
                 return null;
             });
             const cancelled = (await this.sessions.read(id)).session;
+            await this.ctx.actionProvenance?.recordExternal('cancelled',requestId,{reason:'Native working analysis cancellation recorded.'});
             for (const job of Object.values(cancelled.jobs))
                 if (job.status === 'cancelled' && job.analysisRunId)
                     await this.cancelQueuedRun(id, job.analysisRunId);
@@ -224,6 +225,7 @@ export class GcWorkingAnalysis {
                     const source = sample.source.measurementId ? await gcReviewContext(this.ctx, this.actor, { measurementId: sample.source.measurementId }) : null;
                     const attached = await stageGcAttachment(ctx, this.actor, { operation: source ? 'use-gc-package' : 'attach-gc-package', requestId: jobId, runId: source?.run.recordId ?? session.runId, methodId: method.recordId, ...(source ? { packageId: source.pkg.recordId } : sample.source.folder) }, () => new Date().toISOString(), method, tag);
                     const queued = object(await stageGcReview(ctx, this.actor, { operation: 'integrate-gc', requestId: jobId, measurementId: attached.measurementId, parameters: sample.parameters }, () => new Date().toISOString(), tag));
+                    await this.ctx.actionProvenance?.bindResult(queued);
                     for (const recordId of working.created) {
                         const record = await store.get(recordId);
                         if (record && object(record.payload).kind !== 'access-policy' && !await this.ctx.authorizationService.ensureOwnerPolicy(record, this.actor))

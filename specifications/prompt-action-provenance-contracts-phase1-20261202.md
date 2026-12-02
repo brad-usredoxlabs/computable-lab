@@ -7,6 +7,11 @@ The [implementation plan](prompt-action-provenance-and-document-retrieval-plan-2
 defines the seven phases. This phase completes the contract and inventory gate;
 runtime capture, indexing, new tools and live-lane rollout remain pending.
 
+Subsequent implementation: [Phase 2](prompt-action-provenance-phase2-20261202.md)
+adds actor-private capture and transactional linkage. The results below record
+the Phase 1 boundary; the current policy and adoption inventory now also include
+Phase 2. Canonical publication and retrieval remain disabled.
+
 ## Authority and interaction policy
 
 The governing [biologist intent policy](biologist-intent-and-surface-design.md)

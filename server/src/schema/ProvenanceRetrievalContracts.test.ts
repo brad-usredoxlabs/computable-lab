@@ -216,7 +216,7 @@ describe('declarative policy and adoption inventory', () => {
     expect(policy.capabilities.map((tool: any) => tool.name)).toEqual(['lab.search', 'lab.read_source', 'lab.action_history']);
     expect(policy.capabilities.every((tool: any) => !tool.advertised && tool.readOnly && !tool.additionalConfirmation)).toBe(true);
   });
-  it('binds source adapters and capabilities to installed schema definitions', () => {
+  it('binds source adapters and capabilities to installed schema definitions', async () => {
     for (const adapter of Object.values(policy.sourceAdapters) as any[]) {
       for (const schemaId of adapter.schemaIds) expect(schemaIds.has(schemaId), schemaId).toBe(true);
     }
@@ -227,6 +227,12 @@ describe('declarative policy and adoption inventory', () => {
     }
     expect(policy.sourceAdapters['protocol-text'].fields).not.toContain('$.steps');
     expect(policy.sourceAdapters['protocol-text'].fields).toContain('$.steps[*].description');
+    const native = await yaml('config/drafting/adapters.yaml');
+    for(const binding of policy.journal.nativeInputBindings) expect(native.adapters[binding.adapter]).toBeDefined();
+    for(const [adapter,operations] of Object.entries(policy.journal.scientificOperations)) {
+      for(const operation of operations as string[]) expect(native.adapters[adapter].operations).toContain(operation);
+    }
+    for(const schemaId of policy.journal.nativeLinkageSchemas) expect(schemaIds.has(schemaId)).toBe(true);
   });
   it('accounts for every installed/unimplemented controller family and recorded writer owner', async () => {
     const inventory = await yaml('specifications/provenance-retrieval-adoption.yaml'); valid(inventory, inventorySchema);
@@ -246,6 +252,7 @@ describe('declarative policy and adoption inventory', () => {
       for (const path of [...family.entryPoints, ...family.tests]) await access(join(root, path));
       for (const key of ['actorResolver', 'transactionBoundary', 'executionBoundary', 'sourceIdentity']) expect(family[key].length).toBeGreaterThan(0);
     }
+    for(const coverage of inventory.sharedCoverage??[])for(const path of coverage.tests)await access(join(root,path));
     expect(inventory.adoptionComplete).toBe(false);
     invalid({...inventory, adoptionComplete: true}, inventorySchema);
   });

@@ -111,6 +111,7 @@ import { createStorageHandlers } from './api/handlers/StorageHandlers.js';
 import { createGcPreviewHandlers } from './api/handlers/GcPreviewHandlers.js';
 import { createAnalysisHandlers } from './api/handlers/AnalysisHandlers.js';
 import { AiThreadStore } from './ai-threads/index.js';
+import {ActionProvenanceService} from './provenance/ActionProvenanceService.js';
 import { CreationJourneyCheckpoint } from './ai-threads/CreationJourneyCheckpoint.js';
 import type { MaterialTaskCompile } from './agent-runtime/MaterialTaskService.js';
 import { ChatTaskService } from './agent-runtime/ChatTaskService.js';
@@ -267,6 +268,8 @@ function labProfileFor(ctx: AppContext, appConfig?: AppConfig): LabProfile | und
  * Application context holding all initialized components.
  */
 export interface AppContext {
+  /** Required actor-private request journal; canonical publication remains admission-gated. */
+  actionProvenance?: import('./provenance/ActionProvenanceService.js').ActionProvenanceService;
   /** When this process loaded its configuration — used by /api/admin/reload to tell whether a
    *  boot-only surface (lifecycles, policy bundles, registry) changed since boot. */
   bootedAt: Date;
@@ -1052,6 +1055,9 @@ export async function createServer(
   // override via AI_THREADS_ROOT for tests / shared deployments.
   const aiThreadsRoot =
     process.env.AI_THREADS_ROOT || resolve(ctx.workspaceRoot, 'var', 'ai-threads');
+  ctx.actionProvenance = new ActionProvenanceService(ctx,aiThreadsRoot);
+  const stopActionRecovery=ctx.actionProvenance.startRecovery();
+  fastify.addHook('onClose',stopActionRecovery);
   const aiThreadStore = new AiThreadStore({ rootDir: aiThreadsRoot });
   const aiThreadHandlers = createAiThreadHandlers(aiThreadStore, ctx.store, ctx.localIdentityService);
   // L2-JOURNEY-CHECKPOINT-1: the pending-intent checkpoint store root is the SAME

@@ -1,6 +1,31 @@
-# Contract declarations only. Future writers/readers must enforce the admission gates.
-# This file does not enable capture, tools, sharing, indexing or a new ownership policy.
+# Actor-private journal capture is implemented. Canonical publication and retrieval
+# remain disabled until the admission gates are qualified.
 version: 1
+journal:
+  enabled: true
+  entryPoints: [chat-task, interaction-controller, native-drafts, analysis-runner]
+  interactionOperations: [compileReview, save, performOperation, reject, update, advance]
+  maxCaptureBytes: 262144
+  maxEventsPerAction: 256
+  recoveryIntervalMs: 5000
+  maxRecoveryActors: 10
+  scientificOperations:
+    gc-review: [identify-gc-standard, finish-gc-review, save-working-standard, save-working-analysis, save-gc-sample-collection, save-gc-comparison, finish-gc-comparison]
+  nativeResultBindings:
+    - {path: analysisRunId, namespace: run}
+  nativeInputBindings:
+    - {adapter: gc-review, field: runId, kind: run}
+    - {adapter: gc-review, field: measurementId, kind: measurement}
+    - {adapter: gc-review, field: methodId, kind: gc-method}
+    - {adapter: gc-review, field: annotatedStandardRef, kind: gc-annotated-standard}
+    - {adapter: gc-review, field: decisionRef, kind: analysis-decision}
+    - {adapter: gc-review, field: collectionRef, kind: gc-sample-collection}
+  nativeLinkageSchemas:
+    - https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml
+    - https://computable-lab.com/schema/computable-lab/analysis-decision.schema.yaml
+    - https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml
+    - https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml
+    - https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml
 admission:
   mode: contract-only
   captureEnabled: false
@@ -52,6 +77,7 @@ retention:
   diagnosticsDays: 7
   sourceRemoval: mark-unavailable-without-reconstruction
 redaction:
+  pathCase: insensitive
   hashOf: captured-representation-utf8
   preserveMarkers: true
   offsetUnit: utf16-code-units
@@ -69,13 +95,13 @@ redaction:
       replacement: "[REDACTED:credential]"
       reason: Credential-bearing structured fields are omitted from captured request and retrieval representations.
     - id: bearer-credential
-      pattern: Authorization\s*:\s*Bearer\s+([^\s"']+)
+      pattern: Authorization["']?\s*:\s*["']?Bearer\s+([^\s"']+)
       flags: gi
       sensitiveCaptureGroup: 1
       replacement: "[REDACTED:credential]"
       reason: An authorization bearer value was supplied in text.
     - id: assigned-credential
-      pattern: (api[_-]?key|access[_-]?token|refresh[_-]?token|password|client[_-]?secret)\s*[:=]\s*["']?([^\s"';]+)
+      pattern: (api[_-]?key|access[_-]?token|refresh[_-]?token|password|client[_-]?secret)["']?\s*[:=]\s*["']?([^\s"';]+)
       flags: gi
       sensitiveCaptureGroup: 2
       replacement: "[REDACTED:credential]"

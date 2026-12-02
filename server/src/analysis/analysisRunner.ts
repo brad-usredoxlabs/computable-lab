@@ -1,4 +1,5 @@
 import { retryRecordDecision, recoverRecordDecision, committedDecision, assertDispatchReady } from '../transactions/recordOperation.js';
+import {currentAction,markActionOutcomeUnknown} from '../provenance/ActionContext.js';
 /**
  * analysisRunner — execute an analysis-revision against frozen run inputs.
  *
@@ -13,7 +14,7 @@ import { retryRecordDecision, recoverRecordDecision, committedDecision, assertDi
  *    never in git).
  * 5. Transition the run to succeeded/failed.
  */
-import { RecordRevisionService, withRecordLock, contentHash } from '../revisions/RecordRevisionService.js';
+import { RecordRevisionService, withRecordLock, contentHash, token } from '../revisions/RecordRevisionService.js';
 import { executeSequenceMethod, sequenceConfig } from '../sequences/sequenceRuntime.js';
 import { spawn } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -787,7 +788,10 @@ export class AnalysisRunner {
   /** Execute a run (assumes queued). Transitions status + persists outputs. */
   async executeRun(runId: string,options?:{signal?:AbortSignal}): Promise<{ recordId: string; status: string; manifest: OutputManifest; artifactRefs: Record<string, { artifactRecordId: string; dataReferenceId?: string }> }> {
     options?.signal?.throwIfAborted();
-    return this.executionSignal.run(options?.signal,()=>withRecordLock(this.ctx.store, `analysis:${runId}`, () => this.executeLocked(runId)));
+    const work=()=>this.executionSignal.run(options?.signal,()=>withRecordLock(this.ctx.store, `analysis:${runId}`, () => this.executeLocked(runId)));
+    const provenance=this.ctx.actionProvenance,actor=this.outputOwner??currentAction()?.actor;
+    if(!provenance?.admits('analysis-runner')||!actor)return work();
+    return provenance.withOperation(actor,{component:'analysis-runner',operation:'execute-run',key:runId,values:{runId},sourceBinding:'run/'+runId},()=>this.ctx.store.withActor(actor,work));
   }
 
   private async executeLocked(runId: string): Promise<{
@@ -827,7 +831,7 @@ export class AnalysisRunner {
       if(contentHash(current.payload)!==frozen.payload.contentHash)throw new AnalysisServiceError('FROZEN_INPUT_CHANGED','The pinned analysis input changed: '+name,409);
     }
     if (runPayload.status === 'succeeded' && runPayload.outputManifest) return { recordId: runId, status: 'succeeded', manifest: runPayload.outputManifest, artifactRefs: runPayload.outputManifest.artifactRefs ?? {} };
-    if (runPayload.status==='running')throw new AnalysisServiceError('RUN_ALREADY_STARTED','This run is already running. Reconcile its saved state before starting another attempt.',409);
+    if (runPayload.status==='running')throw markActionOutcomeUnknown(new AnalysisServiceError('RUN_ALREADY_STARTED','This run is already running. Reconcile its saved state before starting another attempt.',409),runId);
     if (runPayload.frozenRevisionRef && runPayload.status !== 'queued') throw new AnalysisServiceError('RUN_ALREADY_STARTED', 'This run has already started. Create a new run to try again.', 409);
     const revId = runPayload.revisionRef?.id;
     if (!revId) throw new AnalysisServiceError('BAD_RUN', `run ${runId} missing revisionRef`, 400);
@@ -870,6 +874,7 @@ export class AnalysisRunner {
       }
     }
 
+    if(runPayload.status==='queued')await this.ctx.actionProvenance?.recordExternal('queued',runId,{execution:{kind:'read-result',resultHash:contentHash({runId,status:runPayload.status,revision:token(runEnv)})}});
     // Claim execution under the publication protocol before dispatch. Two workers
     // cannot both turn the same queued source version into a running attempt.
     await retryRecordDecision(this.ctx.store,{input:{runId,sourceHash:contentHash(runEnv.payload)},message:'Claim analysis '+runId},async()=>{
@@ -877,6 +882,7 @@ export class AnalysisRunner {
       if(!latest||contentHash(latest.payload)!==contentHash(runEnv.payload))throw new AnalysisServiceError('RUN_ALREADY_STARTED','The queued analysis changed while preparing execution. Reload its saved state.',409);
       await service.setRunStatus(runId,'running');
     });
+    await this.ctx.actionProvenance?.recordExternal('started',runId,{execution:{kind:'read-result',resultHash:contentHash({runId,status:'running'})}});
 
     const inputDir = await mkdtemp(join(tmpdir(), 'cl-analysis-inputs-'));
     try {
@@ -961,6 +967,7 @@ export class AnalysisRunner {
       // optional spread — F20).
       const saved = await this.ctx.store.update({ envelope: { ...current, payload: { ...(current.payload as Record<string, unknown>), status: 'succeeded', completedAt: new Date().toISOString(), outputManifest: persistedManifest, ...(engineGate ? { engineProvenance: engineGate.provenance } : {}), outputArtifactRefs: Object.values(artifactRefs).map(r => ({ kind: 'record', id: r.artifactRecordId, type: 'analysis-output-artifact' })) } }, message: `Complete analysis ${runId}` });
       if (!saved.success) throw new AnalysisServiceError('SAVE_FAILED', saved.validation?.errors?.length ? JSON.stringify(saved.validation.errors) : saved.error ?? 'Could not persist analysis results', 500);
+      await this.ctx.actionProvenance?.recordExecutionResult(runId);
 
         return {recordId:runId,status:'succeeded',manifest,artifactRefs};
       });

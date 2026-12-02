@@ -6,6 +6,8 @@ type: object
 additionalProperties: false
 required: [kind, id, actor, revision, createdAt, status, input, compiled]
 properties:
+  actionProvenance:
+    $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/nativeLinkage
   kind: {const: form-draft}
   id: {type: string}
   actor: {type: string}

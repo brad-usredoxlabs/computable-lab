@@ -263,6 +263,12 @@ export class InteractionController {
     }else validateNativeProposalRequest(this.ctx,spec,state,task,action,input);
    }
   }
-  const method=handler[operation];if(!method)throw new AgentRuntimeError('This operation is not owned by the native interaction.',422);return method.call(handler,id,input);
+  const method=handler[operation];if(!method)throw new AgentRuntimeError('This operation is not owned by the native interaction.',422);
+  const provenance=this.ctx.actionProvenance;
+  if(!provenance?.admits('interaction-controller')||!provenance.policy.journal.interactionOperations.includes(operation))return method.call(handler,id,input);
+  const request=object(input),intent=object(request.intent),binding='task/'+id+'/'+task.taskId;
+  return provenance.withOperation(this.actor,{component:adapterId,operation:String(intent.operation??operation),key:contentHash([id,task.taskId,action.actionId,operation,input]),values:request,binding},async()=>{
+   const result=await method.call(handler,id,input);await provenance.bindCurrent(binding);return result;
+  });
  }
 }
