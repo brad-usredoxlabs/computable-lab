@@ -1,0 +1,26 @@
+lintVersion: 1
+schemaId: https://computable-lab.com/schema/computable-lab/action-request.schema.yaml
+# Phase 1 admits no canonical request writer, including generic HTTP authoring.
+# A later server-owned capture service must satisfy the separate admission gates.
+authoring:
+  denyCode: ACTION_REQUEST_CAPTURE_NOT_ADMITTED
+  require:
+    anyOf: []
+rules:
+  - id: action-request.source-title
+    description: History must identify the captured request in the user-facing source view.
+    assert:
+      op: regex
+      path: title
+      pattern: \S
+    severity: error
+  - id: action-request.chat-anchor
+    description: A chat request retains its actual message identity.
+    when:
+      op: equals
+      path: origin.kind
+      value: chat
+    assert:
+      op: exists
+      path: origin.messageId
+    severity: error

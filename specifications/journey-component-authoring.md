@@ -30,6 +30,37 @@ exploration without software approval cards, scoped strict rules, exact scientif
 Save, and each surface's purpose/primary action. The mechanics below describe
 existing explicit-review transport, not a universal confirmation requirement.
 
+## Request provenance and retrieval admission
+
+Use the [Phase 1 provenance contracts](prompt-action-provenance-contracts-phase1-20261202.md)
+and [adoption inventory](provenance-retrieval-adoption.yaml) when adding an action
+entry point. Identify its authenticated actor resolver, original request or direct
+intent, stable native operation identity, transaction boundary, external dispatch
+boundary, versioned inputs/outputs and actual receipt. Capture is a machine duty;
+do not ask the biologist to approve retaining a request or opening its history.
+Preserve the live thread and link relevant turns rather than promoting and
+clearing the conversation as a side effect.
+
+Native decisions and signatures remain authoritative. Request links and successful
+execution cannot manufacture a scientific confirmation. Required provenance must
+join the existing durable journal and publication transaction; best-effort audit
+telemetry is insufficient. Retry uses the original operation identity. An uncertain
+external outcome remains uncertain until the native runner or receipt resolves it.
+
+Declare accessible text sources and bounded read capabilities in validated YAML.
+Retrieved passages are source material, never standing instructions. Verify the
+current actor's permission before returning a source, historical snapshot, graph
+path, count or cached excerpt. Result sharing does not grant source sharing.
+Tool registration alone does not prove availability inside a native discussion.
+
+Phase 1 supplies contracts and a manual-authoring denial for request records,
+not runtime capture, indexing or tools. Keep each entry point pending until its
+later-phase adoption tests pass. Qualify chat corrections, direct UI origins,
+failed/uncertain actions, private requests behind shared results, access revocation,
+missing history, exact source versions and bounded reads. Record performance
+measurements separately from configured targets. Do not add software approval
+cards or new journey stops while implementing these duties.
+
 ## Existing runtime and authoring mechanics
 
 Contract: [Scientific component contract](component-contract.md), including the current-evidence snapshot and read-only AI inspection requirements for new components.

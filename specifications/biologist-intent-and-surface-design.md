@@ -146,6 +146,32 @@ acceptance receipts. Retaining a working session or successfully running an
 engine never implies confirmation of a chemical identity, scientific assertion
 or regulatory signature.
 
+## Requests, history and source lookup
+
+Retain the submitted requests that cause actions and their relevant corrections
+automatically within the authorized task. Keep the live conversation available.
+Direct controls retain their actual origin and structured intent; do not invent
+a chat prompt for a click. Capture and source lookup add no approval card or
+journey stop. When useful, offer **Why this setting?** or **History and sources**
+in the existing working view.
+
+Distinguish a request, proposal, execution, scientific Save, human confirmation
+and regulated signature. None implies the others. A retrieved request explains
+past intent; it does not authorize new work or establish a biological claim.
+Answers must cite the actual source version and observed passage and identify
+missing links without inventing a request, author or historical connection.
+
+Sharing an analysis does not share its private source conversation. Source
+opening, excerpts and graph connections obey current access, including when a
+source was previously accessible. Explicit sharing uses the existing ownership
+and sharing controls. Redaction remains visible; a redacted capture cannot
+claim to reproduce the original wording verbatim.
+
+The [provenance and retrieval plan](prompt-action-provenance-and-document-retrieval-plan-20261202.md)
+and [Phase 1 contracts](prompt-action-provenance-contracts-phase1-20261202.md)
+track implementation. Their policy declarations do not establish runtime
+coverage or enable capture and retrieval before the admission gates pass.
+
 ## GC example: select, inspect, commit
 
 1. **Choose a standard and sample files.** Show the standard selector, usable

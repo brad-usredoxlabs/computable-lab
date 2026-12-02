@@ -1,0 +1,250 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/provenance-retrieval-adoption.schema.yaml
+title: Provenance adoption boundaries and source coverage
+type: object
+additionalProperties: false
+required:
+  - version
+  - contract
+  - baseline
+  - adoptionComplete
+  - writeInventory
+  - families
+  - writerGroups
+  - adapters
+  - readSurfaces
+properties:
+  version:
+    const: 1
+  contract:
+    type: string
+    minLength: 1
+  baseline:
+    type: string
+    pattern: ^[a-f0-9]{40}$
+  adoptionComplete:
+    type: boolean
+  writeInventory:
+    type: object
+    additionalProperties: false
+    required:
+      - path
+      - contentHash
+      - kinds
+      - siteCount
+    properties:
+      path:
+        type: string
+        minLength: 1
+      contentHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+      kinds:
+        type: array
+        minItems: 1
+        items:
+          enum:
+            - record-write
+            - repository-write
+            - git-publication
+      siteCount:
+        type: integer
+        minimum: 1
+  families:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - entryPoints
+        - actorResolver
+        - transactionBoundary
+        - executionBoundary
+        - sourceIdentity
+        - tests
+        - captureStatus
+        - qualification
+        - note
+      properties:
+        id:
+          type: string
+          minLength: 1
+        entryPoints:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            minLength: 1
+        actorResolver:
+          type: string
+          minLength: 1
+        transactionBoundary:
+          type: string
+          minLength: 1
+        executionBoundary:
+          type: string
+          minLength: 1
+        sourceIdentity:
+          type: string
+          minLength: 1
+        tests:
+          type: array
+          minItems: 0
+          items:
+            type: string
+            minLength: 1
+        captureStatus:
+          enum:
+            - pending
+            - verified
+        qualification:
+          enum:
+            - not-run
+            - verified
+        note:
+          type: string
+          minLength: 1
+  writerGroups:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - owner
+        - boundaryFamilies
+        - siteCount
+        - files
+        - status
+      properties:
+        owner:
+          type: string
+          minLength: 1
+        boundaryFamilies:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            minLength: 1
+        siteCount:
+          type: integer
+          minimum: 1
+        files:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            minLength: 1
+        status:
+          enum:
+            - pending
+            - verified
+            - excluded-fixture-or-tool
+  adapters:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - installed
+        - restoration
+        - nativeAdapter
+        - dispatchEntry
+        - status
+      properties:
+        id:
+          type: string
+          minLength: 1
+        installed:
+          type: boolean
+        restoration:
+          type:
+            - string
+            - "null"
+        nativeAdapter:
+          type:
+            - string
+            - "null"
+        dispatchEntry:
+          type: string
+          minLength: 1
+        status:
+          enum:
+            - pending
+            - verified
+            - unimplemented
+  readSurfaces:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - entryPoint
+        - status
+      properties:
+        id:
+          type: string
+          minLength: 1
+        entryPoint:
+          type: string
+          minLength: 1
+        status:
+          enum:
+            - pending
+            - verified
+allOf:
+  - if:
+      properties:
+        adoptionComplete:
+          const: true
+      type: object
+    then:
+      properties:
+        families:
+          items:
+            properties:
+              captureStatus:
+                const: verified
+              qualification:
+                const: verified
+              tests:
+                minItems: 1
+                type: array
+            type: object
+          type: array
+        writerGroups:
+          items:
+            properties:
+              status:
+                enum:
+                  - verified
+                  - excluded-fixture-or-tool
+            type: object
+          type: array
+        adapters:
+          items:
+            if:
+              properties:
+                installed:
+                  const: true
+              type: object
+            then:
+              properties:
+                status:
+                  const: verified
+              type: object
+          type: array
+        readSurfaces:
+          items:
+            properties:
+              status:
+                const: verified
+            type: object
+          type: array
+      type: object

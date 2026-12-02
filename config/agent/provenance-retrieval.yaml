@@ -1,0 +1,256 @@
+# Contract declarations only. Future writers/readers must enforce the admission gates.
+# This file does not enable capture, tools, sharing, indexing or a new ownership policy.
+version: 1
+admission:
+  mode: contract-only
+  captureEnabled: false
+  retrievalEnabled: false
+  gates:
+    trustedActor: pending
+    genericRecordAccess: pending
+    jsonLdAccess: pending
+    graphAccess: pending
+    sourceVersions: pending
+    transactionalCapture: pending
+    redaction: pending
+    qualification: pending
+  evidenceRefs: []
+capture:
+  origins:
+    - chat
+    - direct-ui
+    - api
+    - import
+    - background
+  automatic: true
+  additionalConfirmation: false
+  preserveLiveThread: true
+  requiredFailure: refuse-dispatch
+  publication: join-existing-transaction-or-bounded-batch
+  externalDispatch: commit-queued-before-dispatch
+  retry: reuse-logical-operation
+  modelReasoning: excluded
+ownership:
+  rule:
+    owner: creator
+    visibility: private
+    filedTo: none
+    editRoles:
+      - owner
+    shareTargets:
+      - user
+      - group
+      - project
+    defaultGrants: []
+  inheritResultSharing: false
+  sharingAuthority: existing-owner-or-sharing-policy
+  sourceAccess: recheck-current-permissions
+  unavailableDisclosure: generic-source-unavailable
+retention:
+  canonical: retain-while-referenced-and-existing-record-policy
+  pendingJournal: retain-until-durable-publication
+  diagnosticsDays: 7
+  sourceRemoval: mark-unavailable-without-reconstruction
+redaction:
+  hashOf: captured-representation-utf8
+  preserveMarkers: true
+  offsetUnit: utf16-code-units
+  rules:
+    - id: structured-credentials
+      paths:
+        - headers.authorization
+        - headers.cookie
+        - credentials.*
+        - apiKey
+        - accessToken
+        - refreshToken
+        - password
+        - clientSecret
+      replacement: "[REDACTED:credential]"
+      reason: Credential-bearing structured fields are omitted from captured request and retrieval representations.
+    - id: bearer-credential
+      pattern: Authorization\s*:\s*Bearer\s+([^\s"']+)
+      flags: gi
+      sensitiveCaptureGroup: 1
+      replacement: "[REDACTED:credential]"
+      reason: An authorization bearer value was supplied in text.
+    - id: assigned-credential
+      pattern: (api[_-]?key|access[_-]?token|refresh[_-]?token|password|client[_-]?secret)\s*[:=]\s*["']?([^\s"';]+)
+      flags: gi
+      sensitiveCaptureGroup: 2
+      replacement: "[REDACTED:credential]"
+      reason: A credential assignment was supplied in text.
+relationships:
+  requested:
+    meaning: A captured request initiated this action.
+    authority: request-reference
+  proposed:
+    meaning: An actual proposal was emitted; it is not execution.
+    authority: native-operation
+  executed:
+    meaning: A native execution milestone records this operation.
+    authority: native-operation
+  used_input:
+    meaning: The operation used this exact source version.
+    authority: native-operation
+  produced:
+    meaning: The operation produced the referenced output version.
+    authority: native-operation
+  supersedes:
+    meaning: A later request or action explicitly replaced this one.
+    authority: request-reference
+  clarifies:
+    meaning: This captured message supplied clarification.
+    authority: request-reference
+  continues:
+    meaning: This request continues an identified earlier request.
+    authority: request-reference
+  scientific_decision:
+    meaning: A native scientific Save committed the identified decision.
+    authority: native-decision
+  confirmed:
+    meaning: The native interface recorded an actual user decision.
+    authority: native-decision
+  signed:
+    meaning: An existing native signature record attests this decision.
+    authority: native-signature
+sourceAdapters:
+  action-requests:
+    enabled: true
+    sourceKind: record
+    schemaIds:
+      - https://computable-lab.com/schema/computable-lab/action-request.schema.yaml
+    fields:
+      - $.content.value
+      - $.intent.operation
+    format: request-text
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
+  record-descriptions:
+    enabled: true
+    sourceKind: record
+    schemaIds:
+      - https://computable-lab.com/schema/computable-lab/run.schema.yaml
+      - https://computable-lab.com/schema/computable-lab/study.schema.yaml
+      - https://computable-lab.com/schema/computable-lab/experiment.schema.yaml
+    fields:
+      - $.title
+      - $.name
+      - $.description
+      - $.notes
+    format: record-fields
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
+  protocol-text:
+    enabled: true
+    sourceKind: record
+    schemaIds:
+      - https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+      - https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml
+    fields:
+      - $.title
+      - $.description
+      - $.overview
+      - $.purpose
+      - $.notes
+      - $.humanStepsText
+      - $.steps[*].label
+      - $.steps[*].description
+      - $.steps[*].notes
+    format: record-fields
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
+  controlled-document:
+    enabled: true
+    sourceKind: record
+    schemaIds:
+      - https://computable-lab.com/schema/computable-lab/controlled-document.schema.yaml
+    fields:
+      - $.title
+      - $.body
+    format: rich-text-html
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
+  extracted-documents:
+    enabled: true
+    sourceKind: record
+    schemaIds:
+      - https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml
+    fields:
+      - $.extractedText[*].text
+    format: pdf-pages
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
+  linked-legacy-conversation:
+    enabled: false
+    sourceKind: record
+    schemaIds:
+      - https://computable-lab.com/schema/computable-lab/conversation.schema.yaml
+    fields:
+      - $.messages[*].content
+    format: record-fields
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
+    messageSelection: action-linked-user-messages-only
+  repository-markdown:
+    enabled: false
+    sourceKind: repository-file
+    schemaIds: []
+    fields: []
+    format: markdown
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
+    roots: []
+capabilities:
+  - name: lab.search
+    inputSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/searchRequest
+    resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/searchResult
+    advertised: false
+    readOnly: true
+    additionalConfirmation: false
+    consequence: presentation
+    actorBinding: trusted-execution-context
+  - name: lab.read_source
+    inputSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/readSourceRequest
+    resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/citation
+    advertised: false
+    readOnly: true
+    additionalConfirmation: false
+    consequence: presentation
+    actorBinding: trusted-execution-context
+  - name: lab.action_history
+    inputSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/historyRequest
+    resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/historyResult
+    advertised: false
+    readOnly: true
+    additionalConfirmation: false
+    consequence: presentation
+    actorBinding: trusted-execution-context
+budgets:
+  maxHits: 20
+  maxExcerptChars: 2000
+  maxSourceChars: 12000
+  maxGraphDepth: 3
+  maxGraphNodes: 200
+  maxQueryMs: 2000
+  maxSourceReadMs: 5000
+  maxIndexBatchRows: 500
+  maxIndexBatchBytes: 1048576
+  maxIndexMemoryMb: 128
+  maxJournalBatchEntries: 100
+measurements:
+  status: not-measured
+  targets:
+    queryP95Ms: 1000
+    addedStartupMs: 1000
+    maxSaveOverheadPercent: 10
+    fullSignalScans: 0
+    extraApprovalCards: 0
+  evidenceRefs: []

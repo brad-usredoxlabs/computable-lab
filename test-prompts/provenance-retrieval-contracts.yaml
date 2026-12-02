@@ -1,0 +1,933 @@
+version: 1
+description: Synthetic structural contract fixtures, not laboratory evidence or authorization.
+requests:
+  chat:
+    kind: action-request
+    id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    schemaVersion: 1
+    title: Synthetic solvent exclusion request
+    actor:
+      id: USR-TEST
+      authority: resolved-user
+    observedAt: 2026-12-02T12:00:00.000Z
+    capturedAt: 2026-12-02T12:00:00.000Z
+    attachments: []
+    relations: []
+    capture:
+      mode: live
+      policyVersion: 1
+    origin:
+      kind: chat
+      endpoint: event-editor
+      threadId: THREAD-test
+      messageId: MESSAGE-original
+      conversationId: CNV-test
+      taskId: TASK-test
+    content:
+      mode: verbatim
+      value: Exclude 4.22 through 6.85 minutes for this synthetic standard.
+      hashAlgorithm: sha256
+      contentHash: a4e2e0d67f91a34b1778ae6931ed970b58bed76f27c5c8c12f3eeb8fcf96c429
+  corrected:
+    kind: action-request
+    id: ARQ-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+    schemaVersion: 1
+    title: Synthetic solvent exclusion request
+    actor:
+      id: USR-TEST
+      authority: resolved-user
+    observedAt: 2026-12-02T12:00:00.000Z
+    capturedAt: 2026-12-02T12:00:00.000Z
+    attachments: []
+    relations:
+      - relation: supersedes
+        requestRef:
+          kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+    capture:
+      mode: live
+      policyVersion: 1
+    origin:
+      kind: chat
+      endpoint: event-editor
+      threadId: THREAD-test
+      messageId: MESSAGE-corrected
+      conversationId: CNV-test
+      taskId: TASK-test
+    content:
+      mode: verbatim
+      value: Use the corrected synthetic exclusion window.
+      hashAlgorithm: sha256
+      contentHash: fdbee96e3be1fa3b8c41dbd15b0ddba7ae58c10eefa536681d9938bb25cf5ef3
+  directUi:
+    kind: action-request
+    id: ARQ-D65DC62F47C06BB92D72DEA5868454D4
+    schemaVersion: 1
+    title: Synthetic solvent exclusion request
+    actor:
+      id: USR-TEST
+      authority: resolved-user
+    observedAt: 2026-12-02T12:00:00.000Z
+    capturedAt: 2026-12-02T12:00:00.000Z
+    attachments: []
+    relations: []
+    capture:
+      mode: live
+      policyVersion: 1
+    origin:
+      kind: direct-ui
+      component: gc-analysis
+      entryPoint: synthetic-contract
+    intent:
+      operation: update-working-analysis
+      values:
+        excludedPeaks:
+          - 1
+  api:
+    kind: action-request
+    id: ARQ-14C2529EB4498C5D1FFD6915D05BF58A
+    schemaVersion: 1
+    title: Synthetic solvent exclusion request
+    actor:
+      id: USR-TEST
+      authority: resolved-user
+    observedAt: 2026-12-02T12:00:00.000Z
+    capturedAt: 2026-12-02T12:00:00.000Z
+    attachments: []
+    relations: []
+    capture:
+      mode: live
+      policyVersion: 1
+    origin:
+      kind: api
+      component: gc-analysis
+      entryPoint: synthetic-contract
+    intent:
+      operation: update-working-analysis
+      values:
+        excludedPeaks:
+          - 1
+  import:
+    kind: action-request
+    id: ARQ-D942F64886578D8747312E368ED92D9F
+    schemaVersion: 1
+    title: Synthetic solvent exclusion request
+    actor:
+      id: USR-TEST
+      authority: resolved-user
+    observedAt: 2026-12-02T12:00:00.000Z
+    capturedAt: 2026-12-02T12:00:00.000Z
+    attachments: []
+    relations: []
+    capture:
+      mode: live
+      policyVersion: 1
+    origin:
+      kind: import
+      component: gc-analysis
+      entryPoint: synthetic-contract
+    intent:
+      operation: update-working-analysis
+      values:
+        excludedPeaks:
+          - 1
+  background:
+    kind: action-request
+    id: ARQ-89B91DF19D9D75D4CF36D9033D0789E7
+    schemaVersion: 1
+    title: Synthetic solvent exclusion request
+    actor:
+      id: service:fixture
+      authority: configured-service
+    observedAt: 2026-12-02T12:00:00.000Z
+    capturedAt: 2026-12-02T12:00:00.000Z
+    attachments: []
+    relations: []
+    capture:
+      mode: live
+      policyVersion: 1
+    origin:
+      kind: background
+      component: gc-analysis
+      entryPoint: synthetic-contract
+    intent:
+      operation: update-working-analysis
+      values:
+        excludedPeaks:
+          - 1
+  redacted:
+    kind: action-request
+    id: ARQ-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+    schemaVersion: 1
+    title: Synthetic solvent exclusion request
+    actor:
+      id: USR-TEST
+      authority: resolved-user
+    observedAt: 2026-12-02T12:00:00.000Z
+    capturedAt: 2026-12-02T12:00:00.000Z
+    attachments: []
+    relations: []
+    capture:
+      mode: live
+      policyVersion: 1
+    origin:
+      kind: chat
+      endpoint: event-editor
+      threadId: THREAD-test
+      messageId: MESSAGE-original
+      conversationId: CNV-test
+      taskId: TASK-test
+    content:
+      mode: redacted
+      value: Use password=[REDACTED:credential]
+      hashAlgorithm: sha256
+      contentHash: 816758791a37ea2a55fd23baef01cc7f3076ca9799b4a3a4cfccb70f99350dea
+      redactions:
+        - ruleId: assigned-credential
+          reason: Credential supplied in text
+          replacement: "[REDACTED:credential]"
+          start: 13
+          end: 30
+          offsetUnit: utf16-code-units
+events:
+  requested:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_requested
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+  proposed:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_proposed
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+  compiled:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_compiled
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      compileRef:
+        kind: record
+        type: form-draft
+        id: DRAFT-compile
+        revisionRef:
+          kind: record
+          type: record-revision
+          id: REV-1DDA9648E629D2A576E1BFD216269972
+        contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+  queued:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_queued
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      execution:
+        kind: runner-result
+        receiptRef:
+          kind: record
+          type: analysis-run
+          id: ANR-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-842F6359E14FDB4D1901002770F8FC6A
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+  started:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_started
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      execution:
+        kind: runner-result
+        receiptRef:
+          kind: record
+          type: analysis-run
+          id: ANR-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-842F6359E14FDB4D1901002770F8FC6A
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+  succeeded:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_succeeded
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs:
+        - kind: record
+          type: analysis-output-artifact
+          id: AOUT-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-BE2993F3A4B503F8BCF31D5B41F31B1B
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      execution:
+        kind: runner-result
+        receiptRef:
+          kind: record
+          type: analysis-run
+          id: ANR-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-842F6359E14FDB4D1901002770F8FC6A
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+  failed:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_failed
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      failure:
+        code: SYNTHETIC_FAILURE
+        message: Synthetic failure without scientific inference.
+        retryable: false
+  cancelled:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_cancelled
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      reason: Scientist cancelled this synthetic request.
+  superseded:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_superseded
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      supersedes:
+        - ACTION-earlier
+  outcome_unknown:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_outcome_unknown
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      recovery:
+        state: pending-reconciliation
+        operationId: operation-test
+  scientific_saved:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_scientific_saved
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      decision:
+        receiptRef:
+          kind: record
+          type: form-draft
+          id: DRAFT-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-1C66ED9C88837C563BD7561BF125D284
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+        scopeHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+        meaning: scientific-commitment
+  user_confirmed:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_user_confirmed
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      decision:
+        receiptRef:
+          kind: record
+          type: form-draft
+          id: DRAFT-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-1C66ED9C88837C563BD7561BF125D284
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+        scopeHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+        meaning: scientific-commitment
+      confirmation:
+        userId: USR-TEST
+        recordedAt: 2026-12-02T12:00:00.000Z
+        method: explicit-review
+        source: native-user-action
+  signed:
+    kind: audit-event
+    recordId: EVT-PROVENANCE-TEST
+    actor: USR-TEST
+    subjectType: action
+    subjectId: ACTION-test
+    occurredAt: 2026-12-02T12:00:00.000Z
+    action: provenance_signed
+    data:
+      schemaVersion: 1
+      requestRefs:
+        - kind: record
+          type: action-request
+          id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-8944F151DB331E84A5935571176FBC89
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      operation:
+        component: gc-analysis
+        id: update-working-analysis
+      inputs:
+        - kind: record
+          type: gc-annotated-standard
+          id: GCSTD-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-E30C092A4F01A4CDD1A2C882BF5D444F
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+      outputs: []
+      decision:
+        receiptRef:
+          kind: record
+          type: form-draft
+          id: DRAFT-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-1C66ED9C88837C563BD7561BF125D284
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+        scopeHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+        meaning: scientific-commitment
+      signature:
+        signatureRef:
+          kind: record
+          type: signature
+          id: SIG-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-73F141D4A859F797376098E091B2D780
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+        signedBy: USR-TEST
+        signedAt: 2026-12-02T12:00:00.000Z
+locators:
+  message:
+    kind: record
+    ref:
+      kind: record
+      type: action-request
+      id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      revisionRef:
+        kind: record
+        type: record-revision
+        id: REV-8944F151DB331E84A5935571176FBC89
+      contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+    fieldPath: $.content.value
+    adapter:
+      id: action-requests
+      version: "1"
+    textHash: a4e2e0d67f91a34b1778ae6931ed970b58bed76f27c5c8c12f3eeb8fcf96c429
+    anchor:
+      kind: message
+      quality: observed
+      messageId: MESSAGE-original
+  page:
+    kind: record
+    ref:
+      kind: record
+      type: vendor-pdf
+      id: PDF-test
+      revisionRef:
+        kind: record
+        type: record-revision
+        id: REV-16087E66868DB80704CACCFF56D6BCF0
+      contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+    fieldPath: $.extractedText[0].text
+    adapter:
+      id: extracted-documents
+      version: "1"
+    textHash: a4e2e0d67f91a34b1778ae6931ed970b58bed76f27c5c8c12f3eeb8fcf96c429
+    anchor:
+      kind: page
+      quality: observed
+      pageNumber: 1
+  section:
+    kind: record
+    ref:
+      kind: record
+      type: controlled-document
+      id: DOC-test
+      revisionRef:
+        kind: record
+        type: record-revision
+        id: REV-133D583D5013B3F8CD4719BCDFE788DD
+      contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+    fieldPath: $.body
+    adapter:
+      id: action-requests
+      version: "1"
+    textHash: a4e2e0d67f91a34b1778ae6931ed970b58bed76f27c5c8c12f3eeb8fcf96c429
+    anchor:
+      kind: section
+      quality: observed
+      sectionId: solvent
+  textRange:
+    kind: record
+    ref:
+      kind: record
+      type: action-request
+      id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      revisionRef:
+        kind: record
+        type: record-revision
+        id: REV-8944F151DB331E84A5935571176FBC89
+      contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+    fieldPath: $.content.value
+    adapter:
+      id: action-requests
+      version: "1"
+    textHash: a4e2e0d67f91a34b1778ae6931ed970b58bed76f27c5c8c12f3eeb8fcf96c429
+    anchor:
+      kind: text-range
+      quality: observed
+      span:
+        start: 0
+        end: 7
+        offsetUnit: utf16-code-units
+        representation: source-text
+  document:
+    kind: record
+    ref:
+      kind: record
+      type: action-request
+      id: ARQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      revisionRef:
+        kind: record
+        type: record-revision
+        id: REV-8944F151DB331E84A5935571176FBC89
+      contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+    fieldPath: $.content.value
+    adapter:
+      id: action-requests
+      version: "1"
+    textHash: a4e2e0d67f91a34b1778ae6931ed970b58bed76f27c5c8c12f3eeb8fcf96c429
+    anchor:
+      kind: document
+      quality: document-only
+  repository:
+    kind: repository-file
+    rootId: registered-fixture-root
+    relativePath: specifications/example.md
+    commit: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+    textHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+    adapter:
+      id: repository-markdown
+      version: "1"
+    anchor:
+      kind: document
+      quality: document-only
+queries:
+  current:
+    query: solvent exclusion
+    version:
+      mode: current
+    limit: 10
+  actionBound:
+    query: solvent exclusion
+    version:
+      mode: action-bound
+      actionId: ACTION-test
+  explicitVersions:
+    query: solvent exclusion
+    version:
+      mode: explicit
+      sourcePins:
+        - kind: record
+          type: controlled-document
+          id: DOC-test
+          revisionRef:
+            kind: record
+            type: record-revision
+            id: REV-133D583D5013B3F8CD4719BCDFE788DD
+          contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+results:
+  sharedResult:
+    schemaVersion: 1
+    queryId: QUERY-test
+    version:
+      mode: current
+    freshness:
+      state: current
+    completeness: partial
+    hits:
+      - citation:
+          id: CITE-result
+          sourceClass: record
+          locator:
+            kind: record
+            ref:
+              kind: record
+              type: gc-analysis-report
+              id: GCRPT-shared
+              revisionRef:
+                kind: record
+                type: record-revision
+                id: REV-DD79DB3BFFA740C0AFA7EBE03485F4CA
+              contentHash: ab94ec319d9f7574e41c10b15b3fdfeb39cf322877ec00d5b269c15c853c7b7a
+            fieldPath: $.title
+            adapter:
+              id: action-requests
+              version: "1"
+            textHash: a4e2e0d67f91a34b1778ae6931ed970b58bed76f27c5c8c12f3eeb8fcf96c429
+            anchor:
+              kind: document
+              quality: document-only
+          excerpt: Synthetic shared result
+          meaning: scientific-decision
+          sourceState: current
+        connections: []
+    gaps:
+      - availability: unavailable
+        scope: source
+        diagnostic:
+          code: unavailable-source
+          message: Supporting source is unavailable.
+  missingHistory:
+    schemaVersion: 1
+    target:
+      kind: record
+      id: GCRPT-test
+    completeness: partial
+    events: []
+    gaps:
+      - availability: unavailable
+        scope: causal-link
+        diagnostic:
+          code: missing-link
+          message: Original request linkage is unavailable.
+legacyAudit:
+  kind: audit-event
+  recordId: EVT-LEGACY-TEST
+  actor: USR-TEST
+  action: record_updated
+  subjectType: run
+  subjectId: RUN-test
+  occurredAt: 2026-12-02T12:00:00.000Z
+  data:
+    field: title

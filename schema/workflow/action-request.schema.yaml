@@ -1,0 +1,263 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/action-request.schema.yaml
+title: Captured action request
+type: object
+additionalProperties: false
+required:
+  - kind
+  - id
+  - schemaVersion
+  - title
+  - actor
+  - origin
+  - observedAt
+  - capturedAt
+  - attachments
+  - relations
+  - capture
+properties:
+  kind:
+    const: action-request
+    readOnly: true
+  id:
+    type: string
+    pattern: ^ARQ-[A-F0-9]{32}$
+    readOnly: true
+  schemaVersion:
+    const: 1
+    readOnly: true
+  title:
+    type: string
+    minLength: 1
+    readOnly: true
+  actor:
+    type: object
+    additionalProperties: false
+    required:
+      - id
+      - authority
+    properties:
+      id:
+        type: string
+        minLength: 1
+      authority:
+        enum:
+          - resolved-user
+          - configured-service
+    readOnly: true
+  origin:
+    oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+          - kind
+          - endpoint
+          - threadId
+          - messageId
+        properties:
+          kind:
+            const: chat
+          endpoint:
+            type: string
+            minLength: 1
+          threadId:
+            type: string
+            minLength: 1
+          messageId:
+            type: string
+            minLength: 1
+          conversationId:
+            type: string
+            minLength: 1
+          taskId:
+            type: string
+            minLength: 1
+          route:
+            type: string
+            minLength: 1
+      - type: object
+        additionalProperties: false
+        required:
+          - kind
+          - component
+          - entryPoint
+        properties:
+          kind:
+            enum:
+              - direct-ui
+              - api
+              - import
+              - background
+          component:
+            type: string
+            minLength: 1
+          entryPoint:
+            type: string
+            minLength: 1
+          parentActionId:
+            type: string
+            minLength: 1
+    readOnly: true
+  observedAt:
+    type: string
+    format: date-time
+    readOnly: true
+  capturedAt:
+    type: string
+    format: date-time
+    readOnly: true
+  content:
+    type: object
+    additionalProperties: false
+    required:
+      - mode
+      - value
+      - hashAlgorithm
+      - contentHash
+    properties:
+      mode:
+        enum:
+          - verbatim
+          - redacted
+      value:
+        type: string
+        minLength: 1
+      hashAlgorithm:
+        const: sha256
+      contentHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+      redactions:
+        type: array
+        minItems: 0
+        items:
+          type: object
+          additionalProperties: false
+          required:
+            - ruleId
+            - reason
+            - replacement
+            - start
+            - end
+            - offsetUnit
+          properties:
+            ruleId:
+              type: string
+              minLength: 1
+            reason:
+              type: string
+              minLength: 1
+            replacement:
+              type: string
+              minLength: 1
+            start:
+              type: integer
+              minimum: 0
+            end:
+              type: integer
+              minimum: 1
+            offsetUnit:
+              const: utf16-code-units
+    allOf:
+      - if:
+          properties:
+            mode:
+              const: redacted
+          type: object
+        then:
+          required:
+            - redactions
+          properties:
+            redactions:
+              minItems: 1
+              type: array
+          type: object
+      - if:
+          properties:
+            mode:
+              const: verbatim
+          type: object
+        then:
+          properties:
+            redactions:
+              maxItems: 0
+              type: array
+          type: object
+    readOnly: true
+  intent:
+    type: object
+    additionalProperties: false
+    required:
+      - operation
+      - values
+    properties:
+      operation:
+        type: string
+        minLength: 1
+      values:
+        type: object
+    readOnly: true
+  relations:
+    type: array
+    minItems: 0
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - relation
+        - requestRef
+      properties:
+        relation:
+          enum:
+            - supersedes
+            - clarifies
+            - continues
+        requestRef:
+          $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/requestRef
+    readOnly: true
+  attachments:
+    type: array
+    minItems: 0
+    items:
+      $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
+    readOnly: true
+  capture:
+    type: object
+    additionalProperties: false
+    required:
+      - mode
+      - policyVersion
+    properties:
+      mode:
+        enum:
+          - live
+          - historical-import
+      policyVersion:
+        const: 1
+      sourceHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+    readOnly: true
+description: Immutable server-captured operational intent. Schema validity is not execution authority or
+  scientific confirmation. Live capture remains unadmitted until the declared access gates pass.
+allOf:
+  - if:
+      properties:
+        origin:
+          properties:
+            kind:
+              const: chat
+          type: object
+      type: object
+    then:
+      required:
+        - content
+      properties:
+        intent: false
+      type: object
+    else:
+      required:
+        - intent
+      properties:
+        content: false
+      type: object

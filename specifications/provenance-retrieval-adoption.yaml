@@ -1,0 +1,783 @@
+version: 1
+contract: specifications/prompt-action-provenance-and-document-retrieval-plan-20261202.md
+baseline: 0277c4d8478094a34a5f7230c31d45c2ed79d393
+adoptionComplete: false
+writeInventory:
+  path: specifications/transactions/write-inventory.json
+  contentHash: bf8531650e9589f929e386581360f1d7f1809a1dcb6aef42ea5a43dd3877e3ce
+  kinds:
+    - record-write
+    - repository-write
+    - git-publication
+  siteCount: 420
+families:
+  - id: chat-tasks
+    entryPoints:
+      - server/src/agent-runtime/ChatTaskService.ts
+      - server/src/agent-runtime/AgentTaskRuntime.ts
+      - server/src/ai-threads/CreationJourneyCheckpoint.ts
+    actorResolver: LocalIdentityService.resolveRequestUser at material-tasks routes; actor-bound ChatTaskService
+      and AgentTaskRuntime.
+    transactionBoundary: Actor/task journal locks precede inference; canonical provenance transaction is Phase 2.
+    executionBoundary: ChatTaskService execute callback invokes the configured compile/inference path outside
+      native record staging.
+    sourceIdentity: conversationId/taskId/messageId/requestHash, original prompt, source revisions and checkpoint
+      request_anchor.
+    tests:
+      - server/src/agent-runtime/ChatTaskService.test.ts
+      - server/src/ai-threads/AiThreadStore.threadScoped.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Existing prompt retention is partial provenance, not complete action linkage.
+  - id: native-drafts
+    entryPoints:
+      - server/src/drafts/FormDraftService.ts
+      - server/src/drafts/draftRoutes.ts
+    actorResolver: draftRoutes resolves authenticated user and constructs FormDraftService with that actor.
+    transactionBoundary: FormDraftService native compile/preparation, expected revisions and existing transactional accept.
+    executionBoundary: Adapter engine/device work follows existing separate explicit runner boundary.
+    sourceIdentity: draftId/revision/reviewHash, input.userRequest/taskOwner, staged reads/writes and native receipt.
+    tests:
+      - server/src/drafts/FormDraftTransactions.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: The optional userRequest and taskOwner fields are not uniform request-event linkage.
+  - id: gc-analysis
+    entryPoints:
+      - server/src/agent-runtime/GcTaskService.ts
+      - server/src/analysis/GcWorkingAnalysis.ts
+      - server/src/analysis/GcFinalization.ts
+      - server/src/analysis/GcStandardWorking.ts
+    actorResolver: Authenticated material-tasks route actor; GcTaskService and working/native services carry that actor.
+    transactionBoundary: WorkingAnalysisStore changes; prepareRecordDecision/recordDecision in finalization and
+      native standard save.
+    executionBoundary: Queued analysis publication precedes AnalysisRunner.executeRun; engines remain outside Git staging.
+    sourceIdentity: Working session/version, task owner, source pins, result selection, frozen evidence and
+      decision/native receipt hashes.
+    tests:
+      - server/src/analysis/GcWorkingExclusions.test.ts
+      - server/src/analysis/GcFinalization.test.ts
+      - server/src/analysis/GcStandardWorking.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: First end-to-end adoption target; current scientific snapshots do not establish a verbatim prompt chain.
+  - id: record-editors
+    entryPoints:
+      - server/src/api/handlers/RecordHandlers.ts
+      - server/src/ui/views/RecordEditController.ts
+      - server/src/api/handlers/IntentAcceptHandlers.ts
+    actorResolver: RecordHandlers resolveRequestUser and existing authoring/access gates; other direct callers
+      require inventory-specific binding.
+    transactionBoundary: Existing create/update/delete and intent acceptance flow through
+      RecordStore/recordDecision; exact revision checks retained.
+    executionBoundary: Generic record edits do not independently authorize device or external execution.
+    sourceIdentity: recordId/schemaId, expectedSha, before/after revision, action/request IDs where available.
+    tests:
+      - server/src/api/handlers/RecordHandlers.provenanceInjection.test.ts
+      - server/src/api/handlers/RecordHandlers.writeGates.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Includes generic HTTP/native authoring; direct origin must not acquire fabricated chat text.
+  - id: protocols
+    entryPoints:
+      - server/src/protocol/ProtocolAuthoringService.ts
+      - server/src/protocol-intake/ProtocolIntakeService.ts
+      - server/src/ingestion/ProtocolWorkbenchSave.ts
+      - server/src/api/handlers/ProtocolIdeHandlers.ts
+    actorResolver: Native protocol handlers and task services pass the resolved actor; standalone legacy callers
+      remain unverified for new provenance.
+    transactionBoundary: Existing protocol native saves, workbench acceptance and recordChunks/recordDecision.
+    executionBoundary: Source download, extraction and planning occur outside deterministic publication.
+    sourceIdentity: Protocol/session/draft IDs, original source documents/anchors, expected protocol revision and
+      native output.
+    tests:
+      - server/src/protocol/ProtocolLifecycleAudit.test.ts
+      - server/src/protocol/ProtocolLibrary.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Reference and scientific review owners remain the existing protocol services.
+  - id: sequences
+    entryPoints:
+      - server/src/sequences/SequenceService.ts
+      - server/src/agent-runtime/DnaAlignmentTaskService.ts
+    actorResolver: SequenceService constructor actor and native task route identity; configured endpoint identity
+      is distinct.
+    transactionBoundary: SequenceService.apply requestId receipt; recordDecision and native sequence/alignment/assay saves.
+    executionBoundary: Queued record publication before MAFFT/BLAST/PCR or endpoint deployment; existing operation
+      policy retained.
+    sourceIdentity: requestId, SEQACT receipt, pinned sequence/region/analysis revisions, native task owner and decisions.
+    tests:
+      - server/src/agent-runtime/DnaAlignmentTaskService.test.ts
+      - server/src/sequences/GenomicsAdoptionAudit.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Task-owned and standalone paths both need adoption; tool registration is not proof of native
+      availability.
+  - id: mcp-writers
+    entryPoints:
+      - server/src/mcp/tools/recordTools.ts
+      - server/src/mcp/tools/libraryTools.ts
+      - server/src/mcp/tools/gitTools.ts
+      - server/src/mcp/tools/treeTools.ts
+      - server/src/mcp/tools/ownershipPolicyTools.ts
+      - server/src/mcp/tools/dualRegister.ts
+    actorResolver: Transport/in-process execution context requires verification; dualRegister currently supplies
+      an empty callback extra context.
+    transactionBoundary: Native service/record/repository writer boundary is authoritative; no MCP-specific alternative writer.
+    executionBoundary: Only separately authorized tool handlers can invoke external work.
+    sourceIdentity: Tool name, toolCallId where available, canonical record refs and native operation receipts.
+    tests:
+      - server/src/mcp/McpServer.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Actor and scope propagation are explicit Phase 3 gates, not asserted as verified.
+  - id: ingestion
+    entryPoints:
+      - server/src/ingestion/IngestionService.ts
+      - server/src/ingestion/IngestionWorker.ts
+      - server/src/ingestion/publishers/publishChunks.ts
+      - server/src/vendor-documents/service.ts
+    actorResolver: Initiating native route actor plus inherited/configured worker identity; new provenance must
+      preserve both.
+    transactionBoundary: Existing reviewed bundles, publishItems/recordChunks and per-chunk receipt recovery.
+    executionBoundary: Acquisition/download/extraction are separate from publishing deterministic accepted chunks.
+    sourceIdentity: Bundle/candidate/source hash, item/chunk identities, actual extraction anchors and accepted outputs.
+    tests:
+      - server/src/ingestion/documentIntake.test.ts
+      - server/src/ingestion/ProtocolWorkbenchAcceptance.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Imported source facts and AI interpretation remain separate from an explicit scientist request.
+  - id: physical-execution
+    entryPoints:
+      - server/src/execution/ExecutionOrchestrator.ts
+      - server/src/execution/ExecutionRunner.ts
+      - server/src/execution/ExecutionPoller.ts
+      - server/src/execution/ExecutionRetryWorker.ts
+    actorResolver: Authenticated initiating user and existing configured execution-worker identities; background
+      continuation retains original parent.
+    transactionBoundary: Existing queue/materialization/control transaction milestones and recovery receipts.
+    executionBoundary: Physical commands and reconciliation remain in native execution owners; no permission
+      granted by provenance.
+    sourceIdentity: Execution-run/job/task/incident IDs, request parent, command receipt and measured evidence.
+    tests:
+      - server/src/execution/ExecutionOrchestrator.test.ts
+      - server/src/execution/ExecutionControlService.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Keep outcome-unknown separate from failure or success; physical controls are unchanged.
+  - id: governance
+    entryPoints:
+      - server/src/governance/AuditEventService.ts
+      - server/src/api/handlers/SignatureHandlers.ts
+      - server/src/security/AuthorizationService.ts
+      - server/src/security/OwnershipPolicyService.ts
+    actorResolver: Existing resolved signer/user/service actor and AuthorizationService; body-supplied actor is
+      not authoritative.
+    transactionBoundary: Native signature/lifecycle/ACL writes retain existing transactions; best-effort audit is
+      not required provenance.
+    executionBoundary: No execution follows automatically from observing or indexing an audit/signature record.
+    sourceIdentity: Actual native signature, decision scope, source version and audit subject; required provenance
+      is new typed payloads.
+    tests:
+      - server/src/governance/AuditEventService.test.ts
+      - server/src/security/OwnershipPolicyService.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Sharing defaults remain in ownership-policy records; Phase 1 installs no lab-scope override.
+  - id: record-infrastructure
+    entryPoints:
+      - server/src/store/RecordStoreImpl.ts
+      - server/src/store/RecordTransactions.ts
+      - server/src/store/TransactionRepository.ts
+      - server/src/revisions/RecordRevisionService.ts
+    actorResolver: Transaction request actor from trusted entry/service scope; record payload is not acting-user authority.
+    transactionBoundary: recordDecision/prepareRecordDecision and the existing repository transaction contract and receipts.
+    executionBoundary: assertExternalWork forbids external work inside record staging.
+    sourceIdentity: OperationId/request fingerprint, committed manifest, immutable revisions, native result and
+      durability receipt.
+    tests:
+      - server/src/store/RecordTransactions.test.ts
+      - server/src/transactions/recordOperation.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Join one logical operation; do not recursively emit provenance for every internal record/index write.
+  - id: external-storage-sync
+    entryPoints:
+      - server/src/storage/acquisition.ts
+      - server/src/storage/acquisitionPackage.ts
+      - server/src/lab-sync/outbound/push.ts
+      - server/src/lab-sync/translate/inbound.ts
+    actorResolver: Configured storage/sync service identity plus the requesting native actor where provided;
+      propagation remains unverified.
+    transactionBoundary: Existing acquisition/data-reference and sync persistence boundaries retain their actual
+      durability capabilities.
+    executionBoundary: Storage reads/downloads and external disclosure remain outside Git staging and governed by native policy.
+    sourceIdentity: Source checksums, package/document identity, storage references and external receipts.
+    tests:
+      - server/src/storage/acquisition.test.ts
+      - server/src/storage/acquisitionPackage.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: No claim that an external transfer is atomic with a Git transaction.
+  - id: tooling-fixtures
+    entryPoints:
+      - server/src/scripts/applyOwnershipDefaults.ts
+      - server/src/scripts/migrateRecordLifecycles.ts
+      - server/src/contracts/recordHarness.ts
+      - scripts/qms-policy/preview.mts
+    actorResolver: Explicit CLI configuration or isolated fixture actor; never inferred from an arbitrary prompt.
+    transactionBoundary: Existing maintenance chunks/repository operations; disposable fixtures are excluded from
+      runtime adoption.
+    executionBoundary: Explicit command/export/campaign scope only.
+    sourceIdentity: CLI input manifest, repository snapshot, fixture/campaign identity and produced files.
+    tests:
+      - server/src/transactions/trace.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Tooling and synthetic fixtures are inventoried, with explicit runtime exclusions; their results are not
+      laboratory evidence.
+  - id: retrieval
+    entryPoints:
+      - server/src/mcp/tools/graphTools.ts
+      - server/src/api/handlers/GraphSearchHandlers.ts
+      - server/src/graph-query/service.ts
+      - server/src/ai/NativeReadTools.ts
+      - server/src/agent-runtime/InteractionController.ts
+    actorResolver: Current shared graph wrappers have no explicit actor argument; HTTP/MCP/in-process/native
+      propagation remains a release gate.
+    transactionBoundary: Read-only scientific path; derived caches/index publication follow committed metadata and
+      do not authorize canonical changes.
+    executionBoundary: No inference/engine/device submission inside source retrieval.
+    sourceIdentity: Canonical query, source locator/pin, recorded edges and index generation/watermark; new
+      contracts are not runtime access proof.
+    tests:
+      - server/src/graph-query/service.test.ts
+      - server/src/graph-query/GraphQueryEngine.test.ts
+    captureStatus: pending
+    qualification: not-run
+    note: Secure generic records and JSON-LD alongside graph APIs before new private records are admitted.
+writerGroups:
+  - owner: analysis-runtime
+    boundaryFamilies:
+      - gc-analysis
+      - sequences
+    siteCount: 13
+    files:
+      - server/src/analysis/GcReview.ts
+      - server/src/analysis/GcWorkflow.ts
+      - server/src/analysis/analysisRunner.ts
+      - server/src/analysis/analysisService.ts
+      - server/src/analysis/artifactPromotion.ts
+    status: pending
+  - owner: application-services
+    boundaryFamilies:
+      - protocols
+    siteCount: 1
+    files:
+      - server/src/services/ProtocolEvolutionService.ts
+    status: pending
+  - owner: attestation-authoring
+    boundaryFamilies:
+      - governance
+    siteCount: 1
+    files:
+      - server/src/attestation/AttestationAcceptService.ts
+    status: pending
+  - owner: authorization
+    boundaryFamilies:
+      - governance
+    siteCount: 2
+    files:
+      - server/src/security/AuthorizationService.ts
+      - server/src/security/LocalIdentityService.ts
+    status: pending
+  - owner: campaign-tools
+    boundaryFamilies:
+      - tooling-fixtures
+    siteCount: 1
+    files:
+      - server/scripts/zymo-campaign-live-smoke.ts
+    status: excluded-fixture-or-tool
+  - owner: compiler-authoring
+    boundaryFamilies:
+      - record-editors
+      - protocols
+    siteCount: 7
+    files:
+      - server/src/compiler/material/MaterialCompiler.ts
+      - server/src/compiler/pipeline/passes/EventsEmitPass.ts
+      - server/src/compiler/pipeline/passes/PlannedRunEventsEmitPass.ts
+      - server/src/compiler/pipeline/passes/ProtocolExtractPass.ts
+      - server/src/compiler/pipeline/passes/ProtocolRealizePass.ts
+    status: pending
+  - owner: contract-fixtures
+    boundaryFamilies:
+      - tooling-fixtures
+    siteCount: 2
+    files:
+      - server/src/contracts/gcAnalysisHarness.ts
+      - server/src/contracts/recordHarness.ts
+    status: excluded-fixture-or-tool
+  - owner: execution-runtime
+    boundaryFamilies:
+      - physical-execution
+    siteCount: 44
+    files:
+      - server/src/execution/ExecutionControlService.ts
+      - server/src/execution/ExecutionEvidenceService.ts
+      - server/src/execution/ExecutionIncidentService.ts
+      - server/src/execution/ExecutionIncidentWorker.ts
+      - server/src/execution/ExecutionMaterializer.ts
+      - server/src/execution/ExecutionOrchestrator.ts
+      - server/src/execution/ExecutionPoller.ts
+      - server/src/execution/ExecutionRetryWorker.ts
+      - server/src/execution/ExecutionRunService.ts
+      - server/src/execution/ExecutionRunner.ts
+      - server/src/execution/ExecutionTaskService.ts
+      - server/src/execution/RunExecution.ts
+      - server/src/execution/RunExecutionImprovement.ts
+      - server/src/execution/SidecarContractConformanceService.ts
+      - server/src/execution/sidecar/SimulatorContracts.ts
+    status: pending
+  - owner: external-storage
+    boundaryFamilies:
+      - external-storage-sync
+    siteCount: 3
+    files:
+      - server/src/storage/acquisition.ts
+      - server/src/storage/acquisitionPackage.ts
+    status: pending
+  - owner: governance-audit
+    boundaryFamilies:
+      - governance
+    siteCount: 1
+    files:
+      - server/src/governance/AuditEventService.ts
+    status: pending
+  - owner: http-api
+    boundaryFamilies:
+      - record-editors
+      - protocols
+      - ingestion
+      - governance
+    siteCount: 94
+    files:
+      - server/src/api/handlers/AiThreadHandlers.ts
+      - server/src/api/handlers/EquipmentHandlers.ts
+      - server/src/api/handlers/ExtractHandlers.ts
+      - server/src/api/handlers/GitHandlers.ts
+      - server/src/api/handlers/IdentityHandlers.ts
+      - server/src/api/handlers/IngestionHandlers.ts
+      - server/src/api/handlers/IntentAcceptHandlers.ts
+      - server/src/api/handlers/LibraryHandlers.ts
+      - server/src/api/handlers/MaterialLifecycleHandlers.ts
+      - server/src/api/handlers/MaterialPrepHandlers.ts
+      - server/src/api/handlers/MeasurementHandlers.ts
+      - server/src/api/handlers/OwnershipPolicyHandlers.ts
+      - server/src/api/handlers/PlannedRunHandlers.ts
+      - server/src/api/handlers/ProcurementHandlers.ts
+      - server/src/api/handlers/ProtocolBuilderHandlers.ts
+      - server/src/api/handlers/ProtocolIdeHandlers.ts
+      - server/src/api/handlers/ProtocolIntakeHandlers.ts
+      - server/src/api/handlers/ProtocolPromotionHandlers.ts
+      - server/src/api/handlers/RunDraftHandlers.ts
+      - server/src/api/handlers/RunSheetHandlers.ts
+      - server/src/api/handlers/SemanticsHandlers.ts
+      - server/src/api/handlers/SignatureHandlers.ts
+      - server/src/api/handlers/TreeHandlers.ts
+      - server/src/api/handlers/VendorExaHandlers.ts
+      - server/src/api/handlers/VendorSearchHandlers.ts
+      - server/src/api/handlers/VocabHandlers.ts
+      - server/src/api/routes/protocol-steps.ts
+      - server/src/api/routes/run-execution.ts
+    status: pending
+  - owner: http-record-authoring
+    boundaryFamilies:
+      - record-editors
+    siteCount: 5
+    files:
+      - server/src/api/handlers/RecordHandlers.ts
+    status: pending
+  - owner: ingestion-publishing
+    boundaryFamilies:
+      - ingestion
+    siteCount: 44
+    files:
+      - server/src/ingestion/ArtifactBlobStore.ts
+      - server/src/ingestion/IngestionService.ts
+      - server/src/ingestion/IngestionWorker.ts
+      - server/src/ingestion/ProtocolSourceWorkbench.ts
+      - server/src/ingestion/ProtocolWorkbenchAcceptance.ts
+      - server/src/ingestion/ProtocolWorkbenchDrafting.ts
+      - server/src/ingestion/ProtocolWorkbenchSave.ts
+      - server/src/ingestion/__fixtures__/reviewedSource.ts
+      - server/src/ingestion/publishers/CaymanLibraryPublisher.ts
+      - server/src/ingestion/publishers/VendorFormulationPublisher.ts
+      - server/src/ingestion/publishers/persistPromotion.ts
+      - server/src/ingestion/vendor-protocol/SemanticFamilyPass.ts
+      - server/src/ingestion/vendor-protocol/VendorProtocolCandidateService.ts
+    status: pending
+  - owner: knowledge
+    boundaryFamilies:
+      - record-editors
+    siteCount: 2
+    files:
+      - server/src/knowledge/verifyPlatingEvidence.ts
+    status: pending
+  - owner: lab-sync
+    boundaryFamilies:
+      - external-storage-sync
+    siteCount: 19
+    files:
+      - server/src/lab-sync/outbound/mint.ts
+      - server/src/lab-sync/outbound/push.ts
+      - server/src/lab-sync/outbound/release.ts
+      - server/src/lab-sync/translate/inbound.ts
+    status: pending
+  - owner: material-authoring
+    boundaryFamilies:
+      - native-drafts
+    siteCount: 12
+    files:
+      - server/src/materials/AddMaterialSupport.ts
+      - server/src/materials/MaterialGrounding.ts
+      - server/src/materials/PreparationDraft.ts
+      - server/src/materials/formulationGrounding.ts
+    status: pending
+  - owner: mcp-tools
+    boundaryFamilies:
+      - mcp-writers
+    siteCount: 7
+    files:
+      - server/src/mcp/tools/gitTools.ts
+      - server/src/mcp/tools/libraryTools.ts
+      - server/src/mcp/tools/ownershipPolicyTools.ts
+      - server/src/mcp/tools/recordTools.ts
+      - server/src/mcp/tools/treeTools.ts
+    status: pending
+  - owner: measurement-authoring
+    boundaryFamilies:
+      - record-editors
+      - physical-execution
+    siteCount: 3
+    files:
+      - server/src/measurement/MeasurementActiveControlService.ts
+      - server/src/measurement/MeasurementService.ts
+    status: pending
+  - owner: native-controller
+    boundaryFamilies:
+      - chat-tasks
+      - native-drafts
+    siteCount: 2
+    files:
+      - server/src/agent-runtime/LocalCreationDraft.ts
+      - server/src/agent-runtime/MaterialTaskService.ts
+    status: pending
+  - owner: native-gc-standard-save
+    boundaryFamilies:
+      - gc-analysis
+    siteCount: 2
+    files:
+      - server/src/analysis/GcStandardWorking.ts
+    status: pending
+  - owner: operational-cli
+    boundaryFamilies:
+      - tooling-fixtures
+    siteCount: 8
+    files:
+      - server/src/scripts/applyOwnershipDefaults.ts
+      - server/src/scripts/migrateRecordLifecycles.ts
+    status: pending
+  - owner: protocol-authoring
+    boundaryFamilies:
+      - protocols
+    siteCount: 37
+    files:
+      - server/src/protocol/ComponentGraphService.ts
+      - server/src/protocol/LocalMethodSave.ts
+      - server/src/protocol/PlannedRunFromLocalProtocolService.ts
+      - server/src/protocol/ProtocolAuthoringService.ts
+      - server/src/protocol/ProtocolContextService.ts
+      - server/src/protocol/ProtocolExtractionService.ts
+      - server/src/protocol/ProtocolIdeFeedbackService.ts
+      - server/src/protocol/ProtocolIdeIssueCardService.ts
+      - server/src/protocol/ProtocolIdeProjectionService.ts
+      - server/src/protocol/ProtocolIdeRalphExportService.ts
+      - server/src/protocol/ProtocolIdeSessionService.ts
+      - server/src/protocol/ProtocolIdeSourceImportService.ts
+      - server/src/protocol/ProtocolInstantiation.ts
+      - server/src/protocol/ProtocolLibrary.ts
+      - server/src/protocol/RunProtocolView.ts
+      - server/src/protocol/localPlanEventGraphStore.ts
+    status: pending
+  - owner: protocol-bootstrap
+    boundaryFamilies:
+      - tooling-fixtures
+    siteCount: 2
+    files:
+      - server/src/protocols/seedProtocols.ts
+    status: pending
+  - owner: protocol-intake
+    boundaryFamilies:
+      - protocols
+      - ingestion
+    siteCount: 6
+    files:
+      - server/src/protocol-intake/ProtocolIntakeService.ts
+    status: pending
+  - owner: record-editor
+    boundaryFamilies:
+      - record-editors
+    siteCount: 2
+    files:
+      - server/src/ui/views/RecordEditController.ts
+    status: pending
+  - owner: record-indexing
+    boundaryFamilies:
+      - record-infrastructure
+    siteCount: 2
+    files:
+      - server/src/index/IndexManager.ts
+    status: pending
+  - owner: record-revisions
+    boundaryFamilies:
+      - record-infrastructure
+    siteCount: 4
+    files:
+      - server/src/revisions/ProtocolUseService.ts
+      - server/src/revisions/RecordRevisionService.ts
+    status: pending
+  - owner: record-store
+    boundaryFamilies:
+      - record-infrastructure
+    siteCount: 28
+    files:
+      - server/src/store/RecordStoreImpl.ts
+      - server/src/store/RecordTransactions.ts
+      - server/src/store/TransactionRepository.ts
+    status: pending
+  - owner: repository-storage
+    boundaryFamilies:
+      - record-infrastructure
+    siteCount: 22
+    files:
+      - server/src/repo/EmbeddedGitRepoAdapter.ts
+      - server/src/repo/GitRepoAdapter.ts
+      - server/src/repo/ObjectBackedRepoAdapter.ts
+    status: pending
+  - owner: repository-tools
+    boundaryFamilies:
+      - tooling-fixtures
+    siteCount: 1
+    files:
+      - scripts/qms-policy/preview.mts
+    status: excluded-fixture-or-tool
+  - owner: semantic-authoring
+    boundaryFamilies:
+      - record-editors
+    siteCount: 2
+    files:
+      - server/src/semantics/RoleAssignmentService.ts
+    status: pending
+  - owner: sequence-analysis
+    boundaryFamilies:
+      - sequences
+    siteCount: 4
+    files:
+      - server/src/sequences/SequenceService.ts
+      - server/src/sequences/primerDesignNativeFixture.ts
+    status: pending
+  - owner: shared-draft-authoring
+    boundaryFamilies:
+      - native-drafts
+    siteCount: 11
+    files:
+      - server/src/drafts/FormDraftService.ts
+      - server/src/drafts/adapters.ts
+      - server/src/drafts/analysisCompile.ts
+      - server/src/drafts/recordDraftCompile.ts
+    status: pending
+  - owner: term-authoring
+    boundaryFamilies:
+      - native-drafts
+    siteCount: 2
+    files:
+      - server/src/terms/EnsureTerm.ts
+      - server/src/terms/MigrateTerms.ts
+    status: pending
+  - owner: transaction-benchmarks
+    boundaryFamilies:
+      - tooling-fixtures
+    siteCount: 3
+    files:
+      - server/src/transactions/gcBenchmark.ts
+      - server/src/transactions/recordBatchBenchmark.ts
+    status: excluded-fixture-or-tool
+  - owner: vendor-document-intake
+    boundaryFamilies:
+      - ingestion
+    siteCount: 1
+    files:
+      - server/src/vendor-documents/service.ts
+    status: pending
+  - owner: vendor-product-intake
+    boundaryFamilies:
+      - ingestion
+      - native-drafts
+    siteCount: 11
+    files:
+      - server/src/vendor-products/ProductDraft.ts
+      - server/src/vendor-products/ProductExtraction.ts
+      - server/src/vendor-products/ProductSources.ts
+    status: pending
+  - owner: working-analysis-runtime
+    boundaryFamilies:
+      - gc-analysis
+    siteCount: 8
+    files:
+      - server/src/agent-runtime/GcTaskService.ts
+      - server/src/analysis/GcWorkingAnalysis.ts
+      - server/src/analysis/WorkingAnalysis.ts
+    status: pending
+  - owner: workspace-services
+    boundaryFamilies:
+      - record-infrastructure
+    siteCount: 1
+    files:
+      - server/src/workspace/ensureScratchStudy.ts
+    status: pending
+adapters:
+  - id: material-acquisition
+    installed: true
+    restoration: material-acquisition
+    nativeAdapter: vendor-product-ingestion
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: labware-creation
+    installed: true
+    restoration: labware-creation
+    nativeAdapter: labware-creation
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: formulation-preparation
+    installed: true
+    restoration: formulation-preparation
+    nativeAdapter: formulation-preparation
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: local-record-creation
+    installed: true
+    restoration: local-record-creation
+    nativeAdapter: local-record-creation
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: protocol-workbench
+    installed: true
+    restoration: protocol-workbench
+    nativeAdapter: protocol-workbench
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: protocol-handoff
+    installed: true
+    restoration: protocol-handoff
+    nativeAdapter: workstate
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: dna-alignment
+    installed: true
+    restoration: dna-alignment
+    nativeAdapter: dna-alignment
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: oligo-comparison
+    installed: true
+    restoration: oligo-comparison
+    nativeAdapter: oligo-placement
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: oligo-intake
+    installed: true
+    restoration: oligo-intake
+    nativeAdapter: sequence-authoring
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: genomics-design
+    installed: false
+    restoration: null
+    nativeAdapter: null
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: unimplemented
+  - id: gc-review
+    installed: true
+    restoration: gc-review
+    nativeAdapter: gc-review
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: image-analysis
+    installed: false
+    restoration: null
+    nativeAdapter: null
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: unimplemented
+  - id: readout-controls
+    installed: false
+    restoration: null
+    nativeAdapter: null
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: unimplemented
+  - id: local-equipment-creation
+    installed: true
+    restoration: local-equipment-creation
+    nativeAdapter: local-record-creation
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: gc-analysis
+    installed: true
+    restoration: gc-analysis
+    nativeAdapter: gc-review
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: sequence-regions
+    installed: true
+    restoration: sequence-regions
+    nativeAdapter: conservation-regions
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: primer-design
+    installed: true
+    restoration: primer-design
+    nativeAdapter: primer-design
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: sequence-specificity
+    installed: true
+    restoration: sequence-specificity
+    nativeAdapter: sequence-specificity
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: sequence-library
+    installed: true
+    restoration: sequence-library
+    nativeAdapter: sequence-library
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+readSurfaces:
+  - id: generic-records
+    entryPoint: server/src/api/handlers/RecordHandlers.ts
+    status: pending
+  - id: json-ld
+    entryPoint: server/src/api/handlers/JsonLdSearchHandlers.ts
+    status: pending
+  - id: http-graph
+    entryPoint: server/src/api/handlers/GraphSearchHandlers.ts
+    status: pending
+  - id: mcp-graph
+    entryPoint: server/src/mcp/tools/graphTools.ts
+    status: pending
+  - id: in-process-tools
+    entryPoint: server/src/mcp/tools/dualRegister.ts
+    status: pending
+  - id: native-discussion
+    entryPoint: server/src/agent-runtime/InteractionController.ts
+    status: pending

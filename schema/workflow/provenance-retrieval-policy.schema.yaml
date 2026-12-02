@@ -1,0 +1,669 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/provenance-retrieval-policy.schema.yaml
+title: Provenance capture and retrieval admission policy
+type: object
+additionalProperties: false
+required:
+  - version
+  - admission
+  - capture
+  - ownership
+  - retention
+  - redaction
+  - relationships
+  - sourceAdapters
+  - capabilities
+  - budgets
+  - measurements
+properties:
+  version:
+    const: 1
+  admission:
+    type: object
+    additionalProperties: false
+    required:
+      - mode
+      - captureEnabled
+      - retrievalEnabled
+      - gates
+      - evidenceRefs
+    properties:
+      mode:
+        enum:
+          - contract-only
+          - qualified
+      captureEnabled:
+        type: boolean
+      retrievalEnabled:
+        type: boolean
+      gates:
+        type: object
+        additionalProperties: false
+        required:
+          - trustedActor
+          - genericRecordAccess
+          - jsonLdAccess
+          - graphAccess
+          - sourceVersions
+          - transactionalCapture
+          - redaction
+          - qualification
+        properties:
+          trustedActor:
+            enum:
+              - pending
+              - verified
+          genericRecordAccess:
+            enum:
+              - pending
+              - verified
+          jsonLdAccess:
+            enum:
+              - pending
+              - verified
+          graphAccess:
+            enum:
+              - pending
+              - verified
+          sourceVersions:
+            enum:
+              - pending
+              - verified
+          transactionalCapture:
+            enum:
+              - pending
+              - verified
+          redaction:
+            enum:
+              - pending
+              - verified
+          qualification:
+            enum:
+              - pending
+              - verified
+      evidenceRefs:
+        type: array
+        minItems: 0
+        items:
+          $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
+    allOf:
+      - if:
+          anyOf:
+            - properties:
+                captureEnabled:
+                  const: true
+              type: object
+            - properties:
+                retrievalEnabled:
+                  const: true
+              type: object
+        then:
+          properties:
+            mode:
+              const: qualified
+            gates:
+              properties:
+                trustedActor:
+                  const: verified
+                genericRecordAccess:
+                  const: verified
+                jsonLdAccess:
+                  const: verified
+                graphAccess:
+                  const: verified
+                sourceVersions:
+                  const: verified
+                transactionalCapture:
+                  const: verified
+                redaction:
+                  const: verified
+                qualification:
+                  const: verified
+              type: object
+            evidenceRefs:
+              minItems: 1
+              type: array
+          type: object
+        else:
+          properties:
+            mode:
+              const: contract-only
+          type: object
+  capture:
+    type: object
+    additionalProperties: false
+    required:
+      - origins
+      - automatic
+      - additionalConfirmation
+      - preserveLiveThread
+      - requiredFailure
+      - publication
+      - externalDispatch
+      - retry
+      - modelReasoning
+    properties:
+      origins:
+        type: array
+        minItems: 5
+        items:
+          enum:
+            - chat
+            - direct-ui
+            - api
+            - import
+            - background
+        uniqueItems: true
+      automatic:
+        const: true
+      additionalConfirmation:
+        const: false
+      preserveLiveThread:
+        const: true
+      requiredFailure:
+        const: refuse-dispatch
+      publication:
+        const: join-existing-transaction-or-bounded-batch
+      externalDispatch:
+        const: commit-queued-before-dispatch
+      retry:
+        const: reuse-logical-operation
+      modelReasoning:
+        const: excluded
+  ownership:
+    type: object
+    additionalProperties: false
+    required:
+      - rule
+      - inheritResultSharing
+      - sharingAuthority
+      - sourceAccess
+      - unavailableDisclosure
+    properties:
+      rule:
+        $ref: https://computable-lab.com/schema/computable-lab/ownership-policy.schema.yaml#/$defs/KindRule
+      inheritResultSharing:
+        const: false
+      sharingAuthority:
+        const: existing-owner-or-sharing-policy
+      sourceAccess:
+        const: recheck-current-permissions
+      unavailableDisclosure:
+        const: generic-source-unavailable
+    allOf:
+      - properties:
+          rule:
+            properties:
+              owner:
+                const: creator
+              visibility:
+                const: private
+              defaultGrants:
+                maxItems: 0
+                type: array
+            type: object
+        type: object
+  retention:
+    type: object
+    additionalProperties: false
+    required:
+      - canonical
+      - pendingJournal
+      - diagnosticsDays
+      - sourceRemoval
+    properties:
+      canonical:
+        const: retain-while-referenced-and-existing-record-policy
+      pendingJournal:
+        const: retain-until-durable-publication
+      diagnosticsDays:
+        type: integer
+        minimum: 1
+      sourceRemoval:
+        const: mark-unavailable-without-reconstruction
+  redaction:
+    type: object
+    additionalProperties: false
+    required:
+      - hashOf
+      - preserveMarkers
+      - offsetUnit
+      - rules
+    properties:
+      hashOf:
+        const: captured-representation-utf8
+      preserveMarkers:
+        const: true
+      offsetUnit:
+        const: utf16-code-units
+      rules:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - replacement
+            - reason
+          properties:
+            id:
+              type: string
+              minLength: 1
+            paths:
+              type: array
+              minItems: 1
+              items:
+                type: string
+                minLength: 1
+            pattern:
+              type: string
+              minLength: 1
+            flags:
+              enum:
+                - g
+                - gi
+            sensitiveCaptureGroup:
+              type: integer
+              minimum: 1
+            replacement:
+              const: "[REDACTED:credential]"
+            reason:
+              type: string
+              minLength: 1
+          oneOf:
+            - required:
+                - paths
+              properties:
+                pattern: false
+                flags: false
+                sensitiveCaptureGroup: false
+              type: object
+            - required:
+                - pattern
+                - flags
+                - sensitiveCaptureGroup
+              properties:
+                paths: false
+              type: object
+  relationships:
+    type: object
+    additionalProperties: false
+    required:
+      - requested
+      - proposed
+      - executed
+      - used_input
+      - produced
+      - supersedes
+      - clarifies
+      - continues
+      - scientific_decision
+      - confirmed
+      - signed
+    properties:
+      requested:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: request-reference
+      proposed:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: native-operation
+      executed:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: native-operation
+      used_input:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: native-operation
+      produced:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: native-operation
+      supersedes:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: request-reference
+      clarifies:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: request-reference
+      continues:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: request-reference
+      scientific_decision:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: native-decision
+      confirmed:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: native-decision
+      signed:
+        type: object
+        additionalProperties: false
+        required:
+          - meaning
+          - authority
+        properties:
+          meaning:
+            type: string
+            minLength: 1
+          authority:
+            const: native-signature
+  sourceAdapters:
+    type: object
+    minProperties: 1
+    propertyNames:
+      pattern: ^[a-z][a-z0-9-]*$
+      type: string
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required:
+        - enabled
+        - sourceKind
+        - schemaIds
+        - fields
+        - format
+        - requiresPinnedVersion
+        - requiresCurrentReadAccess
+        - authority
+      properties:
+        enabled:
+          type: boolean
+        sourceKind:
+          enum:
+            - record
+            - repository-file
+        schemaIds:
+          type: array
+          minItems: 0
+          items:
+            type: string
+            minLength: 1
+        fields:
+          type: array
+          minItems: 0
+          items:
+            type: string
+            minLength: 1
+        format:
+          enum:
+            - request-text
+            - record-fields
+            - rich-text-html
+            - pdf-pages
+            - markdown
+        messageSelection:
+          enum:
+            - action-linked-user-messages-only
+        requiresPinnedVersion:
+          const: true
+        requiresCurrentReadAccess:
+          const: true
+        authority:
+          const: source-material
+        roots:
+          type: array
+          minItems: 0
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - id
+              - path
+              - accessPolicyRef
+            properties:
+              id:
+                type: string
+                minLength: 1
+              path:
+                type: string
+                minLength: 1
+              accessPolicyRef:
+                $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
+      allOf:
+        - if:
+            properties:
+              sourceKind:
+                const: repository-file
+            type: object
+          then:
+            required:
+              - roots
+            properties:
+              schemaIds:
+                maxItems: 0
+                type: array
+            allOf:
+              - if:
+                  properties:
+                    enabled:
+                      const: true
+                  type: object
+                then:
+                  properties:
+                    roots:
+                      minItems: 1
+                      type: array
+                  type: object
+            type: object
+          else:
+            properties:
+              schemaIds:
+                minItems: 1
+                type: array
+              fields:
+                minItems: 1
+                type: array
+            type: object
+  capabilities:
+    type: array
+    minItems: 3
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - inputSchema
+        - resultSchema
+        - advertised
+        - readOnly
+        - additionalConfirmation
+        - consequence
+        - actorBinding
+      properties:
+        name:
+          enum:
+            - lab.search
+            - lab.read_source
+            - lab.action_history
+        inputSchema:
+          type: string
+          minLength: 1
+        resultSchema:
+          type: string
+          minLength: 1
+        advertised:
+          const: false
+        readOnly:
+          const: true
+        additionalConfirmation:
+          const: false
+        consequence:
+          const: presentation
+        actorBinding:
+          const: trusted-execution-context
+  budgets:
+    type: object
+    additionalProperties: false
+    required:
+      - maxHits
+      - maxExcerptChars
+      - maxSourceChars
+      - maxGraphDepth
+      - maxGraphNodes
+      - maxQueryMs
+      - maxSourceReadMs
+      - maxIndexBatchRows
+      - maxIndexBatchBytes
+      - maxIndexMemoryMb
+      - maxJournalBatchEntries
+    properties:
+      maxHits:
+        type: integer
+        minimum: 1
+      maxExcerptChars:
+        type: integer
+        minimum: 1
+      maxSourceChars:
+        type: integer
+        minimum: 1
+      maxGraphDepth:
+        type: integer
+        minimum: 1
+      maxGraphNodes:
+        type: integer
+        minimum: 1
+      maxQueryMs:
+        type: integer
+        minimum: 1
+      maxSourceReadMs:
+        type: integer
+        minimum: 1
+      maxIndexBatchRows:
+        type: integer
+        minimum: 1
+      maxIndexBatchBytes:
+        type: integer
+        minimum: 1
+      maxIndexMemoryMb:
+        type: integer
+        minimum: 1
+      maxJournalBatchEntries:
+        type: integer
+        minimum: 1
+  measurements:
+    type: object
+    additionalProperties: false
+    required:
+      - status
+      - targets
+      - evidenceRefs
+    properties:
+      status:
+        enum:
+          - not-measured
+          - measured
+      targets:
+        type: object
+        additionalProperties: false
+        required:
+          - queryP95Ms
+          - addedStartupMs
+          - maxSaveOverheadPercent
+          - fullSignalScans
+          - extraApprovalCards
+        properties:
+          queryP95Ms:
+            type: integer
+            minimum: 1
+          addedStartupMs:
+            type: integer
+            minimum: 1
+          maxSaveOverheadPercent:
+            type: number
+            minimum: 0
+          fullSignalScans:
+            const: 0
+          extraApprovalCards:
+            const: 0
+      evidenceRefs:
+        type: array
+        minItems: 0
+        items:
+          $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
