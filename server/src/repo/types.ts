@@ -9,6 +9,8 @@ import type { CommittedReadSnapshot, TransactionIdentity, TransactionPlan, Trans
 /**
  * File content from the repository.
  */
+export interface RepoFileHeader {path:string;blobSha:string;gitCommit:string;size:number}
+
 export interface RepoFile {
   /** File path relative to repo root */
   path: string;
@@ -145,6 +147,7 @@ export interface RepoAdapter {
    * @param path - File path relative to repo root
    * @returns RepoFile or null if not found
    */
+  getFileHeader?(path:string,snapshot?:CommittedReadSnapshot):Promise<RepoFileHeader|null>;
   getFile(path: string, snapshot?: CommittedReadSnapshot): Promise<RepoFile | null>;
   
   /**

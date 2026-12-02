@@ -26,6 +26,7 @@ export interface GitObjectRepositoryOptions {
     onPhase?: (phase: PublicationPhase) => Promise<void>;
 }
 interface Entry {
+    size:number;
     oid: string;
     mode: string;
     type: string;
@@ -156,13 +157,13 @@ export class GitObjectRepository implements TransactionPublisher {
         const cached = this.trees.get(commit);
         if (cached)
             return cached;
-        const pending = gitCommand(this.options.gitDirectory, ['ls-tree', '-rz', '--full-tree', commit]).then(bytes => {
+        const pending = gitCommand(this.options.gitDirectory, ['ls-tree', '-rlz', '--full-tree', commit]).then(bytes => {
             const entries = new Map<string, Entry>();
             for (const row of bytes.toString('utf8').split('\0')) {
                 if (!row)
                     continue;
-                const tab = row.indexOf('\t'), [mode, type, oid] = row.slice(0, tab).split(' ');
-                entries.set(row.slice(tab + 1), { mode: mode!, type: type!, oid: oid! });
+                const tab = row.indexOf('\t'), [mode, type, oid, size] = row.slice(0, tab).trim().split(/\s+/);
+                entries.set(row.slice(tab + 1), { mode: mode!, type: type!, oid: oid!, size:Number(size) });
             }
             return entries;
         });
@@ -196,6 +197,10 @@ export class GitObjectRepository implements TransactionPublisher {
             this.blobBytes += bytes.length;
         }
         return bytes;
+    }
+    async getFileHeader(path:string,input?:CommittedReadSnapshot) {
+        const snapshot=this.snapshot(input??await this.captureSnapshot()),entry=await this.entry(path,snapshot);
+        return entry&&entry.type==='blob'&&['100644','100755'].includes(entry.mode)?{path,blobSha:entry.oid,gitCommit:snapshot.commit,size:entry.size}:null;
     }
     async getFileBytes(path: string, input?: CommittedReadSnapshot): Promise<Buffer | null> {
         const entry = await this.entry(path, input ?? await this.captureSnapshot());

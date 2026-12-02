@@ -63,6 +63,73 @@ $defs:
           textHash:
             type: string
             pattern: ^[a-f0-9]{64}$
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        - recordId
+        - schemaId
+        - repositoryId
+        - commit
+        - path
+        - blobHash
+        - contentHash
+        - fieldPath
+        - adapter
+        - anchor
+        - textHash
+        properties:
+          kind:
+            const: record-commit
+          recordId: &id001
+            type: string
+            minLength: 1
+          schemaId: *id001
+          repositoryId: *id001
+          commit: &id002
+            type: string
+            pattern: ^[a-f0-9]{40,64}$
+          path:
+            type: string
+            pattern: ^(?!/)(?!.*(?:^|/)\.\.(?:/|$))[^\\]+$
+          blobHash: *id002
+          contentHash: &id003
+            type: string
+            pattern: ^[a-f0-9]{64}$
+          fieldPath:
+            type: string
+            pattern: ^\$
+          adapter:
+            $ref: '#/$defs/sourceAdapter'
+          anchor:
+            $ref: '#/$defs/anchor'
+          textHash: *id003
+  committedRecord:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - recordId
+    - schemaId
+    - repositoryId
+    - commit
+    - path
+    - blobHash
+    properties:
+      kind:
+        const: record-commit
+      recordId: &id001
+        type: string
+        minLength: 1
+      schemaId: *id001
+      repositoryId: *id001
+      commit: &id002
+        type: string
+        pattern: ^[a-f0-9]{40,64}$
+      path:
+        type: string
+        pattern: ^(?!/)(?!.*(?:^|/)\.\.(?:/|$))[^\\]+$
+      blobHash: *id002
   version:
     oneOf:
       - type: object
@@ -119,6 +186,13 @@ $defs:
         items:
           type: string
           minLength: 1
+      relatedTo:
+        type: array
+        minItems: 1
+        maxItems: 8
+        items:
+          type: string
+          minLength: 1
   citation:
     type: object
     additionalProperties: false
@@ -165,6 +239,21 @@ $defs:
           - archived
           - historical
           - unknown
+      diagnostics:
+        type: array
+        items:
+          $ref: '#/$defs/diagnostic'
+      capturedState:
+        enum:
+        - current
+        - draft
+        - in-review
+        - effective
+        - approved
+        - superseded
+        - archived
+        - historical
+        - unknown
   diagnostic:
     type: object
     additionalProperties: false
@@ -179,6 +268,7 @@ $defs:
           - index-not-current
           - version-unavailable
           - extraction-unavailable
+          - budget-exceeded
       message:
         type: string
         minLength: 1
@@ -538,13 +628,14 @@ $defs:
     type: object
     additionalProperties: false
     required:
-      - relation
-      - source
-      - target
-      - proof
+    - relation
+    - source
+    - target
+    - proof
     properties:
       relation:
-        $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/relation
+        type: string
+        minLength: 1
       source:
         type: string
         minLength: 1
@@ -552,4 +643,6 @@ $defs:
         type: string
         minLength: 1
       proof:
-        $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
+        oneOf:
+        - $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
+        - $ref: '#/$defs/committedRecord'

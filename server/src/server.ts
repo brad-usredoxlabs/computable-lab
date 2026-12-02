@@ -122,6 +122,7 @@ import { JsonLdIndex } from './jsonld-index/index.js';
 import { JsonLdProjector } from './jsonld/JsonLdProjector.js';
 import { createJsonLdSearchHandlers } from './api/handlers/JsonLdSearchHandlers.js';
 import { createGraphSearchHandlers } from './api/handlers/GraphSearchHandlers.js';
+import {createSourceRetrievalService,type SourceRetrievalService} from './retrieval/SourceRetrievalService.js';
 import { createGraphQueryService, type GraphQueryService } from './graph-query/service.js';
 import { seedBiologicalTerms } from './terms/seedBiologicalTerms.js';
 import { ensureSeedProtocols } from './protocols/seedProtocols.js';
@@ -281,6 +282,7 @@ export interface AppContext {
   lintEngine: LintEngine;
   repoAdapter: RepoAdapter;
   sourceReads?:SourceReadService;
+  sourceRetrieval?:SourceRetrievalService;
   store: RecordStoreImpl;
   indexManager: IndexManager;
   uiSpecLoader: UISpecLoader;
@@ -639,10 +641,11 @@ export async function initializeApp(
     getUiSpec: (id) => uiSpecLoader.get(id),
   });
   let graphProjection:GraphProjectionService|undefined;
+  let sourceRetrieval:SourceRetrievalService|undefined;
   store.setWriteHook({
-    onCommit: notification=>jsonLdIndex.applyRecordTransaction(notification,record=>jsonLdProjector.project(record),async batch=>{indexManager.applyCommittedBatch(batch);await graphProjection?.applyBatch(batch);}),
-    onUpsert: async(env) => {jsonLdIndex.upsert(jsonLdProjector.project(env));indexManager.applySourceChanges([env],[]);await graphProjection?.applyChanges([env],[]);},
-    onDelete: async(id) => {jsonLdIndex.tombstone(id);indexManager.applySourceChanges([],[id]);await graphProjection?.applyChanges([],[id]);},
+    onCommit: notification=>jsonLdIndex.applyRecordTransaction(notification,record=>jsonLdProjector.project(record),async batch=>{indexManager.applyCommittedBatch(batch);sourceRetrieval?.enqueueBatch(batch);await graphProjection?.applyBatch(batch);}),
+    onUpsert: async(env) => {jsonLdIndex.upsert(jsonLdProjector.project(env));indexManager.applySourceChanges([env],[]);sourceRetrieval?.enqueue([env.recordId]);await graphProjection?.applyChanges([env],[]);},
+    onDelete: async(id) => {jsonLdIndex.tombstone(id);indexManager.applySourceChanges([],[id]);sourceRetrieval?.enqueue([id]);await graphProjection?.applyChanges([],[id]);},
   });
 
   // Bootstrap only headers from the existing metadata projection. Heavy source
@@ -680,6 +683,8 @@ export async function initializeApp(
   };
   const graphQueryService = await createGraphQueryService(graphScopeCtx);
   graphProjection=graphQueryService.projection;
+  sourceRetrieval=createSourceRetrievalService({store,repoAdapter,indexManager,validator,sourceReads,graphQueryService,appConfig},resolve(workspaceRoot,'var','source-passages.sqlite'));
+  sourceRetrieval.start();
   graphQueryService.rebuild = graphQueryService.rebuild.bind(graphQueryService);
 
   // Phase A1 — inclusive biology identity spine (organisms, strains, conditions).
@@ -744,6 +749,7 @@ export async function initializeApp(
     jsonLdIndex,
     jsonLdProjector,
     sourceReads,
+    sourceRetrieval,
     ...(graphQueryService ? { graphQueryService } : {}),
     storageService: new StorageService(appConfig?.storageDevices ?? []),
   };
@@ -1079,7 +1085,7 @@ export async function createServer(
   const graphQueryService = ctx.graphQueryService ?? await createGraphQueryService(ctx);
   const graphSearchHandlers = createGraphSearchHandlers(graphQueryService);
   ctx.graphQueryService = graphQueryService;
-  fastify.addHook('onClose',async()=>{await graphQueryService.close();ctx.indexManager.close();});
+  fastify.addHook('onClose',async()=>{await ctx.sourceRetrieval?.close();await graphQueryService.close();ctx.indexManager.close();});
 
   // Extraction infrastructure (runner + metrics) is built in initializeApp
   // so the compile edge exists for every boot path; here we only bind the

@@ -1,0 +1,64 @@
+version: '1'
+chunkChars: 1800
+overlapChars: 128
+maxSourceBytes: 1048576
+workerIntervalMs: 1000
+graphSeedLimit: 8
+tokenizer: unicode61 remove_diacritics 2 tokenchars '._-'
+ranking:
+  phrase: 8
+  token: 2
+  identity: 20
+  graph: 1
+lifecycle:
+  path: state
+  values:
+    draft: draft
+    in_review: in-review
+    approved: approved
+    effective: effective
+    superseded: superseded
+    archived: archived
+action:
+  kind: audit-event
+  subjectPath: subjectId
+  pinsPaths:
+  - data.requestRefs
+  - data.inputs
+  - data.outputs
+adapters:
+  action-requests:
+    sourceClass: request
+    meaning: request
+    messagePath: origin.messageId
+  record-descriptions:
+    sourceClass: record
+    meaning: document
+  protocol-text:
+    sourceClass: protocol
+    meaning: document
+    sectionIdPaths:
+    - id
+    - stepId
+  controlled-document:
+    sourceClass: controlled-document
+    meaning: document
+  extracted-documents:
+    sourceClass: extracted-document
+    meaning: document
+    diagnosticsPath: extractionDiagnostics
+    pagePath: pageNumber
+    attachments:
+    - path: file.stored_path
+      kind: repository-file
+    - path: dataReferenceRef.id
+      kind: record
+extractorVersion: stored-text-and-safe-html-v1
+relationPriority:
+- used_input
+- requested_by
+- produced
+- scientific_decision
+- signed
+- executed
+- refers_to

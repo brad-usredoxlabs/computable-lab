@@ -63,6 +63,7 @@ describe('MCP Server', () => {
 
   afterAll(async () => {
     await server?.close();
+    await ctx?.sourceRetrieval?.close();
     await ctx?.graphQueryService?.close();
     ctx?.indexManager.close();
     ctx?.jsonLdIndex.close();

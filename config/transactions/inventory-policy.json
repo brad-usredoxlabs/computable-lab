@@ -1,5 +1,19 @@
 [
   {
+    "prefix": "server/src/retrieval/PassageIndex.ts",
+    "owner": "versioned-passage-index",
+    "boundary": "Derived local SQLite manifests, passages and resumable extraction queue only; exact committed source reads, no canonical records, Git publication or execution.",
+    "migration": "provenance-retrieval-phase-4",
+    "notes": "Only explicitly admitted scalar text adapters. Search and reopen recheck current source permissions. Save queues metadata; extraction runs later in bounded batches."
+  },
+  {
+    "prefix": "server/src/retrieval/",
+    "owner": "versioned-passage-index",
+    "boundary": "Derived local SQLite manifests, passages and resumable extraction queue only; exact committed source reads, no canonical records, Git publication or execution.",
+    "migration": "provenance-retrieval-phase-4",
+    "notes": "Only explicitly admitted scalar text adapters. Search and reopen recheck current source permissions. Save queues metadata; extraction runs later in bounded batches."
+  },
+  {
     "prefix": "server/src/index/MetadataCache.ts",
     "owner": "record-indexing",
     "boundary": "Atomic local SQLite metadata snapshot or committed receipt delta; no canonical record or Git writes.",

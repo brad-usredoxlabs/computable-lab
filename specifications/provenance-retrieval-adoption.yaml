@@ -4,7 +4,7 @@ baseline: 870ae1c95254e011007ffd213833be90c782683e
 adoptionComplete: false
 writeInventory:
   path: specifications/transactions/write-inventory.json
-  contentHash: 33bc21e0ff986b81843fb04c2027126f900217c1fc0a4f42cb5be977fcf411de
+  contentHash: 59a57798063e08e1050f3ae6f1d2c0ea2056d45f5d1483f1cb2c52edeeaf95c6
   kinds:
     - record-write
     - repository-write
@@ -869,3 +869,18 @@ sharedCoverage:
       Canonical request publication and the Phase 5 tools remain disabled. A missing/stale metadata cache needs
       authoritative reconciliation; completed graph backfill is bounded and resumable. JSON-LD passage coverage
       remains partial.
+  - id: authorized-versioned-passages
+    status: verified
+    scope: Declared source text adapters, exact published Git and native revision locators, permission-scoped
+      FTS5 ranking and cursors, recorded graph connections, action-bound source reads, current/historical
+      lifecycle disclosure, extraction and attachment diagnostics, bounded deferred indexing and durable jobs.
+    tests:
+      - server/src/retrieval/PassageAdapters.test.ts
+      - server/src/retrieval/PassageIndex.test.ts
+      - server/src/retrieval/SourceRetrievalService.test.ts
+      - server/src/mcp/McpServer.test.ts
+    limits: Synthetic fixtures over real canonical schemas, private policies, native revisions, audit pins,
+      disposable Git and SQLite. Production p95, startup and Save overhead remain unmeasured. Canonical
+      provenance publication, remaining admission qualification and Phase 5 agent tools remain unadmitted.
+      Repository Markdown and unlinked legacy conversation archives remain disabled. Retained extraction
+      does not establish that original attachment bytes are available from a separate storage provider.

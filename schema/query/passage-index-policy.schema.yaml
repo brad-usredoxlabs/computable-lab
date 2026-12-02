@@ -1,0 +1,157 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/passage-index-policy.schema.yaml
+type: object
+additionalProperties: false
+required:
+- relationPriority
+- version
+- chunkChars
+- overlapChars
+- maxSourceBytes
+- workerIntervalMs
+- graphSeedLimit
+- tokenizer
+- ranking
+- lifecycle
+- action
+- adapters
+- extractorVersion
+properties:
+  version:
+    type: string
+    minLength: 1
+  chunkChars:
+    type: integer
+    minimum: 1
+  overlapChars:
+    type: integer
+    minimum: 1
+  maxSourceBytes:
+    type: integer
+    minimum: 1
+  workerIntervalMs:
+    type: integer
+    minimum: 1
+  graphSeedLimit:
+    type: integer
+    minimum: 1
+  tokenizer:
+    const: unicode61 remove_diacritics 2 tokenchars '._-'
+  ranking:
+    type: object
+    additionalProperties: false
+    required:
+    - phrase
+    - token
+    - identity
+    - graph
+    properties:
+      phrase:
+        type: integer
+        minimum: 1
+      token:
+        type: integer
+        minimum: 1
+      identity:
+        type: integer
+        minimum: 1
+      graph:
+        type: integer
+        minimum: 1
+  lifecycle:
+    type: object
+    additionalProperties: false
+    required:
+    - path
+    - values
+    properties:
+      path:
+        type: string
+        minLength: 1
+      values:
+        type: object
+        additionalProperties:
+          enum:
+          - draft
+          - in-review
+          - approved
+          - effective
+          - superseded
+          - archived
+  action:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - subjectPath
+    - pinsPaths
+    properties:
+      kind:
+        type: string
+        minLength: 1
+      subjectPath:
+        type: string
+        minLength: 1
+      pinsPaths:
+        type: array
+        items:
+          type: string
+          minLength: 1
+  adapters:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required:
+      - sourceClass
+      - meaning
+      properties:
+        sourceClass:
+          enum:
+          - request
+          - record
+          - protocol
+          - controlled-document
+          - extracted-document
+        meaning:
+          enum:
+          - request
+          - document
+        messagePath:
+          type: string
+          minLength: 1
+        diagnosticsPath:
+          type: string
+          minLength: 1
+        pagePath:
+          type: string
+          minLength: 1
+        attachments:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - path
+            - kind
+            properties:
+              path:
+                type: string
+                minLength: 1
+              kind:
+                enum:
+                - repository-file
+                - record
+        sectionIdPaths:
+          type: array
+          items:
+            type: string
+            minLength: 1
+  extractorVersion:
+    type: string
+    minLength: 1
+  relationPriority:
+    type: array
+    items:
+      type: string
+      minLength: 1

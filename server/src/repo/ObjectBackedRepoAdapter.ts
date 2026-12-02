@@ -18,6 +18,7 @@ export abstract class ObjectBackedRepoAdapter implements RepoAdapter {
     async publish(plan: TransactionPlan, checks?: TransactionPublicationChecks) { return (await this.repository()).publish(plan, checks); }
     async resumeTransaction(identity:TransactionIdentity){return (await this.repository()).resumeTransaction(identity);}
     async lookupReceipt(identity: TransactionIdentity) { return (await this.repository()).lookupReceipt(identity); }
+    async getFileHeader(path:string,snapshot?:CommittedReadSnapshot) {return (await this.readRepository()).getFileHeader(path,snapshot);}
     async getFile(path: string, snapshot?: CommittedReadSnapshot) { return (await this.readRepository()).getFile(path, snapshot); }
     async getFileBytes(path: string, snapshot?: CommittedReadSnapshot) { return (await this.readRepository()).getFileBytes(path, snapshot); }
     async fileExists(path: string) { return (await this.getFile(path)) !== null; }

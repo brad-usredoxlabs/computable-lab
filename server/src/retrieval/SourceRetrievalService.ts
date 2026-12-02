@@ -1,0 +1,392 @@
+import { randomUUID } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
+import { contentHash } from '../revisions/RecordRevisionService.js';
+import { checkReadBudget, withReadBudget } from '../security/ReadBudget.js';
+import { SourceReadService, retrievalPolicy, type ReadView } from '../security/SourceReadService.js';
+import { createResolveSpineFromContext } from '../resolve/index.js';
+import type { AppContext } from '../server.js';
+import type { IndexEntry } from '../index/types.js';
+import type { RecordWriteBatch } from '../store/transactionTypes.js';
+import type { SourcePin } from '../provenance/ActionContext.js';
+import { projectPassages } from './PassageAdapters.js';
+import { PassageIndex, type Manifest, type IndexedPassage } from './PassageIndex.js';
+import { loadPassagePolicy, pathValue, type PassagePolicy } from './policy.js';
+import { SourceVersions } from './SourceVersions.js';
+import { SourceUnavailable, type Locator, type SourceVersion, type Citation, type Diagnostic, type Connection, type Gap, type SearchRequest, type SearchResult } from './types.js';
+const SCHEMA = 'https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml';
+type Context = Pick<AppContext, 'store' | 'repoAdapter' | 'validator' | 'indexManager'> & Partial<Pick<AppContext, 'sourceReads' | 'appConfig' | 'graphQueryService'>>;
+const gap = (code: Diagnostic['code'], scope: Gap['scope'] = 'source'): Gap => ({ availability: 'unavailable', scope, diagnostic: { code, message: 'Some authorized source material is unavailable; absence is not established.' } });
+export class SourceRetrievalService {
+    readonly policy: PassagePolicy;
+    readonly index: PassageIndex;
+    readonly versions: SourceVersions;
+    readonly reads: SourceReadService;
+    private timer: ReturnType<typeof setInterval> | undefined;
+    private work: Promise<void> | undefined;
+    private closed = false;
+    private failure = false;
+    constructor(readonly ctx: Context, path: string) {
+        this.policy = loadPassagePolicy(ctx.validator);
+        this.index = new PassageIndex(path, this.policy);
+        this.versions = new SourceVersions(ctx.repoAdapter, this.policy, ctx.validator);
+        this.reads = ctx.sourceReads ?? new SourceReadService(ctx.store, ctx.indexManager);
+    }
+    private validate(value: unknown, definition: string) { const result = this.ctx.validator.validate(value, SCHEMA + '#/$defs/' + definition); if (!result.valid)
+        throw Object.assign(new Error('Invalid source retrieval ' + definition + '.'), { status: 400 }); }
+    private state(payload: unknown): string { return this.policy.lifecycle.values[String(pathValue(payload, this.policy.lifecycle.path))] ?? 'current'; }
+    private async project(version: SourceVersion, payload: Record<string, unknown>, adapterId: string, headerHash = '', current = false): Promise<Manifest> {
+        const recordId = version.kind === 'record' ? version.ref.id : version.recordId, sourceHash = contentHash(payload), key = contentHash({ version, adapter: adapterId, policy: this.index.state('policy') });
+        const existing = this.index.manifest(key);
+        if (existing && !current)
+            return existing;
+        const projected = await projectPassages(payload, adapterId, this.policy), metadata = this.policy.adapters[adapterId]!;
+        if (projected.passages.length > this.policy.budgets.maxIndexBatchRows) {
+            projected.passages = [];
+            projected.state = 'failed';
+            projected.diagnostic = { code: 'budget-exceeded', message: 'Source text exceeds the bounded passage indexing budget.' };
+        }
+        const manifest: Manifest = { key, recordId, adapterId, adapterVersion: this.policy.version, extractorVersion: this.policy.extractorVersion, sourceHash, headerHash, version, state: projected.state, sourceState: this.state(payload), ...(projected.diagnostic ? { diagnostic: projected.diagnostic } : {}) };
+        const citations: Citation[] = projected.passages.map(p => ({ id: contentHash({ key, path: p.fieldPath, anchor: p.anchor }), sourceClass: metadata.sourceClass, meaning: metadata.meaning, sourceState: manifest.sourceState, excerpt: p.text, locator: { ...version, ...(version.kind === 'record-commit' ? { contentHash: sourceHash } : {}), fieldPath: p.fieldPath, adapter: { id: adapterId, version: this.policy.version }, anchor: p.anchor, textHash: p.textHash } }));
+        this.index.put(manifest, citations, current);
+        return manifest;
+    }
+    /** Called after the canonical commit. Only tiny durable queue writes happen on Save. */
+    enqueueBatch(batch: RecordWriteBatch) { this.enqueue([...batch.upserts.map(r => r.recordId), ...batch.deletes]); }
+    enqueue(ids: string[]) { if (!this.closed)
+        this.index.enqueue(ids); }
+    private async reconcile() {
+        const headers = await this.ctx.indexManager.query({}), eligible = new Map(headers.filter(h => this.versions.adapter(h.schemaId)).map(h => [h.recordId, h]));
+        const current = new Map(this.index.current().map(c => [c.record_id, c]));
+        const ids: string[] = [];
+        for (const [id, h] of eligible)
+            if (current.get(id)?.header_hash !== h.hash)
+                ids.push(id);
+        for (const id of current.keys())
+            if (!eligible.has(id))
+                this.index.removeCurrent(id);
+        if (ids.length)
+            this.enqueue(ids);
+    }
+    private async drain() {
+        const entries = new Map((await this.ctx.indexManager.query({})).map(h => [h.recordId, h]));
+        let bytes = 0;
+        for (const job of this.index.jobs(this.policy.budgets.maxIndexBatchRows)) {
+            if (this.closed)
+                break;
+            const entry = entries.get(job.record_id), adapterId = entry && this.versions.adapter(entry.schemaId);
+            if (!entry || !adapterId) {
+                this.index.removeCurrent(job.record_id);
+                this.index.acknowledge(job.record_id, job.sequence);
+                continue;
+            }
+            try {
+                const version = await this.versions.header(entry);
+                const header = await this.ctx.repoAdapter.getFileHeader!(entry.path, { repositoryId: version.repositoryId, commit: version.commit });
+                if (bytes && bytes + (header?.size ?? 0) > this.policy.budgets.maxIndexBatchBytes)
+                    break;
+                bytes += header?.size ?? 0;
+                const payload = await this.versions.committed(version);
+                // An edit queued during extraction must not publish this obsolete body as current.
+                const now = (await this.ctx.indexManager.query({})).find(h => h.recordId === entry.recordId);
+                await this.project(version, payload, adapterId, entry.hash ?? '', now?.hash === entry.hash);
+            }
+            catch (error) {
+                const manifest: Manifest = { key: contentHash({ id: entry.recordId, hash: entry.hash, policy: this.index.state('policy') }), recordId: entry.recordId, adapterId, adapterVersion: this.policy.version, extractorVersion: this.policy.extractorVersion, sourceHash: '', headerHash: entry.hash ?? '', state: 'failed', sourceState: 'unknown', diagnostic: { code: error instanceof SourceUnavailable ? error.code : 'version-unavailable', message: 'Source version unavailable.' } };
+                // Failed sources have no citation or invented version identity.
+                this.index.put(manifest, [], true);
+            }
+            this.index.acknowledge(job.record_id, job.sequence);
+            await setImmediate();
+        }
+    }
+    async rebuild() { await this.reconcile(); while (this.index.jobs(1).length) {
+        await this.run(false);
+        if (this.failure)
+            throw new Error('Passage indexing unavailable.');
+    } }
+    private run(reconcile = true): Promise<void> { if (this.work)
+        return this.work; this.work = (async () => { try {
+        if (reconcile)
+            await this.reconcile();
+        await this.drain();
+        this.failure = false;
+    }
+    catch {
+        this.failure = true;
+    } })().finally(() => { this.work = undefined; }); return this.work; }
+    start() { if (this.timer || this.closed)
+        return; void this.run(); this.timer = setInterval(() => void this.run(), this.policy.workerIntervalMs); this.timer.unref(); }
+    async close() { this.closed = true; if (this.timer)
+        clearInterval(this.timer); await this.work; this.index.close(); }
+    private async verifyView(view: ReadView) { const fresh = await this.reads.view(); if (fresh.commit !== view.commit || contentHash([...fresh.ids].sort()) !== contentHash([...view.ids].sort()))
+        throw new SourceUnavailable(); }
+    private allowed(entry: IndexEntry, view: ReadView, request: SearchRequest): boolean {
+        const adapterId = this.versions.adapter(entry.schemaId), scope = request.scope;
+        return view.ids.has(entry.recordId) && Boolean(adapterId) && (!scope?.recordIds || scope.recordIds.includes(entry.recordId)) && (!scope?.adapterIds || scope.adapterIds.includes(adapterId!)) && (!scope?.projectIds || scope.projectIds.some(p => entry.projectIds?.includes(p) || entry.links?.studyId === p));
+    }
+    private async selected(request: SearchRequest, view: ReadView, gaps: Gap[], recorded: Map<string, Connection[]>): Promise<Manifest[]> {
+        const version = request.version ?? { mode: 'current' };
+        if (version.mode === 'current') {
+            const current = new Map(this.index.current().map(c => [c.record_id, c]));
+            const selected: Manifest[] = [];
+            for (const entry of view.entries.values())
+                if (this.allowed(entry, view, request)) {
+                    const row = current.get(entry.recordId), manifest = row && this.index.manifest(row.manifest_key);
+                    if (!row || row.header_hash !== entry.hash || !manifest) {
+                        gaps.push(gap('index-not-current'));
+                        continue;
+                    }
+                    if (manifest.state === 'failed') {
+                        gaps.push(gap(manifest.diagnostic?.code ?? 'version-unavailable'));
+                        continue;
+                    }
+                    selected.push(manifest);
+                }
+            return selected;
+        }
+        let pins: SourcePin[] = [];
+        if (version.mode === 'explicit')
+            pins = version.sourcePins;
+        else {
+            // Current authorized audit owners supply actual native pins; text similarity never supplies inputs.
+            const audits = [...view.entries.values()].filter(e => view.ids.has(e.recordId) && e.kind === this.policy.action.kind);
+            if (audits.length > this.policy.budgets.maxIndexBatchRows)
+                gaps.push(gap('index-not-current', 'causal-link'));
+            for (const entry of audits.slice(0, this.policy.budgets.maxIndexBatchRows)) {
+                try {
+                    const proof = await this.versions.header(entry, view.commit), payload = await this.versions.committed(proof);
+                    if (pathValue(payload, this.policy.action.subjectPath) !== version.actionId || pathValue(payload, retrievalPolicy.provenance.subjectTypePath) !== retrievalPolicy.provenance.actionSubjectType)
+                        continue;
+                    for (const path of this.policy.action.pinsPaths) {
+                        const values = pathValue(payload, path);
+                        if (Array.isArray(values))
+                            for (const value of values) {
+                                if (this.ctx.validator.validate(value, 'https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin').valid) {
+                                    const pin = value as SourcePin;
+                                    pins.push(pin);
+                                    const relation = retrievalPolicy.provenance.actionEdges.find(edge => edge.path === path + '.*.id')?.verb;
+                                    if (relation)
+                                        recorded.set(pin.id, [...(recorded.get(pin.id) ?? []), { relation, source: entry.recordId, target: pin.id, proof }]);
+                                }
+                            }
+                    }
+                }
+                catch {
+                    gaps.push(gap('version-unavailable', 'causal-link'));
+                }
+            }
+            if (!pins.length)
+                gaps.push(gap('missing-link', 'causal-link'));
+        }
+        if (pins.length > this.policy.budgets.maxIndexBatchRows)
+            gaps.push(gap('index-not-current'));
+        const selected: Manifest[] = [];
+        for (const pin of [...new Map(pins.map(p => [contentHash(p), p])).values()].slice(0, this.policy.budgets.maxIndexBatchRows)) {
+            checkReadBudget();
+            const entry = view.entries.get(pin.id);
+            // Explicit missing/revoked sources get the same diagnostic; excluded numeric sources aren't loaded.
+            if (!entry || !view.ids.has(pin.id)) {
+                gaps.push(gap('unavailable-source'));
+                continue;
+            }
+            if (!this.allowed(entry, view, request))
+                continue;
+            try {
+                const source = await this.versions.pinned(pin, view);
+                const manifest = await this.project(source.version, source.payload, source.adapterId);
+                if (manifest.state === 'failed')
+                    gaps.push(gap(manifest.diagnostic?.code ?? 'version-unavailable'));
+                else
+                    selected.push(manifest);
+            }
+            catch {
+                gaps.push(gap('version-unavailable'));
+            }
+        }
+        return selected;
+    }
+    private async connections(seeds: string[], view: ReadView, gaps: Gap[]): Promise<Map<string, Connection[]>> {
+        const result = new Map<string, Connection[]>(), engine = this.ctx.graphQueryService?.engine;
+        if (!engine) {
+            if (seeds.length)
+                gaps.push(gap('index-not-current', 'causal-link'));
+            return result;
+        }
+        let frontier = seeds.slice(0, this.policy.graphSeedLimit).map(id => ({ id, path: [] as Connection[] }));
+        const seen = new Set<string>();
+        for (let depth = 0; depth < this.policy.budgets.maxGraphDepth && frontier.length; depth++) {
+            const next: typeof frontier = [];
+            for (const { id, path } of frontier) {
+                checkReadBudget();
+                if (seen.has(id))
+                    continue;
+                if (seen.size >= this.policy.budgets.maxGraphNodes) {
+                    gaps.push(gap('budget-exceeded', 'causal-link'));
+                    return result;
+                }
+                seen.add(id);
+                try {
+                    const graph = await engine.execute({ op: 'get', objectId: id, includeProvenance: true });
+                    if (graph.freshness && !graph.freshness.complete) {
+                        gaps.push(gap('index-not-current', 'causal-link'));
+                        continue;
+                    }
+                    const priority = (verb: string) => { const index = this.policy.relationPriority.indexOf(verb); return index < 0 ? this.policy.relationPriority.length : index; };
+                    for (const edge of graph.relationships.sort((a, b) => priority(a.verb) - priority(b.verb))) {
+                        const owner = edge.provenance?.recordId, entry = owner && view.entries.get(owner);
+                        if (!entry || !view.ids.has(entry.recordId))
+                            continue;
+                        const target = edge.source === id ? edge.target : edge.source;
+                        const proof = await this.versions.header(entry, view.commit), connection = { relation: edge.verb, source: edge.source, target: edge.target, proof };
+                        const connected = [...path, connection];
+                        if (!result.has(target))
+                            result.set(target, connected);
+                        next.push({ id: target, path: connected });
+                    }
+                }
+                catch {
+                    gaps.push(gap('index-not-current', 'causal-link'));
+                }
+            }
+            frontier = next;
+        }
+        return result;
+    }
+    private async resolve(query: string, view: ReadView, gaps: Gap[]): Promise<string[]> {
+        // Existing controlled identity/alias resolver, with remote providers disabled and bounded local sources.
+        const eligible = [...view.entries.values()].filter(e => view.ids.has(e.recordId) && this.versions.adapter(e.schemaId));
+        let truncated = false;
+        const maxRows = this.policy.budgets.maxIndexBatchRows;
+        const store = new Proxy(view.store, { get: (target, key) => {
+                if (key === 'list')
+                    return async (q: {
+                        kind?: string;
+                        schemaId?: string;
+                        limit?: number;
+                    } = {}) => {
+                        const permitted = [...view.entries.values()].filter(e => view.ids.has(e.recordId) && (!q.kind || e.kind === q.kind) && (!q.schemaId || e.schemaId === q.schemaId));
+                        const bound = Math.min(q.limit ?? maxRows, maxRows);
+                        if (permitted.length > bound) truncated = true;
+                        const selected = permitted.slice(0, bound);
+                        if (selected.every(e => this.versions.adapter(e.schemaId)))
+                            return selected.map(e => ({ recordId: e.recordId, schemaId: e.schemaId, payload: { kind: e.kind, title: e.title } }));
+                        return target.list({ ...q, limit: bound });
+                    };
+                const value = Reflect.get(target, key);
+                return typeof value === 'function' ? value.bind(target) : value;
+            } });
+        const resolved = await createResolveSpineFromContext({ store, extraRecordKinds: [...new Set(eligible.flatMap(e => e.kind ? [e.kind] : []))] }).resolve(query, { localOnly: true, limit: this.policy.graphSeedLimit });
+        if (truncated) gaps.push(gap('budget-exceeded'));
+        return resolved.map(r => r.curie.replace(/^local:/, '')).filter(id => view.ids.has(id));
+    }
+    async search(request: SearchRequest): Promise<SearchResult> {
+        this.validate(request, 'searchRequest');
+        return withReadBudget(this.policy.budgets.maxQueryMs, async () => {
+            const view = await this.reads.view(), gaps: Gap[] = [];
+            if (this.failure)
+                gaps.push(gap('index-not-current'));
+            const recorded = new Map<string, Connection[]>();
+            const manifests = await this.selected(request, view, gaps, recorded), keys = manifests.map(m => m.key), version = request.version ?? { mode: 'current' };
+            const lexical = this.index.search(keys, request.query, this.policy.budgets.maxIndexBatchRows);
+            if (this.index.lastSearchTruncated)
+                gaps.push(gap('budget-exceeded'));
+            const exact = [...view.entries.values()].filter(e => view.ids.has(e.recordId) && (e.recordId === request.query || e.title?.toLowerCase() === request.query.toLowerCase())).map(e => e.recordId);
+            const seeds = [...new Set([...(request.scope?.relatedTo ?? []).filter(id => view.ids.has(id)), ...exact, ...lexical.slice(0, this.policy.graphSeedLimit).map(h => this.index.manifest(h.manifestKey)!.recordId)])];
+            if (!seeds.length && version.mode === 'current')
+                seeds.push(...await this.resolve(request.query, view, gaps));
+            const connections = version.mode === 'current' ? await this.connections(seeds, view, gaps) : recorded;
+            const selectedByRecord = new Map(manifests.map(m => [m.recordId, m]));
+            const graphKeys = [...new Set(version.mode === 'current' ? [...seeds, ...connections.keys()] : seeds)].flatMap(id => selectedByRecord.has(id) ? [selectedByRecord.get(id)!.key] : []);
+            const candidates = new Map<string, IndexedPassage & {
+                score: number;
+            }>();
+            for (const row of this.index.passages(graphKeys, this.policy.budgets.maxIndexBatchRows))
+                candidates.set(row.citation.id, { ...row, score: exact.includes(this.index.manifest(row.manifestKey)!.recordId) ? this.policy.ranking.identity : this.policy.ranking.graph });
+            for (const row of lexical)
+                candidates.set(row.citation.id, row);
+            const ranked = [...candidates.values()].sort((a, b) => b.score - a.score || a.citation.id.localeCompare(b.citation.id));
+            const context = contentHash({ query: request.query, scope: request.scope, version, actor: view.actor, ids: [...view.ids].sort(), commit: view.commit, keys: keys.sort(), generation: this.index.state('generation') });
+            let offset = 0;
+            if (request.cursor) {
+                try {
+                    const cursor = JSON.parse(Buffer.from(request.cursor, 'base64url').toString());
+                    if (cursor.context !== context || !Number.isSafeInteger(cursor.offset) || cursor.offset < 0)
+                        throw new Error();
+                    offset = cursor.offset;
+                }
+                catch {
+                    throw Object.assign(new Error('The source search cursor is invalid or stale.'), { status: 400 });
+                }
+            }
+            const limit = Math.min(request.limit ?? this.policy.budgets.maxHits, this.policy.budgets.maxHits);
+            const pointers = new Map(this.index.current().map(row => [row.record_id, row]));
+            const hits = ranked.slice(offset, offset + limit).map(row => { const manifest = this.index.manifest(row.manifestKey)!; const current = pointers.get(manifest.recordId); const currentManifest = current && this.index.manifest(current.manifest_key); const reliable = current && current.header_hash === view.entries.get(manifest.recordId)?.hash && currentManifest; const uncertain = version.mode !== 'current' && !reliable; const historical = version.mode !== 'current' && Boolean(reliable) && currentManifest?.sourceHash !== manifest.sourceHash; if (version.mode !== 'current' && !reliable)
+                gaps.push(gap('index-not-current')); return { citation: { ...row.citation, ...(historical || uncertain ? { sourceState: uncertain ? 'unknown' : 'historical', capturedState: row.citation.sourceState } : {}) }, connections: connections.get(manifest.recordId) ?? [] }; });
+            const uniqueGaps = [...new Map(gaps.map(g => [g.scope + g.diagnostic.code, g])).values()];
+            const result: SearchResult = { schemaVersion: 1, queryId: randomUUID(), version, freshness: { state: uniqueGaps.some(g => g.diagnostic.code === 'index-not-current') ? 'catching-up' : 'current', ...(view.commit ? { watermark: view.commit } : {}) }, completeness: uniqueGaps.length ? 'partial' : 'complete', hits, gaps: uniqueGaps, ...(offset + limit < ranked.length ? { nextCursor: Buffer.from(JSON.stringify({ context, offset: offset + limit })).toString('base64url') } : {}) };
+            await this.verifyView(view);
+            checkReadBudget();
+            this.validate(result, 'searchResult');
+            return result;
+        });
+    }
+    async readSource(request: {
+        locator: Locator;
+        offset?: number;
+        length?: number;
+    }): Promise<Citation> {
+        this.validate(request, 'readSourceRequest');
+        return withReadBudget(this.policy.budgets.maxSourceReadMs, async () => {
+            const view = await this.reads.view(), locator = request.locator, id = locator.kind === 'record' ? locator.ref.id : locator.recordId;
+            const entry = view.entries.get(id);
+            if (!entry || !view.ids.has(id))
+                throw new SourceUnavailable();
+            const adapterId = this.versions.adapter(entry.schemaId);
+            if (adapterId !== locator.adapter.id || locator.adapter.version !== this.policy.version)
+                throw new SourceUnavailable('version-unavailable');
+            try {
+                const source = locator.kind === 'record' ? await this.versions.pinned(locator.ref, view) : { payload: await this.versions.committed(locator) };
+                if (locator.kind === 'record-commit' && contentHash(source.payload) !== locator.contentHash)
+                    throw new SourceUnavailable('version-unavailable');
+                const projected = await projectPassages(source.payload, adapterId, this.policy);
+                if (projected.state === 'failed')
+                    throw new SourceUnavailable('extraction-unavailable');
+                const identity = (anchor: Locator['anchor']) => { const { span, ...rest } = anchor; return rest; };
+                const span = locator.anchor.span;
+                const passage = projected.passages.find(p => p.fieldPath === locator.fieldPath && p.textHash === locator.textHash && contentHash(identity(p.anchor)) === contentHash(identity(locator.anchor)) && Boolean(span && p.start <= span.start && p.end >= span.end && span.end > span.start));
+                if (!passage || !span)
+                    throw new SourceUnavailable('version-unavailable');
+                const offset = request.offset ?? 0, length = Math.min(request.length ?? (span.end - span.start), this.policy.budgets.maxSourceChars), excerpt = passage.text.slice(span.start - passage.start + offset, Math.min(span.end - passage.start, span.start - passage.start + offset + length));
+                if (!excerpt)
+                    throw new SourceUnavailable('version-unavailable');
+                const anchor = { ...locator.anchor, span: { ...span, start: span.start + offset, end: span.start + offset + excerpt.length } };
+                const diagnostics: Diagnostic[] = [];
+                for (const attachment of this.policy.adapters[adapterId]!.attachments ?? []) {
+                    const target = pathValue(source.payload, attachment.path);
+                    if (typeof target !== 'string' || !target)
+                        continue;
+                    let available = false;
+                    try {
+                        available = attachment.kind === 'record' ? view.ids.has(target) : Boolean(await this.ctx.repoAdapter.getFileHeader?.(target));
+                    }
+                    catch { /* Never expose an attachment path or credential in a diagnostic. */ }
+                    if (!available)
+                        diagnostics.push({ code: 'unavailable-source', message: 'The original attachment is unavailable; this passage is retained extracted text.' });
+                }
+                const current = await this.versions.header(entry, view.commit), historical = locator.kind === 'record-commit' ? current.blobHash !== locator.blobHash : contentHash(await this.versions.committed(current)) !== contentHash(source.payload);
+                const metadata = this.policy.adapters[adapterId]!;
+                const result: Citation = { id: contentHash({ locator, offset, length }), sourceClass: metadata.sourceClass, meaning: metadata.meaning, sourceState: historical ? 'historical' : this.state(source.payload), ...(historical ? { capturedState: this.state(source.payload) } : {}), locator: { ...locator, anchor }, excerpt, ...(diagnostics.length ? { diagnostics } : {}) };
+                this.validate(result, 'citation');
+                await this.verifyView(view);
+                checkReadBudget();
+                return result;
+            }
+            catch (error) {
+                if (error instanceof SourceUnavailable)
+                    throw error;
+                throw new SourceUnavailable('version-unavailable');
+            }
+        });
+    }
+}
+export const createSourceRetrievalService = (ctx: Context, path: string) => new SourceRetrievalService(ctx, path);

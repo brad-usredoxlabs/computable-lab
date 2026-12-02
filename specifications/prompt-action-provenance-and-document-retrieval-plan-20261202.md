@@ -273,6 +273,8 @@ artifacts performs no full signal-payload scan and no blocking full rebuild.
 
 ## Phase 4 — Index versioned document passages and combine search with graph context
 
+Implementation: [Phase 4 record](prompt-action-provenance-phase4-20261202.md).
+
 Deliver:
 
 - Source adapters for the Phase 1 corpus, reusing existing extraction/chunking
