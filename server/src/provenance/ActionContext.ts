@@ -1,3 +1,4 @@
+import type {ResolvedCitationReference} from '../retrieval/types.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import type {RecordStore} from '../store/types.js';
 import type {TransactionRequest, TransactionResult} from '../transactions/contract.js';
@@ -14,6 +15,8 @@ export interface ActionContext {
   requestIds: string[];
   ancestors: string[];
   linkage(): NativeActionLinkage | undefined;
+  retrievals?():ResolvedCitationReference[];
+  rememberRetrievals?(refs:ResolvedCitationReference[]):Promise<void>;
   stage(request: TransactionRequest): Promise<void>;
   settle(request: TransactionRequest, outcome: TransactionResult): Promise<void>;
 }

@@ -4,7 +4,7 @@ baseline: 870ae1c95254e011007ffd213833be90c782683e
 adoptionComplete: false
 writeInventory:
   path: specifications/transactions/write-inventory.json
-  contentHash: 59a57798063e08e1050f3ae6f1d2c0ea2056d45f5d1483f1cb2c52edeeaf95c6
+  contentHash: faac319012f1ed80d8d7fa587bdc36d69a644643607de8ec996be848e323d119
   kinds:
     - record-write
     - repository-write
@@ -884,3 +884,20 @@ sharedCoverage:
       provenance publication, remaining admission qualification and Phase 5 agent tools remain unadmitted.
       Repository Markdown and unlinked legacy conversation archives remain disabled. Retained extraction
       does not establish that original attachment bytes are available from a separate storage provider.
+  - id: source-backed-agent-tools
+    status: verified
+    scope: Actual MCP discovery/invocation, equivalent in-process functions and explicitly admitted GC, protocol
+      and sequence NativeReadTools; exact action history, actor-safe citation retention and subsequent draft
+      bindings, quoted-source guidance and denial of unoffered mutations. Chat deliveries retain resolved
+      source locators and later turns reauthorize their source context.
+    tests:
+      - server/src/retrieval/SourceAgentTools.test.ts
+      - server/src/agent-runtime/SourceNativeDiscussion.test.ts
+      - server/src/ai/AgentOrchestrator.nativeDialogue.test.ts
+      - server/src/provenance/ActionProvenance.test.ts
+      - server/src/schema/ProvenanceRetrievalContracts.test.ts
+    limits: Deterministic scripted producer over real native owners, schema registries, actor policies, canonical
+      records, Git and SQLite; not a live-model or scientific certification campaign. Bounded read-tool admission
+      is explicit; canonical publication, full legacy retrieval and historical backfill remain gated. One protocol
+      drafting fixture fails identically at the Phase 4 baseline, independently of source retrieval. Contextual
+      citation/history UI and broad writer adoption remain Phase 6; production/lane rollout remains Phase 7.

@@ -44,6 +44,8 @@ provenance:
   actionEdges:
     - {path: data.requestRefs.*.id, verb: requested_by}
     - {path: data.inputs.*.id, verb: used_input}
+    - {path: data.retrievals.*.locator.recordId, verb: retrieved_context}
+    - {path: data.retrievals.*.locator.ref.id, verb: retrieved_context}
     - {path: data.outputs.*.id, verb: produced}
     - {path: data.execution.receiptRef.id, verb: executed}
     - {path: data.decision.receiptRef.id, verb: scientific_decision}

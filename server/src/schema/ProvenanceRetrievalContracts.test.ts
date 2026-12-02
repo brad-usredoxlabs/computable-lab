@@ -192,13 +192,14 @@ describe('source and retrieval contracts', () => {
 describe('declarative policy and adoption inventory', () => {
   it('validates disabled admission, automatic capture, private ownership and bounded retrieval', () => {
     valid(policy, policySchema);
-    expect(policy.admission.captureEnabled).toBe(false); expect(policy.admission.retrievalEnabled).toBe(false);
+    expect(policy.admission.captureEnabled).toBe(false); expect(policy.admission.retrievalEnabled).toBe(false);expect(policy.admission.readToolsEnabled).toBe(true);
     expect(policy.capture.additionalConfirmation).toBe(false); expect(policy.capture.preserveLiveThread).toBe(true);
     expect(policy.ownership.rule.owner).toBe('creator'); expect(policy.ownership.rule.visibility).toBe('private');
     expect(policy.ownership.inheritResultSharing).toBe(false);
     expect(policy.measurements.status).toBe('not-measured');
   });
   it('rejects premature activation, new confirmation gates, inherited sharing and unbounded reads', () => {
+    const reads = structuredClone(policy);reads.admission.gates.trustedActor='pending';invalid(reads,policySchema);
     const enabled = structuredClone(policy); enabled.admission.captureEnabled = true; invalid(enabled, policySchema);
     const approvals = structuredClone(policy); approvals.capture.additionalConfirmation = true; invalid(approvals, policySchema);
     const sharing = structuredClone(policy); sharing.ownership.inheritResultSharing = true; invalid(sharing, policySchema);
@@ -214,7 +215,7 @@ describe('declarative policy and adoption inventory', () => {
     expect(policy.sourceAdapters['repository-markdown'].enabled).toBe(false);
     expect(policy.sourceAdapters['repository-markdown'].roots).toEqual([]);
     expect(policy.capabilities.map((tool: any) => tool.name)).toEqual(['lab.search', 'lab.read_source', 'lab.action_history']);
-    expect(policy.capabilities.every((tool: any) => !tool.advertised && tool.readOnly && !tool.additionalConfirmation)).toBe(true);
+    expect(policy.capabilities.every((tool: any) => tool.advertised && tool.readOnly && !tool.additionalConfirmation)).toBe(true);
   });
   it('binds source adapters and capabilities to installed schema definitions', async () => {
     for (const adapter of Object.values(policy.sourceAdapters) as any[]) {

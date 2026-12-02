@@ -16,6 +16,7 @@ import {resolveOperationConsent} from './OperationConsent.js';
 import {WORKING_SCHEMA} from '../analysis/WorkingAnalysis.js';
 import {inspectComponentContinuation,readContinuationSource,CONTINUATION_SCHEMA,type ContinuationNativeOwner,type ComponentLifecycle} from './ComponentContinuation.js';
 import {discoverComponents} from './ComponentCatalogue.js';
+import {nativeSourceTools,mergeReadTools} from '../retrieval/SourceTools.js';
 import type {NativeReadTools} from '../ai/NativeReadTools.js';
 import type {RuntimeTask,RuntimeAction,ChatTurn} from './types.js';
 
@@ -160,7 +161,7 @@ export class InteractionController {
   if(!action?.adapterId)return null;
   const spec=await interactionAdapter(this.ctx,action.adapterId),declared=spec.discovery?.aiContext?.readTools??[];
   const readOnly=!task!.currentActionId&&action.status==='consumed',strict=!readOnly&&spec.discovery?.conformanceProfile===NATIVE_AI_PROFILE;
-  if(!declared.length&&!strict&&!spec.discovery?.continuation)return null;
+  if(!declared.length&&!strict&&!spec.discovery?.continuation&&!spec.discovery?.sourceRetrieval)return null;
   const handler=this.readHandler(spec),tools=readOnly?null:await handler.chatReadTools?.(id,snapshot)??null;
   if(strict&&!tools)throw new AgentRuntimeError('The component has no current-source verifier.',503);
   if(tools&&typeof tools.verifyCurrent!=='function')throw new AgentRuntimeError('The component has no native inspection source verifier.',503);
@@ -171,7 +172,15 @@ export class InteractionController {
    if(!definition||!this.ctx.validator.validateWithSchema(args,definition.function.parameters).valid)throw new AgentRuntimeError('Invalid arguments for the declared native inspection tool.',400);
    return tools.execute(name,args);
   }}:null;
-  if(!spec.discovery?.continuation)return nativeTools;
+  const withSourceTools=(reads:NativeReadTools|null)=>{
+   if(!spec.discovery?.sourceRetrieval)return reads;
+   const verifySourceTask=async()=>{
+    const fresh=await this.runtime.get(id),current=fresh.tasks.find(t=>t.taskId===fresh.activeTaskId),selected=current?.actions.find(a=>a.actionId===(current.currentActionId??current.context.componentSourceActionId));
+    if(current?.taskId!==task!.taskId||selected?.actionId!==action.actionId||selected.revision!==action.revision)throw new AgentRuntimeError('The native source discussion changed. Read its current state.',409);
+   };
+   return mergeReadTools(reads,nativeSourceTools(this.ctx,this.actor,spec.discovery.sourceRetrieval.tools,verifySourceTask));
+  };
+  if(!spec.discovery?.continuation)return withSourceTools(nativeTools);
   const initial=snapshot??await this.chatContext(id),lifecycle=object(initial?.lifecycle) as unknown as ComponentLifecycle;
   if(!this.ctx.validator.validate(lifecycle,CONTINUATION_SCHEMA+'#/$defs/snapshot').valid)throw new AgentRuntimeError('Read the current native lifecycle context before continuation inspection.',409);
   const inspectDefinition={type:'function' as const,function:{name:'inspect_component_continuation',description:'Read verified saved outputs, destination readiness, or one declared destination contract. Never navigates, accepts, saves or executes.',parameters:{type:'object',additionalProperties:false,required:['section'],properties:{section:{enum:['completion','destinations','destination']},destination:{type:'string'}},allOf:[{if:{properties:{section:{const:'destination'}}},then:{required:['destination']}}]}}};
@@ -185,7 +194,7 @@ export class InteractionController {
    const refreshed=await this.continuation(id,current!,selected!,spec,handler);
    if(contentHash(refreshed)!==contentHash(lifecycle))throw new AgentRuntimeError('Continuation readiness changed while this request was being prepared. Read its current state.',409);
   };
-  return {definitions:[...(nativeTools?.definitions??[]),inspectDefinition],verifyCurrent,execute:async(name:string,args:Record<string,unknown>)=>{
+  return withSourceTools({definitions:[...(nativeTools?.definitions??[]),inspectDefinition],verifyCurrent,execute:async(name:string,args:Record<string,unknown>)=>{
    if(name!==inspectDefinition.function.name){if(!nativeTools)throw new AgentRuntimeError('Choose a declared native inspection tool.',400);await verifyCurrent();return nativeTools.execute(name,args)}
    if(!this.ctx.validator.validateWithSchema(args,inspectDefinition.function.parameters).valid)throw new AgentRuntimeError('Invalid continuation inspection arguments.',400);
    await verifyCurrent();
@@ -195,7 +204,7 @@ export class InteractionController {
    if(!destination)throw new AgentRuntimeError('Choose a declared destination.',400);
    const catalogue=await discoverComponents(this.ctx,{componentId:destination.component});
    await verifyCurrent();return {readiness:destination,component:catalogue.components[0]??null};
-  }};
+  }});
  }
  async get(id:string):Promise<Awaited<ReturnType<typeof readAgentTask>>>{
   const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);

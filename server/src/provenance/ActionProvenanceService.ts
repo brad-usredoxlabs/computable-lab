@@ -1,3 +1,6 @@
+import type {Citation,ResolvedCitationReference} from '../retrieval/types.js';
+import {sourceToolPolicy} from '../retrieval/SourceTools.js';
+import {textHash} from '../retrieval/PassageAdapters.js';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
@@ -23,7 +26,7 @@ interface CapturedRequest {
   capture:{mode:'live';policyVersion:1;sourceHash:string};
 }
 type Audit={kind:'audit-event';recordId:string;actor:string;action:string;subjectType:'action';subjectId:string;occurredAt:string;data:Record<string,unknown>};
-interface ActionState {actor:string;id:string;requestIds:string[];operation:{component:string;id:string};parentActionId?:string;events:Audit[];deferred:Record<string,Audit[]>;published:string[];transactions:Record<string,{request:TransactionRequest;events:Audit[];included:Array<{actionId:string;eventIds:string[]}>;state:'prepared'|'committed'|'not-committed'|'outcome-unknown';commit?:string}>}
+interface ActionState {retrievals?:ResolvedCitationReference[];actor:string;id:string;requestIds:string[];operation:{component:string;id:string};parentActionId?:string;events:Audit[];deferred:Record<string,Audit[]>;published:string[];transactions:Record<string,{request:TransactionRequest;events:Audit[];included:Array<{actionId:string;eventIds:string[]}>;state:'prepared'|'committed'|'not-committed'|'outcome-unknown';commit?:string}>}
 interface Binding {actor:string;requestIds:string[];actionIds?:string[]}
 interface Policy {
   version:1;journal:{enabled:boolean;entryPoints:string[];interactionOperations:string[];maxCaptureBytes:number;maxEventsPerAction:number;recoveryIntervalMs:number;maxRecoveryActors:number;nativeLinkageSchemas:string[];scientificOperations:Record<string,string[]>;nativeResultBindings:Array<{path:string;namespace:string}>;nativeInputBindings:Array<{adapter:string;field:string;kind:string}>};
@@ -103,10 +106,30 @@ export class ActionProvenanceService {
     });
     return {request,parents};
   }
+  async recordRetrieved(citations:Citation[]) {
+    const frame=currentAction();if(!frame?.rememberRetrievals)return;
+    const refs:ResolvedCitationReference[]=citations.map(citation=>{
+      this.validate(citation,BASE+'query/source-retrieval.schema.yaml#/$defs/citation');
+      return {citationId:citation.id,locator:citation.locator,excerptHash:textHash(citation.excerpt),meaning:citation.meaning,sourceState:citation.sourceState,usage:'retrieved-context'};
+    });
+    await frame.rememberRetrievals(refs);
+  }
+  private async boundRetrievals(actor:string,key?:string):Promise<ResolvedCitationReference[]> {
+    if(!key)return [];
+    const binding=await this.journal.read<Binding>(actor,'bindings',contentHash(key),'binding');
+    if(binding&&binding.actor!==actor)throw new Error('The source binding belongs to another actor.');
+    const refs=new Map<string,ResolvedCitationReference>();
+    for(const id of (binding?.actionIds??[]).slice(-this.policy.budgets.maxJournalBatchEntries)){
+      const state=await this.journal.read<ActionState>(actor,'actions',id,'action');
+      for(const ref of state?.retrievals??[])refs.set(contentHash(ref),ref);
+    }
+    if(refs.size>sourceToolPolicy.maxCitationsPerAction)throw new Error('The source context exceeds the action citation budget.');
+    return [...refs.values()];
+  }
   private event(state:ActionState,phase:string,key:string,data:Record<string,unknown>,refs:SourcePin[]):Audit {
     const recordId='EVT-'+contentHash([state.id,phase,key]).slice(0,32).toUpperCase();
     const prior=state.events.find(event=>event.recordId===recordId);if(prior)return prior;
-    const event:Audit={kind:'audit-event',recordId,actor:state.actor,action:'provenance_'+phase,subjectType:'action',subjectId:state.id,occurredAt:new Date().toISOString(),data:{schemaVersion:1,requestRefs:refs,operation:state.operation,inputs:[],outputs:[],...(state.parentActionId?{parentActionId:state.parentActionId}:{}),...data}};
+    const event:Audit={kind:'audit-event',recordId,actor:state.actor,action:'provenance_'+phase,subjectType:'action',subjectId:state.id,occurredAt:new Date().toISOString(),data:{schemaVersion:1,requestRefs:refs,operation:state.operation,inputs:[],outputs:[],...(state.retrievals?.length?{retrievals:state.retrievals}:{}),...(state.parentActionId?{parentActionId:state.parentActionId}:{}),...data}};
     this.validate(event,BASE+'audit-event.schema.yaml');return event;
   }
   private async changeAction<T>(frame:Pick<ActionContext,'actor'|'actionId'|'requestIds'>,operation:{component:string;id:string},parent:string|undefined,work:(state:ActionState,refs:SourcePin[])=>Promise<T>) {
@@ -121,11 +144,19 @@ export class ActionProvenanceService {
       return {value:state,result};
     });
   }
-  private async enter<T>(actor:string,requestIds:string[],operation:{component:string;id:string},key:string,work:()=>Promise<T>,parent=currentAction()) {
+  private async enter<T>(actor:string,requestIds:string[],operation:{component:string;id:string},key:string,work:()=>Promise<T>,parent=currentAction(),inherited:ResolvedCitationReference[]=[]) {
     if(parent&&parent.actor!==actor)throw new Error('A provenance operation cannot change actor.');
     const actionId='ACT-'+contentHash([actor,operation,key,parent?.actionId]).slice(0,32).toUpperCase(),requests=await Promise.all(requestIds.map(id=>this.readRequest(actor,id)));
-    const frame:ActionContext={actor,actionId,requestIds,ancestors:parent?[...parent.ancestors,parent.actionId]:[],linkage:()=>this.policy.admission.captureEnabled?{schemaVersion:1,requestRefs:requests.map(request=>this.pin(request)),actionIds:[actionId]}:undefined,stage:request=>this.stage(frame,request),settle:(request,outcome)=>this.settle(frame,request,outcome)};
-    await this.changeAction(frame,operation,parent?.actionId,async(state,refs)=>{const event=this.event(state,'requested','request',{},refs);if(!state.events.some(item=>item.recordId===event.recordId))state.events.push(event);});
+    let retrievals=[...new Map([...(parent?.retrievals?.()??[]),...inherited].map(ref=>[contentHash(ref),ref])).values()];
+    const frame:ActionContext={actor,actionId,retrievals:()=>retrievals,rememberRetrievals:async(refs)=>{
+      await this.changeAction(frame,operation,parent?.actionId,async(state,pins)=>{
+        const combined=[...new Map([...(state.retrievals??retrievals),...refs].map(ref=>[contentHash(ref),ref])).values()];
+        if(combined.length>sourceToolPolicy.maxCitationsPerAction)throw new Error('The action citation budget is exhausted.');
+        state.retrievals=combined;retrievals=combined;
+        const event=this.event(state,'sources_retrieved',contentHash(refs),{retrievals:refs},pins);if(!state.events.some(e=>e.recordId===event.recordId))state.events.push(event);
+      });
+    },requestIds,ancestors:parent?[...parent.ancestors,parent.actionId]:[],linkage:()=>this.policy.admission.captureEnabled?{schemaVersion:1,requestRefs:requests.map(request=>this.pin(request)),actionIds:[actionId]}:undefined,stage:request=>this.stage(frame,request),settle:(request,outcome)=>this.settle(frame,request,outcome)};
+    await this.changeAction(frame,operation,parent?.actionId,async(state,refs)=>{if(retrievals.length)state.retrievals=retrievals;const event=this.event(state,'requested','request',{},refs);if(!state.events.some(item=>item.recordId===event.recordId))state.events.push(event);});
     return withAction(frame,async()=>{
       try {return await work();}catch(error){
         const transaction=object(object(error).transaction),uncertain=Boolean(actionOutcomeUnknown(error))||['committed','outcome-unknown'].includes(String(transaction.status));
@@ -140,12 +171,12 @@ export class ActionProvenanceService {
     if(!this.policy.journal.enabled)return work();
     if(currentAction()&&currentAction()!.actor!==actor)throw new Error('A provenance request cannot change actor.');
     const {request,parents}=await this.capture(actor,input);
-    return this.enter(actor,[request.id,...parents.filter(id=>id!==request.id)],{component:input.origin.kind==='chat'?'chat-task':input.origin.component,id:input.intent?.operation??'submitted-turn'},request.id,work);
+    return this.enter(actor,[request.id,...parents.filter(id=>id!==request.id)],{component:input.origin.kind==='chat'?'chat-task':input.origin.component,id:input.intent?.operation??'submitted-turn'},request.id,work,currentAction(),await this.boundRetrievals(actor,input.binding));
   }
   async withOperation<T>(actor:string,input:NativeOperation,work:()=>Promise<T>) {
     if(!this.policy.journal.enabled)return work();
     const parent=currentAction(),bound=await this.binding(actor,input.sourceBinding??input.binding);
-    if(parent)return this.enter(actor,[...new Set([...parent.requestIds,...bound])],{component:input.component,id:input.operation},input.key,work,parent);
+    if(parent)return this.enter(actor,[...new Set([...parent.requestIds,...bound])],{component:input.component,id:input.operation},input.key,work,parent,await this.boundRetrievals(actor,input.sourceBinding??input.binding));
     return this.withRequest(actor,{key:input.key,origin:{kind:'direct-ui',component:input.component,entryPoint:input.operation},intent:{operation:input.operation,values:input.values},...(input.sourceBinding??input.binding?{binding:(input.sourceBinding??input.binding)!}:{})},work);
   }
   private transactionFrame(frame:ActionContext,request:TransactionRequest) {return {actor:frame.actor,actionId:'ACT-'+contentHash([frame.actor,frame.actionId,'transaction',request.repositoryId,request.operationId]).slice(0,32).toUpperCase(),requestIds:frame.requestIds};}

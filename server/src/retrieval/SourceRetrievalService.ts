@@ -1,3 +1,5 @@
+import {readActionHistory} from './ActionHistory.js';
+import type {HistoryRequest} from './types.js';
 import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import { contentHash } from '../revisions/RecordRevisionService.js';
@@ -205,7 +207,7 @@ export class SourceRetrievalService {
         }
         return selected;
     }
-    private async connections(seeds: string[], view: ReadView, gaps: Gap[]): Promise<Map<string, Connection[]>> {
+    async connections(seeds: string[], view: ReadView, gaps: Gap[]): Promise<Map<string, Connection[]>> {
         const result = new Map<string, Connection[]>(), engine = this.ctx.graphQueryService?.engine;
         if (!engine) {
             if (seeds.length)
@@ -279,6 +281,7 @@ export class SourceRetrievalService {
         if (truncated) gaps.push(gap('budget-exceeded'));
         return resolved.map(r => r.curie.replace(/^local:/, '')).filter(id => view.ids.has(id));
     }
+    actionHistory(request:HistoryRequest){return readActionHistory(this,request);}
     async search(request: SearchRequest): Promise<SearchResult> {
         this.validate(request, 'searchRequest');
         return withReadBudget(this.policy.budgets.maxQueryMs, async () => {

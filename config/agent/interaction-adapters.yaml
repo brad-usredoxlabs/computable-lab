@@ -510,6 +510,9 @@ adapters:
     resultType: ProtocolSourceReference
     selectionKinds: []
     discovery:
+      sourceRetrieval:
+        tools: [lab.search, lab.read_source, lab.action_history]
+        scope: authorized-sources
       version: 1.0.0
       title: Protocol source and branch review
       purpose: Acquire a document, retain source evidence and review extraction, branches and native draft edits in
@@ -654,6 +657,9 @@ adapters:
     resultType: AttachedProtocolReference
     selectionKinds: []
     discovery:
+      sourceRetrieval:
+        tools: [lab.search, lab.read_source, lab.action_history]
+        scope: authorized-sources
       version: 1.0.0
       title: Attach the saved protocol
       purpose: Review attachment of an accepted source procedure or reviewed local method to the originating run and select its pinned revision.
@@ -729,6 +735,9 @@ adapters:
     selectionKinds:
     - analysis-run
     discovery:
+      sourceRetrieval:
+        tools: [lab.search, lab.read_source, lab.action_history]
+        scope: authorized-sources
       version: 1.0.0
       continuation:
         version: 1
@@ -1167,6 +1176,9 @@ adapters:
     resultType: GcStandardReference
     selectionKinds: []
     discovery:
+      sourceRetrieval:
+        tools: [lab.search, lab.read_source, lab.action_history]
+        scope: authorized-sources
       interactionPolicy: {version: 1, mode: consequence-based}
       workflow:
         intent: Inspect a GC standard and save its intended peak identities.
@@ -1588,6 +1600,9 @@ adapters:
     resultType: GcAnalysisReference
     selectionKinds: []
     discovery:
+      sourceRetrieval:
+        tools: [lab.search, lab.read_source, lab.action_history]
+        scope: authorized-sources
       interactionPolicy: {version: 1, mode: consequence-based}
       workflow:
         intent: Compare selected samples with a standard and save the intended analysis.
@@ -2037,6 +2052,9 @@ adapters:
     selectionKinds:
     - conservation-region-set
     discovery:
+      sourceRetrieval:
+        tools: [lab.search, lab.read_source, lab.action_history]
+        scope: authorized-sources
       version: 1.0.0
       title: Region Analysis
       purpose: Review explicit groups, supported conservation or separation calculations and source-mapped regions
@@ -2411,6 +2429,9 @@ adapters:
     resultType: SequenceLibraryReference
     selectionKinds: [record-revision]
     discovery:
+      sourceRetrieval:
+        tools: [lab.search, lab.read_source, lab.action_history]
+        scope: authorized-sources
       version: 1.0.0
       continuation:
         version: 1

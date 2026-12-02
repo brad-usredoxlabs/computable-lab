@@ -3,6 +3,7 @@
  * and executes tool calls in-process for the agent orchestrator.
  */
 
+import {sourceAgentToolNames} from '../retrieval/SourceTools.js';
 import type { ToolRegistry } from './ToolRegistry.js';
 import type { ToolBridge, ToolDefinition, ToolExecutionResult } from './types.js';
 
@@ -11,6 +12,7 @@ import type { ToolBridge, ToolDefinition, ToolExecutionResult } from './types.js
  * Write operations are explicitly excluded.
  */
 export const AGENT_ALLOWED_TOOLS = [
+  ...sourceAgentToolNames,
   // Records (read-only)
   'record_get',
   'record_list',
@@ -59,6 +61,7 @@ export const AGENT_ALLOWED_TOOLS = [
  */
 export const DOMAIN_TOOL_SUBSETS = {
   'event-graph': [
+    ...sourceAgentToolNames,
     'component_catalogue',
     'record_get',
     'record_list',
@@ -76,6 +79,7 @@ export const DOMAIN_TOOL_SUBSETS = {
     'tree_records_for_run',
   ],
   'meaning': [
+    ...sourceAgentToolNames,
     'component_catalogue',
     'record_get',
     'record_list',
@@ -90,6 +94,7 @@ export const DOMAIN_TOOL_SUBSETS = {
     'uniprot_search',
   ],
   'evidence': [
+    ...sourceAgentToolNames,
     'component_catalogue',
     'record_get',
     'record_list',

@@ -310,6 +310,8 @@ document changes current discovery without changing an older action's citations.
 
 ## Phase 5 — Expose source-backed retrieval to the agent
 
+Implementation: [Phase 5 record](prompt-action-provenance-phase5-20261202.md).
+
 Deliver one shared retrieval service with a small agent-facing surface. Proposed
 names, to be reconciled with existing capabilities in Phase 1:
 

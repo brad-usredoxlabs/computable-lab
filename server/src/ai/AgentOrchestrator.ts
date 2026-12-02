@@ -1,3 +1,4 @@
+import {sourceRetrievalGuidance} from '../retrieval/SourceTools.js';
 import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext,componentTransitionIds} from './nativeDialogue.js';
 import {componentCatalogueGrounding} from './componentCatalogueGrounding.js';
 import {object} from '../revisions/RecordRevisionService.js';
@@ -1477,7 +1478,7 @@ export function createAgentOrchestrator(
     // (config/drafting/workstate-composition.yaml `rules.surfaces`); zero
     // surface names here (repo rule #1). No store scan — pure policy text.
     const workstateRulesBlock = buildWorkstateRulesBlockForSurface(args.surface);
-    const systemSections: string[] = [systemPrompt];
+    const systemSections: string[] = [systemPrompt,sourceRetrievalGuidance];
     if(deps.componentDiscovery)systemSections.push(await componentCatalogueGrounding(deps.componentDiscovery));
     if(args.surface==='sequences' && deps.sequenceActionSchema){
       // HARNESS-SEQ-2: the navigation bullet names the DECLARED tab vocabulary

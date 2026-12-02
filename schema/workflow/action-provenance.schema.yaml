@@ -6,40 +6,7 @@ $defs:
     type: string
     pattern: ^[a-f0-9]{64}$
   pin:
-    type: object
-    additionalProperties: false
-    required:
-      - kind
-      - type
-      - id
-      - revisionRef
-      - contentHash
-    properties:
-      kind:
-        const: record
-      type:
-        type: string
-        minLength: 1
-      id:
-        type: string
-        minLength: 1
-      revisionRef:
-        type: object
-        additionalProperties: false
-        required:
-          - kind
-          - type
-          - id
-        properties:
-          kind:
-            const: record
-          type:
-            const: record-revision
-          id:
-            type: string
-            pattern: ^REV-[A-Za-z0-9_-]+$
-      contentHash:
-        $ref: "#/$defs/hash"
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/pin
   requestRef:
     type: object
     additionalProperties: false
@@ -330,6 +297,7 @@ $defs:
     enum:
       - provenance_requested
       - provenance_proposed
+      - provenance_sources_retrieved
       - provenance_compiled
       - provenance_queued
       - provenance_started
@@ -381,6 +349,10 @@ $defs:
         minItems: 0
         items:
           $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
+      retrievals:
+        type: array
+        items:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/citationReference
       compileRef:
         $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
       execution:
@@ -457,6 +429,19 @@ $defs:
         data:
           $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/milestone
       allOf:
+        - if:
+            type: object
+            properties:
+              action: {const: provenance_sources_retrieved}
+            required: [action]
+          then:
+            type: object
+            properties:
+              data:
+                type: object
+                required: [retrievals]
+                properties:
+                  retrievals: {type: array, minItems: 1}
         - if:
             properties:
               action:

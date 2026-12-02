@@ -397,6 +397,8 @@ export interface MaterialJourneyReturn {
 }
 
 export interface EditorContext {
+  /** Server-resolved prior citations; browser-supplied values are replaced. */
+  sourceCitations?:import('../retrieval/types.js').ResolvedCitationReference[];
   recordFacets?:Record<string,unknown>[];
   agentTaskTurn?: import('../agent-runtime/types.js').BoundTurn;
   agentDiscussionInstruction?:string;
@@ -796,6 +798,8 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  /** Exact actor-authorized references retained with this delivery, without source excerpts. */
+  sourceCitations?:import('../retrieval/types.js').ResolvedCitationReference[];
   componentTransition?:{transitionId:string};
   /** Unaccepted proposal for the server-bound native component. The task
    * controller validates/compiles it; no client action is authorized by it. */

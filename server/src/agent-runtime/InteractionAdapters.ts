@@ -14,6 +14,7 @@ import type {ContinuationDeclaration} from './ComponentContinuation.js';
 import {loadOperationConsentPolicy,operationConsentReasons,type InteractionConsentPolicy,type WorkflowDesign,type Consequence} from '../policy/OperationConsent.js';
 
 export interface ComponentContract {
+ sourceRetrieval?:{tools:string[];scope:'authorized-sources'};
  interactionPolicy?:InteractionConsentPolicy;
  workflow?:WorkflowDesign;
  continuation?:ContinuationDeclaration;

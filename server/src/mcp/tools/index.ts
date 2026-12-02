@@ -38,6 +38,7 @@ import { registerRunWorkspaceAiTools } from './runWorkspaceAiTools.js';
 import { registerIngestionAiTools } from './ingestionAiTools.js';
 import { registerMaterialsAiTools } from './materialsAiTools.js';
 import { registerEvidencePipelineTools } from './evidencePipelineTools.js';
+import {registerSourceTools} from './sourceTools.js';
 import { registerGraphTools } from './graphTools.js';
 import { registerWorkspaceActionTools } from './workspaceActionTools.js';
 
@@ -80,5 +81,6 @@ export function registerAllTools(server: McpServer, ctx: AppContext, registry?: 
   registerMaterialsAiTools(server, ctx, registry);
   registerEvidencePipelineTools(server, ctx, registry);
   registerGraphTools(server, ctx, registry);
+  registerSourceTools(server, ctx, registry);
   registerWorkspaceActionTools(server, ctx, registry);
 }

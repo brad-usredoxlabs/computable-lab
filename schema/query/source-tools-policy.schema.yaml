@@ -1,0 +1,107 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/source-tools-policy.schema.yaml
+type: object
+additionalProperties: false
+required:
+- version
+- enabled
+- maxResultBytes
+- maxCitationsPerAction
+- requiredReadGates
+- guidance
+- tools
+- history
+properties:
+  version:
+    const: 1
+  enabled:
+    type: boolean
+  maxResultBytes:
+    type: integer
+    minimum: 1024
+  maxCitationsPerAction:
+    type: integer
+    minimum: 1
+  requiredReadGates:
+    type: array
+    items:
+      type: string
+      minLength: 1
+  guidance:
+    type: string
+    minLength: 1
+  tools:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - agentName
+      - operation
+      - inputSchema
+      - resultSchema
+      - description
+      properties:
+        name:
+          type: string
+          minLength: 1
+        agentName:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,64}$
+        operation:
+          enum:
+          - search
+          - readSource
+          - actionHistory
+        inputSchema:
+          type: string
+          minLength: 1
+        resultSchema:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+  history:
+    type: object
+    additionalProperties: false
+    required:
+    - auditKind
+    - subjectPath
+    - requestPaths
+    - inputPaths
+    - outputPaths
+    - meanings
+    properties:
+      auditKind:
+        type: string
+        minLength: 1
+      subjectPath:
+        type: string
+        minLength: 1
+      requestPaths:
+        type: array
+        items:
+          type: string
+          minLength: 1
+      inputPaths:
+        type: array
+        items:
+          type: string
+          minLength: 1
+      outputPaths:
+        type: array
+        items:
+          type: string
+          minLength: 1
+      meanings:
+        type: object
+        additionalProperties:
+          enum:
+          - request
+          - proposal
+          - operation
+          - scientific-decision
+          - measured-evidence
+          - document

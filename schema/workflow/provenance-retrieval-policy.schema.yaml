@@ -83,6 +83,10 @@ properties:
       captureEnabled:
         type: boolean
       retrievalEnabled:
+        description: Full legacy corpus rollout after all admission gates; bounded source tools have their own explicit gate.
+        type: boolean
+      readToolsEnabled:
+        description: Qualified read-only tools over declared source adapters, independent of canonical publication.
         type: boolean
       gates:
         type: object
@@ -135,6 +139,21 @@ properties:
         items:
           $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
     allOf:
+      - if:
+          type: object
+          required: [readToolsEnabled]
+          properties:
+            readToolsEnabled: {const: true}
+        then:
+          type: object
+          properties:
+            gates:
+              type: object
+              properties:
+                trustedActor: {const: verified}
+                genericRecordAccess: {const: verified}
+                jsonLdAccess: {const: verified}
+                graphAccess: {const: verified}
       - if:
           anyOf:
             - properties:
@@ -619,7 +638,7 @@ properties:
           type: string
           minLength: 1
         advertised:
-          const: false
+          type: boolean
         readOnly:
           const: true
         additionalConfirmation:

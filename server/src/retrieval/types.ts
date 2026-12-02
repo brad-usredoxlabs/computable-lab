@@ -102,3 +102,17 @@ export class SourceUnavailable extends Error {
     readonly status = 404;
     constructor(readonly code: Diagnostic['code'] = 'unavailable-source') { super('Source unavailable.'); }
 }
+
+/** Resolved source context observed by a tool; it is not a scientific-use assertion. */
+export interface ResolvedCitationReference {
+ citationId:string;locator:Locator;excerptHash:string;meaning:string;sourceState:string;usage:'retrieved-context';
+}
+export interface HistoryRequest {target:{kind:'record'|'action';id:string};limit?:number;cursor?:string}
+export interface HistoryEvent {
+ eventRef:import('../provenance/ActionContext.js').SourcePin|CommittedRecord;action:string;sourceRefs:import('../provenance/ActionContext.js').SourcePin[];
+ actionId?:string;occurredAt?:string;meaning?:string;operation?:{component:string;id:string};executionKind?:string;
+ requestRefs?:import('../provenance/ActionContext.js').SourcePin[];inputs?:import('../provenance/ActionContext.js').SourcePin[];outputs?:import('../provenance/ActionContext.js').SourcePin[];
+ failure?:{code:string;retryable:boolean};retrievals?:ResolvedCitationReference[];
+ requestRelations?:Array<{relation:string;source:import('../provenance/ActionContext.js').SourcePin;target:import('../provenance/ActionContext.js').SourcePin}>;
+}
+export interface HistoryResult {schemaVersion:1;target:HistoryRequest['target'];completeness:'complete'|'partial';events:HistoryEvent[];gaps:Gap[];nextCursor?:string}

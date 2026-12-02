@@ -1,5 +1,12 @@
 [
   {
+    "prefix": "server/src/test-support/retrievalFixture.ts",
+    "owner": "retrieval-qualification",
+    "boundary": "Owned disposable test-root metadata, JSON-LD, graph and passage SQLite indexes; all handles close before fixture removal. No canonical record or Git publication.",
+    "migration": "provenance-retrieval-phase-5",
+    "notes": "Actual source reads and current actor authorization over real schemas and disposable Git. Numeric artifacts use metadata for graph bootstrapping; no live workspace or scientific engine is called."
+  },
+  {
     "prefix": "server/src/retrieval/PassageIndex.ts",
     "owner": "versioned-passage-index",
     "boundary": "Derived local SQLite manifests, passages and resumable extraction queue only; exact committed source reads, no canonical records, Git publication or execution.",

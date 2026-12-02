@@ -1,3 +1,5 @@
+import {currentAction} from '../provenance/ActionContext.js';
+import {readableCitationReferences} from '../retrieval/SourceTools.js';
 import {withReadActor} from '../security/SourceReadService.js';
 import {projectWorkspaceTask} from './WorkspaceTaskEntry.js';
 import {CompositionService} from './CompositionService.js';
@@ -86,6 +88,9 @@ export class ChatTaskService {
      const facets=await recordContextFacets(this.ctx,actor,context);
      if(facets.facets.length)effectiveContext.recordFacets=facets.facets;
      const deferredEvents:AgentEvent[]=[];
+     delete effectiveContext.sourceCitations;
+     const knownCitations=new Set((currentAction()?.retrievals?.()??[]).map(ref=>ref.citationId));
+     const priorCitations=await readableCitationReferences(this.ctx);if(priorCitations.length)effectiveContext.sourceCitations=priorCitations;
      delete effectiveContext.agentDiscussionReadTools;
      delete effectiveContext.agentDiscussionTool;
      let nativeReads:NativeReadTools|null=null;
@@ -107,6 +112,9 @@ export class ChatTaskService {
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
      let streamedAnswer='';
      result=await execute(event=>{if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     const availableCitations=new Set((await readableCitationReferences(this.ctx)).map(ref=>ref.citationId));
+     const usedCitations=[...priorCitations,...(currentAction()?.retrievals?.()??[]).filter(ref=>!knownCitations.has(ref.citationId))];
+     if(usedCitations.some(ref=>!availableCitations.has(ref.citationId)))throw new AgentRuntimeError('A retrieved source is no longer available. Read the current sources before continuing.',409);
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
      if(nativeSnapshot?.readOnly===true&&(result.nativeProposal||result.gcReviewProposal||result.sequenceProposal||hasNativeTaskProposal(result)))throw new AgentRuntimeError('This saved producer is read-only. Choose a declared next step or explicitly reopen its native review.',422);
@@ -158,6 +166,8 @@ export class ChatTaskService {
       result={...result,notes:[...new Set([...(result.notes??[]).filter(note=>note.trim()),...(dispatch==='compileReview'?[reviewPolicy.readyMessage]:['Updated the unreleased working analysis. Results and any failures are available in the analyzer.'])])]};
      }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>key==='componentTransition'||effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
+     delete result.sourceCitations;
+     const sourceCitations=await readableCitationReferences(this.ctx);if(sourceCitations.length)result={...result,sourceCitations};
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
      if(result.success&&result.workstateProposal){
       workspaceProjection=await projectWorkspaceTask(this.ctx,this.root,actor,{conversationId:state.conversationId,taskId:current.taskId},result.workstateProposal,interaction?.actionId);

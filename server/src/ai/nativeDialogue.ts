@@ -1,3 +1,4 @@
+import {sourceRetrievalGuidance} from '../retrieval/SourceTools.js';
 import type {EditorContext,ToolDefinition} from './types.js';
 import {sequenceIntentTool} from '../sequences/sequenceIntent.js';
 import {object} from '../revisions/RecordRevisionService.js';
@@ -20,6 +21,7 @@ export function nativeDialoguePrompt(context:EditorContext):string {
   'Use the supplied context directly when it already contains what an edit needs. Naming, label formatting and explicit setting edits normally need one proposal, with no graph or raw-signal inspection. Read additional evidence only to resolve a missing fact or diagnose a signal feature. Do not re-inspect evidence merely to restate it.',
   'Use the component’s producing-engine contract and decision-inspection tools to explain algorithm behavior. Parameter names alone do not establish their mathematical meaning. Distinguish a saved decision, a qualified diagnostic replay, and a hypothesis; report an unavailable algorithm contract instead of inventing one.',
   'Use the declared native read tools to inspect relevant saved evidence before diagnosing a visible feature. They read the current selected source and never run an engine. A filtered result table is not the whole signal. Do not invent a different/newer source because an observation differs from a reference table. For ordinary observations, give the finding and next useful action in a few sentences. Save extended analysis, raw IDs and settings inventories for a request for detail.',
+  sourceRetrievalGuidance,
   context.agentDiscussionInstruction!,
  ].join('\n\n');
 }
@@ -30,7 +32,7 @@ export function nativeDialogueContext(context:EditorContext):string {
  // whole traces, plate state or unrelated task history and must not duplicate it.
  const projection:Record<string,unknown>|null=native?{component:native.component,...object(native.modelContext??native),...(native.lifecycle?{lifecycle:native.lifecycle}:{}),...(native.journey?{journey:native.journey}:{})}:null;
  if(projection){const form=object(projection.formProposal);if(form.propertySchemas){const {propertySchemas:_inTool,...rest}=form;projection.formProposal=rest}}
- return 'CURRENT NATIVE TASK CONTEXT (server-owned native fields take precedence over surface hints):\n'+JSON.stringify(projection?{nativeInteraction:projection}:evidence);
+ return 'CURRENT NATIVE TASK CONTEXT (server-owned native fields take precedence over surface hints):\n'+JSON.stringify(projection?{nativeInteraction:projection,...(context.sourceCitations?.length?{retrievedSources:context.sourceCitations}:{})}:evidence);
 }
 function nativeFormTool(base:ToolDefinition,context:EditorContext,sequenceSchema?:Record<string,any>):ToolDefinition {
  const policy=context.agentDiscussionTool;

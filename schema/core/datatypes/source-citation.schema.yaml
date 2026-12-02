@@ -1,0 +1,329 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml
+$defs:
+  hash:
+    type: string
+    pattern: ^[a-f0-9]{64}$
+  sourceLocator:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - ref
+      - fieldPath
+      - adapter
+      - anchor
+      - textHash
+      properties:
+        kind:
+          const: record
+        ref:
+          $ref: '#/$defs/pin'
+        fieldPath:
+          type: string
+          pattern: ^\$
+        adapter:
+          $ref: '#/$defs/sourceAdapter'
+        anchor:
+          $ref: '#/$defs/anchor'
+        textHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - rootId
+      - relativePath
+      - commit
+      - contentHash
+      - adapter
+      - anchor
+      - textHash
+      properties:
+        kind:
+          const: repository-file
+        rootId:
+          type: string
+          minLength: 1
+        relativePath:
+          type: string
+          minLength: 1
+          pattern: ^(?!/)(?!.*(?:^|/)\.\.(?:/|$))[^\\]+$
+        commit:
+          type: string
+          pattern: ^[a-f0-9]{40,64}$
+        contentHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        adapter:
+          $ref: '#/$defs/sourceAdapter'
+        anchor:
+          $ref: '#/$defs/anchor'
+        textHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - recordId
+      - schemaId
+      - repositoryId
+      - commit
+      - path
+      - blobHash
+      - contentHash
+      - fieldPath
+      - adapter
+      - anchor
+      - textHash
+      properties:
+        kind:
+          const: record-commit
+        recordId:
+          type: string
+          minLength: 1
+        schemaId:
+          type: string
+          minLength: 1
+        repositoryId:
+          type: string
+          minLength: 1
+        commit:
+          type: string
+          pattern: ^[a-f0-9]{40,64}$
+        path:
+          type: string
+          pattern: ^(?!/)(?!.*(?:^|/)\.\.(?:/|$))[^\\]+$
+        blobHash:
+          type: string
+          pattern: ^[a-f0-9]{40,64}$
+        contentHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        fieldPath:
+          type: string
+          pattern: ^\$
+        adapter:
+          $ref: '#/$defs/sourceAdapter'
+        anchor:
+          $ref: '#/$defs/anchor'
+        textHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+  committedRecord:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - recordId
+    - schemaId
+    - repositoryId
+    - commit
+    - path
+    - blobHash
+    properties:
+      kind:
+        const: record-commit
+      recordId:
+        type: string
+        minLength: 1
+      schemaId:
+        type: string
+        minLength: 1
+      repositoryId:
+        type: string
+        minLength: 1
+      commit:
+        type: string
+        pattern: ^[a-f0-9]{40,64}$
+      path:
+        type: string
+        pattern: ^(?!/)(?!.*(?:^|/)\.\.(?:/|$))[^\\]+$
+      blobHash:
+        type: string
+        pattern: ^[a-f0-9]{40,64}$
+  anchor:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - quality
+      - messageId
+      properties:
+        kind:
+          const: message
+        quality:
+          const: observed
+        messageId:
+          type: string
+          minLength: 1
+        span:
+          $ref: '#/$defs/textSpan'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - quality
+      - pageNumber
+      properties:
+        kind:
+          const: page
+        quality:
+          const: observed
+        pageNumber:
+          type: integer
+          minimum: 1
+        span:
+          $ref: '#/$defs/textSpan'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - quality
+      - sectionId
+      properties:
+        kind:
+          const: section
+        quality:
+          const: observed
+        sectionId:
+          type: string
+          minLength: 1
+        span:
+          $ref: '#/$defs/textSpan'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - quality
+      - span
+      properties:
+        kind:
+          const: text-range
+        quality:
+          const: observed
+        span:
+          $ref: '#/$defs/textSpan'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - quality
+      properties:
+        kind:
+          const: document
+        quality:
+          const: document-only
+  textSpan:
+    type: object
+    additionalProperties: false
+    required:
+    - start
+    - end
+    - offsetUnit
+    - representation
+    properties:
+      start:
+        type: integer
+        minimum: 0
+      end:
+        type: integer
+        minimum: 1
+      offsetUnit:
+        const: utf16-code-units
+      representation:
+        enum:
+        - source-text
+        - extracted-text
+  sourceAdapter:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - version
+    properties:
+      id:
+        type: string
+        minLength: 1
+      version:
+        type: string
+        minLength: 1
+  pin:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - type
+    - id
+    - revisionRef
+    - contentHash
+    properties:
+      kind:
+        const: record
+      type:
+        type: string
+        minLength: 1
+      id:
+        type: string
+        minLength: 1
+      revisionRef:
+        type: object
+        additionalProperties: false
+        required:
+        - kind
+        - type
+        - id
+        properties:
+          kind:
+            const: record
+          type:
+            const: record-revision
+          id:
+            type: string
+            pattern: ^REV-[A-Za-z0-9_-]+$
+      contentHash:
+        $ref: '#/$defs/hash'
+  citationReference:
+    type: object
+    additionalProperties: false
+    required:
+    - citationId
+    - locator
+    - excerptHash
+    - meaning
+    - sourceState
+    - usage
+    properties:
+      citationId:
+        type: string
+        minLength: 1
+      locator:
+        $ref: '#/$defs/sourceLocator'
+      excerptHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+      meaning:
+        enum:
+        - request
+        - proposal
+        - operation
+        - scientific-decision
+        - measured-evidence
+        - document
+      sourceState:
+        enum:
+        - current
+        - draft
+        - in-review
+        - effective
+        - approved
+        - superseded
+        - archived
+        - historical
+        - unknown
+      usage:
+        const: retrieved-context

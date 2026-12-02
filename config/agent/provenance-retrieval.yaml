@@ -1,5 +1,6 @@
 # Actor-private journal capture is implemented. Canonical publication and retrieval
-# remain disabled until the admission gates are qualified.
+# remain gated until all admission checks qualify. Bounded read-only source tools
+# have a separate, explicit admission below and in source-retrieval-tools.yaml.
 version: 1
 journal:
   enabled: true
@@ -30,6 +31,7 @@ admission:
   mode: contract-only
   captureEnabled: false
   retrievalEnabled: false
+  readToolsEnabled: true
   gates:
     trustedActor: verified
     genericRecordAccess: verified
@@ -238,7 +240,7 @@ capabilities:
   - name: lab.search
     inputSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/searchRequest
     resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/searchResult
-    advertised: false
+    advertised: true
     readOnly: true
     additionalConfirmation: false
     consequence: presentation
@@ -246,7 +248,7 @@ capabilities:
   - name: lab.read_source
     inputSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/readSourceRequest
     resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/citation
-    advertised: false
+    advertised: true
     readOnly: true
     additionalConfirmation: false
     consequence: presentation
@@ -254,7 +256,7 @@ capabilities:
   - name: lab.action_history
     inputSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/historyRequest
     resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/historyResult
-    advertised: false
+    advertised: true
     readOnly: true
     additionalConfirmation: false
     consequence: presentation
