@@ -294,7 +294,7 @@ describe('local identity and authorization substrate', () => {
     expect('error' in update ? update.error : '').toBe('FORBIDDEN');
   });
 
-  it('stamps new project, experiment, run, and protocol records with the active local user', async () => {
+  it('stamps new project, experiment, run, and protocol records with the explicit actor', async () => {
     const store = new MemoryRecordStore([user('USR-OWNER')]);
     const handlers = createRecordHandlers(
       store,
@@ -333,7 +333,7 @@ describe('local identity and authorization substrate', () => {
       const created = await handlers.createRecord(
         request<{ Body: { schemaId: string; payload: unknown } }>({
           body: { schemaId, payload },
-          headers: {},
+          headers: {'x-user-id':'USR-OWNER'},
         }),
         createReply,
       );

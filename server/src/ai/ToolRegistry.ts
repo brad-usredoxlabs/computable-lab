@@ -18,7 +18,7 @@ export interface ToolEntry {
   /** JSON Schema for the tool's input parameters. */
   inputSchema: Record<string, unknown>;
   /** The async handler function (same implementation as the MCP tool). */
-  handler: (args: Record<string, unknown>) => Promise<CallToolResult>;
+  handler: (args: Record<string, unknown>, context?: import('../security/SourceReadService.js').ReadActor) => Promise<CallToolResult>;
 }
 
 /**

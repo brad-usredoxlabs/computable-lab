@@ -58,10 +58,11 @@ export class JsonLdIndex implements RecordIndexer {
     this.db.pragma('synchronous = NORMAL');
     this.db.pragma('foreign_keys = ON');
     migrate(this.db);
+    this.db.exec('CREATE TABLE IF NOT EXISTS projection_coverage(key TEXT PRIMARY KEY,value TEXT NOT NULL)');
   }
 
   /** Serialize before loading current records, then atomically apply data and ack. */
-  async applyRecordTransaction(notification:RecordTransactionNotification,project:(record:RecordEnvelope)=>IndexableDoc,afterBatch?:(batch:RecordWriteBatch)=>void):Promise<void>{
+  async applyRecordTransaction(notification:RecordTransactionNotification,project:(record:RecordEnvelope)=>IndexableDoc,afterBatch?:(batch:RecordWriteBatch)=>void|Promise<void>):Promise<void>{
     await withFileLock(this.projectionLockPath,async()=>{
       const receipt=notification.receipt,repository=receipt.document.identity.repositoryId,id=receipt.document.transactionId;
       const previous=this.db.prepare('SELECT commit_sha FROM record_transaction_projections WHERE repository_id=? AND transaction_id=?').get(repository,id) as {commit_sha:string}|undefined;
@@ -71,11 +72,17 @@ export class JsonLdIndex implements RecordIndexer {
         for(const doc of docs)this.upsert(doc);for(const id of batch.deletes)this.tombstone(id);
         this.db.prepare('INSERT INTO record_transaction_projections(repository_id,transaction_id,commit_sha,projection_commit,applied_at) VALUES (?,?,?,?,?)').run(repository,id,receipt.commit,batch.projectionCommit,new Date().toISOString());
       })();}
-      afterBatch?.(batch);
+      await afterBatch?.(batch);
     }, {timeoutMs:10000});
   }
   hasRecordTransaction(repositoryId:string,id:string):boolean{return Boolean(this.db.prepare('SELECT 1 FROM record_transaction_projections WHERE repository_id=? AND transaction_id=?').get(repositoryId,id));}
 
+  setCoverage(state:'partial'|'ready'):void{this.db.prepare('INSERT OR REPLACE INTO projection_coverage VALUES (?,?)').run('state',state);}
+  freshness():{state:'partial'|'ready';complete:boolean;watermark?:string}{
+    const state=(this.db.prepare('SELECT value FROM projection_coverage WHERE key=?').get('state') as {value:string}|undefined)?.value==='ready'?'ready':'partial';
+    const watermark=(this.db.prepare('SELECT projection_commit FROM record_transaction_projections ORDER BY applied_at DESC LIMIT 1').get() as {projection_commit:string}|undefined)?.projection_commit;
+    return {state,complete:state==='ready',...(watermark?{watermark}:{})};
+  }
   /** Close the underlying sqlite handle. */
   close(): void {
     this.db.close();
@@ -200,18 +207,24 @@ export class JsonLdIndex implements RecordIndexer {
       this.db.exec(`DELETE FROM record_refs`);
       this.db.exec(`DELETE FROM records`);
       this.db.exec(`DELETE FROM record_transaction_projections`);
+      this.db.exec('DELETE FROM projection_coverage');
     });
     tx();
   }
 
   // ---- Reads --------------------------------------------------------------
 
-  query(query: JsonLdQuery): JsonLdSearchResponse {
+  query(query: JsonLdQuery, allowedIds?:ReadonlySet<string>): JsonLdSearchResponse {
     const limit = Math.min(Math.max(query.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
     const offset = decodeCursor(query.cursor);
 
     const filters = this.buildFilters(query);
     const allFilters = ['r.tombstone = 0', ...filters.where];
+    if(allowedIds){
+      allFilters.push('r.record_id IN (SELECT value FROM json_each(@allowed))');
+      filters.params.allowed=JSON.stringify([...allowedIds]);
+      if(query.refs?.some(id=>!allowedIds.has(id)))allFilters.push('0');
+    }
 
     let fromClause = `records r`;
     if (query.q !== undefined && query.q.trim().length > 0) {
@@ -235,9 +248,9 @@ export class JsonLdIndex implements RecordIndexer {
       query.q !== undefined && query.q.trim().length > 0
         ? `SELECT r.record_id, r.json_ld_id, r.kind, r.label, r.updated_at,
                   snippet(records_fts, 0, '<mark>', '</mark>', '…', 24) AS snippet,
-                  bm25(records_fts) AS score
+                  ${allowedIds ? '0' : 'bm25(records_fts)'} AS score
              FROM ${fromClause} ${whereSql}
-             ORDER BY score ASC
+             ORDER BY score ASC, r.record_id ASC
              LIMIT @limit OFFSET @offset`
         : `SELECT r.record_id, r.json_ld_id, r.kind, r.label, r.updated_at,
                   NULL AS snippet, NULL AS score
@@ -276,7 +289,7 @@ export class JsonLdIndex implements RecordIndexer {
 
     const facetCounts = this.computeFacetCounts(fromClause, whereSql, filters.params);
 
-    const response: JsonLdSearchResponse = { hits, total, facetCounts };
+    const response: JsonLdSearchResponse = { hits, total, facetCounts,freshness:this.freshness() };
     if (offset + hits.length < total) {
       response.nextCursor = encodeCursor(offset + hits.length);
     }

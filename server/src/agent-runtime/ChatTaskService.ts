@@ -1,3 +1,4 @@
+import {withReadActor} from '../security/SourceReadService.js';
 import {projectWorkspaceTask} from './WorkspaceTaskEntry.js';
 import {CompositionService} from './CompositionService.js';
 import {discoverComponents} from './ComponentCatalogue.js';
@@ -27,7 +28,7 @@ export class ChatTaskService {
  }
  async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
   const provenance=this.ctx.actionProvenance,thread=context.journeyThread,reference=context.agentTaskTurn;
-  const work=()=>this.runCaptured(actor,prompt,surface,context,execute,emit);
+  const work=()=>withReadActor({userId:actor},()=>this.runCaptured(actor,prompt,surface,context,execute,emit));
   if(!provenance?.admits('chat-task')||!thread||context.materialReturn||context.journeyReturn)return work();
   return provenance.withRequest(actor,{key:thread.messageId,origin:{kind:'chat',endpoint:thread.endpoint,threadId:thread.threadId,messageId:thread.messageId,route:thread.originRoute,...(reference?{conversationId:reference.conversationId,taskId:reference.taskId}:{})},text:prompt,...(reference&&reference.purpose!=='new-task'?{binding:'task/'+reference.conversationId+'/'+reference.taskId,relation:reference.purpose==='revise'?'supersedes' as const:'continues' as const}:{})},work);
  }

@@ -1,3 +1,5 @@
+import {retrievalPolicy} from '../../security/SourceReadService.js';
+import type {SourceReadService,ReadView} from '../../security/SourceReadService.js';
 import { RecordAuthoringBoundary } from './RecordAuthoringBoundary.js';
 /**
  * RecordHandlers — HTTP handlers for record CRUD operations.
@@ -53,6 +55,7 @@ interface SchemaProvenanceCheck {
 }
 
 interface RecordHandlerSecurityOptions {
+  sourceReads?:SourceReadService|undefined;
   identityService?: Pick<LocalIdentityService,'resolveRequestUser'>;
   authorizationService?: AuthorizationService;
   ownershipPolicyService?: OwnershipPolicyService;
@@ -340,7 +343,7 @@ export function createRecordHandlers(
 ) {
   const resolveRequestUser = async (request: FastifyRequest, reply: FastifyReply): Promise<ResolvedRequestUser | null> => {
     if (!security?.identityService) return { userId: null, isSystem: true };
-    const user = await security.identityService.resolveRequestUser(request);
+    const user = await security.identityService.resolveRequestUser(request,{requireExplicitIdentity:true});
     if (!user.userId) {
       reply.status(401);
       return null;
@@ -348,12 +351,19 @@ export function createRecordHandlers(
     return user;
   };
 
+  const readViews=new WeakMap<AclSnapshot,Promise<ReadView>>();
   const canAccess = async (
     user: ResolvedRequestUser,
     action: AccessAction,
     record: Awaited<ReturnType<RecordStore['get']>>,
     snapshot?: AclSnapshot,
   ): Promise<boolean> => {
+    if(action==='read'&&record&&security?.sourceReads){
+      if(!user.userId)return false;
+      let view=snapshot?readViews.get(snapshot):undefined;
+      if(!view){view=security.sourceReads.view({userId:user.userId});if(snapshot)readViews.set(snapshot,view);}
+      return (await view).canRead(record.recordId);
+    }
     if (record && payloadKind(record.payload) === 'record-revision') {
       const source = await store.get(String(payloadObject(record.payload).sourceRecordId));
       if (!source) return false;
@@ -466,12 +476,20 @@ export function createRecordHandlers(
         const user = await resolveRequestUser(request, reply);
         if (!user) return unauthenticatedError('A valid local user is required');
 
+        if(security?.sourceReads&&user.userId){
+          const view=await security.sourceReads.view({userId:user.userId});
+          const matching=[...view.entries.values()].filter(entry=>view.ids.has(entry.recordId)
+            &&(!kind||entry.kind===kind)&&(!schemaId||entry.schemaId===schemaId)&&(!idPrefix||entry.recordId.startsWith(idPrefix))
+            &&(!studyId||entry.links?.studyId===studyId)&&(!experimentId||entry.links?.experimentId===experimentId)&&(!runId||entry.links?.runId===runId));
+          const page=matching.slice(Number(offset??0),Number(offset??0)+Math.min(Number(limit??retrievalPolicy.query.maxRecordReads),retrievalPolicy.query.maxRecordReads));
+          const records=await view.records(page.map(entry=>entry.recordId));
+          return {records,total:matching.length,...(limit!==undefined?{limit:Number(limit)}:{}),...(offset!==undefined?{offset:Number(offset)}:{})};
+        }
         const records = await store.list({
           ...(kind !== undefined ? { kind } : {}),
           ...(schemaId !== undefined ? { schemaId } : {}),
           ...(idPrefix !== undefined ? { idPrefix } : {}),
-          ...(limit !== undefined && !studyId && !experimentId && !runId ? { limit: Number(limit) } : {}),
-          ...(offset !== undefined && !studyId && !experimentId && !runId ? { offset: Number(offset) } : {}),
+
         });
 
         const linkMatches = (record: RecordEnvelope): boolean => {
@@ -488,10 +506,6 @@ export function createRecordHandlers(
         const scopedRecords = (studyId || experimentId || runId)
           ? records.filter(linkMatches)
           : records;
-        const pagedRecords = (studyId || experimentId || runId)
-          ? scopedRecords.slice(Number(offset ?? 0), Number(offset ?? 0) + Number(limit ?? scopedRecords.length))
-          : scopedRecords;
-
         // IB-L1-PERF-1: build the request-scoped ACL snapshot ONCE for this
         // list request so the visibility loop never re-scans the access-policy
         // / group collections per record. Request lifetime only — the next
@@ -501,12 +515,12 @@ export function createRecordHandlers(
           : undefined;
 
         const visibleRecords = [];
-        for (const record of pagedRecords) {
+        for (const record of scopedRecords) {
           if (await canAccess(user, 'read', record, aclSnapshot)) visibleRecords.push(record);
         }
         
         return {
-          records: visibleRecords,
+          records: visibleRecords.slice(Number(offset??0),Number(offset??0)+Number(limit??visibleRecords.length)),
           total: visibleRecords.length, // Note: This is the returned count, not total available
           ...(limit !== undefined ? { limit: Number(limit) } : {}),
           ...(offset !== undefined ? { offset: Number(offset) } : {}),
@@ -544,6 +558,12 @@ export function createRecordHandlers(
         const { id } = request.params;
         const validate = request.query.validate === 'true';
         const lint = request.query.lint === 'true';
+        const user = await resolveRequestUser(request, reply);
+        if(!user)return unauthenticatedError('A valid local user is required');
+        const view=security?.sourceReads&&user.userId?await security.sourceReads.view({userId:user.userId}):undefined;
+        const reader=view?.store??store;
+        if((validate||lint)&&view&&!view.ids.has(id)){reply.status(404);return {error:'NOT_FOUND',message:`Record not found: ${id}`};}
+
         
         if (validate || lint) {
           const result = await store.getWithValidation({
@@ -560,7 +580,6 @@ export function createRecordHandlers(
             };
           }
 
-          const user = await resolveRequestUser(request, reply);
           if (!user) return unauthenticatedError('A valid local user is required');
           if (!(await canAccess(user, 'read', result.envelope))) {
             reply.status(404);
@@ -574,7 +593,7 @@ export function createRecordHandlers(
           };
         }
         
-        let record: RecordEnvelope | null = await store.get(id);
+        let record: RecordEnvelope | null = await reader.get(id);
 
         // Answer channel (L2-P1-ANSWERCHANNEL-1, narrowed by L2-P1-STOCK-IS-A-RECORD-1):
         // the store is the record layer; the vendored labware-definition registry is
@@ -589,7 +608,7 @@ export function createRecordHandlers(
           const byRecordId = registry.list().find((entry) => entry.recordId === id);
           const hit = byRecordId ?? registry.get(id) ?? registry.getByAlias(id);
           if (hit) {
-            record = await store.get(hit.recordId);
+            record = await reader.get(hit.recordId);
           }
         }
 
@@ -601,7 +620,6 @@ export function createRecordHandlers(
           };
         }
 
-        const user = await resolveRequestUser(request, reply);
         if (!user) return unauthenticatedError('A valid local user is required');
         if (!(await canAccess(user, 'read', record))) {
           reply.status(404);

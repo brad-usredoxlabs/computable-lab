@@ -1,0 +1,99 @@
+import {checkReadBudget} from './ReadBudget.js';
+import {AjvValidator} from '../validation/AjvValidator.js';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {readFileSync} from 'node:fs';
+import {parse} from 'yaml';
+import type {RecordStore,RecordFilter} from '../store/types.js';
+import type {IndexManager} from '../index/IndexManager.js';
+import type {IndexEntry} from '../index/types.js';
+import type {RecordEnvelope} from '../types/RecordEnvelope.js';
+import {AuthorizationService} from './AuthorizationService.js';
+import {currentAction} from '../provenance/ActionContext.js';
+
+export interface ReadActor {userId:string; allowedRecordIds?:readonly string[]}
+const actors=new AsyncLocalStorage<ReadActor>();
+export const withReadActor=<T>(actor:ReadActor,work:()=>T):T=>actors.run(Object.freeze({...actor,...(actor.allowedRecordIds?{allowedRecordIds:Object.freeze([...actor.allowedRecordIds])}:{})}),work);
+export const currentReadActor=():ReadActor|undefined=>actors.getStore()??(currentAction()?{userId:currentAction()!.actor}:undefined);
+export class ReadAccessError extends Error {constructor(message='An authenticated read actor is required.',readonly status=401){super(message);}}
+export interface ReadView {actor:ReadActor;commit?:string; entries:Map<string,IndexEntry>; ids:Set<string>; records(ids:string[]):Promise<RecordEnvelope[]>; canRead(id:string):Promise<boolean>; store:RecordStore}
+export interface RetrievalPolicy {version:number;serviceActor:string|null;privateKinds:string[];knownVerbs:string[];sourceInheritance:Record<string,string>;projection:{version:number;batchRows:number;batchBytes:number;adapterKinds:string[];eventGraphKind:string;referenceVerb:string;excludedKeys:string[];maxTextCharacters:number;maxVisitedValues:number};relations:Array<{path:string;verb:string}>;query:{maxAclRows:number;maxRecordReads:number;maxDepth:number;maxNodes:number;maxVisited:number;timeoutMs:number;excludedBodyKinds:string[]};provenance:{receiptVerb:string;receiptType:string;receiptPrefix:string;auditKind:string;actionSubjectType:string;subjectIdPath:string;subjectTypePath:string;requestRelationsPath:string;requestRelationNamePath:string;requestRelationTargetPath:string;actionEdges:Array<{path:string;verb:string}>;receiptPath:string}}
+export const retrievalPolicy=parse(readFileSync(new URL('../../../config/agent/graph-retrieval.yaml',import.meta.url),'utf8')) as RetrievalPolicy;
+const policyValidation=new AjvValidator().validateWithSchema(retrievalPolicy,parse(readFileSync(new URL('../../../schema/query/graph-retrieval-policy.schema.yaml',import.meta.url),'utf8')));
+if(!policyValidation.valid)throw new Error('Invalid graph retrieval policy: '+JSON.stringify(policyValidation.errors));
+
+/** A new ACL snapshot for each operation. Only metadata and ACL/group records
+ * are loaded for authorization; a chromatogram payload is never an ACL input. */
+export class SourceReadService {
+ constructor(private readonly source:RecordStore,private readonly metadata:Pick<IndexManager,'query'> & Partial<Pick<IndexManager,'isCurrent'|'readSnapshot'>>){}
+ async view(actor=currentReadActor()??(retrievalPolicy.serviceActor?{userId:retrievalPolicy.serviceActor}:undefined)):Promise<ReadView>{
+  checkReadBudget();
+  if(!actor?.userId)throw new ReadAccessError();
+  const headers=await this.metadata.readSnapshot?.();
+  const entries=headers?.entries??await this.metadata.query({});
+  const verify=async()=>{checkReadBudget();if(this.metadata.isCurrent&&!await this.metadata.isCurrent(headers?.commit))throw new ReadAccessError('Source metadata is stale; refresh the projection before establishing a result.',503);};
+  await verify();
+  const byId=new Map(entries.map(entry=>[entry.recordId,entry]));
+  const envelope=(entry:IndexEntry):RecordEnvelope=>({recordId:entry.recordId,schemaId:entry.schemaId,payload:{kind:entry.kind,links:entry.links,...(entry.sourceRecordId?{sourceRecordId:entry.sourceRecordId}:{})},meta:{...(entry.kind?{kind:entry.kind}:{}),...(entry.createdBy?{createdBy:entry.createdBy}:{})}});
+  const skinny=new Proxy(this.source,{get(target,key){
+    if(key==='get')return async(id:string)=>{const entry=byId.get(id);return entry?envelope(entry):null;};
+    // The caller owns the committed metadata snapshot; do not replace these
+    // headers with full payloads through AuthorizationService's snapshot helper.
+    if(key==='withCommittedSnapshot')return undefined;
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+  const authorization=new AuthorizationService(skinny);
+  const snapshot=await authorization.buildAclSnapshot();
+  if(snapshot.policyEnvelopes.length>=retrievalPolicy.query.maxAclRows||snapshot.groups.length>=retrievalPolicy.query.maxAclRows)throw new ReadAccessError('The source authorization snapshot exceeds its bounded read budget.',503);
+  const decisions=new Map<string,boolean>();
+  const canRead=async(id:string,seen=new Set<string>()):Promise<boolean>=>{
+   checkReadBudget();
+   if(decisions.has(id))return decisions.get(id)!;
+   if(seen.has(id))return false;seen.add(id);
+   const entry=byId.get(id);if(!entry)return false;
+   if(actor.allowedRecordIds&&!actor.allowedRecordIds.includes(id))return false;
+   const inherited=retrievalPolicy.sourceInheritance[entry.kind??''];
+   let allowed:boolean;
+   if(inherited){
+    // Older metadata generations lack this small field. Fail closed until backfilled.
+    allowed=Boolean(entry.sourceRecordId)&&await canRead(entry.sourceRecordId!,seen);
+   }else if(retrievalPolicy.privateKinds.includes(entry.kind??'')){
+    const policy=await authorization.resolveEffectivePolicy(envelope(entry),new Set(),snapshot);
+    allowed=policy?await authorization.canAccess(actor.userId,'read',envelope(entry),snapshot):entry.createdBy===actor.userId;
+   }else allowed=await authorization.canAccess(actor.userId,'read',envelope(entry),snapshot);
+   decisions.set(id,allowed);return allowed;
+  };
+  const ids=new Set<string>();for(const entry of entries)if(await canRead(entry.recordId))ids.add(entry.recordId);
+  await verify();
+  const source=this.source;
+  const readMany=async(ids:string[])=>{
+    checkReadBudget();
+    const read=async(reader:RecordStore)=>Promise.all(ids.map(id=>reader.get(id)));
+    const records=source.withCommittedSnapshot?await source.withCommittedSnapshot(read):await read(source);
+    await verify();return records;
+  };
+  const store=new Proxy(source,{get(target,key){
+   if(key==='get')return async(id:string)=>ids.has(id)?(await readMany([id]))[0]??null:null;
+   if(key==='exists')return async(id:string)=>ids.has(id)&&Boolean((await readMany([id]))[0]);
+   if(key==='list')return async(q:RecordFilter={})=>{
+    let selected=entries.filter(e=>ids.has(e.recordId)&&(!q.kind||e.kind===q.kind)&&(!q.schemaId||e.schemaId===q.schemaId)&&(!q.idPrefix||e.recordId.startsWith(q.idPrefix)));
+    selected=selected.slice(q.offset??0,(q.offset??0)+Math.min(q.limit??retrievalPolicy.query.maxRecordReads,retrievalPolicy.query.maxRecordReads));
+    return (await readMany(selected.map(e=>e.recordId))).filter((e):e is RecordEnvelope=>e!==null);
+   };
+   if(key==='withCommittedSnapshot')return async(work:(s:RecordStore)=>Promise<unknown>)=>work(store);
+   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+  return {actor,...(headers?.commit?{commit:headers.commit}:{}),entries:byId,ids,records:async requested=>(await readMany(requested.filter(id=>ids.has(id)))).filter((record):record is RecordEnvelope=>record!==null),canRead:id=>canRead(id),store};
+ }
+ /** A facade resolves context at call time, including native tools and MCP resources. */
+ contextualStore(serviceActor:string|null=null,fixedActor?:string):RecordStore{
+  const self=this;
+  return new Proxy(this.source,{get(target,key){
+   if(key==='get'||key==='exists'||key==='list')return async(...args:unknown[])=>{
+    const view=await self.view(fixedActor?{userId:fixedActor}:currentReadActor()??(serviceActor?{userId:serviceActor}:undefined));
+    return (view.store[key] as (...args:unknown[])=>unknown)(...args);
+   };
+   if(key==='withCommittedSnapshot')return async(work:(s:RecordStore)=>Promise<unknown>)=>work(self.contextualStore(serviceActor,fixedActor));
+   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+ }
+}

@@ -1,3 +1,6 @@
+import {installReadActorHook} from './security/ReadActorHook.js';
+import {SourceReadService} from './security/SourceReadService.js';
+import type {GraphProjectionService} from './graph-query/GraphProjectionService.js';
 import { installHttpDecisions } from './transactions/httpDecisions.js';
 import {createCompositionProposer} from './agent-runtime/CompositionProposer.js';
 import type {CompositionProposer} from './agent-runtime/compositionTypes.js';
@@ -277,6 +280,7 @@ export interface AppContext {
   validator: AjvValidator;
   lintEngine: LintEngine;
   repoAdapter: RepoAdapter;
+  sourceReads?:SourceReadService;
   store: RecordStoreImpl;
   indexManager: IndexManager;
   uiSpecLoader: UISpecLoader;
@@ -595,21 +599,10 @@ export async function initializeApp(
   if (repoAdapter.publicationMode?.() !== 'read-only') await localIdentityService.ensureLocalAdminUser();
   const ownershipPolicyService = new OwnershipPolicyService(store);
   const authorizationService = new AuthorizationService(store, ownershipPolicyService);
-  // Backfill owner policies for pre-existing policy-root records that have no
-  // ACL (otherwise "no policy = open to everyone" leaks them to other users).
-  // Idempotent; a no-op once everything is stamped.
-  try {
-    const backfilled = await authorizationService.backfillOwnerPolicies(LOCAL_ADMIN_USER_ID);
-    if (backfilled > 0) {
-      console.log(`Backfilled ${backfilled} owner access ${backfilled === 1 ? 'policy' : 'policies'} for pre-existing records`);
-    }
-  } catch (err) {
-    console.warn('Owner-policy backfill failed (records may remain open):', err);
-  }
-  
   // Initialize index manager
   const indexManager = createIndexManager(repoAdapter, {
     baseDir: recordsDir,
+    cachePath:resolve(workspaceRoot,'var','record-metadata.sqlite'),
   });
   
   // Load UI specs (*.ui.yaml files from schema directory)
@@ -628,7 +621,7 @@ export async function initializeApp(
 
   // Build initial index
   try {
-    await indexManager.rebuild();
+    if(!await indexManager.load())await indexManager.rebuild();
     console.log(`Index built with ${indexManager.size()} records`);
   } catch (err) {
     console.warn('Failed to build initial index:', err);
@@ -645,43 +638,48 @@ export async function initializeApp(
   const jsonLdProjector = new JsonLdProjector({
     getUiSpec: (id) => uiSpecLoader.get(id),
   });
+  let graphProjection:GraphProjectionService|undefined;
   store.setWriteHook({
-    onCommit: notification=>jsonLdIndex.applyRecordTransaction(notification,record=>jsonLdProjector.project(record),batch=>indexManager.applyCommittedBatch(batch)),
-    onUpsert: (env) => jsonLdIndex.upsert(jsonLdProjector.project(env)),
-    onDelete: (id) => jsonLdIndex.tombstone(id),
+    onCommit: notification=>jsonLdIndex.applyRecordTransaction(notification,record=>jsonLdProjector.project(record),async batch=>{indexManager.applyCommittedBatch(batch);await graphProjection?.applyBatch(batch);}),
+    onUpsert: async(env) => {jsonLdIndex.upsert(jsonLdProjector.project(env));indexManager.applySourceChanges([env],[]);await graphProjection?.applyChanges([env],[]);},
+    onDelete: async(id) => {jsonLdIndex.tombstone(id);indexManager.applySourceChanges([],[id]);await graphProjection?.applyChanges([],[id]);},
   });
 
-  // Cold rebuild on startup if the index is empty (first run on a fresh
-  // workspace). Subsequent runs skip and rely on the writeHook for deltas.
-  if (jsonLdIndex.size() === 0) {
-    try {
-      const records = await store.list();
-      const tx = jsonLdIndex;
-      for (const env of records) {
-        tx.upsert(jsonLdProjector.project(env));
-      }
-      console.log(`JSON-LD index seeded with ${jsonLdIndex.size()} records`);
-    } catch (err) {
-      console.warn('Failed initial JSON-LD index rebuild:', err);
-    }
-  } else {
-    console.log(`JSON-LD index already populated (${jsonLdIndex.size()} records)`);
+  // Bootstrap only headers from the existing metadata projection. Heavy source
+  // bodies are indexed by bounded adapters, never by an all-record startup read.
+  if(jsonLdIndex.size()===0){
+    const entries=await indexManager.query({});
+    for(const entry of entries)jsonLdIndex.upsert(jsonLdProjector.project({recordId:entry.recordId,schemaId:entry.schemaId,payload:{kind:entry.kind,title:entry.title,links:entry.links}}));
   }
 
   if(repoAdapter.transactionCapabilities?.().atomicPublication){
     try{await store.replayPendingIndexes();}catch(error){console.warn('Committed record index replay is pending:',error);}
   }
 
+  // Backfill owner policies for pre-existing policy-root records that have no
+  // ACL (otherwise "no policy = open to everyone" leaks them to other users).
+  // Idempotent; a no-op once everything is stamped.
+  try {
+    const backfilled = await authorizationService.backfillOwnerPolicies(LOCAL_ADMIN_USER_ID,indexManager);
+    if (backfilled > 0) {
+      console.log(`Backfilled ${backfilled} owner access ${backfilled === 1 ? 'policy' : 'policies'} for pre-existing records`);
+    }
+  } catch (err) {
+    console.warn('Owner-policy backfill failed (records may remain open):', err);
+  }
+
   // Graph Search Engine — one read-oriented query layer over the lab graph,
   // sharing a single engine between the Find UI and the lab.* MCP tools (§1.1).
   // Built here (not in createServer) so the MCP stdio entry point (which only
   // calls initializeApp) also gets the service.
+  const sourceReads=new SourceReadService(store,indexManager);
   const graphScopeCtx = {
-    store,
+    store,indexManager,workspaceRoot,localIdentityService,sourceReads,
     jsonLdIndex,
     appConfig,
   };
   const graphQueryService = await createGraphQueryService(graphScopeCtx);
+  graphProjection=graphQueryService.projection;
   graphQueryService.rebuild = graphQueryService.rebuild.bind(graphQueryService);
 
   // Phase A1 — inclusive biology identity spine (organisms, strains, conditions).
@@ -692,13 +690,7 @@ export async function initializeApp(
     console.log(
       `Seeded biology terms: ${seeded.terms} species/cell-lines, ${seeded.strains} strains, ${seeded.conditions} conditions`,
     );
-    // Seeded terms are created AFTER the boot-time index rebuild, so surface them
-    // to material-search / resolve tier-0 by rebuilding the lightweight index.
-    try {
-      await indexManager.rebuild();
-    } catch (reindexErr) {
-      console.warn('Index rebuild after biology seeding failed (non-fatal):', reindexErr);
-    }
+    // Committed source hooks update metadata and graph projections incrementally.
   } catch (err) {
     console.warn('Biology term seeding failed (non-fatal):', err);
   }
@@ -751,6 +743,7 @@ export async function initializeApp(
     materialProfileRegistry,
     jsonLdIndex,
     jsonLdProjector,
+    sourceReads,
     ...(graphQueryService ? { graphQueryService } : {}),
     storageService: new StorageService(appConfig?.storageDevices ?? []),
   };
@@ -800,6 +793,8 @@ export async function createServer(
     maxParamLength: 512, // long intake ids must reach handlers, not router 404s
   });
   
+  installReadActorHook(fastify,ctx.localIdentityService);
+
   // Register CORS if enabled
   if (opts.cors) {
     await fastify.register(cors, {
@@ -841,6 +836,7 @@ export async function createServer(
     (runId) => requestRunWarm?.(runId),
     {
       identityService: ctx.localIdentityService,
+      sourceReads:ctx.sourceReads,
       authorizationService: ctx.authorizationService,
       ownershipPolicyService: ctx.ownershipPolicyService,
       roleResolver,
@@ -1074,6 +1070,7 @@ export async function createServer(
     ctx.jsonLdIndex,
     ctx.jsonLdProjector,
     ctx.store,
+    {reads:ctx.sourceReads??new SourceReadService(ctx.store,ctx.indexManager),identity:ctx.localIdentityService},
   );
 
   // Graph Search Engine — the service is built in initializeApp (so the MCP
@@ -1082,6 +1079,7 @@ export async function createServer(
   const graphQueryService = ctx.graphQueryService ?? await createGraphQueryService(ctx);
   const graphSearchHandlers = createGraphSearchHandlers(graphQueryService);
   ctx.graphQueryService = graphQueryService;
+  fastify.addHook('onClose',async()=>{await graphQueryService.close();ctx.indexManager.close();});
 
   // Extraction infrastructure (runner + metrics) is built in initializeApp
   // so the compile edge exists for every boot path; here we only bind the
@@ -1183,7 +1181,7 @@ export async function createServer(
 
   // Register MCP server on /mcp (also populates toolRegistry)
   const mcpServer = await createMcpServer(ctx, toolRegistry);
-  await fastify.register(mcpPlugin, { prefix: '/mcp', mcpServer });
+  await fastify.register(mcpPlugin, { prefix: '/mcp', mcpServer,identity:ctx.localIdentityService,createServer:()=>createMcpServer(ctx) });
 
   // Create bio-source proxy handlers (uses populated toolRegistry)
   const biosourceHandlers = createBiosourceHandlers(toolRegistry);

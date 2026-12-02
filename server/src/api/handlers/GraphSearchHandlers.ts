@@ -7,13 +7,13 @@
  *   POST /api/search/graph/selections   → create a selection from a collection
  *
  * Mirrors JsonLdSearchHandlers conventions (envelope {..} / {error} reply,
- * request.log on failure). The body is parsed + validated via the zod
- * GraphQuerySchema at the boundary; semantic checks via GraphValidation;
+ * request.log on failure). The body is validated through the canonical Ajv
+ * GraphQuery contract at the boundary; semantic checks via GraphValidation;
  * execution via GraphQueryEngine.
  */
 import type { FastifyRequest, FastifyReply } from 'fastify';
-import { ZodError } from 'zod';
-import { GraphQuerySchema } from '../../graph-query/schema.js';
+import {assertGraphQuery} from '../../graph-query/GraphContracts.js';
+import {withReadActor} from '../../security/SourceReadService.js';
 import type { GraphQueryService } from '../../graph-query/service.js';
 
 export class GraphSearchHandlers {
@@ -24,16 +24,9 @@ export class GraphSearchHandlers {
     if (body === null || typeof body !== 'object') {
       return reply.status(400).send({ error: 'Body must be a JSON object containing a GraphQuery' });
     }
-    // Parse + structural validation.
-    const parsed = GraphQuerySchema.safeParse(body);
-    if (!parsed.success) {
-      const issues = parsed.error instanceof ZodError
-        ? parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }))
-        : [];
-      return reply.status(400).send({ error: 'invalid_query', issues });
-    }
+    try{assertGraphQuery(body);}catch(error){return reply.status(400).send({error:'invalid_query',issues:(error as {issues?:unknown}).issues});}
     // Semantic validation (§17).
-    const query = parsed.data as import('../../graph-query/types.js').GraphQuery;
+    const query = body as import('../../graph-query/types.js').GraphQuery;
     const semantic = await this.svc.validation.validate(query);
     if (!semantic.valid) {
       return reply.status(400).send({ error: 'invalid_query', issues: semantic.issues });
@@ -43,7 +36,7 @@ export class GraphSearchHandlers {
       return reply.send(result);
     } catch (err) {
       request.log.error({ err, body }, 'Graph query failed');
-      return reply.status(500).send({ error: 'Graph query failed' });
+      return reply.status((err as {status?:number}).status??500).send({ error: 'Graph query unavailable',freshness:{state:'unavailable',complete:false} });
     }
   }
 
@@ -52,7 +45,7 @@ export class GraphSearchHandlers {
     if (!body || !Array.isArray(body.nodeIds)) {
       return reply.status(400).send({ error: 'Body must be { nodeIds: string[] }' });
     }
-    const handle = this.svc.collections.createCollection(body.nodeIds);
+    const handle = await this.svc.collections.createCollection(body.nodeIds);
     return reply.send({ ok: true, handle });
   }
 
@@ -62,7 +55,7 @@ export class GraphSearchHandlers {
       return reply.status(400).send({ error: 'Body must be { collection: string, nodeIds: string[] }' });
     }
     try {
-      const handle = this.svc.collections.createSelection(body.collection, body.nodeIds);
+      const handle = await this.svc.collections.createSelection(body.collection, body.nodeIds);
       return reply.send({ ok: true, handle });
     } catch (err) {
       return reply.status(400).send({ error: err instanceof Error ? err.message : 'Selection failed' });
@@ -91,7 +84,7 @@ export class GraphSearchHandlers {
       return reply.status(400).send({ error: 'Body must be { material: string }' });
     }
     try {
-      const result = this.svc.vessels.resolveVesselContexts(materialId);
+      const result = await this.svc.vessels.resolveVesselContexts(materialId);
       return reply.send(result);
     } catch (err) {
       request.log.error({ err, materialId }, 'Vessel context resolution failed');
@@ -104,14 +97,24 @@ export class GraphSearchHandlers {
     if (!body || typeof body.selection !== 'string') {
       return reply.status(400).send({ error: 'Body must be { selection: string, prompt?: string }' });
     }
-    const ctx = this.svc.collections.toAiContext(body.selection, body.prompt ?? '');
+    const ctx = await this.svc.collections.toAiContext(body.selection, body.prompt ?? '');
     if (ctx.nodeIds.length === 0) {
-      return reply.status(404).send({ error: `Unknown selection: ${body.selection}` });
+      return reply.status(404).send({ error: 'Selection unavailable.' });
     }
     return reply.send(ctx);
   }
 }
 
 export function createGraphSearchHandlers(svc: GraphQueryService): GraphSearchHandlers {
-  return new GraphSearchHandlers(svc);
+  const handlers=new GraphSearchHandlers(svc);
+  for(const name of ['search','createCollection','createSelection','plan','context','aiContext'] as const){
+    const handler=handlers[name].bind(handlers);
+    handlers[name]=(async(request:FastifyRequest,reply:FastifyReply)=>{
+      const user=await svc.identity?.resolveRequestUser(request,{requireExplicitIdentity:true});
+      if(!user?.userId)return reply.status(401).send({error:'An authenticated read actor is required.'});
+      try{return await withReadActor({userId:user.userId},()=>handler(request as never,reply));}
+      catch(error){return reply.status((error as {status?:number}).status??500).send({error:'Read unavailable.'});}
+    }) as typeof handlers[typeof name];
+  }
+  return handlers;
 }

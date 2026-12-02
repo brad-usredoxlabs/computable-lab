@@ -46,8 +46,18 @@ export class InteractionController {
  private readonly handlers:Record<string,InteractionHandler>;
  private readonly runtime:AgentTaskRuntime;
  constructor(private readonly ctx:AppContext,private readonly root:string,private readonly actor:string,private readonly compile?:MaterialTaskCompile){
+
   this.runtime=new AgentTaskRuntime(ctx,root,actor);
   this.handlers=Object.fromEntries(Object.entries(interactionHandlers).map(([id,factory])=>[id,factory(ctx,root,actor,compile)]));
+ }
+ private readHandler(spec:InteractionAdapter){
+  if(!this.ctx.sourceReads)return this.handlers[spec.restoration]!;
+  const source=this.ctx.sourceReads.contextualStore(this.actor,this.actor);
+  const ctx={...this.ctx,store:new Proxy(this.ctx.store,{get(target,key){
+    if(key==='get'||key==='list'||key==='exists'||key==='withCommittedSnapshot')return Reflect.get(source,key);
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }})};
+  return interactionHandlers[spec.restoration]!(ctx,this.root,this.actor,this.compile);
  }
  private async handler(id:string){
   const spec=await interactionAdapter(this.ctx,id),handler=this.handlers[spec.restoration];
@@ -137,7 +147,7 @@ export class InteractionController {
  async chatContext(id:string){
   const state=await this.runtime.get(id),task=state.tasks.find(task=>task.taskId===state.activeTaskId),action=task?.actions.find(action=>action.actionId===(task.currentActionId??task.context.componentSourceActionId));
   if(!action?.adapterId)return null;
-  const spec=await interactionAdapter(this.ctx,action.adapterId),handler=this.handlers[spec.restoration]!,definition=taskJourneyDefinition(task!);
+  const spec=await interactionAdapter(this.ctx,action.adapterId),handler=this.readHandler(spec),definition=taskJourneyDefinition(task!);
   if(!task!.currentActionId&&action.status==='consumed')return {component:action.adapterId,readOnly:true,lifecycle:await this.continuation(id,task!,action,spec,handler)};
   const native=handler.chatContext?await handler.chatContext(id):{fields:object(action.workingValues.fields),review:action.review??null};
   if(spec.discovery?.conformanceProfile===NATIVE_AI_PROFILE&&!this.ctx.validator.validate(native,NATIVE_CONTEXT_SCHEMA).valid)throw new AgentRuntimeError('The component is missing required native evidence fields.',503);
@@ -151,7 +161,7 @@ export class InteractionController {
   const spec=await interactionAdapter(this.ctx,action.adapterId),declared=spec.discovery?.aiContext?.readTools??[];
   const readOnly=!task!.currentActionId&&action.status==='consumed',strict=!readOnly&&spec.discovery?.conformanceProfile===NATIVE_AI_PROFILE;
   if(!declared.length&&!strict&&!spec.discovery?.continuation)return null;
-  const handler=this.handlers[spec.restoration]!,tools=readOnly?null:await handler.chatReadTools?.(id,snapshot)??null;
+  const handler=this.readHandler(spec),tools=readOnly?null:await handler.chatReadTools?.(id,snapshot)??null;
   if(strict&&!tools)throw new AgentRuntimeError('The component has no current-source verifier.',503);
   if(tools&&typeof tools.verifyCurrent!=='function')throw new AgentRuntimeError('The component has no native inspection source verifier.',503);
   if(tools&&(new Set(tools.definitions.map(tool=>tool.function.name)).size!==tools.definitions.length||tools.definitions.some(tool=>tool.function.name==='agent_intent')))throw new AgentRuntimeError('The component inspection tool names conflict with native proposal transport.',503);

@@ -229,6 +229,11 @@ execution or a human approval. No per-record/hover/render Git commits are added.
 
 ## Phase 3 — Establish authorized, incremental graph retrieval
 
+Implementation: [Phase 3 record](prompt-action-provenance-phase3-20261202.md).
+Shared authorized retrieval, durable graph generations and committed metadata
+reuse are implemented; the adoption ledger retains the remaining corpus-wide
+qualification and admission gates.
+
 Deliver:
 
 - Bind the authenticated actor and allowed scope at every transport: HTTP,

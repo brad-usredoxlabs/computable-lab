@@ -10,6 +10,10 @@
  * Contains only fields needed for tree navigation and search.
  */
 export interface IndexEntry {
+  /** Minimal source authorization metadata; no document or signal bodies. */
+  sourceRecordId?: string;
+  createdBy?: string;
+
   /** Stable record identifier */
   recordId: string;
 

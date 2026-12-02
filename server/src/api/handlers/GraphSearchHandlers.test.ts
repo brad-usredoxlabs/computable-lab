@@ -22,6 +22,7 @@ const EMPTY_RESULT = {
 
 function makeSvc(overrides: Partial<GraphQueryService> = {}): GraphQueryService {
   return {
+    identity:{resolveRequestUser:vi.fn(async()=>({userId:'USR-TEST',isSystem:false}))},
     engine: {
       execute: vi.fn(async () => EMPTY_RESULT),
     } as never,

@@ -381,7 +381,7 @@ export class AuthorizationService {
    * are processed before their children so the children inherit (no redundant
    * child ACLs). Returns the number of policies created.
    */
-  async backfillOwnerPolicies(_defaultOwnerId: string): Promise<number> {
+  async backfillOwnerPolicies(_defaultOwnerId: string, metadata?:Pick<import('../index/IndexManager.js').IndexManager,'query'>): Promise<number> {
     let created = 0;
     // Parents before children so a stamped study covers its experiments/runs,
     // then all browseable lab kinds (protocols, materials, data-references,
@@ -394,7 +394,9 @@ export class AuthorizationService {
       'analysis-output-artifact', 'event-graph', 'planned-protocol',
     ];
     for (const kind of BACKFILL_KINDS) {
-      const records = await this.store.list({ kind, limit: 100000 });
+      const records:RecordEnvelope[] = metadata
+        ? (await metadata.query({kind})).map(entry=>({recordId:entry.recordId,schemaId:entry.schemaId,payload:{kind,links:entry.links},meta:{...(entry.createdBy?{createdBy:entry.createdBy}:{})}}))
+        : await this.store.list({ kind, limit: 100000 });
       for (const record of records) {
         if (await this.resolveEffectivePolicy(record)) continue;
         // Only stamp an owner when the record has a real USR-* creator. If it

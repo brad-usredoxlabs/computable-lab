@@ -233,6 +233,7 @@ export interface GraphResultSummary {
 }
 
 export interface GraphResult {
+  freshness?: import('./GraphProjectionService.js').GraphFreshness;
   query_id: string;
   result_type: ResultType;
   objects: GraphNode[];

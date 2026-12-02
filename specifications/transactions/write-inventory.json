@@ -18,11 +18,11 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 1970,
-  "filesWithSites": 361,
+  "filesScanned": 1980,
+  "filesWithSites": 364,
   "counts": {
-    "filesystem-read": 369,
-    "filesystem-write": 333,
+    "filesystem-read": 372,
+    "filesystem-write": 334,
     "git-process": 23,
     "git-publication": 18,
     "record-write": 367,
@@ -1792,7 +1792,7 @@
     {
       "id": "f7457b1aba42dc620b1e-0",
       "file": "server/src/agent-runtime/ChatTaskService.ts",
-      "line": 41,
+      "line": 42,
       "column": 28,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -4848,7 +4848,7 @@
     {
       "id": "be941a0eb1b681629efb-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 428,
+      "line": 438,
       "column": 30,
       "kind": "record-write",
       "method": "create",
@@ -4864,7 +4864,7 @@
     {
       "id": "93a773bfc64fc578a984-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 890,
+      "line": 908,
       "column": 135,
       "kind": "record-write",
       "method": "create",
@@ -4880,7 +4880,7 @@
     {
       "id": "adc54083a7ea4308442c-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 945,
+      "line": 963,
       "column": 21,
       "kind": "record-write",
       "method": "update",
@@ -4896,7 +4896,7 @@
     {
       "id": "5cd3dd4c51e5c45c1c92-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 1314,
+      "line": 1332,
       "column": 142,
       "kind": "record-write",
       "method": "update",
@@ -4912,7 +4912,7 @@
     {
       "id": "0db6ef4cf023c2521b9c-0",
       "file": "server/src/api/handlers/RecordHandlers.ts",
-      "line": 1653,
+      "line": 1671,
       "column": 30,
       "kind": "record-write",
       "method": "delete",
@@ -10094,9 +10094,25 @@
       "notes": "Reviewed phase 5: Append an audit inside the enclosing record/lifecycle decision; an explicit audit-only call is one standalone store unit."
     },
     {
+      "id": "9473bd18a46cf1c7e27e-0",
+      "file": "server/src/graph-query/GraphContracts.ts",
+      "line": 5,
+      "column": 54,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "compile",
+      "call": "readFileSync(new URL('../../../schema/query/'+file,import.meta.url),'utf8')",
+      "owner": "graph-indexing",
+      "boundary": "One post-commit derived graph-index update or rebuild. Entry: compile.",
+      "migration": "phase-5-staging-or-derived-state",
+      "notes": "Native staging helpers publish through FormDraftService. Derived SQLite/cache I/O follows committed records; any scientific mutation requires a symbol-specific writer boundary."
+    },
+    {
       "id": "47b61442d8bfb5a97208-0",
       "file": "server/src/graph-query/GraphEdgeIndex.ts",
-      "line": 58,
+      "line": 60,
       "column": 5,
       "kind": "filesystem-write",
       "method": "mkdirSync",
@@ -10112,7 +10128,7 @@
     {
       "id": "2fa91bf0a67313f4d16f-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 295,
+      "line": 316,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -10128,7 +10144,7 @@
     {
       "id": "db3acd529807f7080b6f-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 322,
+      "line": 343,
       "column": 27,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -10144,7 +10160,7 @@
     {
       "id": "ebfaf6f1a0ca9be9e6df-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 385,
+      "line": 407,
       "column": 17,
       "kind": "repository-write",
       "method": "updateFile",
@@ -10160,7 +10176,7 @@
     {
       "id": "a62be0e172b6ed865323-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 393,
+      "line": 415,
       "column": 15,
       "kind": "repository-write",
       "method": "createFile",
@@ -10172,6 +10188,22 @@
       "boundary": "Git indexes rebuild from one committed snapshot in memory and consume committed batches without Git writes. Persisted JSONL is retained only for the explicitly weaker filesystem backend. Entry: IndexManager.save.",
       "migration": "phase-5-complete",
       "notes": "Reviewed phase 5: Git indexes rebuild from one committed snapshot in memory and consume committed batches without Git writes. Persisted JSONL is retained only for the explicitly weaker filesystem backend."
+    },
+    {
+      "id": "575e1acb5e8dd915ac85-0",
+      "file": "server/src/index/MetadataCache.ts",
+      "line": 9,
+      "column": 27,
+      "kind": "filesystem-write",
+      "method": "mkdirSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "mkdirSync(dirname(path),{recursive:true})",
+      "owner": "record-indexing",
+      "boundary": "Atomic local SQLite metadata snapshot or committed receipt delta; no canonical record or Git writes. Entry: <module>.",
+      "migration": "provenance-retrieval-phase-3",
+      "notes": "Rebuildable headers only. A watermark advances through an unbroken sequence of committed receipts; another process can refresh a request-scoped snapshot without reloading numeric source bodies."
     },
     {
       "id": "a90b21cc1485142b7b43-0",
@@ -15548,6 +15580,38 @@
       "boundary": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise. Entry: SessionStore.persist.",
       "migration": "phase-5-external-filesystem",
       "notes": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise."
+    },
+    {
+      "id": "763af2bc5392051449cf-0",
+      "file": "server/src/security/SourceReadService.ts",
+      "line": 20,
+      "column": 36,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "readFileSync(new URL('../../../config/agent/graph-retrieval.yaml',import.meta.url),'utf8')",
+      "owner": "authorization",
+      "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: <module>.",
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
+    },
+    {
+      "id": "56529380fe0a802b5e43-0",
+      "file": "server/src/security/SourceReadService.ts",
+      "line": 21,
+      "column": 84,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "readFileSync(new URL('../../../schema/query/graph-retrieval-policy.schema.yaml',import.meta.url),'utf8')",
+      "owner": "authorization",
+      "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: <module>.",
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "dd707bb720ed488612ee-0",

@@ -4,7 +4,7 @@ baseline: 870ae1c95254e011007ffd213833be90c782683e
 adoptionComplete: false
 writeInventory:
   path: specifications/transactions/write-inventory.json
-  contentHash: a4d8f0b9b2242ee7ba4af3b6571b433e491f834d59b541a510eafd625f1eefa3
+  contentHash: 33bc21e0ff986b81843fb04c2027126f900217c1fc0a4f42cb5be977fcf411de
   kinds:
     - record-write
     - repository-write
@@ -262,19 +262,25 @@ families:
       - server/src/graph-query/service.ts
       - server/src/ai/NativeReadTools.ts
       - server/src/agent-runtime/InteractionController.ts
-    actorResolver: Current shared graph wrappers have no explicit actor argument; HTTP/MCP/in-process/native
-      propagation remains a release gate.
-    transactionBoundary: Read-only scientific path; derived caches/index publication follow committed metadata and
-      do not authorize canonical changes.
+    actorResolver: Explicit HTTP identity, request-scoped MCP transports, trusted in-process execution context
+      and actor-bound native inspection; all use SourceReadService and existing source policies.
+    transactionBoundary: Read-only scientific path; derived caches/index publication follow committed metadata
+      and do not authorize canonical changes.
     executionBoundary: No inference/engine/device submission inside source retrieval.
-    sourceIdentity: Canonical query, source locator/pin, recorded edges and index generation/watermark; new
-      contracts are not runtime access proof.
+    sourceIdentity: Canonical query, source locator/pin, recorded edges and index generation/watermark; new contracts
+      are not runtime access proof.
     tests:
       - server/src/graph-query/service.test.ts
       - server/src/graph-query/GraphQueryEngine.test.ts
+      - server/src/graph-query/AuthorizedRetrieval.test.ts
+      - server/src/graph-query/IncrementalRetrieval.test.ts
+      - server/src/index/MetadataRestart.test.ts
+      - server/src/index/ProjectionWatermark.test.ts
+      - server/src/security/ReadBudget.test.ts
     captureStatus: pending
     qualification: not-run
-    note: Secure generic records and JSON-LD alongside graph APIs before new private records are admitted.
+    note: Phase 3 shared access and incremental graph projection are qualified separately below. Full document
+      passage/citation discovery and every legacy source/controller family remain gated for later phases.
 writerGroups:
   - owner: action-provenance
     boundaryFamilies:
@@ -793,19 +799,19 @@ adapters:
 readSurfaces:
   - id: generic-records
     entryPoint: server/src/api/handlers/RecordHandlers.ts
-    status: pending
+    status: verified
   - id: json-ld
     entryPoint: server/src/api/handlers/JsonLdSearchHandlers.ts
-    status: pending
+    status: verified
   - id: http-graph
     entryPoint: server/src/api/handlers/GraphSearchHandlers.ts
-    status: pending
+    status: verified
   - id: mcp-graph
     entryPoint: server/src/mcp/tools/graphTools.ts
-    status: pending
+    status: verified
   - id: in-process-tools
     entryPoint: server/src/mcp/tools/dualRegister.ts
-    status: pending
+    status: verified
   - id: native-discussion
     entryPoint: server/src/agent-runtime/InteractionController.ts
     status: pending
@@ -846,4 +852,20 @@ sharedCoverage:
       - server/src/analysis/GcFinalization.test.ts
       - server/src/analysis/GcStandardWorking.test.ts
     limits: Synthetic native fixtures, not a new browser/model or scientific certification campaign. Phase 3 read
-      gates remain pending.
+      qualification and remaining admission gates are tracked below.
+  - id: authorized-incremental-retrieval
+    status: verified
+    scope: Actor-scoped generic records, revision inheritance, JSON-LD candidates/ranking/facets, all shared graph
+      primitives, edge ownership, collections/selections, actual concurrent external MCP and in-process/native
+      actor scopes; persistent atomic graph generations and contiguous committed metadata watermarks.
+    tests:
+      - server/src/graph-query/AuthorizedRetrieval.test.ts
+      - server/src/graph-query/IncrementalRetrieval.test.ts
+      - server/src/index/MetadataRestart.test.ts
+      - server/src/index/ProjectionWatermark.test.ts
+      - server/src/jsonld/BoundedProjection.test.ts
+      - server/src/security/ReadBudget.test.ts
+    limits: Synthetic two-actor fixtures and shared boundaries; not every legacy native controller/source corpus.
+      Canonical request publication and the Phase 5 tools remain disabled. A missing/stale metadata cache needs
+      authoritative reconciliation; completed graph backfill is bounded and resumable. JSON-LD passage coverage
+      remains partial.

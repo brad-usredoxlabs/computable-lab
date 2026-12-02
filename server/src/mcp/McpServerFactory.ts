@@ -2,6 +2,7 @@
  * Factory function for creating the MCP server with all tools, resources, and prompts.
  */
 
+import {authorizedToolContext} from '../security/AuthorizedToolContext.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AppContext } from '../server.js';
 import type { ToolRegistry } from '../ai/ToolRegistry.js';
@@ -20,6 +21,7 @@ import { registerToolPlugins } from './toolPlugin.js';
  * are dynamically imported after the built-in tool set is registered.
  */
 export async function createMcpServer(ctx: AppContext, toolRegistry?: ToolRegistry): Promise<McpServer> {
+  ctx=authorizedToolContext(ctx);
   const server = new McpServer(
     { name: 'computable-lab', version: '1.0.0' },
     {

@@ -31,10 +31,10 @@ admission:
   captureEnabled: false
   retrievalEnabled: false
   gates:
-    trustedActor: pending
-    genericRecordAccess: pending
-    jsonLdAccess: pending
-    graphAccess: pending
+    trustedActor: verified
+    genericRecordAccess: verified
+    jsonLdAccess: verified
+    graphAccess: verified
     sourceVersions: pending
     transactionalCapture: pending
     redaction: pending

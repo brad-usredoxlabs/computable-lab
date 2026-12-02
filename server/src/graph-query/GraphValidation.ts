@@ -1,7 +1,7 @@
 /**
  * GraphValidation — structured, agent-repairable validation errors (spec §17).
  *
- * zod (schema.ts) covers structural shape at the MCP/HTTP boundary. This
+ * The canonical Ajv contract covers shape at the shared query boundary. This
  * module adds semantic checks the engine needs at execution time:
  * relationship-verb existence, field-path resolvability, operator/value
  * compatibility, and aggregation validity. Errors are emitted as structured
@@ -57,14 +57,14 @@ export class GraphValidation {
         issues.push({
           code: 'invalid_relationship',
           path: rel,
-          message: `No graph relationships use the verb "${rel}" from the available set.`,
+          message: `Relationship verb "${rel}" is not enabled by the declared query vocabulary.`,
           allowed: knownVerbs,
         });
       }
     }
 
-    if (query.op === 'find' || query.op === 'aggregate') {
-      const findQ = query.op === 'aggregate' ? query.query : query;
+    if (query.op === 'find' || query.op === 'aggregate' || query.op === 'exists') {
+      const findQ = query.op === 'aggregate'||query.op==='exists' ? query.query : query;
       for (const cond of findQ.where ?? []) {
         // operator/value compatibility
         if (NUMERIC_OPERATORS.includes(cond.operator) && typeof cond.value !== 'number') {
@@ -104,12 +104,13 @@ export class GraphValidation {
       }
     }
 
-    if ((query.op === 'find' || query.op === 'resolve') && query.scope && this.deps.scopeExists) {
-      if (!(await this.deps.scopeExists(query.scope))) {
+    const scoped=query.op==='aggregate'||query.op==='exists'?query.query:query;
+    if ((scoped.op === 'find' || scoped.op === 'resolve') && scoped.scope && this.deps.scopeExists) {
+      if (!(await this.deps.scopeExists(scoped.scope))) {
         issues.push({
           code: 'invalid_scope',
-          path: `${query.scope.type}:${query.scope.id}`,
-          message: `Scope ${query.scope.type} "${query.scope.id}" does not exist.`,
+          path: `${scoped.scope.type}:${scoped.scope.id}`,
+          message: `Scope ${scoped.scope.type} "${scoped.scope.id}" is unavailable.`,
         });
       }
     }

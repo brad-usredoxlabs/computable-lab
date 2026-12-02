@@ -1,3 +1,5 @@
+import {withReadBudget,checkReadBudget} from '../security/ReadBudget.js';
+import {retrievalPolicy} from '../security/SourceReadService.js';
 /**
  * GraphQueryEngine — the read-oriented query engine over the graph index.
  *
@@ -20,6 +22,7 @@
  * through the existing compiler.
  */
 
+import {assertGraphQuery,assertGraphResult} from './GraphContracts.js';
 import type { RecordStore } from '../store/index.js';
 import type { RankedCandidate, ResolveOptions } from '../resolve/index.js';
 import type {
@@ -37,6 +40,10 @@ export interface ResolveSpineLike {
 }
 
 export interface GraphQueryEngineDeps {
+  validate?: (query:GraphQuery)=>Promise<import('./GraphValidation.js').GraphValidationResult>;
+  authorize?: (query:GraphQuery)=>Promise<GraphQueryEngineDeps>;
+  scopeMembers?:Map<string,Set<string>>;
+  freshness?: ()=>import('./GraphProjectionService.js').GraphFreshness;
   index: GraphEdgeIndex;
   store: Pick<RecordStore, 'get' | 'list' | 'exists'>;
   resolveSpine?: ResolveSpineLike;
@@ -53,13 +60,28 @@ export class GraphQueryEngine {
   private readonly store: GraphQueryEngineDeps['store'];
   private readonly resolveSpine: ResolveSpineLike | undefined;
 
-  constructor(deps: GraphQueryEngineDeps) {
+  constructor(private readonly deps: GraphQueryEngineDeps) {
     this.index = deps.index;
     this.store = deps.store;
     this.resolveSpine = deps.resolveSpine;
   }
 
   async execute(query: GraphQuery): Promise<GraphResult> {
+    if(this.deps.authorize)return withReadBudget(retrievalPolicy.query.timeoutMs,async()=>{
+      assertGraphQuery(query);
+      const semantic=await this.deps.validate?.(query);
+      if(semantic&&!semantic.valid)throw Object.assign(new Error('invalid_query'),{status:400,issues:semantic.issues});
+      const depth='depth' in query?query.depth:'maxDepth' in query?query.maxDepth:undefined;
+      if(depth!==undefined&&depth>retrievalPolicy.query.maxDepth)throw Object.assign(new Error('The requested graph depth exceeds the configured read budget.'),{status:422});
+      const scopedDeps=await this.deps.authorize!(query);
+      const scoped=new GraphQueryEngine(scopedDeps);
+      const boundedQuery=query.op==='lineage'?{...query,depth:query.depth??retrievalPolicy.query.maxDepth}:query.op==='path'?{...query,maxDepth:query.maxDepth??retrievalPolicy.query.maxDepth}:query;
+      const result=await scoped.execute(boundedQuery);
+      if(scopedDeps.freshness||this.deps.freshness)result.freshness=(scopedDeps.freshness??this.deps.freshness)!();
+      if(result.objects.length>retrievalPolicy.query.maxNodes)throw Object.assign(new Error('Narrow this graph query to fit the configured read budget; no absence is established.'),{status:422});
+      if(result.freshness&&!result.freshness.complete&&(result.summary.count===0||query.op==='aggregate'))throw Object.assign(new Error('The graph projection is incomplete; no absence or complete aggregate is established.'),{status:503});
+      checkReadBudget();assertGraphResult(result);return result;
+    });
     const queryId = generateQueryId();
     switch (query.op) {
       case 'resolve': {
@@ -95,7 +117,7 @@ export class GraphQueryEngine {
   ): Promise<GraphResult> {
     if (!this.resolveSpine) {
       // No spine wired: fall back to a label/record match.
-      const matches = await this.findByLabel(q.term, q.type, q.limit);
+      const matches = await this.findByLabel(q.term, q.type, q.limit,q.scope);
       return {
         query_id: queryId,
         result_type: 'collection',
@@ -471,7 +493,7 @@ export class GraphQueryEngine {
   }
 
   private async recordIdsOfKind(kind: string): Promise<string[]> {
-    const records = await this.store.list();
+    const records = await this.store.list({kind});
     const out: string[] = [];
     for (const env of records) {
       const k = env.meta?.kind ?? (env.payload as { kind?: string })?.kind;
@@ -481,6 +503,8 @@ export class GraphQueryEngine {
   }
 
   private async inScope(id: string, scope: { type: string; id: string }): Promise<boolean> {
+    const members=this.deps.scopeMembers?.get(scope.id);if(members)return members.has(id);
+    if(id===scope.id)return true;
     // Read the record links. For projected nodes, the owning record is embedded
     // in the synthetic id (<recordId> portion of well:<rec>:<lab>:<well>).
     let recordId = id;
@@ -684,8 +708,8 @@ export class GraphQueryEngine {
     return out;
   }
 
-  private async findByLabel(term: string, type?: string, limit = 20): Promise<GraphNode[]> {
-    let candidates = this.index.nodeIdsByType(type ?? '');
+  private async findByLabel(term: string, type?: string, limit = 20,scope?:{type:string;id:string}): Promise<GraphNode[]> {
+    let candidates = this.index.nodeIdsByType(type ?? '*');
     if (type && candidates.length === 0) {
       candidates = await this.recordIdsOfKind(type);
     }
@@ -693,6 +717,7 @@ export class GraphQueryEngine {
     const out: GraphNode[] = [];
     for (const id of candidates) {
       if (out.length >= limit) break;
+      if(scope&&!await this.inScope(id,scope))continue;
       const node = this.index.node(id) ?? (await this.materializeRecordNode(id));
       if (node && node.label.toLowerCase().includes(termLower)) out.push(node);
     }

@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile,cp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +12,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { initializeApp, type AppContext } from '../server.js';
 import { createMcpServer } from './McpServerFactory.js';
 import { jsonResult, errorResult, textResult } from './helpers.js';
-import { setupTestWorkspace } from '../test/setupApp.js';
+import {fileURLToPath} from 'node:url';
 
 // Test fixtures
 const TEST_SCHEMA = {
@@ -37,6 +37,9 @@ describe('MCP Server', () => {
     testDir = join(tmpdir(), `mcp-test-${randomUUID()}`);
     await mkdir(testDir, { recursive: true });
 
+    // Exercise the installed registries and validation contracts in isolation.
+    await cp(fileURLToPath(new URL('../../../schema',import.meta.url)),join(testDir,'schema'),{recursive:true});
+
     // Create schema directory with a test schema
     const schemaDir = join(testDir, 'schema', 'test');
     await mkdir(schemaDir, { recursive: true });
@@ -51,13 +54,18 @@ describe('MCP Server', () => {
     // Create records directory
     await mkdir(join(testDir, 'records'), { recursive: true });
 
+    // Every runtime path, including the embedded Git repository, is disposable.
+    await writeFile(join(testDir,'config.yaml'),stringify({server:{dataDir:join(testDir,'data'),workspaceDir:join(testDir,'workspaces')}}));
     // Initialize app context
-    await setupTestWorkspace(testDir);
     ctx = await initializeApp(testDir);
     server = await createMcpServer(ctx);
-  });
+  },60000);
 
   afterAll(async () => {
+    await server?.close();
+    await ctx?.graphQueryService?.close();
+    ctx?.indexManager.close();
+    ctx?.jsonLdIndex.close();
     await rm(testDir, { recursive: true, force: true });
   });
 
@@ -199,8 +207,8 @@ describe('MCP Server', () => {
 
   describe('git tools (via repoAdapter)', () => {
     it('git_history returns history', async () => {
-      // LocalRepoAdapter may return empty history, but shouldn't throw
-      const history = await ctx.repoAdapter.getHistory({ path: '.', limit: 5 });
+      // Both Git and filesystem adapters accept an actual repository-relative path.
+      const history = await ctx.repoAdapter.getHistory({ path: 'records', limit: 5 });
       expect(Array.isArray(history)).toBe(true);
     });
   });

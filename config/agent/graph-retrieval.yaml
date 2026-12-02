@@ -1,0 +1,51 @@
+version: 1
+# An unauthenticated transport cannot borrow the active desktop user.
+serviceActor: null
+privateKinds: [action-request]
+knownVerbs: [treated_with, measured_at, refers_to, uses, performed_by, derived_from, contains, supports, contradicts, supersedes, clarifies, continues]
+sourceInheritance:
+  record-revision: sourceRecordId
+projection:
+  version: 1
+  batchRows: 100
+  batchBytes: 1048576
+  eventGraphKind: event-graph
+  referenceVerb: refers_to
+  adapterKinds: [event-graph, action-request, audit-event, analysis-decision]
+  excludedKeys: [signal, signals, baseline, points, sequence, sequenceText, base64, binary, bytes]
+  maxTextCharacters: 65536
+  maxVisitedValues: 10000
+relations:
+  - {path: requestRefs.*.id, verb: requested_by}
+  - {path: actionProvenance.requestRefs.*.id, verb: requested_by}
+  - {path: sourceRefs.*.id, verb: uses_source}
+  - {path: resultRefs.*.id, verb: produced}
+  - {path: targetRef.id, verb: concerns}
+  - {path: supersedesRef.id, verb: supersedes}
+query:
+  maxAclRows: 10000
+  maxRecordReads: 500
+  maxDepth: 3
+  maxNodes: 200
+  maxVisited: 10000
+  timeoutMs: 2000
+  excludedBodyKinds: [analysis-output-artifact, sequence, sequence-record]
+provenance:
+  receiptVerb: executed
+  receiptType: transaction-receipt
+  receiptPrefix: 'receipt:'
+  auditKind: audit-event
+  actionSubjectType: action
+  subjectIdPath: subjectId
+  subjectTypePath: subjectType
+  requestRelationsPath: relations
+  requestRelationNamePath: relation
+  requestRelationTargetPath: requestRef.id
+  actionEdges:
+    - {path: data.requestRefs.*.id, verb: requested_by}
+    - {path: data.inputs.*.id, verb: used_input}
+    - {path: data.outputs.*.id, verb: produced}
+    - {path: data.execution.receiptRef.id, verb: executed}
+    - {path: data.decision.receiptRef.id, verb: scientific_decision}
+    - {path: data.signature.signatureRef.id, verb: signed}
+  receiptPath: data.execution.transaction

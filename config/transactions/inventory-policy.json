@@ -1,5 +1,12 @@
 [
   {
+    "prefix": "server/src/index/MetadataCache.ts",
+    "owner": "record-indexing",
+    "boundary": "Atomic local SQLite metadata snapshot or committed receipt delta; no canonical record or Git writes.",
+    "migration": "provenance-retrieval-phase-3",
+    "notes": "Rebuildable headers only. A watermark advances through an unbroken sequence of committed receipts; another process can refresh a request-scoped snapshot without reloading numeric source bodies."
+  },
+  {
     "prefix": "server/src/provenance/ActionProvenanceService.ts",
     "owner": "action-provenance",
     "boundary": "Required request/revision/audit and private ACL writes join the existing native transaction; background materialization publishes bounded recovered batches.",

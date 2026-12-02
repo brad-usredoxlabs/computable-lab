@@ -66,6 +66,7 @@ export interface JsonLdHit {
 
 /** Response shape for the search endpoint. */
 export interface JsonLdSearchResponse {
+  freshness?:{state:'partial'|'ready';complete:boolean;watermark?:string};
   hits: JsonLdHit[];
   total: number;
   /** Counts per facet field/value combo computed within the result set. */

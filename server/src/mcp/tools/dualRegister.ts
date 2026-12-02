@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod';
+import {withReadActor} from '../../security/SourceReadService.js';
 import type { McpServer, ToolCallback } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolRegistry } from '../../ai/ToolRegistry.js';
 
@@ -36,9 +37,10 @@ export function dualRegister<T extends ZodShape>(
       name,
       description,
       inputSchema: jsonSchema as Record<string, unknown>,
-      handler: async (args) => {
+      handler: async (args,context) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result = await handler(args as any, {} as never);
+        const invoke=()=>handler(args as any, {} as never);
+        const result = await (context?withReadActor(context,invoke):invoke());
         return result;
       },
     });

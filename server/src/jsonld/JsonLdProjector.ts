@@ -1,3 +1,4 @@
+import {retrievalPolicy} from '../security/SourceReadService.js';
 /**
  * JsonLdProjector — Flatten a `RecordEnvelope` into an `IndexableDoc` shape
  * suitable for the JSON-LD index.
@@ -42,7 +43,7 @@ const DEFAULT_VOCAB = 'https://computable-lab.com/vocab/';
 const REF_PROPERTY_PATTERNS = [/Id$/, /Ids$/, /Ref$/, /Refs$/];
 
 /** Properties to exclude from full-text + facet derivation. */
-const EXCLUDED_PROPERTIES = new Set(['$schema', 'schemaId', '@context', '@id', '@type']);
+const EXCLUDED_PROPERTIES = new Set(['$schema', 'schemaId', '@context', '@id', '@type',...retrievalPolicy.projection.excludedKeys]);
 
 export interface JsonLdProjectorOptions {
   namespace?: string;
@@ -112,7 +113,7 @@ export class JsonLdProjector {
     const out: Record<string, FacetValue[]> = {};
     if (!spec || !spec.list || !Array.isArray(spec.list.columns)) return out;
     for (const column of spec.list.columns) {
-      if (!column.path) continue;
+      if (!column.path || column.path.split('.').some(part=>EXCLUDED_PROPERTIES.has(part))) continue;
       const values = readPath(payload, column.path);
       const facetValues: FacetValue[] = [];
       for (const v of values) {
@@ -133,9 +134,10 @@ export class JsonLdProjector {
   ): Array<{ recordId: string; kind?: string }> {
     const out: Array<{ recordId: string; kind?: string }> = [];
     const seen = new Set<string>();
+    let visited=0;
 
     const visit = (value: unknown, key?: string): void => {
-      if (value === null || value === undefined) return;
+      if (value === null || value === undefined || ++visited>retrievalPolicy.projection.maxVisitedValues) return;
       if (typeof value === 'string') {
         if (key && REF_PROPERTY_PATTERNS.some((p) => p.test(key))) {
           push(value);
@@ -143,7 +145,8 @@ export class JsonLdProjector {
         return;
       }
       if (Array.isArray(value)) {
-        for (const item of value) visit(item, key);
+        if(typeof value[0]==='number')return;
+        for (const item of value.slice(0,retrievalPolicy.projection.maxVisitedValues-visited)) visit(item, key);
         return;
       }
       if (typeof value === 'object') {
@@ -163,9 +166,9 @@ export class JsonLdProjector {
         } else if (refKind && typeof obj.id === 'string') {
           push(obj.id);
         }
-        for (const [k, v] of Object.entries(obj)) {
+        for (const k of Object.keys(obj)) {
           if (EXCLUDED_PROPERTIES.has(k)) continue;
-          visit(v, k);
+          visit(obj[k], k);
         }
       }
     };
@@ -223,26 +226,24 @@ function dedupe<T extends FacetValue>(values: T[]): T[] {
   return out;
 }
 
-function collectStrings(value: unknown, out: string[]): void {
-  if (value === null || value === undefined) return;
-  if (typeof value === 'string') {
-    if (value.length > 0 && value.length <= 4000) out.push(value);
-    return;
+function collectStrings(value:unknown,out:string[]):void {
+ let visited=0,characters=0;
+ const visit=(value:unknown):void=>{
+  if(value===null||value===undefined||++visited>retrievalPolicy.projection.maxVisitedValues||characters>=retrievalPolicy.projection.maxTextCharacters)return;
+  if(typeof value==='string'||typeof value==='number'||typeof value==='boolean'){
+   const text=String(value).slice(0,retrievalPolicy.projection.maxTextCharacters-characters);
+   if(text.length<=4000){out.push(text);characters+=text.length;}return;
   }
-  if (typeof value === 'number' || typeof value === 'boolean') {
-    out.push(String(value));
-    return;
+  if(Array.isArray(value)){
+   if(typeof value[0]==='number')return;
+   for(const item of value.slice(0,retrievalPolicy.projection.maxVisitedValues-visited))visit(item);return;
   }
-  if (Array.isArray(value)) {
-    for (const item of value) collectStrings(item, out);
-    return;
+  if(typeof value==='object')for(const key of Object.keys(value)){
+   if(EXCLUDED_PROPERTIES.has(key))continue;
+   visit((value as Record<string,unknown>)[key]);
   }
-  if (typeof value === 'object') {
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (EXCLUDED_PROPERTIES.has(k)) continue;
-      collectStrings(v, out);
-    }
-  }
+ };
+ visit(value);
 }
 
 /**

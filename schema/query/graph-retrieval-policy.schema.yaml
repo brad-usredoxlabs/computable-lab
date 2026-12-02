@@ -1,0 +1,66 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/graph-retrieval-policy.schema.yaml
+title: Authorized graph retrieval policy
+type: object
+additionalProperties: false
+required: [version, serviceActor, privateKinds, knownVerbs, sourceInheritance, projection, relations, query, provenance]
+properties:
+  version: {const: 1}
+  serviceActor: {type: [string, 'null'], minLength: 1}
+  knownVerbs: {type: array, uniqueItems: true, items: {type: string, minLength: 1}}
+  privateKinds: {type: array, uniqueItems: true, contains: {const: action-request}, items: {type: string, minLength: 1}}
+  sourceInheritance: {type: object, required: [record-revision], additionalProperties: {const: sourceRecordId}}
+  projection:
+    type: object
+    additionalProperties: false
+    required: [version, batchRows, batchBytes, eventGraphKind, referenceVerb, adapterKinds, excludedKeys, maxTextCharacters, maxVisitedValues]
+    properties:
+      version: {type: integer, minimum: 1}
+      batchRows: {type: integer, minimum: 1, maximum: 500}
+      batchBytes: {type: integer, minimum: 1024, maximum: 1048576}
+      eventGraphKind: {type: string, minLength: 1}
+      referenceVerb: {type: string, minLength: 1}
+      adapterKinds: {type: array, items: {type: string}}
+      excludedKeys: {type: array, items: {type: string}}
+      maxTextCharacters: {type: integer, minimum: 1, maximum: 1048576}
+      maxVisitedValues: {type: integer, minimum: 1, maximum: 100000}
+  relations: {$ref: '#/$defs/relations'}
+  query:
+    type: object
+    additionalProperties: false
+    required: [maxAclRows, maxRecordReads, maxDepth, maxNodes, maxVisited, timeoutMs, excludedBodyKinds]
+    properties:
+      maxAclRows: {type: integer, minimum: 1, maximum: 10000}
+      maxRecordReads: {type: integer, minimum: 1, maximum: 500}
+      maxDepth: {type: integer, minimum: 1, maximum: 3}
+      maxNodes: {type: integer, minimum: 1, maximum: 200}
+      maxVisited: {type: integer, minimum: 1, maximum: 100000}
+      timeoutMs: {type: integer, minimum: 1, maximum: 2000}
+      excludedBodyKinds: {type: array, items: {type: string}}
+  provenance:
+    type: object
+    additionalProperties: false
+    required: [receiptVerb, receiptType, receiptPrefix, auditKind, actionSubjectType, subjectIdPath, subjectTypePath, requestRelationsPath, requestRelationNamePath, requestRelationTargetPath, actionEdges, receiptPath]
+    properties:
+      receiptVerb: {type: string, minLength: 1}
+      receiptType: {type: string, minLength: 1}
+      receiptPrefix: {type: string, minLength: 1}
+      auditKind: {type: string}
+      actionSubjectType: {type: string}
+      subjectIdPath: {type: string}
+      subjectTypePath: {type: string}
+      requestRelationsPath: {type: string}
+      requestRelationNamePath: {type: string}
+      requestRelationTargetPath: {type: string}
+      actionEdges: {$ref: '#/$defs/relations'}
+      receiptPath: {type: string}
+$defs:
+  relations:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [path, verb]
+      properties:
+        path: {type: string, minLength: 1}
+        verb: {type: string, minLength: 1}
