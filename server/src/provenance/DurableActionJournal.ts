@@ -18,7 +18,7 @@ export class DurableActionJournal {
   constructor(readonly root:string,readonly validator:AjvValidator) {}
   directory(actor:string,group:string) {
     if (!/^[A-Za-z0-9_-]+$/.test(actor)) throw new Error('A resolved provenance actor is required.');
-    if (!['requests','actions','bindings','pending','sources'].includes(group)) throw new Error('Invalid journal group.');
+    if (!['requests','actions','bindings','pending','sources','history-projections','history-bindings','history-checkpoints'].includes(group)) throw new Error('Invalid journal group.');
     return join(this.root,'_tasks',actor,'provenance',group);
   }
   path(actor:string,group:string,id:string) {

@@ -1,0 +1,32 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/source-rollout.schema.yaml
+title: Source reader rollout and compatible rollback
+type: object
+additionalProperties: false
+required: [version, featureVersion, defaultStage, sequence, stages]
+properties:
+  version: {const: 1}
+  featureVersion: {const: sources-v1}
+  defaultStage: {type: string}
+  sequence: {type: array, items: {type: string}}
+  stages:
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [transports, components]
+      properties:
+        transports: {type: array, uniqueItems: true, items: {enum: [http, mcp, native]}}
+        components:
+          type: object
+          additionalProperties: {type: array, items: {type: string}}
+$defs:
+  override:
+    type: object
+    additionalProperties: false
+    properties:
+      stage: {type: string}
+      featureVersion: {type: string}
+      readerEnabled: {type: boolean}
+      indexEnabled: {type: boolean}
+      historicalReaderEnabled: {type: boolean}

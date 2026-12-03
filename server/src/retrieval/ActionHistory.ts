@@ -4,6 +4,7 @@ import { retrievalPolicy } from '../security/SourceReadService.js';
 import { pathValue } from './policy.js';
 import { sourceToolPolicy } from './SourceTools.js';
 import type { SourceRetrievalService } from './SourceRetrievalService.js';
+import {retrievalAdmission} from './SourceRollout.js';
 import type { SourcePin } from '../provenance/ActionContext.js';
 import type { Connection, Gap, HistoryRequest, HistoryResult, HistoryEvent, ResolvedCitationReference } from './types.js';
 const SCHEMA = 'https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml';
@@ -63,7 +64,7 @@ export async function readActionHistory(service: SourceRetrievalService, request
                     continue;
                 const pins = allPins(payload, [...sourceToolPolicy.history.requestPaths, ...sourceToolPolicy.history.inputPaths, ...sourceToolPolicy.history.outputPaths]);
                 const retrieved=Array.isArray(object(payload.data).retrievals)?object(payload.data).retrievals as ResolvedCitationReference[]:[];
-                const retrievedTarget=retrieved.some(ref=>(ref.locator.kind==='record'?ref.locator.ref.id:ref.locator.recordId)===request.target.id);
+                const retrievedTarget=retrieved.some(ref=>(ref.locator.kind==='record'?ref.locator.ref.id:ref.locator.kind==='historical-capture'?ref.locator.sourceId:ref.locator.recordId)===request.target.id);
                 observed.push({ entry, payload, direct: request.target.kind === 'action' ? pathValue(payload, sourceToolPolicy.history.subjectPath) === request.target.id : pins.some(p => p.id === request.target.id) || retrievedTarget });
             }
             catch {
@@ -101,14 +102,16 @@ export async function readActionHistory(service: SourceRetrievalService, request
             if (typeof failure.code === 'string' && typeof failure.retryable === 'boolean')
                 event.failure = { code: failure.code, retryable: failure.retryable };
             const retrievals = Array.isArray(data.retrievals) ? data.retrievals as ResolvedCitationReference[] : [];
-            event.retrievals = retrievals.filter(ref => {
+            const visibleRetrievals:ResolvedCitationReference[]=[];
+            for(const ref of retrievals){if(ref.locator.kind==='historical-capture'){if(await service.historical?.canReadLocator(ref.locator,view))visibleRetrievals.push(ref);else missing('unavailable-source','source');continue;}
                 const locator = ref.locator, id = locator.kind === 'record' ? locator.ref.id : locator.recordId;
                 if (!view.ids.has(id) || locator.kind === 'record' && !view.ids.has(locator.ref.revisionRef.id)) {
                     missing('unavailable-source', 'source');
-                    return false;
+                    continue;
                 }
-                return true;
-            });
+                visibleRetrievals.push(ref);
+            }
+            event.retrievals=visibleRetrievals;
             const relations: NonNullable<HistoryEvent['requestRelations']> = [];
             for (const source of requests) {
                 try {
@@ -145,6 +148,7 @@ export async function readActionHistory(service: SourceRetrievalService, request
         }
         const limit = Math.min(request.limit ?? policy.budgets.maxHits, policy.budgets.maxHits), unique = [...new Map(gaps.map(g => [g.scope + g.diagnostic.code, g])).values()];
         const result: HistoryResult = { schemaVersion: 1, target: request.target, completeness: unique.length ? 'partial' : 'complete', events: events.slice(offset, offset + limit), gaps: unique, ...(offset + limit < events.length ? { nextCursor: Buffer.from(JSON.stringify({ context, offset: offset + limit })).toString('base64url') } : {}) };
+        if(service.historical&&request.target.kind==='record'&&retrievalAdmission({appConfig:service.configuration()}).historicalReaderEnabled)result.observations=await service.historical.history(request.target);
         const fresh = await service.reads.view();
         if (fresh.commit !== view.commit || contentHash([...fresh.ids].sort()) !== contentHash([...view.ids].sort()))
             throw new Error('Source history changed during this read.');

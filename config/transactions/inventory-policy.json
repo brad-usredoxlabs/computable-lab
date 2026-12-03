@@ -1,5 +1,33 @@
 [
   {
+    "prefix": "scripts/provenance/qualify-browser.ts",
+    "owner": "retrieval-qualification",
+    "boundary": "Disposable synthetic Git and actor-private history only; real browser/shared readers; exported qualification evidence in a new private output directory. No live configuration, scientific Save or engine dispatch.",
+    "migration": "provenance-retrieval-phase-7",
+    "notes": "Exact script boundary; output reservation refuses overwrite. Canonical fixture setup precedes measured read-only inspection."
+  },
+  {
+    "prefix": "scripts/provenance/qualify.ts",
+    "owner": "retrieval-qualification",
+    "boundary": "New private qualification output directory with source fingerprints, logs and measured results; child campaigns use disposable fixtures, never live lanes.",
+    "migration": "provenance-retrieval-phase-7",
+    "notes": "No canonical result publication; source changes invalidate qualification."
+  },
+  {
+    "prefix": "scripts/provenance/recover-history.ts",
+    "owner": "historical-provenance-recovery",
+    "boundary": "Read-only inventory by default; explicit --apply invokes authenticated actor-private recovery projections through existing server. New optional 0600 summary report, no prompt text, no scientific writes.",
+    "migration": "provenance-retrieval-phase-7",
+    "notes": "Bounded pages and resumable native checkpoints. No startup over live data, AI dispatch, fabricated timestamps or retrospective confirmation."
+  },
+  {
+    "prefix": "server/src/provenance/HistoricalRecovery.ts",
+    "owner": "historical-provenance-recovery",
+    "boundary": "Separate actor-private immutable observations, target bindings and resumable checkpoint via DurableActionJournal; no canonical record, signed result or Git receipt rewrite.",
+    "migration": "provenance-retrieval-phase-7",
+    "notes": "Imports explicit validated identity/path facts only; current source access rechecked. Missing historical wording, times and confirmations remain gaps."
+  },
+  {
     "prefix": "server/src/test-support/retrievalFixture.ts",
     "owner": "retrieval-qualification",
     "boundary": "Owned disposable test-root metadata, JSON-LD, graph and passage SQLite indexes; all handles close before fixture removal. No canonical record or Git publication.",

@@ -1,4 +1,5 @@
 import {readActionHistory} from './ActionHistory.js';
+import {retrievalAdmission} from './SourceRollout.js';
 import type {HistoryRequest} from './types.js';
 import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
@@ -19,6 +20,9 @@ const SCHEMA = 'https://computable-lab.com/schema/computable-lab/query/source-re
 type Context = Pick<AppContext, 'store' | 'repoAdapter' | 'validator' | 'indexManager'> & Partial<Pick<AppContext, 'sourceReads' | 'appConfig' | 'graphQueryService'>>;
 const gap = (code: Diagnostic['code'], scope: Gap['scope'] = 'source'): Gap => ({ availability: 'unavailable', scope, diagnostic: { code, message: 'Some authorized source material is unavailable; absence is not established.' } });
 export class SourceRetrievalService {
+    configuration=()=>this.ctx.appConfig;
+    private admission(){return retrievalAdmission({appConfig:this.configuration()});}
+    historical?:import('../provenance/HistoricalRecovery.js').HistoricalRecovery;
     readonly policy: PassagePolicy;
     readonly index: PassageIndex;
     readonly versions: SourceVersions;
@@ -54,7 +58,7 @@ export class SourceRetrievalService {
     }
     /** Called after the canonical commit. Only tiny durable queue writes happen on Save. */
     enqueueBatch(batch: RecordWriteBatch) { this.enqueue([...batch.upserts.map(r => r.recordId), ...batch.deletes]); }
-    enqueue(ids: string[]) { if (!this.closed)
+    enqueue(ids: string[]) { if (!this.closed&&this.admission().indexEnabled)
         this.index.enqueue(ids); }
     private async reconcile() {
         const headers = await this.ctx.indexManager.query({}), eligible = new Map(headers.filter(h => this.versions.adapter(h.schemaId)).map(h => [h.recordId, h]));
@@ -73,7 +77,7 @@ export class SourceRetrievalService {
         const entries = new Map((await this.ctx.indexManager.query({})).map(h => [h.recordId, h]));
         let bytes = 0;
         for (const job of this.index.jobs(this.policy.budgets.maxIndexBatchRows)) {
-            if (this.closed)
+            if (this.closed || !this.admission().indexEnabled)
                 break;
             const entry = entries.get(job.record_id), adapterId = entry && this.versions.adapter(entry.schemaId);
             if (!entry || !adapterId) {
@@ -101,12 +105,13 @@ export class SourceRetrievalService {
             await setImmediate();
         }
     }
-    async rebuild() { await this.reconcile(); while (this.index.jobs(1).length) {
+    async rebuild() { if(!this.admission().indexEnabled)throw new SourceUnavailable('index-not-current');await this.reconcile(); while (this.index.jobs(1).length) {
+        if(!this.admission().indexEnabled)throw new SourceUnavailable('index-not-current');
         await this.run(false);
         if (this.failure)
             throw new Error('Passage indexing unavailable.');
     } }
-    private run(reconcile = true): Promise<void> { if (this.work)
+    private run(reconcile = true): Promise<void> { if(!this.admission().indexEnabled)return Promise.resolve();if (this.work)
         return this.work; this.work = (async () => { try {
         if (reconcile)
             await this.reconcile();
@@ -116,7 +121,7 @@ export class SourceRetrievalService {
     catch {
         this.failure = true;
     } })().finally(() => { this.work = undefined; }); return this.work; }
-    start() { if (this.timer || this.closed)
+    start() { if (this.timer || this.closed||!this.admission().indexEnabled)
         return; void this.run(); this.timer = setInterval(() => void this.run(), this.policy.workerIntervalMs); this.timer.unref(); }
     async close() { this.closed = true; if (this.timer)
         clearInterval(this.timer); await this.work; this.index.close(); }
@@ -281,8 +286,9 @@ export class SourceRetrievalService {
         if (truncated) gaps.push(gap('budget-exceeded'));
         return resolved.map(r => r.curie.replace(/^local:/, '')).filter(id => view.ids.has(id));
     }
-    actionHistory(request:HistoryRequest){return readActionHistory(this,request);}
+    actionHistory(request:HistoryRequest){if(!this.admission().allowed)throw new SourceUnavailable();return readActionHistory(this,request);}
     async search(request: SearchRequest): Promise<SearchResult> {
+        if(!this.admission().indexEnabled)throw new SourceUnavailable('index-not-current');
         this.validate(request, 'searchRequest');
         return withReadBudget(this.policy.budgets.maxQueryMs, async () => {
             const view = await this.reads.view(), gaps: Gap[] = [];
@@ -335,6 +341,7 @@ export class SourceRetrievalService {
     }
     /** Resolve an immutable history pin through the same bounded source adapters. No index or record writes. */
     async readPin(request:{pin:SourcePin}):Promise<Citation>{
+        if(!this.admission().allowed)throw new SourceUnavailable();
         this.validate(request,'pinRequest');
         return withReadBudget(this.policy.budgets.maxSourceReadMs,async()=>{
             const view=await this.reads.view(),entry=view.entries.get(request.pin.id);
@@ -351,9 +358,16 @@ export class SourceRetrievalService {
         offset?: number;
         length?: number;
     }): Promise<Citation> {
+        if(!this.admission().allowed)throw new SourceUnavailable();
         this.validate(request, 'readSourceRequest');
+        if(request.locator.kind==='historical-capture'){
+            if(!this.historical)throw new SourceUnavailable();
+            const locator=request.locator;
+            return withReadBudget(this.policy.budgets.maxSourceReadMs,()=>this.historical!.readCitation({...request,locator}));
+        }
+        const locator=request.locator;
         return withReadBudget(this.policy.budgets.maxSourceReadMs, async () => {
-            const view = await this.reads.view(), locator = request.locator, id = locator.kind === 'record' ? locator.ref.id : locator.recordId;
+            const view = await this.reads.view(), id = locator.kind === 'record' ? locator.ref.id : locator.recordId;
             const entry = view.entries.get(id);
             if (!entry || !view.ids.has(id))
                 throw new SourceUnavailable();

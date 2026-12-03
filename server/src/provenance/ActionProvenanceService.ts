@@ -17,7 +17,7 @@ import {DurableActionJournal} from './DurableActionJournal.js';
 import {currentAction,currentUserDecision,nativeActionLinkage,actionOutcomeUnknown,withAction,withoutAction,type ActionContext,type SourcePin} from './ActionContext.js';
 
 const BASE='https://computable-lab.com/schema/computable-lab/';
-type Ctx=Pick<AppContext,'store'|'validator'|'authorizationService'>&Partial<Pick<AppContext,'sourceReads'>>;
+type Ctx=Pick<AppContext,'store'|'validator'|'authorizationService'>&Partial<Pick<AppContext,'sourceReads'|'sourceRetrieval'>>;
 export interface CaptureInput {key:string;origin:Origin;text?:string;intent?:{operation:string;values:Record<string,unknown>};binding?:string;relation?:'supersedes'|'clarifies'|'continues'}
 type Audit={kind:'audit-event';recordId:string;actor:string;action:string;subjectType:'action';subjectId:string;occurredAt:string;data:Record<string,unknown>};
 interface ActionState {retrievals?:ResolvedCitationReference[];actor:string;id:string;requestIds:string[];operation:{component:string;id:string};parentActionId?:string;events:Audit[];deferred:Record<string,Audit[]>;published:string[];transactions:Record<string,{request:TransactionRequest;events:Audit[];included:Array<{actionId:string;eventIds:string[]}>;state:'prepared'|'committed'|'not-committed'|'outcome-unknown';commit?:string}>}
@@ -39,6 +39,7 @@ export class ActionProvenanceService {
     this.policy=raw as Policy;this.journal=new DurableActionJournal(root,ctx.validator);
   }
   admits(entry:string) {return this.policy.journal.enabled&&this.policy.journal.entryPoints.includes(entry);}
+  redactHistoricalText(value:string){return this.redactText(value);}
   history(actor:string,query:WorkingHistoryRequest){return workingHistory(this,actor,query);}
   private validate(value:unknown,schema:string) {if(!this.ctx.validator.validate(value,schema).valid)throw new Error('Invalid action provenance: '+schema);}
   private redactText(text:string) {

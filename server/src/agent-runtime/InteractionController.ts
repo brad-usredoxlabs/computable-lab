@@ -178,7 +178,7 @@ export class InteractionController {
     const fresh=await this.runtime.get(id),current=fresh.tasks.find(t=>t.taskId===fresh.activeTaskId),selected=current?.actions.find(a=>a.actionId===(current.currentActionId??current.context.componentSourceActionId));
     if(current?.taskId!==task!.taskId||selected?.actionId!==action.actionId||selected.revision!==action.revision)throw new AgentRuntimeError('The native source discussion changed. Read its current state.',409);
    };
-   return mergeReadTools(reads,nativeSourceTools(this.ctx,this.actor,spec.discovery.sourceRetrieval.tools,verifySourceTask));
+   return mergeReadTools(reads,nativeSourceTools(this.ctx,this.actor,spec.discovery.sourceRetrieval.tools,verifySourceTask,{transport:'native',component:action.adapterId!,componentVersion:spec.discovery.version}));
   };
   if(!spec.discovery?.continuation)return withSourceTools(nativeTools);
   const initial=snapshot??await this.chatContext(id),lifecycle=object(initial?.lifecycle) as unknown as ComponentLifecycle;

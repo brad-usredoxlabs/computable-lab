@@ -2,6 +2,12 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/workflow/action-journal.schema.yaml
 title: Actor-private durable action journal (not a canonical record)
 $defs:
+  historicalProjection:
+    $ref: https://computable-lab.com/schema/computable-lab/query/historical-provenance.schema.yaml#/$defs/projection
+  historicalBinding:
+    $ref: https://computable-lab.com/schema/computable-lab/query/historical-provenance.schema.yaml#/$defs/binding
+  historicalCheckpoint:
+    $ref: https://computable-lab.com/schema/computable-lab/query/historical-provenance.schema.yaml#/$defs/checkpoint
   envelope:
     type: object
     additionalProperties: false

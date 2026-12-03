@@ -379,6 +379,8 @@ produce equivalent factual provenance and retain their actual different origins.
 
 ## Phase 7 — Recover history, qualify and roll out
 
+Implementation: [Phase 7 record](prompt-action-provenance-phase7-20261202.md).
+
 Deliver:
 
 - A read-only historical inventory of task turns, live/promoted conversations,

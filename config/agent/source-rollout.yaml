@@ -1,0 +1,24 @@
+version: 1
+featureVersion: sources-v1
+# Preserve the already admitted Phase 5/6 readers when no deployment override exists.
+defaultStage: workflow-read-only
+sequence: [gc-read-only, workflow-read-only]
+stages:
+  disabled:
+    transports: []
+    components: {}
+  gc-read-only:
+    transports: [http, mcp, native]
+    components:
+      gc-review: [1.0.0, 1.1.0]
+      gc-analysis: [1.0.0, 1.1.0]
+  workflow-read-only:
+    transports: [http, mcp, native]
+    components:
+      gc-review: [1.0.0, 1.1.0]
+      gc-analysis: [1.0.0, 1.1.0]
+      protocol-workbench: [1.0.0, 1.1.0]
+      protocol-handoff: [1.0.0, 1.1.0]
+      dna-alignment: [1.0.0, 1.1.0]
+      sequence-regions: [1.0.0, 1.1.0]
+      sequence-library: [1.0.0, 1.1.0]

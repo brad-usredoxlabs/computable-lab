@@ -7,6 +7,7 @@ import type {CompositionProposer} from './agent-runtime/compositionTypes.js';
 import {discoverComponents} from './agent-runtime/ComponentCatalogue.js';
 import { registerDraftRoutes } from './drafts/draftRoutes.js';
 import {registerSourceRetrievalRoutes} from './api/routes/source-retrieval.js';
+import {HistoricalRecovery} from './provenance/HistoricalRecovery.js';
 import { registerVendorProductIntakeRoutes } from './vendor-products/routes.js';
 import { registerGcReviewRoutes } from './analysis/GcReview.js';
 import { sequenceConfig } from './sequences/sequenceRuntime.js';
@@ -754,6 +755,12 @@ export async function initializeApp(
     ...(graphQueryService ? { graphQueryService } : {}),
     storageService: new StorageService(appConfig?.storageDevices ?? []),
   };
+  // Shared by HTTP and initializeApp-only consumers (including external MCP).
+  // Construction does not import history, publish a record or start journal recovery.
+  const provenanceRoot=process.env.AI_THREADS_ROOT||resolve(workspaceRoot,'var','ai-threads');
+  ctx.actionProvenance=new ActionProvenanceService(ctx,provenanceRoot);
+  sourceRetrieval.configuration=()=>ctx.appConfig;
+  new HistoricalRecovery(ctx,provenanceRoot);
 
   // The compile edge lives here, not in createServer, so that EVERY
   // initializeApp consumer (HTTP, MCP stdio, corpus-intake CLI) gets it.
@@ -1059,7 +1066,8 @@ export async function createServer(
   // override via AI_THREADS_ROOT for tests / shared deployments.
   const aiThreadsRoot =
     process.env.AI_THREADS_ROOT || resolve(ctx.workspaceRoot, 'var', 'ai-threads');
-  ctx.actionProvenance = new ActionProvenanceService(ctx,aiThreadsRoot);
+  ctx.actionProvenance ??= new ActionProvenanceService(ctx,aiThreadsRoot);
+  if(ctx.sourceRetrieval){ctx.sourceRetrieval.configuration=()=>ctx.appConfig;new HistoricalRecovery(ctx,aiThreadsRoot);}
   const stopActionRecovery=ctx.actionProvenance.startRecovery();
   fastify.addHook('onClose',stopActionRecovery);
   const aiThreadStore = new AiThreadStore({ rootDir: aiThreadsRoot });

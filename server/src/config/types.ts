@@ -14,6 +14,7 @@ export interface AppConfig {
   schemas: SchemaConfig;
   repositories: RepositoryConfig[];
   transactions?: { publicationMode?: 'enabled' | 'read-only' };
+  provenanceRetrieval?: {stage?:string;featureVersion?:string;readerEnabled?:boolean;indexEnabled?:boolean;historicalReaderEnabled?:boolean};
   /**
    * External storage devices (S3 bucket/NAS, or local mount such as a USB
    * stick). Large raw instrument data lives here, referenced from git records.

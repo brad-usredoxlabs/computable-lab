@@ -1,0 +1,104 @@
+version: 1
+limits:
+  maxCandidates: 1000
+  maxBatch: 20
+  maxSourceBytes: 1048576
+  maxBatchBytes: 4194304
+  maxEntriesPerSource: 256
+  maxScanMs: 10000
+  maxHistory: 20
+  maxHistoryBytes: 131072
+  maxPromptChars: 12000
+  maxMetadataEntries: 100000
+privateSources:
+  tasks:
+    _directory: _tasks
+    format: task
+    schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/stored
+  threads:
+    format: conversation
+  conversations:
+    _directory: _conversations
+    format: conversation
+receipts:
+  directory: .computable/transactions
+  journalGroup: actions
+recordAdapters:
+  conversation:
+    format: conversation
+    ownerPath: userId
+  form-draft:
+    format: native-record
+    ownerPath: actor
+    timePath: createdAt
+    statusPath: status
+    taskOwnerPaths:
+    - input.taskOwner
+    recordPaths:
+    - compiled.writes.*.envelope.recordId
+    - compiled.dependencies.*.recordId
+    - compiled.result.annotatedStandardId
+    - compiled.result.analysisRunId
+    - compiled.result.reportId
+    reviewPaths:
+    - input.review
+    - nativeReview
+  working-analysis-session:
+    format: native-record
+    ownerPath: owner
+    taskOwnerPaths:
+    - taskOwner
+    recordPaths:
+    - runId
+    - sources.*.recordId
+    - jobs.*.analysisRunId
+    statusPath: state
+  analysis-decision:
+    format: native-record
+    ownerPath: owner
+    taskOwnerPaths:
+    - taskOwner
+    recordPaths:
+    - runId
+    - sessionId
+    - sources.*.recordId
+  sequence-action-receipt:
+    format: native-record
+    ownerPath: createdBy
+    timePath: createdAt
+    recordPaths:
+    - result.recordId
+    - result.sequenceId
+    - result.analysisRunId
+task:
+  requestPaths:
+  - chatTurn
+  - turns.*
+  sourcePaths:
+  - sources.*.recordId
+  actionRecordPaths:
+  - input.runId
+  - input.recordId
+  - workingValues.fields.measurementId
+  - boundResult.references.*.recordId
+  - workingValues.lastAccepted.result.completion.annotatedStandardId
+  - workingValues.lastAccepted.result.completion.analysisRunId
+  - workingValues.lastAccepted.result.completion.measurementId
+  - workingValues.lastAccepted.result.reportId
+  reviewPaths:
+  - input.entryReview
+  - workingValues.nativeReview
+  - workingValues.lastAccepted.review
+conversation:
+  messageIdPaths:
+  - metadata.clarificationTurnId
+  - metadata.messageId
+  recordPaths:
+  - mentions.*.ref.recordId
+  - linkedArtifacts.*.recordId
+semantics:
+  meaning: historical-observation
+  confirmation: not-inferred
+  missingLink: report-gap
+  timestampMatch: never-causal
+  identicalTextMatch: never-causal

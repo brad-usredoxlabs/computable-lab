@@ -1,0 +1,70 @@
+version: 1
+featureVersion: sources-v1
+scope: Synthetic disposable repositories and browser fixtures; no scientific certification or live laboratory writes.
+fingerprintRoots:
+  - server/src
+  - app/src
+  - schema
+  - config
+  - scripts/provenance
+  - scripts/gc
+  - scripts/qualification
+serverSuites:
+  - src/schema/ProvenanceRetrievalContracts.test.ts
+  - src/provenance/ActionProvenance.test.ts
+  - src/provenance/ContextualHistory.test.ts
+  - src/provenance/HistoricalRecovery.test.ts
+  - src/provenance/GcActionProvenance.test.ts
+  - src/retrieval/SourceRetrievalService.test.ts
+  - src/retrieval/SourceAgentTools.test.ts
+  - src/retrieval/SourceBrowserRoutes.test.ts
+  - src/retrieval/SourceRollout.test.ts
+  - src/retrieval/SourceReleaseQualification.test.ts
+  - src/retrieval/SourceStartup.test.ts
+  - src/agent-runtime/SourceNativeDiscussion.test.ts
+  - src/agent-runtime/SourceCaptureAdmission.test.ts
+  - src/agent-runtime/InteractionContract.test.ts
+  - src/graph-query/AuthorizedRetrieval.test.ts
+  - src/graph-query/IncrementalRetrieval.test.ts
+  - src/graph-query/RetrievalPolicy.test.ts
+  - src/index/MetadataRestart.test.ts
+  - src/index/ProjectionWatermark.test.ts
+  - src/security/ReadBudget.test.ts
+  - src/drafts/FormDraftTransactions.test.ts
+  - src/transactions/recordOperation.test.ts
+  - src/transactions/RecordDecisionCrashes.test.ts
+  - src/transactions/RecordDecisionProcess.test.ts
+  - src/analysis/GcWorkingExclusions.test.ts
+  - src/analysis/GcFinalization.test.ts
+appSuites:
+  - src/shared/provenance/HistoryAndSources.test.tsx
+  - src/run/gc/working/GcWorkingAnalyzer.test.tsx
+  - src/run/gc/working/GcWorkingStandardReview.test.tsx
+  - src/run/gc/working/GcAnalysisSaveReview.test.tsx
+  - src/ingestion/ProtocolWorkbenchPage.test.tsx
+  - src/sequences/SequenceLibraryPage.test.tsx
+  - src/agent/ChatLog.test.tsx
+browserCampaigns:
+  - id: sources-browser
+    script: scripts/provenance/qualify-browser.ts
+    arguments: []
+  - id: gc-browser
+    script: scripts/gc/qualify-visual.ts
+    arguments: [--samples, '3', --policy, ordinary]
+limits:
+  testTimeoutMs: 30000
+  processTimeoutMs: 1800000
+  workers: 2
+  baselineLatencyRatio: 10
+cases:
+  - {id: gc-history, suites: [GcActionProvenance, GcWorkingExclusions]}
+  - {id: corrections, suites: [ContextualHistory, ActionProvenance]}
+  - {id: failure-recovery, suites: [ActionProvenance, RecordDecisionCrashes, GcFinalization]}
+  - {id: durability, suites: [ActionProvenance, RecordDecisionProcess, FormDraftTransactions, MetadataRestart]}
+  - {id: private-request-shared-result, suites: [AuthorizedRetrieval, IncrementalRetrieval, SourceAgentTools, HistoricalRecovery]}
+  - {id: document-revisions, suites: [SourceRetrievalService, SourceBrowserRoutes]}
+  - {id: actual-tools, suites: [SourceNativeDiscussion, SourceAgentTools, SourceBrowserRoutes]}
+  - {id: meaning-authority, suites: [SourceNativeDiscussion, SourceAgentTools, HistoricalRecovery]}
+  - {id: performance, suites: [SourceReleaseQualification]}
+  - {id: ui, suites: [HistoryAndSources, sources-browser, gc-browser]}
+  - {id: historical-gaps, suites: [HistoricalRecovery, SourceRollout]}

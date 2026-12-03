@@ -660,7 +660,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           const bubbleIsOwnedPrompt = typedCardRendersOwnedPrompt
           return <div key={message.id} className={bubbleClass}>
           <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>
-          {!!message.sourceCitations?.length && <HistoryAndSources label="Sources" target={{kind:'record',id:message.sourceCitations[0]!.locator.kind==='record'?message.sourceCitations[0]!.locator.ref.id:message.sourceCitations[0]!.locator.recordId}} citations={message.sourceCitations}/>}
+          {!!message.sourceCitations?.length && <HistoryAndSources label="Sources" target={{kind:'record',id:message.sourceCitations[0]!.locator.kind==='record'?message.sourceCitations[0]!.locator.ref.id:message.sourceCitations[0]!.locator.kind==='historical-capture'?message.sourceCitations[0]!.locator.sourceId:message.sourceCitations[0]!.locator.recordId}} citations={message.sourceCitations}/>}
           {message.role === 'user' && promptActions?.(message)}
           {message.shorthand !== undefined && (
             // L2-CHAT-UI-1 LEG A (A2): the scientist-intent shorthand —

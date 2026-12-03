@@ -113,6 +113,7 @@ $defs:
         textHash:
           type: string
           pattern: ^[a-f0-9]{64}$
+    - $ref: '#/$defs/historicalLocator'
   committedRecord:
     type: object
     additionalProperties: false
@@ -327,3 +328,127 @@ $defs:
         - unknown
       usage:
         const: retrieved-context
+  citation:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - sourceClass
+    - locator
+    - excerpt
+    - meaning
+    - sourceState
+    properties:
+      id:
+        type: string
+        minLength: 1
+      sourceClass:
+        enum:
+        - request
+        - record
+        - protocol
+        - controlled-document
+        - extracted-document
+        - repository-markdown
+      locator:
+        $ref: '#/$defs/sourceLocator'
+      excerpt:
+        type: string
+        maxLength: 12000
+      meaning:
+        enum:
+        - request
+        - proposal
+        - operation
+        - scientific-decision
+        - measured-evidence
+        - document
+      sourceState:
+        enum:
+        - current
+        - draft
+        - in-review
+        - effective
+        - approved
+        - superseded
+        - archived
+        - historical
+        - unknown
+      diagnostics:
+        type: array
+        items:
+          $ref: '#/$defs/diagnostic'
+      capturedState:
+        enum:
+        - current
+        - draft
+        - in-review
+        - effective
+        - approved
+        - superseded
+        - archived
+        - historical
+        - unknown
+  diagnostic:
+    type: object
+    additionalProperties: false
+    required:
+    - code
+    - message
+    properties:
+      code:
+        enum:
+        - unavailable-source
+        - missing-link
+        - index-not-current
+        - version-unavailable
+        - extraction-unavailable
+        - budget-exceeded
+      message:
+        type: string
+        minLength: 1
+  historicalLocator:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - captureId
+    - captureHash
+    - requestIndex
+    - sourceId
+    - fieldPath
+    - adapter
+    - anchor
+    - textHash
+    properties:
+      kind:
+        const: historical-capture
+      captureId:
+        type: string
+        pattern: ^HPR-[A-F0-9]{32}$
+      captureHash:
+        $ref: '#/$defs/hash'
+      requestIndex:
+        type: integer
+        minimum: 0
+      sourceId:
+        type: string
+        minLength: 1
+      fieldPath:
+        type: string
+        pattern: ^\$
+      adapter:
+        type: object
+        additionalProperties: false
+        required:
+        - id
+        - version
+        properties:
+          id:
+            const: historical-provenance
+          version:
+            const: '1'
+      anchor:
+        $ref: '#/$defs/anchor'
+      textHash:
+        $ref: '#/$defs/hash'

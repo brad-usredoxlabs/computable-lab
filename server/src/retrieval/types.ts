@@ -26,7 +26,7 @@ export type SourceVersion = CommittedRecord | {
     kind: 'record';
     ref: SourcePin;
 };
-export type Locator = SourceVersion & {
+export type CanonicalLocator = SourceVersion & {
     contentHash?: string;
     fieldPath: string;
     adapter: {
@@ -36,6 +36,8 @@ export type Locator = SourceVersion & {
     anchor: Anchor;
     textHash: string;
 };
+export interface HistoricalLocator {kind:'historical-capture';captureId:string;captureHash:string;requestIndex:number;sourceId:string;fieldPath:string;adapter:{id:'historical-provenance';version:'1'};anchor:Anchor;textHash:string}
+export type Locator=CanonicalLocator|HistoricalLocator;
 export interface Diagnostic {
     code: 'unavailable-source' | 'missing-link' | 'index-not-current' | 'version-unavailable' | 'extraction-unavailable' | 'budget-exceeded';
     message: string;
@@ -115,4 +117,4 @@ export interface HistoryEvent {
  failure?:{code:string;retryable:boolean};retrievals?:ResolvedCitationReference[];
  requestRelations?:Array<{relation:string;source:import('../provenance/types.js').SourcePin;target:import('../provenance/types.js').SourcePin}>;
 }
-export interface HistoryResult {schemaVersion:1;target:HistoryRequest['target'];completeness:'complete'|'partial';events:HistoryEvent[];gaps:Gap[];nextCursor?:string}
+export interface HistoryResult {schemaVersion:1;target:HistoryRequest['target'];completeness:'complete'|'partial';events:HistoryEvent[];gaps:Gap[];nextCursor?:string;observations?:import('../provenance/HistoricalTypes.js').HistoricalHistory}

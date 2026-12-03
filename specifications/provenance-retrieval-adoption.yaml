@@ -4,7 +4,7 @@ baseline: 870ae1c95254e011007ffd213833be90c782683e
 adoptionComplete: false
 writeInventory:
   path: specifications/transactions/write-inventory.json
-  contentHash: 7d334b8d1452a97faf3708a357c2603443c32e6e06041832c44577ff33e27245
+  contentHash: 7ac4b1e6d107624d637c519ee2427a34af53b920c4a74167a38c47c6fafbfd35
   kinds:
     - record-write
     - repository-write
@@ -346,8 +346,8 @@ families:
       - Shared read tools, browser routes and exact-version source adapters; consulted context is distinct from scientific
         use.
       legacyGaps:
-      - Repository Markdown and legacy conversation archive remain disabled; historical migration and whole-corpus admission
-        are Phase 7.
+      - Repository Markdown and unowned legacy conversation archives remain disabled. Historical recovery imports only
+        explicit actor-owned source links; a complete historical corpus is not inferred.
     entryPoints:
       - server/src/mcp/tools/graphTools.ts
       - server/src/api/handlers/GraphSearchHandlers.ts
@@ -1017,3 +1017,17 @@ sharedCoverage:
     limits: Legacy exemptions are named; declarations do not certify an owner. Large structured values retain a
       digest of redacted values; full native scientific inputs/outputs keep their existing versioned owners.
       Canonical capture and full legacy retrieval admission remain off.
+  - id: historical-recovery-and-source-rollout
+    status: verified
+    scope: Read-only bounded historical inventory, resumable private observations and original-request locators;
+      exact native transaction receipt links, explicit coverage gaps, actor/component/version read admission,
+      rollback with retained capture, and shared HTTP/MCP/native readers.
+    tests:
+      - server/src/provenance/HistoricalRecovery.test.ts
+      - server/src/retrieval/SourceRollout.test.ts
+      - server/src/retrieval/SourceReleaseQualification.test.ts
+      - server/src/retrieval/SourceStartup.test.ts
+      - app/src/shared/provenance/HistoryAndSources.test.tsx
+    limits: Recovery never supplies missing authors/times/wording, scientific confirmation or inferred causal links.
+      Qualification uses disposable synthetic fixtures; production canonical publication remains gated and
+      whole-corpus adoption remains false. Release evidence and lane ownership are recorded in the Phase 7 note.

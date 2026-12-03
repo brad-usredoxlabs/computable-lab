@@ -1,5 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {readFile} from 'node:fs/promises';
+import {readFile,cp} from 'node:fs/promises';
+import {join} from 'node:path';
 import {parse} from 'yaml';
 import {gcVisualHarness} from '../contracts/gcVisualHarness.js';
 import {AgentTaskRuntime} from '../agent-runtime/AgentTaskRuntime.js';
@@ -7,6 +8,9 @@ import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
 import {AnalysisRunner} from '../analysis/analysisRunner.js';
 import {RecordRevisionService,contentHash,object} from '../revisions/RecordRevisionService.js';
 import {ActionProvenanceService} from './ActionProvenanceService.js';
+import {retrievalFixture} from '../test-support/retrievalFixture.js';
+import {withReadActor} from '../security/SourceReadService.js';
+import {gcReviewPolicy} from '../analysis/GcReview.js';
 
 let f:Awaited<ReturnType<typeof gcVisualHarness>>;
 afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();await f?.close();});
@@ -19,11 +23,21 @@ it('carries original standard/sample requests through actual GC integration, fro
   for(const gate of Object.keys(policy.admission.gates))policy.admission.gates[gate]='verified';
   policy.admission.evidenceRefs=[{kind:'record',type:'qualification',id:'QUAL-isolated',revisionRef:{kind:'record',type:'record-revision',id:'REV-TEST'},contentHash:'a'.repeat(64)}];
   const provenance=new ActionProvenanceService(f.ctx,f.taskRoot,policy);f.ctx.actionProvenance=provenance;
-  const standard=await provenance.withRequest(f.actor,{key:'standard-message',origin:{kind:'chat',endpoint:'event-editor',threadId:'provenance-gc',messageId:'standard-message'},text:'Publish the reviewed synthetic standard.'},()=>f.review({operation:'finish-gc-review',measurementId:f.standard.measurementId,analysisRunId:f.standard.analysisRunId,unassignedReason:'Synthetic provenance fixture.'}));
+  const exclusion='Exclude 0.05 through 0.50 minutes from integration and retain those settings in the reviewed standard.';
+  const standard=await provenance.withRequest(f.actor,{key:'standard-message',origin:{kind:'chat',endpoint:'event-editor',threadId:'provenance-gc',messageId:'standard-message'},text:exclusion},async()=>{
+    await cp(join(f.source,'SAMPLE-01.D'),join(f.source,'QUALIFIED-STANDARD.D'),{recursive:true});
+    const attached=(await f.review({operation:'attach-gc-package',runId:'RUN-GCA-TEST',methodId:'GCM-GCA-TEST',deviceId:'source',directoryKey:'QUALIFIED-STANDARD.D'})).result;
+    const parameters={...Object.fromEntries(Object.entries(gcReviewPolicy().schema.$defs.parameters.properties).filter(([,v])=>(v as any).default!==undefined).map(([k,v])=>[k,(v as any).default])),timed_events:[{at_min:0.05,integration:'off'},{at_min:0.5,integration:'on'}]};
+    const integrated=(await f.review({operation:'integrate-gc',measurementId:attached.measurementId,parameters})).result;
+    const run=await new AnalysisRunner(f.ctx,undefined,undefined,f.actor).executeRun(String(integrated.analysisRunId));expect(run.status).toBe('succeeded');
+    const peaks=object((await f.ctx.store.get(run.artifactRefs.peak_table!.artifactRecordId))!.payload).inlineValue as {rows:Array<{peak:number}>};expect(peaks.rows).toHaveLength(2);
+    for(const peak of peaks.rows)await f.review({operation:'assign-gc-peak',measurementId:attached.measurementId,analysisRunId:integrated.analysisRunId,peak:peak.peak,compoundRef:{kind:'ontology',id:'FAME-LOCAL:synthetic-'+peak.peak,namespace:'FAME-LOCAL',label:'Synthetic fixture '+peak.peak},rtWindowMin:.05});
+    return f.review({operation:'finish-gc-review',measurementId:attached.measurementId,analysisRunId:integrated.analysisRunId,unassignedReason:'Synthetic provenance fixture.'});
+  });
   const annotated=(await f.ctx.store.get(String(standard.result.annotatedStandardId)))!;
   const standardLink=object(object(annotated.payload).actionProvenance);
   expect(standardLink.requestRefs).toBeDefined();
-  expect((await provenance.readRequest(f.actor,(standardLink.requestRefs as any[])[0].id)).content?.value).toBe('Publish the reviewed synthetic standard.');
+  expect((await provenance.readRequest(f.actor,(standardLink.requestRefs as any[])[0].id)).content?.value).toBe(exclusion);
   let view:any;
   const thread=new AiThreadStore({rootDir:f.taskRoot}),binding={endpoint:'event-editor' as const,scope:'RUN-GCA-TEST',threadId:'provenance-gc'};
   const original='Compare these samples to the saved standard; retain my exclusions.';
@@ -38,8 +52,10 @@ it('carries original standard/sample requests through actual GC integration, fro
   await thread.clear(f.actor,binding.endpoint,binding.scope,binding.threadId);
   const post=async(intent:Record<string,unknown>,key:string)=>{const response=await f.app.inject({method:'POST',url:'/api/agent/interactions/'+view.state.conversationId+'/operations',payload:body(view,intent,key)});expect(response.statusCode,response.body).toBe(200);const value=response.json();view=value.view;return value;};
   const calls=vi.spyOn(AnalysisRunner.prototype,'executeRun');
-  const selected=await post({operation:'update-working-analysis',expectedVersion:0,configuration:{title:'Original source retention',standardRef:standard.result.annotatedStandardRef,samples:[{id:'one',label:'One',source:{folder:{deviceId:'source',directoryKey:'SAMPLE-01.D'}}}],display:{metric:'area_pa_min'}}},'select');
+  const selected=await post({operation:'update-working-analysis',expectedVersion:0,configuration:{title:'Original source retention',standardRef:standard.result.annotatedStandardRef,samples:[1,2,3].map(i=>({id:'sample-'+i,label:'Sample '+i,source:{folder:{deviceId:'source',directoryKey:'SAMPLE-0'+i+'.D'}}})),display:{metric:'area_pa_min'}}},'select');
   const analyzed=await post({operation:'analyze-working-samples',expectedVersion:selected.working.version},'analyze');
+  expect(calls).toHaveBeenCalledTimes(3);
+  for(const [id]of calls.mock.calls)expect(object((await f.ctx.store.get(id))!.payload).parameters).toMatchObject({timed_events:[{at_min:0.05,integration:'off'},{at_min:0.5,integration:'on'}]});
   const evidenceResponse=await f.app.inject('/api/agent/interactions/'+view.state.conversationId+'/working-analysis/evidence');
   expect(evidenceResponse.statusCode,evidenceResponse.body).toBe(200);const evidence=evidenceResponse.json();
   const frozen=await post({operation:'freeze-working-analysis',expectedVersion:analyzed.working.version,evidenceHash:evidence.evidenceHash},'freeze');
@@ -60,6 +76,18 @@ it('carries original standard/sample requests through actual GC integration, fro
   expect(events.some(event=>object(event.payload).action==='provenance_user_confirmed'&&object(object(event.payload).data).signature)).toBe(false);
   f.ctx.actionProvenance=new ActionProvenanceService(f.ctx,f.taskRoot,policy);
   const retry=await f.app.inject(saveRequest);expect(retry.statusCode,retry.body).toBe(200);
-  expect(calls).toHaveBeenCalledTimes(1);expect(contentHash((await f.ctx.store.get(report.recordId))!.payload)).toBe(before);
+  expect(calls).toHaveBeenCalledTimes(3);expect(contentHash((await f.ctx.store.get(report.recordId))!.payload)).toBe(before);
   expect(await f.ctx.store.list({kind:'gc-analysis-report'})).toHaveLength(1);
+  const retrieval=await retrievalFixture(f.ctx,f.root);
+  try{
+    await retrieval.refresh();const snapshot=await f.ctx.repoAdapter.captureSnapshot!();
+    await withReadActor({userId:f.actor},async()=>{
+      const answer=await retrieval.service.search({query:'"0.05 through 0.50"'});expect(answer.hits.some(hit=>hit.citation.meaning==='request')).toBe(true);
+      const request=answer.hits.find(hit=>hit.citation.meaning==='request')!.citation;
+      expect((await retrieval.service.readSource({locator:request.locator})).excerpt).toContain(exclusion);
+      const history=await retrieval.service.actionHistory({target:{kind:'record',id:annotated.recordId}});
+      expect(history.events.some(event=>event.requestRefs?.some(pin=>(standardLink.requestRefs as any[]).some(ref=>ref.id===pin.id)))).toBe(true);
+    });
+    expect(await f.ctx.repoAdapter.captureSnapshot!()).toEqual(snapshot);expect(calls).toHaveBeenCalledTimes(3);
+  }finally{await retrieval.close();}
 },300000);

@@ -52,3 +52,18 @@ it('opens a retained inline citation directly and leaves unknown source tokens a
  expect(vi.mocked(request)).toHaveBeenCalledTimes(1);
  expect(vi.mocked(request).mock.calls[0]).toMatchObject(['/sources/read',{body:JSON.stringify({locator})}]);
 });
+it('distinguishes historical capture time from a missing original timestamp and opens the exact retained request',async()=>{
+ const locator={kind:'historical-capture',captureId:'HPR-'+('A'.repeat(32)),captureHash:'h',requestIndex:0,sourceId:'CNV-original',fieldPath:'$.state.tasks.0.chatTurn.prompt',adapter:{id:'historical-provenance',version:'1'},anchor:{kind:'message',quality:'observed',messageId:'original'},textHash:'text'};
+ vi.mocked(request).mockImplementation(async(path)=>{
+  if(path==='/sources/history')return {events:[],gaps:[],completeness:'partial',observations:{entries:[{id:locator.captureId,source:{identity:locator.sourceId},coverage:'partial',capturedAt:'2026-12-02T12:00:00Z',requests:[{text:'Original exclusion request.',authorId:'USR-original'}],gaps:['No original timestamp was stored.']}],citations:[{id:'retained',locator}],gaps:[],coverage:'partial'}} as any;
+  if(path==='/sources/working-history')return {actions:[],gaps:[],completeness:'partial'} as any;
+  if(path==='/sources/read')return {id:'retained',locator,excerpt:'Original exclusion request.',meaning:'request',sourceState:'historical'} as any;
+  return {title:'History and sources',stages:{},origins:{}} as any;
+ });
+ render(<HistoryAndSources target={{kind:'record',id:'RUN-1'}}/>);fireEvent.click(screen.getByRole('button',{name:'History and sources'}));
+ expect(await screen.findByText(/Original request time unavailable/)).toBeTruthy();expect(screen.getByText(/partial history · retained/)).toHaveTextContent('2026-12-02T12:00:00Z');
+ fireEvent.click(screen.getByRole('button',{name:'Open recovered source · Message original'}));
+ expect(await screen.findByText('request · historical · Retained capture '+locator.captureId)).toBeTruthy();
+ expect(vi.mocked(request).mock.calls.filter(c=>c[0]==='/sources/read')[0]?.[1]).toMatchObject({body:JSON.stringify({locator})});
+ expect(screen.queryByRole('button',{name:/accept|confirm|save/i})).toBeNull();
+});
