@@ -1,0 +1,800 @@
+version: 1
+queryVersion: 2
+admission:
+  stage: contract-only
+  execute: false
+  advertise: false
+schemas:
+  query: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml
+  result: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml
+  error: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml#/$defs/error
+transports:
+- id: http
+  name: POST /api/search/graph
+  advertised: false
+- id: mcp
+  name: lab.query
+  advertised: false
+- id: native
+  name: lab_query
+  advertised: false
+- id: ui
+  name: Find
+  advertised: false
+operators:
+  comparison:
+  - eq
+  - ne
+  - gt
+  - gte
+  - lt
+  - lte
+  - contains
+  - in
+  - notIn
+  boolean:
+  - and
+  - or
+  - not
+  - isNull
+  - isNotNull
+  - exists
+  - notExists
+  aggregate:
+  - countRows
+  - countDistinct
+  - sum
+  - mean
+  - median
+  - min
+  - max
+  - stddev
+  values:
+  - field
+  - param
+  - literal
+  - list
+  - reference
+  - passages
+limits:
+  maxQueryBytes: 65536
+  maxPatterns: 16
+  maxOptionalPatterns: 8
+  maxBooleanDepth: 8
+  maxPathLength: 3
+  maxIntermediateBindings: 10000
+  maxRows: 200
+  maxResultBytes: 262144
+  maxRecordReads: 500
+  timeoutMs: 2000
+semantics:
+  join: shared-variable-identity-and-version
+  optional: branch-local-filters-preserve-unbound
+  'null': three-valued-comparison-explicit-null-test
+  duplicates: bag-before-explicit-distinct
+  aggregate: before-display-pagination
+  arrayCorrelation: same-item-required
+  versionEquality: actual-source-version
+  missingVersion: unavailable-no-head-substitution
+  absence: complete-authorized-scope-only
+  unknownTotals: unknown-or-lower-bound
+  sourceAuthority: quoted-source-material
+  readOnly: true
+  additionalConfirmation: false
+  unitCompatibility: declared-compatible-units-only
+  authorization: before-expand-join-rank-count-and-explain
+  cursor: query-parameters-actor-permissions-and-generation
+  inheritance: explicit-native-capture-only
+  aggregateCoverage: complete-input-or-null-unavailable
+  count: result-rows-after-distinct-and-grouping-before-pagination
+  unrecordedInheritance: gap-without-inheritance-match
+  dateIntervals: explicit-field-lower-inclusive-upper-exclusive
+  distinctNull: countDistinct-ignores-null-countRows-includes-bindings
+  emptyNumericAggregate: null-not-zero
+  missingNumericAggregate: explicit-filter-or-null
+  stddev: sample-n-minus-one-null-below-two
+  unitConversion: none-unless-declared
+  groupNull: one-explicit-null-group
+  privateJournal: current-owner-and-exact-integrity-hash-no-canonical-pin
+semanticValidation:
+- bound-variables
+- bound-parameters
+- catalog-membership
+- field-types
+- connected-patterns
+- correlated-branches
+- path-min-max-and-cycles
+- boolean-and-join-budgets
+- aggregate-grouping
+- compatible-units
+- column-cell-compatibility
+- row-proof-integrity
+- exact-count-requires-complete-scope
+- same-source-version
+- array-item-correlation
+- private-source-owner-and-hash
+experience:
+  purpose: Find relevant lab information and understand why it matches
+  primaryAction: Find
+  workflow:
+  - ask
+  - view-results
+  - inspect-or-refine
+  additionalConfirmation: false
+  optionalControls:
+  - graph
+  - explanation
+  - structured-query
+  rowControls:
+  - checkbox
+  - select-all
+  - deselect-all
+  - row-menu
+  headerControls:
+  - table-menu
+  preserve:
+  - question
+  - scope
+  - selection
+  - scroll
+  - parent-unsaved-work
+  clarification: meaning-or-identity-only
+  sourceOpening: exact-cited-version
+  scientificSave: existing-native-owner
+nodes:
+- id: gc-annotated-standard
+  schemaId: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: createdAt
+    type: datetime
+    path: $.createdAt
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/properties/createdAt
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: peakWidth
+    type: number
+    path: $.parameters.peak_width_s
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/properties/parameters
+    owner: server/src/analysis/GcWorkingStandard.ts
+    availability: adapter-required
+    valueSchemaRef: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/parameters/properties/peak_width_s
+    unit: s
+- id: analysis-run
+  schemaId: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: status
+    type: text
+    path: $.status
+    schemaRef: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml#/properties/status
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: startedAt
+    type: datetime
+    path: $.startedAt
+    schemaRef: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml#/properties/startedAt
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: completedAt
+    type: datetime
+    path: $.completedAt
+    schemaRef: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml#/properties/completedAt
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: peakWidth
+    type: number
+    path: $.parameters.peak_width_s
+    schemaRef: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml#/properties/parameters
+    owner: server/src/analysis/analysisRunner.ts
+    availability: adapter-required
+    valueSchemaRef: https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/parameters/properties/peak_width_s
+    unit: s
+- id: measurement
+  schemaId: https://computable-lab.com/schema/computable-lab/measurement.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/measurement.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: assayType
+    type: text
+    path: $.assayType
+    schemaRef: https://computable-lab.com/schema/computable-lab/measurement.schema.yaml#/properties/assayType
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: gc-analysis-report
+  schemaId: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: createdAt
+    type: datetime
+    path: $.createdAt
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml#/properties/createdAt
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: metric
+    type: text
+    path: $.metric
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml#/properties/metric
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: gc-sample-collection
+  schemaId: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: protocol
+  schemaId: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: description
+    type: text
+    path: $.description
+    schemaRef: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/properties/description
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: state
+    type: text
+    path: $.state
+    schemaRef: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml#/properties/state
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: local-protocol
+  schemaId: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: status
+    type: text
+    path: $.status
+    schemaRef: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml#/properties/status
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: assertion
+  schemaId: https://computable-lab.com/schema/computable-lab/assertion.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: statement
+    type: text
+    path: $.statement
+    schemaRef: https://computable-lab.com/schema/computable-lab/assertion.schema.yaml#/properties/statement
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: scope
+    type: text
+    path: $.scope
+    schemaRef: https://computable-lab.com/schema/computable-lab/assertion.schema.yaml#/properties/scope
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: status
+    type: text
+    path: $.status
+    schemaRef: https://computable-lab.com/schema/computable-lab/assertion.schema.yaml#/properties/status
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: evidence
+  schemaId: https://computable-lab.com/schema/computable-lab/evidence.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: assessment
+    type: text
+    path: $.assessment
+    schemaRef: https://computable-lab.com/schema/computable-lab/evidence.schema.yaml#/properties/assessment
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: status
+    type: text
+    path: $.status
+    schemaRef: https://computable-lab.com/schema/computable-lab/evidence.schema.yaml#/properties/status
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: context-role
+  schemaId: https://computable-lab.com/schema/computable-lab/context-role.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: name
+    type: text
+    path: $.name
+    schemaRef: https://computable-lab.com/schema/computable-lab/context-role.schema.yaml#/properties/name
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: description
+    type: text
+    path: $.description
+    schemaRef: https://computable-lab.com/schema/computable-lab/context-role.schema.yaml#/properties/description
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: experiment
+  schemaId: https://computable-lab.com/schema/computable-lab/experiment.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/experiment.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: run
+  schemaId: https://computable-lab.com/schema/computable-lab/run.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/run.schema.yaml#/properties/title
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: status
+    type: text
+    path: $.status
+    schemaRef: https://computable-lab.com/schema/computable-lab/run.schema.yaml#/properties/status
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: startedAt
+    type: datetime
+    path: $.startedAt
+    schemaRef: https://computable-lab.com/schema/computable-lab/run.schema.yaml#/properties/startedAt
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: endedAt
+    type: datetime
+    path: $.endedAt
+    schemaRef: https://computable-lab.com/schema/computable-lab/run.schema.yaml#/properties/endedAt
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: action-request
+  schemaId: https://computable-lab.com/schema/computable-lab/action-request.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: observedAt
+    type: datetime
+    path: $.observedAt
+    schemaRef: https://computable-lab.com/schema/computable-lab/action-request.schema.yaml#/properties/observedAt
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+  - id: capturedAt
+    type: datetime
+    path: $.capturedAt
+    schemaRef: https://computable-lab.com/schema/computable-lab/action-request.schema.yaml#/properties/capturedAt
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: context
+  schemaId: computable-lab/context
+  availability: adapter-required
+  fields:
+  - id: notes
+    type: text
+    path: $.notes
+    schemaRef: computable-lab/context#/properties/notes
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: action
+  availability: versioned-proof-required
+  fields:
+  - id: identity
+    type: identity
+    path: $.subjectId
+    schemaRef: https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml#/properties/subjectId
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: versioned-proof-required
+- id: claim
+  schemaId: https://computable-lab.com/schema/computable-lab/claim.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: statement
+    type: text
+    path: $.statement
+    schemaRef: https://computable-lab.com/schema/computable-lab/claim.schema.yaml#/properties/statement
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: gc-sample-entry
+  schemaId: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml
+  projectionPath: $.samples.*
+  availability: adapter-required
+  fields:
+  - id: sampleId
+    type: identity
+    path: $.id
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/$defs/member/properties/id
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: measurement-context
+  schemaId: https://computable-lab.com/schema/computable-lab/measurement-context.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: name
+    type: text
+    path: $.name
+    schemaRef: https://computable-lab.com/schema/computable-lab/measurement-context.schema.yaml#/properties/name
+    owner: server/src/graph-query/GraphProjectionService.ts
+    availability: adapter-required
+- id: controlled-document
+  schemaId: https://computable-lab.com/schema/computable-lab/controlled-document.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/controlled-document.schema.yaml#/properties/title
+    owner: server/src/retrieval/SourceRetrievalService.ts
+    availability: adapter-required
+  - id: state
+    type: text
+    path: $.state
+    schemaRef: https://computable-lab.com/schema/computable-lab/controlled-document.schema.yaml#/properties/state
+    owner: server/src/retrieval/SourceRetrievalService.ts
+    availability: adapter-required
+- id: vendor-pdf
+  schemaId: https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    schemaRef: https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml#/properties/title
+    owner: server/src/retrieval/SourceRetrievalService.ts
+    availability: adapter-required
+  - id: state
+    type: text
+    path: $.state
+    schemaRef: https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml#/properties/state
+    owner: server/src/retrieval/SourceRetrievalService.ts
+    availability: adapter-required
+relations:
+- id: used_input
+  from:
+  - action
+  to:
+  - '*'
+  direction: out
+  availability: versioned-proof-required
+  meaning: The native operation records this exact input version.
+  evidenceRule: Require the actual native input pin and owning audit-event version.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml#/properties/data
+    path: $.data.inputs.*
+- id: produced
+  from:
+  - action
+  to:
+  - '*'
+  direction: out
+  availability: versioned-proof-required
+  meaning: The operation records this output version.
+  evidenceRule: Require the actual native output pin; success alone is not scientific approval.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml#/properties/data
+    path: $.data.outputs.*
+- id: request_context
+  from:
+  - action
+  to:
+  - action-request
+  direction: out
+  availability: versioned-proof-required
+  meaning: A captured request was retained as context for this operation.
+  evidenceRule: Do not treat all retained context as the initiating request.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml#/properties/data
+    path: $.data.requestRefs.*
+- id: initiated_by
+  from:
+  - action
+  to:
+  - action-request
+  direction: out
+  availability: adapter-required
+  meaning: The explicitly identified initiating request of this actor-owned action.
+  evidenceRule: Use WorkingHistory.initiatingRequestId; do not infer it from timestamps, shared context or
+    repeated text.
+  sources:
+  - owner: server/src/provenance/WorkingHistory.ts
+    path: $.actions.*.initiatingRequestId
+    correlation:
+    - actions.*.actionId
+    - actions.*.requests.*.id
+- id: standard_integration
+  from:
+  - gc-annotated-standard
+  to:
+  - analysis-run
+  direction: out
+  availability: adapter-required
+  meaning: The saved standard pins this reviewed integration.
+  evidenceRule: Preserve the exact native integration pin and standard version.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/properties/sources
+    path: $.sources.integration
+- id: compared_with
+  from:
+  - gc-analysis-report
+  - gc-sample-collection
+  to:
+  - gc-annotated-standard
+  direction: out
+  availability: adapter-required
+  meaning: The comparison selects this saved standard version.
+  evidenceRule: Reference proves comparison, not parameter inheritance.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml#/properties/annotatedStandardRef
+    path: $.annotatedStandardRef
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/properties/annotatedStandardRef
+    path: $.annotatedStandardRef
+- id: report_collection
+  from:
+  - gc-analysis-report
+  to:
+  - gc-sample-collection
+  direction: out
+  availability: adapter-required
+  meaning: The report pins its sample collection.
+  evidenceRule: Use the exact collection pin retained by the report.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml#/properties/collectionRef
+    path: $.collectionRef
+- id: inherits_settings
+  from:
+  - analysis-run
+  to:
+  - gc-annotated-standard
+  direction: out
+  availability: native-capture-required
+  meaning: The job explicitly records the source version of copied settings and subsequent overrides.
+  evidenceRule: Equal parameters or a comparison reference are insufficient. No uniformly qualified inheritance
+    record exists today. Return a gap until native capture and versioned projection are qualified.
+  sources:
+  - owner: server/src/analysis/GcWorkingAnalysis.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/working-analysis-session.schema.yaml#/properties/configuration
+    path: $.configuration.standardRef
+  - owner: server/src/analysis/GcWorkingAnalysis.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/working-analysis-session.schema.yaml#/properties/jobs
+    path: $.jobs.*
+    correlation:
+    - sampleId
+    - fingerprint
+    - analysisRunId
+- id: used_protocol
+  from:
+  - run
+  - action
+  - analysis-run
+  to:
+  - protocol
+  - local-protocol
+  direction: out
+  availability: native-capture-required
+  meaning: An actual native input identifies the protocol version used.
+  evidenceRule: Require a protocol-typed native pin; a generic document reference is insufficient.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml#/properties/data
+    path: $.data.inputs.*
+- id: asserts_claim
+  from:
+  - assertion
+  to:
+  - claim
+  direction: out
+  availability: adapter-required
+  meaning: The assertion addresses this reusable claim in its stated scope.
+  evidenceRule: Retain the assertion and context identities; do not collapse assertion into claim.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/assertion.schema.yaml#/properties/claim_ref
+    path: $.claim_ref
+- id: in_context
+  from:
+  - assertion
+  to:
+  - context
+  direction: out
+  availability: adapter-required
+  meaning: The assertion ranges over these contexts.
+  evidenceRule: Preserve each exact context reference.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/assertion.schema.yaml#/properties/context_refs
+    path: $.context_refs.*
+- id: has_role
+  from:
+  - assertion
+  to:
+  - context-role
+  direction: out
+  availability: adapter-required
+  meaning: An assertion assigns the recorded role to a particular context.
+  evidenceRule: Keep the paired context_ref; the role does not assert a chemical alone is a control.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/assertion.schema.yaml#/properties/roles
+    path: $.roles.*.role_ref
+    correlation:
+    - roles.*.context_ref
+  qualifiers:
+  - id: context
+    type: reference
+    path: $.roles.*.context_ref
+    required: true
+- id: supports
+  from:
+  - evidence
+  to:
+  - assertion
+  - claim
+  direction: out
+  availability: adapter-required
+  meaning: This recorded bundle supports the referenced assertion or claim.
+  evidenceRule: Preserve target kind and source context; this is recorded support, not certified biological
+    truth.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/evidence.schema.yaml#/properties/supports
+    path: $.supports.*
+- id: evidence_source
+  from:
+  - evidence
+  to:
+  - '*'
+  direction: out
+  availability: adapter-required
+  meaning: The evidence record names this raw result/context/event/publication source.
+  evidenceRule: Preserve source discriminator and exact available version; unavailable measurement-context
+    links remain gaps.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/evidence.schema.yaml#/properties/sources
+    path: $.sources.*.ref
+- id: refers_to
+  from:
+  - '*'
+  to:
+  - '*'
+  direction: out
+  availability: existing
+  meaning: A generic recorded reference connects the objects.
+  evidenceRule: Only refs extracted from actual committed fields by JsonLdProjector/getRefs; retain the original
+    source field. No arbitrary JSON data field is an edge.
+  sources:
+  - owner: server/src/jsonld/JsonLdProjector.ts
+    path: $.refs.*
+- id: sample_entry
+  from:
+  - gc-sample-collection
+  to:
+  - gc-sample-entry
+  direction: out
+  availability: adapter-required
+  meaning: Explicit sample entry identity retains the same array item throughout the join.
+  evidenceRule: The projected entry is owned by the collection version and sampleId/index; never combine different
+    samples array items.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/properties/samples
+    path: $.samples.*
+    correlation:
+    - samples.*.id
+- id: sample_measurement
+  from:
+  - gc-sample-entry
+  to:
+  - measurement
+  direction: out
+  availability: adapter-required
+  meaning: Explicit sample entry identity retains the same array item throughout the join.
+  evidenceRule: The projected entry is owned by the collection version and sampleId/index; never combine different
+    samples array items.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/properties/samples
+    path: $.samples.*.measurementRef
+    correlation:
+    - samples.*.id
+- id: selected_integration
+  from:
+  - gc-sample-entry
+  to:
+  - analysis-run
+  direction: out
+  availability: adapter-required
+  meaning: Explicit sample entry identity retains the same array item throughout the join.
+  evidenceRule: The projected entry is owned by the collection version and sampleId/index; never combine different
+    samples array items.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml#/properties/samples
+    path: $.samples.*.integrationRef
+    correlation:
+    - samples.*.id
+- id: measurement_run
+  from:
+  - measurement
+  to:
+  - run
+  direction: out
+  availability: adapter-required
+  meaning: The measurement explicitly associates this source run; unlinked experimental context remains unknown.
+  evidenceRule: Use the actual stored reference and source version. Identity-only references do not establish
+    a historical target version.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    path: $.sourceRunRef
+    schemaRef: https://computable-lab.com/schema/computable-lab/measurement.schema.yaml#/properties/sourceRunRef
+- id: run_experiment
+  from:
+  - run
+  to:
+  - experiment
+  direction: out
+  availability: adapter-required
+  meaning: The run explicitly names this experiment.
+  evidenceRule: Use the actual stored reference and source version. Identity-only references do not establish
+    a historical target version.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    path: $.experimentId
+    schemaRef: https://computable-lab.com/schema/computable-lab/run.schema.yaml#/properties/experimentId
+- id: measurement_context
+  from:
+  - measurement
+  to:
+  - measurement-context
+  direction: out
+  availability: adapter-required
+  meaning: The measurement names this measurement context.
+  evidenceRule: Use the actual stored reference and source version. Identity-only references do not establish
+    a historical target version.
+  sources:
+  - owner: server/src/graph-query/GraphProjectionService.ts
+    path: $.measurementContextRef
+    schemaRef: https://computable-lab.com/schema/computable-lab/measurement.schema.yaml#/properties/measurementContextRef
+defaults:
+  snapshot: current
+  distinct: false
+  pageSize: 50
+  pathMin: 1
+  pathMax: 1

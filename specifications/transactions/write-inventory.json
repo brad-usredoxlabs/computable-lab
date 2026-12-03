@@ -18,7 +18,7 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 2000,
+  "filesScanned": 2001,
   "filesWithSites": 374,
   "counts": {
     "filesystem-read": 389,

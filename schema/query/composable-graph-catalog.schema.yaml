@@ -1,0 +1,525 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/composable-graph-catalog.schema.yaml
+title: Composable query vocabulary, semantics and Phase 1 admission
+type: object
+additionalProperties: false
+required:
+- version
+- queryVersion
+- admission
+- schemas
+- transports
+- operators
+- limits
+- semantics
+- semanticValidation
+- experience
+- nodes
+- relations
+- defaults
+properties:
+  version:
+    const: 1
+  queryVersion:
+    const: 2
+  admission:
+    type: object
+    additionalProperties: false
+    required:
+    - stage
+    - execute
+    - advertise
+    properties:
+      stage:
+        const: contract-only
+      execute:
+        const: false
+      advertise:
+        const: false
+  schemas:
+    type: object
+    additionalProperties: false
+    required:
+    - query
+    - result
+    - error
+    properties:
+      query:
+        const: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml
+      result:
+        const: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml
+      error:
+        const: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml#/$defs/error
+  transports:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - advertised
+      properties:
+        id:
+          enum:
+          - http
+          - mcp
+          - native
+          - ui
+        name:
+          type: string
+          minLength: 1
+        advertised:
+          const: false
+    minItems: 4
+    maxItems: 4
+  operators:
+    type: object
+    additionalProperties: false
+    required:
+    - comparison
+    - boolean
+    - aggregate
+    - values
+    properties:
+      comparison:
+        const:
+        - eq
+        - ne
+        - gt
+        - gte
+        - lt
+        - lte
+        - contains
+        - in
+        - notIn
+      boolean:
+        const:
+        - and
+        - or
+        - not
+        - isNull
+        - isNotNull
+        - exists
+        - notExists
+      aggregate:
+        const:
+        - countRows
+        - countDistinct
+        - sum
+        - mean
+        - median
+        - min
+        - max
+        - stddev
+      values:
+        const:
+        - field
+        - param
+        - literal
+        - list
+        - reference
+        - passages
+  limits:
+    type: object
+    additionalProperties: false
+    required:
+    - maxQueryBytes
+    - maxPatterns
+    - maxOptionalPatterns
+    - maxBooleanDepth
+    - maxPathLength
+    - maxIntermediateBindings
+    - maxRows
+    - maxResultBytes
+    - maxRecordReads
+    - timeoutMs
+    properties:
+      maxQueryBytes:
+        type: integer
+        minimum: 1
+        maximum: 65536
+      maxPatterns:
+        type: integer
+        minimum: 1
+        maximum: 16
+      maxOptionalPatterns:
+        type: integer
+        minimum: 1
+        maximum: 8
+      maxBooleanDepth:
+        type: integer
+        minimum: 1
+        maximum: 8
+      maxPathLength:
+        type: integer
+        minimum: 1
+        maximum: 3
+      maxIntermediateBindings:
+        type: integer
+        minimum: 1
+        maximum: 10000
+      maxRows:
+        type: integer
+        minimum: 1
+        maximum: 200
+      maxResultBytes:
+        type: integer
+        minimum: 1
+        maximum: 262144
+      maxRecordReads:
+        type: integer
+        minimum: 1
+        maximum: 500
+      timeoutMs:
+        type: integer
+        minimum: 1
+        maximum: 2000
+  semantics:
+    type: object
+    additionalProperties: false
+    required:
+    - join
+    - optional
+    - 'null'
+    - duplicates
+    - aggregate
+    - arrayCorrelation
+    - versionEquality
+    - missingVersion
+    - absence
+    - unknownTotals
+    - sourceAuthority
+    - readOnly
+    - additionalConfirmation
+    - unitCompatibility
+    - authorization
+    - cursor
+    - inheritance
+    - aggregateCoverage
+    - count
+    - unrecordedInheritance
+    - dateIntervals
+    - distinctNull
+    - emptyNumericAggregate
+    - missingNumericAggregate
+    - stddev
+    - unitConversion
+    - groupNull
+    - privateJournal
+    properties:
+      join:
+        const: shared-variable-identity-and-version
+      optional:
+        const: branch-local-filters-preserve-unbound
+      'null':
+        const: three-valued-comparison-explicit-null-test
+      duplicates:
+        const: bag-before-explicit-distinct
+      aggregate:
+        const: before-display-pagination
+      arrayCorrelation:
+        const: same-item-required
+      versionEquality:
+        const: actual-source-version
+      missingVersion:
+        const: unavailable-no-head-substitution
+      absence:
+        const: complete-authorized-scope-only
+      unknownTotals:
+        const: unknown-or-lower-bound
+      sourceAuthority:
+        const: quoted-source-material
+      readOnly:
+        const: true
+      additionalConfirmation:
+        const: false
+      unitCompatibility:
+        const: declared-compatible-units-only
+      authorization:
+        const: before-expand-join-rank-count-and-explain
+      cursor:
+        const: query-parameters-actor-permissions-and-generation
+      inheritance:
+        const: explicit-native-capture-only
+      aggregateCoverage:
+        const: complete-input-or-null-unavailable
+      count:
+        const: result-rows-after-distinct-and-grouping-before-pagination
+      unrecordedInheritance:
+        const: gap-without-inheritance-match
+      dateIntervals:
+        const: explicit-field-lower-inclusive-upper-exclusive
+      distinctNull:
+        const: countDistinct-ignores-null-countRows-includes-bindings
+      emptyNumericAggregate:
+        const: null-not-zero
+      missingNumericAggregate:
+        const: explicit-filter-or-null
+      stddev:
+        const: sample-n-minus-one-null-below-two
+      unitConversion:
+        const: none-unless-declared
+      groupNull:
+        const: one-explicit-null-group
+      privateJournal:
+        const: current-owner-and-exact-integrity-hash-no-canonical-pin
+  semanticValidation:
+    const:
+    - bound-variables
+    - bound-parameters
+    - catalog-membership
+    - field-types
+    - connected-patterns
+    - correlated-branches
+    - path-min-max-and-cycles
+    - boolean-and-join-budgets
+    - aggregate-grouping
+    - compatible-units
+    - column-cell-compatibility
+    - row-proof-integrity
+    - exact-count-requires-complete-scope
+    - same-source-version
+    - array-item-correlation
+    - private-source-owner-and-hash
+  experience:
+    type: object
+    additionalProperties: false
+    required:
+    - purpose
+    - primaryAction
+    - workflow
+    - additionalConfirmation
+    - optionalControls
+    - rowControls
+    - headerControls
+    - preserve
+    - clarification
+    - sourceOpening
+    - scientificSave
+    properties:
+      purpose:
+        const: Find relevant lab information and understand why it matches
+      primaryAction:
+        const: Find
+      workflow:
+        const:
+        - ask
+        - view-results
+        - inspect-or-refine
+      additionalConfirmation:
+        const: false
+      optionalControls:
+        const:
+        - graph
+        - explanation
+        - structured-query
+      rowControls:
+        const:
+        - checkbox
+        - select-all
+        - deselect-all
+        - row-menu
+      headerControls:
+        const:
+        - table-menu
+      preserve:
+        const:
+        - question
+        - scope
+        - selection
+        - scroll
+        - parent-unsaved-work
+      clarification:
+        const: meaning-or-identity-only
+      sourceOpening:
+        const: exact-cited-version
+      scientificSave:
+        const: existing-native-owner
+  nodes:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - availability
+      - fields
+      properties:
+        id:
+          type: string
+          minLength: 1
+        schemaId:
+          type: string
+          minLength: 1
+        availability:
+          enum:
+          - existing
+          - adapter-required
+          - versioned-proof-required
+          - native-capture-required
+        fields:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - type
+            - path
+            - owner
+            - availability
+            properties:
+              id:
+                type: string
+                minLength: 1
+              type:
+                enum:
+                - text
+                - number
+                - boolean
+                - datetime
+                - quantity
+                - identity
+                - reference
+              path:
+                type: string
+                pattern: ^\$
+              schemaRef:
+                type: string
+                minLength: 1
+              owner:
+                type: string
+                minLength: 1
+              availability:
+                enum:
+                - existing
+                - adapter-required
+                - versioned-proof-required
+                - native-capture-required
+              valueSchemaRef:
+                type: string
+                minLength: 1
+              unit:
+                type: string
+                minLength: 1
+          minItems: 1
+        projectionPath:
+          type: string
+          pattern: ^\$
+    minItems: 1
+  relations:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - from
+      - to
+      - direction
+      - availability
+      - meaning
+      - evidenceRule
+      - sources
+      properties:
+        id:
+          type: string
+          minLength: 1
+        from:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+        to:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+        direction:
+          const: out
+        availability:
+          enum:
+          - existing
+          - adapter-required
+          - versioned-proof-required
+          - native-capture-required
+        meaning:
+          type: string
+          minLength: 1
+        evidenceRule:
+          type: string
+          minLength: 1
+        sources:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - owner
+            - path
+            properties:
+              owner:
+                type: string
+                minLength: 1
+              path:
+                type: string
+                pattern: ^\$
+              schemaRef:
+                type: string
+                minLength: 1
+              correlation:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                minItems: 1
+                maxItems: 8
+          minItems: 1
+        qualifiers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - type
+            - path
+            - required
+            properties:
+              id:
+                type: string
+                minLength: 1
+              type:
+                enum:
+                - reference
+                - identity
+                - text
+              path:
+                type: string
+                minLength: 1
+              required:
+                type: boolean
+    minItems: 1
+  defaults:
+    type: object
+    additionalProperties: false
+    required:
+    - snapshot
+    - distinct
+    - pageSize
+    - pathMin
+    - pathMax
+    properties:
+      snapshot:
+        const: current
+      distinct:
+        const: false
+      pageSize:
+        const: 50
+      pathMin:
+        const: 1
+      pathMax:
+        const: 1

@@ -1,0 +1,531 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml
+title: Composable graph binding table v2 (contract only)
+type: object
+additionalProperties: false
+required:
+- queryVersion
+- resultType
+- queryId
+- columns
+- rows
+- proofs
+- coverage
+properties:
+  queryVersion:
+    const: 2
+  resultType:
+    const: bindings
+  queryId:
+    type: string
+    minLength: 1
+  columns:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - label
+      - type
+      - nullable
+      properties:
+        id:
+          type: string
+          pattern: ^[a-zA-Z][a-zA-Z0-9_]{0,63}$
+        label:
+          type: string
+          minLength: 1
+        type:
+          enum:
+          - text
+          - number
+          - boolean
+          - datetime
+          - quantity
+          - reference
+          - citations
+        nullable:
+          type: boolean
+        unit:
+          type: string
+          minLength: 1
+        metric:
+          type: string
+          minLength: 1
+        denominator:
+          type: string
+          minLength: 1
+    maxItems: 32
+  rows:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - key
+      - values
+      - proofIds
+      properties:
+        key:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        values:
+          type: object
+          propertyNames:
+            type: string
+            pattern: ^[a-zA-Z][a-zA-Z0-9_]{0,63}$
+          additionalProperties:
+            $ref: '#/$defs/cell'
+        proofIds:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-f0-9]{64}$
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+    maxItems: 200
+  proofs:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - meaning
+      - source
+      - fieldPath
+      properties:
+        id:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        meaning:
+          enum:
+          - recorded-reference
+          - used-input
+          - produced-output
+          - scientific-decision
+          - signature
+          - recorded-inheritance
+          - recorded-support
+          - recovered-observation
+          - text-relevance
+        source:
+          oneOf:
+          - $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml#/$defs/exactSource
+          - $ref: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/historicalLocator
+        fieldPath:
+          type: string
+          pattern: ^\$
+        relation:
+          type: string
+          minLength: 1
+    maxItems: 1000
+  snapshot:
+    type: object
+    additionalProperties: false
+    required:
+    - repositoryId
+    - commit
+    - graphGeneration
+    - queryHash
+    - permissionScopeHash
+    - sourceSetHash
+    properties:
+      repositoryId:
+        type: string
+        minLength: 1
+      commit:
+        type: string
+        pattern: ^[a-f0-9]{40,64}$
+      graphGeneration:
+        type: string
+        minLength: 1
+      queryHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+      permissionScopeHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+      sourceSetHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+  coverage:
+    type: object
+    additionalProperties: false
+    required:
+    - state
+    - scope
+    - evaluatedBindings
+    - count
+    - gaps
+    properties:
+      state:
+        enum:
+        - complete
+        - partial
+        - unavailable
+      scope:
+        const: authorized-only
+      evaluatedBindings:
+        type: integer
+        minimum: 0
+      count:
+        oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+          - kind
+          - value
+          properties:
+            kind:
+              enum:
+              - exact
+              - lower-bound
+            value:
+              type: integer
+              minimum: 0
+        - type: object
+          additionalProperties: false
+          required:
+          - kind
+          properties:
+            kind:
+              const: unknown
+      gaps:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - code
+          - message
+          properties:
+            code:
+              enum:
+              - invalid-query
+              - unsupported-version
+              - version-not-admitted
+              - unknown-variable
+              - unbound-parameter
+              - invalid-kind
+              - invalid-field
+              - invalid-relationship
+              - type-mismatch
+              - unit-mismatch
+              - disconnected-pattern
+              - incomplete-coverage
+              - source-unavailable
+              - version-unavailable
+              - index-not-current
+              - extraction-unavailable
+              - budget-exceeded
+              - cancelled
+              - clarification-required
+              - unauthenticated
+            message:
+              type: string
+              minLength: 1
+        maxItems: 32
+  nextCursor:
+    type: string
+    minLength: 1
+    maxLength: 4096
+  interpretation:
+    type: string
+    maxLength: 4000
+allOf:
+- if:
+    properties:
+      coverage:
+        properties:
+          state:
+            const: complete
+        type: object
+    type: object
+  then:
+    required:
+    - snapshot
+    properties:
+      coverage:
+        properties:
+          count:
+            properties:
+              kind:
+                const: exact
+            type: object
+          gaps:
+            maxItems: 0
+            type: array
+        type: object
+    type: object
+- if:
+    properties:
+      coverage:
+        properties:
+          state:
+            const: partial
+        type: object
+    type: object
+  then:
+    required:
+    - snapshot
+    properties:
+      coverage:
+        properties:
+          count:
+            properties:
+              kind:
+                enum:
+                - lower-bound
+                - unknown
+            type: object
+          gaps:
+            minItems: 1
+            type: array
+        type: object
+    type: object
+- if:
+    properties:
+      coverage:
+        properties:
+          state:
+            const: unavailable
+        type: object
+    type: object
+  then:
+    not:
+      anyOf:
+      - required:
+        - snapshot
+        type: object
+      - required:
+        - nextCursor
+        type: object
+    properties:
+      rows:
+        maxItems: 0
+        type: array
+      proofs:
+        maxItems: 0
+        type: array
+      coverage:
+        properties:
+          count:
+            properties:
+              kind:
+                const: unknown
+            type: object
+          evaluatedBindings:
+            const: 0
+          gaps:
+            minItems: 1
+            type: array
+        type: object
+    type: object
+$defs:
+  cell:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: text
+        value:
+          type: string
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: number
+        value:
+          type: number
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: boolean
+        value:
+          type: boolean
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: datetime
+        value:
+          type: string
+          format: date-time
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      - unit
+      properties:
+        type:
+          const: quantity
+        value:
+          type: number
+        unit:
+          type: string
+          minLength: 1
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: reference
+        value:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - kind
+          - source
+          properties:
+            id:
+              type: string
+              minLength: 1
+            kind:
+              type: string
+              minLength: 1
+            source:
+              $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml#/$defs/exactSource
+            projectedPath:
+              type: string
+              pattern: ^\$
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: citations
+        value:
+          type: array
+          items:
+            $ref: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/citation
+          maxItems: 20
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - reason
+      properties:
+        type:
+          const: 'null'
+        reason:
+          enum:
+          - unbound
+          - not-recorded
+          - unavailable
+  error:
+    type: object
+    additionalProperties: false
+    required:
+    - queryVersion
+    - error
+    properties:
+      queryVersion:
+        const: 2
+      error:
+        type: object
+        additionalProperties: false
+        required:
+        - code
+        - message
+        - recovery
+        properties:
+          code:
+            enum:
+            - invalid-query
+            - unsupported-version
+            - version-not-admitted
+            - unknown-variable
+            - unbound-parameter
+            - invalid-kind
+            - invalid-field
+            - invalid-relationship
+            - type-mismatch
+            - unit-mismatch
+            - disconnected-pattern
+            - incomplete-coverage
+            - source-unavailable
+            - version-unavailable
+            - index-not-current
+            - extraction-unavailable
+            - budget-exceeded
+            - cancelled
+            - clarification-required
+            - unauthenticated
+          message:
+            type: string
+            minLength: 1
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required:
+              - path
+              - code
+              - message
+              properties:
+                path:
+                  type: string
+                  pattern: ^/
+                code:
+                  enum:
+                  - invalid-query
+                  - unsupported-version
+                  - version-not-admitted
+                  - unknown-variable
+                  - unbound-parameter
+                  - invalid-kind
+                  - invalid-field
+                  - invalid-relationship
+                  - type-mismatch
+                  - unit-mismatch
+                  - disconnected-pattern
+                  - incomplete-coverage
+                  - source-unavailable
+                  - version-unavailable
+                  - index-not-current
+                  - extraction-unavailable
+                  - budget-exceeded
+                  - cancelled
+                  - clarification-required
+                  - unauthenticated
+                message:
+                  type: string
+                  minLength: 1
+                allowed:
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
+                  maxItems: 64
+            maxItems: 32
+          recovery:
+            enum:
+            - repair-query
+            - refresh
+            - narrow-scope
+            - clarify
+            - none

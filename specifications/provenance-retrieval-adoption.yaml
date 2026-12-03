@@ -4,7 +4,7 @@ baseline: 870ae1c95254e011007ffd213833be90c782683e
 adoptionComplete: false
 writeInventory:
   path: specifications/transactions/write-inventory.json
-  contentHash: 7ac4b1e6d107624d637c519ee2427a34af53b920c4a74167a38c47c6fafbfd35
+  contentHash: 5c28624bde07286bdae954cce68cc7c717a9278808787dc27954d69fbbcb1788
   kinds:
     - record-write
     - repository-write

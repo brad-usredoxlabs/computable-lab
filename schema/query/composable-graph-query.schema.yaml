@@ -1,0 +1,639 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml
+title: Composable graph query v2 (contract only)
+description: Structured read-only binding language. Structural validity does not authorize execution; Phase 1 is
+  not advertised. Semantic obligations are declared in the installed catalog.
+type: object
+additionalProperties: false
+required:
+- queryVersion
+- op
+- match
+- return
+properties:
+  queryVersion:
+    const: 2
+  op:
+    const: match
+  parameters:
+    type: object
+    propertyNames:
+      $ref: '#/$defs/name'
+    maxProperties: 64
+    additionalProperties:
+      $ref: '#/$defs/parameter'
+  scope:
+    type: object
+    additionalProperties: false
+    required:
+    - type
+    - id
+    properties:
+      type:
+        $ref: https://computable-lab.com/schema/computable-lab/graph-query.schema.yaml#/$defs/Scope/properties/type
+      id:
+        $ref: https://computable-lab.com/schema/computable-lab/graph-query.schema.yaml#/$defs/Scope/properties/id
+  snapshot:
+    $ref: '#/$defs/snapshot'
+  seeds:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - node
+      - query
+      properties:
+        node:
+          $ref: '#/$defs/name'
+        query:
+          $ref: '#/$defs/value'
+        adapterIds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+    maxItems: 8
+  match:
+    $ref: '#/$defs/pattern'
+  optional:
+    type: array
+    items:
+      $ref: '#/$defs/pattern'
+    maxItems: 8
+  where:
+    $ref: '#/$defs/condition'
+  return:
+    type: array
+    items:
+      $ref: '#/$defs/column'
+    minItems: 1
+    maxItems: 32
+  groupBy:
+    type: array
+    items:
+      $ref: '#/$defs/value'
+    minItems: 1
+    maxItems: 32
+  distinct:
+    type: boolean
+  orderBy:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - column
+      - direction
+      - nulls
+      properties:
+        column:
+          $ref: '#/$defs/name'
+        direction:
+          enum:
+          - asc
+          - desc
+        nulls:
+          enum:
+          - first
+          - last
+    minItems: 1
+    maxItems: 32
+  page:
+    type: object
+    additionalProperties: false
+    required:
+    - size
+    properties:
+      size:
+        type: integer
+        minimum: 1
+        maximum: 200
+      cursor:
+        type: string
+        minLength: 1
+        maxLength: 4096
+  explain:
+    type: boolean
+$defs:
+  name:
+    type: string
+    pattern: ^[a-zA-Z][a-zA-Z0-9_]{0,63}$
+  scalar:
+    type:
+    - string
+    - number
+    - boolean
+    - 'null'
+  exactSource:
+    oneOf:
+    - $ref: '#/$defs/canonicalSource'
+    - $ref: '#/$defs/privateJournalSource'
+  parameter:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: text
+        value:
+          type: string
+          maxLength: 12000
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: number
+        value:
+          type: number
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: boolean
+        value:
+          type: boolean
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: datetime
+        value:
+          type: string
+          format: date-time
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: identity
+        value:
+          type: string
+          minLength: 1
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: source
+        value:
+          $ref: '#/$defs/exactSource'
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      - unit
+      properties:
+        type:
+          const: quantity
+        value:
+          type: number
+        unit:
+          type: string
+          minLength: 1
+    - type: object
+      additionalProperties: false
+      required:
+      - type
+      - value
+      properties:
+        type:
+          const: list
+        value:
+          type: array
+          items:
+            $ref: '#/$defs/scalar'
+          maxItems: 200
+  value:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - node
+      - field
+      properties:
+        kind:
+          const: field
+        node:
+          $ref: '#/$defs/name'
+        field:
+          type: string
+          minLength: 1
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - name
+      properties:
+        kind:
+          const: param
+        name:
+          $ref: '#/$defs/name'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - value
+      properties:
+        kind:
+          const: literal
+        value:
+          $ref: '#/$defs/scalar'
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - items
+      properties:
+        kind:
+          const: list
+        items:
+          type: array
+          items:
+            $ref: '#/$defs/scalar'
+          maxItems: 200
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - node
+      - equality
+      properties:
+        kind:
+          const: reference
+        node:
+          $ref: '#/$defs/name'
+        equality:
+          enum:
+          - identity
+          - version
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - node
+      properties:
+        kind:
+          const: passages
+        node:
+          $ref: '#/$defs/name'
+  condition:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - op
+      - left
+      - right
+      properties:
+        op:
+          enum:
+          - eq
+          - ne
+          - gt
+          - gte
+          - lt
+          - lte
+          - contains
+          - in
+          - notIn
+        left:
+          $ref: '#/$defs/value'
+        right:
+          $ref: '#/$defs/value'
+    - type: object
+      additionalProperties: false
+      required:
+      - op
+      - args
+      properties:
+        op:
+          enum:
+          - and
+          - or
+        args:
+          type: array
+          items:
+            $ref: '#/$defs/condition'
+          minItems: 2
+          maxItems: 16
+    - type: object
+      additionalProperties: false
+      required:
+      - op
+      - arg
+      properties:
+        op:
+          const: not
+        arg:
+          $ref: '#/$defs/condition'
+    - type: object
+      additionalProperties: false
+      required:
+      - op
+      - value
+      properties:
+        op:
+          enum:
+          - isNull
+          - isNotNull
+        value:
+          $ref: '#/$defs/value'
+    - type: object
+      additionalProperties: false
+      required:
+      - op
+      - match
+      properties:
+        op:
+          enum:
+          - exists
+          - notExists
+        match:
+          $ref: '#/$defs/pattern'
+  selector:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - mode
+      - id
+      properties:
+        mode:
+          const: identity
+        id:
+          $ref: '#/$defs/value'
+    - type: object
+      additionalProperties: false
+      required:
+      - mode
+      - source
+      properties:
+        mode:
+          const: exact
+        source:
+          $ref: '#/$defs/value'
+    - type: object
+      additionalProperties: false
+      required:
+      - mode
+      - action
+      properties:
+        mode:
+          const: as-used
+        action:
+          $ref: '#/$defs/value'
+  node:
+    type: object
+    additionalProperties: false
+    required:
+    - as
+    - kind
+    properties:
+      as:
+        $ref: '#/$defs/name'
+      kind:
+        type: string
+        minLength: 1
+      selector:
+        $ref: '#/$defs/selector'
+  edge:
+    type: object
+    additionalProperties: false
+    required:
+    - from
+    - via
+    - to
+    properties:
+      as:
+        $ref: '#/$defs/name'
+      from:
+        $ref: '#/$defs/name'
+      via:
+        type: string
+        minLength: 1
+      to:
+        $ref: '#/$defs/name'
+      length:
+        type: object
+        additionalProperties: false
+        required:
+        - min
+        - max
+        - mode
+        properties:
+          min:
+            type: integer
+            minimum: 0
+            maximum: 3
+          max:
+            type: integer
+            minimum: 1
+            maximum: 3
+          mode:
+            const: simple
+      qualifiers:
+        type: object
+        propertyNames:
+          $ref: '#/$defs/name'
+        maxProperties: 8
+        additionalProperties:
+          $ref: '#/$defs/value'
+  pattern:
+    type: object
+    additionalProperties: false
+    required:
+    - nodes
+    - edges
+    properties:
+      nodes:
+        type: array
+        items:
+          $ref: '#/$defs/node'
+        maxItems: 16
+      edges:
+        type: array
+        items:
+          $ref: '#/$defs/edge'
+        maxItems: 16
+      where:
+        $ref: '#/$defs/condition'
+    anyOf:
+    - properties:
+        nodes:
+          minItems: 1
+          type: array
+      type: object
+    - properties:
+        edges:
+          minItems: 1
+          type: array
+      type: object
+  aggregate:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - op
+      properties:
+        kind:
+          const: aggregate
+        op:
+          const: countRows
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - op
+      - value
+      properties:
+        kind:
+          const: aggregate
+        op:
+          enum:
+          - countDistinct
+          - sum
+          - mean
+          - median
+          - min
+          - max
+          - stddev
+        value:
+          $ref: '#/$defs/value'
+  column:
+    type: object
+    additionalProperties: false
+    required:
+    - as
+    - expression
+    properties:
+      as:
+        $ref: '#/$defs/name'
+      expression:
+        oneOf:
+        - $ref: '#/$defs/value'
+        - $ref: '#/$defs/aggregate'
+      label:
+        type: string
+        minLength: 1
+  snapshot:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - mode
+      properties:
+        mode:
+          const: current
+    - type: object
+      additionalProperties: false
+      required:
+      - mode
+      - actionId
+      properties:
+        mode:
+          const: action-bound
+        actionId:
+          type: string
+          minLength: 1
+    - type: object
+      additionalProperties: false
+      required:
+      - mode
+      - sources
+      properties:
+        mode:
+          const: explicit
+        sources:
+          type: array
+          items:
+            $ref: '#/$defs/exactSource'
+          minItems: 1
+          maxItems: 32
+  canonicalSource:
+    oneOf:
+    - type: object
+      additionalProperties: false
+      required:
+      - kind
+      - ref
+      properties:
+        kind:
+          const: record
+        ref:
+          $ref: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/pin
+    - $ref: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/committedRecord
+  privateJournalSource:
+    type: object
+    additionalProperties: false
+    required:
+    - kind
+    - ownerId
+    - group
+    - entryId
+    - integrityHash
+    properties:
+      kind:
+        const: private-journal
+      ownerId:
+        type: string
+        pattern: ^[A-Za-z0-9_-]+$
+      group:
+        enum:
+        - requests
+        - actions
+      entryId:
+        type: string
+        pattern: ^(ARQ|ACT)-[A-F0-9]{32}$
+      integrityHash:
+        type: string
+        pattern: ^[a-f0-9]{64}$
+    allOf:
+    - if:
+        type: object
+        properties:
+          group:
+            const: requests
+      then:
+        type: object
+        properties:
+          entryId:
+            type: string
+            pattern: ^ARQ-[A-F0-9]{32}$
+    - if:
+        type: object
+        properties:
+          group:
+            const: actions
+      then:
+        type: object
+        properties:
+          entryId:
+            type: string
+            pattern: ^ACT-[A-F0-9]{32}$
