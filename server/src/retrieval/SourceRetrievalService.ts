@@ -287,6 +287,35 @@ export class SourceRetrievalService {
         return resolved.map(r => r.curie.replace(/^local:/, '')).filter(id => view.ids.has(id));
     }
     actionHistory(request:HistoryRequest){if(!this.admission().allowed)throw new SourceUnavailable();return readActionHistory(this,request);}
+    /** Lexical graph seeds share the admitted corpus, tokenizer, versions and
+     * exact citations. Related graph passages never substitute for a text hit. */
+    async lexicalSeeds(request:SearchRequest,sources?:SourceVersion[]):Promise<SearchResult>{
+        if(!this.admission().indexEnabled)throw new SourceUnavailable('index-not-current');
+        this.validate(request,'searchRequest');
+        return withReadBudget(this.policy.budgets.maxQueryMs,async()=>{
+            const view=await this.reads.view(),gaps:Gap[]=[],manifests:Manifest[]=[];
+            if(sources){
+                if(sources.length>this.policy.budgets.maxIndexBatchRows)throw new SourceUnavailable('budget-exceeded');
+                for(const source of sources){
+                    if(!this.ctx.validator.validate(source,'https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml#/$defs/canonicalSource').valid)throw new SourceUnavailable();
+                    const id=source.kind==='record'?source.ref.id:source.recordId,entry=view.entries.get(id);
+                    if(!entry||!this.allowed(entry,view,request))continue;
+                    try{const adapterId=this.versions.adapter(entry.schemaId)!;
+                        const payload=source.kind==='record'?(await this.versions.pinned(source.ref,view)).payload:await this.versions.committed(source);
+                        manifests.push(await this.project(source,payload,adapterId));
+                    }catch{gaps.push(gap('version-unavailable'));}
+                }
+            }else manifests.push(...await this.selected(request,view,gaps,new Map()));
+            const rows=this.index.search(manifests.map(m=>m.key),request.query,this.policy.budgets.maxIndexBatchRows);
+            if(this.index.lastSearchTruncated)gaps.push(gap('budget-exceeded'));
+            const hits=[];
+            for(const row of rows.slice(0,Math.min(request.limit??this.policy.budgets.maxHits,this.policy.budgets.maxHits))){
+                try{hits.push({citation:await this.readSource({locator:row.citation.locator}),connections:[]});}catch{gaps.push(gap('version-unavailable'));}
+            }
+            await this.verifyView(view);
+            return {schemaVersion:1,queryId:randomUUID(),version:request.version??{mode:'current'},freshness:{state:gaps.length?'catching-up':'current'},completeness:gaps.length?'partial':'complete',hits,gaps};
+        });
+    }
     async search(request: SearchRequest): Promise<SearchResult> {
         if(!this.admission().indexEnabled)throw new SourceUnavailable('index-not-current');
         this.validate(request, 'searchRequest');

@@ -59,6 +59,7 @@ export interface JsonLdProjectorOptions {
 }
 
 export class JsonLdProjector {
+  lastReferencesTruncated=false;
   private readonly namespace: string;
   private readonly vocab: string;
   private readonly getUiSpec: (schemaId: string) => UISpec | undefined;
@@ -129,31 +130,37 @@ export class JsonLdProjector {
     return out;
   }
 
-  private deriveRefs(
+  private deriveRefs(payload:Record<string,unknown>):Array<{recordId:string;kind?:string}>{
+    const entries=new Map<string,{recordId:string;kind?:string}>();
+    for(const {path,...ref} of this.referencePaths(payload))entries.set((ref.kind??'')+'::'+ref.recordId,ref);
+    return [...entries.values()];
+  }
+  referencePaths(
     payload: Record<string, unknown>,
-  ): Array<{ recordId: string; kind?: string }> {
-    const out: Array<{ recordId: string; kind?: string }> = [];
+  ): Array<{ recordId: string; kind?: string; path:string }> {
+    const out: Array<{ recordId: string; kind?: string; path:string }> = [];
     const seen = new Set<string>();
-    let visited=0;
+    let visited=0;this.lastReferencesTruncated=false;
 
-    const visit = (value: unknown, key?: string): void => {
-      if (value === null || value === undefined || ++visited>retrievalPolicy.projection.maxVisitedValues) return;
+    const visit = (value: unknown, key?: string,path='$'): void => {
+      if(value===null||value===undefined)return;if(++visited>retrievalPolicy.projection.maxVisitedValues){this.lastReferencesTruncated=true;return;}
       if (typeof value === 'string') {
         if (key && REF_PROPERTY_PATTERNS.some((p) => p.test(key))) {
-          push(value);
+          push(value,undefined,path);
         }
         return;
       }
       if (Array.isArray(value)) {
         if(typeof value[0]==='number')return;
-        for (const item of value.slice(0,retrievalPolicy.projection.maxVisitedValues-visited)) visit(item, key);
+        if(value.length>retrievalPolicy.projection.maxVisitedValues-visited)this.lastReferencesTruncated=true;
+        for (const [index,item] of value.slice(0,retrievalPolicy.projection.maxVisitedValues-visited).entries()) visit(item,key,sourcePathChild(path,String(index)));
         return;
       }
       if (typeof value === 'object') {
         const obj = value as Record<string, unknown>;
         // Shape: { recordId: ..., kind?: ... } — looks like a ref payload.
         if (typeof obj.recordId === 'string') {
-          push(obj.recordId, typeof obj.kind === 'string' ? obj.kind : undefined);
+          push(obj.recordId, typeof obj.kind === 'string' ? obj.kind : undefined,path+'.recordId');
         }
         // computable-lab Ref shape: { kind: 'record'|'ontology', id, type?, ... }
         // (server/src/types/ref.ts RecordRef/OntologyRef). The previous branch
@@ -162,22 +169,22 @@ export class JsonLdProjector {
         const refKey = key !== undefined && REF_PROPERTY_PATTERNS.some((p) => p.test(key));
         const refKind = obj.kind === 'record' || obj.kind === 'ontology';
         if (refKey && typeof obj.id === 'string') {
-          push(obj.id, typeof obj.kind === 'string' ? obj.kind : undefined);
+          push(obj.id, typeof obj.kind === 'string' ? obj.kind : undefined,path+'.id');
         } else if (refKind && typeof obj.id === 'string') {
-          push(obj.id);
+          push(obj.id,undefined,path+'.id');
         }
         for (const k of Object.keys(obj)) {
           if (EXCLUDED_PROPERTIES.has(k)) continue;
-          visit(obj[k], k);
+          visit(obj[k], k,sourcePathChild(path,k));
         }
       }
     };
 
-    const push = (recordId: string, kind?: string): void => {
-      const dedupeKey = `${kind ?? ''}::${recordId}`;
+    const push = (recordId: string, kind:string|undefined,path:string): void => {
+      const dedupeKey = `${kind ?? ''}::${recordId}::${path}`;
       if (seen.has(dedupeKey)) return;
       seen.add(dedupeKey);
-      const entry: { recordId: string; kind?: string } = { recordId };
+      const entry: {recordId:string;kind?:string;path:string}={recordId,path};
       if (kind !== undefined) entry.kind = kind;
       out.push(entry);
     };
@@ -284,3 +291,6 @@ export function readPath(payload: unknown, path: string): unknown[] {
 export function createJsonLdProjector(options?: JsonLdProjectorOptions): JsonLdProjector {
   return new JsonLdProjector(options);
 }
+
+/** Concrete source paths quote keys that contain path syntax. */
+export function sourcePathChild(path:string,key:string):string{return /^[A-Za-z0-9_-]+$/.test(key)?path+'.'+key:path+'['+JSON.stringify(key)+']';}

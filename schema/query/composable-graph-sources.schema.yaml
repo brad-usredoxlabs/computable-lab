@@ -1,0 +1,218 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/composable-graph-sources.schema.yaml
+title: Qualified composable graph source projections
+type: object
+additionalProperties: false
+required:
+- version
+- maxProjectionBytes
+- cacheVersion
+- revisionSchema
+- pinSchema
+- members
+- action
+- unavailableRelations
+- rules
+- journal
+- unavailableFrom
+properties:
+  version:
+    const: 1
+  maxProjectionBytes:
+    type: integer
+    minimum: 1
+    maximum: 262144
+  cacheVersion:
+    type: string
+    minLength: 1
+  revisionSchema:
+    type: string
+    minLength: 1
+  pinSchema:
+    type: string
+    minLength: 1
+  members:
+    type: object
+    additionalProperties: false
+    required:
+    - ownerKind
+    - kind
+    - path
+    - idPath
+    - prefix
+    - relation
+    properties:
+      ownerKind:
+        type: string
+        minLength: 1
+      kind:
+        type: string
+        minLength: 1
+      path:
+        type: string
+        pattern: ^\$
+      idPath:
+        type: string
+        pattern: ^\$
+      prefix:
+        type: string
+        minLength: 1
+      relation:
+        type: string
+        minLength: 1
+  action:
+    type: object
+    additionalProperties: false
+    required:
+    - schemaId
+    - kind
+    - subjectPath
+    - subjectTypePath
+    - subjectType
+    - phasePath
+    - nativePhases
+    - relations
+    - protocolKinds
+    - protocolRelation
+    - inputRelation
+    properties:
+      schemaId:
+        type: string
+        minLength: 1
+      kind:
+        type: string
+        minLength: 1
+      subjectPath:
+        type: string
+        pattern: ^\$
+      subjectTypePath:
+        type: string
+        pattern: ^\$
+      subjectType:
+        type: string
+        minLength: 1
+      phasePath:
+        type: string
+        pattern: ^\$
+      nativePhases:
+        type: array
+        items:
+          type: string
+          minLength: 1
+        minItems: 1
+      relations:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - path
+          - relation
+          - meaning
+          properties:
+            path:
+              type: string
+              pattern: ^\$
+            relation:
+              type: string
+              minLength: 1
+            meaning:
+              enum:
+              - used-input
+              - produced-output
+              - recorded-reference
+      protocolKinds:
+        type: array
+        items:
+          type: string
+          minLength: 1
+      protocolRelation:
+        type: string
+        minLength: 1
+      inputRelation:
+        type: string
+        minLength: 1
+  unavailableRelations:
+    type: array
+    items:
+      type: string
+      minLength: 1
+  rules:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+      - ownerKind
+      - relation
+      - path
+      - mode
+      - meaning
+      properties:
+        ownerKind:
+          type: string
+          minLength: 1
+        relation:
+          type: string
+          minLength: 1
+        path:
+          type: string
+          pattern: ^\$
+        mode:
+          enum:
+          - reference
+          - pin
+          - member
+        meaning:
+          enum:
+          - recorded-reference
+          - recorded-support
+          - used-input
+        sameItem:
+          type: string
+          pattern: ^\$
+        qualifiers:
+          type: object
+          additionalProperties:
+            type: string
+            pattern: ^\$
+        targetKinds:
+          type: array
+          items:
+            type: string
+            minLength: 1
+    minItems: 1
+  journal:
+    type: object
+    additionalProperties: false
+    required:
+    - requestKind
+    - observedKind
+    - initiatingRelation
+    - historicalRelation
+    - actionFields
+    properties:
+      requestKind:
+        type: string
+        minLength: 1
+      observedKind:
+        type: string
+        minLength: 1
+      initiatingRelation:
+        type: string
+        minLength: 1
+      historicalRelation:
+        type: string
+        minLength: 1
+      actionFields:
+        type: object
+        additionalProperties:
+          type: string
+          pattern: ^\$
+  unavailableFrom:
+    type: object
+    additionalProperties:
+      type: array
+      items:
+        type: string
+        minLength: 1

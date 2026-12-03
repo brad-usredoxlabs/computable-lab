@@ -4,7 +4,7 @@ import type {Validator} from '../validation/types.js';
 import type {BindingColumn,ComposableQueryError,QueryDiagnosticCode} from './composableTypes.js';
 export const COMPOSABLE_BASE='https://computable-lab.com/schema/computable-lab/query/';
 export interface CatalogField {id:string;type:BindingColumn['type']|'identity';path:string;unit?:string;availability:string}
-export interface CatalogNode {id:string;fields:CatalogField[];projectionPath?:string}
+export interface CatalogNode {id:string;schemaId?:string;fields:CatalogField[];projectionPath?:string}
 export interface CatalogRelation {id:string;from:string[];to:string[];availability:string;qualifiers?:Array<{id:string;type:string;required:boolean}>}
 export interface ComposableCatalog {
  admission:{stage:string;execute:boolean;advertise:boolean};

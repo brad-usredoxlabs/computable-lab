@@ -241,7 +241,7 @@ nodes:
     availability: adapter-required
   - id: metric
     type: text
-    path: $.metric
+    path: $.metric.id
     schemaRef: https://computable-lab.com/schema/computable-lab/gc-analysis-report.schema.yaml#/properties/metric
     owner: server/src/graph-query/GraphProjectionService.ts
     availability: adapter-required
@@ -401,6 +401,12 @@ nodes:
     schemaRef: https://computable-lab.com/schema/computable-lab/action-request.schema.yaml#/properties/capturedAt
     owner: server/src/graph-query/GraphProjectionService.ts
     availability: adapter-required
+  - id: text
+    type: text
+    path: $.content.value
+    schemaRef: https://computable-lab.com/schema/computable-lab/action-request.schema.yaml#/properties/content
+    owner: server/src/provenance/ActionProvenanceService.ts
+    availability: existing
 - id: context
   schemaId: computable-lab/context
   availability: adapter-required
@@ -483,6 +489,19 @@ nodes:
     schemaRef: https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml#/properties/state
     owner: server/src/retrieval/SourceRetrievalService.ts
     availability: adapter-required
+- id: historical-observation
+  availability: existing
+  fields:
+  - id: coverage
+    type: text
+    path: $.coverage
+    owner: server/src/provenance/HistoricalRecovery.ts
+    availability: existing
+  - id: capturedAt
+    type: datetime
+    path: $.capturedAt
+    owner: server/src/provenance/HistoricalRecovery.ts
+    availability: existing
 relations:
 - id: used_input
   from:
@@ -612,13 +631,17 @@ relations:
   - protocol
   - local-protocol
   direction: out
-  availability: native-capture-required
+  availability: versioned-proof-required
   meaning: An actual native input identifies the protocol version used.
-  evidenceRule: Require a protocol-typed native pin; a generic document reference is insufficient.
+  evidenceRule: Require a protocol-typed native input pin in audit data or frozen analysis inputs. Direct run
+    references remain unqualified; a generic document reference is insufficient.
   sources:
-  - owner: server/src/graph-query/GraphProjectionService.ts
+  - owner: server/src/graph-query/QualifiedProjection.ts
     schemaRef: https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml#/properties/data
     path: $.data.inputs.*
+  - owner: server/src/graph-query/QualifiedProjection.ts
+    schemaRef: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml#/properties/frozenInputRefs
+    path: $.frozenInputRefs.*
 - id: asserts_claim
   from:
   - assertion
@@ -797,6 +820,19 @@ relations:
   - owner: server/src/graph-query/GraphProjectionService.ts
     path: $.measurementContextRef
     schemaRef: https://computable-lab.com/schema/computable-lab/measurement.schema.yaml#/properties/measurementContextRef
+- id: historical_observation
+  from:
+  - '*'
+  to:
+  - historical-observation
+  direction: out
+  availability: existing
+  meaning: Actor-private recovered observation explicitly bound to this source; no native execution or scientific
+    confirmation is inferred.
+  evidenceRule: Use the existing authorized historical reader, retained capture hash and actual source citation.
+  sources:
+  - owner: server/src/provenance/HistoricalRecovery.ts
+    path: $.entries.*
 defaults:
   snapshot: current
   distinct: false

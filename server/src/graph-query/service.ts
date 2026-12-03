@@ -1,3 +1,7 @@
+import {VersionedGraphSources,type QualifiedReaders} from './VersionedGraphSources.js';
+import {loadComposableCatalog} from './ComposableCatalog.js';
+import type {RepoAdapter} from '../repo/types.js';
+import type {Validator} from '../validation/types.js';
 /** One authorized read boundary shared by HTTP, MCP and native task tools. */
 import {resolve} from 'node:path';
 import {GraphEdgeIndex} from './GraphEdgeIndex.js';
@@ -21,9 +25,10 @@ export interface GraphQueryContext {
  store:RecordStore;jsonLdIndex:Pick<JsonLdIndex,'getRefs'>;appConfig?:AppConfig|undefined;
  indexManager:Pick<IndexManager,'query'>;workspaceRoot?:string;graphIndexPath?:string;
  localIdentityService?:Pick<LocalIdentityService,'resolveRequestUser'>;
- sourceReads?:SourceReadService;
+ sourceReads?:SourceReadService;repoAdapter?:RepoAdapter;validator?:Validator;
 }
 export interface GraphQueryService {
+ attachSources(readers:QualifiedReaders):void;
  engine:GraphQueryEngine;collections:AuthorizedCollections;validation:GraphValidation;planner:NLPlanner;
  vessels:{resolveVesselContexts(id:string):Promise<ReturnType<VesselContextResolver['resolveVesselContexts']>>};
  reads:SourceReadService;identity?:Pick<LocalIdentityService,'resolveRequestUser'>;
@@ -58,10 +63,13 @@ export async function createGraphQueryService(ctx:GraphQueryContext):Promise<Gra
    }});
    return {index:await authorizedGraphView(index,view),store:boundedStore,scopeMembers,freshness:()=>projection.freshness(view.commit),...(scope||query.op!=='resolve'?{}:{resolveSpine:createResolveSpineFromContext({...ctx,store:view.store})})};
  };
- const engine=new GraphQueryEngine({index,store:ctx.store,authorize,validate:query=>validation.validate(query),freshness:()=>projection.freshness()});
+ let qualifiedReaders:QualifiedReaders|undefined=ctx.repoAdapter&&ctx.validator?{repoAdapter:ctx.repoAdapter,validator:ctx.validator}:undefined;
+ const catalog=ctx.validator&&ctx.repoAdapter?loadComposableCatalog(ctx.validator):undefined;
+ const versioned=catalog?new VersionedGraphSources(reads,index,catalog,()=>qualifiedReaders,id=>collections.getCollection(id)):undefined;
+ const engine=new GraphQueryEngine({...(catalog&&versioned&&ctx.validator?{composable:{catalog,validator:ctx.validator,open:(plan:import('./ComposablePlan.js').ComposablePlan,budget:import('./ComposableBudget.js').ComposableBudget)=>versioned.open(plan,budget)}}:{}),index,store:ctx.store,authorize,validate:query=>validation.validate(query),freshness:()=>projection.freshness()});
  const collections=new AuthorizedCollections(reads,index);
  const validation=new GraphValidation({knownVerbs:()=>[...retrievalPolicy.knownVerbs,retrievalPolicy.provenance.receiptVerb,...retrievalPolicy.relations.map(r=>r.verb),...retrievalPolicy.provenance.actionEdges.map(r=>r.verb)],fieldResolvable:()=>true,scopeExists:async scope=>scope.type==='Collection'||scope.type==='Selection'?Boolean(await collections.getCollection(scope.id)):(await reads.view()).ids.has(index.node(scope.id)?.source?.recordId??scope.id)});
  const vessels={resolveVesselContexts:async(id:string)=>new VesselContextResolver(await authorizedGraphView(index,await reads.view())).resolveVesselContexts(id)};
  projection.start();
- return {engine,collections,validation,planner:new NLPlanner(),vessels,reads,projection,...(ctx.localIdentityService?{identity:ctx.localIdentityService}:{}),rebuild:()=>projection.ready(),close:()=>projection.close(),stats:()=>index.stats()};
+ return {attachSources:readers=>{qualifiedReaders=readers;},engine,collections,validation,planner:new NLPlanner(),vessels,reads,projection,...(ctx.localIdentityService?{identity:ctx.localIdentityService}:{}),rebuild:()=>projection.ready(),close:()=>projection.close(),stats:()=>index.stats()};
 }

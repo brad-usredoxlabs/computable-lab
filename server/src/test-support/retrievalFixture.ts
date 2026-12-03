@@ -19,6 +19,7 @@ export async function retrievalFixture(ctx: AppContext, root: string) {
     Object.assign(ctx, { indexManager: metadata, sourceReads: reads, jsonLdIndex: jsonLd, jsonLdProjector: projector, graphQueryService: graph });
     const service = createSourceRetrievalService(ctx, join(root, 'retrieval-passages.sqlite'));
     ctx.sourceRetrieval = service;
+    graph.attachSources({repoAdapter:ctx.repoAdapter,validator:ctx.validator,sourceRetrieval:service,...(ctx.actionProvenance?{actionProvenance:ctx.actionProvenance}:{})});
     const refresh = async () => {
         await metadata.rebuild(empty);
         for (const entry of await metadata.query({})) {

@@ -679,7 +679,7 @@ export async function initializeApp(
   // calls initializeApp) also gets the service.
   const sourceReads=new SourceReadService(store,indexManager);
   const graphScopeCtx = {
-    store,indexManager,workspaceRoot,localIdentityService,sourceReads,
+    store,indexManager,workspaceRoot,localIdentityService,sourceReads,repoAdapter,validator,
     jsonLdIndex,
     appConfig,
   };
@@ -759,6 +759,7 @@ export async function initializeApp(
   // Construction does not import history, publish a record or start journal recovery.
   const provenanceRoot=process.env.AI_THREADS_ROOT||resolve(workspaceRoot,'var','ai-threads');
   ctx.actionProvenance=new ActionProvenanceService(ctx,provenanceRoot);
+  graphQueryService.attachSources({repoAdapter,validator,...(sourceRetrieval?{sourceRetrieval}:{}),actionProvenance:ctx.actionProvenance});
   sourceRetrieval.configuration=()=>ctx.appConfig;
   new HistoricalRecovery(ctx,provenanceRoot);
 

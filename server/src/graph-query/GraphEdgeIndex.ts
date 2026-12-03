@@ -95,6 +95,9 @@ export class GraphEdgeIndex {
     `);
     this.db.exec(`CREATE TABLE IF NOT EXISTS projection_sources(record_id TEXT PRIMARY KEY, hash TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS projection_state(key TEXT PRIMARY KEY,value TEXT NOT NULL);`);
+    // Immutable, content-keyed scalar/link projections. Kept across current-head
+    // rebuilds; policy/schema fingerprints select a new cache generation.
+    this.db.exec('CREATE TABLE IF NOT EXISTS qualified_graph_sources(key TEXT PRIMARY KEY, value TEXT NOT NULL, integrity TEXT NOT NULL)');
     initializeProjectionAcks(this.db);
     const columns=this.db.pragma('table_info(graph_edges)') as Array<{name:string}>;
     if(!columns.some(c=>c.name==='owner'))this.db.exec("ALTER TABLE graph_edges ADD COLUMN owner TEXT");
@@ -157,6 +160,8 @@ export class GraphEdgeIndex {
       this.db.prepare('DELETE FROM projection_sources WHERE record_id=?').run(recordId);
     })();
   }
+  qualifiedSource(key:string):{value:string;integrity:string}|undefined{return this.db.prepare('SELECT value,integrity FROM qualified_graph_sources WHERE key=?').get(key) as {value:string;integrity:string}|undefined;}
+  cacheQualifiedSource(key:string,value:string,integrity:string):void{this.db.prepare('INSERT OR REPLACE INTO qualified_graph_sources VALUES (?,?,?)').run(key,value,integrity);}
   sourceHash(id:string):string|undefined{return (this.db.prepare('SELECT hash FROM projection_sources WHERE record_id=?').get(id) as {hash:string}|undefined)?.hash;}
   sourceHashes():Map<string,string>{return new Map((this.db.prepare('SELECT record_id,hash FROM projection_sources').all() as Array<{record_id:string;hash:string}>).map(r=>[r.record_id,r.hash]));}
   state(key:string):string|undefined{return (this.db.prepare('SELECT value FROM projection_state WHERE key=?').get(key) as {value:string}|undefined)?.value;}

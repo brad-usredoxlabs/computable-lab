@@ -608,9 +608,11 @@ $defs:
         enum:
         - requests
         - actions
+        - sources
+        - history-projections
       entryId:
         type: string
-        pattern: ^(ARQ|ACT)-[A-F0-9]{32}$
+        pattern: ^(ARQ|ACT|REV|HPR)-[A-F0-9]{32}$
       integrityHash:
         type: string
         pattern: ^[a-f0-9]{64}$
@@ -637,3 +639,25 @@ $defs:
           entryId:
             type: string
             pattern: ^ACT-[A-F0-9]{32}$
+    - if:
+        type: object
+        properties:
+          group:
+            const: sources
+      then:
+        type: object
+        properties:
+          entryId:
+            type: string
+            pattern: ^REV-[A-F0-9]{32}$
+    - if:
+        type: object
+        properties:
+          group:
+            const: history-projections
+      then:
+        type: object
+        properties:
+          entryId:
+            type: string
+            pattern: ^HPR-[A-F0-9]{32}$

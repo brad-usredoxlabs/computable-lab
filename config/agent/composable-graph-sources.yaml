@@ -1,0 +1,157 @@
+version: 1
+maxProjectionBytes: 262144
+cacheVersion: '1'
+revisionSchema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+pinSchema: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
+members:
+  ownerKind: gc-sample-collection
+  kind: gc-sample-entry
+  path: $.samples.*
+  idPath: $.id
+  prefix: 'gc-entry:'
+  relation: sample_entry
+action:
+  schemaId: https://computable-lab.com/schema/computable-lab/audit-event.schema.yaml
+  kind: action
+  subjectPath: $.subjectId
+  subjectTypePath: $.subjectType
+  subjectType: action
+  phasePath: $.action
+  nativePhases:
+  - provenance_scientific_saved
+  - provenance_user_confirmed
+  - provenance_started
+  relations:
+  - path: $.data.inputs.*
+    relation: used_input
+    meaning: used-input
+  - path: $.data.outputs.*
+    relation: produced
+    meaning: produced-output
+  - path: $.data.requestRefs.*
+    relation: request_context
+    meaning: recorded-reference
+  protocolKinds:
+  - protocol
+  - local-protocol
+  protocolRelation: used_protocol
+  inputRelation: used_input
+unavailableRelations:
+- inherits_settings
+rules:
+- ownerKind: gc-annotated-standard
+  relation: standard_integration
+  path: $.sources.integration
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-sample-collection
+  relation: compared_with
+  path: $.annotatedStandardRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-sample-collection
+  relation: compared_with
+  path: $.standardSource.annotatedStandardRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-analysis-report
+  relation: compared_with
+  path: $.annotatedStandardRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-analysis-report
+  relation: compared_with
+  path: $.standardSource.annotatedStandardRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-analysis-report
+  relation: report_collection
+  path: $.collectionRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-sample-collection
+  relation: sample_entry
+  path: $.samples.*
+  mode: member
+  meaning: recorded-reference
+- ownerKind: gc-sample-entry
+  relation: sample_measurement
+  path: $.measurementRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-sample-entry
+  relation: selected_integration
+  path: $.integrationRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-sample-entry
+  relation: sample_measurement
+  path: $.bindings.measurementRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: gc-sample-entry
+  relation: selected_integration
+  path: $.bindings.integrationRef
+  mode: pin
+  meaning: recorded-reference
+- ownerKind: assertion
+  relation: asserts_claim
+  path: $.claim_ref
+  mode: reference
+  meaning: recorded-reference
+- ownerKind: assertion
+  relation: in_context
+  path: $.context_refs.*
+  mode: reference
+  meaning: recorded-reference
+- ownerKind: assertion
+  relation: has_role
+  path: $.roles.*.role_ref
+  mode: reference
+  meaning: recorded-reference
+  qualifiers:
+    context: $.context_ref
+  sameItem: $.roles.*
+- ownerKind: evidence
+  relation: supports
+  path: $.supports.*
+  mode: reference
+  meaning: recorded-support
+- ownerKind: evidence
+  relation: evidence_source
+  path: $.sources.*.ref
+  mode: reference
+  meaning: recorded-reference
+- ownerKind: measurement
+  relation: measurement_run
+  path: $.sourceRunRef
+  mode: reference
+  meaning: recorded-reference
+- ownerKind: run
+  relation: run_experiment
+  path: $.experimentId
+  mode: reference
+  meaning: recorded-reference
+- ownerKind: measurement
+  relation: measurement_context
+  path: $.measurementContextRef
+  mode: reference
+  meaning: recorded-reference
+- ownerKind: analysis-run
+  relation: used_protocol
+  path: $.frozenInputRefs.*
+  mode: pin
+  meaning: used-input
+  targetKinds:
+  - protocol
+  - local-protocol
+journal:
+  requestKind: action-request
+  observedKind: historical-observation
+  initiatingRelation: initiated_by
+  historicalRelation: historical_observation
+  actionFields:
+    identity: $.id
+unavailableFrom:
+  used_protocol:
+  - run

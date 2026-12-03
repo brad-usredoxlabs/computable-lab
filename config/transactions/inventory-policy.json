@@ -161,6 +161,13 @@
     "notes": "Ajv validates the installed catalog. A query cannot replace its vocabulary, reader, authorization or budgets. Qualified source adapters remain a separate read boundary."
   },
   {
+    "prefix": "server/src/graph-query/QualifiedProjection.ts",
+    "owner": "composable-query-sources",
+    "boundary": "Read the installed qualified-source projection policy; only disposable graph projections are cached.",
+    "migration": "composable-query-phase-3",
+    "notes": "The existing Ajv registry validates domain mappings. Current authorization and exact-version readers own source admission; no canonical record, private journal or laboratory result is written on read."
+  },
+  {
     "prefix": "server/src/graph-query/",
     "owner": "graph-indexing",
     "boundary": "One post-commit derived graph-index update or rebuild.",

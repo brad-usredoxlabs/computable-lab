@@ -4,7 +4,7 @@ import type {SourceVersion,HistoricalLocator,Citation} from '../retrieval/types.
 import type {QueryScope} from './types.js';
 
 export type QueryScalar=string|number|boolean|null;
-export interface PrivateJournalSource {kind:'private-journal';ownerId:string;group:'requests'|'actions';entryId:string;integrityHash:string}
+export interface PrivateJournalSource {kind:'private-journal';ownerId:string;group:'requests'|'actions'|'sources'|'history-projections';entryId:string;integrityHash:string}
 export type QuerySourceVersion=SourceVersion|PrivateJournalSource;
 export type QueryParameter=
  |{type:'text';value:string}|{type:'number';value:number}|{type:'boolean';value:boolean}

@@ -49,6 +49,7 @@ class Execution {
  private coverage(){const c=this.view.coverage();return {complete:c.complete&&!this.gaps.length,gaps:[...c.gaps,...this.gaps]};}
  private gap(){if(!this.gaps.length)this.gaps.push({code:'source-unavailable',message:'Some selected values are unavailable; no absence or exact aggregate is established.'});}
  private attach(b:Binding,name:string,node:BindingNode|null):Binding|null {
+  if(node&&this.view.seedMatches&&!this.view.seedMatches(name,node))return null;
   if(b.nodes.has(name)){const before=b.nodes.get(name);return before&&node&&bindingKey(before)===bindingKey(node)?b:null;}
   return {...b,nodes:new Map([...b.nodes,[name,node]]),proofs:new Map([...b.proofs,...(node?.proofs??[]).map(p=>[p.id,p] as const)])};
  }
@@ -202,7 +203,7 @@ class Execution {
  }
  async run():Promise<ComposableGraphResult>{
   const q=this.plan.query;
-  if(q.seeds?.length)throw new ComposableError('source-unavailable','Text-seed composition requires the qualified source adapter.','none');
+  if(q.seeds?.length&&!this.view.seedMatches)throw new ComposableError('source-unavailable','Text-seed composition requires the qualified source adapter.','none');
   let rows=await this.pattern(q.match,[{nodes:new Map(),proofs:new Map()}]);
   for(const p of q.optional??[]){
    const next:Binding[]=[];
