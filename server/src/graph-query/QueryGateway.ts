@@ -5,9 +5,11 @@ import {retrievalAdmission,type RetrievalScope} from '../retrieval/SourceRollout
 import type {GraphQueryEngine} from './GraphQueryEngine.js';
 import {COMPOSABLE_BASE,ComposableError,type ComposableCatalog} from './ComposableCatalog.js';
 import type {QualifiedReaders} from './VersionedGraphSources.js';
-import type {ComposableGraphResult,ComposableQueryError,QueryCapabilities} from './composableTypes.js';
+import type {ComposableGraphQuery,ComposableGraphResult,ComposableQueryError,QueryCapabilities} from './composableTypes.js';
 import type {BindingProof} from './composableTypes.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
+import {queryAdmission,assertQueryAdmission} from './QueryAdmission.js';
+import {compileComposable} from './GraphValidation.js';
 
 /** Shared transport boundary. Authority and readers are installed by the server;
  * submitted parameters cannot change either. Reads record private outcomes only. */
@@ -15,9 +17,11 @@ export class QueryGateway {
  private planning:(()=>import('./questionTypes.js').QuestionCapabilities)|undefined;
  constructor(private engine:GraphQueryEngine,private catalog:ComposableCatalog|undefined,private readers:()=>QualifiedReaders|undefined){}
  attachPlanning(read:()=>import('./questionTypes.js').QuestionCapabilities){this.planning=read;}
+ admission(scope:RetrievalScope){return queryAdmission(this.readers()?.sourceRetrieval?.configuration(),scope);}
+ admit(query:import('./composableTypes.js').ComposableGraphQuery,scope:RetrievalScope){this.require(scope);assertQueryAdmission(query,this.admission(scope),this.catalog!);}
  available(scope:RetrievalScope){
   const readers=this.readers(),catalog=this.catalog;
-  return Boolean(readers?.actionProvenance?.policy.journal.enabled&&catalog?.admission.execute&&catalog.admission.advertise&&catalog.transports.some(t=>t.id===scope.transport&&t.advertised)&&retrievalAdmission({appConfig:readers.sourceRetrieval?.configuration()},scope).allowed);
+  return Boolean(readers?.actionProvenance?.policy.journal.enabled&&catalog?.admission.execute&&catalog.admission.advertise&&catalog.transports.some(t=>t.id===scope.transport&&t.advertised)&&retrievalAdmission({appConfig:readers.sourceRetrieval?.configuration()},scope).allowed&&this.admission(scope).allowed);
  }
  private require(scope:RetrievalScope){
   const actor=currentReadActor()?.userId;if(!actor)throw new ComposableError('unauthenticated','An authenticated read actor is required.','none');
@@ -27,14 +31,18 @@ export class QueryGateway {
   try{
    this.require(scope);const readers=this.readers()!;
    if(!readers.validator.validate(args,COMPOSABLE_BASE+'composable-query-service.schema.yaml#/$defs/capabilitiesRequest').valid)throw new ComposableError('invalid-query','Capability discovery accepts an empty object.','repair-query');
-   return {queryVersions:[1,2],readOnly:true,catalog:this.catalog!,...(this.planning?{planning:this.planning()}:{})};
+   return {queryVersions:[1,2],readOnly:true,catalog:this.catalog!,admission:this.admission(scope),...(this.planning?{planning:this.planning()}:{})};
   }catch(error){if(error instanceof ComposableError)return error.result();if((error as {status?:number}).status===403)return new ComposableError('unauthenticated','The query actor cannot change within an action.','none').result();throw error;}
  }
  async execute(input:unknown,scope:RetrievalScope,signal?:AbortSignal):Promise<ComposableGraphResult|ComposableQueryError>{
   try{
    const actor=this.require(scope),readers=this.readers()!,provenance=readers.actionProvenance!;
    return await provenance.withOperation(actor,{component:'graph-query',operation:'query',key:randomUUID(),origin:'api',values:{query:input}},async()=>{
-    let consulted:BindingProof[]=[];const result=await this.engine.executeComposable(input,signal,proofs=>{consulted=proofs;});
+    let consulted:BindingProof[]=[],admitted:ComposableGraphQuery|undefined,result:ComposableGraphResult|ComposableQueryError;
+    // Admission precedes execution, while invalid/withdrawn plans retain the
+    // same actor-private outcome history as other deterministic query errors.
+    try{admitted=compileComposable(input,this.catalog!,readers.validator).query;this.admit(admitted,scope);result=await this.engine.executeComposable(input,signal,proofs=>{consulted=proofs;});}
+    catch(error){if(!(error instanceof ComposableError))throw error;result=error.result();}
     // The actual private read action is the reopening handle for this query's
     // history through the existing authorized action-history reader.
     if(!('error' in result))result.queryId=currentAction()!.actionId;
@@ -47,7 +55,7 @@ export class QueryGateway {
       if(!fresh||head?.commit!==result.snapshot.commit||contentHash({actor:fresh.actor,ids:[...fresh.ids].sort()})!==result.snapshot.permissionScopeHash)throw new ComposableError('index-not-current','Source access or generation changed while retaining this query. Refresh it.','refresh');
      }
     }
-    this.require(scope);if(signal?.aborted)throw new ComposableError('cancelled','The query was cancelled.','none');
+    if(admitted&&!('error' in result))this.admit(admitted,scope);else this.require(scope);if(signal?.aborted)throw new ComposableError('cancelled','The query was cancelled.','none');
     }catch(error){if(error instanceof ComposableError)await provenance.recordQuery(input,error.result(),consulted);throw error;}
     return result;
    });

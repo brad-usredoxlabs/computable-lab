@@ -1,5 +1,12 @@
 [
   {
+    "prefix": "scripts/queries/smoke-live.mts",
+    "owner": "composable-query-release",
+    "boundary": "Explicit authenticated read-only HTTP probes against an already running lane; bounded selected metadata and exact source reopening only. New private non-overwriting evidence output.",
+    "migration": "composable-query-phase-7",
+    "notes": "No server initialization, live scientific Save, job dispatch, model call, recovery import or publication. Scientific branch is checked before and after; output omits document text."
+  },
+  {
     "prefix": "scripts/queries/qualify-ui.mts",
     "owner": "composable-query-ui-qualification",
     "boundary": "Disposable synthetic Git and actor-private history only; actual Find, contextual and evidence components over shared HTTP/native readers, with a new private evidence output directory.",
@@ -180,6 +187,13 @@
     "boundary": "Read the installed question vocabulary, deterministic templates and their validation schema; no scientific persistence or canonical Git publication.",
     "migration": "composable-query-phase-5",
     "notes": "Ajv owns policy validation. Models propose bounded read queries; the compiler, independent meaning obligations and currently authorized source reader own admission. Original questions and outcomes use the existing actor-private provenance journal."
+  },
+  {
+    "prefix": "server/src/graph-query/QueryAdmission.ts",
+    "owner": "composable-query-admission",
+    "boundary": "Read installed schema and YAML admission policy only. Current server configuration narrows installed version/component/operator scope; no canonical writes or source access grant.",
+    "migration": "composable-query-phase-7",
+    "notes": "Ajv validates overrides; v2-only rollback preserves source capture, exact citations and legacy queries."
   },
   {
     "prefix": "server/src/graph-query/",

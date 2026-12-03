@@ -9,6 +9,7 @@
 
 import { publicationMode } from '../transactions/rollout.js';
 import {validateSourceRolloutOverride} from '../retrieval/SourceRollout.js';
+import {validateQueryRolloutOverride} from '../graph-query/QueryAdmission.js';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -178,6 +179,8 @@ function validateServerConfig(config: unknown, path = 'server'): asserts config 
   }
   
   const c = config as Record<string, unknown>;
+  try { validateQueryRolloutOverride(c.graphQueries??{}); }
+  catch { throw new ConfigValidationError('must satisfy the installed query rollout schema', 'graphQueries', c.graphQueries); }
   
   if (c.port !== undefined && (typeof c.port !== 'number' || c.port < 1 || c.port > 65535)) {
     throw new ConfigValidationError('port must be a number between 1 and 65535', `${path}.port`, c.port);
@@ -786,12 +789,14 @@ export async function loadConfig(options: LoadConfigOptions = {}): Promise<AppCo
   // Validate admission even when optional config validation is disabled.
   const mode = publicationMode((substituted as Partial<AppConfig>)?.transactions);
   validateSourceRolloutOverride((substituted as Partial<AppConfig>)?.provenanceRetrieval??{});
+  validateQueryRolloutOverride((substituted as Partial<AppConfig>)?.graphQueries??{});
 
   // Merge with defaults
   const partialConfig = substituted as Partial<AppConfig>;
   const config: AppConfig = {
     transactions: { publicationMode: mode },
     ...(partialConfig.provenanceRetrieval?{provenanceRetrieval:partialConfig.provenanceRetrieval}:{}),
+    ...(partialConfig.graphQueries?{graphQueries:partialConfig.graphQueries}:{}),
     server: deepMerge(DEFAULT_CONFIG.server, partialConfig.server ?? {}),
     schemas: deepMerge(DEFAULT_CONFIG.schemas, partialConfig.schemas ?? {}),
     repositories: (partialConfig.repositories ?? []).map(applyRepoDefaults),

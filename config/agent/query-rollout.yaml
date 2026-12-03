@@ -1,0 +1,26 @@
+version: 1
+featureVersion: graph-queries-v2
+# Preserve already qualified readers; deployments explicitly begin at gc-read-only.
+defaultStage: workflow-read-only
+stages:
+  disabled: {transports: [], components: {}, nodeKinds: [], relations: [], operators: []}
+  gc-read-only:
+    transports: [http, mcp, native]
+    components: &gcComponents
+      gc-review: [1.0.0, 1.1.0]
+      gc-analysis: [1.0.0, 1.1.0]
+    nodeKinds: [gc-annotated-standard, analysis-run, measurement, gc-analysis-report, gc-sample-collection, gc-sample-entry, protocol, local-protocol, experiment, run, action-request, action, controlled-document, vendor-pdf, historical-observation, measurement-context]
+    relations: [used_input, produced, request_context, initiated_by, standard_integration, compared_with, report_collection, inherits_settings, used_protocol, refers_to, sample_entry, sample_measurement, selected_integration, measurement_run, run_experiment, measurement_context, historical_observation]
+    operators: [match, join, optional, seeds, versions, eq, ne, gt, gte, lt, lte, contains, in, notIn, and, or, not, isNull, isNotNull, exists, notExists, countRows, countDistinct, sum, mean, median, min, max, stddev, field, param, literal, list, reference, passages]
+  workflow-read-only:
+    transports: [http, mcp, native]
+    components:
+      <<: *gcComponents
+      protocol-workbench: [1.0.0, 1.1.0]
+      protocol-handoff: [1.0.0, 1.1.0]
+      dna-alignment: [1.0.0, 1.1.0]
+      sequence-regions: [1.0.0, 1.1.0]
+      sequence-library: [1.0.0, 1.1.0]
+    nodeKinds: [gc-annotated-standard, analysis-run, measurement, gc-analysis-report, gc-sample-collection, protocol, local-protocol, assertion, evidence, context-role, experiment, run, action-request, context, action, claim, gc-sample-entry, measurement-context, controlled-document, vendor-pdf, historical-observation]
+    relations: [used_input, produced, request_context, initiated_by, standard_integration, compared_with, report_collection, inherits_settings, used_protocol, asserts_claim, in_context, has_role, supports, evidence_source, refers_to, sample_entry, sample_measurement, selected_integration, measurement_run, run_experiment, measurement_context, historical_observation]
+    operators: [match, join, paths, optional, seeds, versions, eq, ne, gt, gte, lt, lte, contains, in, notIn, and, or, not, isNull, isNotNull, exists, notExists, countRows, countDistinct, sum, mean, median, min, max, stddev, field, param, literal, list, reference, passages]

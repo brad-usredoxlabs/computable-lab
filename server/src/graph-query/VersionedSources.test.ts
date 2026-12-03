@@ -1,3 +1,4 @@
+import {queryTransportParity} from '../test-support/queryTransportParity.js';
 import {JsonLdProjector} from '../jsonld/JsonLdProjector.js';
 import {loadComposableCatalog} from './ComposableCatalog.js';
 import {projectQualified,loadSourcePolicy,atPaths} from './QualifiedProjection.js';
@@ -158,7 +159,7 @@ describe('canonical contextual graph mappings',()=>{
  let h:Awaited<ReturnType<typeof recordHarness>>,r:Awaited<ReturnType<typeof retrievalFixture>>;
  const recordRef=(id:string,type:string)=>({kind:'record',type,id});
  beforeAll(async()=>{
-  h=await recordHarness();r=await retrievalFixture(h.ctx,h.root);
+  h=await recordHarness();h.ctx.actionProvenance=new ActionProvenanceService(h.ctx,join(h.root,'context-query-history'));r=await retrievalFixture(h.ctx,h.root);
   const owned=async(schema:string,payload:Record<string,unknown>)=>{const rec=await create(h.ctx,schema,payload);await h.ctx.authorizationService.ensureOwnerPolicy(rec,'USR-CONTRACT');return rec;};
   await owned('run',{kind:'run',recordId:'RUN-CONTEXT',title:'Synthetic topology fixture; no biological inference',status:'planned'});
   for(const suffix of ['A','B','C']){
@@ -176,6 +177,7 @@ describe('canonical contextual graph mappings',()=>{
  it('retains same-item roles and explicit evidence links without chemical-only inference',async()=>{
   const before=await h.ctx.repoAdapter.captureSnapshot!(),value=await owner(()=>h.ctx.graphQueryService!.engine.executeComposable(q()));expect(value).not.toHaveProperty('error');const result=value as ComposableGraphResult;
   expect(result.rows).toHaveLength(1);expect(idOf(result.rows[0]!.values.context)).toBe('CTX-A');expect(idOf(result.rows[0]!.values.measurement)).toBe('MSR-CONTEXT');expect(idOf(result.rows[0]!.values.claim)).toBe('CLM-QUERY');expect(idOf(result.rows[0]!.values.assertion)).toBe('ASN-QUERY');
+  const transported=await queryTransportParity(h.ctx,q(),'USR-CONTRACT',['protocol-workbench','sequence-regions']);expect(transported.rows).toEqual(result.rows);
   expect(result.proofs.some(p=>p.fieldPath==='$.roles.0.role_ref')).toBe(true);expect(result.proofs.some(p=>p.meaning==='recorded-support')).toBe(true);expect(await h.ctx.repoAdapter.captureSnapshot!()).toEqual(before);
  });
  it('cannot connect the negative context to the positive role or join through a denied context',async()=>{
@@ -188,15 +190,16 @@ describe('canonical contextual graph mappings',()=>{
 describe('saved GC source-chain projections',()=>{
  let f:Awaited<ReturnType<typeof gcAnalysisHarness>>,r:Awaited<ReturnType<typeof retrievalFixture>>,collection:any;
  beforeAll(async()=>{
-  f=await gcAnalysisHarness();const other=await f.integration('THIRD',[5,15]);
-  const saved=await f.review({operation:'save-gc-sample-collection',runId:'RUN-GCA-TEST',title:'Two separate synthetic sample entries',annotatedStandardRef:f.standard.annotatedStandardRef,samples:[{measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId,label:'First'},{measurementId:other.measurementId,analysisRunId:other.analysisRunId,label:'Second'}]});collection=saved.result.collectionRef;
-  r=await retrievalFixture(f.ctx,f.root);await r.refresh();
+  f=await gcAnalysisHarness();const other=await f.integration('THIRD',[5,15]),third=await f.integration('FOURTH',[15,5]);
+  const saved=await f.review({operation:'save-gc-sample-collection',runId:'RUN-GCA-TEST',title:'Three separate synthetic sample entries',annotatedStandardRef:f.standard.annotatedStandardRef,samples:[{measurementId:f.sample.measurementId,analysisRunId:f.sample.analysisRunId,label:'First'},{measurementId:other.measurementId,analysisRunId:other.analysisRunId,label:'Second'},{measurementId:third.measurementId,analysisRunId:third.analysisRunId,label:'Third'}]});collection=saved.result.collectionRef;
+  f.ctx.actionProvenance=new ActionProvenanceService(f.ctx,join(f.root,'gc-query-history'));r=await retrievalFixture(f.ctx,f.root);await r.refresh();
  },90000);
  afterAll(async()=>{await r?.close();await f?.close();});
  it('joins selected integrations through their own sample items and compares with the pinned standard',async()=>{
   const q:ComposableGraphQuery={queryVersion:2,op:'match',match:{nodes:[{as:'collection',kind:'gc-sample-collection',selector:{mode:'identity',id:literal(collection.id)}},{as:'entry',kind:'gc-sample-entry'},{as:'m',kind:'measurement'},{as:'i',kind:'analysis-run'},{as:'standard',kind:'gc-annotated-standard'}],edges:[{from:'collection',via:'sample_entry',to:'entry'},{from:'entry',via:'sample_measurement',to:'m'},{from:'entry',via:'selected_integration',to:'i'},{from:'collection',via:'compared_with',to:'standard'}]},return:[{as:'sample',expression:{kind:'field',node:'entry',field:'sampleId'}},{as:'measurement',expression:ref('m')},{as:'integration',expression:ref('i')},{as:'standard',expression:ref('standard')}]};
   const before=await f.ctx.repoAdapter.captureSnapshot!(),read=vi.spyOn(f.ctx.repoAdapter,'getFile');
-  const value=await owner(()=>f.ctx.graphQueryService!.engine.executeComposable(q));expect(value).not.toHaveProperty('error');const rows=(value as ComposableGraphResult).rows;expect(rows).toHaveLength(2);expect(new Set(rows.map(row=>idOf(row.values.measurement))).size).toBe(2);expect(new Set(rows.map(row=>idOf(row.values.integration))).size).toBe(2);expect(rows.every(row=>idOf(row.values.standard)===f.standard.annotatedStandardRef.id)).toBe(true);
+  const value=await owner(()=>f.ctx.graphQueryService!.engine.executeComposable(q));expect(value).not.toHaveProperty('error');const rows=(value as ComposableGraphResult).rows;expect(rows).toHaveLength(3);expect(new Set(rows.map(row=>idOf(row.values.measurement))).size).toBe(3);expect(new Set(rows.map(row=>idOf(row.values.integration))).size).toBe(3);expect(rows.every(row=>idOf(row.values.standard)===f.standard.annotatedStandardRef.id)).toBe(true);
+  const transported=await queryTransportParity(f.ctx,q,'USR-CONTRACT',['gc-analysis','gc-review']);expect(transported.rows).toEqual(rows);
   const ownerCollection=(await f.ctx.store.get(collection.id))!;for(const sample of object(ownerCollection.payload).samples as any[]){const row=rows.find(row=>(row.values.sample as any).value===sample.id)!;expect(idOf(row.values.measurement)).toBe(sample.measurementRef.id);expect(idOf(row.values.integration)).toBe(sample.integrationRef.id);}
   expect(read.mock.calls.filter(([path])=>String(path).includes('/analysis-output-artifact/'))).toEqual([]);read.mockRestore();expect(await f.ctx.repoAdapter.captureSnapshot!()).toEqual(before);
  });
@@ -205,8 +208,8 @@ describe('saved GC source-chain projections',()=>{
   const samples=(payload.samples as any[]).map(s=>({id:s.id,label:s.label,selection:{measurementId:s.measurementRef.id,analysisRunId:s.integrationRef.id},state:'current',diagnostic:'',jobStatus:'succeeded',bindings:{measurementRef:s.measurementRef,integrationRef:s.integrationRef}}));
   for(const sample of samples)expect(f.ctx.validator.validate(sample,'https://computable-lab.com/schema/computable-lab/workflow/gc-analysis-values.schema.yaml#/$defs/source').valid).toBe(true);
   const projection=projectQualified(native.recordId,native.schemaId,{...payload,samples},loadComposableCatalog(f.ctx.validator),loadSourcePolicy(f.ctx.validator));
-  expect(projection.links.filter(l=>l.relation==='sample_measurement')).toHaveLength(2);expect(projection.links.filter(l=>l.relation==='selected_integration')).toHaveLength(2);
-  expect(projection.links.filter(l=>l.relation==='selected_integration').map(l=>l.fieldPath)).toEqual(['$.samples.0.bindings.integrationRef','$.samples.1.bindings.integrationRef']);
+  expect(projection.links.filter(l=>l.relation==='sample_measurement')).toHaveLength(3);expect(projection.links.filter(l=>l.relation==='selected_integration')).toHaveLength(3);
+  expect(projection.links.filter(l=>l.relation==='selected_integration').map(l=>l.fieldPath)).toEqual(['$.samples.0.bindings.integrationRef','$.samples.1.bindings.integrationRef','$.samples.2.bindings.integrationRef']);
  });
  it('opens an actual retained native source as a private snapshot without inventing its planned revision',async()=>{
   const run=await create(f.ctx,'run',{kind:'run',recordId:'RUN-RETAINED-SOURCE',title:'Unversioned synthetic native input',status:'planned'});await f.ctx.authorizationService.ensureOwnerPolicy(run,'USR-CONTRACT');

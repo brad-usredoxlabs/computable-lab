@@ -11,6 +11,10 @@ import {ActionProvenanceService} from './ActionProvenanceService.js';
 import {retrievalFixture} from '../test-support/retrievalFixture.js';
 import {withReadActor} from '../security/SourceReadService.js';
 import {gcReviewPolicy} from '../analysis/GcReview.js';
+import {queryTransportParity} from '../test-support/queryTransportParity.js';
+import type {ComposableGraphQuery} from '../graph-query/composableTypes.js';
+import {SourceVersions} from '../retrieval/SourceVersions.js';
+import {loadPassagePolicy} from '../retrieval/policy.js';
 
 let f:Awaited<ReturnType<typeof gcVisualHarness>>;
 afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();await f?.close();});
@@ -78,6 +82,7 @@ it('carries original standard/sample requests through actual GC integration, fro
   const retry=await f.app.inject(saveRequest);expect(retry.statusCode,retry.body).toBe(200);
   expect(calls).toHaveBeenCalledTimes(3);expect(contentHash((await f.ctx.store.get(report.recordId))!.payload)).toBe(before);
   expect(await f.ctx.store.list({kind:'gc-analysis-report'})).toHaveLength(1);
+  f.ctx.appConfig={...f.ctx.appConfig,graphQueries:{stage:'gc-read-only',featureVersion:'graph-queries-v2'}} as any;
   const retrieval=await retrievalFixture(f.ctx,f.root);
   try{
     await retrieval.refresh();const snapshot=await f.ctx.repoAdapter.captureSnapshot!();
@@ -88,6 +93,28 @@ it('carries original standard/sample requests through actual GC integration, fro
       const history=await retrieval.service.actionHistory({target:{kind:'record',id:annotated.recordId}});
       expect(history.events.some(event=>event.requestRefs?.some(pin=>(standardLink.requestRefs as any[]).some(ref=>ref.id===pin.id)))).toBe(true);
     });
+    const identity=(id:string)=>({mode:'identity' as const,id:{kind:'literal' as const,value:id}}),reference=(node:string)=>({kind:'reference' as const,node,equality:'version' as const});
+    // Query this saved report version. Its earlier native snapshots remain real
+    // history and must not be silently combined into the current result table.
+    const readView=await withReadActor({userId:f.actor},()=>f.ctx.sourceReads!.view());
+    const reportVersion=await new SourceVersions(f.ctx.repoAdapter,loadPassagePolicy(f.ctx.validator),f.ctx.validator).header(readView.entries.get(report.recordId)!,readView.commit!);
+    const query:ComposableGraphQuery={queryVersion:2,op:'match',parameters:{reportVersion:{type:'source',value:reportVersion}},match:{nodes:[
+      {as:'report',kind:'gc-analysis-report',selector:{mode:'exact',source:{kind:'param',name:'reportVersion'}}},
+      {as:'collection',kind:'gc-sample-collection'},{as:'sample',kind:'gc-sample-entry'},
+      {as:'integration',kind:'analysis-run'},{as:'standard',kind:'gc-annotated-standard'}
+    ],edges:[{from:'report',via:'report_collection',to:'collection'},{from:'collection',via:'sample_entry',to:'sample'},
+      {from:'sample',via:'selected_integration',to:'integration'},{from:'report',via:'compared_with',to:'standard'}]},
+    optional:[{nodes:[{as:'action',kind:'action'},{as:'request',kind:'action-request'}],edges:[
+      {from:'action',via:'produced',to:'standard'},{from:'action',via:'request_context',to:'request'}],where:{op:'eq',left:{kind:'field',node:'request',field:'text'},right:{kind:'literal',value:exclusion}}}],
+    return:[{as:'sample',expression:reference('sample')},{as:'integration',expression:reference('integration')},
+      {as:'width',expression:{kind:'field',node:'integration',field:'peakWidth'}},{as:'standard',expression:reference('standard')},
+      {as:'report',expression:reference('report')},{as:'request',expression:{kind:'field',node:'request',field:'text'}}],distinct:true};
+    const bindings=await queryTransportParity(f.ctx,query,f.actor,['gc-review','gc-analysis']);
+    expect(bindings.rows).toHaveLength(3);expect(bindings.rows.every(row=>row.values.request?.type==='text'&&row.values.request.value===exclusion)).toBe(true);
+    expect(new Set(bindings.rows.map(row=>row.values.integration.type==='reference'?row.values.integration.value.id:null)).size).toBe(3);
+    expect(bindings.proofs.some(proof=>proof.meaning==='produced-output')).toBe(true);
+    const missing=structuredClone(query);missing.optional=[{nodes:[{as:'request',kind:'action-request',selector:identity('REQ-NOT-RECORDED')}],edges:[{from:'report',via:'refers_to',to:'request'}]}];
+    const gaps=await queryTransportParity(f.ctx,missing,f.actor,['gc-analysis']);expect(gaps.rows).toHaveLength(3);expect(gaps.rows.every(row=>row.values.request.type==='null')).toBe(true);
     expect(await f.ctx.repoAdapter.captureSnapshot!()).toEqual(snapshot);expect(calls).toHaveBeenCalledTimes(3);
   }finally{await retrieval.close();}
 },300000);

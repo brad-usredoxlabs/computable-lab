@@ -87,7 +87,7 @@ export class NLPlanner {
       const selected=new Set([...(request.selectedRecordIds??[]),...meaning.allowedIds]),context=records.filter(r=>selected.has(r.recordId)).slice(0,this.policy.limits.maxContextRecords).map(r=>({id:r.recordId,kind:r.kind,title:r.title}));
       for(let attempt=0;attempt<this.policy.limits.maxModelCalls;attempt++){
        check();const model=this.model;if(!model)throw new QuestionRefusal('unavailable','model-unavailable','The configured planner is unavailable.');
-       const envelope={question:meaning.text,scope:request.scope??null,context,sources:request.sources??[],resolutions,obligations:meaning.obligations,catalog,...(diagnostics?{technicalRepair:diagnostics}:{})};
+       const envelope={question:meaning.text,scope:request.scope??null,context,sources:request.sources??[],resolutions,obligations:meaning.obligations,catalog,admission:queries.admission(scope),...(diagnostics?{technicalRepair:diagnostics}:{})};
        const prompt=JSON.stringify(envelope);if(Buffer.byteLength(prompt)>this.policy.limits.maxModelBytes)throw new QuestionRefusal('unavailable','context-budget','The authorized planning context exceeds its byte budget. Narrow the selection or use a structured query.');
        let response:Awaited<ReturnType<InferenceClient['complete']>>;
        try{response=await this.bounded(model.client.complete({model:model.model,messages:[{role:'system',content:this.policy.instructions},{role:'user',content:prompt}],tool_choice:'none',response_format:{type:'json_object'},temperature:0,max_tokens:this.policy.limits.maxOutputTokens,enableThinking:false}),Math.max(1,deadline-Date.now()),signal);}catch{if(signal?.aborted)throw new QuestionRefusal('unavailable','cancelled','The question was cancelled.');throw new QuestionRefusal('unavailable',Date.now()>=deadline?'planning-budget':'model-unavailable','The configured planner did not finish. No broader query was substituted.');}
@@ -106,7 +106,7 @@ export class NLPlanner {
      if(request.scope){if(query.scope&&contentHash(query.scope)!==contentHash(request.scope))throw new QuestionRefusal('unsupported','meaning-not-preserved','The proposed query changed the requested scope.');query.scope=request.scope;}
      compileComposable(query,catalog,validator);assertQuestionFidelity(query,meaning,request);
     }
-    compileComposable(query,catalog,validator);await assertCurrent();
+    compileComposable(query,catalog,validator);queries.admit(query,scope);await assertCurrent();
     const value:QuestionResult={...base,status:'ready',query,explain:explainQuery(query),deterministic};
     if(request.execute!==false)value.result=await queries.execute(query,scope,signal);
     await assertCurrent();const result=await finish(value);await assertCurrent();return result;

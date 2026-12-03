@@ -27,6 +27,8 @@ $defs:
         $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-catalog.schema.yaml
       planning:
         $ref: '#/$defs/planningCapabilities'
+      admission:
+        $ref: https://computable-lab.com/schema/computable-lab/query/query-rollout.schema.yaml#/$defs/admission
   response:
     anyOf:
     - $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml

@@ -6,7 +6,19 @@ additionalProperties: false
 required: [version, featureVersion, scope, fingerprintRoots, serverSuites, appSuites, browserCampaigns, limits, cases]
 properties:
   version: {const: 1}
-  featureVersion: {const: sources-v1}
+  featureVersion: {enum: [sources-v1, graph-queries-v2]}
+  performanceFile: {$ref: '#/$defs/path'}
+  benchmarks:
+    type: array
+    minItems: 2
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, branches]
+      properties:
+        id: {type: string, pattern: '^[a-z-]+$'}
+        branches: {type: integer, minimum: 2, maximum: 128}
+        anchorBranch: {type: boolean}
   scope: {type: string, minLength: 1}
   fingerprintRoots: {$ref: '#/$defs/paths'}
   serverSuites: {$ref: '#/$defs/paths'}
