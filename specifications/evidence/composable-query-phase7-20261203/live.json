@@ -1,0 +1,560 @@
+{
+  "version": 1,
+  "status": "passed",
+  "recordedAt": "2026-12-03T22:00:57.411393+00:00",
+  "scope": "Staged source/config promotion; authenticated bounded metadata/exact reopening, offline planning and actual deployed Find. No live scientific Save, integration, model or recovery import.",
+  "lanes": [
+    {
+      "port": 5174,
+      "sourceDirectory": "/home/brad/Projects/computable-lab-integration",
+      "sourceRevision": "421dc7022569b426184cc8ad2a00dcea3a061b79",
+      "configuration": "/home/brad/.local/state/computable-runtime/5174.yaml",
+      "apiPort": 3001,
+      "apiService": "computable-5174-api.service",
+      "apiWorkingDirectory": "/home/brad/Projects/computable-lab-integration/server",
+      "webWorkingDirectory": "/home/brad/Projects/computable-lab-integration/app",
+      "scientificRepository": "/home/brad/.computable-lab/repos/main.git",
+      "scientificHeadBeforePromotion": "478c1fe38379a681f315efa2efa0d11e6614d6f7",
+      "scientificHeadAfterPromotion": "478c1fe38379a681f315efa2efa0d11e6614d6f7",
+      "scientificHeadUnchanged": true,
+      "stages": [
+        {
+          "stage": "gc-read-only",
+          "status": "passed",
+          "reportSha256": "4490331005d4a272c19d2bd63634efae747b18ead37d29812438991e902d46a7",
+          "privateEvidenceDirectory": "/tmp/composable-phase7-live-5174-gc-421dc7022-ready",
+          "startedAt": "2026-12-03T21:56:54.933Z",
+          "finishedAt": "2026-12-03T21:57:02.781Z",
+          "binding": {
+            "kind": "gc-annotated-standard",
+            "identityHash": "f57650521cc8b75c4500f0d117e520ec0bc994a7747eb8ef2bc5edffa277232e",
+            "rows": 1,
+            "coverage": {
+              "state": "complete",
+              "scope": "authorized-only",
+              "evaluatedBindings": 1,
+              "count": {
+                "kind": "exact",
+                "value": 1
+              },
+              "gaps": []
+            },
+            "proofCount": 1,
+            "exactReopened": true
+          },
+          "requests": [
+            {
+              "path": "/api/health",
+              "status": 200,
+              "ms": 104.762459,
+              "bytes": 266
+            },
+            {
+              "path": "/api/me",
+              "status": 200,
+              "ms": 185.18296199999997,
+              "bytes": 169
+            },
+            {
+              "path": "/api/sources/status",
+              "status": 200,
+              "ms": 176.40868500000005,
+              "bytes": 156
+            },
+            {
+              "path": "/api/search/graph/capabilities",
+              "status": 200,
+              "ms": 108.45949399999995,
+              "bytes": 32898
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 2758.251984,
+              "bytes": 2055
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 2193.4506160000005,
+              "bytes": 2055
+            },
+            {
+              "path": "/api/search/graph/plan",
+              "status": 200,
+              "ms": 2315.0503479999998,
+              "bytes": 661
+            }
+          ],
+          "offlinePlan": "ready",
+          "scientificCommitBefore": "478c1fe38379a681f315efa2efa0d11e6614d6f7",
+          "scientificCommitAfter": "478c1fe38379a681f315efa2efa0d11e6614d6f7"
+        },
+        {
+          "stage": "workflow-read-only",
+          "status": "passed",
+          "reportSha256": "90b53e544530d56d8e0fb8a3669b9f64fb1575d4f2fa5d0a7deb94d800f40ec1",
+          "privateEvidenceDirectory": "/tmp/composable-phase7-live-5174-workflow-421dc7022",
+          "startedAt": "2026-12-03T21:59:32.411Z",
+          "finishedAt": "2026-12-03T21:59:33.753Z",
+          "binding": {
+            "kind": "gc-annotated-standard",
+            "identityHash": "f57650521cc8b75c4500f0d117e520ec0bc994a7747eb8ef2bc5edffa277232e",
+            "rows": 1,
+            "coverage": {
+              "state": "complete",
+              "scope": "authorized-only",
+              "evaluatedBindings": 1,
+              "count": {
+                "kind": "exact",
+                "value": 1
+              },
+              "gaps": []
+            },
+            "proofCount": 1,
+            "exactReopened": true
+          },
+          "requests": [
+            {
+              "path": "/api/health",
+              "status": 200,
+              "ms": 38.744355999999996,
+              "bytes": 266
+            },
+            {
+              "path": "/api/me",
+              "status": 200,
+              "ms": 11.936764999999994,
+              "bytes": 169
+            },
+            {
+              "path": "/api/sources/status",
+              "status": 200,
+              "ms": 8.458821999999998,
+              "bytes": 156
+            },
+            {
+              "path": "/api/search/graph/capabilities",
+              "status": 200,
+              "ms": 11.712220000000016,
+              "bytes": 33037
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 520.9490930000001,
+              "bytes": 2055
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 385.6301360000001,
+              "bytes": 2055
+            },
+            {
+              "path": "/api/search/graph/plan",
+              "status": 200,
+              "ms": 358.4463079999998,
+              "bytes": 661
+            }
+          ],
+          "offlinePlan": "ready",
+          "scientificCommitBefore": "478c1fe38379a681f315efa2efa0d11e6614d6f7",
+          "scientificCommitAfter": "478c1fe38379a681f315efa2efa0d11e6614d6f7"
+        }
+      ],
+      "finalStage": "workflow-read-only",
+      "promoted": true
+    },
+    {
+      "port": 5192,
+      "sourceDirectory": "/home/brad/Projects/computable-lab-cc",
+      "sourceRevision": "421dc7022569b426184cc8ad2a00dcea3a061b79",
+      "configuration": "/home/brad/.local/state/computable-runtime/5192-cc.yaml",
+      "apiPort": 3192,
+      "apiService": "computable-5192-api.service",
+      "apiWorkingDirectory": "/home/brad/Projects/computable-lab-cc/server",
+      "webWorkingDirectory": "/home/brad/Projects/computable-lab-cc/app",
+      "scientificRepository": "/home/brad/.local/state/computable-cc-5192/data/repos/main.git",
+      "scientificHeadBeforePromotion": "30a78617a12ff66d27c9dfcfeda12f044513d19f",
+      "scientificHeadAfterPromotion": "30a78617a12ff66d27c9dfcfeda12f044513d19f",
+      "scientificHeadUnchanged": true,
+      "stages": [
+        {
+          "stage": "gc-read-only",
+          "status": "passed",
+          "reportSha256": "81913276869dd2cda5efde55b8aaada3eaa0cbd7f8c9e1a2dfb741c4c2bb2a26",
+          "privateEvidenceDirectory": "/tmp/composable-phase7-live-5192-gc-421dc7022",
+          "startedAt": "2026-12-03T21:54:27.736Z",
+          "finishedAt": "2026-12-03T21:54:29.779Z",
+          "binding": {
+            "kind": "protocol",
+            "identityHash": "f33c20322ab0068ad131788f71cb4278e33a8de40d986d33c90c01d55c31c0ab",
+            "rows": 1,
+            "coverage": {
+              "state": "complete",
+              "scope": "authorized-only",
+              "evaluatedBindings": 1,
+              "count": {
+                "kind": "exact",
+                "value": 1
+              },
+              "gaps": []
+            },
+            "proofCount": 1,
+            "exactReopened": true
+          },
+          "requests": [
+            {
+              "path": "/api/health",
+              "status": 200,
+              "ms": 41.81106100000001,
+              "bytes": 266
+            },
+            {
+              "path": "/api/me",
+              "status": 200,
+              "ms": 20.843644000000012,
+              "bytes": 169
+            },
+            {
+              "path": "/api/sources/status",
+              "status": 200,
+              "ms": 16.699005,
+              "bytes": 156
+            },
+            {
+              "path": "/api/search/graph/capabilities",
+              "status": 200,
+              "ms": 16.30862400000001,
+              "bytes": 32898
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 901.644771,
+              "bytes": 1954
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 568.1373270000001,
+              "bytes": 1954
+            },
+            {
+              "path": "/api/search/graph/plan",
+              "status": 200,
+              "ms": 470.96228199999996,
+              "bytes": 661
+            }
+          ],
+          "offlinePlan": "ready",
+          "scientificCommitBefore": "30a78617a12ff66d27c9dfcfeda12f044513d19f",
+          "scientificCommitAfter": "30a78617a12ff66d27c9dfcfeda12f044513d19f"
+        },
+        {
+          "stage": "workflow-read-only",
+          "status": "passed",
+          "reportSha256": "bb820f6cd9f4e2e1feb1e876aead02f1036a61ee4056cd3969aee3df783f2c37",
+          "privateEvidenceDirectory": "/tmp/composable-phase7-live-5192-workflow-421dc7022",
+          "startedAt": "2026-12-03T21:59:32.410Z",
+          "finishedAt": "2026-12-03T21:59:33.751Z",
+          "binding": {
+            "kind": "protocol",
+            "identityHash": "f33c20322ab0068ad131788f71cb4278e33a8de40d986d33c90c01d55c31c0ab",
+            "rows": 1,
+            "coverage": {
+              "state": "complete",
+              "scope": "authorized-only",
+              "evaluatedBindings": 1,
+              "count": {
+                "kind": "exact",
+                "value": 1
+              },
+              "gaps": []
+            },
+            "proofCount": 1,
+            "exactReopened": true
+          },
+          "requests": [
+            {
+              "path": "/api/health",
+              "status": 200,
+              "ms": 37.207357,
+              "bytes": 266
+            },
+            {
+              "path": "/api/me",
+              "status": 200,
+              "ms": 13.22497700000001,
+              "bytes": 169
+            },
+            {
+              "path": "/api/sources/status",
+              "status": 200,
+              "ms": 10.155523000000002,
+              "bytes": 156
+            },
+            {
+              "path": "/api/search/graph/capabilities",
+              "status": 200,
+              "ms": 10.83833899999999,
+              "bytes": 33037
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 703.968872,
+              "bytes": 1954
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 286.78451900000005,
+              "bytes": 1954
+            },
+            {
+              "path": "/api/search/graph/plan",
+              "status": 200,
+              "ms": 271.5447750000001,
+              "bytes": 661
+            }
+          ],
+          "offlinePlan": "ready",
+          "scientificCommitBefore": "30a78617a12ff66d27c9dfcfeda12f044513d19f",
+          "scientificCommitAfter": "30a78617a12ff66d27c9dfcfeda12f044513d19f"
+        }
+      ],
+      "finalStage": "workflow-read-only",
+      "promoted": true
+    },
+    {
+      "port": 5193,
+      "sourceDirectory": "/home/brad/Projects/computable-lab-lane-2",
+      "sourceRevision": "421dc7022569b426184cc8ad2a00dcea3a061b79",
+      "configuration": "/home/brad/.local/state/computable-5193/preview.yaml",
+      "apiPort": 3093,
+      "apiService": "computable-5193-api.service",
+      "apiWorkingDirectory": "/home/brad/Projects/computable-lab-lane-2/server",
+      "webWorkingDirectory": "/home/brad/Projects/computable-lab-lane-2/app",
+      "scientificRepository": "/home/brad/.local/state/computable-5193/preview-data/repos/main.git",
+      "scientificHeadBeforePromotion": "810a8a33817c3417dffce72af0aab7622024e725",
+      "scientificHeadAfterPromotion": "810a8a33817c3417dffce72af0aab7622024e725",
+      "scientificHeadUnchanged": true,
+      "stages": [
+        {
+          "stage": "gc-read-only",
+          "status": "passed",
+          "reportSha256": "392d2b91cb6dae99da03991a6f5d0f4b7c5ff3f55ce4852434c314b300935638",
+          "privateEvidenceDirectory": "/tmp/composable-phase7-live-5193-gc-421dc7022",
+          "startedAt": "2026-12-03T21:56:05.077Z",
+          "finishedAt": "2026-12-03T21:56:05.883Z",
+          "binding": {
+            "kind": "protocol",
+            "identityHash": "f33c20322ab0068ad131788f71cb4278e33a8de40d986d33c90c01d55c31c0ab",
+            "rows": 1,
+            "coverage": {
+              "state": "complete",
+              "scope": "authorized-only",
+              "evaluatedBindings": 1,
+              "count": {
+                "kind": "exact",
+                "value": 1
+              },
+              "gaps": []
+            },
+            "proofCount": 1,
+            "exactReopened": true
+          },
+          "requests": [
+            {
+              "path": "/api/health",
+              "status": 200,
+              "ms": 34.548829,
+              "bytes": 264
+            },
+            {
+              "path": "/api/me",
+              "status": 200,
+              "ms": 6.746144000000001,
+              "bytes": 169
+            },
+            {
+              "path": "/api/sources/status",
+              "status": 200,
+              "ms": 4.771252000000004,
+              "bytes": 156
+            },
+            {
+              "path": "/api/search/graph/capabilities",
+              "status": 200,
+              "ms": 5.067734999999999,
+              "bytes": 32898
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 431.527228,
+              "bytes": 1954
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 160.80463599999996,
+              "bytes": 1954
+            },
+            {
+              "path": "/api/search/graph/plan",
+              "status": 200,
+              "ms": 156.55964099999994,
+              "bytes": 661
+            }
+          ],
+          "offlinePlan": "ready",
+          "scientificCommitBefore": "810a8a33817c3417dffce72af0aab7622024e725",
+          "scientificCommitAfter": "810a8a33817c3417dffce72af0aab7622024e725"
+        },
+        {
+          "stage": "workflow-read-only",
+          "status": "passed",
+          "reportSha256": "8da44af4f688f59bb7347608f55b4912254c63b1b275be4cead340831054fcde",
+          "privateEvidenceDirectory": "/tmp/composable-phase7-live-5193-workflow-421dc7022",
+          "startedAt": "2026-12-03T21:59:32.410Z",
+          "finishedAt": "2026-12-03T21:59:33.272Z",
+          "binding": {
+            "kind": "protocol",
+            "identityHash": "f33c20322ab0068ad131788f71cb4278e33a8de40d986d33c90c01d55c31c0ab",
+            "rows": 1,
+            "coverage": {
+              "state": "complete",
+              "scope": "authorized-only",
+              "evaluatedBindings": 1,
+              "count": {
+                "kind": "exact",
+                "value": 1
+              },
+              "gaps": []
+            },
+            "proofCount": 1,
+            "exactReopened": true
+          },
+          "requests": [
+            {
+              "path": "/api/health",
+              "status": 200,
+              "ms": 38.059315999999995,
+              "bytes": 264
+            },
+            {
+              "path": "/api/me",
+              "status": 200,
+              "ms": 10.227108999999999,
+              "bytes": 169
+            },
+            {
+              "path": "/api/sources/status",
+              "status": 200,
+              "ms": 5.053106999999997,
+              "bytes": 156
+            },
+            {
+              "path": "/api/search/graph/capabilities",
+              "status": 200,
+              "ms": 5.601547000000011,
+              "bytes": 33037
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 453.90093899999994,
+              "bytes": 1954
+            },
+            {
+              "path": "/api/search/graph",
+              "status": 200,
+              "ms": 189.57365299999992,
+              "bytes": 1954
+            },
+            {
+              "path": "/api/search/graph/plan",
+              "status": 200,
+              "ms": 153.29192899999998,
+              "bytes": 661
+            }
+          ],
+          "offlinePlan": "ready",
+          "scientificCommitBefore": "810a8a33817c3417dffce72af0aab7622024e725",
+          "scientificCommitAfter": "810a8a33817c3417dffce72af0aab7622024e725"
+        }
+      ],
+      "finalStage": "workflow-read-only",
+      "promoted": true
+    }
+  ],
+  "unpromotedLanes": [],
+  "browser": {
+    "version": 1,
+    "scope": "Actual deployed Find route, offline question, result table; no scientific action",
+    "startedAt": "2026-12-03T22:00:06.551Z",
+    "lanes": [
+      {
+        "port": 5192,
+        "errors": [],
+        "scientificCommitBefore": "30a78617a12ff66d27c9dfcfeda12f044513d19f",
+        "status": "passed",
+        "rows": 1,
+        "queryApprovals": 0,
+        "scientificCommitAfter": "30a78617a12ff66d27c9dfcfeda12f044513d19f",
+        "scientificCommitUnchanged": true
+      },
+      {
+        "port": 5193,
+        "errors": [],
+        "scientificCommitBefore": "810a8a33817c3417dffce72af0aab7622024e725",
+        "status": "passed",
+        "rows": 1,
+        "queryApprovals": 0,
+        "scientificCommitAfter": "810a8a33817c3417dffce72af0aab7622024e725",
+        "scientificCommitUnchanged": true
+      },
+      {
+        "port": 5174,
+        "errors": [],
+        "scientificCommitBefore": "478c1fe38379a681f315efa2efa0d11e6614d6f7",
+        "status": "passed",
+        "rows": 1,
+        "queryApprovals": 0,
+        "scientificCommitAfter": "478c1fe38379a681f315efa2efa0d11e6614d6f7",
+        "scientificCommitUnchanged": true
+      }
+    ],
+    "finishedAt": "2026-12-03T22:00:15.678Z",
+    "status": "passed"
+  },
+  "browserReportSha256": "1f320fb5f4ae70325f446c5c31de1807f359c41d5f70ab501d3b6d31c73241ed",
+  "first5174Attempt": {
+    "status": "not-ready",
+    "reason": "The probe reached Vite before the larger source index finished booting; retried after actual health was ready.",
+    "privateEvidenceDirectory": "/tmp/composable-phase7-live-5174-gc-421dc7022"
+  },
+  "sourceFingerprintVerification": [
+    {
+      "checkout": "/home/brad/Projects/computable-lab-cc",
+      "qualifiedFingerprintMatched": true,
+      "sourceFiles": 5035
+    },
+    {
+      "checkout": "/home/brad/Projects/computable-lab-integration",
+      "qualifiedFingerprintMatched": true,
+      "sourceFiles": 5035
+    },
+    {
+      "checkout": "/home/brad/Projects/computable-lab-lane-2",
+      "qualifiedFingerprintMatched": true,
+      "sourceFiles": 5035
+    }
+  ],
+  "observations": [
+    "The actual main-lane Find screen visibly labeled incomplete coverage and a lower bound; scoped source probes were complete."
+  ]
+}

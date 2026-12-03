@@ -1,10 +1,10 @@
 # Composable graph queries for biologists and agents
 
-Status: Phases 1–6 implemented, 2026-12-03; Phase 7 pending. Builds on the seven provenance
+Status: Phases 1–7 implemented, 2026-12-03. Builds on the seven provenance
 and source-retrieval phases completed through `0d66c47f4` on
 `cc/conversation-controller`. The [Phase 1 contract record](composable-graph-query-contracts-phase1-20261203.md)
 documents schemas, vocabulary and validation. Version-2 HTTP/MCP/native read
-transports and the Find UI are admitted; deployment qualification remains Phase 7. The
+transports and the Find UI are admitted; [Phase 7 qualification and staged rollout](composable-graph-query-release-phase7-20261203.md) passed on :5174, :5192 and :5193. The
 [Phase 2 execution record](composable-graph-query-execution-phase2-20261203.md)
 documents the internal engine and source-reader boundary. The
 [Phase 3 source record](composable-graph-query-sources-phase3-20261203.md)
@@ -357,6 +357,8 @@ browser checks cover keyboard, desktop, 390/320 px, scrolling, slow responses,
 cancellation and a mounted parent editor with unsaved work. No extra signoffs.
 
 ### Phase 7 — Qualify, stage admission and document deployment
+
+Implemented: [release qualification, measurements and deployment record](composable-graph-query-release-phase7-20261203.md).
 
 Extend the existing source qualification campaign with reproducible query
 fixtures, expected bindings/evidence, actual client/tool invocations, input

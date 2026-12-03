@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "status": "passed",
+  "scope": "Real source dialog and HTTP routes over synthetic disposable data",
+  "startedAt": "2026-12-03T21:53:24.079Z",
+  "widths": [
+    {
+      "width": 1440,
+      "keyboard": true,
+      "focusRestored": true,
+      "unsavedPreserved": true,
+      "scrollable": true,
+      "moved": true,
+      "withinViewport": true
+    },
+    {
+      "width": 390,
+      "keyboard": true,
+      "focusRestored": true,
+      "unsavedPreserved": true,
+      "scrollable": true,
+      "moved": true,
+      "withinViewport": true
+    },
+    {
+      "width": 320,
+      "keyboard": true,
+      "focusRestored": true,
+      "unsavedPreserved": true,
+      "scrollable": true,
+      "moved": true,
+      "withinViewport": true
+    }
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/sources/history"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/working-history"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sources/presentation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/history"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/working-history"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sources/presentation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/history"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/working-history"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sources/presentation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sources/read"
+    }
+  ],
+  "gitCommitsChanged": false,
+  "additionalConfirmations": 0,
+  "browserVersion": "148.0.7778.96",
+  "finishedAt": "2026-12-03T21:53:27.026Z"
+}
