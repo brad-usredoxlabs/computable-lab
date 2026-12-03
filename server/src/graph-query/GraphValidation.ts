@@ -1,3 +1,4 @@
+export {compileComposable} from './ComposablePlan.js';
 /**
  * GraphValidation — structured, agent-repairable validation errors (spec §17).
  *

@@ -32,12 +32,12 @@ const valid=(value:unknown,id:string)=>{const result=validator.validate(value,id
 const invalid=(value:unknown,id:string)=>expect(validator.validate(value,id).valid).toBe(false);
 
 describe('version-2 composable graph contracts',()=>{
- it('loads strict, contract-only capabilities and the declared UI workflow',async()=>{
+ it('loads strict internal-execution capabilities and the declared UI workflow',async()=>{
   valid(catalog,catalogId);
-  expect(catalog.admission).toMatchObject({stage:'contract-only',execute:false,advertise:false});
+  expect(catalog.admission).toMatchObject({stage:'engine-only',execute:true,advertise:false});
   expect(catalog.experience).toMatchObject({purpose:'Find relevant lab information and understand why it matches',primaryAction:'Find',additionalConfirmation:false});
   expect(catalog.experience.optionalControls).toContain('structured-query');
-  invalid({...catalog,admission:{...catalog.admission,execute:true}},catalogId);
+  invalid({...catalog,admission:{...catalog.admission,advertise:true}},catalogId);
   invalid({...catalog,experience:{...catalog.experience,additionalConfirmation:true}},catalogId);
   for(const kind of catalog.nodes)for(const field of kind.fields){
    if(field.schemaRef)expect(validator.getSchema(field.schemaRef),field.schemaRef).toBeDefined();
@@ -115,7 +115,7 @@ describe('version-2 composable graph contracts',()=>{
    expect(object(revision.payload).contentHash).toBe(contentHash(doc.payload));
   }finally{await r.close();await h.close();}
  },90000);
- it('validates repairable errors and separates syntax checks from future execution semantics',()=>{
+ it('validates repairable errors and separates syntax validation from semantic validation',()=>{
   for(const error of fixtures.errors)valid(error,resultId+'#/$defs/error');
   for(const test of fixtures.semanticInvalidQueries){valid(test.query,queryId);expect(test.enforcement).toBe('phase-2');expect(test.expectedError).toBeTruthy();}
   expect(catalog.semanticValidation).toContain('bound-variables');

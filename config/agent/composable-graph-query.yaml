@@ -1,8 +1,8 @@
 version: 1
 queryVersion: 2
 admission:
-  stage: contract-only
-  execute: false
+  stage: engine-only
+  execute: true
   advertise: false
 schemas:
   query: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml
@@ -67,6 +67,11 @@ limits:
   maxResultBytes: 262144
   maxRecordReads: 500
   timeoutMs: 2000
+  maxCandidates: 10000
+  maxFieldReads: 10000
+  maxSteps: 100000
+  maxProofsPerRow: 64
+  maxProofs: 1000
 semantics:
   join: shared-variable-identity-and-version
   optional: branch-local-filters-preserve-unbound

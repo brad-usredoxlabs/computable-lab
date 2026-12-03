@@ -18,10 +18,10 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 2001,
-  "filesWithSites": 374,
+  "filesScanned": 2006,
+  "filesWithSites": 375,
   "counts": {
-    "filesystem-read": 389,
+    "filesystem-read": 390,
     "filesystem-write": 349,
     "git-process": 24,
     "git-publication": 18,
@@ -10380,6 +10380,22 @@
       "boundary": "Append an audit inside the enclosing record/lifecycle decision; an explicit audit-only call is one standalone store unit. Entry: AuditEventService.append.",
       "migration": "phase-5-standalone-or-joined",
       "notes": "Reviewed phase 5: Append an audit inside the enclosing record/lifecycle decision; an explicit audit-only call is one standalone store unit."
+    },
+    {
+      "id": "f160cf9418730aa6c69b-0",
+      "file": "server/src/graph-query/ComposableCatalog.ts",
+      "line": 20,
+      "column": 28,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "loadComposableCatalog",
+      "call": "readFileSync(new URL('../../../config/agent/composable-graph-query.yaml',import.meta.url),'utf8')",
+      "owner": "composable-query-contracts",
+      "boundary": "Read the installed query grammar catalog and resource policy; no persistence or scientific mutation. Entry: loadComposableCatalog.",
+      "migration": "composable-query-phase-2",
+      "notes": "Ajv validates the installed catalog. A query cannot replace its vocabulary, reader, authorization or budgets. Qualified source adapters remain a separate read boundary."
     },
     {
       "id": "9473bd18a46cf1c7e27e-0",

@@ -154,6 +154,13 @@
     "notes": "No atomic generation/journal publisher exists. Capabilities advertise no transaction durability and publish returns unsupported without writing."
   },
   {
+    "prefix": "server/src/graph-query/ComposableCatalog.ts",
+    "owner": "composable-query-contracts",
+    "boundary": "Read the installed query grammar catalog and resource policy; no persistence or scientific mutation.",
+    "migration": "composable-query-phase-2",
+    "notes": "Ajv validates the installed catalog. A query cannot replace its vocabulary, reader, authorization or budgets. Qualified source adapters remain a separate read boundary."
+  },
+  {
     "prefix": "server/src/graph-query/",
     "owner": "graph-indexing",
     "boundary": "One post-commit derived graph-index update or rebuild.",

@@ -1,5 +1,5 @@
 /** Browser-safe mirrors of the v2 helper schemas. These types do not admit or execute a query.
- * YAML/Ajv own the wire contract; catalog semantics are enforced by the later executor. */
+ * YAML/Ajv own the wire contract; the shared compiler and executor enforce catalog semantics. */
 import type {SourceVersion,HistoricalLocator,Citation} from '../retrieval/types.js';
 import type {QueryScope} from './types.js';
 

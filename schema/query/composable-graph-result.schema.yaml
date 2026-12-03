@@ -78,11 +78,12 @@ properties:
           additionalProperties:
             $ref: '#/$defs/cell'
         proofIds:
+          description: An aggregate over zero observed bindings has no row witness. Exact zero requires complete authorized snapshot coverage; incomplete inputs yield an unavailable value.
           type: array
           items:
             type: string
             pattern: ^[a-f0-9]{64}$
-          minItems: 1
+          minItems: 0
           maxItems: 64
           uniqueItems: true
     maxItems: 200

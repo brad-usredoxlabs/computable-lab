@@ -1,3 +1,4 @@
+import {ComposableEngine,type ComposableDeps} from './ComposableEngine.js';
 import {withReadBudget,checkReadBudget} from '../security/ReadBudget.js';
 import {retrievalPolicy} from '../security/SourceReadService.js';
 /**
@@ -40,6 +41,7 @@ export interface ResolveSpineLike {
 }
 
 export interface GraphQueryEngineDeps {
+  composable?:ComposableDeps;
   validate?: (query:GraphQuery)=>Promise<import('./GraphValidation.js').GraphValidationResult>;
   authorize?: (query:GraphQuery)=>Promise<GraphQueryEngineDeps>;
   scopeMembers?:Map<string,Set<string>>;
@@ -56,19 +58,26 @@ function generateQueryId(): string {
 }
 
 export class GraphQueryEngine {
+  private readonly composable:ComposableEngine|undefined;
   private readonly index: GraphEdgeIndex;
   private readonly store: GraphQueryEngineDeps['store'];
   private readonly resolveSpine: ResolveSpineLike | undefined;
 
   constructor(private readonly deps: GraphQueryEngineDeps) {
+    this.composable=deps.composable?new ComposableEngine(deps.composable):undefined;
     this.index = deps.index;
     this.store = deps.store;
     this.resolveSpine = deps.resolveSpine;
   }
 
+  async executeComposable(query:unknown,signal?:AbortSignal):Promise<import('./composableTypes.js').ComposableGraphResult|import('./composableTypes.js').ComposableQueryError>{
+    if(!this.composable)return {queryVersion:2,error:{code:'version-not-admitted',message:'No qualified composable source reader is installed.',recovery:'none'}};
+    return this.composable.execute(query,signal);
+  }
+
   async execute(query: GraphQuery): Promise<GraphResult> {
+    assertGraphQuery(query);
     if(this.deps.authorize)return withReadBudget(retrievalPolicy.query.timeoutMs,async()=>{
-      assertGraphQuery(query);
       const semantic=await this.deps.validate?.(query);
       if(semantic&&!semantic.valid)throw Object.assign(new Error('invalid_query'),{status:400,issues:semantic.issues});
       const depth='depth' in query?query.depth:'maxDepth' in query?query.maxDepth:undefined;
