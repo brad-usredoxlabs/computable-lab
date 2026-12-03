@@ -1,6 +1,6 @@
 # Composable graph queries for biologists and agents
 
-Status: Phases 1–4 implemented, 2026-12-03; Phases 5–7 pending. Builds on the seven provenance
+Status: Phases 1–5 implemented, 2026-12-03; Phases 6–7 pending. Builds on the seven provenance
 and source-retrieval phases completed through `0d66c47f4` on
 `cc/conversation-controller`. The [Phase 1 contract record](composable-graph-query-contracts-phase1-20261203.md)
 documents schemas, vocabulary and validation. Version-2 HTTP/MCP/native read
@@ -11,6 +11,9 @@ documents the internal engine and source-reader boundary. The
 documents the installed internal exact-version reader, projections and text seeds.
 The [Phase 4 transport record](composable-graph-query-transports-phase4-20261203.md)
 documents shared HTTP/MCP/native execution, browser authentication and private query history.
+The [Phase 5 planning record](composable-graph-query-planning-phase5-20261203.md)
+documents the qualified question grammar, configured provider, independent meaning
+checks and immediate read execution.
 
 ## Intended experience
 
@@ -305,6 +308,8 @@ return equivalent permitted row sets, coverage and citations. Revocation and
 cross-user cache/collection reuse remain safe; reads cannot execute a writer.
 
 ### Phase 5 — Plan natural-language questions without losing their meaning
+
+Implemented: [planning and validation record](composable-graph-query-planning-phase5-20261203.md).
 
 Extend `NLPlanner` and its existing endpoint to plan the versioned grammar from
 the installed vocabulary/capabilities and authorized workspace context. Wire the

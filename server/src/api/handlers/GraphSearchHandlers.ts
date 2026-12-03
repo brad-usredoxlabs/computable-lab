@@ -82,18 +82,16 @@ export class GraphSearchHandlers {
   }
 
   async plan(request: FastifyRequest, reply: FastifyReply) {
-    const body = request.body as { text?: string } | null;
-    const text = body?.text?.trim();
-    if (!text) {
-      return reply.status(400).send({ error: 'Body must be { text: string }' });
-    }
+    const body=request.body;const isV2=body&&typeof body==='object'&&('queryVersion' in body||'query' in body);
+    const controller=new AbortController(),aborted=()=>controller.abort();request.raw?.once('aborted',aborted);
     try {
-      const plan = await this.svc.planner.plan(text);
-      return reply.send(plan);
+      if(isV2)return reply.send(await this.svc.planner.run(body,controller.signal));
+      const planned=await this.svc.planner.legacy(body),checked=await this.svc.validation.validate(planned.query);
+      if(!checked.valid)return reply.status(422).send({error:'unsupported_question',message:'The question cannot be represented by this reader. No partial query was executed.'});return reply.send(planned);
     } catch (err) {
-      request.log.error({ err, text }, 'Graph query planning failed');
-      return reply.status(500).send({ error: 'Graph query planning failed' });
-    }
+      const status=(err as {status?:number}).status??503;
+      return reply.status(status).send(isV2?{queryVersion:2,error:{code:status===400?'invalid-query':'source-unavailable',message:status===400?'Invalid question planning request.':'Question planning is unavailable.',recovery:status===400?'repair-query':'refresh'}}:{error:'unsupported_question',message:err instanceof Error?err.message:'Question planning unavailable.'});
+    }finally{request.raw?.removeListener('aborted',aborted);}
   }
 
   async context(request: FastifyRequest, reply: FastifyReply) {

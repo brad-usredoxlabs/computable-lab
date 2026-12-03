@@ -12,7 +12,9 @@ import {contentHash} from '../revisions/RecordRevisionService.js';
 /** Shared transport boundary. Authority and readers are installed by the server;
  * submitted parameters cannot change either. Reads record private outcomes only. */
 export class QueryGateway {
+ private planning:(()=>import('./questionTypes.js').QuestionCapabilities)|undefined;
  constructor(private engine:GraphQueryEngine,private catalog:ComposableCatalog|undefined,private readers:()=>QualifiedReaders|undefined){}
+ attachPlanning(read:()=>import('./questionTypes.js').QuestionCapabilities){this.planning=read;}
  available(scope:RetrievalScope){
   const readers=this.readers(),catalog=this.catalog;
   return Boolean(readers?.actionProvenance?.policy.journal.enabled&&catalog?.admission.execute&&catalog.admission.advertise&&catalog.transports.some(t=>t.id===scope.transport&&t.advertised)&&retrievalAdmission({appConfig:readers.sourceRetrieval?.configuration()},scope).allowed);
@@ -25,7 +27,7 @@ export class QueryGateway {
   try{
    this.require(scope);const readers=this.readers()!;
    if(!readers.validator.validate(args,COMPOSABLE_BASE+'composable-query-service.schema.yaml#/$defs/capabilitiesRequest').valid)throw new ComposableError('invalid-query','Capability discovery accepts an empty object.','repair-query');
-   return {queryVersions:[1,2],readOnly:true,catalog:this.catalog!};
+   return {queryVersions:[1,2],readOnly:true,catalog:this.catalog!,...(this.planning?{planning:this.planning()}:{})};
   }catch(error){if(error instanceof ComposableError)return error.result();if((error as {status?:number}).status===403)return new ComposableError('unauthenticated','The query actor cannot change within an action.','none').result();throw error;}
  }
  async execute(input:unknown,scope:RetrievalScope,signal?:AbortSignal):Promise<ComposableGraphResult|ComposableQueryError>{

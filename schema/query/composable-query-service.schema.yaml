@@ -2,6 +2,17 @@ $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml
 title: Read-only composable query transport and private capture contracts
 $defs:
+  planningCapabilities:
+    type: object
+    additionalProperties: false
+    required: [requestSchema, resultSchema, defaultTimeZone, modelConfigured, offlineForms, maxModelCalls]
+    properties:
+      requestSchema: {const: https://computable-lab.com/schema/computable-lab/query/natural-language-query.schema.yaml#/$defs/request}
+      resultSchema: {const: https://computable-lab.com/schema/computable-lab/query/natural-language-query.schema.yaml#/$defs/result}
+      defaultTimeZone: {type: string}
+      modelConfigured: {type: boolean}
+      offlineForms: {type: array, items: {type: string}}
+      maxModelCalls: {type: integer, minimum: 1, maximum: 3}
   capabilitiesRequest:
     type: object
     additionalProperties: false
@@ -14,6 +25,8 @@ $defs:
       readOnly: {const: true}
       catalog:
         $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-catalog.schema.yaml
+      planning:
+        $ref: '#/$defs/planningCapabilities'
   response:
     anyOf:
     - $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml

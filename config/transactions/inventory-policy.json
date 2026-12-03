@@ -168,6 +168,13 @@
     "notes": "The existing Ajv registry validates domain mappings. Current authorization and exact-version readers own source admission; no canonical record, private journal or laboratory result is written on read."
   },
   {
+    "prefix": "server/src/graph-query/QuestionPolicy.ts",
+    "owner": "composable-question-planning",
+    "boundary": "Read the installed question vocabulary, deterministic templates and their validation schema; no scientific persistence or canonical Git publication.",
+    "migration": "composable-query-phase-5",
+    "notes": "Ajv owns policy validation. Models propose bounded read queries; the compiler, independent meaning obligations and currently authorized source reader own admission. Original questions and outcomes use the existing actor-private provenance journal."
+  },
+  {
     "prefix": "server/src/graph-query/",
     "owner": "graph-indexing",
     "boundary": "One post-commit derived graph-index update or rebuild.",

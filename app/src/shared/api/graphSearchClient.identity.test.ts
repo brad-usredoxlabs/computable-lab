@@ -17,3 +17,10 @@ it('uses shared version-2 contracts and preserves repairable query errors',async
  expect(await (graph as any).graphQueryCapabilities()).toMatchObject({queryVersions:[1,2]})
  await expect((graph as any).graphQuery({queryVersion:2,op:'match',match:{nodes:[],edges:[]},return:[]})).rejects.toMatchObject({code:'unbound-parameter',details:{queryVersion:2,error:{recovery:'repair-query'}}})
 })
+it('sends a question once with identity and timezone and preserves non-ready outcomes',async()=>{
+ setCurrentUserId('USR-QUESTION');setSessionToken('question-session')
+ const value={queryVersion:2,status:'clarification',planningId:'ACT-QUESTION',resolutions:[],reason:'identity',message:'Which protocol?',choices:[]}
+ const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>value});vi.stubGlobal('fetch',fetch)
+ expect(await graph.planGraphQuestion({queryVersion:2,text:'Find analyses using protocol "Preparation"',timeZone:'America/New_York'})).toEqual(value)
+ expect(fetch).toHaveBeenCalledTimes(1);const [url,init]=fetch.mock.calls[0];expect(url).toMatch(/\/search\/graph\/plan$/);expect(JSON.parse(init.body)).toMatchObject({queryVersion:2,timeZone:'America/New_York'});expect(new Headers(init.headers).get('x-cl-session')).toBe('question-session')
+})

@@ -59,7 +59,7 @@ export type ComposableGraphResult=BindingResultBase&(
 export interface ComposableQueryError {
  queryVersion:2;error:{code:QueryDiagnosticCode;message:string;recovery:'repair-query'|'refresh'|'narrow-scope'|'clarify'|'none';issues?:Array<{path:string;code:QueryDiagnosticCode;message:string;allowed?:string[]}>};
 }
-export interface QueryCapabilities {queryVersions:[1,2];readOnly:true;catalog:ComposableCatalog}
+export interface QueryCapabilities {queryVersions:[1,2];readOnly:true;catalog:ComposableCatalog;planning?:import('./questionTypes.js').QuestionCapabilities}
 export interface QueryCapture {
  id:string;query:Record<string,unknown>;interpretation:string;proofs:BindingProof[];
  outcome:{state:'complete'|'partial'|'unavailable'|'error';rowCount:number;error?:ComposableQueryError['error']};

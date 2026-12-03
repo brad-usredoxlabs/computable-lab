@@ -47,6 +47,9 @@ $defs:
       queries:
         type: array
         items: {$ref: https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml#/$defs/capture}
+      plans:
+        type: array
+        items: {$ref: https://computable-lab.com/schema/computable-lab/query/natural-language-query.schema.yaml#/$defs/result}
       events:
         type: array
         items:

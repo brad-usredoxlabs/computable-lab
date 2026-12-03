@@ -72,6 +72,9 @@ export async function createGraphQueryService(ctx:GraphQueryContext):Promise<Gra
  const collections=new AuthorizedCollections(reads,index);
  const validation=new GraphValidation({knownVerbs:()=>[...retrievalPolicy.knownVerbs,retrievalPolicy.provenance.receiptVerb,...retrievalPolicy.relations.map(r=>r.verb),...retrievalPolicy.provenance.actionEdges.map(r=>r.verb)],fieldResolvable:()=>true,scopeExists:async scope=>scope.type==='Collection'||scope.type==='Selection'?Boolean(await collections.getCollection(scope.id)):(await reads.view()).ids.has(index.node(scope.id)?.source?.recordId??scope.id)});
  const vessels={resolveVesselContexts:async(id:string)=>new VesselContextResolver(await authorizedGraphView(index,await reads.view())).resolveVesselContexts(id)};
+ const queries=new QueryGateway(engine,catalog,()=>qualifiedReaders);
+ const planner=new NLPlanner({...ctx.validator?{validator:ctx.validator}:{},...catalog?{catalog}:{},reads,queries,provenance:()=>qualifiedReaders?.actionProvenance,collection:id=>collections.getCollection(id)});
+ queries.attachPlanning(()=>planner.capabilities());
  projection.start();
- return {queries:new QueryGateway(engine,catalog,()=>qualifiedReaders),attachSources:readers=>{qualifiedReaders=readers;},engine,collections,validation,planner:new NLPlanner(),vessels,reads,projection,...(ctx.localIdentityService?{identity:ctx.localIdentityService}:{}),rebuild:()=>projection.ready(),close:()=>projection.close(),stats:()=>index.stats()};
+ return {queries,attachSources:readers=>{qualifiedReaders=readers;},engine,collections,validation,planner,vessels,reads,projection,...(ctx.localIdentityService?{identity:ctx.localIdentityService}:{}),rebuild:()=>projection.ready(),close:()=>projection.close(),stats:()=>index.stats()};
 }

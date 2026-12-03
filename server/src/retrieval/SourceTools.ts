@@ -64,9 +64,10 @@ export async function executeSourceTool(ctx: AppContext, name: string, args: Rec
     let value: unknown, citations: Citation[] = [];
     if(tool.operation==='query'||tool.operation==='queryCapabilities'){
         if(!ctx.graphQueryService)throw new Error('The query service is unavailable.');
-        value=tool.operation==='query'?await ctx.graphQueryService.queries.execute(args,scope):ctx.graphQueryService.queries.capabilities(args,scope);
-        if(tool.operation==='query'&&value&&typeof value==='object'&&'rows' in value){
-            const result=value as import('../graph-query/composableTypes.js').ComposableGraphResult;
+        value=tool.operation==='query'?('text' in args||'query' in args?await ctx.graphQueryService.planner.run(args,undefined,scope):await ctx.graphQueryService.queries.execute(args,scope)):ctx.graphQueryService.queries.capabilities(args,scope);
+        const planned=value&&typeof value==='object'&&'result' in value?value.result:value;
+        if(tool.operation==='query'&&planned&&typeof planned==='object'&&'rows' in planned){
+            const result=planned as import('../graph-query/composableTypes.js').ComposableGraphResult;
             citations=[...new Map(result.rows.flatMap(row=>Object.values(row.values).flatMap(cell=>cell.type==='citations'?cell.value:[])).map(c=>[c.id,c])).values()];
         }
     }

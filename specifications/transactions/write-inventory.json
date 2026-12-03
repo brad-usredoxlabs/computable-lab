@@ -18,10 +18,10 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 2011,
-  "filesWithSites": 376,
+  "filesScanned": 2015,
+  "filesWithSites": 377,
   "counts": {
-    "filesystem-read": 391,
+    "filesystem-read": 393,
     "filesystem-write": 349,
     "git-process": 24,
     "git-publication": 18,
@@ -10446,6 +10446,38 @@
       "notes": "The existing Ajv registry validates domain mappings. Current authorization and exact-version readers own source admission; no canonical record, private journal or laboratory result is written on read."
     },
     {
+      "id": "98c7992da3cb7f142430-0",
+      "file": "server/src/graph-query/QuestionPolicy.ts",
+      "line": 16,
+      "column": 18,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "loadQuestionPolicy",
+      "call": "readFileSync(new URL('../../../config/agent/question-planner.yaml',import.meta.url),'utf8')",
+      "owner": "composable-question-planning",
+      "boundary": "Read the installed question vocabulary, deterministic templates and their validation schema; no scientific persistence or canonical Git publication. Entry: loadQuestionPolicy.",
+      "migration": "composable-query-phase-5",
+      "notes": "Ajv owns policy validation. Models propose bounded read queries; the compiler, independent meaning obligations and currently authorized source reader own admission. Original questions and outcomes use the existing actor-private provenance journal."
+    },
+    {
+      "id": "d2765ae076c97c1b6777-0",
+      "file": "server/src/graph-query/QuestionPolicy.ts",
+      "line": 17,
+      "column": 21,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "loadQuestionPolicy",
+      "call": "readFileSync(new URL('../../../schema/query/question-planner-policy.schema.yaml',import.meta.url),'utf8')",
+      "owner": "composable-question-planning",
+      "boundary": "Read the installed question vocabulary, deterministic templates and their validation schema; no scientific persistence or canonical Git publication. Entry: loadQuestionPolicy.",
+      "migration": "composable-query-phase-5",
+      "notes": "Ajv owns policy validation. Models propose bounded read queries; the compiler, independent meaning obligations and currently authorized source reader own admission. Original questions and outcomes use the existing actor-private provenance journal."
+    },
+    {
       "id": "2fa91bf0a67313f4d16f-0",
       "file": "server/src/index/IndexManager.ts",
       "line": 316,
@@ -14096,7 +14128,7 @@
     {
       "id": "9eb24b6aaa98f5b3f564-0",
       "file": "server/src/provenance/ActionProvenanceService.ts",
-      "line": 39,
+      "line": 40,
       "column": 62,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -14112,7 +14144,7 @@
     {
       "id": "ab523889256239f71ce5-0",
       "file": "server/src/provenance/ActionProvenanceService.ts",
-      "line": 281,
+      "line": 294,
       "column": 24,
       "kind": "record-write",
       "method": "create",

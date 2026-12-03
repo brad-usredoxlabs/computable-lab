@@ -1,0 +1,70 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/question-planner-policy.schema.yaml
+title: Declarative question vocabulary, fidelity obligations and offline mappings
+type: object
+additionalProperties: false
+required: [version, limits, clock, instructions, stopWords, optionalPattern, rules, templates, legacy]
+properties:
+  version: {const: 1}
+  limits:
+    type: object
+    additionalProperties: false
+    required: [maxQuestionChars, maxContextRecords, maxModelCalls, timeoutMs, maxModelBytes, maxOutputTokens]
+    properties:
+      maxQuestionChars: {type: integer, minimum: 1, maximum: 8000}
+      maxContextRecords: {type: integer, minimum: 1, maximum: 500}
+      maxModelCalls: {type: integer, minimum: 1, maximum: 3}
+      timeoutMs: {type: integer, minimum: 1, maximum: 60000}
+      maxModelBytes: {type: integer, minimum: 1}
+      maxOutputTokens: {type: integer, minimum: 1}
+  clock:
+    type: object
+    additionalProperties: false
+    required: [defaultTimeZone, weekdays, lastWeekday]
+    properties:
+      defaultTimeZone: {type: string}
+      lastWeekday: {const: strictly-previous}
+      weekdays: {type: array, minItems: 7, maxItems: 7, items: {type: string}}
+  instructions: {type: string, minLength: 1}
+  stopWords: {type: string, minLength: 1}
+  optionalPattern: {type: string, minLength: 1}
+  rules:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [category, pattern]
+      properties:
+        category: {enum: [entity, seed, kind, relation, negative, optional, version, field, quantity, time, aggregate, actionVersion, scope]}
+        pattern: {type: string}
+        kind: {type: string}
+        relation: {type: string}
+        field: {type: string}
+        value: {type: string}
+        groupKind: {type: string}
+        scopeTypes: {type: array, items: {type: string}}
+        units: {type: object, additionalProperties: {type: string}}
+        operators: {type: object, additionalProperties: {type: string}}
+        connectorKinds: {type: array, items: {type: string}}
+        connectorRelations: {type: array, items: {type: string}}
+  templates:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, pattern, query]
+      properties:
+        id: {type: string}
+        pattern: {type: string}
+        query: {type: object}
+  legacy:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [pattern, query, explain]
+      properties:
+        pattern: {type: string}
+        query: {type: object}
+        explain: {type: string}
+        captureCase: {enum: [upper, preserve]}

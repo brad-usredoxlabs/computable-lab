@@ -1257,6 +1257,7 @@ export async function createServer(
   } | undefined;
 
   const initializeAiRuntime = async (appConfig: AppConfig | undefined) => {
+    ctx.graphQueryService?.planner.configureModel(undefined);
     aiHandlersImpl = undefined;
     materialTaskCompile = undefined;
     compositionProposer = undefined;
@@ -1299,6 +1300,7 @@ export async function createServer(
       const rawInferenceClient = createInferenceClient(inferenceConfig);
       const activityTracker = createActivityTracker();
       const inferenceClient = withActivityTracking(rawInferenceClient, activityTracker);
+      ctx.graphQueryService?.planner.configureModel({client:inferenceClient,model:inferenceConfig.model});
       const toolBridge = createToolBridge(toolRegistry);
 
       const warmupConfig = aiConfig.warmup ?? {};

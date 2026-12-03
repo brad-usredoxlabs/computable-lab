@@ -3,6 +3,7 @@ export type {CapturedRequest} from './types.js';
 import type {Citation,ResolvedCitationReference} from '../retrieval/types.js';
 import type {ComposableGraphResult,ComposableQueryError,QueryCapture,ComposableGraphQuery,BindingProof} from '../graph-query/composableTypes.js';
 import {explainQuery} from '../graph-query/QueryExplanation.js';
+import type {QuestionCapture} from '../graph-query/questionTypes.js';
 import {workingHistory,type WorkingHistoryRequest} from './WorkingHistory.js';
 import {sourceToolPolicy} from '../retrieval/SourceTools.js';
 import {textHash} from '../retrieval/PassageAdapters.js';
@@ -22,7 +23,7 @@ const BASE='https://computable-lab.com/schema/computable-lab/';
 type Ctx=Pick<AppContext,'store'|'validator'|'authorizationService'>&Partial<Pick<AppContext,'sourceReads'|'sourceRetrieval'>>;
 export interface CaptureInput {key:string;origin:Origin;text?:string;intent?:{operation:string;values:Record<string,unknown>};binding?:string;relation?:'supersedes'|'clarifies'|'continues'}
 type Audit={kind:'audit-event';recordId:string;actor:string;action:string;subjectType:'action';subjectId:string;occurredAt:string;data:Record<string,unknown>};
-interface ActionState {queries?:QueryCapture[];retrievals?:ResolvedCitationReference[];actor:string;id:string;requestIds:string[];operation:{component:string;id:string};parentActionId?:string;events:Audit[];deferred:Record<string,Audit[]>;published:string[];transactions:Record<string,{request:TransactionRequest;events:Audit[];included:Array<{actionId:string;eventIds:string[]}>;state:'prepared'|'committed'|'not-committed'|'outcome-unknown';commit?:string}>}
+interface ActionState {plans?:QuestionCapture[];queries?:QueryCapture[];retrievals?:ResolvedCitationReference[];actor:string;id:string;requestIds:string[];operation:{component:string;id:string};parentActionId?:string;events:Audit[];deferred:Record<string,Audit[]>;published:string[];transactions:Record<string,{request:TransactionRequest;events:Audit[];included:Array<{actionId:string;eventIds:string[]}>;state:'prepared'|'committed'|'not-committed'|'outcome-unknown';commit?:string}>}
 interface Binding {actor:string;requestIds:string[];actionIds?:string[]}
 interface Policy {
   version:1;journal:{enabled:boolean;entryPoints:string[];interactionOperations:string[];maxCaptureBytes:number;structuredValues?:{maxInlineBytes:number;overflow:"sha256-of-redacted-values"};maxEventsPerAction:number;recoveryIntervalMs:number;maxRecoveryActors:number;nativeLinkageSchemas:string[];scientificOperations:Record<string,string[]>;privateOperations?:Record<string,string[]>;nativeResultBindings:Array<{path:string;namespace:string}>;nativeInputBindings:Array<{adapter:string;field:string;kind:string}>};
@@ -135,6 +136,18 @@ export class ActionProvenanceService {
     const parentId=frame.ancestors.at(-1);
     if(parentId)await this.journal.change<ActionState,void>(frame.actor,'actions',parentId,'action',async parent=>{
       if(!parent||parent.actor!==frame.actor)throw new Error('The parent query history is unavailable.');retain(parent);return {value:parent,result:undefined};
+    });
+  }
+
+  async recordPlan(outcome:QuestionCapture){
+    const frame=currentAction();if(!frame)throw new Error('Question capture requires its resolved action.');
+    const value={...outcome};if('result' in value)delete value.result;
+    const captured=this.safe(value) as QuestionCapture;
+    if(Buffer.byteLength(JSON.stringify(captured))>sourceToolPolicy.queryHistory.maxEntryBytes)throw Object.assign(new Error('The question history budget is exhausted.'),{status:422});
+    this.validate(captured,BASE+'query/natural-language-query.schema.yaml#/$defs/result');
+    await this.journal.change<ActionState,void>(frame.actor,'actions',frame.actionId,'action',async state=>{
+      if(!state||state.actor!==frame.actor)throw new Error('The question action is unavailable.');
+      const plans=state.plans??[];if(plans.length>=sourceToolPolicy.queryHistory.maxEntriesPerAction)throw Object.assign(new Error('The question history budget is exhausted.'),{status:422});state.plans=[...plans,captured];return {value:state,result:undefined};
     });
   }
 

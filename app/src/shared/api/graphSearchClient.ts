@@ -11,6 +11,8 @@ import type { ComposableGraphQuery, ComposableGraphResult, QueryCapabilities } f
 export type { GraphQuery, GraphResult, GraphNode, GraphNodeSource, GraphEdge, QueryScope, QueryCondition, ConditionOperator, AggregateMeasure, FindQuery as GraphFindQuery } from '../../../../server/src/graph-query/types'
 export type { ComposableGraphQuery, ComposableGraphResult, ComposableQueryError, QueryCapabilities } from '../../../../server/src/graph-query/composableTypes'
 import type { FindQuery as GraphFindQuery } from '../../../../server/src/graph-query/types'
+import type {QuestionRequest,QuestionResult} from '../../../../server/src/graph-query/questionTypes'
+export type {QuestionRequest,QuestionResult} from '../../../../server/src/graph-query/questionTypes'
 
 export function graphSearch(query: GraphQuery): Promise<GraphResult> {
   return request('/search/graph', {method:'POST',body:JSON.stringify(query)})
@@ -22,6 +24,13 @@ export function graphQuery(query:ComposableGraphQuery,signal?:AbortSignal):Promi
 
 export function graphQueryCapabilities():Promise<QueryCapabilities>{
   return request('/search/graph/capabilities')
+}
+
+/** Ready question plans execute on the server. Clarification/unsupported states
+ * contain no executable query; the UI must not manufacture a fallback. */
+export function planGraphQuestion(input:QuestionRequest,signal?:AbortSignal):Promise<QuestionResult>{
+ const question={...input,...(input.timeZone?{}:{timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone})}
+ return request('/search/graph/plan',{method:'POST',body:JSON.stringify(question),...(signal?{signal}:{})})
 }
 
 export interface PlanResult {
