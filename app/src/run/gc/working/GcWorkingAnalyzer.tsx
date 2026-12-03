@@ -1,3 +1,4 @@
+import {HistoryAndSources} from '../../../shared/provenance/HistoryAndSources';
 import {Menu} from './GcMenu';
 export {Menu} from './GcMenu';
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -292,6 +293,7 @@ export function GcWorkingAnalyzer({
         (config.samples.find((s) => s.id === id)?.label ?? "standard")
       }
     >
+      <HistoryAndSources includeWorkingTask={model.owned} label="Why this setting?" target={{kind:"record",id:evidence?.traces.find(t=>t.id===id)?.analysisRunId??runId}} context={{sampleId:id,parameters:config.samples.find(s=>s.id===id)?.parameters??config.standardSource?.parameters??{}}}/>
       <button
         type="button"
         onClick={() =>
@@ -383,6 +385,7 @@ export function GcWorkingAnalyzer({
                 Undo
               </button>
               <Menu label="Analysis options">
+                <HistoryAndSources includeWorkingTask={model.owned} target={{kind:"record",id:runId}}/>
                 <label>Analysis title<input aria-label="Analysis title" value={config.title??""} onChange={e=>change(c=>({...c,title:e.target.value}))}/></label>
                 <label>Analysis notes<textarea aria-label="Analysis notes" value={config.reporting?.notes??""} onChange={e=>change(c=>({...c,reporting:{...c.reporting,notes:e.target.value}}))}/></label>
                 <button

@@ -299,3 +299,30 @@ Qualify the native owner and browser with real decoder/runner outputs, adding
 samples without replacing prior integrations, failure/retry/cancellation, visible
 raw data, exclusions without evidence deletion, and reload. A synthetic visual
 campaign is not analytical method validation or a complete regulated Save proof.
+
+
+## Request history and contextual sources
+
+New action owners declare `discovery.provenance` before admission: server-owned
+origin, shared action capture, observed native input versions, native transaction
+output receipts, current source ACLs, and either authorized-source retrieval or
+no retrieval. Source tools are reads; offering them never authorizes publication
+or a human confirmation. Legacy exemptions are named in component-admission.yaml
+and tracked in provenance-retrieval-adoption.yaml, not inherited by new IDs.
+
+Use ActionProvenanceService and the existing transaction owner. Chat requests,
+corrections and direct structured edits retain their actual initiating origins.
+A common task or earlier prompt supplies context, not evidence that an earlier
+prompt requested a later direct change. Keep source locators, including version,
+observed message/section/page and text hash. Source lookup rechecks current
+permission and reports unavailable versions without substituting current text.
+
+Offer History and sources in existing menus/details. Inspection stays over the
+mounted workspace and restores keyboard focus on Close/Escape; it never saves,
+reintegrates, resets unsaved controls or inserts another acceptance step. Final
+scientific Save and existing regulated signoff retain exactly their native scope.
+
+Qualification includes actual-origin capture, correction versus direct edit,
+exact-source reopening, access loss, and inspection/return with unsaved state
+intact and zero scientific writes. The generated skeleton includes these cases;
+its declarations do not prove that an owner is implemented or qualified.

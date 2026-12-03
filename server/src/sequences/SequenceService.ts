@@ -72,6 +72,7 @@ export class SequenceService {
     if (!result.success) throw new SequenceError([result.error ?? 'Could not save record',...(result.validation?.errors??[]).map(e=>`${e.path}: ${e.message}`)].join('; '));
     const envelope = result.envelope ?? (await this.ctx.store.get(id))!;
     await this.ctx.authorizationService?.ensureOwnerPolicy(envelope,this.actor);
+    await this.ctx.actionProvenance?.bindCurrent('record/'+id);
     return envelope;
 
     });
@@ -97,7 +98,9 @@ export class SequenceService {
       return result;
     });
     const execute=()=>['run_virtual_pcr','run_mafft','run_blastn','deploy_endpoint','discover_endpoints'].includes(String(req.operation))?apply():recordDecision(this.ctx.store,{actorId:this.actor,operationId:'sequence/'+this.actor+'/'+req.requestId,input:req,message:'Save sequence action '+req.operation},apply);
-    return this.ctx.store.transactionRequest?this.ctx.store.withActor!(this.actor,execute):execute();
+    const work=()=>this.ctx.store.transactionRequest?this.ctx.store.withActor!(this.actor,execute):execute();
+    const provenance=this.ctx.actionProvenance;
+    return provenance?.admits('sequence-service')?provenance.withOperation(this.actor,{component:'sequence-service',operation:String(req.operation),key:String(req.requestId),origin:'api',values:req},work):work();
   }
   private async perform(req: Record<string,any>, hash: string): Promise<Record<string,unknown>> {
     const id=(prefix:string)=>`${prefix}-${hash.slice(0,24)}`;

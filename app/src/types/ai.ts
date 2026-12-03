@@ -629,6 +629,7 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  sourceCitations?: import('../../../server/src/retrieval/types').ResolvedCitationReference[]
   componentTransition?:{transitionId:string}
   workstateProposal?:Record<string,unknown>
   protocolEdit?: {protocolId?:string;ops:unknown[]}
@@ -723,6 +724,7 @@ export interface ChatMessageAttachment {
 }
 
 export interface ChatMessage {
+  sourceCitations?: import('../../../server/src/retrieval/types').ResolvedCitationReference[]
   /** Verified material choice attached to the answer, retained through thread reload. */
   materialSelectionLabel?: string
   sequenceProposal?: Record<string, unknown>

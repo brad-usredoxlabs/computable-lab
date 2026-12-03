@@ -510,6 +510,13 @@ adapters:
     resultType: ProtocolSourceReference
     selectionKinds: []
     discovery:
+      provenance:
+        origin: server-owned
+        capture: shared-action-context
+        inputs: observed-native-versions
+        outputs: native-transaction-receipts
+        sourceAccess: current-source-acl
+        retrieval: authorized-sources
       sourceRetrieval:
         tools: [lab.search, lab.read_source, lab.action_history]
         scope: authorized-sources
@@ -657,6 +664,13 @@ adapters:
     resultType: AttachedProtocolReference
     selectionKinds: []
     discovery:
+      provenance:
+        origin: server-owned
+        capture: shared-action-context
+        inputs: observed-native-versions
+        outputs: native-transaction-receipts
+        sourceAccess: current-source-acl
+        retrieval: authorized-sources
       sourceRetrieval:
         tools: [lab.search, lab.read_source, lab.action_history]
         scope: authorized-sources
@@ -735,6 +749,13 @@ adapters:
     selectionKinds:
     - analysis-run
     discovery:
+      provenance:
+        origin: server-owned
+        capture: shared-action-context
+        inputs: observed-native-versions
+        outputs: native-transaction-receipts
+        sourceAccess: current-source-acl
+        retrieval: authorized-sources
       sourceRetrieval:
         tools: [lab.search, lab.read_source, lab.action_history]
         scope: authorized-sources
@@ -1176,6 +1197,13 @@ adapters:
     resultType: GcStandardReference
     selectionKinds: []
     discovery:
+      provenance:
+        origin: server-owned
+        capture: shared-action-context
+        inputs: observed-native-versions
+        outputs: native-transaction-receipts
+        sourceAccess: current-source-acl
+        retrieval: authorized-sources
       sourceRetrieval:
         tools: [lab.search, lab.read_source, lab.action_history]
         scope: authorized-sources
@@ -1600,6 +1628,13 @@ adapters:
     resultType: GcAnalysisReference
     selectionKinds: []
     discovery:
+      provenance:
+        origin: server-owned
+        capture: shared-action-context
+        inputs: observed-native-versions
+        outputs: native-transaction-receipts
+        sourceAccess: current-source-acl
+        retrieval: authorized-sources
       sourceRetrieval:
         tools: [lab.search, lab.read_source, lab.action_history]
         scope: authorized-sources
@@ -2052,6 +2087,13 @@ adapters:
     selectionKinds:
     - conservation-region-set
     discovery:
+      provenance:
+        origin: server-owned
+        capture: shared-action-context
+        inputs: observed-native-versions
+        outputs: native-transaction-receipts
+        sourceAccess: current-source-acl
+        retrieval: authorized-sources
       sourceRetrieval:
         tools: [lab.search, lab.read_source, lab.action_history]
         scope: authorized-sources
@@ -2429,6 +2471,13 @@ adapters:
     resultType: SequenceLibraryReference
     selectionKinds: [record-revision]
     discovery:
+      provenance:
+        origin: server-owned
+        capture: shared-action-context
+        inputs: observed-native-versions
+        outputs: native-transaction-receipts
+        sourceAccess: current-source-acl
+        retrieval: authorized-sources
       sourceRetrieval:
         tools: [lab.search, lab.read_source, lab.action_history]
         scope: authorized-sources

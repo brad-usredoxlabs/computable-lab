@@ -1,4 +1,4 @@
-import type { SourcePin } from '../provenance/ActionContext.js';
+import type { SourcePin } from '../provenance/types.js';
 export interface Span {
     start: number;
     end: number;
@@ -109,10 +109,10 @@ export interface ResolvedCitationReference {
 }
 export interface HistoryRequest {target:{kind:'record'|'action';id:string};limit?:number;cursor?:string}
 export interface HistoryEvent {
- eventRef:import('../provenance/ActionContext.js').SourcePin|CommittedRecord;action:string;sourceRefs:import('../provenance/ActionContext.js').SourcePin[];
+ eventRef:import('../provenance/types.js').SourcePin|CommittedRecord;action:string;sourceRefs:import('../provenance/types.js').SourcePin[];
  actionId?:string;occurredAt?:string;meaning?:string;operation?:{component:string;id:string};executionKind?:string;
- requestRefs?:import('../provenance/ActionContext.js').SourcePin[];inputs?:import('../provenance/ActionContext.js').SourcePin[];outputs?:import('../provenance/ActionContext.js').SourcePin[];
+ requestRefs?:import('../provenance/types.js').SourcePin[];inputs?:import('../provenance/types.js').SourcePin[];outputs?:import('../provenance/types.js').SourcePin[];
  failure?:{code:string;retryable:boolean};retrievals?:ResolvedCitationReference[];
- requestRelations?:Array<{relation:string;source:import('../provenance/ActionContext.js').SourcePin;target:import('../provenance/ActionContext.js').SourcePin}>;
+ requestRelations?:Array<{relation:string;source:import('../provenance/types.js').SourcePin;target:import('../provenance/types.js').SourcePin}>;
 }
 export interface HistoryResult {schemaVersion:1;target:HistoryRequest['target'];completeness:'complete'|'partial';events:HistoryEvent[];gaps:Gap[];nextCursor?:string}

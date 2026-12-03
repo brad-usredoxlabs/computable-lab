@@ -1,0 +1,61 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/working-history.schema.yaml
+title: Read-only actor-private working history (not published scientific provenance)
+$defs:
+  request:
+    type: object
+    additionalProperties: false
+    required: [target]
+    properties:
+      target:
+        oneOf:
+          - type: object
+            additionalProperties: false
+            required: [kind, id]
+            properties:
+              kind: {enum: [record, action]}
+              id: {type: string, pattern: '^[A-Za-z0-9_-]+$', maxLength: 256}
+          - type: object
+            additionalProperties: false
+            required: [kind, conversationId, taskId]
+            properties:
+              kind: {const: task}
+              conversationId: {type: string, pattern: '^[A-Za-z0-9_-]+$', maxLength: 256}
+              taskId: {type: string, pattern: '^[A-Za-z0-9_-]+$', maxLength: 256}
+      cursor: {type: string, maxLength: 4096}
+  result:
+    type: object
+    additionalProperties: false
+    required: [storage, completeness, actions, gaps]
+    properties:
+      storage: {const: actor-private-journal}
+      completeness: {enum: [complete, partial]}
+      gaps: {type: array, items: {type: string}}
+      nextCursor: {type: string}
+      actions:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [actionId, initiatingRequestId, operation, requests, events, retrievals]
+          properties:
+            actionId: {type: string}
+            initiatingRequestId: {type: string}
+            operation: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/operation'}
+            requests:
+              type: array
+              items: {$ref: 'https://computable-lab.com/schema/computable-lab/action-request.schema.yaml'}
+            events:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [action, occurredAt]
+                properties:
+                  action: {type: string}
+                  occurredAt: {type: string}
+                  executionKind: {type: string}
+                  failureCode: {type: string}
+            retrievals:
+              type: array
+              items: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/citationReference'}

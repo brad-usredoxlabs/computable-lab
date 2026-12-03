@@ -1,5 +1,8 @@
 version: 1
 server:
+- src/agent-runtime/SourceCaptureAdmission.test.ts
+- src/provenance/ContextualHistory.test.ts
+- src/retrieval/SourceBrowserRoutes.test.ts
 - src/agent-runtime/ScientistExperience.test.ts
 - src/agent-runtime/WorkflowAdmission.test.ts
 - src/policy/OperationConsent.test.ts
@@ -15,6 +18,7 @@ server:
 - src/ai/componentCatalogueGrounding.test.ts
 - src/ai/AgentOrchestrator.nativeDialogue.test.ts
 app:
+- src/shared/provenance/HistoryAndSources.test.tsx
 - src/shared/workflow/useWorkflowAdmission.test.tsx
 - src/shared/api/agentTaskClient.test.ts
 - src/collections/useCreationField.durable.test.tsx

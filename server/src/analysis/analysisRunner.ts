@@ -791,7 +791,7 @@ export class AnalysisRunner {
     const work=()=>this.executionSignal.run(options?.signal,()=>withRecordLock(this.ctx.store, `analysis:${runId}`, () => this.executeLocked(runId)));
     const provenance=this.ctx.actionProvenance,actor=this.outputOwner??currentAction()?.actor;
     if(!provenance?.admits('analysis-runner')||!actor)return work();
-    return provenance.withOperation(actor,{component:'analysis-runner',operation:'execute-run',key:runId,values:{runId},sourceBinding:'run/'+runId},()=>this.ctx.store.withActor(actor,work));
+    return provenance.withOperation(actor,{component:'analysis-runner',operation:'execute-run',origin:'background',key:runId,values:{runId},sourceBinding:'run/'+runId},()=>this.ctx.store.withActor(actor,work));
   }
 
   private async executeLocked(runId: string): Promise<{

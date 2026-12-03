@@ -1,3 +1,4 @@
+import {HistoryAndSources} from '../shared/provenance/HistoryAndSources';
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { parse, stringify } from 'yaml'
@@ -454,6 +455,7 @@ export function RawRecordEditor() {
               >
                 {saving ? 'Saving...' : 'Save'}
               </button>
+              {recordId && <HistoryAndSources target={{kind:"record",id:recordId}}/>}
               {isDirtyState && !saving && (
                 <span className="dirty-indicator" title="Unsaved changes">
                   ●

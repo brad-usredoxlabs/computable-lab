@@ -4,7 +4,7 @@ baseline: 870ae1c95254e011007ffd213833be90c782683e
 adoptionComplete: false
 writeInventory:
   path: specifications/transactions/write-inventory.json
-  contentHash: faac319012f1ed80d8d7fa587bdc36d69a644643607de8ec996be848e323d119
+  contentHash: 7d334b8d1452a97faf3708a357c2603443c32e6e06041832c44577ff33e27245
   kinds:
     - record-write
     - repository-write
@@ -12,6 +12,12 @@ writeInventory:
   siteCount: 421
 families:
   - id: chat-tasks
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - ChatTaskService with an authenticated journey thread and task binding.
+      legacyGaps:
+      - Legacy unthreaded AI endpoints have no uniform captured request or causal action linkage.
     entryPoints:
       - server/src/agent-runtime/ChatTaskService.ts
       - server/src/agent-runtime/AgentTaskRuntime.ts
@@ -34,6 +40,12 @@ families:
       recorded separately below; this entire family remains pending until its remaining legacy paths and
       admission gates qualify.
   - id: native-drafts
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - FormDraftService compile, revision binding and transactional accept.
+      legacyGaps:
+      - Standalone adapters do not all declare native scientific input/output pins or scientific-save meaning.
     entryPoints:
       - server/src/drafts/FormDraftService.ts
       - server/src/drafts/draftRoutes.ts
@@ -52,6 +64,13 @@ families:
       coverage is recorded separately below; this entire family remains pending until its remaining legacy
       paths and admission gates qualify.
   - id: gc-analysis
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - InteractionController, working GC operations, native standard/analysis Save and AnalysisRunner continuation.
+      legacyGaps:
+      - Legacy GcReview direct helpers outside a trusted action scope remain unlinked; old scientific records are not
+        backfilled.
     entryPoints:
       - server/src/agent-runtime/GcTaskService.ts
       - server/src/analysis/GcWorkingAnalysis.ts
@@ -75,6 +94,13 @@ families:
       Phase 2 shared coverage is recorded separately below; this entire family remains pending until its
       remaining legacy paths and admission gates qualify.
   - id: record-editors
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - RecordAuthoringBoundary for authenticated create/update/delete/draft-copy/accept-graph, including event graphs.
+      legacyGaps:
+      - Specialized endpoints bypassing RecordHandlers/InteractionController and nontransactional filesystem publication
+        need individual qualification.
     entryPoints:
       - server/src/api/handlers/RecordHandlers.ts
       - server/src/ui/views/RecordEditController.ts
@@ -92,6 +118,13 @@ families:
     qualification: not-run
     note: Includes generic HTTP/native authoring; direct origin must not acquire fabricated chat text.
   - id: protocols
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - Protocol task/workbench and handoff through InteractionController and FormDraftService.
+      legacyGaps:
+      - Standalone ProtocolIdeHandlers/ProtocolAuthoringService calls without the shared context lack uniform request-to-version
+        linkage.
     entryPoints:
       - server/src/protocol/ProtocolAuthoringService.ts
       - server/src/protocol-intake/ProtocolIntakeService.ts
@@ -110,6 +143,13 @@ families:
     qualification: not-run
     note: Reference and scientific review owners remain the existing protocol services.
   - id: sequences
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - Actor-bound SequenceService.apply plus native sequence/alignment task and FormDraftService owners.
+      legacyGaps:
+      - Direct low-level save/helper calls without an action scope and standalone engine/deployment owners are not uniformly
+        linked.
     entryPoints:
       - server/src/sequences/SequenceService.ts
       - server/src/agent-runtime/DnaAlignmentTaskService.ts
@@ -127,6 +167,13 @@ families:
     note: Task-owned and standalone paths both need adoption; tool registration is not proof of native
       availability.
   - id: mcp-writers
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - decisionRegister mutation tools with current trusted ReadActor or ActionContext join native recordDecision.
+      legacyGaps:
+      - Unbound stdio/service tools, git/tree helpers outside decisionRegister and other direct repository writers remain
+        legacy gaps.
     entryPoints:
       - server/src/mcp/tools/recordTools.ts
       - server/src/mcp/tools/libraryTools.ts
@@ -145,6 +192,13 @@ families:
     qualification: not-run
     note: Actor and scope propagation are explicit Phase 3 gates, not asserted as verified.
   - id: ingestion
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - Task-owned protocol/source intake inherits its native action context.
+      legacyGaps:
+      - RecordBackedIngestionService/IngestionWorker standalone imports and detached publisher jobs do not restore a
+        durable action parent.
     entryPoints:
       - server/src/ingestion/IngestionService.ts
       - server/src/ingestion/IngestionWorker.ts
@@ -162,6 +216,12 @@ families:
     qualification: not-run
     note: Imported source facts and AI interpretation remain separate from an explicit scientist request.
   - id: physical-execution
+    liveCapture:
+      status: legacy-gap
+      coveredEntryPoints: []
+      legacyGaps:
+      - ExecutionOrchestrator/Runner/Poller/RetryWorker have native receipts but no uniform new action-context restoration;
+        no physical authority is added.
     entryPoints:
       - server/src/execution/ExecutionOrchestrator.ts
       - server/src/execution/ExecutionRunner.ts
@@ -180,6 +240,13 @@ families:
     qualification: not-run
     note: Keep outcome-unknown separate from failure or success; physical controls are unchanged.
   - id: governance
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - Governance writes already inside an adopted native transaction retain that operation context.
+      legacyGaps:
+      - Standalone signature/lifecycle/ACL services keep their existing audit semantics; no retrospective scientific
+        approval is inferred.
     entryPoints:
       - server/src/governance/AuditEventService.ts
       - server/src/api/handlers/SignatureHandlers.ts
@@ -199,6 +266,12 @@ families:
     qualification: not-run
     note: Sharing defaults remain in ownership-policy records; Phase 1 installs no lab-scope override.
   - id: record-infrastructure
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - recordDecision stage/settle hooks and RecordAuthoringBoundary join native transactions.
+      legacyGaps:
+      - Low-level store/repository calls without a trusted action context are inventoried, not automatically attributed.
     entryPoints:
       - server/src/store/RecordStoreImpl.ts
       - server/src/store/RecordTransactions.ts
@@ -221,6 +294,12 @@ families:
       Phase 2 shared coverage is recorded separately below; this entire family remains pending until its
       remaining legacy paths and admission gates qualify.
   - id: external-storage-sync
+    liveCapture:
+      status: legacy-gap
+      coveredEntryPoints: []
+      legacyGaps:
+      - Storage/sync service operations retain existing transfer receipts; no new parent action or atomic Git/external-transfer
+        claim.
     entryPoints:
       - server/src/storage/acquisition.ts
       - server/src/storage/acquisitionPackage.ts
@@ -239,6 +318,11 @@ families:
     qualification: not-run
     note: No claim that an external transfer is atomic with a Git transaction.
   - id: tooling-fixtures
+    liveCapture:
+      status: legacy-gap
+      coveredEntryPoints: []
+      legacyGaps:
+      - Maintenance CLIs and fixtures remain explicit configured commands outside live workflow capture.
     entryPoints:
       - server/src/scripts/applyOwnershipDefaults.ts
       - server/src/scripts/migrateRecordLifecycles.ts
@@ -256,6 +340,14 @@ families:
     note: Tooling and synthetic fixtures are inventoried, with explicit runtime exclusions; their results are not
       laboratory evidence.
   - id: retrieval
+    liveCapture:
+      status: partial
+      coveredEntryPoints:
+      - Shared read tools, browser routes and exact-version source adapters; consulted context is distinct from scientific
+        use.
+      legacyGaps:
+      - Repository Markdown and legacy conversation archive remain disabled; historical migration and whole-corpus admission
+        are Phase 7.
     entryPoints:
       - server/src/mcp/tools/graphTools.ts
       - server/src/api/handlers/GraphSearchHandlers.ts
@@ -832,8 +924,8 @@ sharedCoverage:
     tests:
       - server/src/provenance/ActionProvenance.test.ts
       - server/src/transactions/recordOperation.test.ts
-    limits: Qualified in isolated transactional fixtures. Writers without a trusted action context, generic
-      API/MCP attribution and nontransactional canonical publication remain unadmitted.
+    limits: Qualified in isolated transactional fixtures. Writers without a trusted action context, unbound service tools and nontransactional canonical
+      publication remain unadmitted. Phase 6 adds scoped generic API and actor-bound MCP capture below.
   - id: native-draft-linkage
     status: verified
     scope: Shared native compile/version bindings and acceptance, frozen linkage, exact source revisions and
@@ -901,3 +993,27 @@ sharedCoverage:
       is explicit; canonical publication, full legacy retrieval and historical backfill remain gated. One protocol
       drafting fixture fails identically at the Phase 4 baseline, independently of source retrieval. Contextual
       citation/history UI and broad writer adoption remain Phase 6; production/lane rollout remains Phase 7.
+
+  - id: contextual-history-and-source-ui
+    status: verified
+    scope: Optional in-place history in GC menus/final review, protocol workbench, sequence details, record details
+      and cited chat responses; actor-private working requests remain distinct from published source history.
+    tests:
+      - app/src/shared/provenance/HistoryAndSources.test.tsx
+      - app/src/run/gc/working/GcWorkingAnalyzer.test.tsx
+      - server/src/retrieval/SourceBrowserRoutes.test.ts
+      - server/src/provenance/ContextualHistory.test.ts
+    limits: Synthetic deterministic qualification; no live browser lane deployment, historical migration, model
+      smoke or new scientific certification. Missing source versions and legacy history remain explicit.
+  - id: direct-origin-and-component-admission
+    status: verified
+    scope: Authenticated record API and actor-bound MCP decisions join shared capture/transaction hooks;
+      standalone sequence actions retain API origin and resumed analysis uses background origin. New owners
+      declare capture, observed inputs, native receipts, source ACL and retrieval before admission.
+    tests:
+      - server/src/provenance/ContextualHistory.test.ts
+      - server/src/retrieval/SourceBrowserRoutes.test.ts
+      - server/src/agent-runtime/SourceCaptureAdmission.test.ts
+    limits: Legacy exemptions are named; declarations do not certify an owner. Large structured values retain a
+      digest of redacted values; full native scientific inputs/outputs keep their existing versioned owners.
+      Canonical capture and full legacy retrieval admission remain off.

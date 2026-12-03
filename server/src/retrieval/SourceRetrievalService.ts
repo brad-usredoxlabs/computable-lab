@@ -333,6 +333,19 @@ export class SourceRetrievalService {
             return result;
         });
     }
+    /** Resolve an immutable history pin through the same bounded source adapters. No index or record writes. */
+    async readPin(request:{pin:SourcePin}):Promise<Citation>{
+        this.validate(request,'pinRequest');
+        return withReadBudget(this.policy.budgets.maxSourceReadMs,async()=>{
+            const view=await this.reads.view(),entry=view.entries.get(request.pin.id);
+            if(!entry||!view.ids.has(request.pin.id))throw new SourceUnavailable();
+            const adapterId=this.versions.adapter(entry.schemaId);
+            if(!adapterId)throw new SourceUnavailable('extraction-unavailable');
+            const source=await this.versions.pinned(request.pin,view),projection=await projectPassages(source.payload,adapterId,this.policy),passage=projection.passages[0];
+            if(!passage)throw new SourceUnavailable(projection.diagnostic?.code??'extraction-unavailable');
+            return this.readSource({locator:{kind:'record',ref:request.pin,fieldPath:passage.fieldPath,adapter:{id:adapterId,version:this.policy.version},anchor:passage.anchor,textHash:passage.textHash}});
+        });
+    }
     async readSource(request: {
         locator: Locator;
         offset?: number;

@@ -1,0 +1,17 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/provenance-experience.schema.yaml
+title: Contextual history presentation
+type: object
+additionalProperties: false
+required: [version, title, settingTitle, workingNotice, contextNotice, missingNotice, sourceNotice, origins, stages, operations]
+properties:
+  version: {const: 1}
+  title: {type: string, minLength: 1}
+  settingTitle: {type: string, minLength: 1}
+  workingNotice: {type: string, minLength: 1}
+  contextNotice: {type: string, minLength: 1}
+  missingNotice: {type: string, minLength: 1}
+  sourceNotice: {type: string, minLength: 1}
+  origins: {type: object, additionalProperties: {type: string, minLength: 1}}
+  stages: {type: object, additionalProperties: {type: string, minLength: 1}}
+  operations: {type: object, additionalProperties: {type: string, minLength: 1}}

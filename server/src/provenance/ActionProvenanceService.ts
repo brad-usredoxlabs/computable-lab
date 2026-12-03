@@ -1,4 +1,7 @@
+import type {Origin,CapturedRequest} from './types.js';
+export type {CapturedRequest} from './types.js';
 import type {Citation,ResolvedCitationReference} from '../retrieval/types.js';
+import {workingHistory,type WorkingHistoryRequest} from './WorkingHistory.js';
 import {sourceToolPolicy} from '../retrieval/SourceTools.js';
 import {textHash} from '../retrieval/PassageAdapters.js';
 import {createHash} from 'node:crypto';
@@ -14,26 +17,17 @@ import {DurableActionJournal} from './DurableActionJournal.js';
 import {currentAction,currentUserDecision,nativeActionLinkage,actionOutcomeUnknown,withAction,withoutAction,type ActionContext,type SourcePin} from './ActionContext.js';
 
 const BASE='https://computable-lab.com/schema/computable-lab/';
-type Ctx=Pick<AppContext,'store'|'validator'|'authorizationService'>;
-type Origin={kind:'chat';endpoint:string;threadId:string;messageId:string;conversationId?:string;taskId?:string;route?:string}
-  | {kind:'direct-ui'|'api'|'import'|'background';component:string;entryPoint:string;parentActionId?:string};
+type Ctx=Pick<AppContext,'store'|'validator'|'authorizationService'>&Partial<Pick<AppContext,'sourceReads'>>;
 export interface CaptureInput {key:string;origin:Origin;text?:string;intent?:{operation:string;values:Record<string,unknown>};binding?:string;relation?:'supersedes'|'clarifies'|'continues'}
-interface CapturedRequest {
-  kind:'action-request';id:string;schemaVersion:1;title:string;
-  actor:{id:string;authority:'resolved-user'|'configured-service'};origin:Origin;observedAt:string;capturedAt:string;
-  content?:{mode:'verbatim'|'redacted';value:string;hashAlgorithm:'sha256';contentHash:string;redactions?:Array<{start:number;end:number;ruleId:string;replacement:string;reason:string;offsetUnit:'utf16-code-units'}>};
-  intent?:{operation:string;values:Record<string,unknown>};relations:Array<{relation:string;requestRef:SourcePin}>;attachments:SourcePin[];
-  capture:{mode:'live';policyVersion:1;sourceHash:string};
-}
 type Audit={kind:'audit-event';recordId:string;actor:string;action:string;subjectType:'action';subjectId:string;occurredAt:string;data:Record<string,unknown>};
 interface ActionState {retrievals?:ResolvedCitationReference[];actor:string;id:string;requestIds:string[];operation:{component:string;id:string};parentActionId?:string;events:Audit[];deferred:Record<string,Audit[]>;published:string[];transactions:Record<string,{request:TransactionRequest;events:Audit[];included:Array<{actionId:string;eventIds:string[]}>;state:'prepared'|'committed'|'not-committed'|'outcome-unknown';commit?:string}>}
 interface Binding {actor:string;requestIds:string[];actionIds?:string[]}
 interface Policy {
-  version:1;journal:{enabled:boolean;entryPoints:string[];interactionOperations:string[];maxCaptureBytes:number;maxEventsPerAction:number;recoveryIntervalMs:number;maxRecoveryActors:number;nativeLinkageSchemas:string[];scientificOperations:Record<string,string[]>;nativeResultBindings:Array<{path:string;namespace:string}>;nativeInputBindings:Array<{adapter:string;field:string;kind:string}>};
+  version:1;journal:{enabled:boolean;entryPoints:string[];interactionOperations:string[];maxCaptureBytes:number;structuredValues?:{maxInlineBytes:number;overflow:"sha256-of-redacted-values"};maxEventsPerAction:number;recoveryIntervalMs:number;maxRecoveryActors:number;nativeLinkageSchemas:string[];scientificOperations:Record<string,string[]>;nativeResultBindings:Array<{path:string;namespace:string}>;nativeInputBindings:Array<{adapter:string;field:string;kind:string}>};
   admission:{captureEnabled:boolean;mode:string};budgets:{maxJournalBatchEntries:number};
   redaction:{pathCase:'sensitive'|'insensitive';rules:Array<{id:string;paths?:string[];pattern?:string;flags?:string;sensitiveCaptureGroup?:number;replacement:string;reason:string}>};
 }
-export interface NativeOperation {component:string;operation:string;key:string;values:Record<string,unknown>;binding?:string;sourceBinding?:string}
+export interface NativeOperation {component:string;operation:string;key:string;values:Record<string,unknown>;binding?:string;sourceBinding?:string;origin?:'direct-ui'|'api'|'import'|'background'}
 
 /** Required, actor-private capture; canonical writes only under qualified admission.
  * All file and publication errors propagate. No promotion, UI or model call lives here. */
@@ -45,6 +39,7 @@ export class ActionProvenanceService {
     this.policy=raw as Policy;this.journal=new DurableActionJournal(root,ctx.validator);
   }
   admits(entry:string) {return this.policy.journal.enabled&&this.policy.journal.entryPoints.includes(entry);}
+  history(actor:string,query:WorkingHistoryRequest){return workingHistory(this,actor,query);}
   private validate(value:unknown,schema:string) {if(!this.ctx.validator.validate(value,schema).valid)throw new Error('Invalid action provenance: '+schema);}
   private redactText(text:string) {
     let value=text;const redactions:NonNullable<NonNullable<CapturedRequest['content']>['redactions']>=[];
@@ -177,7 +172,9 @@ export class ActionProvenanceService {
     if(!this.policy.journal.enabled)return work();
     const parent=currentAction(),bound=await this.binding(actor,input.sourceBinding??input.binding);
     if(parent)return this.enter(actor,[...new Set([...parent.requestIds,...bound])],{component:input.component,id:input.operation},input.key,work,parent,await this.boundRetrievals(actor,input.sourceBinding??input.binding));
-    return this.withRequest(actor,{key:input.key,origin:{kind:'direct-ui',component:input.component,entryPoint:input.operation},intent:{operation:input.operation,values:input.values},...(input.sourceBinding??input.binding?{binding:(input.sourceBinding??input.binding)!}:{})},work);
+    const redactedValues=this.safe(input.values) as Record<string,unknown>,bytes=Buffer.byteLength(JSON.stringify(redactedValues));
+    const values=this.policy.journal.structuredValues&&bytes>this.policy.journal.structuredValues.maxInlineBytes?{capture:this.policy.journal.structuredValues.overflow,byteLength:bytes,contentHash:contentHash(redactedValues)}:redactedValues;
+    return this.withRequest(actor,{key:input.key,origin:{kind:input.origin??'direct-ui',component:input.component,entryPoint:input.operation},intent:{operation:input.operation,values},...(input.sourceBinding??input.binding?{binding:(input.sourceBinding??input.binding)!}:{})},work);
   }
   private transactionFrame(frame:ActionContext,request:TransactionRequest) {return {actor:frame.actor,actionId:'ACT-'+contentHash([frame.actor,frame.actionId,'transaction',request.repositoryId,request.operationId]).slice(0,32).toUpperCase(),requestIds:frame.requestIds};}
   attachLinkage(envelope:RecordEnvelope):RecordEnvelope {
@@ -213,6 +210,8 @@ export class ActionProvenanceService {
   async recordCompiled(record:RecordEnvelope) {
     const frame=currentAction();if(!frame)return;
     const pin=await this.retainSource(frame.actor,record),inputs=await this.retainInputs(frame.actor,record),state=(await this.journal.read<ActionState>(frame.actor,'actions',frame.actionId,'action'))!;
+    await this.bindCurrent('record/'+record.recordId);
+    for(const input of inputs)await this.bindCurrent('record/'+input.id);
     await this.changeAction(frame,state.operation,state.parentActionId,async(current,refs)=>{
       const event=this.event(current,'compiled',pin.revisionRef.id,{compileRef:pin,inputs},refs);
       if(!current.events.some(item=>item.recordId===event.recordId))current.events.push(event);
@@ -228,6 +227,7 @@ export class ActionProvenanceService {
       for(const event of compiled?.events??[])if(event.action==='provenance_compiled'&&object(event.data.compileRef).id===record.recordId)inputs.push(...event.data.inputs as SourcePin[]);
     }
     for(const output of outputs.filter(output=>this.policy.journal.nativeLinkageSchemas.includes(output.schemaId)))pins.push(await this.retainSource(frame.actor,output));
+    for(const output of outputs)await this.bindCurrent('record/'+output.recordId);
     const state=(await this.journal.read<ActionState>(frame.actor,'actions',frame.actionId,'action'))!,user=currentUserDecision();
     await this.changeAction(frame,state.operation,state.parentActionId,async(current,refs)=>{
       const decision={receiptRef,scopeHash,meaning:'scientific-commitment'},events=[this.event(current,'scientific_saved',request.operationId,{decision,inputs,outputs:pins},refs)];
@@ -235,7 +235,7 @@ export class ActionProvenanceService {
       current.deferred[transactionId(request)]=events;
     });
   }
-  async recordExternal(phase:'queued'|'started'|'cancelled',key:string,data:Record<string,unknown>) {
+  async recordExternal(phase:'queued'|'started'|'cancelled'|'failed',key:string,data:Record<string,unknown>) {
     const frame=currentAction();if(!frame)return;
     const state=(await this.journal.read<ActionState>(frame.actor,'actions',frame.actionId,'action'))!;
     await this.changeAction(frame,state.operation,state.parentActionId,async(current,refs)=>{const event=this.event(current,phase,key,data,refs);if(!current.events.some(item=>item.recordId===event.recordId))current.events.push(event);});

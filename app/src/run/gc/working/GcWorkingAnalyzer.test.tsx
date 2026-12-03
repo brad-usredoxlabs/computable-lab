@@ -209,6 +209,29 @@ it("links measured table values and peak exclusion while retaining the chromatog
   expect(screen.getByTestId("gc-overlay-trace-one")).toBeVisible();
   expect(mock.model.run).not.toHaveBeenCalled();
 });
+it('inspects history over the actual analyzer and returns to the same focused chromatogram without writes',async()=>{
+ const catalog=mock.request.getMockImplementation()!;
+ mock.request.mockImplementation((path,...args)=>{
+  if(path==='/sources/history')return Promise.resolve({schemaVersion:1,events:[],gaps:[],completeness:'complete'});
+  if(path==='/sources/working-history')return Promise.resolve({storage:'actor-private-journal',actions:[],gaps:['Earlier history was not captured.'],completeness:'partial'});
+  if(path==='/sources/presentation')return Promise.resolve({title:'History and sources',stages:{},origins:{},operations:{}});
+  return catalog(path,...args);
+ });
+ render(<GcWorkingAnalyzer runId="RUN-test"/>);
+ await screen.findByText('Butter samples');
+ fireEvent.click(screen.getByRole('button',{name:'C6:0 caproate, Sample A: 12'}));
+ const overlay=screen.getByTestId('gc-overlay-trace-one');
+ fireEvent.click(screen.getByLabelText('Analysis options'));
+ fireEvent.click(screen.getByRole('button',{name:'History and sources'}));
+ await screen.findByText('Earlier history was not captured.');
+ fireEvent.click(screen.getByRole('button',{name:'Close history'}));
+ expect(document.activeElement).toBe(screen.getByLabelText('Analysis options'));
+ expect(screen.getByTestId('gc-overlay-trace-one')).toBe(overlay);
+ expect(screen.getByRole('region',{name:'Measured peak details'})).toBeVisible();
+ expect(mock.model.edit).not.toHaveBeenCalled();
+ expect(mock.model.run).not.toHaveBeenCalled();
+ expect(mock.model.save).not.toHaveBeenCalled();
+});
 it("applies only changed settings to selected rows and re-integrates in the same viewer", async () => {
   render(<GcWorkingAnalyzer runId="RUN-test" />);
   fireEvent.click(screen.getByRole("button", { name: "Select all samples" }));

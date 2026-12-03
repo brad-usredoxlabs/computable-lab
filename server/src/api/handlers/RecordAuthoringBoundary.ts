@@ -5,6 +5,8 @@ import type { RecordStore, RecordEnvelope } from '../../store/types.js';
 import { object, token } from '../../revisions/RecordRevisionService.js';
 import { durabilitySatisfied, type TransactionResult } from '../../transactions/contract.js';
 import { transactionHttpStatus } from '../../transactions/recordOperation.js';
+import type {ActionProvenanceService} from '../../provenance/ActionProvenanceService.js';
+import {currentAction,stageActionTransaction,settleActionTransaction} from '../../provenance/ActionContext.js';
 
 type Committed = Extract<TransactionResult, {status:'committed'}>;
 type Actor = {userId?:string|null};
@@ -12,7 +14,7 @@ type Actor = {userId?:string|null};
 /** One boundary per handler factory. Filesystem APIs retain their explicitly weaker behavior. */
 export class RecordAuthoringBoundary {
   private readonly scope = new AsyncLocalStorage<Array<() => void>>();
-  constructor(private readonly store: RecordStore) {}
+  constructor(private readonly store: RecordStore,private readonly provenance?:()=>ActionProvenanceService|undefined) {}
 
   active(): boolean { return Boolean(this.scope.getStore()); }
 
@@ -27,7 +29,7 @@ export class RecordAuthoringBoundary {
     handler: (request: Request, reply: FastifyReply) => Promise<T>,
     actor: (request: FastifyRequest, reply: FastifyReply) => Promise<Actor|null>,
   ) {
-    return async (request: Request, reply: FastifyReply): Promise<T> => {
+    const invoke = async (request: Request, reply: FastifyReply): Promise<T> => {
       if (!this.store.transactionRequest) return handler(request, reply);
       const user = await actor(request, reply);
       if (!user) return handler(request, reply);
@@ -52,7 +54,10 @@ export class RecordAuthoringBoundary {
           }
           return value;
         })));
-        const outcome = await this.store.transaction!(transaction, async () => {await prepared.apply();return prepared.value;});
+        const outcome = await this.store.transaction!(transaction, async () => {await prepared.apply();if(currentAction()&&this.store.hasTransactionWrites?.())await stageActionTransaction(this.store,transaction);return prepared.value;});
+        // Publication has happened even if a subsequent journal acknowledgement fails.
+        if(outcome.status==='committed'){published=outcome;response=outcome.value;}
+        if(currentAction()&&outcome.status!=='unchanged'&&outcome.status!=='staged')await settleActionTransaction(transaction,outcome);
         if (outcome.status === 'unchanged') return outcome.value;
         if (outcome.status === 'not-committed') {
           if (rejected !== undefined) return rejected;
@@ -88,6 +93,24 @@ export class RecordAuthoringBoundary {
         reply.status(503);
         return {success:false, error:'RECORD_SAVE_FAILED', message:(error as Error).message} as T;
       }
+    };
+    return async(request:Request,reply:FastifyReply):Promise<T>=>{
+      const provenance=this.provenance?.();
+      if(!provenance?.admits('record-authoring'))return invoke(request,reply);
+      const user=await actor(request,reply);
+      if(!user?.userId)return invoke(request,reply);
+      const id=object(request.params).id;
+      return provenance.withOperation(user.userId,{component:'record-editor',operation,key:randomUUID(),origin:'api',values:{body:request.body??{},params:request.params??{},query:request.query??{}},...(typeof id==='string'?{binding:'record/'+id}:{})},async()=>{
+        if(typeof id==='string')await provenance.bindCurrent('record/'+id);
+        const result=await invoke(request,reply),body=object(result),record=object(body.record);
+        if(body.success!==false&&!body.error&&reply.statusCode<400){
+          const recordId=record.recordId??id;
+          if(typeof recordId==='string')await provenance.bindCurrent('record/'+recordId);
+        }else{
+          await provenance.recordExternal('failed',operation,{failure:{code:'HTTP_RECORD_REFUSED',message:'The native record handler refused the request.',retryable:reply.statusCode>=500}});
+        }
+        return result;
+      });
     };
   }
 }

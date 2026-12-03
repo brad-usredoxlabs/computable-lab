@@ -55,6 +55,7 @@ interface SchemaProvenanceCheck {
 }
 
 interface RecordHandlerSecurityOptions {
+  actionProvenance?:()=>import('../../provenance/ActionProvenanceService.js').ActionProvenanceService|undefined;
   sourceReads?:SourceReadService|undefined;
   identityService?: Pick<LocalIdentityService,'resolveRequestUser'>;
   authorizationService?: AuthorizationService;
@@ -405,7 +406,7 @@ export function createRecordHandlers(
     return policy.denyCode ?? 'AUTHORING_FORBIDDEN';
   };
 
-  const boundary = new RecordAuthoringBoundary(store);
+  const boundary = new RecordAuthoringBoundary(store,security?.actionProvenance);
   const handlers = {
     async listRevisions(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
       const user = await resolveRequestUser(request, reply);

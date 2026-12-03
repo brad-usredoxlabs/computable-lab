@@ -265,6 +265,12 @@ $defs:
             minItems: 1
             type: array
         type: object
+  pinRequest:
+    type: object
+    additionalProperties: false
+    required: [pin]
+    properties:
+      pin: {$ref: 'https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin'}
   readSourceRequest:
     type: object
     additionalProperties: false

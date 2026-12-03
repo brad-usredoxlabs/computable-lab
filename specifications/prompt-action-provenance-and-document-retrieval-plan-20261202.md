@@ -351,6 +351,8 @@ An adversarial document cannot cause a mutation through the retrieval tools.
 
 ## Phase 6 — Add contextual provenance UI and finish workflow adoption
 
+Implementation: [Phase 6 record](prompt-action-provenance-phase6-20261202.md).
+
 Deliver:
 
 - An optional **Why this setting? / History and sources** action in existing

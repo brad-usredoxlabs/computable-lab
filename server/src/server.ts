@@ -6,6 +6,7 @@ import {createCompositionProposer} from './agent-runtime/CompositionProposer.js'
 import type {CompositionProposer} from './agent-runtime/compositionTypes.js';
 import {discoverComponents} from './agent-runtime/ComponentCatalogue.js';
 import { registerDraftRoutes } from './drafts/draftRoutes.js';
+import {registerSourceRetrievalRoutes} from './api/routes/source-retrieval.js';
 import { registerVendorProductIntakeRoutes } from './vendor-products/routes.js';
 import { registerGcReviewRoutes } from './analysis/GcReview.js';
 import { sequenceConfig } from './sequences/sequenceRuntime.js';
@@ -843,6 +844,7 @@ export async function createServer(
     {
       identityService: ctx.localIdentityService,
       sourceReads:ctx.sourceReads,
+      actionProvenance:()=>ctx.actionProvenance,
       authorizationService: ctx.authorizationService,
       ownershipPolicyService: ctx.ownershipPolicyService,
       roleResolver,
@@ -1729,6 +1731,7 @@ export async function createServer(
     // an initializeAiRuntime re-entry is always honored. No eager capture.
     registerSequenceRoutes(instance, ctx, toolRegistry, { getAiDeps: () => { const c = protocolIdeAiDeps.current; return c?.llmClient ? { llmClient: c.llmClient as OligoAiReadClient, ...(c.model ? { model: c.model } : {}) } : undefined; } });
     registerDraftRoutes(instance, ctx);
+    registerSourceRetrievalRoutes(instance,ctx);
     registerVendorProductIntakeRoutes(instance, ctx);
     registerGcReviewRoutes(instance, ctx);
     const routeOpts: import('./api/routes.js').RouteOptions = {

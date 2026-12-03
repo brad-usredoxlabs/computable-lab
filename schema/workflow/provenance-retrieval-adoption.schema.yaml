@@ -114,6 +114,14 @@ properties:
           enum:
             - pending
             - verified
+        liveCapture:
+          type: object
+          additionalProperties: false
+          required: [status, coveredEntryPoints, legacyGaps]
+          properties:
+            status: {enum: [partial, legacy-gap]}
+            coveredEntryPoints: {type: array, items: {type: string, minLength: 1}}
+            legacyGaps: {type: array, minItems: 1, items: {type: string, minLength: 1}}
         qualification:
           enum:
             - not-run

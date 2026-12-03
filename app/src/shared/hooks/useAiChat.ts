@@ -1371,6 +1371,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               // L2-CHAT-UI-1 LEG A (A3): ride the shorthand back so the
               // intent card survives a reload (key ABSENT when never
               // persisted — never undefined).
+              ...(Array.isArray(m.metadata?.sourceCitations)?{sourceCitations:m.metadata.sourceCitations as ChatMessage['sourceCitations']}:{}),
               ...(typeof m.metadata?.shorthand === 'string' ? { shorthand: m.metadata.shorthand } : {}),
               // L2-CLARIFY-CARD-1 (defect 6, ruling l2t1951 Q2 persist leg,
               // read side): ride the requestId-keyed structured answers back so
@@ -1505,6 +1506,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
         metadata.clarificationRequests = m.clarificationRequests
       // L2-CHAT-UI-1 LEG A (A3): persist the shorthand so the intent card
       // survives a reload (the hydration ride below reads it back).
+      if (m.sourceCitations?.length) metadata.sourceCitations=m.sourceCitations
       if (m.shorthand) metadata.shorthand = m.shorthand
       if (m.materialSelectionLabel) metadata.materialSelectionLabel = m.materialSelectionLabel
       if (m.executionScalePlan) metadata.executionScalePlan = m.executionScalePlan
@@ -1610,7 +1612,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     if(answer)persistedIdsRef.current.add(answerId)
     persistedIdsRef.current.add(delivery.deliveryId)
     const observation:ChatMessage|undefined=answer?{id:answerId,role:'user',content:`Use ${answer.label}.`,materialSelectionLabel:answer.label,clarificationAnswers:[answer],timestamp:Date.now()}:undefined
-    const proposal:ChatMessage={id:delivery.deliveryId,role:'assistant',content:result.error||result.clarificationNeeded||result.notes?.join('\n')||'The original request is ready for review.',events,clarificationRequests:result.clarificationRequests??[],...(result.shorthand?{shorthand:result.shorthand}:{}),timestamp:Date.now()}
+    const proposal:ChatMessage={...(result.sourceCitations?.length?{sourceCitations:result.sourceCitations}:{}),id:delivery.deliveryId,role:'assistant',content:result.error||result.clarificationNeeded||result.notes?.join('\n')||'The original request is ready for review.',events,clarificationRequests:result.clarificationRequests??[],...(result.shorthand?{shorthand:result.shorthand}:{}),timestamp:Date.now()}
     setMessages(previous=>{
       const messages=previous.map(message=>observation&&message.id===answerId?observation:message.id===delivery.deliveryId?proposal:message)
       if(observation&&!messages.some(message=>message.id===answerId))messages.push(observation)
@@ -2310,6 +2312,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                       executionScalePlan: result.executionScalePlan,
                       instrumentApplianceJobs: result.instrumentApplianceJobs,
                       usage: result.usage,
+                      ...(result.sourceCitations?.length?{sourceCitations:result.sourceCitations}:{}),
                       // L2-CHAT-UI-1 LEG A (A3): the done payload ALREADY
                       // carries result.shorthand (server AgentResult.shorthand,
                       // same POST /ai/assist/stream) — ride it verbatim so the

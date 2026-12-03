@@ -1,3 +1,4 @@
+import {HistoryAndSources} from '../../../shared/provenance/HistoryAndSources';
 import {useState} from 'react';
 import {GcDialog} from './GcWorkingAnalyzer';
 import type {AnalysisScientificReview} from './useGcAnalysisSave';
@@ -16,7 +17,7 @@ export function GcAnalysisSaveReview({review,busy,error,stale,retry,onBack,onSav
   <p>This Save records the numbers and scope below. You can continue exploring after saving.</p>
   {review.issues.length>0&&<ul>{review.issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul>}
   {!!review.unresolvedCells&&<p>{review.unresolvedCells} unresolved cells remain explicit. Missing or failed results are not zero.</p>}
-  <FrozenAnalysisValues review={review}/>
+  <FrozenAnalysisValues review={review}/><HistoryAndSources target={{kind:"record",id:review.decisionRef.id}}/>
   <p>{review.interpretation}</p>
   <details><summary>Sources, settings, and exclusions</summary>
    <p>Standard: {review.standard.source.label} · {review.standard.status}{review.standard.annotatedStandardRef&&' · '+review.standard.annotatedStandardRef.id}</p>

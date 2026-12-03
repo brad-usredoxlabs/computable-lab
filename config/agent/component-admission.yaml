@@ -50,3 +50,15 @@ legacyConsentOperations:
   - quantify-gc
   - execute-gc-analysis
   - finish-gc-analysis
+
+# Existing gaps are inventoried; this exemption does not admit new components.
+legacyProvenanceComponents:
+- material-acquisition
+- labware-creation
+- formulation-preparation
+- local-record-creation
+- oligo-comparison
+- oligo-intake
+- local-equipment-creation
+- primer-design
+- sequence-specificity

@@ -3,11 +3,8 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import type {RecordStore} from '../store/types.js';
 import type {TransactionRequest, TransactionResult} from '../transactions/contract.js';
 
-export interface SourcePin {
-  kind: 'record'; type: string; id: string;
-  revisionRef: {kind:'record';type:'record-revision';id:string}; contentHash: string;
-}
-export interface NativeActionLinkage {schemaVersion:1;requestRefs:SourcePin[];actionIds:string[]}
+import type {NativeActionLinkage} from './types.js';
+export type {SourcePin,NativeActionLinkage} from './types.js';
 /** Only trusted server owners create this scope. Transport/model fields cannot install it. */
 export interface ActionContext {
   actor: string;

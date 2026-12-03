@@ -1,3 +1,4 @@
+import {HistoryAndSources} from '../shared/provenance/HistoryAndSources';
 /**
  * RecordBrowser - Simple GitHub-style file browser
  * Left: Collapsible file tree
@@ -1014,6 +1015,7 @@ export default function RecordBrowser() {
               </div>
               {/* Edit / Save / Cancel buttons */}
               <div style={{ display: 'flex', gap: '6px', marginLeft: '12px', flexShrink: 0 }}>
+                <HistoryAndSources key={selectedData.data.recordId} target={{kind:'record',id:selectedData.data.recordId}}/>
                 {isEditing ? (
                   <>
                     <button

@@ -4,9 +4,10 @@
 version: 1
 journal:
   enabled: true
-  entryPoints: [chat-task, interaction-controller, native-drafts, analysis-runner]
+  entryPoints: [chat-task, interaction-controller, native-drafts, analysis-runner, record-authoring, mcp-decision, sequence-service]
   interactionOperations: [compileReview, save, performOperation, reject, update, advance]
   maxCaptureBytes: 262144
+  structuredValues: {maxInlineBytes: 32768, overflow: sha256-of-redacted-values}
   maxEventsPerAction: 256
   recoveryIntervalMs: 5000
   maxRecoveryActors: 10

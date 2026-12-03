@@ -26,12 +26,19 @@ properties:
       entryPoints:
         type: array
         uniqueItems: true
-        items: {enum: [chat-task, interaction-controller, native-drafts, analysis-runner]}
+        items: {enum: [chat-task, interaction-controller, native-drafts, analysis-runner, record-authoring, mcp-decision, sequence-service]}
       interactionOperations:
         type: array
         uniqueItems: true
         items: {type: string, minLength: 1}
       maxCaptureBytes: {type: integer, minimum: 1}
+      structuredValues:
+        type: object
+        additionalProperties: false
+        required: [maxInlineBytes, overflow]
+        properties:
+          maxInlineBytes: {type: integer, minimum: 1}
+          overflow: {const: sha256-of-redacted-values}
       maxEventsPerAction: {type: integer, minimum: 1}
       recoveryIntervalMs: {type: integer, minimum: 1}
       maxRecoveryActors: {type: integer, minimum: 1}

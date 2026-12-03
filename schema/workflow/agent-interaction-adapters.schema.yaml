@@ -289,6 +289,17 @@ $defs:
             type: array
             uniqueItems: true
             items: {enum: [protocolLibrary, runExecution]}
+      provenance:
+        type: object
+        additionalProperties: false
+        required: [origin, capture, inputs, outputs, sourceAccess, retrieval]
+        properties:
+          origin: {const: server-owned}
+          capture: {const: shared-action-context}
+          inputs: {const: observed-native-versions}
+          outputs: {const: native-transaction-receipts}
+          sourceAccess: {const: current-source-acl}
+          retrieval: {enum: [authorized-sources, none]}
       sourceRetrieval:
         type: object
         additionalProperties: false

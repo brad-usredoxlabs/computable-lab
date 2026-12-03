@@ -1,3 +1,4 @@
+import {HistoryAndSources} from '../../../shared/provenance/HistoryAndSources';
 import { useEffect, useRef, useState } from "react";
 import { useAgentTask } from "../../../agent/AgentTaskProvider";
 import {
@@ -444,6 +445,7 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
                       : "Integrate"}
                 </button>
                 <Menu label="Standard actions">
+                  <HistoryAndSources includeWorkingTask={model.owned} label="Why this setting?" target={{kind:"record",id:trace?.analysisRunId??runId}} context={{parameters:config.standardSource?.parameters??{}}}/>
                   <button
                     type="button"
                     disabled={!evidence || busy || resultReady || saved}

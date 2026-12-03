@@ -1,3 +1,4 @@
+import {HistoryAndSources,CitedText} from '../shared/provenance/HistoryAndSources';
 import {ChatActivity} from './ChatActivity'
 /**
  * ChatLog — the shared conversation log + composer for the harness chat pane
@@ -659,6 +660,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
           const bubbleIsOwnedPrompt = typedCardRendersOwnedPrompt
           return <div key={message.id} className={bubbleClass}>
           <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>
+          {!!message.sourceCitations?.length && <HistoryAndSources label="Sources" target={{kind:'record',id:message.sourceCitations[0]!.locator.kind==='record'?message.sourceCitations[0]!.locator.ref.id:message.sourceCitations[0]!.locator.recordId}} citations={message.sourceCitations}/>}
           {message.role === 'user' && promptActions?.(message)}
           {message.shorthand !== undefined && (
             // L2-CHAT-UI-1 LEG A (A2): the scientist-intent shorthand —
@@ -680,7 +682,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
               so printing it here too would be the double-print. Every other
               bubble (loop escalation, a prose answer, a non-verbatim content)
               prints as-is. */}
-          {!bubbleIsOwnedPrompt ? <p>{clarificationBubbleText(message.content)}</p> : null}
+          {!bubbleIsOwnedPrompt ? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p> : null}
           <ChatActivity events={message.streamEvents}/>
           {message.materialSelectionLabel && <p role="status" data-testid="chat-material-selection">Selected material: <strong>{message.materialSelectionLabel}</strong></p>}
           {message.sequenceProposal && onReview && <button onClick={() => onReview(message.sequenceProposal!, message.sequenceProposalRequest ?? messages.slice(0, index).reverse().find(m => m.role === 'user')?.content)}>Review action</button>}

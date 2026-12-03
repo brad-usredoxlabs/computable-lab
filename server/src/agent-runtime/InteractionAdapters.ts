@@ -14,6 +14,7 @@ import type {ContinuationDeclaration} from './ComponentContinuation.js';
 import {loadOperationConsentPolicy,operationConsentReasons,type InteractionConsentPolicy,type WorkflowDesign,type Consequence} from '../policy/OperationConsent.js';
 
 export interface ComponentContract {
+ provenance?:{origin:'server-owned';capture:'shared-action-context';inputs:'observed-native-versions';outputs:'native-transaction-receipts';sourceAccess:'current-source-acl';retrieval:'authorized-sources'|'none'};
  sourceRetrieval?:{tools:string[];scope:'authorized-sources'};
  interactionPolicy?:InteractionConsentPolicy;
  workflow?:WorkflowDesign;
@@ -56,7 +57,7 @@ export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path
 /** Join the existing authorities once for both discovery and dispatch admission.
  * This inspects installation only: it never reads records or grants authority. */
 export async function interactionInstallation(ctx:Pick<Context,'validator'|'schemaDir'>,registry:InteractionRegistry){
- const admission=parse(await readFile(new URL('../../../config/agent/component-admission.yaml',import.meta.url),'utf8')) as {requiredProfile:string;legacyComponents:string[];legacyConsentComponents:string[];legacyConsentOperations?:Record<string,string[]>};
+ const admission=parse(await readFile(new URL('../../../config/agent/component-admission.yaml',import.meta.url),'utf8')) as {requiredProfile:string;legacyComponents:string[];legacyConsentComponents:string[];legacyConsentOperations?:Record<string,string[]>;legacyProvenanceComponents?:string[]};
  if(!ctx.validator.validate(admission,'https://computable-lab.com/schema/computable-lab/workflow/component-admission.schema.yaml').valid)throw new AgentRuntimeError('The component admission policy is unavailable.',503);
  const surfaces=loadDefaultSurfacesRegistry(ctx.schemaDir);
  const consentPolicy=loadOperationConsentPolicy(ctx);
@@ -66,6 +67,8 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
   const reasons:string[]=[],capability=catalogue.capabilities.find(cap=>cap.capability_id===spec.capability),surface=surfaces.get(spec.surface),review=object(object(reviews)[spec.nativeReviewAdapter]);
   if(!spec.implemented)reasons.push(`Not implemented; owner ${spec.owner}.`);
   else{
+   if(!spec.discovery?.provenance&&!admission.legacyProvenanceComponents?.includes(id))reasons.push('Declare the shared origin, capture, version linkage, source access and retrieval contract before admission.');
+   if(spec.discovery?.sourceRetrieval&&spec.discovery.provenance?.retrieval!=='authorized-sources')reasons.push('Source retrieval requires the current-source access and exact-version provenance contract.');
    reasons.push(...operationConsentReasons(consentPolicy,spec.discovery,admission.legacyConsentComponents.includes(id),admission.legacyConsentOperations?.[id]??[]));
    if(!admission.legacyComponents.includes(id)&&spec.discovery?.conformanceProfile!==admission.requiredProfile)reasons.push('New components must enroll in '+admission.requiredProfile+'.');
    if(!capability)reasons.push('Capability is not admitted.');

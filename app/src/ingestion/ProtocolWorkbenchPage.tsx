@@ -1,3 +1,4 @@
+import {HistoryAndSources} from '../shared/provenance/HistoryAndSources';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../shared/shell'
@@ -194,7 +195,7 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
               openTab?.({ id: `run:${runId}`, kind: 'run', runId, title: title ?? runId }, true)
             }
           }}>Return to run</Link>}
-          <h1>Protocol workbench</h1>
+          <h1>Protocol workbench</h1><HistoryAndSources includeWorkingTask={owned} target={{kind:"record",id:runId}}/>
           {title && <p className="protocol-workbench__run">For <strong>{title}</strong> <span>{runId}</span></p>}
           <p>Choose a source, select its procedure, and review a protocol draft for this run.</p>
         </header>
