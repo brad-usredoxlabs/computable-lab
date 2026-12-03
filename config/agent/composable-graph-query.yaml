@@ -20,7 +20,7 @@ transports:
   advertised: true
 - id: ui
   name: Find
-  advertised: false
+  advertised: true
 operators:
   comparison:
   - eq
@@ -119,6 +119,21 @@ semanticValidation:
 - array-item-correlation
 - private-source-owner-and-hash
 experience:
+  examples:
+  - {label: Protocols and their analyses, text: 'Find protocols mentioning "solvent front" and show analyses that used them'}
+  - {label: Integrations by experiment, text: Count distinct successful integrations by experiment}
+  - {label: Recent reports, text: Find reports saved yesterday}
+  scopeTypes: [Run, Study, Project, Collection, Selection]
+  proofMeanings:
+    recorded-reference: Recorded reference
+    used-input: Used input
+    produced-output: Produced output
+    scientific-decision: Recorded scientific decision
+    signature: Recorded signature
+    recorded-inheritance: Recorded inheritance
+    recorded-support: Recorded support
+    recovered-observation: Recovered observation
+    text-relevance: Matching text
   purpose: Find relevant lab information and understand why it matches
   primaryAction: Find
   workflow:

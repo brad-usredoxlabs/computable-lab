@@ -18,6 +18,11 @@ let harness:Awaited<ReturnType<typeof recordHarness>>;
 beforeAll(async()=>{harness=await recordHarness();},90000);
 afterAll(async()=>{await harness?.close();});
 describe('composable query semantics',()=>{
+ it('uses the effective default page size in cursor identity',()=>{
+  const catalog=loadComposableCatalog(harness.ctx.validator),query=simple(),plain=compileComposable(query,catalog,harness.ctx.validator),explicit=compileComposable({...query,page:{size:catalog.defaults.pageSize}},catalog,harness.ctx.validator)
+  expect(explicit.hash).toBe(plain.hash)
+  expect(compileComposable({...query,page:{size:1}},catalog,harness.ctx.validator).hash).not.toBe(plain.hash)
+ })
  it('rejects each Phase 1 semantic error using the shared validator',async()=>{
   const fixtures=parse(await readFile(new URL('../../../test-prompts/composable-graph-query-contracts.yaml',import.meta.url),'utf8'));
   const catalog=loadComposableCatalog(harness.ctx.validator);

@@ -334,6 +334,23 @@ properties:
     - sourceOpening
     - scientificSave
     properties:
+      examples:
+        type: array
+        maxItems: 10
+        items:
+          type: object
+          additionalProperties: false
+          required: [label, text]
+          properties:
+            label: {type: string, minLength: 1}
+            text: {type: string, minLength: 1}
+      scopeTypes:
+        type: array
+        uniqueItems: true
+        items: {enum: [Run, Study, Project, Collection, Selection]}
+      proofMeanings:
+        type: object
+        additionalProperties: {type: string}
       purpose:
         const: Find relevant lab information and understand why it matches
       primaryAction:

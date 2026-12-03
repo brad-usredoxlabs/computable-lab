@@ -116,6 +116,6 @@ export function compileComposable(input:unknown,catalog:ComposableCatalog,valida
  });
  for(const [i,o] of (q.orderBy??[]).entries())if(!names.has(o.column))fail('invalid-field','/orderBy/'+i,'Sort by a returned column.',[...names]);
  // Cursor position is not part of the logical query; all other parameters are.
- const identity=structuredClone(q);if(identity.page)delete identity.page.cursor;
+ const identity=structuredClone(q);identity.page={size:identity.page?.size??catalog.defaults.pageSize};
  return {query:q,variables:vars,columns,aggregate,hash:contentHash(identity)};
 }

@@ -1,10 +1,10 @@
 # Composable graph queries for biologists and agents
 
-Status: Phases 1–5 implemented, 2026-12-03; Phases 6–7 pending. Builds on the seven provenance
+Status: Phases 1–6 implemented, 2026-12-03; Phase 7 pending. Builds on the seven provenance
 and source-retrieval phases completed through `0d66c47f4` on
 `cc/conversation-controller`. The [Phase 1 contract record](composable-graph-query-contracts-phase1-20261203.md)
 documents schemas, vocabulary and validation. Version-2 HTTP/MCP/native read
-transports are admitted; the Find UI remains pending its implementation and qualification. The
+transports and the Find UI are admitted; deployment qualification remains Phase 7. The
 [Phase 2 execution record](composable-graph-query-execution-phase2-20261203.md)
 documents the internal engine and source-reader boundary. The
 [Phase 3 source record](composable-graph-query-sources-phase3-20261203.md)
@@ -14,6 +14,8 @@ documents shared HTTP/MCP/native execution, browser authentication and private q
 The [Phase 5 planning record](composable-graph-query-planning-phase5-20261203.md)
 documents the qualified question grammar, configured provider, independent meaning
 checks and immediate read execution.
+The [Phase 6 UI record](composable-graph-query-ui-phase6-20261203.md) documents
+the shared Find/contextual viewer, evidence inspection and disposable browser qualification.
 
 ## Intended experience
 
@@ -333,6 +335,8 @@ ambiguous language cannot produce a misleading broader answer; exact queries
 work without a model; no query-plan Accept/Reject card exists.
 
 ### Phase 6 — Ship the joined-result experience in Find and current workspaces
+
+Implemented: [UI and browser qualification record](composable-graph-query-ui-phase6-20261203.md).
 
 Implement the UI contract in the existing Find shell, result table/plate views
 and source/history components. Add typed joined columns, row identity/selection,

@@ -133,8 +133,7 @@ export class ActionProvenanceService {
     });
     // The conversation's existing action can show its query history without
     // publishing the child read action or enumerating private journals.
-    const parentId=frame.ancestors.at(-1);
-    if(parentId)await this.journal.change<ActionState,void>(frame.actor,'actions',parentId,'action',async parent=>{
+    for(const parentId of new Set(frame.ancestors))await this.journal.change<ActionState,void>(frame.actor,'actions',parentId,'action',async parent=>{
       if(!parent||parent.actor!==frame.actor)throw new Error('The parent query history is unavailable.');retain(parent);return {value:parent,result:undefined};
     });
   }

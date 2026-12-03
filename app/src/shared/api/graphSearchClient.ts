@@ -14,8 +14,8 @@ import type { FindQuery as GraphFindQuery } from '../../../../server/src/graph-q
 import type {QuestionRequest,QuestionResult} from '../../../../server/src/graph-query/questionTypes'
 export type {QuestionRequest,QuestionResult} from '../../../../server/src/graph-query/questionTypes'
 
-export function graphSearch(query: GraphQuery): Promise<GraphResult> {
-  return request('/search/graph', {method:'POST',body:JSON.stringify(query)})
+export function graphSearch(query: GraphQuery,signal?:AbortSignal): Promise<GraphResult> {
+  return request('/search/graph', {method:'POST',body:JSON.stringify(query),...(signal?{signal}:{})})
 }
 
 export function graphQuery(query:ComposableGraphQuery,signal?:AbortSignal):Promise<ComposableGraphResult>{
@@ -40,8 +40,8 @@ export interface PlanResult {
 }
 
 /** Plan a natural-language request into a structured query (spec §16). */
-export function graphPlanSearch(text: string): Promise<PlanResult> {
-  return request('/search/graph/plan',{method:'POST',body:JSON.stringify({text})})
+export function graphPlanSearch(text: string,signal?:AbortSignal): Promise<PlanResult> {
+  return request('/search/graph/plan',{method:'POST',body:JSON.stringify({text}),...(signal?{signal}:{})})
 }
 
 export function createGraphCollection(nodeIds: string[]): Promise<{ handle: string }> {

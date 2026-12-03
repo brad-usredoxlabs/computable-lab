@@ -62,9 +62,7 @@ function GridFrame({ plate, selectedIds, onToggle }: Required<Pick<GraphSearchPl
                   data-hit={hit ? 'true' : 'false'}
                   data-selected={selected ? 'true' : 'false'}
                   title={label}
-                  onClick={nodeId ? () => onToggle(nodeId) : undefined}
-                  aria-label={label}
-                />
+                >{nodeId&&<button type="button" aria-label={`Select well ${label}`} aria-pressed={selected} onClick={()=>onToggle(nodeId)}>{label}</button>}</td>
               )
             })}
           </tr>
@@ -90,10 +88,8 @@ function LinearStrip({ plate, selectedIds, onToggle }: { plate: PlateOfWells; se
                 data-hit={hit ? 'true' : 'false'}
                 data-selected={selected ? 'true' : 'false'}
                 title={slot}
-                onClick={nodeId ? () => onToggle(nodeId) : undefined}
-                aria-label={slot}
               >
-                {slot}
+                {nodeId?<button type="button" aria-label={`Select well ${slot}`} aria-pressed={selected} onClick={()=>onToggle(nodeId)}>{slot}</button>:slot}
               </td>
             )
           })}

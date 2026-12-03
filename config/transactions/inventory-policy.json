@@ -1,5 +1,12 @@
 [
   {
+    "prefix": "scripts/queries/qualify-ui.mts",
+    "owner": "composable-query-ui-qualification",
+    "boundary": "Disposable synthetic Git and actor-private history only; actual Find, contextual and evidence components over shared HTTP/native readers, with a new private evidence output directory.",
+    "migration": "composable-query-phase-6",
+    "notes": "Fixture creation is batched before measured read-only inspection. No live configuration, scientific Save, engine dispatch or external publication. Owned browser/server handles close before fixture cleanup."
+  },
+  {
     "prefix": "scripts/provenance/qualify-browser.ts",
     "owner": "retrieval-qualification",
     "boundary": "Disposable synthetic Git and actor-private history only; real browser/shared readers; exported qualification evidence in a new private output directory. No live configuration, scientific Save or engine dispatch.",

@@ -100,7 +100,7 @@ describe('GraphSearchPlateView', () => {
     expect(b2.getAttribute('data-hit')).toBe('true')
     expect(b2.getAttribute('data-selected')).toBe('false')
     // Clicking a hit well toggles.
-    a1.click()
+    screen.getByRole('button',{name:'Select well A1'}).click()
     expect(toggled).toBe('well:EVG-1:plate1:A1')
   })
 })

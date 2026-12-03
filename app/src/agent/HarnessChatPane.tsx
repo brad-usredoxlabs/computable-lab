@@ -1,5 +1,6 @@
 import {CompositionCard} from './CompositionCard'
 import {compositionMessages} from './compositionMessages'
+import {ContextualGraphQuery} from '../graph-search/ContextualGraphQuery'
 /**
  * HarnessChatPane — the shared right-pane chat for harness surfaces
  * (HARNESS-SEQ-1).
@@ -336,6 +337,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           ) : null}
         </>}
         composerActions={<>
+          <ContextualGraphQuery />
           <ThreadPicker chat={chat} />
           <ChatSessionExport key={chat.threadId ?? 'session'} chat={chat} controller={task?.view} controllerError={task?.error} />
           {showResume && lastUserMessage ? <button type="button" className="harness-chat-pane__resume" data-testid="resume-instruction"

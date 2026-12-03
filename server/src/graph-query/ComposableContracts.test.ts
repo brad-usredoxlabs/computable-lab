@@ -75,7 +75,7 @@ describe('version-2 composable graph contracts',()=>{
   const portable=portableSchema({validator},[queryId]);
   expect(validator.validateWithSchema(fixtures.cases[0].query,{$schema:'https://json-schema.org/draft/2020-12/schema',...portable}).valid).toBe(true);
   expect(validator.validateWithSchema({...fixtures.cases[0].query,actor:'USR-OTHER'},{$schema:'https://json-schema.org/draft/2020-12/schema',...portable}).valid).toBe(false);
-  for(const tool of catalog.transports)expect(tool.advertised).toBe(tool.id!=='ui');
+  for(const tool of catalog.transports)expect(tool.advertised).toBe(true);
  });
  it('uses actual record and private-journal source identities while preserving honest null and count states',async()=>{
   const h=await recordHarness(),r=await retrievalFixture(h.ctx,h.root);

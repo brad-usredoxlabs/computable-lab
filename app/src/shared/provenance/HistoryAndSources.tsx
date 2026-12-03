@@ -13,19 +13,19 @@ const post=<T,>(path:string,body:unknown)=>request<T>(path,{method:'POST',body:J
 function anchorLabel(locator:Locator){const a=locator.anchor;return a.kind==='page'?`Page ${a.pageNumber}`:a.kind==='message'?`Message ${a.messageId}`:a.kind==='section'?`Section ${a.sectionId}`:'Passage';}
 function versionLabel(locator:Locator){return locator.kind==='record'?locator.ref.revisionRef.id:locator.kind==='historical-capture'?'Retained capture '+locator.captureId:locator.commit;}
 /** Optional inspection over the mounted workspace. Closing never navigates or modifies its working state. */
-export function HistoryAndSources({target,citations=[],label='History and sources',context,workingTarget,includeWorkingTask=false,focusCitation}: {
- target:HistoryRequest['target'];citations?:ResolvedCitationReference[];label?:string;context?:Record<string,unknown>;workingTarget?:WorkingHistoryRequest['target'];includeWorkingTask?:boolean;focusCitation?:ResolvedCitationReference;
+export function HistoryAndSources({target,citations=[],label='History and sources',context,workingTarget,includeWorkingTask=false,focusCitation,focusLocator}: {
+ target:HistoryRequest['target'];citations?:ResolvedCitationReference[];label?:string;context?:Record<string,unknown>;workingTarget?:WorkingHistoryRequest['target'];includeWorkingTask?:boolean;focusCitation?:ResolvedCitationReference;focusLocator?:Locator;
 }){
  const task=useAgentTask(),interaction=task?.interaction;
  const journalTarget=workingTarget??(includeWorkingTask&&interaction?{kind:'task' as const,conversationId:interaction.conversationId,taskId:interaction.taskId}:target);
  const [open,setOpen]=useState(false),[history,setHistory]=useState<HistoryResult|null>(null),[working,setWorking]=useState<WorkingHistory|null>(null),[recovered,setRecovered]=useState<HistoricalHistory|null>(null),[presentation,setPresentation]=useState<Presentation|null>(null),[error,setError]=useState(''),[sourceError,setSourceError]=useState(''),[source,setSource]=useState<Citation|null>(null),[busy,setBusy]=useState(false),[loadingSource,setLoadingSource]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),generation=useRef(0),sourceGeneration=useRef(0),opener=useRef<HTMLElement|null>(null);
  const close=()=>{generation.current++;sourceGeneration.current++;setOpen(false);};
- const key=JSON.stringify([target,journalTarget,focusCitation?.locator]);
+ const key=JSON.stringify([target,journalTarget,focusCitation?.locator,focusLocator]);
  useEffect(()=>{
   if(!open)return;
   const current=++generation.current;setHistory(null);setWorking(null);setRecovered(null);setSource(null);setError('');setSourceError('');setBusy(true);
-  if(focusCitation){setBusy(false);void read({locator:focusCitation.locator});return()=>{generation.current++;sourceGeneration.current++;};}
+  if(focusCitation||focusLocator){setBusy(false);void read({locator:focusLocator??focusCitation!.locator});return()=>{generation.current++;sourceGeneration.current++;};}
   void Promise.allSettled([
    post<HistoryResult>('/sources/history',{target}),
    post<WorkingHistory>('/sources/working-history',{target:journalTarget}),
