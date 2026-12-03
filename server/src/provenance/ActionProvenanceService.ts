@@ -1,6 +1,8 @@
 import type {Origin,CapturedRequest} from './types.js';
 export type {CapturedRequest} from './types.js';
 import type {Citation,ResolvedCitationReference} from '../retrieval/types.js';
+import type {ComposableGraphResult,ComposableQueryError,QueryCapture,ComposableGraphQuery,BindingProof} from '../graph-query/composableTypes.js';
+import {explainQuery} from '../graph-query/QueryExplanation.js';
 import {workingHistory,type WorkingHistoryRequest} from './WorkingHistory.js';
 import {sourceToolPolicy} from '../retrieval/SourceTools.js';
 import {textHash} from '../retrieval/PassageAdapters.js';
@@ -20,10 +22,10 @@ const BASE='https://computable-lab.com/schema/computable-lab/';
 type Ctx=Pick<AppContext,'store'|'validator'|'authorizationService'>&Partial<Pick<AppContext,'sourceReads'|'sourceRetrieval'>>;
 export interface CaptureInput {key:string;origin:Origin;text?:string;intent?:{operation:string;values:Record<string,unknown>};binding?:string;relation?:'supersedes'|'clarifies'|'continues'}
 type Audit={kind:'audit-event';recordId:string;actor:string;action:string;subjectType:'action';subjectId:string;occurredAt:string;data:Record<string,unknown>};
-interface ActionState {retrievals?:ResolvedCitationReference[];actor:string;id:string;requestIds:string[];operation:{component:string;id:string};parentActionId?:string;events:Audit[];deferred:Record<string,Audit[]>;published:string[];transactions:Record<string,{request:TransactionRequest;events:Audit[];included:Array<{actionId:string;eventIds:string[]}>;state:'prepared'|'committed'|'not-committed'|'outcome-unknown';commit?:string}>}
+interface ActionState {queries?:QueryCapture[];retrievals?:ResolvedCitationReference[];actor:string;id:string;requestIds:string[];operation:{component:string;id:string};parentActionId?:string;events:Audit[];deferred:Record<string,Audit[]>;published:string[];transactions:Record<string,{request:TransactionRequest;events:Audit[];included:Array<{actionId:string;eventIds:string[]}>;state:'prepared'|'committed'|'not-committed'|'outcome-unknown';commit?:string}>}
 interface Binding {actor:string;requestIds:string[];actionIds?:string[]}
 interface Policy {
-  version:1;journal:{enabled:boolean;entryPoints:string[];interactionOperations:string[];maxCaptureBytes:number;structuredValues?:{maxInlineBytes:number;overflow:"sha256-of-redacted-values"};maxEventsPerAction:number;recoveryIntervalMs:number;maxRecoveryActors:number;nativeLinkageSchemas:string[];scientificOperations:Record<string,string[]>;nativeResultBindings:Array<{path:string;namespace:string}>;nativeInputBindings:Array<{adapter:string;field:string;kind:string}>};
+  version:1;journal:{enabled:boolean;entryPoints:string[];interactionOperations:string[];maxCaptureBytes:number;structuredValues?:{maxInlineBytes:number;overflow:"sha256-of-redacted-values"};maxEventsPerAction:number;recoveryIntervalMs:number;maxRecoveryActors:number;nativeLinkageSchemas:string[];scientificOperations:Record<string,string[]>;privateOperations?:Record<string,string[]>;nativeResultBindings:Array<{path:string;namespace:string}>;nativeInputBindings:Array<{adapter:string;field:string;kind:string}>};
   admission:{captureEnabled:boolean;mode:string};budgets:{maxJournalBatchEntries:number};
   redaction:{pathCase:'sensitive'|'insensitive';rules:Array<{id:string;paths?:string[];pattern?:string;flags?:string;sensitiveCaptureGroup?:number;replacement:string;reason:string}>};
 }
@@ -38,6 +40,7 @@ export class ActionProvenanceService {
     if(!ctx.validator.validate(raw,BASE+'workflow/provenance-retrieval-policy.schema.yaml').valid)throw new Error('The provenance policy is invalid.');
     this.policy=raw as Policy;this.journal=new DurableActionJournal(root,ctx.validator);
   }
+  private privateOperation(operation:{component:string;id:string}){return this.policy.journal.privateOperations?.[operation.component]?.includes(operation.id)===true;}
   admits(entry:string) {return this.policy.journal.enabled&&this.policy.journal.entryPoints.includes(entry);}
   redactHistoricalText(value:string){return this.redactText(value);}
   history(actor:string,query:WorkingHistoryRequest){return workingHistory(this,actor,query);}
@@ -110,6 +113,31 @@ export class ActionProvenanceService {
     });
     await frame.rememberRetrievals(refs);
   }
+  /** Query interpretations and versioned proofs remain actor-private. This is a
+   * read outcome, never a scientific decision or a canonical input snapshot. */
+  async recordQuery(input:unknown,result:ComposableGraphResult|ComposableQueryError,consulted?:BindingProof[]){
+    const frame=currentAction();if(!frame)throw new Error('Query capture requires its resolved action.');
+    const value:QueryCapture={id:contentHash({query:input,result:result.queryVersion===2&&'queryId' in result?result.queryId:result}),query:object(this.safe(input)),interpretation:'error' in result?'':explainQuery(input as ComposableGraphQuery),proofs:consulted??('error' in result?[]:result.proofs),outcome:'error' in result?{state:'error',rowCount:0,error:result.error}:{state:result.coverage.state,rowCount:result.rows.length},resultHash:contentHash(result),observedAt:new Date().toISOString()};
+    const captured=this.safe(value) as QueryCapture;
+    if(Buffer.byteLength(JSON.stringify(captured))>sourceToolPolicy.queryHistory.maxEntryBytes)throw Object.assign(new Error('The private query capture budget is exhausted. Narrow the query.'),{status:422});
+    this.validate(captured,BASE+'query/composable-query-service.schema.yaml#/$defs/capture');
+    const state=await this.journal.read<ActionState>(frame.actor,'actions',frame.actionId,'action');if(!state)throw new Error('Query action unavailable.');
+    const retain=(current:ActionState)=>{
+      const queries=current.queries??[];if(queries.length>=sourceToolPolicy.queryHistory.maxEntriesPerAction)throw Object.assign(new Error('The private query history budget is exhausted.'),{status:422});
+      current.queries=[...queries,captured];
+    };
+    await this.changeAction(frame,state.operation,state.parentActionId,async(current,refs)=>{
+      retain(current);
+      const event=this.event(current,'error' in result?'failed':'succeeded',captured.id,'error' in result?{failure:{code:result.error.code,message:result.error.message,retryable:false}}:{execution:{kind:'read-result',resultHash:captured.resultHash}},refs);current.events.push(event);
+    });
+    // The conversation's existing action can show its query history without
+    // publishing the child read action or enumerating private journals.
+    const parentId=frame.ancestors.at(-1);
+    if(parentId)await this.journal.change<ActionState,void>(frame.actor,'actions',parentId,'action',async parent=>{
+      if(!parent||parent.actor!==frame.actor)throw new Error('The parent query history is unavailable.');retain(parent);return {value:parent,result:undefined};
+    });
+  }
+
   private async boundRetrievals(actor:string,key?:string):Promise<ResolvedCitationReference[]> {
     if(!key)return [];
     const binding=await this.journal.read<Binding>(actor,'bindings',contentHash(key),'binding');
@@ -134,7 +162,7 @@ export class ActionProvenanceService {
       const state=before??{actor:frame.actor,id:frame.actionId,requestIds:frame.requestIds,operation,...(parent?{parentActionId:parent}:{}),events:[],deferred:{},published:[],transactions:{}};
       if(state.actor!==frame.actor||contentHash(state.requestIds)!==contentHash(frame.requestIds)||contentHash(state.operation)!==contentHash(operation))throw new Error('The action identity belongs to different input or actor.');
       // The marker is durable before the state; a crash cannot hide a pending action.
-      await this.journal.markPending(frame.actor,frame.actionId);
+      if(!this.privateOperation(operation))await this.journal.markPending(frame.actor,frame.actionId);
       const result=await work(state,refs);
       if(state.events.length+Object.values(state.deferred).reduce((sum,events)=>sum+events.length,0)>this.policy.journal.maxEventsPerAction)throw new Error('The action exceeds its provenance event budget.');
       return {value:state,result};
@@ -339,7 +367,10 @@ export class ActionProvenanceService {
     const ids=await this.journal.pending(actor,this.policy.budgets.maxJournalBatchEntries),states:ActionState[]=[];
     let recoveryPending=false;
     for(const id of ids){
-      if(!await this.journal.read<ActionState>(actor,'actions',id,'action'))continue;
+      const observed=await this.journal.read<ActionState>(actor,'actions',id,'action');if(!observed)continue;
+      // Read captures remain private even if canonical capture is admitted in
+      // another deployment, or an older process left a pending marker.
+      if(this.privateOperation(observed.operation)){await this.journal.clearPending(actor,id);continue;}
       const state=await this.journal.change<ActionState,ActionState>(actor,'actions',id,'action',async current=>{
         if(!current)throw new Error('A pending action disappeared.');
         for(const plan of Object.values(current.transactions))if(['prepared','outcome-unknown'].includes(plan.state)){

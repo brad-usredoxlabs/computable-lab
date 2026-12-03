@@ -59,3 +59,23 @@ export type ComposableGraphResult=BindingResultBase&(
 export interface ComposableQueryError {
  queryVersion:2;error:{code:QueryDiagnosticCode;message:string;recovery:'repair-query'|'refresh'|'narrow-scope'|'clarify'|'none';issues?:Array<{path:string;code:QueryDiagnosticCode;message:string;allowed?:string[]}>};
 }
+export interface QueryCapabilities {queryVersions:[1,2];readOnly:true;catalog:ComposableCatalog}
+export interface QueryCapture {
+ id:string;query:Record<string,unknown>;interpretation:string;proofs:BindingProof[];
+ outcome:{state:'complete'|'partial'|'unavailable'|'error';rowCount:number;error?:ComposableQueryError['error']};
+ resultHash:string;observedAt:string;
+}
+
+export interface CatalogField {id:string;type:BindingColumn['type']|'identity';path:string;unit?:string;availability:string;schemaRef?:string;owner?:string}
+export interface CatalogNode {id:string;schemaId?:string;availability:string;fields:CatalogField[];projectionPath?:string}
+export interface CatalogRelation {id:string;from:string[];to:string[];availability:string;meaning:string;evidenceRule:string;sources:Array<{owner:string;path:string;schemaRef?:string;correlation?:string[]}>;qualifiers?:Array<{id:string;type:string;required:boolean}>}
+export interface ComposableCatalog {
+ version:1;queryVersion:2;
+ schemas:{query:string;result:string;error:string};
+ operators:{comparison:string[];boolean:string[];aggregate:string[];values:string[]};
+ semantics:Record<string,string|boolean>;semanticValidation:string[];experience:Record<string,unknown>;
+ admission:{stage:string;execute:boolean;advertise:boolean};
+ transports:Array<{id:'http'|'mcp'|'native'|'ui';name:string;advertised:boolean}>;
+ limits:{maxQueryBytes:number;maxPatterns:number;maxOptionalPatterns:number;maxBooleanDepth:number;maxPathLength:number;maxIntermediateBindings:number;maxRows:number;maxResultBytes:number;maxRecordReads:number;timeoutMs:number;maxCandidates:number;maxFieldReads:number;maxSteps:number;maxProofsPerRow:number;maxProofs:number};
+ defaults:{snapshot:string;distinct:boolean;pageSize:number;pathMin:number;pathMax:number};nodes:CatalogNode[];relations:CatalogRelation[];
+}

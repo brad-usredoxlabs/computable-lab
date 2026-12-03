@@ -251,6 +251,7 @@ class SourceGraph {
    // Seed the versions actually bound in this graph, including per-node exact
    // and as-used selectors inside an otherwise current query.
    const sources=[...new Map([...this.facts.values()].filter(n=>n.kind===kind&&n.source.kind!=='private-journal').map(n=>[contentHash(n.source),n.source as SourceVersion])).values()];
+   if(!ids.length){this.seeds.set(seed.node,new Set());continue;}
    const found=await this.services.sourceRetrieval.lexicalSeeds({query:text,scope:{recordIds:ids,...(seed.adapterIds?{adapterIds:seed.adapterIds}:{})},limit:seed.limit??8},sources);
    if(found.completeness!=='complete')this.missing('extraction-unavailable');
    const keys=new Set<string>();
@@ -279,6 +280,7 @@ class SourceGraph {
   };
   const self=this;
   return {actorId:this.store.view.actor.userId,snapshot,coverage:()=>({complete:!this.gaps.size,gaps:[...this.gaps.values()]}),estimate:(kind,selector)=>facts(kind,selector).length,
+   consultedProofs:()=>this.owners.map(o=>this.store.proof(o.loaded.source,'$',o.loaded.source.kind==='private-journal'&&o.loaded.source.group==='history-projections'?'recovered-observation':'recorded-reference')),
    candidates:async function*(kind,selector){yield* facts(kind,selector);},
    adjacent:async function*(n,relation,direction){for(const edge of (direction==='out'?self.outgoing:self.incoming).get(bindingKey(n))??[])if(edge.relation===relation&&self.facts.has(bindingKey(edge.from))&&self.facts.has(bindingKey(edge.to)))yield edge;},
    seedMatches:(alias,node)=>!this.seeds.has(alias)||this.seeds.get(alias)!.has(bindingKey(node)),assertCurrent:async()=>{}

@@ -6,6 +6,7 @@ import {COMPOSABLE_BASE,ComposableError,type ComposableCatalog} from './Composab
 import {compileComposable} from './GraphValidation.js';
 import type {ComposablePlan} from './ComposablePlan.js';
 import {ComposableBudget} from './ComposableBudget.js';
+import {explainQuery} from './QueryExplanation.js';
 import {bindingKey,referenceCell,type BindingView,type BindingNode,type BoundSelector,type BindingEdge} from './ComposableView.js';
 import type {BindingCell,BindingProof,BindingRow,ComposableGraphResult,ComposableQueryError,QueryValue,QueryCondition,QueryPattern,QueryAggregate,QueryGap} from './composableTypes.js';
 export interface ComposableDeps {catalog:ComposableCatalog;validator:Validator;open(plan:ComposablePlan,budget:ComposableBudget):Promise<BindingView>}
@@ -19,7 +20,7 @@ const identities=(v:BindingCell,expression?:QueryValue):unknown=>v.type==='refer
 export class ComposableEngine {
  private readonly cursorSecret=randomBytes(32);
  constructor(private readonly deps:ComposableDeps){}
- async execute(input:unknown,signal?:AbortSignal):Promise<ComposableGraphResult|ComposableQueryError>{
+ async execute(input:unknown,signal?:AbortSignal,trace?:(proofs:BindingProof[])=>void):Promise<ComposableGraphResult|ComposableQueryError>{
   try{
    if(!this.deps.catalog.admission.execute)throw new ComposableError('version-not-admitted','Version-2 query execution is not admitted.','none');
    const plan=compileComposable(input,this.deps.catalog,this.deps.validator),budget=new ComposableBudget(this.deps.catalog.limits,signal);
@@ -31,6 +32,11 @@ export class ComposableEngine {
     const result=await session.run();budget.check();await view.assertCurrent();
     const checked=this.deps.validator.validate(result,COMPOSABLE_BASE+'composable-graph-result.schema.yaml');
     if(!checked.valid)throw new Error('Invalid composable result: '+JSON.stringify(checked.errors));
+    if(trace){
+     const consulted=[...new Map([...(view.consultedProofs?.()??[]),...result.proofs].map(p=>[p.id,p])).values()];
+     if(consulted.length>this.deps.catalog.limits.maxProofs)throw new ComposableError('budget-exceeded','The consulted source set exceeds its evidence budget.','narrow-scope');
+     trace(consulted);
+    }
     return result;
    });
   }catch(error){
@@ -245,7 +251,7 @@ class Execution {
   if(base.proofs.length>this.deps.catalog.limits.maxProofs||base.rows.some(r=>r.proofIds.length>this.deps.catalog.limits.maxProofsPerRow))throw new ComposableError('budget-exceeded','The complete evidence exceeds the configured result budget; narrow the scope.','narrow-scope');
   const uncertainCount=this.plan.aggregate||Boolean(q.groupBy)||Boolean(q.distinct&&output.some(r=>Object.values(r.row.values).some(v=>v.type==='null'&&v.reason==='unavailable')));
   const result:ComposableGraphResult=coverage.complete?{...base,coverage:{state:'complete',scope:'authorized-only',evaluatedBindings:this.evaluated,count:{kind:'exact',value:output.length},gaps:[]}}:{...base,coverage:{state:'partial',scope:'authorized-only',evaluatedBindings:this.evaluated,count:uncertainCount?{kind:'unknown'}:{kind:'lower-bound',value:output.length},gaps:coverage.gaps.length?coverage.gaps:[{code:'incomplete-coverage',message:'The authorized source view is incomplete.'}]}};
-  if(q.explain)result.interpretation='Matched declared relationships within the authorized source snapshot; filters, grouping and distinct precede display pagination.';
+  if(q.explain)result.interpretation=explainQuery(q);
   if(Buffer.byteLength(JSON.stringify(result))>this.deps.catalog.limits.maxResultBytes)throw new ComposableError('budget-exceeded','The result exceeds the configured byte budget; select fewer columns or rows.','narrow-scope');
   return result;
  }

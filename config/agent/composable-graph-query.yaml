@@ -1,9 +1,9 @@
 version: 1
 queryVersion: 2
 admission:
-  stage: engine-only
+  stage: qualified-transports
   execute: true
-  advertise: false
+  advertise: true
 schemas:
   query: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml
   result: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml
@@ -11,13 +11,13 @@ schemas:
 transports:
 - id: http
   name: POST /api/search/graph
-  advertised: false
+  advertised: true
 - id: mcp
   name: lab.query
-  advertised: false
+  advertised: true
 - id: native
   name: lab_query
-  advertised: false
+  advertised: true
 - id: ui
   name: Find
   advertised: false

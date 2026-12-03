@@ -51,6 +51,13 @@ export class ApiError extends Error {
     }
 
     const bodyObj = body as Record<string, unknown> | null
+
+    // Versioned query errors retain their canonical repair instructions through
+    // the same authenticated request path as every other API response.
+    if(bodyObj?.queryVersion===2&&bodyObj.error&&typeof bodyObj.error==='object'){
+      const queryError=bodyObj.error as {code?:string;message?:string}
+      return new ApiError({status:response.status,code:queryError.code??`HTTP_${response.status}`,message:queryError.message??'Query unavailable.',details:bodyObj})
+    }
     
     // Server returns 'error' field for error messages
     const errorCode = bodyObj?.error as string | undefined

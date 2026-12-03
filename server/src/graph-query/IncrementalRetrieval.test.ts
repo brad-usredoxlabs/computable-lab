@@ -46,7 +46,7 @@ async function fixture(legacy=false){
  let svc=await createGraphQueryService(context);context.graphQueryService=svc;
  return {dir,records,entries,store,reads,jsonLd,projector,put,context,release,get svc(){return svc;},async restart(){await svc.close();store.get.mockClear();svc=await createGraphQueryService(context);context.graphQueryService=svc;await svc.rebuild();},async close(){await svc.close();jsonLd.close();await rm(dir,{recursive:true,force:true});}};
 }
-const reply=()=>({status:vi.fn(function(this:any){return this;}),send:vi.fn((x:any)=>x)});
+const reply=()=>({header:vi.fn(function(this:any){return this;}),status:vi.fn(function(this:any){return this;}),send:vi.fn((x:any)=>x)});
 const req=(actor:string,body:any)=>({headers:{actor},body,log:{error:vi.fn()}} as any);
 describe('incremental authorized retrieval boundary',()=>{
  it('never serves unversioned relationship ownership while a replacement generation is building',async()=>{

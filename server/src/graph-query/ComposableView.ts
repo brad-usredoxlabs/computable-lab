@@ -12,6 +12,7 @@ export interface BindingNode {id:string;kind:string;source:QuerySourceVersion;pr
 export interface BindingEdge {from:BindingNode;to:BindingNode;relation:string;proofs:BindingProof[];qualifiers?:Record<string,BindingCell>}
 export type BoundSelector={mode:'identity';value:string}|{mode:'exact';value:QuerySourceVersion}|{mode:'as-used';value:string};
 export interface BindingView {
+ consultedProofs?():BindingProof[];
  seedMatches?(alias:string,node:BindingNode):boolean;
  actorId:string;snapshot:Omit<QueryReadSnapshot,'queryHash'>;
  coverage():{complete:boolean;gaps:QueryGap[]};

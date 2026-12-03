@@ -70,9 +70,9 @@ export class GraphQueryEngine {
     this.resolveSpine = deps.resolveSpine;
   }
 
-  async executeComposable(query:unknown,signal?:AbortSignal):Promise<import('./composableTypes.js').ComposableGraphResult|import('./composableTypes.js').ComposableQueryError>{
+  async executeComposable(query:unknown,signal?:AbortSignal,trace?:(proofs:import('./composableTypes.js').BindingProof[])=>void):Promise<import('./composableTypes.js').ComposableGraphResult|import('./composableTypes.js').ComposableQueryError>{
     if(!this.composable)return {queryVersion:2,error:{code:'version-not-admitted',message:'No qualified composable source reader is installed.',recovery:'none'}};
-    return this.composable.execute(query,signal);
+    return this.composable.execute(query,signal,trace);
   }
 
   async execute(query: GraphQuery): Promise<GraphResult> {

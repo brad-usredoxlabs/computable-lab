@@ -18,7 +18,7 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 2009,
+  "filesScanned": 2011,
   "filesWithSites": 376,
   "counts": {
     "filesystem-read": 391,
@@ -10384,7 +10384,7 @@
     {
       "id": "f160cf9418730aa6c69b-0",
       "file": "server/src/graph-query/ComposableCatalog.ts",
-      "line": 20,
+      "line": 14,
       "column": 28,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -14096,7 +14096,7 @@
     {
       "id": "9eb24b6aaa98f5b3f564-0",
       "file": "server/src/provenance/ActionProvenanceService.ts",
-      "line": 37,
+      "line": 39,
       "column": 62,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -14112,7 +14112,7 @@
     {
       "id": "ab523889256239f71ce5-0",
       "file": "server/src/provenance/ActionProvenanceService.ts",
-      "line": 253,
+      "line": 281,
       "column": 24,
       "kind": "record-write",
       "method": "create",
@@ -15488,7 +15488,7 @@
     {
       "id": "71507598134b5b058a51-0",
       "file": "server/src/retrieval/SourceTools.ts",
-      "line": 36,
+      "line": 37,
       "column": 39,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -15504,7 +15504,7 @@
     {
       "id": "7968864c6921fe8d0bbc-0",
       "file": "server/src/retrieval/SourceTools.ts",
-      "line": 37,
+      "line": 38,
       "column": 22,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -15520,7 +15520,7 @@
     {
       "id": "4bb65d8472572bcc0bc6-0",
       "file": "server/src/retrieval/SourceTools.ts",
-      "line": 40,
+      "line": 41,
       "column": 25,
       "kind": "filesystem-read",
       "method": "readFileSync",

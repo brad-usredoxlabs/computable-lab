@@ -7,6 +7,7 @@ import type { GraphQueryService } from '../../graph-query/service.js';
 
 function makeReply() {
   return {
+    header: vi.fn(function header(this:unknown){return this;}),
     status: vi.fn(function status(this: unknown) { return this; }),
     send: vi.fn((payload: unknown) => payload),
   };

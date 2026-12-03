@@ -1,16 +1,10 @@
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {Validator} from '../validation/types.js';
-import type {BindingColumn,ComposableQueryError,QueryDiagnosticCode} from './composableTypes.js';
+import type {ComposableQueryError,QueryDiagnosticCode} from './composableTypes.js';
 export const COMPOSABLE_BASE='https://computable-lab.com/schema/computable-lab/query/';
-export interface CatalogField {id:string;type:BindingColumn['type']|'identity';path:string;unit?:string;availability:string}
-export interface CatalogNode {id:string;schemaId?:string;fields:CatalogField[];projectionPath?:string}
-export interface CatalogRelation {id:string;from:string[];to:string[];availability:string;qualifiers?:Array<{id:string;type:string;required:boolean}>}
-export interface ComposableCatalog {
- admission:{stage:string;execute:boolean;advertise:boolean};
- limits:{maxQueryBytes:number;maxPatterns:number;maxOptionalPatterns:number;maxBooleanDepth:number;maxPathLength:number;maxIntermediateBindings:number;maxRows:number;maxResultBytes:number;maxRecordReads:number;timeoutMs:number;maxCandidates:number;maxFieldReads:number;maxSteps:number;maxProofsPerRow:number;maxProofs:number};
- defaults:{snapshot:string;distinct:boolean;pageSize:number;pathMin:number;pathMax:number};nodes:CatalogNode[];relations:CatalogRelation[];
-}
+export type {CatalogField,CatalogNode,CatalogRelation,ComposableCatalog} from './composableTypes.js';
+import type {ComposableCatalog} from './composableTypes.js';
 export type QueryIssue=NonNullable<ComposableQueryError['error']['issues']>[number];
 export class ComposableError extends Error {
  constructor(readonly code:QueryDiagnosticCode,message:string,readonly recovery:ComposableQueryError['error']['recovery']='repair-query',readonly issues?:QueryIssue[]){super(message);}

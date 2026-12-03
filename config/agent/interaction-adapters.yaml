@@ -518,7 +518,7 @@ adapters:
         sourceAccess: current-source-acl
         retrieval: authorized-sources
       sourceRetrieval:
-        tools: [lab.search, lab.read_source, lab.action_history]
+        tools: [lab.search, lab.read_source, lab.action_history, lab.query, lab.query_capabilities]
         scope: authorized-sources
       version: 1.0.0
       title: Protocol source and branch review
@@ -672,7 +672,7 @@ adapters:
         sourceAccess: current-source-acl
         retrieval: authorized-sources
       sourceRetrieval:
-        tools: [lab.search, lab.read_source, lab.action_history]
+        tools: [lab.search, lab.read_source, lab.action_history, lab.query, lab.query_capabilities]
         scope: authorized-sources
       version: 1.0.0
       title: Attach the saved protocol
@@ -757,7 +757,7 @@ adapters:
         sourceAccess: current-source-acl
         retrieval: authorized-sources
       sourceRetrieval:
-        tools: [lab.search, lab.read_source, lab.action_history]
+        tools: [lab.search, lab.read_source, lab.action_history, lab.query, lab.query_capabilities]
         scope: authorized-sources
       version: 1.0.0
       continuation:
@@ -1205,7 +1205,7 @@ adapters:
         sourceAccess: current-source-acl
         retrieval: authorized-sources
       sourceRetrieval:
-        tools: [lab.search, lab.read_source, lab.action_history]
+        tools: [lab.search, lab.read_source, lab.action_history, lab.query, lab.query_capabilities]
         scope: authorized-sources
       interactionPolicy: {version: 1, mode: consequence-based}
       workflow:
@@ -1636,7 +1636,7 @@ adapters:
         sourceAccess: current-source-acl
         retrieval: authorized-sources
       sourceRetrieval:
-        tools: [lab.search, lab.read_source, lab.action_history]
+        tools: [lab.search, lab.read_source, lab.action_history, lab.query, lab.query_capabilities]
         scope: authorized-sources
       interactionPolicy: {version: 1, mode: consequence-based}
       workflow:
@@ -2095,7 +2095,7 @@ adapters:
         sourceAccess: current-source-acl
         retrieval: authorized-sources
       sourceRetrieval:
-        tools: [lab.search, lab.read_source, lab.action_history]
+        tools: [lab.search, lab.read_source, lab.action_history, lab.query, lab.query_capabilities]
         scope: authorized-sources
       version: 1.0.0
       title: Region Analysis
@@ -2479,7 +2479,7 @@ adapters:
         sourceAccess: current-source-acl
         retrieval: authorized-sources
       sourceRetrieval:
-        tools: [lab.search, lab.read_source, lab.action_history]
+        tools: [lab.search, lab.read_source, lab.action_history, lab.query, lab.query_capabilities]
         scope: authorized-sources
       version: 1.0.0
       continuation:

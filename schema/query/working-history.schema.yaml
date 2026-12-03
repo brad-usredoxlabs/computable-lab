@@ -59,3 +59,6 @@ $defs:
             retrievals:
               type: array
               items: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/citationReference'}
+            queries:
+              type: array
+              items: {$ref: 'https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml#/$defs/capture'}

@@ -6,6 +6,8 @@ import type {CapturedRequest,WorkingHistoryRequest,WorkingHistory} from './types
 export type {WorkingHistoryRequest,WorkingHistory} from './types.js';
 import {sourceToolPolicy} from '../retrieval/SourceTools.js';
 import {loadPassagePolicy} from '../retrieval/policy.js';
+import type {BindingProof,QueryCapture} from '../graph-query/composableTypes.js';
+import {retrievalAdmission} from '../retrieval/SourceRollout.js';
 
 const SCHEMA='https://computable-lab.com/schema/computable-lab/query/working-history.schema.yaml';
 /** Read only the actor-owned binding. Journal identities are not published record revisions. */
@@ -22,10 +24,21 @@ export async function workingHistory(service:ActionProvenanceService,actor:strin
   if(query.cursor){try{const c=JSON.parse(Buffer.from(query.cursor,'base64url').toString());if(c.context!==context||!Number.isSafeInteger(c.offset)||c.offset<0)throw new Error();offset=c.offset;}catch{throw Object.assign(new Error('Working history changed; reopen history.'),{status:400});}}
   const page=[...ids].reverse().slice(offset,offset+service.policy.budgets.maxJournalBatchEntries);
   const view=service.ctx.sourceReads?await service.ctx.sourceReads.view({userId:actor}):null;
+  const readableProof=async(proof:BindingProof)=>{
+   const source=proof.source;
+   if(source.kind==='historical-capture')return Boolean(await service.ctx.sourceRetrieval?.historical?.canReadLocator(source,view??undefined));
+   if(source.kind==='record')return Boolean(view?.ids.has(source.ref.id)&&view.ids.has(source.ref.revisionRef.id));
+   if(source.kind==='record-commit')return Boolean(view?.ids.has(source.recordId));
+   if(source.ownerId!==actor)return false;
+   if(source.group==='history-projections'&&!retrievalAdmission({appConfig:service.ctx.sourceRetrieval?.configuration()}).historicalReaderEnabled)return false;
+   const definitions={sources:'source',actions:'action',requests:'request','history-projections':'historicalProjection'};
+   const retained=await service.journal.read<any>(actor,source.group,source.entryId,definitions[source.group]);
+   return Boolean(retained&&contentHash(retained)===source.integrityHash&&(source.group!=='sources'||view?.ids.has(retained.recordId))&&(source.group!=='history-projections'||!retained.source.recordId||view?.ids.has(retained.source.recordId)));
+  };
   let bytes=0,consumed=0;
   for(const id of page){
    checkReadBudget();
-   const state=await service.journal.read<{actor:string;id:string;requestIds:string[];operation:{component:string;id:string};events:Array<{action:string;occurredAt:string;data:{execution?:{kind:string};failure?:{code:string}}}>;retrievals?:ResolvedCitationReference[]}>(actor,'actions',id,'action');
+   const state=await service.journal.read<{actor:string;id:string;requestIds:string[];operation:{component:string;id:string};events:Array<{action:string;occurredAt:string;data:{execution?:{kind:string};failure?:{code:string}}}>;retrievals?:ResolvedCitationReference[];queries?:QueryCapture[]}>(actor,'actions',id,'action');
    if(!state||state.actor!==actor){missing();consumed++;continue;}
    const requests:CapturedRequest[]=[];
    if(state.requestIds.length>service.policy.budgets.maxJournalBatchEntries)missing();
@@ -36,7 +49,9 @@ export async function workingHistory(service:ActionProvenanceService,actor:strin
    }
    const retrievals:ResolvedCitationReference[]=[];
    for(const ref of state.retrievals??[]){const l=ref.locator;if(l.kind==='historical-capture'){if(await service.ctx.sourceRetrieval?.historical?.canReadLocator(l,view??undefined))retrievals.push(ref);else missing();}else{const id=l.kind==='record'?l.ref.id:l.recordId;const allowed=view?.ids.has(id)&&(l.kind!=='record'||view.ids.has(l.ref.revisionRef.id));if(allowed)retrievals.push(ref);else missing();}}
-   const action={actionId:state.id,initiatingRequestId:state.requestIds[0]!,operation:state.operation,requests,events:state.events.map(e=>({action:e.action,occurredAt:e.occurredAt,...(e.data.execution?{executionKind:e.data.execution.kind}:{}),...(e.data.failure?{failureCode:e.data.failure.code}:{})})),retrievals};
+   const queries:QueryCapture[]=[];
+   for(const captured of state.queries??[]){let allowed=true;for(const proof of captured.proofs){checkReadBudget();try{if(!await readableProof(proof)){allowed=false;break;}}catch{allowed=false;break;}}if(allowed)queries.push(captured);else missing();}
+   const action={actionId:state.id,initiatingRequestId:state.requestIds[0]!,operation:state.operation,requests,events:state.events.map(e=>({action:e.action,occurredAt:e.occurredAt,...(e.data.execution?{executionKind:e.data.execution.kind}:{}),...(e.data.failure?{failureCode:e.data.failure.code}:{})})),retrievals,...(state.queries?{queries}:{})};
    bytes+=Buffer.byteLength(JSON.stringify(action));
    if(bytes>sourceToolPolicy.maxResultBytes/2){missing();if(!result.actions.length)consumed++;break;}
    result.actions.push(action);consumed++;

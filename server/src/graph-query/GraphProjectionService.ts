@@ -6,10 +6,10 @@ import type {RecordWriteBatch} from '../store/transactionTypes.js';
 import type {JsonLdIndex} from '../jsonld-index/JsonLdIndex.js';
 import {GraphEdgeIndex} from './GraphEdgeIndex.js';
 import {GraphProjector,type ProjectableEventGraph} from './GraphProjector.js';
-import type {GraphNode,GraphEdge} from './types.js';
+import type {GraphNode,GraphEdge,GraphFreshness} from './types.js';
+export type {GraphFreshness} from './types.js';
 import {retrievalPolicy} from '../security/SourceReadService.js';
 
-export interface GraphFreshness {state:'ready'|'building'|'unavailable';version:number;generation?:string;watermark?:string;complete:boolean}
 /** Disposable derived state. Checkpoints are per-source hashes, not timestamps.
  * An interrupted backfill resumes; publication never clears the active graph. */
 export class GraphProjectionService {

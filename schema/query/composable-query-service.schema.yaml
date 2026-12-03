@@ -1,0 +1,47 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml
+title: Read-only composable query transport and private capture contracts
+$defs:
+  capabilitiesRequest:
+    type: object
+    additionalProperties: false
+  capabilities:
+    type: object
+    additionalProperties: false
+    required: [queryVersions, readOnly, catalog]
+    properties:
+      queryVersions: {const: [1, 2]}
+      readOnly: {const: true}
+      catalog:
+        $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-catalog.schema.yaml
+  response:
+    anyOf:
+    - $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml
+    - $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml#/$defs/error
+  capabilitiesResponse:
+    anyOf:
+    - $ref: '#/$defs/capabilities'
+    - $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml#/$defs/error
+  capture:
+    type: object
+    additionalProperties: false
+    required: [id, query, interpretation, proofs, outcome, resultHash, observedAt]
+    properties:
+      id: {type: string, pattern: '^[a-f0-9]{64}$'}
+      # A redacted submitted representation, including invalid attempts. This
+      # is retained data and must never be executed as a trusted plan on replay.
+      query: {type: object}
+      interpretation: {type: string}
+      proofs:
+        $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml#/properties/proofs
+      outcome:
+        type: object
+        additionalProperties: false
+        required: [state, rowCount]
+        properties:
+          state: {enum: [complete, partial, unavailable, error]}
+          rowCount: {type: integer, minimum: 0}
+          error:
+            $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-result.schema.yaml#/$defs/error/properties/error
+      resultHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      observedAt: {type: string, format: date-time}

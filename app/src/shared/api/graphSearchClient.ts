@@ -5,100 +5,23 @@
  * this file is the only place the frontend touches that DSL.
  */
 
-import { API_BASE } from './base'
+import { request } from './client'
+import type { GraphQuery, GraphResult, GraphNode } from '../../../../server/src/graph-query/types'
+import type { ComposableGraphQuery, ComposableGraphResult, QueryCapabilities } from '../../../../server/src/graph-query/composableTypes'
+export type { GraphQuery, GraphResult, GraphNode, GraphNodeSource, GraphEdge, QueryScope, QueryCondition, ConditionOperator, AggregateMeasure, FindQuery as GraphFindQuery } from '../../../../server/src/graph-query/types'
+export type { ComposableGraphQuery, ComposableGraphResult, ComposableQueryError, QueryCapabilities } from '../../../../server/src/graph-query/composableTypes'
+import type { FindQuery as GraphFindQuery } from '../../../../server/src/graph-query/types'
 
-export type ConditionOperator =
-  | '='
-  | '!='
-  | '>'
-  | '>='
-  | '<'
-  | '<='
-  | 'contains'
-  | 'in'
-  | 'not_in'
-
-export interface QueryCondition {
-  field: string
-  operator: ConditionOperator
-  value: unknown
+export function graphSearch(query: GraphQuery): Promise<GraphResult> {
+  return request('/search/graph', {method:'POST',body:JSON.stringify(query)})
 }
 
-export interface QueryScope {
-  type: 'Study' | 'Experiment' | 'Run' | 'Plate' | 'Well' | 'Project' | 'Collection' | 'Selection'
-  id: string
-  from?: string
-  to?: string
+export function graphQuery(query:ComposableGraphQuery,signal?:AbortSignal):Promise<ComposableGraphResult>{
+  return request('/search/graph',{method:'POST',body:JSON.stringify(query),...(signal?{signal}:{})})
 }
 
-export interface AggregateMeasure {
-  name: string
-  field: string
-  op: 'count' | 'sum' | 'mean' | 'median' | 'min' | 'max' | 'stddev' | 'first' | 'last' | 'distinct_count'
-}
-
-export interface GraphFindQuery {
-  op: 'find'
-  type: string
-  where?: QueryCondition[]
-  scope?: QueryScope
-  limit?: number
-  order?: { field: string; direction?: 'asc' | 'desc' }
-  explain?: boolean
-}
-
-export type GraphQuery = GraphFindQuery
-
-export interface GraphNodeSource {
-  recordId: string
-  path?: string
-  eventId?: string
-}
-
-export interface GraphNode {
-  id: string
-  type: string
-  label: string
-  properties?: Record<string, unknown>
-  source?: GraphNodeSource
-}
-
-export interface GraphEdge {
-  source: string
-  verb: string
-  target: string
-  direction?: 'out' | 'in'
-  sourceType?: string
-  targetType?: string
-}
-
-export interface GraphResult {
-  query_id: string
-  result_type: 'object' | 'collection' | 'subgraph' | 'path' | 'aggregate' | 'scalar' | 'boolean'
-  objects: GraphNode[]
-  relationships: GraphEdge[]
-  provenance?: string[][]
-  summary: {
-    count: number
-    groups?: Record<string, Record<string, unknown>>
-    collection?: string
-    selection?: string
-    nextCursor?: string
-  }
-  explain?: string
-}
-
-export async function graphSearch(query: GraphQuery): Promise<GraphResult> {
-  const res = await fetch(`${API_BASE}/search/graph`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(query),
-  })
-  if (!res.ok) {
-    const detail = await safeJson(res)
-    throw new Error(detail?.error ?? `graph search failed: ${res.status}`)
-  }
-  return (await res.json()) as GraphResult
+export function graphQueryCapabilities():Promise<QueryCapabilities>{
+  return request('/search/graph/capabilities')
 }
 
 export interface PlanResult {
@@ -108,51 +31,20 @@ export interface PlanResult {
 }
 
 /** Plan a natural-language request into a structured query (spec §16). */
-export async function graphPlanSearch(text: string): Promise<PlanResult> {
-  const res = await fetch(`${API_BASE}/search/graph/plan`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-  })
-  if (!res.ok) {
-    const detail = await safeJson(res)
-    throw new Error(detail?.error ?? `graph plan failed: ${res.status}`)
-  }
-  return (await res.json()) as PlanResult
+export function graphPlanSearch(text: string): Promise<PlanResult> {
+  return request('/search/graph/plan',{method:'POST',body:JSON.stringify({text})})
 }
 
-export async function createGraphCollection(nodeIds: string[]): Promise<{ handle: string }> {
-  const res = await fetch(`${API_BASE}/search/graph/collections`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nodeIds }),
-  })
-  if (!res.ok) throw new Error(`create collection failed: ${res.status}`)
-  return (await res.json()) as { ok: boolean; handle: string }
+export function createGraphCollection(nodeIds: string[]): Promise<{ handle: string }> {
+  return request('/search/graph/collections',{method:'POST',body:JSON.stringify({nodeIds})})
 }
 
-export async function createGraphSelection(collection: string, nodeIds: string[]): Promise<{ handle: string }> {
-  const res = await fetch(`${API_BASE}/search/graph/selections`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ collection, nodeIds }),
-  })
-  if (!res.ok) throw new Error(`create selection failed: ${res.status}`)
-  return (await res.json()) as { ok: boolean; handle: string }
+export function createGraphSelection(collection: string, nodeIds: string[]): Promise<{ handle: string }> {
+  return request('/search/graph/selections',{method:'POST',body:JSON.stringify({collection,nodeIds})})
 }
 
-export async function graphAiContext(selection: string, prompt: string): Promise<{
-  prompt: string
-  selection: string
-  nodeIds: string[]
-}> {
-  const res = await fetch(`${API_BASE}/search/graph/ai-context`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ selection, prompt }),
-  })
-  if (!res.ok) throw new Error(`ai-context failed: ${res.status}`)
-  return (await res.json()) as { prompt: string; selection: string; nodeIds: string[] }
+export function graphAiContext(selection: string, prompt: string): Promise<{prompt:string;selection:string;nodeIds:string[]}> {
+  return request('/search/graph/ai-context',{method:'POST',body:JSON.stringify({selection,prompt})})
 }
 
 export interface VesselContextResult {
@@ -162,22 +54,8 @@ export interface VesselContextResult {
 }
 
 /** Find tube / stock / aliquot vessel contexts that hold a material. */
-export async function graphContext(material: string): Promise<VesselContextResult> {
-  const res = await fetch(`${API_BASE}/search/graph/context`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ material }),
-  })
-  if (!res.ok) throw new Error(`graph context failed: ${res.status}`)
-  return (await res.json()) as VesselContextResult
-}
-
-async function safeJson(res: Response): Promise<{ error?: string } | null> {
-  try {
-    return (await res.json()) as { error?: string }
-  } catch {
-    return null
-  }
+export function graphContext(material: string): Promise<VesselContextResult> {
+  return request('/search/graph/context',{method:'POST',body:JSON.stringify({material})})
 }
 
 /** Convenience for the demo/wells query the Find UI builds (dotted expansion). */

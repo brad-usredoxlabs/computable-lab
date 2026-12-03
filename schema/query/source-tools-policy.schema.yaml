@@ -11,6 +11,7 @@ required:
 - guidance
 - tools
 - history
+- queryHistory
 properties:
   version:
     const: 1
@@ -54,6 +55,8 @@ properties:
           - search
           - readSource
           - actionHistory
+          - query
+          - queryCapabilities
         inputSchema:
           type: string
           minLength: 1
@@ -63,6 +66,13 @@ properties:
         description:
           type: string
           minLength: 1
+  queryHistory:
+    type: object
+    additionalProperties: false
+    required: [maxEntriesPerAction, maxEntryBytes]
+    properties:
+      maxEntriesPerAction: {type: integer, minimum: 1}
+      maxEntryBytes: {type: integer, minimum: 1024}
   history:
     type: object
     additionalProperties: false

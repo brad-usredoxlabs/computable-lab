@@ -1014,6 +1014,7 @@ export function registerRoutes(
   const { graphSearchHandlers } = options;
   if (graphSearchHandlers) {
     fastify.post('/search/graph', graphSearchHandlers.search.bind(graphSearchHandlers));
+    fastify.get('/search/graph/capabilities', graphSearchHandlers.capabilities.bind(graphSearchHandlers));
     fastify.post('/search/graph/plan', graphSearchHandlers.plan.bind(graphSearchHandlers));
     fastify.post('/search/graph/collections', graphSearchHandlers.createCollection.bind(graphSearchHandlers));
     fastify.post('/search/graph/selections', graphSearchHandlers.createSelection.bind(graphSearchHandlers));

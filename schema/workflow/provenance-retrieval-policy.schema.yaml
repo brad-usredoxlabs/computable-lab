@@ -48,6 +48,12 @@ properties:
           type: array
           uniqueItems: true
           items: {type: string, minLength: 1}
+      privateOperations:
+        type: object
+        additionalProperties:
+          type: array
+          uniqueItems: true
+          items: {type: string, minLength: 1}
       nativeResultBindings:
         type: array
         items:
@@ -636,6 +642,8 @@ properties:
         name:
           enum:
             - lab.search
+            - lab.query
+            - lab.query_capabilities
             - lab.read_source
             - lab.action_history
         inputSchema:

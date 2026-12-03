@@ -32,12 +32,12 @@ const valid=(value:unknown,id:string)=>{const result=validator.validate(value,id
 const invalid=(value:unknown,id:string)=>expect(validator.validate(value,id).valid).toBe(false);
 
 describe('version-2 composable graph contracts',()=>{
- it('loads strict internal-execution capabilities and the declared UI workflow',async()=>{
+ it('loads strict qualified read capabilities and the declared UI workflow',async()=>{
   valid(catalog,catalogId);
-  expect(catalog.admission).toMatchObject({stage:'engine-only',execute:true,advertise:false});
+  expect(catalog.admission).toMatchObject({stage:'qualified-transports',execute:true,advertise:true});
   expect(catalog.experience).toMatchObject({purpose:'Find relevant lab information and understand why it matches',primaryAction:'Find',additionalConfirmation:false});
   expect(catalog.experience.optionalControls).toContain('structured-query');
-  invalid({...catalog,admission:{...catalog.admission,advertise:true}},catalogId);
+  invalid({...catalog,admission:{...catalog.admission,stage:'engine-only',advertise:true}},catalogId);
   invalid({...catalog,experience:{...catalog.experience,additionalConfirmation:true}},catalogId);
   for(const kind of catalog.nodes)for(const field of kind.fields){
    if(field.schemaRef)expect(validator.getSchema(field.schemaRef),field.schemaRef).toBeDefined();
@@ -71,11 +71,11 @@ describe('version-2 composable graph contracts',()=>{
   invalid({...fixtures.cases[0].query,actor:'USR-OTHER'},queryId);
   invalid({...fixtures.cases[0].query,sql:'SELECT * FROM private_records'},queryId);
  });
- it('publishes portable MCP/UI schemas without advertising or executing a new tool',()=>{
+ it('publishes portable schemas and advertises only the qualified read transports',()=>{
   const portable=portableSchema({validator},[queryId]);
   expect(validator.validateWithSchema(fixtures.cases[0].query,{$schema:'https://json-schema.org/draft/2020-12/schema',...portable}).valid).toBe(true);
   expect(validator.validateWithSchema({...fixtures.cases[0].query,actor:'USR-OTHER'},{$schema:'https://json-schema.org/draft/2020-12/schema',...portable}).valid).toBe(false);
-  for(const tool of catalog.transports)expect(tool.advertised).toBe(false);
+  for(const tool of catalog.transports)expect(tool.advertised).toBe(tool.id!=='ui');
  });
  it('uses actual record and private-journal source identities while preserving honest null and count states',async()=>{
   const h=await recordHarness(),r=await retrievalFixture(h.ctx,h.root);

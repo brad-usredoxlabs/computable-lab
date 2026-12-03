@@ -233,7 +233,7 @@ export interface GraphResultSummary {
 }
 
 export interface GraphResult {
-  freshness?: import('./GraphProjectionService.js').GraphFreshness;
+  freshness?: GraphFreshness;
   query_id: string;
   result_type: ResultType;
   objects: GraphNode[];
@@ -242,3 +242,6 @@ export interface GraphResult {
   summary: GraphResultSummary;
   explain?: string;
 }
+
+/** Browser-safe projection status; no storage implementation dependency. */
+export interface GraphFreshness {state:'ready'|'building'|'unavailable';version:number;generation?:string;watermark?:string;complete:boolean}

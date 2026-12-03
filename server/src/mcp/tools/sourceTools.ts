@@ -13,13 +13,20 @@ export function registerSourceTools(server: McpServer, ctx: AppContext, registry
         const policy = sourceToolPolicy.tools.find(t => t.agentName === definition.function.name)!;
         const run = async (args: Record<string, unknown>) => {
             try {
-                return jsonResult(await executeSourceTool(ctx, policy.name, args));
+                const value=await executeSourceTool(ctx, policy.name, args);
+                const failed=value&&typeof value==='object'&&'queryVersion' in value&&'error' in value;
+                return {...jsonResult(value),...(failed?{isError:true}:{})};
             }
             catch (error) {
                 return errorResult(error instanceof Error ? error.message : 'Source unavailable.');
             }
         };
-        server.registerTool(policy.name, { description: definition.function.description, inputSchema: z.fromJSONSchema(definition.function.parameters), annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }, async (args) => run(args as Record<string, unknown>));
+        // The SDK needs an object adapter, not a second validator. Preserve all
+        // submitted fields for Ajv and advertise the exact portable JSON Schema,
+        // including recursive/conditional source contracts unsupported by Zod's
+        // JSON-Schema importer. Metadata owns only the advertised schema.
+        const transport=z.object({}).catchall(z.unknown()).meta({$schema:'https://json-schema.org/draft/2020-12/schema',...definition.function.parameters});
+        server.registerTool(policy.name, { description: definition.function.description, inputSchema: transport, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }, async (args) => run(args as Record<string, unknown>));
         registry?.register({ name: policy.agentName, description: definition.function.description, inputSchema: definition.function.parameters, handler: async (args, actor) => actor ? withReadActor(actor, () => run(args)) : run(args) });
     }
 }

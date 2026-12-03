@@ -15,12 +15,26 @@ import type { FastifyRequest, FastifyReply } from 'fastify';
 import {assertGraphQuery} from '../../graph-query/GraphContracts.js';
 import {withReadActor} from '../../security/SourceReadService.js';
 import type { GraphQueryService } from '../../graph-query/service.js';
+import type {ComposableQueryError} from '../../graph-query/composableTypes.js';
+
+const versioned=(value:unknown)=>Boolean(value&&typeof value==='object'&&('queryVersion' in value||'op' in value&&value.op==='match'));
+function queryStatus(result:unknown){
+  if(!result||typeof result!=='object'||!('error' in result))return 200;
+  const code=(result as ComposableQueryError).error.code;
+  return code==='unauthenticated'?401:['version-not-admitted','source-unavailable','version-unavailable','index-not-current','extraction-unavailable'].includes(code)?503:['budget-exceeded','cancelled'].includes(code)?422:400;
+}
 
 export class GraphSearchHandlers {
   constructor(private readonly svc: GraphQueryService) {}
 
   async search(request: FastifyRequest, reply: FastifyReply) {
     const body = request.body as unknown;
+    reply.header('Cache-Control','no-store');
+    if(versioned(body)){
+      const controller=new AbortController(),aborted=()=>controller.abort();request.raw?.once('aborted',aborted);
+      try{const result=await this.svc.queries.execute(body,{transport:'http'},controller.signal);return reply.code(queryStatus(result)).send(result);}
+      finally{request.raw?.removeListener('aborted',aborted);}
+    }
     if (body === null || typeof body !== 'object') {
       return reply.status(400).send({ error: 'Body must be a JSON object containing a GraphQuery' });
     }
@@ -38,6 +52,11 @@ export class GraphSearchHandlers {
       request.log.error({ err, body }, 'Graph query failed');
       return reply.status((err as {status?:number}).status??500).send({ error: 'Graph query unavailable',freshness:{state:'unavailable',complete:false} });
     }
+  }
+
+  async capabilities(request:FastifyRequest,reply:FastifyReply){
+    reply.header('Cache-Control','no-store');const result=this.svc.queries.capabilities(request.query??{},{transport:'http'});
+    return reply.code(queryStatus(result)).send(result);
   }
 
   async createCollection(request: FastifyRequest, reply: FastifyReply) {
@@ -107,11 +126,12 @@ export class GraphSearchHandlers {
 
 export function createGraphSearchHandlers(svc: GraphQueryService): GraphSearchHandlers {
   const handlers=new GraphSearchHandlers(svc);
-  for(const name of ['search','createCollection','createSelection','plan','context','aiContext'] as const){
+  for(const name of ['search','capabilities','createCollection','createSelection','plan','context','aiContext'] as const){
     const handler=handlers[name].bind(handlers);
     handlers[name]=(async(request:FastifyRequest,reply:FastifyReply)=>{
+      reply.header('Cache-Control','no-store');
       const user=await svc.identity?.resolveRequestUser(request,{requireExplicitIdentity:true});
-      if(!user?.userId)return reply.status(401).send({error:'An authenticated read actor is required.'});
+      if(!user?.userId)return reply.status(401).send(versioned(request.body)||name==='capabilities'?{queryVersion:2,error:{code:'unauthenticated',message:'An authenticated read actor is required.',recovery:'none'}}:{error:'An authenticated read actor is required.'});
       try{return await withReadActor({userId:user.userId},()=>handler(request as never,reply));}
       catch(error){return reply.status((error as {status?:number}).status??500).send({error:'Read unavailable.'});}
     }) as typeof handlers[typeof name];

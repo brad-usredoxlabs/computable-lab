@@ -13,6 +13,8 @@ journal:
   maxRecoveryActors: 10
   scientificOperations:
     gc-review: [identify-gc-standard, finish-gc-review, save-working-standard, save-working-analysis, save-gc-sample-collection, save-gc-comparison, finish-gc-comparison]
+  privateOperations:
+    graph-query: [query]
   nativeResultBindings:
     - {path: analysisRunId, namespace: run}
   nativeInputBindings:
@@ -257,6 +259,22 @@ capabilities:
   - name: lab.action_history
     inputSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/historyRequest
     resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/historyResult
+    advertised: true
+    readOnly: true
+    additionalConfirmation: false
+    consequence: presentation
+    actorBinding: trusted-execution-context
+  - name: lab.query
+    inputSchema: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml
+    resultSchema: https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml#/$defs/response
+    advertised: true
+    readOnly: true
+    additionalConfirmation: false
+    consequence: presentation
+    actorBinding: trusted-execution-context
+  - name: lab.query_capabilities
+    inputSchema: https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml#/$defs/capabilitiesRequest
+    resultSchema: https://computable-lab.com/schema/computable-lab/query/composable-query-service.schema.yaml#/$defs/capabilitiesResponse
     advertised: true
     readOnly: true
     additionalConfirmation: false

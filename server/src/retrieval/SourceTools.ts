@@ -14,12 +14,13 @@ export interface SourceToolPolicy {
     enabled: boolean;
     maxResultBytes: number;
     maxCitationsPerAction: number;
+    queryHistory:{maxEntriesPerAction:number;maxEntryBytes:number};
     requiredReadGates: string[];
     guidance: string;
     tools: Array<{
         name: string;
         agentName: string;
-        operation: 'search' | 'readSource' | 'actionHistory';
+        operation: 'search' | 'readSource' | 'actionHistory' | 'query' | 'queryCapabilities';
         inputSchema: string;
         resultSchema: string;
         description: string;
@@ -44,10 +45,10 @@ export const sourceAgentToolNames = sourceToolsEnabled ? sourceToolPolicy.tools.
     advertised: boolean;
 }) => c.name === t.name && c.advertised)).map(t => t.agentName) : [];
 export const sourceRetrievalGuidance = sourceToolsEnabled ? sourceToolPolicy.guidance : '';
-export function sourceToolDefinitions(ctx: Pick<AppContext, 'validator'> & Partial<Pick<AppContext,'appConfig'>>, names?: string[],scope:RetrievalScope={transport:'mcp'}): ToolDefinition[] {
+export function sourceToolDefinitions(ctx: Pick<AppContext, 'validator'> & Partial<Pick<AppContext,'appConfig'|'graphQueryService'>>, names?: string[],scope:RetrievalScope={transport:'mcp'}): ToolDefinition[] {
     if (!sourceToolsEnabled||!retrievalAdmission(ctx,scope).allowed)
         return [];
-    return sourceToolPolicy.tools.filter(t => sourceAgentToolNames.includes(t.agentName) && (!names || names.includes(t.name))).map(t => {
+    return sourceToolPolicy.tools.filter(t => sourceAgentToolNames.includes(t.agentName) && (!names || names.includes(t.name)) && (!['query','queryCapabilities'].includes(t.operation)||ctx.graphQueryService?.queries.available(scope))).map(t => {
         const portable = portableSchema(ctx, [t.inputSchema]), root = portable.$defs.native0;
         return { type: 'function', function: { name: t.agentName, description: t.description, parameters: { ...root, $defs: portable.$defs } } };
     });
@@ -56,12 +57,20 @@ export function sourceToolDefinitions(ctx: Pick<AppContext, 'validator'> & Parti
 export async function executeSourceTool(ctx: AppContext, name: string, args: Record<string, unknown>,scope:RetrievalScope={transport:'mcp'}): Promise<unknown> {
     assertActionActor(currentReadActor()?.userId);
     const tool = sourceToolPolicy.tools.find(t => t.name === name || t.agentName === name);
-    if (!ctx.sourceRetrieval || !tool || !sourceAgentToolNames.includes(tool.agentName)||!retrievalAdmission(ctx,scope).allowed)
+    if (!ctx.sourceRetrieval || !tool || !sourceAgentToolNames.includes(tool.agentName)||!['query','queryCapabilities'].includes(tool.operation)&&!retrievalAdmission(ctx,scope).allowed)
         throw new Error('The source retrieval capability is unavailable.');
-    if (!ctx.validator.validate(args, tool.inputSchema).valid)
+    if (tool.operation!=='query'&&!ctx.validator.validate(args, tool.inputSchema).valid)
         throw Object.assign(new Error('Invalid source retrieval arguments.'), { status: 400 });
     let value: unknown, citations: Citation[] = [];
-    if (tool.operation === 'search') {
+    if(tool.operation==='query'||tool.operation==='queryCapabilities'){
+        if(!ctx.graphQueryService)throw new Error('The query service is unavailable.');
+        value=tool.operation==='query'?await ctx.graphQueryService.queries.execute(args,scope):ctx.graphQueryService.queries.capabilities(args,scope);
+        if(tool.operation==='query'&&value&&typeof value==='object'&&'rows' in value){
+            const result=value as import('../graph-query/composableTypes.js').ComposableGraphResult;
+            citations=[...new Map(result.rows.flatMap(row=>Object.values(row.values).flatMap(cell=>cell.type==='citations'?cell.value:[])).map(c=>[c.id,c])).values()];
+        }
+    }
+    else if (tool.operation === 'search') {
         const result = await ctx.sourceRetrieval.search(args as unknown as SearchRequest);
         value = result;
         citations = result.hits.map(hit => hit.citation);

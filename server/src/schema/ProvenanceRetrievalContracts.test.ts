@@ -214,7 +214,7 @@ describe('declarative policy and adoption inventory', () => {
     }
     expect(policy.sourceAdapters['repository-markdown'].enabled).toBe(false);
     expect(policy.sourceAdapters['repository-markdown'].roots).toEqual([]);
-    expect(policy.capabilities.map((tool: any) => tool.name)).toEqual(['lab.search', 'lab.read_source', 'lab.action_history']);
+    expect(policy.capabilities.map((tool: any) => tool.name)).toEqual(['lab.search', 'lab.read_source', 'lab.action_history','lab.query','lab.query_capabilities']);
     expect(policy.capabilities.every((tool: any) => tool.advertised && tool.readOnly && !tool.additionalConfirmation)).toBe(true);
   });
   it('binds source adapters and capabilities to installed schema definitions', async () => {

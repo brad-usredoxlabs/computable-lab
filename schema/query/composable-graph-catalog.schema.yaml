@@ -34,10 +34,19 @@ properties:
         enum:
         - contract-only
         - engine-only
+        - qualified-transports
       execute:
         type: boolean
       advertise:
-        const: false
+        type: boolean
+    allOf:
+    - if:
+        properties:
+          advertise: {const: true}
+      then:
+        properties:
+          stage: {const: qualified-transports}
+          execute: {const: true}
   schemas:
     type: object
     additionalProperties: false
@@ -72,7 +81,7 @@ properties:
           type: string
           minLength: 1
         advertised:
-          const: false
+          type: boolean
     minItems: 4
     maxItems: 4
   operators:
