@@ -15,6 +15,8 @@ type: object
 unevaluatedProperties: false
 allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
+- if: {properties: {verb: {const: supports_generalization}}, required: [verb]}
+  then: {properties: {sourceType: {const: assertion}, targetType: {const: claim}}}
 
 required: [ kind, recordId, sourceType, sourceId, targetType, targetId, verb ]
 
@@ -28,7 +30,7 @@ properties:
 
   sourceType:
     type: string
-    enum: [ project, run, claim, protocol, material, labware, equipment, person, document ]
+    enum: [ assertion, project, run, claim, protocol, material, labware, equipment, person, document ]
     description: "The type of the source object."
 
   sourceId:
@@ -53,6 +55,7 @@ properties:
       - contradicts
       - qualifies
       - inconclusive_for
+      - supports_generalization
       # Project → Claim
       - investigates
       - depends_on

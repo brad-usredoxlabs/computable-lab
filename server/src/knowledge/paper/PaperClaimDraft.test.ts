@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { readFile, mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { recordHarness } from '../../contracts/recordHarness.js';
+import { create, recordHarness } from '../../contracts/recordHarness.js';
 import { discoverComponents } from '../../agent-runtime/ComponentCatalogue.js';
 import { InteractionController } from '../../agent-runtime/InteractionController.js';
 import { AgentTaskRuntime } from '../../agent-runtime/AgentTaskRuntime.js';
@@ -16,11 +16,38 @@ import { proposalSchema } from './PaperClaimExtraction.js';
 import type { RankedCandidate } from '../../resolve/types.js';
 import type { AgentTaskState } from '../../agent-runtime/types.js';
 
+import { IndexManager } from '../../index/IndexManager.js';
+import { SourceVersions } from '../../retrieval/SourceVersions.js';
+import { loadPassagePolicy } from '../../retrieval/policy.js';
+import { SourceReadService, withReadActor } from '../../security/SourceReadService.js';
+import { PaperEvidenceReader } from './PaperEvidence.js';
+import { ActionProvenanceService } from '../../provenance/ActionProvenanceService.js';
+import { withUserDecision } from '../../provenance/ActionContext.js';
+import type { PublicationTicket } from './claimTypes.js';
+import type { PublicationReceipt } from './PaperPublication.js';
+import { object, RecordRevisionService } from '../../revisions/RecordRevisionService.js';
 const actor = 'USR-CONTRACT',
   original = 'clofibrate increases the proportion of fatty acids that are MUFA';
 it('admits the private draft component and keeps chat, UI, source evidence and review on one version', async () => {
   const f = await recordHarness();
   try {
+    const ownership = { owner: 'creator', filedTo: 'none', editRoles: ['owner'], shareTargets: ['user'] };
+    await create(f.ctx, 'ownership-policy', {
+      kind: 'ownership-policy',
+      recordId: 'OWN-LAB-DEFAULT',
+      title: 'Shared lab defaults',
+      scope: { type: 'lab', id: 'lab' },
+      labOwnerUserId: actor,
+      fallback: { ...ownership, visibility: 'private' },
+      kindRules: [
+        'claim',
+        'evidence',
+        'paper-publication',
+        'paper-claim-draft',
+        'paper-source',
+        'record-revision',
+      ].map((kind) => ({ ...ownership, kind, visibility: 'public' })),
+    });
     const entry = (await discoverComponents(f.ctx, { componentId: 'paper-intake' })).components[0]!;
     expect(entry.availability.reasons).toEqual([]);
     const bytes = await readFile(
@@ -119,9 +146,16 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
       controller = new InteractionController(f.ctx, root, actor),
       runtime = new AgentTaskRuntime(f.ctx, root, actor);
     const binding = { endpoint: 'literature' as const, scope: 'paper-intake', threadId: 'thread-paper' };
+    const project = await create(f.ctx, 'study', {
+      kind: 'study',
+      recordId: 'STU-PAPER',
+      title: 'Lipid studies',
+      shortSlug: 'lipid-studies',
+    });
+    await f.ctx.authorizationService.ensureOwnerPolicy(project, actor);
     const start = (await controller.start({
       adapterId: 'paper-intake',
-      input: { binding, requestId: 'begin' },
+      input: { binding, projectId: project.recordId, requestId: 'begin' },
     })) as { state: AgentTaskState };
     const id = start.state.conversationId,
       task = start.state.tasks.at(-1)!,
@@ -256,6 +290,220 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
     await expect(
       new InteractionController(f.ctx, root, 'USR-OTHER').dispatch(id, 'workingAnalysis'),
     ).rejects.toThrow();
+    const save = (t: PublicationTicket, conv = id, taskOwner = task.taskId, actionOwner = actionId) =>
+      withUserDecision(actor, t.review, () =>
+        controller.dispatch(conv, 'save', {
+          taskId: taskOwner,
+          actionId: actionOwner,
+          operation: 'save-paper-selection',
+          ...t,
+        }),
+      ) as Promise<{ publication: PublicationReceipt; working: typeof s }>;
+    const provenance = new ActionProvenanceService(f.ctx, root);
+    f.ctx.actionProvenance = provenance;
+    async function publicationEvents() {
+      const ids = await provenance.journal.pending(actor, 100);
+      const events = [];
+      for (const id of ids) {
+        const state = await provenance.journal.read<{ events: Array<{ action: string }> }>(
+          actor,
+          'actions',
+          id,
+          'action',
+        );
+        events.push(
+          ...(state?.events ?? [])
+            .map((e) => e.action)
+            .filter((phase) => ['provenance_scientific_saved', 'provenance_user_confirmed'].includes(phase)),
+        );
+      }
+      return events.sort();
+    }
+    const stale = s.ticket!;
+    await expect(save(stale)).rejects.toThrow(/comparison groups/);
+    await write({
+      operation: 'add-paper-claim',
+      expectedVersion: 6,
+      statement: 'Leave this finding private in draft.',
+    });
+    const comparisonReview = {
+      experimentalUnit: 'Mouse',
+      intervention: 'Clofibrate',
+      comparator: 'Vehicle',
+      coverage: 'All measured fatty acids',
+      pool: 'Liver PS/PI',
+      basis: 'molar-group-mean-abundance',
+    } as const;
+    await write({
+      operation: 'edit-paper-claim',
+      candidateId: c.id,
+      expectedVersion: 7,
+      comparisonReview,
+      proposition: { subject: 'clofibrate', predicate: 'CL:increases_relative_to_comparator' },
+    });
+    await expect(save(stale)).rejects.toThrow(/changed/);
+    const prepared = (
+      await write({
+        operation: 'prepare-paper-selection',
+        expectedVersion: 8,
+        items: [c.id, broad.id],
+        linkProject: true,
+      })
+    ).working.ticket!;
+    const authorize = f.ctx.authorizationService.canAccess.bind(f.ctx.authorizationService);
+    const revokedProject = vi
+      .spyOn(f.ctx.authorizationService, 'canAccess')
+      .mockImplementation((user, mode, record, acl) =>
+        record.recordId === project.recordId && mode === 'write'
+          ? Promise.resolve(false)
+          : authorize(user, mode, record, acl),
+      );
+    try {
+      await expect(save(prepared)).rejects.toThrow();
+    } finally {
+      revokedProject.mockRestore();
+    }
+    await expect(
+      controller.dispatch(id, 'save', {
+        taskId: task.taskId,
+        actionId,
+        operation: 'save-paper-selection',
+        ...prepared,
+      }),
+    ).rejects.toThrow(/Use Save selected claims/);
+    const originalGet = papers.get.bind(papers);
+    const changedQuote = vi.spyOn(papers, 'get').mockImplementation(async (...args) => {
+      const review = await originalGet(...args);
+      return {
+        ...review,
+        selections: review.selections.map((selection) =>
+          selection.id === c.evidenceIds[0] ? { ...selection, quote: 'Changed since review' } : selection,
+        ),
+      };
+    });
+    try {
+      await expect(save(prepared)).rejects.toThrow('Source unavailable');
+    } finally {
+      changedQuote.mockRestore();
+    }
+    const before = await f.ctx.repoAdapter.captureSnapshot!(),
+      originalCreate = f.ctx.store.create.bind(f.ctx.store);
+    const injection = vi
+      .spyOn(f.ctx.store, 'create')
+      .mockImplementation((request) =>
+        object(request.envelope.payload).kind === 'relationship'
+          ? Promise.reject(new Error('injected relationship failure'))
+          : originalCreate(request),
+      );
+    try {
+      await expect(save(prepared)).rejects.toThrow(/injected relationship failure/);
+    } finally {
+      injection.mockRestore();
+    }
+    expect(await f.ctx.repoAdapter.captureSnapshot!()).toEqual(before);
+    expect(await f.ctx.store.list({ kind: 'paper-publication' })).toHaveLength(0);
+    expect(await publicationEvents()).toEqual([]);
+    const { publication, working } = await save(prepared),
+      finding = publication.findings[0]!;
+    const committed = await f.ctx.repoAdapter.captureSnapshot!();
+    expect((await save(prepared)).publication).toEqual(publication);
+    expect(await f.ctx.repoAdapter.captureSnapshot!()).toEqual(committed);
+    expect(await publicationEvents()).toEqual(['provenance_scientific_saved', 'provenance_user_confirmed']);
+    expect(publication.projectId).toBe(project.recordId);
+    expect(
+      (await f.ctx.store.list({ kind: 'relationship' })).filter(
+        (r) => object(r.payload).sourceId === project.recordId,
+      ),
+    ).toHaveLength(2);
+    for (const id of [
+      publication.id,
+      finding.claim.id,
+      finding.evidence.id,
+      finding.claim.revisionRef.id,
+      publication.source.id,
+      working.draft.id,
+    ]) {
+      expect((await f.ctx.authorizationService.findPolicyForRecord(id))?.payload).toMatchObject({
+        ownerUserId: actor,
+        visibility: 'private',
+        grants: [],
+      });
+    }
+    const revokeEvidence = vi
+      .spyOn(f.ctx.authorizationService, 'canAccess')
+      .mockImplementation((user, mode, record, acl) =>
+        record.recordId === finding.evidence.id ? Promise.resolve(false) : authorize(user, mode, record, acl),
+      );
+    try {
+      await expect(save(prepared)).rejects.toThrow();
+      expect((await load()).publications).toEqual([]);
+    } finally {
+      revokeEvidence.mockRestore();
+    }
+    expect(publication.items).toEqual([c.id, broad.id]);
+    expect(working.draft.candidates).toHaveLength(2);
+    const revisions = new RecordRevisionService(f.ctx.store);
+    for (const pin of [...publication.records, publication.receipt])
+      expect((await revisions.read(pin.revisionRef, pin.id)).payload.contentHash).toBe(pin.contentHash);
+    const savedClaim = object((await f.ctx.store.get(finding.claim.id))?.payload),
+      quantity = object((await f.ctx.store.get(object(savedClaim.object).id))?.payload);
+    expect(object(quantity.bindings)[num.id]).toMatchObject({
+      role: 'numerator',
+      value: { id: 'CHEBI:25413' },
+    });
+    expect(object(quantity.bindings)[den.id]).toMatchObject({
+      value: { unresolvedLabel: 'all measured fatty acids' },
+    });
+    expect(object(quantity.annotations).bindings).toMatchObject([
+      { id: num.id },
+      { id: den.id },
+      { id: c.bindings[2]!.id, members: c.bindings[2]!.members },
+    ]);
+    expect((await f.ctx.store.get(finding.broaderRelation!.id))?.payload).toMatchObject({
+      sourceId: finding.assertion.id,
+      targetId: finding.broaderClaim!.id,
+      verb: 'supports_generalization',
+    });
+    expect((await f.ctx.store.get(finding.observation!.id))?.payload).toMatchObject({
+      origin: 'derived',
+      value: 3.1 / 1.3,
+      uncertainty: 'unknown',
+      significance: 'unknown',
+    });
+    expect((await f.ctx.store.get(finding.evidence.id))?.payload).toMatchObject({
+      sources: expect.arrayContaining([
+        expect.objectContaining({
+          paperAnchors: expect.arrayContaining([
+            expect.objectContaining({
+              figure: {
+                label: 'Figure 2 Liver MUFA',
+                page: figPage,
+                x: 0.256,
+                y: 0.692,
+                width: 0.261,
+                height: 0.069,
+              },
+            }),
+          ]),
+        }),
+      ]),
+    });
+    const metadata = new IndexManager(f.ctx.repoAdapter, { cachePath: join(f.root, 'replay.sqlite') });
+    try {
+      await metadata.rebuild(await mkdtemp(join(f.root, 'empty-')));
+      const reader = new PaperEvidenceReader(
+        new SourceReadService(f.ctx.store, metadata),
+        new SourceVersions(f.ctx.repoAdapter, loadPassagePolicy(f.ctx.validator), f.ctx.validator),
+      );
+      expect(
+        await withReadActor({ userId: actor }, () => reader.replayShareFold(finding.observation!)),
+      ).toBeCloseTo(2.38461538, 7);
+      await expect(
+        withReadActor({ userId: 'USR-OTHER' }, () => reader.replayShareFold(finding.observation!)),
+      ).rejects.toThrow('Source unavailable');
+    } finally {
+      metadata.close();
+    }
     const coldBinding = { ...binding, threadId: 'paper-from-new-chat' };
     const prompt =
       'Download the PDF at https://example.org/paper.pdf and summarize its claims. My claim is "' +
@@ -286,6 +534,94 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
       source: { pin: { revisionRef: { id: expect.any(String) } } },
     });
     expect(coldDraft.draft.id).not.toBe(s.draft.id);
+    const otherTask = opened.tasks.find((t) => t.taskId === opened.activeTaskId)!,
+      candidate = coldDraft.draft.candidates[0]!;
+    const secondEdit = async (intent: PaperEdit) =>
+      controller.dispatch(opened.conversationId, 'performOperation', {
+        taskId: otherTask.taskId,
+        actionId: otherTask.currentActionId,
+        expectedRevision: (await runtime.get(opened.conversationId)).revision,
+        requestId: 'second-' + ++i,
+        intent,
+      }) as Promise<{ working: typeof s }>;
+    const secondBroad = (
+      await secondEdit({
+        operation: 'draft-paper-generalization',
+        candidateId: candidate.id,
+        expectedVersion: 1,
+        statement: broad.statement,
+        range: broad.range,
+      })
+    ).working.draft.candidates[0]!.broader!;
+    await secondEdit({
+      operation: 'edit-paper-claim',
+      candidateId: candidate.id,
+      expectedVersion: 2,
+      comparisonReview,
+    });
+    const second = (
+      await secondEdit({
+        operation: 'prepare-paper-selection',
+        expectedVersion: 3,
+        items: [candidate.id, secondBroad.id],
+      })
+    ).working;
+    const secondReceipt = (
+      await save(second.ticket!, opened.conversationId, otherTask.taskId, otherTask.currentActionId!)
+    ).publication;
+    expect(secondReceipt.findings[0]!.broaderClaim).toEqual(finding.broaderClaim);
+    expect(secondReceipt.findings[0]!.assertion.id).not.toBe(finding.assertion.id);
+    expect(secondReceipt.findings[0]!.evidence.id).not.toBe(finding.evidence.id);
+    const remaining = working.draft.candidates.find(
+      (candidate) => !publication.items.includes(candidate.id),
+    )!;
+    await write({
+      operation: 'edit-paper-claim',
+      expectedVersion: working.draft.version,
+      candidateId: remaining.id,
+      statement: 'The figure reports the composition of the measured lipid pool.',
+      evidenceIds: [c.evidenceIds[0]!],
+    });
+    const qualitative = (
+      await write({
+        operation: 'prepare-paper-selection',
+        expectedVersion: working.draft.version + 1,
+        items: [remaining.id],
+      })
+    ).working;
+    // Exercise the canonical audit path under the same isolated qualification policy as the GC native Save.
+    const policy = structuredClone(provenance.policy);
+    const qualified = {
+      ...policy,
+      admission: {
+        ...policy.admission,
+        mode: 'qualified',
+        captureEnabled: true,
+        gates: Object.fromEntries(
+          Object.keys(object(policy.admission).gates as object).map((key) => [key, 'verified']),
+        ),
+        evidenceRefs: [
+          {
+            kind: 'record',
+            type: 'qualification',
+            id: 'QUAL-PAPER',
+            revisionRef: { kind: 'record', type: 'record-revision', id: 'REV-PAPER-TEST' },
+            contentHash: 'a'.repeat(64),
+          },
+        ],
+      },
+    };
+    f.ctx.actionProvenance = new ActionProvenanceService(f.ctx, root, qualified);
+    const textPublication = (await save(qualitative.ticket!)).publication;
+    expect((await f.ctx.store.list({ kind: 'audit-event' })).map((r) => object(r.payload).action)).toContain(
+      'provenance_user_confirmed',
+    );
+    const observation = textPublication.records.find((pin) => pin.type === 'paper-observation')!;
+    expect((await f.ctx.store.get(observation.id))?.payload).toMatchObject({
+      origin: 'reported',
+      qualitative: { statement: qualitative.draft.candidates.at(-1)!.statement },
+    });
+    expect((await save(prepared)).publication).toEqual(publication);
   } finally {
     await f.close();
   }

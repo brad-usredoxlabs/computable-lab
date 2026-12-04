@@ -3,7 +3,16 @@ $id: https://computable-lab.com/schema/computable-lab/datatypes/semantic-vocabul
 title: Semantic object vocabulary
 description: Each object type declares its allowed role and value shapes. Binding keys are stable local identifiers.
 $defs:
-  reference: {$ref: './ref.schema.yaml'}
+  unresolved:
+    description: Reviewed words without an identified ontology or local record.
+    type: object
+    additionalProperties: false
+    required: [unresolvedLabel]
+    properties: {unresolvedLabel: {type: string, minLength: 1}}
+  reference:
+    oneOf:
+      - {$ref: './ref.schema.yaml'}
+      - {$ref: '#/$defs/unresolved'}
   fraction:
     oneOf:
       - $ref: '#/$defs/reference'
@@ -34,8 +43,12 @@ $defs:
     type: object
     oneOf:
       - properties:
+          objectType: {const: described_concept}
+          bindings: {type: object, maxProperties: 0}
+      - properties:
           objectType: {const: defined_quantity}
           bindings:
+            minProperties: 1
             type: object
             additionalProperties:
               oneOf:
@@ -44,6 +57,7 @@ $defs:
       - properties:
           objectType: {const: specimen_fraction}
           bindings:
+            minProperties: 1
             type: object
             additionalProperties:
               oneOf:

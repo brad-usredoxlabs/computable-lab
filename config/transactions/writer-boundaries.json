@@ -1,10 +1,19 @@
 [
   {
-    "prefix": "server/src/knowledge/paper/PaperClaimDraft.ts",
-    "symbols": ["PaperClaimDrafts.apply"],
+    "prefix": "server/src/knowledge/paper/PaperPublication.ts",
+    "symbols": ["PaperPublication.pin"],
     "kinds": ["record-write"],
     "owner": "paper-intake",
-    "boundary": "Private working draft and owner policy are checked and persisted through retryRecordDecision.",
+    "boundary": "The reviewed graph, policies, immutable pins and receipt are staged inside the actor's active scientific record decision.",
+    "migration": "paper-intake-phase-4",
+    "notes": "The transaction identity must match the frozen selection."
+  },
+  {
+    "prefix": "server/src/knowledge/paper/PaperClaimDraft.ts",
+    "symbols": ["PaperClaimDrafts.apply", "PaperClaimDrafts.publish"],
+    "kinds": ["record-write"],
+    "owner": "paper-intake",
+    "boundary": "Private draft edits and publication receipt pointers are persisted through retryRecordDecision.",
     "migration": "paper-intake-phase-3",
     "notes": "A request receipt and expected draft version guard replay and concurrent edits."
   },

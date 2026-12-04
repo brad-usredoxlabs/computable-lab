@@ -14,7 +14,50 @@ export interface Mention {
   end: number;
   text: string;
 }
+export interface ComparisonReview {
+  experimentalUnit: string;
+  intervention: string;
+  comparator: string;
+  pool: string;
+  coverage: string;
+  basis: 'molar-group-mean-abundance';
+}
+export interface Proposition {
+  subject: string;
+  predicate: string;
+  subjectCurie?: string;
+  subjectReference?: { id: string; label: string };
+}
+export interface PublicationReview {
+  draftId: string;
+  revision: number;
+  reviewHash: string;
+}
+export interface PublicationTicket {
+  review: PublicationReview;
+  operationId: string;
+  sourceRevision: string;
+  items: string[];
+}
+export interface PublishedFinding {
+  candidateId: string;
+  claim: import('../../provenance/types.js').SourcePin;
+  assertion: import('../../provenance/types.js').SourcePin;
+  evidence: import('../../provenance/types.js').SourcePin;
+  broaderClaim?: import('../../provenance/types.js').SourcePin;
+  broaderRelation?: import('../../provenance/types.js').SourcePin;
+  observation?: import('../../provenance/types.js').SourcePin;
+}
+export interface PublicationSummary {
+  id: string;
+  operationId: string;
+  draftVersion: number;
+  items: string[];
+  findings: PublishedFinding[];
+}
 export interface Candidate {
+  comparisonReview?: ComparisonReview;
+  proposition?: Proposition;
   id: string;
   statement: string;
   sourceStatement: string;
@@ -33,6 +76,9 @@ export interface Candidate {
 }
 export interface PaperEdit {
   operation: string;
+  linkProject?: boolean;
+  comparisonReview?: ComparisonReview;
+  proposition?: Proposition;
   expectedVersion: number;
   reviewId?: string;
   revision?: string;
@@ -61,7 +107,8 @@ export interface PaperDraftView {
     selected?: string;
     gaps: string[];
     source?: { reviewId: string; pin?: { revisionRef: { id: string } } };
-    prepared?: { version: number; items: string[] };
+    scope?: { projectId?: string };
+    prepared?: { version: number; items: string[]; linkProject?: boolean };
   };
   roles: Record<string, Record<string, { label: string; shape: string; prefixes: string[] }>>;
   evidence: {
@@ -70,6 +117,9 @@ export interface PaperDraftView {
     text: { label: string; page: number; firstLine: number; lastLine: number };
     figure?: { label: string; page: number };
   }[];
+  ticket?: PublicationTicket | undefined;
+  publications?: PublicationSummary[];
+  predicates?: { id: string; label: string }[];
   sourceMessage?: string | undefined;
   sourceStatus?: string | undefined;
 }

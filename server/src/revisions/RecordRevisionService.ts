@@ -110,8 +110,8 @@ export class RecordRevisionService {
     }
     return record as RecordEnvelope<RevisionPayload>;
   }
-  async capture(source: RecordEnvelope, actor: string, purpose: RevisionPayload['purpose'], version?: string): Promise<RecordEnvelope<RevisionPayload>> {
-    return recordDecision(this.store,{input:{source,actor,purpose,version},message:'RecordRevisionService.capture',...(!this.store.activeTransaction?.()&&actor.startsWith('USR-')?{actorId:actor}:{})},async()=>{
+  async capture(source: RecordEnvelope, actor: string, purpose: RevisionPayload['purpose'], version?: string, visibilityLimit?: 'creator-private'): Promise<RecordEnvelope<RevisionPayload>> {
+    return recordDecision(this.store,{input:{source,actor,purpose,version,...(visibilityLimit?{visibilityLimit}:{})},message:'RecordRevisionService.capture',...(!this.store.activeTransaction?.()&&actor.startsWith('USR-')?{actorId:actor}:{})},async()=>{
     const snapshot = structuredClone(object(source.payload));
     const hash = contentHash(snapshot);
     const recordId = `REV-${contentHash({ source: source.recordId, hash, purpose, version, ...(this.identityScope ? {scope:this.identityScope} : {}) }).slice(0, 32).toUpperCase()}`;
@@ -125,7 +125,7 @@ export class RecordRevisionService {
       ...(gitCommit ? { gitCommit } : {}),
       createdBy: actor, createdAt: this.now(),
     };
-    const result = await this.store.create({ envelope: { recordId, schemaId: REVISION_SCHEMA, payload }, message: `Snapshot ${source.recordId}${version ? ` v${version}` : ''}` });
+    const result = await this.store.create({ envelope: { recordId, schemaId: REVISION_SCHEMA, payload }, ...(visibilityLimit ? {visibilityLimit} : {}), message: `Snapshot ${source.recordId}${version ? ` v${version}` : ''}` });
     if (!result.success) {
       if (await this.store.exists(recordId)) return this.read({ id: recordId }, source.recordId);
       throw new RevisionError('REVISION_SAVE_FAILED', result.error ?? 'Could not preserve the source revision.', 422);

@@ -39,6 +39,7 @@ function Intake() {
     [error, setError] = useState('')
   const [reload, refresh] = useState(0)
   const [source, setSource] = useState<{ id: string; revision?: string; count: number } | null>(null)
+  const [linkProject, setLinkProject] = useState(false)
   const [items, setItems] = useState<string[]>([])
   const controllerVersion = controller?.interaction?.workingValues.draftVersion
   const restoredSource = useRef('')
@@ -52,6 +53,7 @@ function Intake() {
     if (restored.current !== saved) {
       restored.current = saved
       setItems(s.draft.prepared?.items ?? [])
+      setLinkProject(!!s.draft.prepared?.linkProject)
     }
     setSnapshot(s)
     return true
@@ -212,6 +214,35 @@ function Intake() {
       if (mounted.current) setBusy(false)
     }
   }
+  async function publish() {
+    if (busy || !view || !snapshot?.ticket) return
+    const task = active(view)!
+    setBusy(true)
+    setError('')
+    try {
+      const result = await request<{ view: AgentTaskView; working: Snapshot }>(
+        path(view.state.conversationId) + '/save',
+        post({
+          operation: 'save-paper-selection',
+          taskId: task.taskId,
+          actionId: task.currentActionId,
+          ...snapshot.ticket,
+        }),
+      )
+      if (mounted.current) {
+        display(result.working)
+        setView(result.view)
+        controllerRef.current?.observe(result.view)
+      }
+    } catch (e) {
+      if (mounted.current) {
+        setError((e as Error).message)
+        refresh((n) => n + 1)
+      }
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }
   async function newDraft() {
     setBusy(true)
     setError('')
@@ -242,6 +273,13 @@ function Intake() {
   }
   const d = snapshot?.draft,
     c = d?.candidates.find((c) => c.id === d.selected)
+  const needsComparison = d?.candidates.some(
+    (candidate) => items.includes(candidate.id) && candidate.derivation && !candidate.comparisonReview,
+  )
+  const savedAt = new Map<string, number>()
+  for (const publication of snapshot?.publications ?? []) {
+    for (const item of publication.items) savedAt.set(item, publication.draftVersion)
+  }
   return (
     <section
       aria-label="Paper Intake"
@@ -382,11 +420,22 @@ function Intake() {
                         }}
                       />
                       {row.statement}
+                      {savedAt.has(row.id) && <small> · Saved at revision {savedAt.get(row.id)}</small>}
                     </label>
                   ))}
+                {d.scope?.projectId && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={linkProject}
+                      onChange={(e) => setLinkProject(e.currentTarget.checked)}
+                    />
+                    Link selected claims to {d.scope.projectId}
+                  </label>
+                )}
                 <button
                   disabled={busy || !items.length}
-                  onClick={() => void write({ operation: 'prepare-paper-selection', items })}
+                  onClick={() => void write({ operation: 'prepare-paper-selection', items, linkProject })}
                 >
                   Prepare selected findings for Save
                 </button>
@@ -395,11 +444,56 @@ function Intake() {
                     Draft revision {d.prepared.version} prepared with {d.prepared.items.length} selected.
                   </p>
                 )}
+                {snapshot.ticket && needsComparison && (
+                  <p>
+                    Review the comparison groups and measurement basis on the selected finding before saving.
+                  </p>
+                )}
+                {snapshot.ticket && (
+                  <button
+                    disabled={
+                      busy ||
+                      needsComparison ||
+                      linkProject !== !!d.prepared?.linkProject ||
+                      items.length !== snapshot.ticket.items.length ||
+                      items.some((id) => !snapshot.ticket!.items.includes(id))
+                    }
+                    onClick={() => void publish()}
+                  >
+                    Save selected claims
+                  </button>
+                )}
               </fieldset>
             </>
           )}
         </>
       )}
+      {snapshot?.publications?.map((p) => (
+        <section key={p.id} aria-label="Saved paper selection">
+          <h3>Saved paper selection</h3>
+          <p>
+            Draft revision {p.draftVersion} · <a href={'/record/' + p.id}>Publication receipt</a>
+          </p>
+          {p.findings.map((f) => (
+            <p key={f.candidateId}>
+              <a href={'/record/' + f.assertion.id}>Scoped assertion</a> ·{' '}
+              <a href={'/record/' + f.claim.id}>Claim</a> · <a href={'/record/' + f.evidence.id}>Evidence</a>
+              {f.broaderClaim && (
+                <>
+                  {' '}
+                  · <a href={'/record/' + f.broaderClaim.id}>Broader claim</a>
+                </>
+              )}
+              {f.observation && (
+                <>
+                  {' '}
+                  · <a href={'/record/' + f.observation.id}>Observation</a>
+                </>
+              )}
+            </p>
+          ))}
+        </section>
+      ))}
       <div id="intake-pdf">
         <PaperReader onSource={sourceChanged} />
       </div>
@@ -631,6 +725,87 @@ export function ClaimEditor({
           Uncertainty unknown. {c.comparison}
         </p>
       )}
+      {c.derivation && (
+        <details open={!c.comparisonReview}>
+          <summary>Comparison for publication</summary>
+          <form
+            key={JSON.stringify(c.comparisonReview)}
+            onSubmit={(e) => {
+              e.preventDefault()
+              const f = new FormData(e.currentTarget)
+              void edit({
+                comparisonReview: {
+                  experimentalUnit: String(f.get('experimentalUnit')),
+                  intervention: String(f.get('intervention')),
+                  comparator: String(f.get('comparator')),
+                  pool: String(f.get('pool')),
+                  coverage: String(f.get('coverage')),
+                  basis: 'molar-group-mean-abundance',
+                },
+              })
+            }}
+          >
+            {(
+              [
+                ['experimentalUnit', 'Experimental unit'],
+                ['intervention', 'Intervention group'],
+                ['comparator', 'Comparator group'],
+                ['pool', 'Measured pool'],
+                ['coverage', 'Fatty acids included in the denominator'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input name={key} required defaultValue={c.comparisonReview?.[key]} />
+              </label>
+            ))}
+            <label>
+              <input type="checkbox" required defaultChecked={!!c.comparisonReview} />
+              Both cells report treated-to-control ratios of group mean molar abundances in this pool.
+            </label>
+            <button disabled={busy}>Keep comparison details</button>
+          </form>
+        </details>
+      )}
+      <details>
+        <summary>Structured proposition</summary>
+        <form
+          key={JSON.stringify(c.proposition)}
+          onSubmit={(e) => {
+            e.preventDefault()
+            const f = new FormData(e.currentTarget)
+            void edit({
+              proposition: {
+                subject: String(f.get('subject')),
+                predicate: String(f.get('predicate')),
+                ...(f.get('subjectCurie') ? { subjectCurie: String(f.get('subjectCurie')) } : {}),
+              },
+            })
+          }}
+        >
+          <label>
+            Scientific subject
+            <input name="subject" required defaultValue={c.proposition?.subject} />
+          </label>
+          <label>
+            Subject ontology ID (optional)
+            <input name="subjectCurie" defaultValue={c.proposition?.subjectCurie} />
+          </label>
+          <label>
+            Predicate
+            <select name="predicate" required defaultValue={c.proposition?.predicate ?? ''}>
+              <option value="">Choose a predicate</option>
+              {snapshot.predicates?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>Object · {c.phrase || c.statement}</p>
+          <button disabled={busy}>Keep proposition</button>
+        </form>
+      </details>
       {c.gaps.map((g, i) => (
         <p key={i}>{g}</p>
       ))}

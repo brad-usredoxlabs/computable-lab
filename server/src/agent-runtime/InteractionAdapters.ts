@@ -75,7 +75,16 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    if(!capability)reasons.push('Capability is not admitted.');
    if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface))reasons.push('Surface does not match the admitted capability/interaction.');
    const workingOnly=review.workingOnly===true && spec.discovery?.recovery?.nativeReview==='working-draft' && spec.discovery.operations?.every(op=>op.acceptance==='user-request');
-   if((!workingOnly&&!Object.hasOwn(draftAdapters,spec.nativeReviewAdapter))||!Array.isArray(review.operations)||!review.domain)reasons.push('Native review contract or implementation is not installed.');
+   const nativeSaves=Array.isArray(review.operations)?review.operations:[];
+   const reviewedSelection = review.reviewedSelection === true
+     && spec.discovery?.recovery?.nativeReview === 'reviewed-selection'
+     && spec.discovery.operations?.some(op => op.acceptance === 'native-save')
+     && spec.discovery.operations.every(op => op.acceptance === 'user-request' || (
+       op.acceptance === 'native-save' && nativeSaves.includes(op.id)
+       && !spec.discovery?.nativeProposal?.operations.includes(op.id)
+     ))
+     && typeof nativeHandlerType(spec.restoration)?.prototype.save === 'function';
+   if((!workingOnly&&!reviewedSelection&&!Object.hasOwn(draftAdapters,spec.nativeReviewAdapter))||!Array.isArray(review.operations)||!review.domain)reasons.push('Native review contract or implementation is not installed.');
    if(!Object.hasOwn(interactionHandlers,spec.restoration))reasons.push('Native restoration handler is not installed.');
    if(spec.discovery?.composition&&typeof nativeHandlerType(spec.restoration)?.prototype.startPorts!=='function')reasons.push('Native composition input owner is not installed.');
    const aiContext=spec.discovery?.aiContext,handler=nativeHandlerType(spec.restoration)?.prototype;

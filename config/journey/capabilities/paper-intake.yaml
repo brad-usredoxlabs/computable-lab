@@ -1,8 +1,8 @@
 capability_id: journey.paper-intake
 version: 1.0.0
-display_name: Review claims and PDF evidence
+display_name: Review and save claims from a paper
 justification: Download a scientific paper, summarize its scoped findings, review
-  ontology bindings and prepare a claim selection.
+  ontology bindings and publish the selected findings with their evidence.
 ports:
   input:
   - version: 1.0.0
@@ -12,6 +12,10 @@ ports:
     record_id: PCD-REVIEW
     record_type: paper-claim-draft
     receipt_id: RCPT-PAPER-DRAFT
+  - version: 1.0.0
+    record_id: PPR-REVIEW
+    record_type: paper-publication
+    receipt_id: RCPT-PAPER-PUBLICATION
 implementation:
   handler_kind: governed_write
   handler_ref: records.create

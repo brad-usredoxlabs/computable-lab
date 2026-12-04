@@ -315,6 +315,15 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         await page.reload();
         await page.getByRole('button', { name: 'Denominator · fatty acids', exact: true }).click();
         await page.getByText('Unresolved term · all measured fatty acids', { exact: true }).waitFor();
+        await page.getByLabel('Experimental unit', { exact: true }).fill('Mouse');
+        await page.getByLabel('Intervention group', { exact: true }).fill('Clofibrate');
+        await page.getByLabel('Comparator group', { exact: true }).fill('Vehicle');
+        await page.getByLabel('Measured pool', { exact: true }).fill('Liver PS/PI');
+        await page
+          .getByLabel('Fatty acids included in the denominator')
+          .fill('All measured fatty acids in the combined fraction');
+        await page.getByLabel(/Both cells report/).check();
+        await page.getByRole('button', { name: 'Keep comparison details' }).click();
         const selection = page.getByRole('group', { name: 'Findings to prepare for Save' });
         await selection.getByRole('checkbox', { name: /MUFA share in liver PS/ }).check();
         const prepare = selection.getByRole('button', { name: 'Prepare selected findings for Save' });
@@ -323,6 +332,16 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         await selection.getByRole('checkbox', { name: 'Clofibrate can increase MUFA share.' }).check();
         await prepare.click();
         await selection.getByText(/prepared with 2 selected/).waitFor();
+        await page.getByRole('button', { name: 'Save selected claims' }).click();
+        await page.getByRole('link', { name: 'Publication receipt' }).waitFor();
+        const receiptHref = await page
+          .getByRole('link', { name: 'Publication receipt' })
+          .getAttribute('href');
+        await page.reload();
+        expect(await page.getByRole('link', { name: 'Publication receipt' }).getAttribute('href')).toBe(
+          receiptHref,
+        );
+        await page.getByRole('link', { name: 'Observation' }).waitFor();
         const saved = page.url();
         await page.getByRole('button', { name: 'New paper draft' }).click();
         await page.waitForFunction(

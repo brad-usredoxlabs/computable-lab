@@ -104,12 +104,12 @@ export class PaperEvidenceReader {
       const readMeasure = (pin: SourcePin) => this.pinned<Measurement>(view, pin, 'measurement-definition');
       const derived = await readObservation(ref);
       const recipe = derived.derivation;
-      if (derived.origin !== 'derived' || !recipe || recipe.model.id !== 'DM-share-fold-from-abundances')
+      if (derived.origin !== 'derived' || !recipe || !/^DM-share-fold-from-abundances(?:-[a-f0-9]{24})?$/.test(recipe.model.id))
         throw new PaperReviewError('Expected a share-fold derivation.');
       const model = await this.pinned<DerivationModel>(view, recipe.model, 'derivation-model');
       const expected = loadSeedModel('schema/knowledge/derivation-models/DM-share-fold-from-abundances.yaml');
       const requirements = model.comparisonRequirements;
-      if (!requirements || model.version !== expected.version || canonical(model.steps) !== canonical(expected.steps)
+      if (model.id!==recipe.model.id || !requirements || model.version !== expected.version || canonical(model.steps) !== canonical(expected.steps)
           || canonical(model.inputs) !== canonical(expected.inputs) || canonical(model.output) !== canonical(expected.output)
           || canonical(requirements) !== canonical(expected.comparisonRequirements)) throw new PaperReviewError('Unsupported share-fold model revision.');
       const componentRef = recipe.inputs.componentFold, totalRef = recipe.inputs.totalFold;

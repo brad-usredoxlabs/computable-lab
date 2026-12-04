@@ -19,6 +19,9 @@ properties:
     type: string
     description: "Stable identifier (e.g., ASN-0001)."
 
+  extractedStatement: {type: string}
+  qualifiers: {type: array, items: {type: string}}
+  comparisonDescription: {type: string}
   intakeRequest:
     type: string
     description: Original wording supplied by the scientist before reviewing the scoped assertion.

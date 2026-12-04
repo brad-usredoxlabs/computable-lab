@@ -104,7 +104,8 @@ export class ActionProvenanceService {
       if(Buffer.byteLength(JSON.stringify(value))>this.policy.journal.maxCaptureBytes)throw new Error('The captured request and its links exceed the configured provenance budget.');
       return {value,result:value};
     });
-    return {request,parents};
+    // Retry with the ancestry frozen at capture, even after the conversation acquired new bindings.
+    return {request,parents:request.relations.map(link=>link.requestRef.id)};
   }
   async recordRetrieved(citations:Citation[]) {
     const frame=currentAction();if(!frame?.rememberRetrievals)return;
@@ -258,10 +259,15 @@ export class ActionProvenanceService {
       if(!current.events.some(item=>item.recordId===event.recordId))current.events.push(event);
     });
   }
-  async recordScientificSave(record:RecordEnvelope,adapter:string,operation:string,scopeHash:string,outputs:RecordEnvelope[]) {
+  async recordScientificSave(record:RecordEnvelope,adapter:string,operation:string,scopeHash:string,outputs:RecordEnvelope[],reviewed?:{revision:number;inputs:SourcePin[]}) {
     const frame=currentAction(),request=this.ctx.store.activeTransaction?.();
     if(!frame||!request||!this.policy.journal.scientificOperations[adapter]?.includes(operation))return;
     const receiptRef=await this.retainSource(frame.actor,record),inputs:SourcePin[]=[],pins:SourcePin[]=[];
+    for(const pin of reviewed?.inputs??[]){
+      const revision=await new RecordRevisionService(this.ctx.store).read(pin.revisionRef,pin.id);
+      if(revision.payload.contentHash!==pin.contentHash)throw new Error('The reviewed scientific input version changed.');
+      inputs.push(await this.retainSource(frame.actor,{recordId:pin.id,schemaId:revision.payload.sourceSchemaId,payload:revision.payload.snapshot}));
+    }
     const binding=await this.journal.read<Binding>(frame.actor,'bindings',contentHash('draft/'+record.recordId+'/'+object(record.payload).revision),'binding');
     for(const actionId of binding?.actionIds??[]){
       const compiled=await this.journal.read<ActionState>(frame.actor,'actions',actionId,'action');
@@ -272,7 +278,7 @@ export class ActionProvenanceService {
     const state=(await this.journal.read<ActionState>(frame.actor,'actions',frame.actionId,'action'))!,user=currentUserDecision();
     await this.changeAction(frame,state.operation,state.parentActionId,async(current,refs)=>{
       const decision={receiptRef,scopeHash,meaning:'scientific-commitment'},events=[this.event(current,'scientific_saved',request.operationId,{decision,inputs,outputs:pins},refs)];
-      if(user?.actor===frame.actor&&user.draftId===record.recordId&&user.revision===object(record.payload).revision&&user.reviewHash===scopeHash)events.push(this.event(current,'user_confirmed',request.operationId,{decision,inputs,outputs:pins,confirmation:{userId:frame.actor,recordedAt:new Date().toISOString(),method:'deliberate-save',source:'native-user-action'}},refs));
+      if(user?.actor===frame.actor&&user.draftId===record.recordId&&user.revision===(reviewed?.revision??object(record.payload).revision)&&user.reviewHash===scopeHash)events.push(this.event(current,'user_confirmed',request.operationId,{decision,inputs,outputs:pins,confirmation:{userId:frame.actor,recordedAt:new Date().toISOString(),method:'deliberate-save',source:'native-user-action'}},refs));
       current.deferred[transactionId(request)]=events;
     });
   }
@@ -290,9 +296,9 @@ export class ActionProvenanceService {
     });
   }
   private async privateRecord(record:RecordEnvelope,actor:string) {
-    const result=await this.ctx.store.create({envelope:record,actor});
+    const result=await this.ctx.store.create({envelope:record,actor,visibilityLimit:'creator-private'});
     if(!result.success)throw new Error('Required action provenance could not be saved: '+result.error);
-    const acl=await this.ctx.authorizationService.ensureOwnerPolicy(record,actor),p=object(acl?.payload);
+    const acl=await this.ctx.authorizationService.ensureOwnerPolicy(record,actor,undefined,'creator-private'),p=object(acl?.payload);
     if(p.visibility!=='private'||p.ownerUserId!==actor||!Array.isArray(p.grants)||p.grants.length)throw new Error('Action provenance requires creator-private ownership without inherited grants.');
   }
   private async materialize(actor:string,requestIds:string[],events:Audit[]) {
@@ -300,9 +306,9 @@ export class ActionProvenanceService {
       for(const id of [...new Set(requestIds)]){
         const request=await this.readRequest(actor,id),record={recordId:id,schemaId:BASE+'action-request.schema.yaml',payload:request},existing=await this.ctx.store.get(id);
         if(existing){if(contentHash(existing.payload)!==contentHash(request))throw new Error('Captured request content changed.');}else await this.privateRecord(record,actor);
-        const revision=await new RecordRevisionService(this.ctx.store,()=>request.capturedAt).capture(record,actor,'derivation');
+        const revision=await new RecordRevisionService(this.ctx.store,()=>request.capturedAt).capture(record,actor,'derivation',undefined,'creator-private');
         if(revision.recordId!==this.pin(request).revisionRef.id)throw new Error('Request revision does not match its capture.');
-        const acl=await this.ctx.authorizationService.ensureOwnerPolicy(revision,actor),p=object(acl?.payload);
+        const acl=await this.ctx.authorizationService.ensureOwnerPolicy(revision,actor,undefined,'creator-private'),p=object(acl?.payload);
         if(p.visibility!=='private'||p.ownerUserId!==actor||!Array.isArray(p.grants)||p.grants.length)throw new Error('Request revisions require private ownership.');
       }
       const pins=new Map<string,SourcePin>();
@@ -310,9 +316,9 @@ export class ActionProvenanceService {
       for(const pin of pins.values()){
         const source=await this.journal.read<RecordEnvelope>(actor,'sources',pin.revisionRef.id,'source');
         if(!source||contentHash(source.payload)!==pin.contentHash)throw new Error('A captured native source version is unavailable.');
-        const revision=await new RecordRevisionService(this.ctx.store).capture(source,actor,'derivation');
+        const revision=await new RecordRevisionService(this.ctx.store).capture(source,actor,'derivation',undefined,'creator-private');
         if(revision.recordId!==pin.revisionRef.id)throw new Error('Native source version changed.');
-        const acl=await this.ctx.authorizationService.ensureOwnerPolicy(revision,actor),p=object(acl?.payload);
+        const acl=await this.ctx.authorizationService.ensureOwnerPolicy(revision,actor,undefined,'creator-private'),p=object(acl?.payload);
         if(p.visibility!=='private'||p.ownerUserId!==actor||!Array.isArray(p.grants)||p.grants.length)throw new Error('Native source history requires private ownership.');
       }
       for(const event of events){const existing=await this.ctx.store.get(event.recordId);if(existing){if(contentHash(existing.payload)!==contentHash(event))throw new Error('Action milestone changed.');}else await this.privateRecord({recordId:event.recordId,schemaId:BASE+'audit-event.schema.yaml',payload:event},actor);}

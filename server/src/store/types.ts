@@ -106,6 +106,8 @@ export interface RecordFilter {
  * Options for creating a record.
  */
 export interface CreateRecordOptions {
+  /** Limit the initial ACL of an explicitly private record, including an atomic transaction mint. */
+  visibilityLimit?: 'creator-private';
   /** Trusted calling actor; otherwise creation provenance is used when available. */
   actor?: string;
   /** The record envelope to create */

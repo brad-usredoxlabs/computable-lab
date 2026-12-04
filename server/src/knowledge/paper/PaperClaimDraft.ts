@@ -1,12 +1,21 @@
+import { currentUserDecision } from '../../provenance/ActionContext.js';
+import {
+  PaperPublication,
+  publicationTicket,
+  readablePublication,
+  paperPredicates,
+  type PublicationReceipt,
+} from './PaperPublication.js';
+import type { PublicationTicket } from './claimTypes.js';
 import { claimMentions } from './claimMentions.js';
-import type { Term, Candidate, PaperEdit } from './claimTypes.js';
+import type { Term, Candidate, PaperEdit, Proposition } from './claimTypes.js';
 export type { PaperEdit } from './claimTypes.js';
 import { randomUUID } from 'node:crypto';
 import type { AppContext } from '../../server.js';
 import type { PaperSourceWorkbench } from './PaperSourceWorkbench.js';
 import type { PaperPage } from './PaperEvidence.js';
 import { contentHash, token } from '../../revisions/RecordRevisionService.js';
-import { retryRecordDecision } from '../../transactions/recordOperation.js';
+import { retryRecordDecision, recoverRecordDecision } from '../../transactions/recordOperation.js';
 import { AgentRuntimeError } from '../../agent-runtime/AgentTaskRuntime.js';
 import { SourceUnavailable } from '../../retrieval/types.js';
 import type { ResolveSpine } from '../../resolve/ResolveSpine.js';
@@ -26,7 +35,8 @@ export interface WorkingDraft {
   candidates: Candidate[];
   selected?: string;
   gaps: string[];
-  prepared?: { version: number; items: string[] };
+  prepared?: { version: number; items: string[]; linkProject?: boolean };
+  publicationIds?: string[];
   receipts: Record<string, string>;
 }
 type Selection = Awaited<ReturnType<PaperSourceWorkbench['get']>>['selections'][number];
@@ -73,7 +83,7 @@ export function locateQuote(pages: PaperPage[], item: Proposal['evidence'][numbe
 }
 export class PaperClaimDrafts {
   constructor(
-    private ctx: Pick<AppContext, 'store' | 'authorizationService'>,
+    private ctx: Pick<AppContext, 'store' | 'authorizationService' | 'actionProvenance'>,
     private papers: PaperSourceWorkbench,
     private resolve: (actor: string) => ResolveSpine,
     private extractor?: PaperExtractor,
@@ -117,14 +127,141 @@ export class PaperClaimDrafts {
   async view(actor: string, scope: Scope) {
     const { draft = this.blank(actor, scope) } = await this.load(actor, scope);
     const review = draft.source ? await this.source(actor, draft.source) : undefined;
-    const { receipts: _receipts, ...publicDraft } = draft;
+    const { receipts: _receipts, publicationIds, ...publicDraft } = draft;
+    const publications = [];
+    for (const id of publicationIds ?? []) {
+      try {
+        const {
+          id: receiptId,
+          operationId,
+          draftVersion,
+          items,
+          findings,
+        } = await readablePublication(this.ctx, actor, id);
+        publications.push({ id: receiptId, operationId, draftVersion, items, findings });
+      } catch (e) {
+        if (!(e instanceof SourceUnavailable)) throw e;
+      }
+    }
     return {
       draft: publicDraft,
+      ticket: publicationTicket(draft),
+      publications,
+      predicates: paperPredicates.getAll().map(({ id, label }) => ({ id, label })),
       roles,
       evidence:
         review?.selections.filter((e) => e.source.revisionRef.id === draft.source?.pin?.revisionRef.id) ?? [],
       sourceStatus: review?.status,
       sourceMessage: review?.message,
+    };
+  }
+  async publish(actor: string, scope: Scope, ticket: PublicationTicket): Promise<PublicationReceipt> {
+    const { store } = this.ctx,
+      user = currentUserDecision();
+    if (
+      !user ||
+      user.actor !== actor ||
+      user.draftId !== ticket.review.draftId ||
+      user.revision !== ticket.review.revision ||
+      user.reviewHash !== ticket.review.reviewHash
+    )
+      throw new AgentRuntimeError('Use Save selected claims on the reviewed draft.', 403);
+    if (
+      ticket.review.draftId !== this.key(actor, scope) ||
+      ticket.operationId !== 'paper/save/' + ticket.review.reviewHash
+    )
+      throw new AgentRuntimeError('Invalid paper publication identity.', 409);
+    if (!store.transactionRequest || !store.transaction || !store.findTransaction)
+      throw new AgentRuntimeError('Publishing claims requires a transactional record repository.', 503);
+    const initial = await this.load(actor, scope);
+    if (!initial.draft?.source) throw new SourceUnavailable();
+    const operation = {
+      actorId: actor,
+      operationId: ticket.operationId,
+      input: { scope, ticket },
+      message: 'Publish reviewed paper claims',
+    };
+    const committed = await recoverRecordDecision<PublicationReceipt>(store, operation);
+    if (committed.found) {
+      await readablePublication(this.ctx, actor, committed.value.id, committed.value.receipt);
+      return committed.value;
+    }
+    await this.papers.pdf(actor, initial.draft.source.reviewId, ticket.sourceRevision);
+    const result = await retryRecordDecision(store, operation, async () => {
+      const { draft, record } = await this.load(actor, scope);
+      if (
+        !draft ||
+        !record ||
+        !draft.source?.pin ||
+        !(await this.ctx.authorizationService.canAccess(actor, 'write', record))
+      )
+        throw new SourceUnavailable();
+      if (contentHash(publicationTicket(draft) ?? null) !== contentHash(ticket))
+        throw new AgentRuntimeError(
+          'The reviewed draft or selection changed. Prepare it again before saving.',
+          409,
+        );
+      const source = await this.source(actor, draft.source);
+      const paper = await this.papers.metadata(actor, source.id, ticket.sourceRevision);
+      const saved = await new PaperPublication(this.ctx, actor).publish(
+        draft,
+        ticket,
+        paper,
+        source.selections,
+      );
+      const next = {
+        ...draft,
+        version: draft.version + 1,
+        publicationIds: [...(draft.publicationIds ?? []), saved.id],
+      };
+      delete next.prepared;
+      const updated = await store.update({
+        envelope: { recordId: draft.id, schemaId: schema, payload: next },
+        expectedSha: token(record)!,
+      });
+      if (!updated.success) throw new Error(updated.error ?? 'Unable to retain publication receipt.');
+      if (this.ctx.actionProvenance) {
+        const output = await store.get(saved.id);
+        if (!output) throw new Error('Publication receipt unavailable.');
+        await this.ctx.actionProvenance.recordScientificSave(
+          record,
+          'paper-intake',
+          'save-paper-selection',
+          ticket.review.reviewHash,
+          [output],
+          { revision: draft.version, inputs: [draft.source.pin] },
+        );
+      }
+      return saved;
+    });
+    await readablePublication(this.ctx, actor, result.id, result.receipt);
+    return result;
+  }
+  private async proposition(
+    actor: string,
+    p: { subject: string; predicate: string; subjectCurie?: string | undefined },
+    strict: boolean,
+  ): Promise<Proposition | undefined> {
+    if (!paperPredicates.getById(p.predicate)) {
+      if (strict) fail('Choose a registered predicate.');
+      return;
+    }
+    const subjectRef = p.subjectCurie
+      ? (await this.resolve(actor).resolve(p.subject, { limit: 40 })).find(
+          (r) => r.tier !== 5 && r.curie === p.subjectCurie,
+        )
+      : undefined;
+    if (p.subjectCurie && !subjectRef && strict)
+      fail('The subject identifier did not resolve for this subject.');
+    return {
+      subject: p.subject,
+      predicate: p.predicate,
+      ...(subjectRef
+        ? {
+            subjectCurie: subjectRef.curie,
+            subjectReference: { id: subjectRef.curie, label: subjectRef.label },
+          }
+        : {}),
     };
   }
   async terms(actor: string, objectType: string, role: string, query: string) {
@@ -191,6 +328,11 @@ export class PaperClaimDrafts {
         evidenceIds: [],
         gaps: [...proposal.gaps],
       };
+      if (proposal.proposition) {
+        const p = await this.proposition(actor, proposal.proposition, false);
+        if (p) c.proposition = p;
+        else c.gaps.push('Review the proposed predicate.');
+      }
       for (const b of proposal.bindings) {
         const role = roleFor(type, b.role);
         if (!role) {
@@ -348,12 +490,21 @@ export class PaperClaimDrafts {
             'Each selected finding needs reviewed evidence and each broader claim needs its source finding.',
           );
       }
-      next.prepared = { version: next.version + 1, items };
+      if (edit.linkProject && !scope.projectId) fail('This draft has no originating project.');
+      next.prepared = {
+        version: next.version + 1,
+        items,
+        ...(edit.linkProject ? { linkProject: true } : {}),
+      };
     } else {
       const c =
         next.candidates.find((c) => c.id === edit.candidateId) ?? fail('Choose a candidate from this draft.');
       next.selected = c.id;
       if (edit.operation === 'edit-paper-claim') {
+        if (edit.proposition) {
+          c.proposition = (await this.proposition(actor, edit.proposition, true))!;
+        }
+        if (edit.comparisonReview) c.comparisonReview = edit.comparisonReview;
         if (edit.statement) c.statement = edit.statement;
         if (edit.phrase) c.phrase = edit.phrase;
         if (edit.evidenceIds) {
@@ -428,11 +579,16 @@ export class PaperClaimDrafts {
         const envelope = { recordId: next.id, schemaId: schema, payload: next };
         const stored = current.record
           ? await this.ctx.store.update({ envelope, expectedSha: token(current.record)! })
-          : await this.ctx.store.create({ envelope });
+          : await this.ctx.store.create({ envelope, visibilityLimit: 'creator-private' });
         if (!stored.success || !stored.envelope) throw new Error(stored.error ?? 'Could not save draft.');
         if (
           !current.record &&
-          !(await this.ctx.authorizationService.ensureOwnerPolicy(stored.envelope, actor))
+          !(await this.ctx.authorizationService.ensureOwnerPolicy(
+            stored.envelope,
+            actor,
+            undefined,
+            'creator-private',
+          ))
         )
           throw new SourceUnavailable();
       },

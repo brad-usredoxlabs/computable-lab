@@ -259,7 +259,7 @@ export class RecordTransactions {
                     const refusals: MintPrincipalRefusal[] = [];
                     context.mintRefusals.set(id, refusals);
                     const service = new AuthorizationService(context.metadata, new OwnershipPolicyService(context.committed));
-                    const saved = await service.ensureOwnerPolicy(record, context.request.actorId, refusals);
+                    const saved = await service.ensureOwnerPolicy(record, context.request.actorId, refusals, kind === 'create' ? (options as CreateRecordOptions).visibilityLimit : undefined);
                     if (!saved)
                         throw new TransactionContractError('validation', 'Could not stage the owner policy for ' + id);
                 })();

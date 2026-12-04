@@ -1,7 +1,7 @@
 version: 1
 # An unauthenticated transport cannot borrow the active desktop user.
 serviceActor: null
-privateKinds: [action-request, paper-source, paper-source-review, paper-claim-draft, semantic-object, source-experiment, measurement-definition, paper-observation]
+privateKinds: [action-request, paper-source, paper-source-review, paper-claim-draft, paper-publication, semantic-object, source-experiment, measurement-definition, paper-observation]
 knownVerbs: [treated_with, measured_at, refers_to, uses, performed_by, derived_from, contains, supports, contradicts, supersedes, clarifies, continues]
 sourceInheritance:
   record-revision: sourceRecordId

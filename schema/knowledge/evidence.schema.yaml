@@ -96,13 +96,17 @@ $defs:
         enum: [ result, context, measurement_context, event, publication, file, event_graph ]
       ref:
         $ref: "./datatypes/ref.schema.yaml"
+      paperAnchors:
+        type: array
+        minItems: 1
+        items: {$ref: './paper-source-review.schema.yaml#/properties/selections/items'}
       paperSelections:
         description: Exact text selections in the pinned publication, resolved on authorized read.
         type: array
         minItems: 1
         items: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperSelection'}
     allOf:
-      - if: {required: [paperSelections]}
+      - if: {anyOf: [{required: [paperSelections]}, {required: [paperAnchors]}]}
         then:
           properties:
             type: {const: publication}

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
+import { paperPredicates } from './PaperPublication.js';
 import { completeKnowledgeClaims } from '../../api/handlers/KnowledgeAIHandlers.js';
 import type { InferenceClient } from '../../ai/types.js';
 import type { InferenceConfig } from '../../config/types.js';
@@ -26,6 +27,7 @@ const words = z.string().trim().min(1).max(2000);
 const term = z.object({ surface: words, term: words, curie: z.string().optional() });
 export const proposalSchema = z.object({
   statement: words,
+  proposition: z.object({ subject: words, predicate: words, subjectCurie: words.optional() }).optional(),
   qualifiers: z.array(words).max(24).default([]),
   objectType: words.optional(),
   phrase: words.optional(),
@@ -85,7 +87,16 @@ export function paperExtractor(client: InferenceClient, config: InferenceConfig)
     for (const [i, lines] of batches.slice(0, 24).entries()) {
       const parsed = await completeKnowledgeClaims(client, config, [
         { role: 'system', content: prompt },
-        { role: 'user', content: JSON.stringify({ original, vocabulary: roles, selections, lines }) },
+        {
+          role: 'user',
+          content: JSON.stringify({
+            original,
+            vocabulary: roles,
+            predicates: paperPredicates.getAll().map(({ id, label }) => ({ id, label })),
+            selections,
+            lines,
+          }),
+        },
       ]);
       if ('error' in parsed) {
         gaps.push(

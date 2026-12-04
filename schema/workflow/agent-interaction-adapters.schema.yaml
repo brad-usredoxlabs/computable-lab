@@ -461,7 +461,7 @@ $defs:
           workingValues:
             const: conversation-action
           nativeReview:
-            enum: [form-draft, working-draft]
+            enum: [form-draft, working-draft, reviewed-selection]
           retry:
             const: reuse-native-review-and-receipt
           staleInputs:

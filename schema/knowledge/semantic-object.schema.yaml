@@ -11,8 +11,18 @@ properties:
   kind: {const: semantic-object}
   id: {type: string, minLength: 1}
   objectType: {type: string}
+  annotations:
+    description: Reviewed surfaces, binding and pooled-member IDs, and character offsets in their original text.
+    type: object
+    additionalProperties: false
+    required: [statement, phrase, bindings]
+    properties:
+      statement: {type: string}
+      phrase: {type: string}
+      bindings: {type: array, items: {$ref: './paper-claim-draft.schema.yaml#/$defs/binding'}}
+      mentions: {$ref: './paper-claim-draft.schema.yaml#/$defs/candidate/properties/mentions'}
   bindings:
     type: object
-    minProperties: 1
+    minProperties: 0
     propertyNames: {pattern: '^[A-Za-z][A-Za-z0-9_-]*$'}
     description: Stable binding IDs can be referenced by a mention in the displayed label.

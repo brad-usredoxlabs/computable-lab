@@ -309,8 +309,8 @@ steps:
       owner: protocol-handoff
       annotationReuse: false
   paper-intake:
-    label: Review paper claims
-    description: Review a scoped finding, its definition and its evidence in the pinned PDF.
+    label: Review and save paper claims
+    description: Review a finding against its pinned PDF and save the selected claims and evidence.
     board: paper-intake
     adapter: paper-intake
     operations:
@@ -321,9 +321,10 @@ steps:
       - edit-paper-claim
       - draft-paper-generalization
       - prepare-paper-selection
+      - save-paper-selection
     completion: {op: equals, path: verified, value: true}
     claims:
-      - The private draft retains each selected finding and its evidence at the reviewed revision.
+      - Preparing a selection freezes the draft revision. Saving it creates a private receipt linking the claims, assertions and evidence.
     recovery:
       - Reopen the original conversation to inspect the current draft and selected passages or panels.
     faults:

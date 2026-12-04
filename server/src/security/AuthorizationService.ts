@@ -259,6 +259,7 @@ export class AuthorizationService {
     resource: RecordEnvelope,
     ownerUserId: string,
     mintRefusalsOut?: MintPrincipalRefusal[],
+    visibilityLimit?: 'creator-private',
   ): Promise<RecordEnvelope | null> {
     const resourceKind = kindOf(resource);
     // Stamp an owner policy for EVERY record kind except the identity/admin
@@ -273,7 +274,7 @@ export class AuthorizationService {
 
     const now = new Date().toISOString();
     const policyRecordId = `ACL-${sanitizeRecordIdPart(resource.recordId)}`;
-    const defaults = this.ownershipPolicy
+    const defaults = this.ownershipPolicy && visibilityLimit!=='creator-private'
       ? await this.ownershipPolicy.defaultsForCreate({ kind: resourceKind, creatorUserId: ownerUserId })
       : null;
     const visibility: Visibility = defaults?.visibility ?? 'private';

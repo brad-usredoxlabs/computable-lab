@@ -12,6 +12,7 @@ journal:
   recoveryIntervalMs: 5000
   maxRecoveryActors: 10
   scientificOperations:
+    paper-intake: [save-paper-selection]
     gc-review: [identify-gc-standard, finish-gc-review, save-working-standard, save-working-analysis, save-gc-sample-collection, save-gc-comparison, finish-gc-comparison]
   privateOperations:
     graph-query: [query, plan]
@@ -25,6 +26,7 @@ journal:
     - {adapter: gc-review, field: decisionRef, kind: analysis-decision}
     - {adapter: gc-review, field: collectionRef, kind: gc-sample-collection}
   nativeLinkageSchemas:
+    - https://computable-lab.com/schema/computable-lab/paper-publication.schema.yaml
     - https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml
     - https://computable-lab.com/schema/computable-lab/analysis-decision.schema.yaml
     - https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml

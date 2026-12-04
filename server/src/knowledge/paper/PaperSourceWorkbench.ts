@@ -102,9 +102,12 @@ export class PaperSourceWorkbench {
       throw new SourceUnavailable();
     const result = existing
       ? await store.update({ envelope, expectedSha: token(existing)! })
-      : await store.create({ envelope });
+      : await store.create({ envelope, visibilityLimit: 'creator-private' });
     if (!result.success || !result.envelope) throw new Error(result.error ?? 'Unable to save paper source.');
-    if (!existing && !(await authorizationService.ensureOwnerPolicy(result.envelope, actor)))
+    if (
+      !existing &&
+      !(await authorizationService.ensureOwnerPolicy(result.envelope, actor, undefined, 'creator-private'))
+    )
       throw new Error('Cannot establish private paper ownership.');
     return result.envelope;
   }
@@ -257,7 +260,13 @@ export class PaperSourceWorkbench {
               };
               source = await this.write(actor, sourceSchema, sourceId, payload, head ?? undefined);
             }
-            const revision = await this.revisions.capture(source, actor, 'research-use');
+            const revision = await this.revisions.capture(
+              source,
+              actor,
+              'research-use',
+              undefined,
+              'creator-private',
+            );
             const pin: SourcePin = {
               kind: 'record',
               type: 'paper-source',

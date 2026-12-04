@@ -18,14 +18,14 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 2037,
-  "filesWithSites": 384,
+  "filesScanned": 2038,
+  "filesWithSites": 385,
   "counts": {
     "filesystem-read": 398,
     "filesystem-write": 361,
     "git-process": 27,
     "git-publication": 18,
-    "record-write": 371,
+    "record-write": 373,
     "repository-write": 36
   },
   "sites": [
@@ -12398,9 +12398,25 @@
       "notes": "The temporary copy is removed after extraction."
     },
     {
+      "id": "7bd9f81ce1e86b1d27f7-0",
+      "file": "server/src/knowledge/paper/PaperClaimDraft.ts",
+      "line": 218,
+      "column": 29,
+      "kind": "record-write",
+      "method": "update",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "PaperClaimDrafts.publish",
+      "call": "store.update({ envelope: { recordId: draft.id, schemaId: schema, payload: next }, expectedSha: token(record)!, })",
+      "owner": "paper-intake",
+      "boundary": "Private draft edits and publication receipt pointers are persisted through retryRecordDecision. Entry: PaperClaimDrafts.publish.",
+      "migration": "paper-intake-phase-3",
+      "notes": "A request receipt and expected draft version guard replay and concurrent edits."
+    },
+    {
       "id": "617ff24587afd76414f1-0",
       "file": "server/src/knowledge/paper/PaperClaimDraft.ts",
-      "line": 430,
+      "line": 581,
       "column": 19,
       "kind": "record-write",
       "method": "update",
@@ -12409,30 +12425,30 @@
       "symbol": "PaperClaimDrafts.apply",
       "call": "this.ctx.store.update({ envelope, expectedSha: token(current.record)! })",
       "owner": "paper-intake",
-      "boundary": "Private working draft and owner policy are checked and persisted through retryRecordDecision. Entry: PaperClaimDrafts.apply.",
+      "boundary": "Private draft edits and publication receipt pointers are persisted through retryRecordDecision. Entry: PaperClaimDrafts.apply.",
       "migration": "paper-intake-phase-3",
       "notes": "A request receipt and expected draft version guard replay and concurrent edits."
     },
     {
-      "id": "453e64b71d5294457915-0",
+      "id": "47e4bf49752ad7338e3f-0",
       "file": "server/src/knowledge/paper/PaperClaimDraft.ts",
-      "line": 431,
+      "line": 582,
       "column": 19,
       "kind": "record-write",
       "method": "create",
       "receiver": "this.ctx.store",
       "resolution": "typed",
       "symbol": "PaperClaimDrafts.apply",
-      "call": "this.ctx.store.create({ envelope })",
+      "call": "this.ctx.store.create({ envelope, visibilityLimit: 'creator-private' })",
       "owner": "paper-intake",
-      "boundary": "Private working draft and owner policy are checked and persisted through retryRecordDecision. Entry: PaperClaimDrafts.apply.",
+      "boundary": "Private draft edits and publication receipt pointers are persisted through retryRecordDecision. Entry: PaperClaimDrafts.apply.",
       "migration": "paper-intake-phase-3",
       "notes": "A request receipt and expected draft version guard replay and concurrent edits."
     },
     {
       "id": "cf09c59a2f32d6fc3a7a-0",
       "file": "server/src/knowledge/paper/PaperClaimExtraction.ts",
-      "line": 19,
+      "line": 20,
       "column": 11,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -12448,7 +12464,7 @@
     {
       "id": "ddb1d50a3659f392f50c-0",
       "file": "server/src/knowledge/paper/PaperClaimExtraction.ts",
-      "line": 21,
+      "line": 22,
       "column": 16,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -12460,6 +12476,22 @@
       "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary. Entry: <module>.",
       "migration": "phase-5-external-or-declared-reader",
       "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+    },
+    {
+      "id": "87687a08c09827817bd4-0",
+      "file": "server/src/knowledge/paper/PaperPublication.ts",
+      "line": 125,
+      "column": 27,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "this.ctx.store",
+      "resolution": "typed",
+      "symbol": "PaperPublication.pin",
+      "call": "this.ctx.store.create({ envelope: { schemaId, recordId: id, payload }, visibilityLimit: 'creator-private', })",
+      "owner": "paper-intake",
+      "boundary": "The reviewed graph, policies, immutable pins and receipt are staged inside the actor's active scientific record decision. Entry: PaperPublication.pin.",
+      "migration": "paper-intake-phase-4",
+      "notes": "The transaction identity must match the frozen selection."
     },
     {
       "id": "1ff048f59ca971783359-0",
@@ -12478,7 +12510,7 @@
       "notes": "Acquisition and selection updates check the current attempt or pinned revision before committing."
     },
     {
-      "id": "9ea40e6dff9e7c25772e-0",
+      "id": "692b114e4e5a8cb1d2e2-0",
       "file": "server/src/knowledge/paper/PaperSourceWorkbench.ts",
       "line": 105,
       "column": 15,
@@ -12487,7 +12519,7 @@
       "receiver": "store",
       "resolution": "typed",
       "symbol": "PaperSourceWorkbench.write",
-      "call": "store.create({ envelope })",
+      "call": "store.create({ envelope, visibilityLimit: 'creator-private' })",
       "owner": "paper-intake",
       "boundary": "Source, owner policy, version and review publish together through retryRecordDecision. Entry: PaperSourceWorkbench.write.",
       "migration": "paper-intake-phase-2",
@@ -14494,16 +14526,16 @@
       "notes": "Canonical admission remains off until authorization qualification. Actor-private journal capture precedes dispatch; no inference, device execution, scientific permission or human confirmation is inferred from persistence."
     },
     {
-      "id": "ab523889256239f71ce5-0",
+      "id": "eca85e7797b61d034070-0",
       "file": "server/src/provenance/ActionProvenanceService.ts",
-      "line": 293,
+      "line": 299,
       "column": 24,
       "kind": "record-write",
       "method": "create",
       "receiver": "this.ctx.store",
       "resolution": "typed",
       "symbol": "ActionProvenanceService.privateRecord",
-      "call": "this.ctx.store.create({envelope:record,actor})",
+      "call": "this.ctx.store.create({envelope:record,actor,visibilityLimit:'creator-private'})",
       "owner": "action-provenance",
       "boundary": "Required request/revision/audit and private ACL writes join the existing native transaction; background materialization publishes bounded recovered batches. Entry: ActionProvenanceService.privateRecord.",
       "migration": "prompt-provenance-phase-2",
@@ -15982,7 +16014,7 @@
       "notes": "Reviewed phase 5: The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success."
     },
     {
-      "id": "de5902887142e87d85f7-0",
+      "id": "4e47d8cdc97b46ee4a8e-0",
       "file": "server/src/revisions/RecordRevisionService.ts",
       "line": 128,
       "column": 26,
@@ -15991,7 +16023,7 @@
       "receiver": "this.store",
       "resolution": "typed",
       "symbol": "RecordRevisionService.capture",
-      "call": "this.store.create({ envelope: { recordId, schemaId: REVISION_SCHEMA, payload }, message: `Snapshot ${source.recordId}${version ? ` v${version}` : ''}` })",
+      "call": "this.store.create({ envelope: { recordId, schemaId: REVISION_SCHEMA, payload }, ...(visibilityLimit ? {visibilityLimit} : {}), message: `Snapshot ${source.recordId}${version ? ` v${version}` : ''}` })",
       "owner": "record-revisions",
       "boundary": "The named public service decision uses recordDecision/prepareRecordDecision (or explicit bounded chunks); private writers join that same store context. Preparation cannot publish, and configured durability is checked before success. Entry: RecordRevisionService.capture.",
       "migration": "phase-5-complete",
@@ -16384,7 +16416,7 @@
     {
       "id": "e7c1776ee3563d86d59c-0",
       "file": "server/src/security/AuthorizationService.ts",
-      "line": 333,
+      "line": 334,
       "column": 26,
       "kind": "record-write",
       "method": "create",

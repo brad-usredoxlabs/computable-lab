@@ -299,7 +299,8 @@ export class InteractionController {
   const provenance=this.ctx.actionProvenance;
   if(!provenance?.admits('interaction-controller')||!provenance.policy.journal.interactionOperations.includes(operation))return method.call(handler,id,input);
   const request=object(input),intent=object(request.intent),binding='task/'+id+'/'+task.taskId;
-  return provenance.withOperation(this.actor,{component:adapterId,operation:String(intent.operation??operation),key:contentHash([id,task.taskId,action.actionId,operation,input]),values:request,binding},async()=>{
+  const scientificSave=operation==='save'&&typeof request.operation==='string'&&provenance.policy.journal.scientificOperations[adapterId]?.includes(request.operation);
+  return provenance.withOperation(this.actor,{component:adapterId,operation:String(intent.operation??(scientificSave?request.operation:operation)),key:contentHash([id,task.taskId,action.actionId,operation,input]),values:request,binding},async()=>{
    const result=await method.call(handler,id,input);await provenance.bindCurrent(binding);return result;
   });
  }

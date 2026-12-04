@@ -2614,7 +2614,7 @@ adapters:
           evidence:
           - Original wording, exact source revision, passages, table cells and figure
             panels
-          primaryAction: Prepare selected findings for Save
+          primaryAction: Save selected claims
           reason: Inspect evidence and edit each finding in the same conversation.
       useWhen:
       - Download the PDF of this paper, summarize its claims and link the graph and
@@ -2622,8 +2622,7 @@ adapters:
       - Keep my wording, show the supported finding, correct a term, or draft a broader
         claim.
       limitations:
-      - Unresolved terms and ambiguous excerpts require review. Scientific graph publication
-        follows the draft handoff.
+      - Unresolved terms and ambiguous excerpts require review. Publishing requires a deliberate Save of the reviewed revision.
       provenance:
         origin: server-owned
         capture: shared-action-context
@@ -2638,8 +2637,7 @@ adapters:
         destinations: []
         entry:
           requiredInputs: []
-        terminalReason: The reviewed draft is the input to scientific Save in phase
-          4.
+        terminalReason: The publication receipt identifies the saved claims, scoped assertions and evidence.
       aiContext:
         schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
         selection: displayed-sources-at-observed-revisions
@@ -2736,9 +2734,16 @@ adapters:
         completion: saved
         produces:
         - reviewedDraft
+      - id: save-paper-selection
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/saveRequest
+        effects: [domain_mutation]
+        consequences: [scientific-commitment]
+        acceptance: native-save
+        completion: saved
+        produces: [publication]
       recovery:
         workingValues: conversation-action
-        nativeReview: working-draft
+        nativeReview: reviewed-selection
         retry: reuse-native-review-and-receipt
         staleInputs: require-review
         completionEvidence: saved-records-at-observed-revisions
@@ -2763,4 +2768,11 @@ adapters:
         meaning: A private revision and selection prepared for the scientific Save operation.
         required: false
         accepted: selected.recordId
+        selection: {}
+      publication:
+        recordKind: paper-publication
+        schema: https://computable-lab.com/schema/computable-lab/paper-publication.schema.yaml
+        meaning: Immutable publication receipt for the reviewed selection.
+        required: false
+        accepted: accepted.publication.id
         selection: {}

@@ -2,8 +2,8 @@
 adapters:
   paper-intake:
     domain: records
-    operations: []
-    workingOnly: true
+    operations: [save-paper-selection]
+    reviewedSelection: true
   sequence-library:
     domain: sequences
     operations: [import_sequences, save_collection, finish-sequence-library]

@@ -10,7 +10,7 @@ required: [kind, id, title, target, pool, basis, coverage, aggregation]
 properties:
   kind: {const: measurement-definition}
   id: {type: string, minLength: 1}
-  target: {$ref: './datatypes/ref.schema.yaml'}
+  target: {$ref: './datatypes/semantic-vocabulary.schema.yaml#/$defs/reference'}
   pool:
     allOf:
       - $ref: './datatypes/source-citation.schema.yaml#/$defs/pin'

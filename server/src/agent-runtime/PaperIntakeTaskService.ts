@@ -1,3 +1,6 @@
+import { scientificAuthority } from '../analysis/ScientificCommitment.js';
+import { resolveOperationConsent } from './OperationConsent.js';
+import type { PublicationTicket } from '../knowledge/paper/claimTypes.js';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { AppContext } from '../server.js';
@@ -217,6 +220,62 @@ export class PaperIntakeTaskService {
       };
     });
   }
+  async save(id: string, raw: unknown) {
+    if (!this.ctx.validator.validate(raw, startSchema + '#/$defs/saveRequest').valid)
+      throw new AgentRuntimeError('Invalid reviewed paper selection.', 400);
+    const { taskId, actionId, operation, ...ticket } = raw as PublicationTicket & {
+      taskId: string;
+      actionId: string;
+      operation: string;
+    };
+    return withFileLock(join(this.root, '_tasks', this.actor, id + '.paper.lock'), async () => {
+      const state = await this.runtime.get(id),
+        { scope, task, action } = this.owner(state);
+      if (taskId !== task.taskId || actionId !== action.actionId)
+        throw new AgentRuntimeError('The paper review belongs to a different task.', 409);
+      const policy = await resolveOperationConsent(
+        this.ctx,
+        { component: 'paper-intake', operation },
+        { actor: this.actor, scope: await this.operationScope(id), trigger: 'user-request' },
+      );
+      if (policy.disposition === 'blocked' || policy.commitmentRules.some((r) => r.signature))
+        throw new AgentRuntimeError('The current policy does not permit this scientific Save.', 403);
+      if (policy.additionalReview) {
+        const target = await this.ctx.store.get(scope.projectId ?? ticket.review.draftId);
+        if (
+          !target ||
+          !(
+            await scientificAuthority(
+              this.ctx,
+              this.actor,
+              { ...object(target.payload), recordId: target.recordId },
+              policy.authority,
+            )
+          ).authorized
+        )
+          throw new AgentRuntimeError('The required scientific Save authority is unavailable.', 403);
+      }
+      const publication = await this.drafts.publish(this.actor, scope, ticket);
+      const working = await this.drafts.view(this.actor, scope);
+      const fresh = await this.runtime.get(id),
+        owner = this.owner(fresh);
+      if (owner.action.actionId !== actionId)
+        throw new AgentRuntimeError(
+          'The selection was saved. Reopen the original paper review for its receipt.',
+          409,
+        );
+      const next =
+        owner.action.workingValues.draftVersion === working.draft.version
+          ? fresh
+          : await this.command(fresh, {
+              type: 'update-action',
+              taskId,
+              actionId,
+              workingValues: { draftId: working.draft.id, draftVersion: working.draft.version },
+            });
+      return { publication, working, view: projectAgentTask(this.ctx, next) };
+    });
+  }
   async chatContext(id: string) {
     const v = await this.workingAnalysis(id),
       d = v.draft,
@@ -233,6 +292,7 @@ export class PaperIntakeTaskService {
         source: d.source,
         sourceStatus: v.sourceStatus,
         prepared: d.prepared,
+        publications: v.publications.map((p) => ({ id: p.id, items: p.items })),
         roles: v.roles,
         gaps: d.gaps,
       },

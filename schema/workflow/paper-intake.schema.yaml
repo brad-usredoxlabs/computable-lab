@@ -99,6 +99,8 @@ $defs:
       candidateId: *id001
       statement: *id002
       phrase: *id002
+      comparisonReview: {$ref: 'https://computable-lab.com/schema/computable-lab/paper-claim-draft.schema.yaml#/$defs/comparisonReview'}
+      proposition: {$ref: 'https://computable-lab.com/schema/computable-lab/paper-claim-draft.schema.yaml#/$defs/proposition'}
       bindingId: *id001
       surface: *id002
       term: *id002
@@ -142,6 +144,7 @@ $defs:
       operation:
         const: prepare-paper-selection
       expectedVersion: *id003
+      linkProject: {type: boolean}
       items:
         type: array
         items: *id001
@@ -152,3 +155,22 @@ $defs:
     - operation
     - expectedVersion
     - items
+  saveRequest:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, operation, operationId, review, sourceRevision, items]
+    properties:
+      taskId: *id001
+      actionId: *id001
+      operation: {const: save-paper-selection}
+      operationId: *id001
+      review:
+        type: object
+        additionalProperties: false
+        required: [draftId, revision, reviewHash]
+        properties:
+          draftId: *id001
+          revision: *id003
+          reviewHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      sourceRevision: *id001
+      items: {type: array, uniqueItems: true, minItems: 1, maxItems: 150, items: *id001}

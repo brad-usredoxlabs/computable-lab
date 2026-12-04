@@ -9,7 +9,13 @@ unevaluatedProperties: false
 allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
 
-required: [ kind, id, statement, subject, predicate, object ]
+required: [ kind, id, statement ]
+anyOf:
+- required: [subject, predicate, object]
+  properties: {subject: {$ref: "./datatypes/ref.schema.yaml"}}
+- required: [paperStatement]
+  properties: {paperStatement: {const: true}}
+  dependentRequired: {subject: [predicate, object], predicate: [subject, object]}
 
 properties:
   kind:
@@ -24,7 +30,9 @@ properties:
     description: "Human-readable statement."
 
   subject:
-    $ref: "./datatypes/ref.schema.yaml"
+    oneOf:
+    - $ref: "./datatypes/ref.schema.yaml"
+    - $ref: "./datatypes/semantic-vocabulary.schema.yaml#/$defs/unresolved"
 
   predicate:
     $ref: "./datatypes/ref.schema.yaml"
@@ -32,6 +40,10 @@ properties:
   object:
     $ref: "./datatypes/ref.schema.yaml"
 
+  paperStatement:
+    description: A reviewed textual proposition from Paper Intake. Unspecified triple positions remain unbound.
+    const: true
+  proposedRange: {type: string, minLength: 1}
   status:
     type: string
     enum: [active, retracted]
