@@ -44,6 +44,18 @@ function Intake() {
   const restoredSource = useRef('')
   const restored = useRef(''),
     mounted = useRef(true)
+  const last = useRef<{ id: string; version: number } | null>(null)
+  const display = useCallback((s: Snapshot) => {
+    if (last.current?.id === s.draft.id && last.current.version > s.draft.version) return false
+    last.current = { id: s.draft.id, version: s.draft.version }
+    const saved = s.draft.id + '/' + (s.draft.prepared?.version ?? '')
+    if (restored.current !== saved) {
+      restored.current = saved
+      setItems(s.draft.prepared?.items ?? [])
+    }
+    setSnapshot(s)
+    return true
+  }, [])
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -111,13 +123,7 @@ function Intake() {
     let live = true
     async function read() {
       const s = await request<Snapshot>(path(view!.state.conversationId) + '/working-analysis')
-      if (!live) return
-      setSnapshot(s)
-      const saved = s.draft.id + '/' + (s.draft.prepared?.version ?? '')
-      if (restored.current !== saved) {
-        restored.current = saved
-        setItems(s.draft.prepared?.items ?? [])
-      }
+      if (!live || !display(s)) return
       const src = s.draft.source,
         key = [s.draft.id, src?.reviewId, src?.pin?.revisionRef.id].join('/')
       if (src && restoredSource.current !== key) {
@@ -191,7 +197,7 @@ function Intake() {
         }),
       )
       if (mounted.current) {
-        setSnapshot(result.working)
+        display(result.working)
         setView(result.view)
         controllerRef.current?.observe(result.view)
       }
@@ -365,11 +371,15 @@ function Intake() {
                       <input
                         type="checkbox"
                         checked={items.includes(row.id)}
-                        onChange={(e) =>
+                        disabled={busy}
+                        onChange={(e) => {
+                          const checked = e.currentTarget.checked
                           setItems((current) =>
-                            e.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id),
+                            checked
+                              ? [...new Set([...current, row.id])]
+                              : current.filter((id) => id !== row.id),
                           )
-                        }
+                        }}
                       />
                       {row.statement}
                     </label>
