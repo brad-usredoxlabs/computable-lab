@@ -1,0 +1,21 @@
+comparison:
+  title: Treated-to-control share fold changes
+  version: 1
+  rowUnit: comparison
+  unit: fold
+  match: [target, specimen, pool, basis, coverage, denominatorRule, aggregation]
+  splitBy: source-experiment
+  missing: exclude
+  qc: require-passed-lab-qc
+  features: [specimen, intervention, comparator]
+individual:
+  title: Absolute shares by biological unit
+  version: 1
+  rowUnit: biological-unit
+  unit: fraction
+  requiredAggregationLevel: individual
+  match: [target, specimen, pool, basis, coverage, denominatorRule]
+  splitBy: source-experiment
+  missing: exclude
+  qc: require-passed-lab-qc
+  features: [specimen]

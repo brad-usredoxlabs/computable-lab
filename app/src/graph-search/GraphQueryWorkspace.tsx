@@ -1,3 +1,4 @@
+import { KnowledgeDatasetPanel } from '../knowledge/KnowledgeDatasetPanel'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { graphQueryCapabilities, graphQuery, planGraphQuestion, graphPlanSearch, graphSearch, type QueryCapabilities, type ComposableGraphQuery, type ComposableGraphResult, type QuestionResult, type GraphResult, type QueryScope } from '../shared/api/graphSearchClient'
 import { useOptionalCurrentUser } from '../shared/identity/CurrentUserProvider'
@@ -75,6 +76,7 @@ function FindSession({ initialQuestion, initialQuery, storageKey = 'global', sco
       <h1>Find</h1><a href="/find?q=My%20knowledge">My knowledge</a>
       <p>Ask about your lab information, inspect its sources, and refine the question.</p>
     </header>
+    {personalEntry && <KnowledgeDatasetPanel/>}
     <form onSubmit={event => { event.preventDefault(); submit() }}>
       <label htmlFor={`${storageKey}-question`}>Question</label>
       <div className="query-question">

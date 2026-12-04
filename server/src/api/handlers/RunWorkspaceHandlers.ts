@@ -21,11 +21,18 @@ export interface RunWorkspaceHandlers {
 }
 
 export function createRunWorkspaceHandlers(ctx: AppContext): RunWorkspaceHandlers {
-  const service = new RunWorkspaceService(ctx.store);
+  async function serviceFor(request: FastifyRequest) {
+    const actor = await ctx.localIdentityService.resolveRequestUser(request, {
+      requireExplicitIdentity: true,
+    });
+    if (!actor.userId || !ctx.sourceReads) return undefined;
+    const view = await ctx.sourceReads.view({ userId: actor.userId });
+    return new RunWorkspaceService(view.store, view);
+  }
 
   return {
     async getRunWorkspace(request, reply) {
-      const workspace = await service.getRunWorkspace(request.params.id);
+      const workspace = await (await serviceFor(request))?.getRunWorkspace(request.params.id);
       if (!workspace) {
         reply.status(404);
         return { error: 'NOT_FOUND', message: `Run not found: ${request.params.id}` };
@@ -33,7 +40,7 @@ export function createRunWorkspaceHandlers(ctx: AppContext): RunWorkspaceHandler
       return workspace;
     },
     async getRunAnalysisBundle(request, reply) {
-      const bundle = await service.getRunAnalysisBundle(request.params.id);
+      const bundle = await (await serviceFor(request))?.getRunAnalysisBundle(request.params.id);
       if (!bundle) {
         reply.status(404);
         return { error: 'NOT_FOUND', message: `Run not found: ${request.params.id}` };
@@ -46,7 +53,7 @@ export function createRunWorkspaceHandlers(ctx: AppContext): RunWorkspaceHandler
         reply.status(400);
         return { error: 'INVALID_REQUEST', message: `Invalid tab: ${tab}. Must be one of: ${Array.from(VALID_TABS).join(', ')}` };
       }
-      const context = await service.getRunAiContext(request.params.id, tab);
+      const context = await (await serviceFor(request))?.getRunAiContext(request.params.id, tab);
       if (!context) {
         reply.status(404);
         return { error: 'NOT_FOUND', message: `Run not found: ${request.params.id}` };

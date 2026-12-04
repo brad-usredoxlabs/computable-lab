@@ -16,6 +16,18 @@ anyOf:
 - required: [assesses]
 
 properties:
+  predictionAssessment:
+    type: object
+    additionalProperties: false
+    required: [prediction, observation, mechanism, target, reviewedAt, reason]
+    properties:
+      prediction: &evaluationPin {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+      observation: *evaluationPin
+      mechanism: *evaluationPin
+      target: {enum: [mechanism, edge]}
+      edgeId: {type: string}
+      reviewedAt: {type: string, format: date-time}
+      reason: {type: string}
   kind:
     const: "evidence"
 

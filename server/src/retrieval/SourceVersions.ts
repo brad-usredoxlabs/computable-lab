@@ -1,3 +1,4 @@
+import {knowledgeDependencyIds} from '../security/knowledgeDependencies.js';
 import {paperEvidenceSources} from '../security/paperEvidenceSources.js';
 import { parseRecord } from '../store/RecordParser.js';
 import { REVISION_SCHEMA, contentHash, object } from '../revisions/RecordRevisionService.js';
@@ -53,7 +54,7 @@ export class SourceVersions {
         const entry=view.entries.get(pin.id),revision=view.entries.get(pin.revisionRef.id);
         if(!entry||!admitted.has(entry.schemaId)||!revision||revision.schemaId!==REVISION_SCHEMA||!view.ids.has(pin.id)||!view.ids.has(revision.recordId))throw new SourceUnavailable();
         const raw=await this.committed(await this.header(revision,view.commit)),payload=object(raw.snapshot),hash=contentHash(payload);
-        if(entry.kind==='evidence'&&paperEvidenceSources(payload).some(id=>!view.ids.has(id)))throw new SourceUnavailable();
+        if([...knowledgeDependencyIds(payload),...(entry.kind==='evidence'?paperEvidenceSources(payload):[])].some(id=>!view.ids.has(id)))throw new SourceUnavailable();
         if(raw.sourceRecordId!==pin.id||raw.sourceSchemaId!==entry.schemaId||raw.contentHash!==hash||pin.contentHash&&pin.contentHash!==hash||!this.validator.validate(payload,entry.schemaId).valid)throw new SourceUnavailable('version-unavailable');
         return {version:{kind:'record',ref:{...pin,contentHash:hash}},payload,schemaId:entry.schemaId};
     }
@@ -69,7 +70,7 @@ export class SourceVersions {
             throw new SourceUnavailable();
         const raw = await this.committed(await this.header(revision, view.commit));
         const payload = object(raw.snapshot);
-        if(entry!.kind==='evidence'&&paperEvidenceSources(payload).some(id=>!view.ids.has(id)))throw new SourceUnavailable();
+        if([...knowledgeDependencyIds(payload),...(entry!.kind==='evidence'?paperEvidenceSources(payload):[])].some(id=>!view.ids.has(id)))throw new SourceUnavailable();
         if (raw.sourceRecordId !== pin.id || raw.sourceSchemaId !== entry.schemaId || raw.contentHash !== pin.contentHash || contentHash(payload) !== pin.contentHash)
             throw new SourceUnavailable('version-unavailable');
         return { version: { kind: 'record', ref: pin }, payload, adapterId };

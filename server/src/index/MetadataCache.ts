@@ -4,7 +4,7 @@ import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import type {IndexEntry} from './types.js';
 /** Rebuildable local metadata. Never a canonical record or a Git write. */
-export const metadataCacheVersion = '2';
+export const metadataCacheVersion = '3';
 export class MetadataCache {
  private readonly db:Database.Database;
  constructor(path:string){mkdirSync(dirname(path),{recursive:true});this.db=new Database(path);this.db.pragma('journal_mode=WAL');this.db.exec('CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY,value TEXT NOT NULL);CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT NOT NULL)');initializeProjectionAcks(this.db);}

@@ -1,3 +1,4 @@
+import { MechanismKnowledgePanel } from '../../knowledge/RunKnowledgePanel'
 /**
  * RecordEditPanel — view/edit an existing record in a TapTab left pane, in
  * place, without leaving the project workspace.
@@ -213,6 +214,7 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
         <h2 className="record-create-panel__title">{title}</h2>
         <span className="record-create-panel__sub">{recordId}</span>
       </header>
+      {!loading && !loadError && formData.kind === 'mechanism-model' && <MechanismKnowledgePanel mechanism={recordId}/>}
 
       <form className="record-create-panel__form" onSubmit={(e) => void handleSave(e)}>
         <div className="record-create-panel__body">

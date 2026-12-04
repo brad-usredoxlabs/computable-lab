@@ -2754,6 +2754,7 @@ adapters:
         experience: scientist-first-v1
         server:
         - src/knowledge/paper/PaperClaimDraft.test.ts
+        - src/knowledge/paper/PaperEvidence.test.ts
         app:
         - src/literature/paper/PaperIntake.test.tsx
         - src/literature/paper/PaperKnowledge.test.tsx

@@ -1,5 +1,14 @@
 [
   {
+    "prefix": "server/src/knowledge/KnowledgeRecords.ts",
+    "symbols": ["KnowledgeRecords.save"],
+    "kinds": ["record-write"],
+    "owner": "paper-intake",
+    "boundary": "Frozen predictions, findings and analysis artifacts are saved under the current actor in a single record decision.",
+    "migration": "paper-intake-phase-6",
+    "notes": "An immutable payload and source revisions identify each saved result."
+  },
+  {
     "prefix": "server/src/knowledge/paper/PaperSharing.ts",
     "symbols": ["PaperSharing.apply"],
     "kinds": ["record-write"],

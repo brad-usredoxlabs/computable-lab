@@ -19,6 +19,7 @@ properties:
   basis: {type: string, minLength: 1}
   coverage: {type: string, minLength: 1}
   denominatorRule: {type: string, minLength: 1}
+  aggregationLevel: {enum: [individual, group-summary]}
   aggregation: {type: string, minLength: 1}
   fractionOf:
     description: Reviewed numerator and total measurement definitions for a share.

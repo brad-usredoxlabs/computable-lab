@@ -1,0 +1,13 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/dataset-export.schema.yaml
+title: Dataset export receipt
+type: object
+additionalProperties: false
+required: [kind, id, artifact, recipient, exportedAt, digest]
+properties:
+  kind: {const: dataset-export}
+  id: {type: string}
+  artifact: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+  recipient: {type: string}
+  exportedAt: {type: string, format: date-time}
+  digest: {type: string}

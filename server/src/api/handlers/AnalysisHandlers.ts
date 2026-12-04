@@ -1,3 +1,4 @@
+import {KnowledgeDataset} from '../../analysis/KnowledgeDataset.js';
 /**
  * AnalysisHandlers — HTTP bridge for analysis record CRUD + run execution.
  */
@@ -20,6 +21,13 @@ import { resolveAiProfile } from '../../config/types.js';
 export function createAnalysisHandlers(ctx: AppContext) {
   const service = new AnalysisService(ctx);
 
+  async function datasetReader(request:FastifyRequest){
+    return (await ctx.localIdentityService?.resolveRequestUser(request,{requireExplicitIdentity:true}))?.userId;
+  }
+  async function readableDataset(request:FastifyRequest,id:string){
+    const actor=await datasetReader(request);
+    return !!actor&&!!(await ctx.sourceReads?.view({userId:actor}))?.ids.has(id);
+  }
   function error(reply: FastifyReply, err: unknown, defaultStatus = 500) {
     if (err instanceof AnalysisServiceError) {
       reply.status(err.statusCode);
@@ -48,7 +56,7 @@ export function createAnalysisHandlers(ctx: AppContext) {
       reply: FastifyReply,
     ) {
       const env = await service.getRevision(request.params.id);
-      if (!env) {
+      if (!env || (env.payload as {kind?:string}).kind!=='analysis-revision') {
         reply.status(404);
         return { error: 'NOT_FOUND', message: `revision not found: ${request.params.id}` };
       }
@@ -78,7 +86,7 @@ export function createAnalysisHandlers(ctx: AppContext) {
       reply: FastifyReply,
     ) {
       const env = await service.getRun(request.params.id);
-      if (!env) {
+      if (!env || (env.payload as {kind?:string}).kind!=='analysis-run'||(env.payload as {datasetDefinition?:unknown}).datasetDefinition&&!await readableDataset(request,env.recordId)) {
         reply.status(404);
         return { error: 'NOT_FOUND', message: `run not found: ${request.params.id}` };
       }
@@ -95,7 +103,11 @@ export function createAnalysisHandlers(ctx: AppContext) {
       const { limit, offset } = request.query;
       const limitNum = limit ? parseInt(limit, 10) : 50;
       const offsetNum = offset ? parseInt(offset, 10) : 0;
-      return service.listRuns(limitNum, offsetNum);
+      return service.listRuns(limitNum,offsetNum,async runs=>{
+        if(!runs.some(r=>(r.payload as {datasetDefinition?:unknown}).datasetDefinition))return runs;
+        const actor=await datasetReader(request),view=actor&&await ctx.sourceReads?.view({userId:actor});
+        return runs.filter(r=>!(r.payload as {datasetDefinition?:unknown}).datasetDefinition||view&&view.ids.has(r.recordId));
+      });
     },
 
     async draftRevision(
@@ -182,6 +194,8 @@ export function createAnalysisHandlers(ctx: AppContext) {
     ) {
       const runner = new AnalysisRunner(ctx);
       try {
+        const run=await service.getRun(request.params.id);
+        if((run?.payload as {datasetDefinition?:unknown}|undefined)?.datasetDefinition&&!await readableDataset(request,request.params.id))throw new AnalysisServiceError('NOT_FOUND','Dataset unavailable.',404);
         const result = await runner.executeRun(request.params.id);
         return { success: true, ...result };
       } catch (err) {
@@ -199,6 +213,8 @@ export function createAnalysisHandlers(ctx: AppContext) {
       reply: FastifyReply,
     ) {
       try {
+        const source = await ctx.store.get(request.params.id);
+        if((source?.payload as {datasetDefinition?:unknown}|undefined)?.datasetDefinition && !await readableDataset(request,request.params.id))throw new AnalysisServiceError('NOT_FOUND','Dataset unavailable.',404);
         const result = await promoteArtifact(ctx, request.params.id);
         return { success: true, ...result };
       } catch (err) {
@@ -219,6 +235,13 @@ export function createAnalysisHandlers(ctx: AppContext) {
       reply: FastifyReply,
     ) {
       try {
+        const a=await ctx.store.get(request.params.id);
+        if((a?.payload as {datasetDefinition?:unknown}|undefined)?.datasetDefinition){
+          const actor=await datasetReader(request);
+          if(!actor||!await readableDataset(request,request.params.id))throw new AnalysisServiceError('NOT_FOUND','Dataset unavailable.',404);
+          reply.header('Cache-Control','private, no-store');
+          return {artifactId:request.params.id,content:await new KnowledgeDataset(ctx,actor).load(request.params.id)};
+        }
         const result = await getAnalysisArtifactContent(ctx, request.params.id);
         return result;
       } catch (err) {

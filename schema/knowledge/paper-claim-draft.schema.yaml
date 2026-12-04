@@ -85,6 +85,7 @@ $defs:
     additionalProperties: false
     required: [experimentalUnit, intervention, comparator, pool, coverage, basis]
     properties:
+      specimen: *id003
       experimentalUnit: *id003
       intervention: *id003
       comparator: *id003

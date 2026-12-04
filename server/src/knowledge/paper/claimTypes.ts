@@ -16,6 +16,7 @@ export interface Mention {
 }
 export interface ComparisonReview {
   experimentalUnit: string;
+  specimen?: string;
   intervention: string;
   comparator: string;
   pool: string;

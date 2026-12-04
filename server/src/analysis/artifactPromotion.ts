@@ -51,6 +51,7 @@ export async function promoteArtifact(
     throw new AnalysisServiceError('NOT_ARTIFACT', `${artifactId} is not an analysis-output-artifact`, 400);
   }
 
+  if(payload.datasetDefinition)throw new AnalysisServiceError('KNOWLEDGE_DATASET','Use the versioned knowledge dataset export for this table.',409);
   // Already promoted → idempotent returns the same dref (if it still exists).
   const existingRef = payload.dataReferenceRef as { id?: string } | undefined;
   if (existingRef?.id) {

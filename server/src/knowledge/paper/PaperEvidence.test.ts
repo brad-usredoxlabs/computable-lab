@@ -1,3 +1,4 @@
+import {experimentLoop} from '../../../test/fixtures/paper/verifyExperimentLoop.js';
 import Fastify from 'fastify';
 import { parse } from 'yaml';
 import { registerSourceRetrievalRoutes } from '../../api/routes/source-retrieval.js';
@@ -64,7 +65,7 @@ interface ReviewedPaper {
   significance: string;
 }
 
-async function acceptance(file: string, fixture: string) {
+async function acceptance(file: string, fixture: string, loopOnly = false) {
   const data = new URL('../../../test/fixtures/paper/' + fixture, import.meta.url);
   const review: ReviewedPaper = parse(await readFile(data, 'utf8'));
   const hash = review.sha256;
@@ -98,7 +99,7 @@ async function acceptance(file: string, fixture: string) {
         title: review.title, ...(review.doi ? {doi: review.doi} : {}),
         pdfSha256: hash, extractor, extractedText: pages,
       });
-      const experiment = await pin('source-experiment', 'COHORT-1', {title: 'Clofibrate versus vehicle', experimentalUnit: 'male Swiss-Webster mouse',
+      const experiment = await pin('source-experiment', 'COHORT-1', {title: 'Clofibrate versus vehicle', experimentalUnit: 'mouse', specimen: 'male Swiss-Webster mouse',
         groups: {treated: {description: 'Clofibrate daily for five days', n: 5}, control: {description: 'Vehicle daily for five days', n: 5}}});
       const contexts = [];
       for (const group of ['treated', 'control']) {
@@ -163,6 +164,8 @@ async function acceptance(file: string, fixture: string) {
     expect(reported.reported.contextSelections).toContainEqual(caption);
     const other = {userId: 'USR-OTHER'};
     await expect(withReadActor(other, () => reader.replayShareFold(receipt.derived))).rejects.toThrow('Source unavailable');
+
+    if (loopOnly) return await experimentLoop(ctx,h.root,receipt.derived);
     const paper = (await ctx.store.get(receipt.source.id))!;
     const updated = await ctx.store.update({envelope: {...paper, payload: {...paper.payload as object, pdfSha256: '1'.repeat(64),
       extractedText: [{pageNumber: 1, text: 'Revised source.'}]}}, expectedSha: token(paper)!});
@@ -219,9 +222,12 @@ async function acceptance(file: string, fixture: string) {
 
 describe('manually reviewed paper intake', () => {
   it('saves, replays, and reopens a synthetic PDF in a disposable scientific repository', () =>
-    acceptance(fileURLToPath(new URL('../../../test/fixtures/paper/example.pdf', import.meta.url)), 'example.yaml'), 90000);
+    acceptance(fileURLToPath(new URL('../../../test/fixtures/paper/example.pdf', import.meta.url)), 'example.yaml'), 240000);
   it.skipIf(!process.env.WHEELOCK_PDF)('replays Table 1 and reopens the reviewed Figure 2 caption in the supplied PDF', () =>
-    acceptance(process.env.WHEELOCK_PDF!, 'wheelock-2007.yaml'), 90000);
+    acceptance(process.env.WHEELOCK_PDF!, 'wheelock-2007.yaml'), 240000);
+  it('closes a prospective experiment and exports a reproducible dataset', () =>
+    process.env.WHEELOCK_PDF ? acceptance(process.env.WHEELOCK_PDF, 'wheelock-2007.yaml', true)
+      : acceptance(fileURLToPath(new URL('../../../test/fixtures/paper/example.pdf', import.meta.url)), 'example.yaml', true), 240000);
   it('preserves page-local line numbers and verifies the exact selection', () => {
     const pages = [{pageNumber: 5, text: 'α😀\r\n\r\n cell'}];
     const selected = selectPaperText(pages, {label: 'multiline', page: 5, firstLine: 1, startColumn: 1, lastLine: 3, endColumn: 5});

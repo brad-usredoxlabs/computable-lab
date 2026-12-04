@@ -18,14 +18,14 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 2044,
-  "filesWithSites": 387,
+  "filesScanned": 2053,
+  "filesWithSites": 389,
   "counts": {
-    "filesystem-read": 399,
+    "filesystem-read": 400,
     "filesystem-write": 361,
     "git-process": 27,
     "git-publication": 18,
-    "record-write": 374,
+    "record-write": 375,
     "repository-write": 36
   },
   "sites": [
@@ -3726,6 +3726,22 @@
       "notes": "Restricted workingContext stamps owner/session tags and refuses adopted record changes. Own policy and all queued integration records publish with the prepared plan. Serialized preparation does not hold a Git lock or record transaction during acquisition reads."
     },
     {
+      "id": "39b4b14e6e33f44dcfb5-0",
+      "file": "server/src/analysis/KnowledgeDataset.ts",
+      "line": 32,
+      "column": 3,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "readFileSync(new URL('../../../config/analysis/knowledge-datasets.yaml', import.meta.url), 'utf8')",
+      "owner": "analysis-runtime",
+      "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary. Entry: <module>.",
+      "migration": "phase-5-external-or-declared-reader",
+      "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+    },
+    {
       "id": "ef03f506c0d161cbb925-0",
       "file": "server/src/analysis/ScientificCommitment.ts",
       "line": 10,
@@ -3904,7 +3920,7 @@
     {
       "id": "beb53da2ca28fb23cee3-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 368,
+      "line": 369,
       "column": 13,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -3920,7 +3936,7 @@
     {
       "id": "a75925524e82858ee390-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 463,
+      "line": 464,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readFile",
@@ -3936,7 +3952,7 @@
     {
       "id": "afeb9f8f44992b59d28a-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 494,
+      "line": 495,
       "column": 26,
       "kind": "record-write",
       "method": "create",
@@ -3952,7 +3968,7 @@
     {
       "id": "5767fc083c71988cd057-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 569,
+      "line": 570,
       "column": 28,
       "kind": "record-write",
       "method": "create",
@@ -3968,7 +3984,7 @@
     {
       "id": "76b12e685ddc593fe2af-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 598,
+      "line": 599,
       "column": 13,
       "kind": "record-write",
       "method": "create",
@@ -3984,7 +4000,7 @@
     {
       "id": "acbc17852fa8b26e5607-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 887,
+      "line": 888,
       "column": 28,
       "kind": "filesystem-write",
       "method": "mkdtemp",
@@ -4000,7 +4016,7 @@
     {
       "id": "5b88fc1c39e4bae712e4-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 891,
+      "line": 892,
       "column": 13,
       "kind": "filesystem-write",
       "method": "writeFile",
@@ -4016,7 +4032,7 @@
     {
       "id": "a7934e68a60f94e57a93-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 968,
+      "line": 969,
       "column": 27,
       "kind": "record-write",
       "method": "update",
@@ -4032,7 +4048,7 @@
     {
       "id": "1b48fee35454a6915b6a-0",
       "file": "server/src/analysis/analysisRunner.ts",
-      "line": 995,
+      "line": 996,
       "column": 13,
       "kind": "filesystem-write",
       "method": "rm",
@@ -4080,7 +4096,7 @@
     {
       "id": "517f0fac08af4135f485-0",
       "file": "server/src/analysis/analysisService.ts",
-      "line": 360,
+      "line": 361,
       "column": 26,
       "kind": "record-write",
       "method": "update",
@@ -4096,7 +4112,7 @@
     {
       "id": "e842d2a4904188481b0b-0",
       "file": "server/src/analysis/artifactPromotion.ts",
-      "line": 97,
+      "line": 98,
       "column": 28,
       "kind": "record-write",
       "method": "create",
@@ -4112,7 +4128,7 @@
     {
       "id": "fbadc17a21e89a34f822-0",
       "file": "server/src/analysis/artifactPromotion.ts",
-      "line": 110,
+      "line": 111,
       "column": 21,
       "kind": "record-write",
       "method": "update",
@@ -10592,7 +10608,7 @@
     {
       "id": "05953889eae67865bbca-0",
       "file": "server/src/graph-query/QualifiedProjection.ts",
-      "line": 24,
+      "line": 25,
       "column": 26,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -10672,7 +10688,7 @@
     {
       "id": "2fa91bf0a67313f4d16f-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 323,
+      "line": 326,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -10688,7 +10704,7 @@
     {
       "id": "db3acd529807f7080b6f-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 350,
+      "line": 353,
       "column": 27,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -10704,7 +10720,7 @@
     {
       "id": "ebfaf6f1a0ca9be9e6df-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 414,
+      "line": 417,
       "column": 17,
       "kind": "repository-write",
       "method": "updateFile",
@@ -10720,7 +10736,7 @@
     {
       "id": "a62be0e172b6ed865323-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 422,
+      "line": 425,
       "column": 15,
       "kind": "repository-write",
       "method": "createFile",
@@ -12332,6 +12348,22 @@
       "boundary": "One post-commit batch of derived JSON-LD changes. Entry: <module>.",
       "migration": "phase-3-complete",
       "notes": "A cross-process projection lock precedes the current committed read. SQLite applies one write set and its receipt acknowledgement atomically; failed batches replay without scientific commits. Authorization reads committed records."
+    },
+    {
+      "id": "7258bf8bd964a96df2f9-0",
+      "file": "server/src/knowledge/KnowledgeRecords.ts",
+      "line": 84,
+      "column": 25,
+      "kind": "record-write",
+      "method": "create",
+      "receiver": "this.ctx.store",
+      "resolution": "typed",
+      "symbol": "KnowledgeRecords.save",
+      "call": "this.ctx.store.create({ envelope: { schemaId: schemaBase + kind + '.schema.yaml', recordId: id, payload }, visibilityLimit: 'creator-private', })",
+      "owner": "paper-intake",
+      "boundary": "Frozen predictions, findings and analysis artifacts are saved under the current actor in a single record decision. Entry: KnowledgeRecords.save.",
+      "migration": "paper-intake-phase-6",
+      "notes": "An immutable payload and source revisions identify each saved result."
     },
     {
       "id": "884301dc8d96e8e73b84-0",
@@ -16448,7 +16480,7 @@
     {
       "id": "e7c1776ee3563d86d59c-0",
       "file": "server/src/security/AuthorizationService.ts",
-      "line": 354,
+      "line": 402,
       "column": 26,
       "kind": "record-write",
       "method": "create",
@@ -16526,6 +16558,38 @@
       "notes": "Reviewed phase 5: Create the configured local admin as one explicit bootstrap record unit; credentials and sessions are external stores."
     },
     {
+      "id": "3afc27710b5e1d8e7767-0",
+      "file": "server/src/security/RetrievalPolicy.ts",
+      "line": 52,
+      "column": 3,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "readFileSync(new URL('../../../config/agent/graph-retrieval.yaml', import.meta.url), 'utf8')",
+      "owner": "authorization",
+      "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: <module>.",
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
+    },
+    {
+      "id": "daa77c4ac99c2cacf557-0",
+      "file": "server/src/security/RetrievalPolicy.ts",
+      "line": 57,
+      "column": 5,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "readFileSync( new URL('../../../schema/query/graph-retrieval-policy.schema.yaml', import.meta.url), 'utf8', )",
+      "owner": "authorization",
+      "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: <module>.",
+      "migration": "phase-3-committed-authority",
+      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
+    },
+    {
       "id": "6d432637258643a68090-0",
       "file": "server/src/security/SessionStore.ts",
       "line": 32,
@@ -16572,38 +16636,6 @@
       "boundary": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise. Entry: SessionStore.persist.",
       "migration": "phase-5-external-filesystem",
       "notes": "Explicitly external credentials, login sessions or application configuration, atomically replaced by that subsystem. A record transaction makes no cross-filesystem atomicity promise."
-    },
-    {
-      "id": "763af2bc5392051449cf-0",
-      "file": "server/src/security/SourceReadService.ts",
-      "line": 21,
-      "column": 36,
-      "kind": "filesystem-read",
-      "method": "readFileSync",
-      "receiver": "<import>",
-      "resolution": "typed",
-      "symbol": "<module>",
-      "call": "readFileSync(new URL('../../../config/agent/graph-retrieval.yaml',import.meta.url),'utf8')",
-      "owner": "authorization",
-      "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: <module>.",
-      "migration": "phase-3-committed-authority",
-      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
-    },
-    {
-      "id": "56529380fe0a802b5e43-0",
-      "file": "server/src/security/SourceReadService.ts",
-      "line": 22,
-      "column": 84,
-      "kind": "filesystem-read",
-      "method": "readFileSync",
-      "receiver": "<import>",
-      "resolution": "typed",
-      "symbol": "<module>",
-      "call": "readFileSync(new URL('../../../schema/query/graph-retrieval-policy.schema.yaml',import.meta.url),'utf8')",
-      "owner": "authorization",
-      "boundary": "Join the caller unit of work for identity/policy changes; read committed authorization snapshots. Entry: <module>.",
-      "migration": "phase-3-committed-authority",
-      "notes": "ACL/group/default-policy decisions use committed snapshots, never staged grants or a lagging derived index. Owner-policy writes join an active bound store; legacy unbound helpers remain separate operations until entry-point migration."
     },
     {
       "id": "dd707bb720ed488612ee-0",
@@ -17504,7 +17536,7 @@
     {
       "id": "a37f7638595604563f54-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 106,
+      "line": 107,
       "column": 70,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -17520,7 +17552,7 @@
     {
       "id": "b854958165066f3458f3-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 295,
+      "line": 296,
       "column": 19,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -17536,7 +17568,7 @@
     {
       "id": "89263b051d891d2c7426-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 552,
+      "line": 553,
       "column": 17,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -17552,7 +17584,7 @@
     {
       "id": "f5d6312bfd1a3491a520-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 692,
+      "line": 693,
       "column": 23,
       "kind": "record-write",
       "method": "create",
@@ -17568,7 +17600,7 @@
     {
       "id": "2b1cc3669919607c53ff-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 762,
+      "line": 763,
       "column": 26,
       "kind": "repository-write",
       "method": "createFile",
@@ -17584,7 +17616,7 @@
     {
       "id": "ce9b99a96aeafaa500f9-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 844,
+      "line": 845,
       "column": 23,
       "kind": "record-write",
       "method": "update",
@@ -17600,7 +17632,7 @@
     {
       "id": "f248e2c6dba07a706710-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1025,
+      "line": 1026,
       "column": 15,
       "kind": "repository-write",
       "method": "createFile",
@@ -17616,7 +17648,7 @@
     {
       "id": "d3334cbaa286791ebee9-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1032,
+      "line": 1033,
       "column": 15,
       "kind": "repository-write",
       "method": "updateFile",
@@ -17632,7 +17664,7 @@
     {
       "id": "b100374d2995ebf04b7d-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1126,
+      "line": 1127,
       "column": 23,
       "kind": "record-write",
       "method": "delete",
@@ -17648,7 +17680,7 @@
     {
       "id": "07b943654da434bdb0cd-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1230,
+      "line": 1231,
       "column": 24,
       "kind": "repository-write",
       "method": "commitFiles",
@@ -17664,7 +17696,7 @@
     {
       "id": "ca3f7bb23e9481ba3469-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1238,
+      "line": 1239,
       "column": 24,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -17680,7 +17712,7 @@
     {
       "id": "f9f5a8da0f090a6b21e5-0",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1248,
+      "line": 1249,
       "column": 17,
       "kind": "repository-write",
       "method": "deleteFile",
@@ -17696,7 +17728,7 @@
     {
       "id": "ca3f7bb23e9481ba3469-1",
       "file": "server/src/store/RecordStoreImpl.ts",
-      "line": 1290,
+      "line": 1291,
       "column": 26,
       "kind": "repository-write",
       "method": "deleteFile",

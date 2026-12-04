@@ -39,7 +39,7 @@ rules:
   # (stanceless bundles are legal at this floor — the stance is chosen by
   # the scientist, never defaulted).
   - id: "evd-supports-target-shape"
-    title: "Supports targets must be assertions or claims"
+    title: "Supports targets must be assertions, claims or run predictions"
     severity: "error"
     scope: "record"
     when:
@@ -51,12 +51,12 @@ rules:
       assert:
         op: "in"
         path: "type"
-        values: [ "assertion", "claim" ]
+        values: [ "assertion", "claim", "run-prediction" ]
     message:
-      template: "evidence '{{$.id}}' supports target is not an assertion/claim (target type must be 'assertion' or 'claim')"
+      template: "evidence '{{$.id}}' supports target must reference an assertion, claim or run prediction"
       paths: [ "$.id" ]
   - id: "evd-refutes-target-shape"
-    title: "Refutes targets must be assertions or claims"
+    title: "Refutes targets must be assertions, claims or run predictions"
     severity: "error"
     scope: "record"
     when:
@@ -68,12 +68,12 @@ rules:
       assert:
         op: "in"
         path: "type"
-        values: [ "assertion", "claim" ]
+        values: [ "assertion", "claim", "run-prediction" ]
     message:
-      template: "evidence '{{$.id}}' refutes target is not an assertion/claim (target type must be 'assertion' or 'claim')"
+      template: "evidence '{{$.id}}' refutes target must reference an assertion, claim or run prediction"
       paths: [ "$.id" ]
   - id: "evd-assesses-target-shape"
-    title: "Assesses targets must be assertions or claims"
+    title: "Assesses targets must be assertions, claims or run predictions"
     severity: "error"
     scope: "record"
     when:
@@ -85,9 +85,9 @@ rules:
       assert:
         op: "in"
         path: "type"
-        values: [ "assertion", "claim" ]
+        values: [ "assertion", "claim", "run-prediction" ]
     message:
-      template: "evidence '{{$.id}}' assesses target is not an assertion/claim (target type must be 'assertion' or 'claim')"
+      template: "evidence '{{$.id}}' assesses target must reference an assertion, claim or run prediction"
       paths: [ "$.id" ]
   # The WHY arm: when the bundle takes ANY stance, sources must contain at
   # least one context-typed or measurement_context-typed entry.

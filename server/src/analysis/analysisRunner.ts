@@ -227,6 +227,7 @@ export class AnalysisRunner {
         if (!artEnv) {
           throw new AnalysisServiceError('BAD_INPUT', `input ${name} artifact not found: ${ref.id}`, 404);
         }
+        if((artEnv.payload as {datasetDefinition?:unknown}).datasetDefinition)throw new AnalysisServiceError('KNOWLEDGE_DATASET','Use the versioned knowledge dataset export for this table.',409);
         const art = artEnv.payload as { dataReferenceRef?: { id?: string }; inlineValue?: unknown; dataKind?: string; runRef?: { id?: string } };
         dataKind = dataKind ?? art.dataKind;
         // FAME-7 fix run 2 (R1 / D11 leg b) — the artifact-typed branch

@@ -670,6 +670,7 @@ export interface MeasurementRow {
 }
 
 export interface MeasurementRecordPayload {
+  comparisonResult?: Record<string, unknown>
   kind: 'measurement'
   recordId?: string
   title?: string

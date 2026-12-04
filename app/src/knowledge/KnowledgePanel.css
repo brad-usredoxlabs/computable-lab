@@ -1,0 +1,16 @@
+.knowledge-disclosure { margin-block: 1rem; }
+.knowledge-disclosure > summary { cursor: pointer; font-weight: 600; }
+.knowledge-disclosure fieldset { min-inline-size: 0; padding: 0; border: 0; }
+.knowledge-disclosure form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: end;
+  gap: .75rem 1rem;
+  margin-block: 1rem 1.5rem;
+}
+.knowledge-disclosure form > h3, .knowledge-disclosure form > p { grid-column: 1 / -1; margin: 0; }
+.knowledge-disclosure label { display: grid; gap: .25rem; }
+.knowledge-disclosure :is(input, select) { min-width: 0; max-width: 100%; font: inherit; }
+.knowledge-disclosure button { justify-self: start; }
+.knowledge-disclosure section { overflow-x: auto; }
+.knowledge-disclosure th, .knowledge-disclosure td { padding: .35rem .6rem; text-align: left; vertical-align: top; }

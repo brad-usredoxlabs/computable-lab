@@ -1,3 +1,4 @@
+import {knowledgeDependencyIds} from '../security/knowledgeDependencies.js';
 import {paperEvidenceSources} from '../security/paperEvidenceSources.js';
 import {projectPaperBindings,textKey,termKey} from '../knowledge/paper/PaperSearchTerms.js';
 import {retrievalPolicy} from '../security/SourceReadService.js';
@@ -99,7 +100,7 @@ export function projectQualified(recordId:string,schemaId:string,payload:Record<
   if(enclosing.kind==='ontology'||enclosing.kind==='record'&&typeof enclosing.type==='string'&&!catalog.nodes.some(n=>n.id===enclosing.type))continue;
   links.push({from:'$',relation:'refers_to',target:ref.recordId,fieldPath:ref.path,mode:'reference',meaning:'recorded-reference'});
  }
- const result={...(kind==='evidence'?{paperSources:paperEvidenceSources(payload)}:{}),payloadHash:contentHash(payload),complete:!extractor.lastReferencesTruncated,facts,links};
+ const result={paperSources:[...knowledgeDependencyIds(payload),...(kind==='evidence'?paperEvidenceSources(payload):[])],payloadHash:contentHash(payload),complete:!extractor.lastReferencesTruncated,facts,links};
  if(Buffer.byteLength(JSON.stringify(result))>policy.maxProjectionBytes)throw new ComposableError('budget-exceeded','The qualified scalar projection exceeds its configured budget.','narrow-scope');
  return result;
 }

@@ -12,6 +12,7 @@ allOf:
 - $ref: "./common.schema.yaml#/$defs/FAIRCommon"
 
 properties:
+  datasetDefinition: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
   kind:
     const: "analysis-run"
 

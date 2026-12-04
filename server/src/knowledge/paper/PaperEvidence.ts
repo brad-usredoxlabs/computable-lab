@@ -91,62 +91,114 @@ export class PaperEvidenceReader {
 
   /** Replay this specific estimation method, including its comparison and denominator contract. */
   replayShareFold(ref: SourcePin): Promise<number> {
-    return this.withView(async view => {
-      const readObservation = (pin: SourcePin) => this.pinned<Observation>(view, pin, 'paper-observation');
-      const readMeasure = (pin: SourcePin) => this.pinned<Measurement>(view, pin, 'measurement-definition');
-      const derived = await readObservation(ref);
-      const recipe = derived.derivation;
-      if (derived.origin !== 'derived' || !recipe || !/^DM-share-fold-from-abundances(?:-[a-f0-9]{24})?$/.test(recipe.model.id))
-        throw new PaperReviewError('Expected a share-fold derivation.');
-      const model = await this.pinned<DerivationModel>(view, recipe.model, 'derivation-model');
-      const expected = loadSeedModel('schema/knowledge/derivation-models/DM-share-fold-from-abundances.yaml');
-      const requirements = model.comparisonRequirements;
-      if (model.id!==recipe.model.id || !requirements || model.version !== expected.version || canonical(model.steps) !== canonical(expected.steps)
-          || canonical(model.inputs) !== canonical(expected.inputs) || canonical(model.output) !== canonical(expected.output)
-          || canonical(requirements) !== canonical(expected.comparisonRequirements)) throw new PaperReviewError('Unsupported share-fold model revision.');
-      const componentRef = recipe.inputs.componentFold, totalRef = recipe.inputs.totalFold;
-      if (Object.keys(recipe.inputs).length !== 2 || !componentRef || !totalRef || componentRef.id === totalRef.id)
-        throw new PaperReviewError('Two distinct source observations are required.');
-      const component = await readObservation(componentRef), total = await readObservation(totalRef);
-      const share = await readMeasure(derived.measurement);
-      if (!share.fractionOf || canonical(share.fractionOf.component) !== canonical(component.measurement)
-          || canonical(share.fractionOf.total) !== canonical(total.measurement)
-          || component.measurement.id === total.measurement.id)
-        throw new PaperReviewError('The operands do not define the reviewed share.');
-      const experiment = await this.pinned<{groups: Record<string, unknown>}>(view, derived.experiment, 'source-experiment');
-      const {interventionGroup, comparatorGroup} = derived.comparison;
-      if (interventionGroup === comparatorGroup || !Object.hasOwn(experiment.groups, interventionGroup)
-          || !Object.hasOwn(experiment.groups, comparatorGroup)) throw new PaperReviewError('Invalid comparison groups.');
-      const componentMeasure = await readMeasure(component.measurement);
-      await this.pinned(view, share.pool, 'semantic-object');
-      if (derived.unit !== requirements.unit || share.basis !== requirements.basis || share.aggregation !== requirements.outputAggregation)
-        throw new PaperReviewError('The output definition is incompatible with the model.');
-      const numeric = async (obs: Observation, measure: Measurement) => {
-        if (canonical(obs.experiment) !== canonical(derived.experiment) || canonical(obs.comparison) !== canonical(derived.comparison)
-            || canonical(measure.pool) !== canonical(share.pool) || measure.basis !== share.basis || measure.coverage !== share.coverage
-            || measure.aggregation !== requirements.operandAggregation || obs.unit !== derived.unit)
-          throw new PaperReviewError('Incompatible measurement pool, basis, coverage, aggregation, or comparison.');
-        const reported = obs.reported;
-        if (obs.origin !== 'reported' || reported?.state !== 'numeric' || typeof obs.value !== 'number' || !Number.isFinite(obs.value) || obs.value <= 0)
-          throw new PaperReviewError('A positive reported abundance fold change is required.');
-        const paper = await this.pinned<{extractedText: PaperPage[]}>(view, reported.source, 'paper-source');
-        // This recipe consumes literal, positive treated/control fold changes. Other
-        // encodings (e.g. signed reciprocal fold decreases) need an explicit conversion.
-        if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(reported.symbol) || Number(reported.symbol) !== obs.value)
-          throw new PaperReviewError('The reported cell must encode the reviewed abundance fold change.');
-        if (reopenPaperText(paper.extractedText, reported.cell) !== reported.symbol)
-          throw new PaperReviewError('The reported symbol differs from the source cell.');
-        for (const selection of reported.contextSelections ?? []) reopenPaperText(paper.extractedText, selection);
-        return obs.value;
-      };
-      const totalMeasure = await readMeasure(total.measurement);
-      const result = new DerivationEngine(new StandardOperatorRegistry()).run(model, {
-        componentFold: await numeric(component, componentMeasure), totalFold: await numeric(total, totalMeasure),
-      });
-      if (!result.ok) throw new PaperReviewError(result.reason);
-      if (typeof result.output !== 'number' || derived.value !== result.output)
-        throw new PaperReviewError('Replayed value differs from the saved observation.');
-      return result.output;
-    });
+    return this.withView(view => replayShareFold(ref, (pin,type)=>this.pinned(view,pin,type)));
   }
+}
+
+export async function replayShareFold(
+  ref: SourcePin,
+  read: <T>(pin: SourcePin, type: string) => Promise<T>,
+): Promise<number> {
+  const readObservation = (pin: SourcePin) => read<Observation>(pin, 'paper-observation');
+  const readMeasure = (pin: SourcePin) => read<Measurement>(pin, 'measurement-definition');
+  const derived = await readObservation(ref);
+  const recipe = derived.derivation;
+  if (
+    derived.origin !== 'derived' ||
+    !recipe ||
+    !/^DM-share-fold-from-abundances(?:-[a-f0-9]{24})?$/.test(recipe.model.id)
+  )
+    throw new PaperReviewError('Expected a share-fold derivation.');
+  const model = await read<DerivationModel>(recipe.model, 'derivation-model');
+  const expected = loadSeedModel('schema/knowledge/derivation-models/DM-share-fold-from-abundances.yaml');
+  const requirements = model.comparisonRequirements;
+  if (
+    model.id !== recipe.model.id ||
+    !requirements ||
+    model.version !== expected.version ||
+    canonical(model.steps) !== canonical(expected.steps) ||
+    canonical(model.inputs) !== canonical(expected.inputs) ||
+    canonical(model.output) !== canonical(expected.output) ||
+    canonical(requirements) !== canonical(expected.comparisonRequirements)
+  )
+    throw new PaperReviewError('Unsupported share-fold model revision.');
+  const componentRef = recipe.inputs.componentFold,
+    totalRef = recipe.inputs.totalFold;
+  if (
+    Object.keys(recipe.inputs).length !== 2 ||
+    !componentRef ||
+    !totalRef ||
+    componentRef.id === totalRef.id
+  )
+    throw new PaperReviewError('Two distinct source observations are required.');
+  const component = await readObservation(componentRef),
+    total = await readObservation(totalRef);
+  const share = await readMeasure(derived.measurement);
+  if (
+    !share.fractionOf ||
+    canonical(share.fractionOf.component) !== canonical(component.measurement) ||
+    canonical(share.fractionOf.total) !== canonical(total.measurement) ||
+    component.measurement.id === total.measurement.id
+  )
+    throw new PaperReviewError('The operands do not define the reviewed share.');
+  const experiment = await read<{ groups: Record<string, unknown> }>(derived.experiment, 'source-experiment');
+  const { interventionGroup, comparatorGroup } = derived.comparison;
+  if (
+    interventionGroup === comparatorGroup ||
+    !Object.hasOwn(experiment.groups, interventionGroup) ||
+    !Object.hasOwn(experiment.groups, comparatorGroup)
+  )
+    throw new PaperReviewError('Invalid comparison groups.');
+  const componentMeasure = await readMeasure(component.measurement);
+  await read(share.pool, 'semantic-object');
+  if (
+    derived.unit !== requirements.unit ||
+    share.basis !== requirements.basis ||
+    share.aggregation !== requirements.outputAggregation
+  )
+    throw new PaperReviewError('The output definition is incompatible with the model.');
+  const numeric = async (obs: Observation, measure: Measurement) => {
+    if (
+      canonical(obs.experiment) !== canonical(derived.experiment) ||
+      canonical(obs.comparison) !== canonical(derived.comparison) ||
+      canonical(measure.pool) !== canonical(share.pool) ||
+      measure.basis !== share.basis ||
+      measure.coverage !== share.coverage ||
+      measure.aggregation !== requirements.operandAggregation ||
+      obs.unit !== derived.unit
+    )
+      throw new PaperReviewError(
+        'Incompatible measurement pool, basis, coverage, aggregation, or comparison.',
+      );
+    const reported = obs.reported;
+    if (
+      obs.origin !== 'reported' ||
+      reported?.state !== 'numeric' ||
+      typeof obs.value !== 'number' ||
+      !Number.isFinite(obs.value) ||
+      obs.value <= 0
+    )
+      throw new PaperReviewError('A positive reported abundance fold change is required.');
+    const paper = await read<{ extractedText: PaperPage[] }>(reported.source, 'paper-source');
+    // This recipe consumes literal, positive treated/control fold changes. Other
+    // encodings (e.g. signed reciprocal fold decreases) need an explicit conversion.
+    if (
+      !/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/.test(reported.symbol) ||
+      Number(reported.symbol) !== obs.value
+    )
+      throw new PaperReviewError('The reported cell must encode the reviewed abundance fold change.');
+    if (reopenPaperText(paper.extractedText, reported.cell) !== reported.symbol)
+      throw new PaperReviewError('The reported symbol differs from the source cell.');
+    for (const selection of reported.contextSelections ?? []) reopenPaperText(paper.extractedText, selection);
+    return obs.value;
+  };
+  const totalMeasure = await readMeasure(total.measurement);
+  const result = new DerivationEngine(new StandardOperatorRegistry()).run(model, {
+    componentFold: await numeric(component, componentMeasure),
+    totalFold: await numeric(total, totalMeasure),
+  });
+  if (!result.ok) throw new PaperReviewError(result.reason);
+  if (typeof result.output !== 'number' || derived.value !== result.output)
+    throw new PaperReviewError('Replayed value differs from the saved observation.');
+  return result.output;
 }

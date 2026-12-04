@@ -1,3 +1,4 @@
+import {knowledgeDependencyIds} from '../security/knowledgeDependencies.js';
 import {paperEvidenceSources} from '../security/paperEvidenceSources.js';
 import {readActionHistory} from './ActionHistory.js';
 import {retrievalAdmission} from './SourceRollout.js';
@@ -406,7 +407,7 @@ export class SourceRetrievalService {
                 throw new SourceUnavailable('version-unavailable');
             try {
                 const source = locator.kind === 'record' ? await this.versions.pinned(locator.ref, view) : { payload: await this.versions.committed(locator) };
-                if(entry.kind==='evidence'&&paperEvidenceSources(source.payload).some(id=>!view.ids.has(id)))throw new SourceUnavailable();
+                if([...knowledgeDependencyIds(source.payload),...(entry.kind==='evidence'?paperEvidenceSources(source.payload):[])].some(id=>!view.ids.has(id)))throw new SourceUnavailable();
                 if (locator.kind === 'record-commit' && contentHash(source.payload) !== locator.contentHash)
                     throw new SourceUnavailable('version-unavailable');
                 const projected = await projectPassages(source.payload, adapterId, this.policy);

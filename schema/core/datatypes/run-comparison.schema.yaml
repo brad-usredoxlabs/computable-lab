@@ -1,0 +1,24 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/datatypes/run-comparison.schema.yaml
+title: Reviewed run measurement metadata
+type: object
+additionalProperties: false
+required: [definition, experiment, row, rowUnit, interventionGroup, comparatorGroup, timepoint, specimen, qc, measuredAt, uncertainty, significance]
+properties:
+  definition: &pin {$ref: './source-citation.schema.yaml#/$defs/pin'}
+  experiment: *pin
+  row: {type: integer, minimum: 0}
+  rowUnit: {enum: [comparison, biological-unit]}
+  biologicalUnitId: &text {type: string, minLength: 1}
+  biologicalGroup: *text
+  interventionGroup: *text
+  comparatorGroup: *text
+  timepoint: *text
+  specimen: *text
+  qc: {enum: [passed, failed, unknown]}
+  measuredAt: {type: string, format: date-time}
+  uncertainty: *text
+  significance: *text
+allOf:
+  - if: {properties: {rowUnit: {const: biological-unit}}}
+    then: {required: [biologicalUnitId]}

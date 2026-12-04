@@ -473,6 +473,20 @@ nodes:
     path: $.object.label
     owner: server/src/graph-query/QualifiedProjection.ts
     availability: adapter-required
+- id: paper-observation
+  schemaId: https://computable-lab.com/schema/computable-lab/paper-observation.schema.yaml
+  availability: adapter-required
+  fields:
+  - {id: origin, type: text, path: $.origin, owner: server/src/graph-query/QualifiedProjection.ts, availability: adapter-required}
+  - {id: unit, type: text, path: $.unit, owner: server/src/graph-query/QualifiedProjection.ts, availability: adapter-required}
+- id: measurement-definition
+  schemaId: https://computable-lab.com/schema/computable-lab/measurement-definition.schema.yaml
+  availability: adapter-required
+  fields:
+  - {id: title, type: text, path: $.title, owner: server/src/graph-query/QualifiedProjection.ts, availability: adapter-required}
+  - {id: coverage, type: text, path: $.coverage, owner: server/src/graph-query/QualifiedProjection.ts, availability: adapter-required}
+  - {id: basis, type: text, path: $.basis, owner: server/src/graph-query/QualifiedProjection.ts, availability: adapter-required}
+  - {id: aggregation, type: text, path: $.aggregation, owner: server/src/graph-query/QualifiedProjection.ts, availability: adapter-required}
 - id: semantic-object
   schemaId: https://computable-lab.com/schema/computable-lab/semantic-object.schema.yaml
   availability: adapter-required
@@ -617,6 +631,22 @@ nodes:
     owner: server/src/provenance/HistoricalRecovery.ts
     availability: existing
 relations:
+- id: observed_by_definition
+  from: [paper-observation]
+  to: [measurement-definition]
+  direction: out
+  availability: adapter-required
+  meaning: The saved paper-observation identifies its measurement-definition.
+  evidenceRule: Uses the exact reference recorded in measurement.
+  sources: [{owner: server/src/graph-query/QualifiedProjection.ts, path: $.measurement}]
+- id: measures_concept
+  from: [measurement-definition]
+  to: [semantic-object]
+  direction: out
+  availability: adapter-required
+  meaning: The saved measurement-definition identifies its semantic-object.
+  evidenceRule: Uses the exact reference recorded in target.
+  sources: [{owner: server/src/graph-query/QualifiedProjection.ts, path: $.target}]
 - id: defined_object
   from:
   - claim

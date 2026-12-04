@@ -1,6 +1,6 @@
 version: 1
 maxProjectionBytes: 262144
-cacheVersion: '2'
+cacheVersion: '3'
 revisionSchema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
 pinSchema: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
 members:
@@ -39,6 +39,8 @@ action:
 unavailableRelations:
 - inherits_settings
 rules:
+- {ownerKind: paper-observation, relation: observed_by_definition, path: $.measurement, mode: reference, meaning: recorded-reference}
+- {ownerKind: measurement-definition, relation: measures_concept, path: $.target, mode: reference, meaning: recorded-reference}
 - ownerKind: claim
   relation: defined_object
   path: $.object

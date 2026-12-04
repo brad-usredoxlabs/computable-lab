@@ -82,7 +82,7 @@ export class NLPlanner {
      query=structuredClone(request.query);if(request.scope&&query.scope&&contentHash(query.scope)!==contentHash(request.scope))throw new QuestionRefusal('clarification','scope','Which of the two supplied scopes should this query use?');if(request.scope)query.scope=request.scope;
     }else if(paperForm){
      if(request.sources?.length)throw new QuestionRefusal('unsupported','explicit-version','Use an exact source selector for a version-specific paper question.');
-     const slots=Object.fromEntries(Object.entries(paperForm.match?.groups??{}).map(([k,v])=>[k,paperForm.form.id==='paper-bound-term'?termKey(v):textKey(v)]));
+     const slots=Object.fromEntries(Object.entries(paperForm.match?.groups??{}).map(([k,v])=>[k,['paper-bound-term','quantity-observations'].includes(paperForm.form.id)?termKey(v):textKey(v)]));
      query=bindQuestionTemplate(paperForm.form.query,slots) as unknown as ComposableGraphQuery;
      if(request.scope)query.scope=request.scope;
      explanation=paperForm.form.explanation;

@@ -235,6 +235,7 @@ export class PaperPublication {
     const experimentFields = {
       title: c.comparison ?? q.intervention + ' versus ' + q.comparator,
       experimentalUnit: q.experimentalUnit,
+      ...(q.specimen ? {specimen:q.specimen} : {}),
       groups: { intervention: { description: q.intervention }, comparator: { description: q.comparator } },
     };
     const experiment = await this.pin(

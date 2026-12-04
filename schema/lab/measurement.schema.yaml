@@ -17,6 +17,7 @@ required:
 - assayType
 
 properties:
+  comparisonResult: {$ref: './datatypes/run-comparison.schema.yaml'}
   gcAnalysisRunRefs:
     type: array
     items: {$ref: './datatypes/ref.schema.yaml'}

@@ -331,8 +331,9 @@ export class AnalysisService {
    * order (oldest side) — and report the TRUE total (all matches), never the
    * page length.
    */
-  async listRuns(limit = 50, offset = 0): Promise<{ runs: RecordEnvelope[]; total: number }> {
-    const all = await this.ctx.store.list({ kind: 'analysis-run' });
+  async listRuns(limit = 50, offset = 0, visible?:(runs:RecordEnvelope[])=>Promise<RecordEnvelope[]>): Promise<{ runs: RecordEnvelope[]; total: number }> {
+    const stored = await this.ctx.store.list({ kind: 'analysis-run' });
+    const all=visible?await visible(stored):stored;
     const stamped = all.map((env, index) => ({ env, index }));
     const newestFirst = stamped.sort((a, b) => {
       const sa = mintedSuffix(a.env.recordId);

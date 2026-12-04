@@ -64,6 +64,7 @@ export interface IndexEntry {
   /** Relationship edge: target object ID */
   targetId?: string;
   claimRefId?: string;
+  knowledgeSources?: string[];
   paperSourceIds?: string[];
   /** Relationship edge: target object type */
   targetType?: string;

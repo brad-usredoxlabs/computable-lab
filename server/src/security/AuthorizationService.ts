@@ -1,3 +1,6 @@
+import { retrievalPolicy } from './RetrievalPolicy.js';
+import {paperEvidenceSources} from './paperEvidenceSources.js';
+import {knowledgeDependencyIds} from './knowledgeDependencies.js';
 import type { RecordEnvelope } from '../types/RecordEnvelope.js';
 import type { RecordStore } from '../store/types.js';
 import {
@@ -147,26 +150,71 @@ export class AuthorizationService {
     return this.permitted(userId, action, record, snapshot, new Set());
   }
 
-  private async permitted(userId:string|null|undefined,action:AccessAction,record:RecordEnvelope,snapshot:AclSnapshot|undefined,seen:Set<string>):Promise<boolean>{
-    if(seen.has(record.recordId)||seen.size>8)return false;
+  private async permitted(
+    userId: string | null | undefined,
+    action: AccessAction,
+    record: RecordEnvelope,
+    snapshot: AclSnapshot | undefined,
+    seen: Set<string>,
+    readable = new Set<string>(),
+  ): Promise<boolean> {
+    if (action === 'read' && readable.has(record.recordId)) return true;
+    if (seen.has(record.recordId) || seen.size > 64) return false;
+    if (action === 'read') {
+      const payload = record.payload as
+        { kind?: string; sourceRecordId?: string; snapshot?: unknown } | undefined;
+      const historical = payload?.kind === 'record-revision' && payload.sourceRecordId;
+      const deps = [
+        ...knowledgeDependencyIds(payload),
+        ...paperEvidenceSources(historical ? payload?.snapshot : payload),
+        ...(historical ? [historical] : []),
+      ];
+      if (deps.length) {
+        snapshot ??= await this.buildAclSnapshot();
+        const chain = new Set(seen).add(record.recordId);
+        for (const id of deps) {
+          if (readable.has(id)) continue;
+          const source = await this.store.get(id);
+          if (!source || !(await this.permitted(userId, 'read', source, snapshot, chain, readable)))
+            return false;
+          readable.add(id);
+        }
+        if (historical) return true;
+      }
+    }
     if (await this.referencedRecordOwnerSatisfiesAdmin(userId, action, record, snapshot)) return true;
     const policy = await this.resolveEffectivePolicy(record, new Set<string>(), snapshot);
+    if (
+      !policy &&
+      action === 'read' &&
+      retrievalPolicy.privateKinds.includes(String((record.payload as { kind?: string })?.kind))
+    ) {
+      return Boolean(userId && record.meta?.createdBy === userId);
+    }
     const groups = snapshot ? snapshot.groups : await this.loadGroups();
     const projectPolicies = snapshot ? snapshot.projectPolicies : await this.loadProjectPolicies();
-    const access=new AccessControlService(groups);
-    if(!policy||policy.ownerUserId===userId||!policy.grants.some(g=>g.requiresRead?.length))
-      return access.canAccess({policy,userId,action,projectPolicies});
-    const ordinary=policy.grants.filter(g=>!g.requiresRead?.length);
-    if(access.canAccess({policy:{...policy,grants:ordinary},userId,action,projectPolicies}))return true;
-    for(const grant of policy.grants){
-      if(!grant.requiresRead?.length||!access.canAccess({policy:{...policy,grants:[grant]},userId,action,projectPolicies}))continue;
-      const chain=new Set(seen).add(record.recordId);
-      let allowed=true;
-      for(const id of grant.requiresRead){
-        const dependency=await this.store.get(id);
-        if(!dependency||!await this.permitted(userId,'read',dependency,snapshot,chain)){allowed=false;break}
+    const access = new AccessControlService(groups);
+    if (!policy || policy.ownerUserId === userId || !policy.grants.some((g) => g.requiresRead?.length))
+      return access.canAccess({ policy, userId, action, projectPolicies });
+    const ordinary = policy.grants.filter((g) => !g.requiresRead?.length);
+    if (access.canAccess({ policy: { ...policy, grants: ordinary }, userId, action, projectPolicies }))
+      return true;
+    for (const grant of policy.grants) {
+      if (
+        !grant.requiresRead?.length ||
+        !access.canAccess({ policy: { ...policy, grants: [grant] }, userId, action, projectPolicies })
+      )
+        continue;
+      const chain = new Set(seen).add(record.recordId);
+      let allowed = true;
+      for (const id of grant.requiresRead) {
+        const dependency = await this.store.get(id);
+        if (!dependency || !(await this.permitted(userId, 'read', dependency, snapshot, chain))) {
+          allowed = false;
+          break;
+        }
       }
-      if(allowed)return true;
+      if (allowed) return true;
     }
     return false;
   }

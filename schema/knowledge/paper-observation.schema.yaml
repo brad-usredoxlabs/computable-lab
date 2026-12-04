@@ -5,12 +5,22 @@ description: A reported cell or a reproducible calculation from observations of 
 type: object
 allOf:
   - $ref: './common.schema.yaml#/$defs/FAIRCommon'
+  - if: {required: [runResult]}
+    then: {properties: {origin: {const: measured}}}
 unevaluatedProperties: false
 required: [kind, id, origin, uncertainty, significance]
 properties:
+  runResult:
+    type: object
+    additionalProperties: false
+    required: [source, details]
+    properties:
+      run: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+      source: {$ref: './datatypes/source-citation.schema.yaml#/$defs/pin'}
+      details: {$ref: './datatypes/run-comparison.schema.yaml'}
   kind: {const: paper-observation}
   id: {type: string, minLength: 1}
-  origin: {enum: [reported, derived]}
+  origin: {enum: [reported, derived, measured]}
   experiment:
     allOf:
       - $ref: './datatypes/source-citation.schema.yaml#/$defs/pin'
@@ -76,6 +86,9 @@ properties:
             - type: object
               properties: {type: {const: paper-observation}}
 oneOf:
+  - required: [runResult, value, experiment, comparison, measurement, unit]
+    properties: {origin: {const: measured}}
+    not: {anyOf: [{required: [qualitative]}, {required: [derivation]}, {required: [reported]}]}
   - required: [qualitative]
     properties: {origin: {const: reported}}
     not: {anyOf: [{required: [value]}, {required: [derivation]}, {required: [reported]}, {required: [measurement]}, {required: [unit]}]}

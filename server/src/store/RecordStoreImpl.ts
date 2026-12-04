@@ -1,3 +1,4 @@
+import { frozenKnowledgeRecord } from '../security/knowledgeDependencies.js';
 import type { RecordOperation } from '../transactions/recordOperation.js';
 import { RecordTransactions } from './RecordTransactions.js';
 import type { TransactionRequest, TransactionResult } from '../transactions/contract.js';
@@ -375,7 +376,7 @@ export class RecordStoreImpl implements RecordStore {
    * Generic evaluation — no domain kinds.
    */
   private appendOnlyWallError(storedPayload: Record<string, unknown> | undefined): StoreResult | null {
-    if (['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
+    if (frozenKnowledgeRecord(storedPayload) || ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
       return { success: false, error: 'APPEND_ONLY: immutable records cannot be updated' };
     }
     return null;
@@ -1164,7 +1165,7 @@ export class RecordStoreImpl implements RecordStore {
     
     const storedPayload = parseRecord(file.content, existing.path).envelope?.payload as Record<string, unknown> | undefined;
     // Same config-injected append-only backstop as update() (§3.2).
-    if (['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
+    if (frozenKnowledgeRecord(storedPayload) || ['record-revision', 'signature', 'audit-event', 'analysis-decision', ...(this.config.appendOnlyKinds ?? [])].includes(String(storedPayload?.kind))) {
       return { success: false, error: 'APPEND_ONLY: immutable records cannot be deleted' };
     }
 

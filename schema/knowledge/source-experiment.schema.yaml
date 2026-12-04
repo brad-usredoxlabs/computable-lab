@@ -8,6 +8,7 @@ allOf:
 unevaluatedProperties: false
 required: [kind, id, title, experimentalUnit, groups]
 properties:
+  specimen: {type: string, minLength: 1}
   kind: {const: source-experiment}
   id: {type: string, minLength: 1}
   experimentalUnit: {type: string, minLength: 1}

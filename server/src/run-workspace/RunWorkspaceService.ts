@@ -1,3 +1,4 @@
+import type { ReadView } from '../security/SourceReadService.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 
 type RefShape = {
@@ -61,6 +62,7 @@ type WellRoleAssignmentPayload = {
 };
 
 type MeasurementPayload = {
+  sourceRunRef?: RefShape;
   recordId?: string;
   title?: string;
   eventGraphRef?: RefShape;
@@ -240,7 +242,8 @@ function wellGroupMatchesRun(
   return sourceRefId === runId || sourceRefId === eventGraphId || labwareIds.has(sourceRefId);
 }
 
-function measurementMatchesRun(payload: MeasurementPayload, eventGraphId: string | undefined): boolean {
+function measurementMatchesRun(payload: MeasurementPayload, runId: string, eventGraphId: string | undefined): boolean {
+  if (payload.sourceRunRef) return payload.sourceRunRef.id === runId;
   const graphRefId = payload.eventGraphRef?.id;
   return Boolean(eventGraphId && graphRefId === eventGraphId);
 }
@@ -323,7 +326,23 @@ export interface RunWorkspaceResponse {
 }
 
 export class RunWorkspaceService {
-  constructor(private readonly store: RecordStore) {}
+  constructor(private readonly store: RecordStore, private readonly view?: ReadView) {}
+
+  private async listRecords(filter: {kind?: string; schemaId?: string; limit: number}) {
+    const view = this.view;
+    if (!view) return this.store.list(filter);
+    const ids = [...view.entries.values()]
+      .filter(entry => view.ids.has(entry.recordId)
+        && (!filter.kind || entry.kind === filter.kind)
+        && (!filter.schemaId || entry.schemaId === filter.schemaId))
+      .slice(0, filter.limit)
+      .map(entry => entry.recordId);
+    const records: RecordEnvelope[] = [];
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      records.push(...await view.records(ids.slice(offset, offset + 100)));
+    }
+    return records;
+  }
 
   async getRunWorkspace(runId: string): Promise<RunWorkspaceResponse | null> {
     const runEnvelope = await this.store.get(runId);
@@ -346,14 +365,14 @@ export class RunWorkspaceService {
       evidenceEnvelopes,
       biologicalContextEnvelopes,
     ] = await Promise.all([
-      this.store.list({ kind: 'measurement-context', limit: 1000 }) as Promise<Array<RecordEnvelope<MeasurementContextPayload>>>,
-      this.store.list({ kind: 'well-group', limit: 1000 }) as Promise<Array<RecordEnvelope<WellGroupPayload>>>,
-      this.store.list({ kind: 'well-role-assignment', limit: 5000 }) as Promise<Array<RecordEnvelope<WellRoleAssignmentPayload>>>,
-      this.store.list({ kind: 'measurement', limit: 5000 }) as Promise<Array<RecordEnvelope<MeasurementPayload>>>,
-      this.store.list({ kind: 'claim', limit: 5000 }) as Promise<Array<RecordEnvelope<ClaimPayload>>>,
-      this.store.list({ kind: 'assertion', limit: 5000 }) as Promise<Array<RecordEnvelope<AssertionPayload>>>,
-      this.store.list({ kind: 'evidence', limit: 5000 }) as Promise<Array<RecordEnvelope<EvidencePayload>>>,
-      this.store.list({ schemaId: 'computable-lab/context', limit: 5000 }),
+      this.listRecords({ kind: 'measurement-context', limit: 1000 }) as Promise<Array<RecordEnvelope<MeasurementContextPayload>>>,
+      this.listRecords({ kind: 'well-group', limit: 1000 }) as Promise<Array<RecordEnvelope<WellGroupPayload>>>,
+      this.listRecords({ kind: 'well-role-assignment', limit: 5000 }) as Promise<Array<RecordEnvelope<WellRoleAssignmentPayload>>>,
+      this.listRecords({ kind: 'measurement', limit: 5000 }) as Promise<Array<RecordEnvelope<MeasurementPayload>>>,
+      this.listRecords({ kind: 'claim', limit: 5000 }) as Promise<Array<RecordEnvelope<ClaimPayload>>>,
+      this.listRecords({ kind: 'assertion', limit: 5000 }) as Promise<Array<RecordEnvelope<AssertionPayload>>>,
+      this.listRecords({ kind: 'evidence', limit: 5000 }) as Promise<Array<RecordEnvelope<EvidencePayload>>>,
+      this.listRecords({ schemaId: 'computable-lab/context', limit: 5000 }),
     ]);
 
     const measurementContexts = measurementContextEnvelopes.filter((envelope) =>
@@ -374,7 +393,7 @@ export class RunWorkspaceService {
       return acc;
     }, {});
 
-    const measurements = measurementEnvelopes.filter((envelope) => measurementMatchesRun(envelope.payload, eventGraphId));
+    const measurements = measurementEnvelopes.filter((envelope) => measurementMatchesRun(envelope.payload, runId, eventGraphId));
     const measurementContextRefIds = new Set(measurements.map((item) => item.payload.measurementContextRef?.id).filter((value): value is string => Boolean(value)));
 
     const scopedAssignments = Object.values(wellRoleAssignmentsByContext).flat();

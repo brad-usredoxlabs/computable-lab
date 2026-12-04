@@ -1,3 +1,4 @@
+import {knowledgeDependencyIds} from '../security/knowledgeDependencies.js';
 import { paperEvidenceSources } from '../security/paperEvidenceSources.js';
 import {MetadataCache,metadataCacheVersion} from './MetadataCache.js';
 import type {RecordEnvelope} from '../types/RecordEnvelope.js';
@@ -99,6 +100,7 @@ function buildIndexEntry(
 
   const claimRefId = (payload.claim_ref as {id?:string} | undefined)?.id;
   // Paper evidence carries excerpts. Its read access follows every cited paper.
+  const knowledgeSources=knowledgeDependencyIds(payload);
   const paperSourceIds = kind==='evidence' ? paperEvidenceSources(payload) : kind==='record-revision' && (payload.snapshot as {kind?:string}|undefined)?.kind==='evidence' ? paperEvidenceSources(payload.snapshot) : undefined;
 
   // Capture projectIds[] for multi-project run linking
@@ -131,6 +133,7 @@ function buildIndexEntry(
     ...(sourceId !== undefined ? { sourceId } : {}),
     ...(sourceType !== undefined ? { sourceType } : {}),
     ...(claimRefId ? {claimRefId} : {}),
+    ...(knowledgeSources.length ? {knowledgeSources} : {}),
     ...(paperSourceIds ? {paperSourceIds} : {}),
     ...(targetId !== undefined ? { targetId } : {}),
     ...(targetType !== undefined ? { targetType } : {}),

@@ -273,6 +273,21 @@ legacy:
   explain: 'Find measurements on the explicitly named channel {{value}}.'
 
 paperQuestions:
+- id: quantity-observations
+  pattern: '^(?:find |show )?observations (?:about|of|concerning) (?<term>.+?)[?.!]?$'
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes: [{as: obs, kind: paper-observation}, {as: definition, kind: measurement-definition}, {as: quantity, kind: semantic-object}, {as: binding, kind: semantic-binding}]
+      edges: [{from: obs, via: observed_by_definition, to: definition}, {from: definition, via: measures_concept, to: quantity}, {from: quantity, via: quantity_binding, to: binding}]
+    where: {op: eq, left: {kind: field, node: binding, field: termKey}, right: {kind: literal, value: '{{term}}'}}
+    return:
+    - {as: observation, expression: {kind: reference, node: obs, equality: version}}
+    - {as: origin, expression: {kind: field, node: obs, field: origin}}
+    - {as: measurement, expression: {kind: field, node: definition, field: title}}
+    - {as: coverage, expression: {kind: field, node: definition, field: coverage}}
+  explanation: Matching scientific roles across paper and run observations. Each row retains its own measurement definition.
 - id: paper-library
   pattern: '^(?:my knowledge|(?:my|show|list|find)(?: my)? (?:saved )?paper claims)[?.!]?$'
   query:

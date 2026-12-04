@@ -740,6 +740,7 @@ export function ClaimEditor({
               void edit({
                 comparisonReview: {
                   experimentalUnit: String(f.get('experimentalUnit')),
+                  ...(f.get('specimen')?{specimen:String(f.get('specimen'))}:{}),
                   intervention: String(f.get('intervention')),
                   comparator: String(f.get('comparator')),
                   pool: String(f.get('pool')),
@@ -752,6 +753,7 @@ export function ClaimEditor({
             {(
               [
                 ['experimentalUnit', 'Experimental unit'],
+                ['specimen', 'Specimen for dataset comparison'],
                 ['intervention', 'Intervention group'],
                 ['comparator', 'Comparator group'],
                 ['pool', 'Measured pool'],
@@ -760,7 +762,7 @@ export function ClaimEditor({
             ).map(([key, label]) => (
               <label key={key}>
                 {label}
-                <input name={key} required defaultValue={c.comparisonReview?.[key]} />
+                <input name={key} required={key!=='specimen'} defaultValue={c.comparisonReview?.[key]} />
               </label>
             ))}
             <label>
