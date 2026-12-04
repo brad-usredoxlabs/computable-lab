@@ -1,3 +1,4 @@
+import {PaperIntakeTaskService} from './PaperIntakeTaskService.js';
 import {SequenceLibraryTaskService} from './SequenceLibraryTaskService.js';
 import {SpecificityTaskService} from './SpecificityTaskService.js';
 import {PrimerDesignTaskService} from './PrimerDesignTaskService.js';
@@ -19,6 +20,7 @@ import type {InteractionHandler} from './InteractionController.js';
  * Merely declaring a component in YAML never installs a native handler. */
 interface NativeHandler {new(ctx:AppContext,root:string,actor:string,compile?:MaterialTaskCompile):InteractionHandler;compositionInputSchema:string;bindDependency?:(ctx:AppContext,actor:string,parent:RuntimeAction,bindingId:string,result:BoundResult)=>Promise<Record<string,unknown>>}
 export const interactionHandlerTypes:Readonly<Record<string,()=>NativeHandler>>={
+ 'paper-intake':()=>PaperIntakeTaskService,
  'sequence-specificity':()=>SpecificityTaskService,
  'primer-design':()=>PrimerDesignTaskService,
  'sequence-regions':()=>ConservationTaskService,

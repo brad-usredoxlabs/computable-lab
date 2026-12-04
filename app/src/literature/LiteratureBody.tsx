@@ -8,7 +8,7 @@
  */
 
 import { lazy, Suspense, useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useSurfaceChat } from '../agent/useSurfaceChat'
 import type { AiContext } from '../types/aiContext'
 
@@ -32,10 +32,11 @@ const PdfProtocolBuilder = lazy(() =>
   import('./PdfProtocolBuilder').then((m) => ({ default: m.PdfProtocolBuilder })),
 )
 
+const PaperIntake = lazy(() => import('./paper/PaperIntake'))
 const PaperReader = lazy(() => import('./paper/PaperReader'))
 
-export type LiteratureView = 'explore' | 'ingest' | 'drafts' | 'review' | 'build' | 'paper'
-const KNOWN_VIEWS: LiteratureView[] = ['explore', 'ingest', 'drafts', 'review', 'build', 'paper']
+export type LiteratureView = 'explore' | 'ingest' | 'drafts' | 'review' | 'build' | 'paper' | 'claims'
+const KNOWN_VIEWS: LiteratureView[] = ['explore', 'ingest', 'drafts', 'review', 'build', 'paper', 'claims']
 
 export function resolveLiteratureView(raw: string | null): LiteratureView {
   if (raw && KNOWN_VIEWS.includes(raw as LiteratureView)) return raw as LiteratureView
@@ -50,7 +51,8 @@ export function LiteratureBody() {
 
 function LiteratureBodyInner() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const view = resolveLiteratureView(searchParams.get('view'))
+  const location=useLocation(), navigate=useNavigate()
+  const view = location.pathname==='/literature/paper-intake' ? 'claims' : resolveLiteratureView(searchParams.get('view'))
   const recordId = searchParams.get('recordId')
 
   const aiContext = useMemo<AiContext>(
@@ -76,7 +78,8 @@ function LiteratureBodyInner() {
     params.set('view', next)
     // Drop `recordId` when leaving the review facet — it's only meaningful there.
     if (next !== 'review') params.delete('recordId')
-    setSearchParams(params, { replace: false })
+    if(next==='claims'||location.pathname==='/literature/paper-intake')navigate((next==='claims'?'/literature/paper-intake':'/literature')+'?'+params.toString())
+    else setSearchParams(params, { replace: false })
   }
 
   return (
@@ -85,6 +88,7 @@ function LiteratureBodyInner() {
         {([
           ['explore', 'Explore'],
           ['paper', 'Paper PDF'],
+          ['claims', 'Paper Intake'],
           ['ingest', 'Ingest'],
           ['drafts', 'Drafts'],
           ['review', 'Review'],
@@ -106,6 +110,7 @@ function LiteratureBodyInner() {
         {view === 'explore' && <LiteratureExplorer />}
         {view === 'ingest' && <IngestionPage />}
         {view === 'paper' && <PaperReader />}
+        {view === 'claims' && <PaperIntake />}
         {view === 'drafts' && <ExtractionDraftsListPage />}
         {view === 'review' && <ExtractionReviewPage />}
         {view === 'build' && <PdfProtocolBuilder />}

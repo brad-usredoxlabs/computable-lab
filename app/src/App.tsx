@@ -202,6 +202,7 @@ export function App() {
                   to ?view=foundry / ?type=material / etc. survive. */}
               <Route path="/browser" element={<DeferredRoute><LegacyModeRedirect mode="browser" /></DeferredRoute>} />
               <Route path="/protocols" element={<DeferredRoute><LegacyModeRedirect mode="protocols" /></DeferredRoute>} />
+              <Route path="/literature/paper-intake" element={<DeferredRoute><LiteraturePage /></DeferredRoute>} />
               <Route path="/literature" element={<DeferredRoute><LiteraturePage /></DeferredRoute>} />
               {/* Standalone Protocol Builder page */}
               {/* D2 (protocol-worldview): authoring happens in the review tab; the

@@ -1,3 +1,6 @@
+import {PaperClaimDrafts} from './knowledge/paper/PaperClaimDraft.js';
+import {PaperSourceWorkbench} from './knowledge/paper/PaperSourceWorkbench.js';
+import {paperExtractor,type PaperExtractor} from './knowledge/paper/PaperClaimExtraction.js';
 import {installReadActorHook} from './security/ReadActorHook.js';
 import {SourceReadService} from './security/SourceReadService.js';
 import type {GraphProjectionService} from './graph-query/GraphProjectionService.js';
@@ -275,6 +278,7 @@ function labProfileFor(ctx: AppContext, appConfig?: AppConfig): LabProfile | und
  * Application context holding all initialized components.
  */
 export interface AppContext {
+  paperClaimDrafts?: PaperClaimDrafts;
   /** Required actor-private request journal; canonical publication remains admission-gated. */
   actionProvenance?: import('./provenance/ActionProvenanceService.js').ActionProvenanceService;
   /** When this process loaded its configuration — used by /api/admin/reload to tell whether a
@@ -1136,6 +1140,11 @@ export async function createServer(
     createArtifactBlobStoreRecorder(ctx.store),
     new LegacyArtifactBlobStore(ctx.workspaceRoot, join(ctx.recordsDir, '.ingestion-artifacts')),
   );
+  let extractPaperClaims:PaperExtractor|undefined;
+  ctx.paperClaimDrafts = new PaperClaimDrafts(ctx,new PaperSourceWorkbench(ctx,ingestionBlobStore),
+    actor => createResolveSpine({...(ctx.appConfig?.ontology?{ontology:ctx.appConfig.ontology}:{}),
+      ...(ctx.sourceReads?{termProvider:createTermProvider(ctx.sourceReads.contextualStore(actor,actor))}:{})}),
+    input => {if(!extractPaperClaims)throw Object.assign(new Error('Configure inference to extract paper claims.'),{status:503});return extractPaperClaims(input)});
   const ingestionHandlers = createIngestionHandlers(
     ctx.store,
     ingestionBlobStore,
@@ -1464,6 +1473,7 @@ export async function createServer(
         appConfig,
       );
 
+      extractPaperClaims = paperExtractor(inferenceClient,inferenceConfig);
       const knowledgeAgentConfig: typeof agentConfig = {
         ...agentConfig,
         systemPromptPath: 'prompts/knowledge-extraction-agent.md',

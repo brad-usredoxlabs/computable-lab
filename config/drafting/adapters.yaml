@@ -1,5 +1,9 @@
 # Only side-effect-free authoring operations may use the staged authoring adapter.
 adapters:
+  paper-intake:
+    domain: records
+    operations: []
+    workingOnly: true
   sequence-library:
     domain: sequences
     operations: [import_sequences, save_collection, finish-sequence-library]

@@ -11,7 +11,7 @@
     "dev": "APP_BASE_PATH=.. npx tsx --watch src/server.ts",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:paper-intake": "vitest run src/knowledge/paper/PaperEvidence.test.ts src/knowledge/paper/PaperSourceWorkbench.test.ts",
+    "test:paper-intake": "vitest run src/knowledge/paper/PaperEvidence.test.ts src/knowledge/paper/PaperSourceWorkbench.test.ts src/knowledge/paper/PaperClaimDraft.test.ts src/knowledge/paper/PaperClaimExtraction.test.ts",
     "test:paper-reader-browser": "PAPER_BROWSER=1 vitest run src/knowledge/paper/PaperSourceBrowser.test.ts --no-cache --pool=forks --poolOptions.forks.singleFork",
     "lint": "eslint src/",
     "typecheck": "tsc --noEmit",

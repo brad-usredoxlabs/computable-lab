@@ -9,6 +9,15 @@ import { recordHarness } from '../../contracts/recordHarness.js';
 import { LocalIdentityService } from '../../security/LocalIdentityService.js';
 import { StorageService } from '../../storage/StorageService.js';
 import { ArtifactBlobStore, createArtifactBlobStoreRecorder } from '../../ingestion/ArtifactBlobStore.js';
+import { registerMaterialTaskRoutes } from '../../api/routes/material-tasks.js';
+import { AgentTaskRuntime } from '../../agent-runtime/AgentTaskRuntime.js';
+import { ChatTaskService } from '../../agent-runtime/ChatTaskService.js';
+import type { AgentResult } from '../../ai/types.js';
+import type { RankedCandidate } from '../../resolve/types.js';
+import type { Candidate } from './claimTypes.js';
+import { PaperClaimDrafts } from './PaperClaimDraft.js';
+import { PaperSourceWorkbench } from './PaperSourceWorkbench.js';
+import { proposalSchema } from './PaperClaimExtraction.js';
 import { registerPaperIntakeRoutes } from '../../api/routes/paper-intake.js';
 
 it.skipIf(process.env.PAPER_BROWSER !== '1')(
@@ -46,7 +55,69 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         'ingestion-artifacts',
         createArtifactBlobStoreRecorder(f.ctx.store),
       );
-      await app.register(async (api) => registerPaperIntakeRoutes(api, f.ctx, blobs), { prefix: '/api' });
+      f.ctx.paperClaimDrafts = new PaperClaimDrafts(
+        f.ctx,
+        new PaperSourceWorkbench(f.ctx, blobs),
+        () => ({
+          resolve: async () => [
+            {
+              curie: 'CHEBI:25413',
+              namespace: 'CHEBI',
+              label: 'monounsaturated fatty acid',
+              tier: 3,
+            } as RankedCandidate,
+          ],
+        }),
+        async ({ selections, pages }) => {
+          const page = pages.find((p) => p.pageNumber === (actual ? 5 : 1))!;
+          const lines = page.text.split('\n'),
+            line = lines.findIndex((l) => l.includes('PS/PI') && l.includes('+3.1'));
+          return {
+            gaps: [],
+            claims: [
+              proposalSchema.parse({
+                statement: 'Clofibrate increased MUFA in liver PS/PI.',
+                phrase: 'MUFA share of fatty acids in liver PS/PI',
+                comparison: 'Reported fold changes in treated and control liver PS/PI.',
+                bindings: [
+                  { role: 'denominator', term: 'fatty acids', surface: 'fatty acids' },
+                  { role: 'numerator', term: 'monounsaturated fatty acid', surface: 'MUFA' },
+                  {
+                    role: 'lipid_fraction',
+                    term: 'combined fraction',
+                    surface: 'PS/PI',
+                    members: [
+                      { surface: 'PS', term: 'phosphatidylserine' },
+                      { surface: 'PI', term: 'phosphatidylinositol' },
+                    ],
+                  },
+                ],
+                evidence: [
+                  ...selections.map((e) => ({
+                    selectionId: e.id,
+                    ...(e.quote === '+3.1' ? { purpose: 'component-fold' } : {}),
+                  })),
+                  {
+                    purpose: 'total-fold',
+                    label: 'Total fatty acids',
+                    quote: '+1.3',
+                    page: page.pageNumber,
+                    firstLine: line + 1,
+                    startColumn: lines[line]!.indexOf('+1.3'),
+                  },
+                ],
+              }),
+            ],
+          };
+        },
+      );
+      await app.register(
+        async (api) => {
+          registerMaterialTaskRoutes(api, f.ctx, join(f.root, 'threads'), () => undefined);
+          registerPaperIntakeRoutes(api, f.ctx, blobs);
+        },
+        { prefix: '/api' },
+      );
       const mime: Record<string, string> = {
         '.css': 'text/css',
         '.js': 'application/javascript',
@@ -55,7 +126,7 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
       };
       app.get('/*', async (req, reply) => {
         const path = new URL(req.url, 'http://localhost').pathname;
-        const file = resolve(assets, '.' + (path === '/' ? '/index.html' : path));
+        const file = resolve(assets, '.' + (!extname(path) ? '/index.html' : path));
         if (!file.startsWith(assets + '/')) return reply.code(404).send();
         try {
           return reply.type(mime[extname(file)] ?? 'application/octet-stream').send(await readFile(file));
@@ -70,7 +141,8 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         const pageErrors: string[] = [];
         page.on('pageerror', (err) => pageErrors.push(err.message));
         await page.addInitScript(() => localStorage.setItem('cl.currentUserId', 'USR-CONTRACT'));
-        await page.goto(address);
+        await page.goto(address + '/literature/paper-intake');
+        await page.getByLabel('Original claim or question').waitFor();
         await page.getByLabel('Upload PDF', { exact: true }).setInputFiles(upload);
         const number = page.getByLabel('Page', { exact: true }),
           area = page.getByLabel('Extracted page text');
@@ -155,6 +227,126 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
             field.value.slice(field.selectionStart, field.selectionEnd),
           ),
         ).toBe('+3.1');
+        const original = 'clofibrate increases the proportion of fatty acids that are MUFA';
+        await page.getByLabel('Original claim or question').fill(original);
+        await page.getByRole('button', { name: 'Extract claims' }).click();
+        const wording = page.getByLabel('Reviewed wording');
+        await wording.fill('MUFA share in liver PS/PI increased with clofibrate.');
+        await page.getByRole('button', { name: 'Update wording' }).click();
+        await page.getByText('increased with clofibrate.', { exact: false }).first().waitFor();
+        await page.reload();
+        await wording.waitFor();
+        expect(await page.getByLabel('Original claim or question').inputValue()).toBe(original);
+        expect(await wording.inputValue()).toBe('MUFA share in liver PS/PI increased with clofibrate.');
+        await page.getByRole('button', { name: 'MUFA', exact: true }).first().click();
+        await page.getByText('Numerator · MUFA', { exact: true }).last().waitFor();
+        await page.getByRole('button', { name: 'PS/PI', exact: true }).first().click();
+        await page.getByRole('button', { name: 'PI', exact: true }).click();
+        await page.getByText('Unresolved term · phosphatidylinositol', { exact: true }).waitFor();
+        await page
+          .getByRole('button', { name: new RegExp('Open page ' + (actual ? 3 : 2) + ' · lines') })
+          .click();
+        await page.getByLabel('Selected figure panel').waitFor();
+        expect(await page.locator('.paper-inspect q').innerText()).toBe(caption);
+        await page.getByRole('button', { name: 'MUFA', exact: true }).first().click();
+        await page.getByRole('button', { name: /monounsaturated fatty acid.*CHEBI:25413/ }).click();
+        await page
+          .getByText('monounsaturated fatty acid (CHEBI:25413) · monounsaturated fatty acid', { exact: true })
+          .waitFor();
+        const actor = 'USR-CONTRACT',
+          threadRoot = join(f.root, 'threads'),
+          runtime = new AgentTaskRuntime(f.ctx, threadRoot, actor);
+        const id = new URL(page.url()).searchParams.get('agentConversation')!,
+          chat = new ChatTaskService(f.ctx, threadRoot);
+        for (const [messageId, prompt] of [
+          ['denominator', 'Change the denominator to all measured fatty acids.'],
+          ['broader', 'Draft the broader can increase claim for this finding.'],
+        ] as const) {
+          const state = await runtime.get(id),
+            task = state.tasks.find((t) => t.taskId === state.activeTaskId)!;
+          const response = await chat.run(
+            actor,
+            prompt,
+            'literature',
+            {
+              labwares: [],
+              availableVerbs: [],
+              eventSummary: 'Paper',
+              journeyThread: { ...state.binding, messageId, originRoute: '/literature/paper-intake' },
+              agentTaskTurn: {
+                conversationId: id,
+                taskId: task.taskId,
+                actionId: task.currentActionId!,
+                expectedRevision: state.revision,
+                purpose: 'continue',
+              },
+            },
+            async (_emit, _instructions, _ctx, read) => {
+              const { candidate, draftVersion } = (await read!('inspect_paper_claim', {})) as {
+                candidate: Candidate;
+                draftVersion: number;
+              };
+              expect(candidate.derivation?.value).toBeCloseTo(3.1 / 1.3);
+              expect(candidate.bindings.find((b) => b.role === 'numerator')?.reference?.id).toBe(
+                'CHEBI:25413',
+              );
+              const proposal =
+                messageId === 'denominator'
+                  ? {
+                      operation: 'edit-paper-claim',
+                      bindingId: candidate.bindings.find((b) => b.role === 'denominator')!.id,
+                      term: 'all measured fatty acids',
+                    }
+                  : {
+                      operation: 'draft-paper-generalization',
+                      statement: 'Clofibrate can increase MUFA share.',
+                      range: 'Liver phospholipids under comparable treatment conditions',
+                    };
+              return {
+                success: true,
+                notes: [],
+                nativeProposal: { ...proposal, candidateId: candidate.id, expectedVersion: draftVersion },
+              } as AgentResult;
+            },
+            () => {},
+          );
+          expect(response.success, JSON.stringify(response)).toBe(true);
+        }
+        await page.reload();
+        await page.getByRole('button', { name: 'Denominator · fatty acids', exact: true }).click();
+        await page.getByText('Unresolved term · all measured fatty acids', { exact: true }).waitFor();
+        const selection = page.getByRole('group', { name: 'Findings to prepare for Save' });
+        await selection.getByRole('checkbox', { name: /MUFA share in liver PS/ }).check();
+        const prepare = selection.getByRole('button', { name: 'Prepare selected findings for Save' });
+        await prepare.click();
+        await selection.getByText(/prepared with 1 selected/).waitFor();
+        await selection.getByRole('checkbox', { name: 'Clofibrate can increase MUFA share.' }).check();
+        await prepare.click();
+        await selection.getByText(/prepared with 2 selected/).waitFor();
+        const saved = page.url();
+        await page.getByRole('button', { name: 'New paper draft' }).click();
+        await page.waitForFunction(
+          (url) =>
+            new URL(location.href).searchParams.get('agentConversation') !==
+            new URL(url).searchParams.get('agentConversation'),
+          saved,
+        );
+        await page.getByLabel('Original claim or question').waitFor();
+        expect(await page.getByLabel('Original claim or question').inputValue()).toBe('');
+        await page.goto(saved);
+        expect(await page.getByLabel('Reviewed wording').inputValue()).toContain('MUFA share');
+        for (const width of [390, 320]) {
+          await page.setViewportSize({ width, height: 840 });
+          await page.locator('[data-journey-board="paper-intake"]').focus();
+          expect(
+            await page
+              .locator('[data-journey-board="paper-intake"]')
+              .evaluate((el) => el === document.activeElement),
+          ).toBe(true);
+          await page.getByRole('button', { name: 'MUFA', exact: true }).first().focus();
+          await page.keyboard.press('Enter');
+          await page.getByLabel('Search ontology or edit term').waitFor();
+        }
         expect(pageErrors).toEqual([]);
       } finally {
         await browser.close();

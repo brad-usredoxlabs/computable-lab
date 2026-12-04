@@ -1,0 +1,194 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/paper-claim-draft.schema.yaml
+title: Private paper claim working draft
+type: object
+additionalProperties: false
+properties:
+  kind:
+    const: paper-claim-draft
+  id: &id001
+    type: string
+    minLength: 1
+    maxLength: 256
+  ownerUserId: *id001
+  scope:
+    type: object
+    additionalProperties: false
+    properties:
+      conversationId: *id001
+      taskId: *id001
+      projectId: *id001
+      runId: *id001
+    required:
+    - conversationId
+    - taskId
+  version: &id002
+    type: integer
+    minimum: 0
+  original:
+    type: string
+  source:
+    type: object
+    additionalProperties: false
+    properties:
+      reviewId: *id001
+      pin:
+        $ref: https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/paperPin
+    required:
+    - reviewId
+  candidates:
+    type: array
+    items:
+      $ref: '#/$defs/candidate'
+  selected: *id001
+  gaps: &id005
+    type: array
+    items: &id003
+      type: string
+      minLength: 1
+      maxLength: 2000
+    maxItems: 150
+  prepared:
+    type: object
+    additionalProperties: false
+    properties:
+      version: *id002
+      items: &id006
+        type: array
+        items: *id001
+        uniqueItems: true
+        maxItems: 150
+    required:
+    - version
+    - items
+  receipts:
+    type: object
+    additionalProperties: *id001
+required:
+- kind
+- id
+- ownerUserId
+- scope
+- version
+- original
+- candidates
+- gaps
+- receipts
+$defs:
+  term:
+    type: object
+    additionalProperties: false
+    properties:
+      id: *id001
+      term: *id003
+      surface: *id003
+      reference: &id004
+        type: object
+        additionalProperties: false
+        properties:
+          id: *id001
+          label: *id003
+        required:
+        - id
+        - label
+    required:
+    - id
+    - term
+    - surface
+  binding:
+    type: object
+    additionalProperties: false
+    properties:
+      id: *id001
+      term: *id003
+      surface: *id003
+      reference: *id004
+      role: *id001
+      members:
+        type: array
+        items:
+          $ref: '#/$defs/term'
+    required:
+    - id
+    - term
+    - surface
+    - role
+    - members
+  candidate:
+    type: object
+    additionalProperties: false
+    properties:
+      id: *id001
+      statement: *id003
+      sourceStatement:
+        type: string
+      qualifiers: *id005
+      phrase:
+        type: string
+      objectId: *id001
+      objectType: *id001
+      bindings:
+        type: array
+        items:
+          $ref: '#/$defs/binding'
+      extractedBindings:
+        type: array
+        items: {$ref: '#/$defs/binding'}
+      mentions:
+        type: object
+        additionalProperties: false
+        required: [statement, phrase]
+        properties:
+          statement: &mentions
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [bindingId, start, end, text]
+              properties:
+                bindingId: *id001
+                start: *id002
+                end: *id002
+                text: *id003
+          phrase: *mentions
+      evidenceIds: *id006
+      gaps: *id005
+      comparison: *id003
+      derivation:
+        type: object
+        additionalProperties: false
+        properties:
+          component: *id001
+          total: *id001
+          value:
+            type: number
+        required:
+        - component
+        - total
+        - value
+      broader:
+        type: object
+        additionalProperties: false
+        properties:
+          id: *id001
+          statement: *id003
+          range: *id003
+          relation:
+            const: generalizes
+          assertionId: *id001
+        required:
+        - id
+        - statement
+        - range
+        - relation
+        - assertionId
+    required:
+    - id
+    - statement
+    - sourceStatement
+    - qualifiers
+    - phrase
+    - objectType
+    - bindings
+    - evidenceIds
+    - gaps

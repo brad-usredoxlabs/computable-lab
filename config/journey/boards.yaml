@@ -63,3 +63,6 @@ boards:
 - id: gc-analysis-publish
   surface: gc-analysis
   adapter: gc-analysis
+- id: paper-intake
+  surface: paper-intake
+  adapter: paper-intake

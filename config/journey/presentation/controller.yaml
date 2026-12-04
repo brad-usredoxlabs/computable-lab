@@ -308,3 +308,29 @@ steps:
         - original run
       owner: protocol-handoff
       annotationReuse: false
+  paper-intake:
+    label: Review paper claims
+    description: Review a scoped finding, its definition and its evidence in the pinned PDF.
+    board: paper-intake
+    adapter: paper-intake
+    operations:
+      - select-paper-source
+      - retain-paper-wording
+      - extract-paper-claims
+      - add-paper-claim
+      - edit-paper-claim
+      - draft-paper-generalization
+      - prepare-paper-selection
+    completion: {op: equals, path: verified, value: true}
+    claims:
+      - The private draft retains each selected finding and its evidence at the reviewed revision.
+    recovery:
+      - Reopen the original conversation to inspect the current draft and selected passages or panels.
+    faults:
+      applicable: [reload, lost-receipt, duplicate, stale-source, forbidden-source, competing-edit, reattach]
+      inapplicable:
+        engine-interruption: Paper review edits the private working draft.
+    revision:
+      consumes: [paper revision, draft revision, selected evidence]
+      owner: paper-intake
+      annotationReuse: false

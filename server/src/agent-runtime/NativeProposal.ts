@@ -74,6 +74,8 @@ export function nativeProfileReasons(ctx:Pick<AppContext,'validator'>,contract:C
  if(!contract.aiContext||!contract.nativeProposal||!contract.qualification)reasons.push('The native AI profile requires context, proposal and qualification declarations.');
  if(contract.operations?.some(op=>op.acceptance==='user-request'))for(const name of ['performOperation','operationScope'])if(typeof handler?.[name]!=='function')reasons.push('Working operation admission owner is not installed: '+name);
  if(!ctx.validator.hasSchema(NATIVE_CONTEXT_SCHEMA))reasons.push('The shared native evidence schema is not installed.');
- for(const name of ['start','chatContext','chatReadTools','compileReview','review','update','reject','save','restoreRead'])if(typeof handler?.[name]!=='function')reasons.push('Native AI profile method is not installed: '+name);
+ const required=['start','chatContext','chatReadTools','review','restoreRead'];
+ if(contract.recovery?.nativeReview!=='working-draft')required.push('compileReview','update','reject','save');
+ for(const name of required)if(typeof handler?.[name]!=='function')reasons.push('Native AI profile method is not installed: '+name);
  return reasons;
 }

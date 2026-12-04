@@ -229,6 +229,7 @@ $defs:
               - composition
             - required:
               - workspaceEntry
+            - required: [chatEntry]
             - required:
               - continuationEntry
   component:
@@ -460,7 +461,7 @@ $defs:
           workingValues:
             const: conversation-action
           nativeReview:
-            const: form-draft
+            enum: [form-draft, working-draft]
           retry:
             const: reuse-native-review-and-receipt
           staleInputs:
@@ -504,6 +505,7 @@ $defs:
         uniqueItems: true
         items:
           type: string
+      chatEntry: {const: compiled-surface}
       workspaceEntry:
         type: object
         additionalProperties: false

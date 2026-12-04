@@ -14,6 +14,7 @@ import type {ContinuationDeclaration} from './ComponentContinuation.js';
 import {loadOperationConsentPolicy,operationConsentReasons,type InteractionConsentPolicy,type WorkflowDesign,type Consequence} from '../policy/OperationConsent.js';
 
 export interface ComponentContract {
+ chatEntry?:'compiled-surface';
  provenance?:{origin:'server-owned';capture:'shared-action-context';inputs:'observed-native-versions';outputs:'native-transaction-receipts';sourceAccess:'current-source-acl';retrieval:'authorized-sources'|'none'};
  sourceRetrieval?:{tools:string[];scope:'authorized-sources'};
  interactionPolicy?:InteractionConsentPolicy;
@@ -73,7 +74,8 @@ export async function interactionInstallation(ctx:Pick<Context,'validator'|'sche
    if(!admission.legacyComponents.includes(id)&&spec.discovery?.conformanceProfile!==admission.requiredProfile)reasons.push('New components must enroll in '+admission.requiredProfile+'.');
    if(!capability)reasons.push('Capability is not admitted.');
    if(!surface||surface.taskAdapter!==id||!Array.isArray(capability?.surfaces)||!capability.surfaces.includes(spec.surface))reasons.push('Surface does not match the admitted capability/interaction.');
-   if(!Object.hasOwn(draftAdapters,spec.nativeReviewAdapter)||!Array.isArray(review.operations)||!review.domain)reasons.push('Native review contract or implementation is not installed.');
+   const workingOnly=review.workingOnly===true && spec.discovery?.recovery?.nativeReview==='working-draft' && spec.discovery.operations?.every(op=>op.acceptance==='user-request');
+   if((!workingOnly&&!Object.hasOwn(draftAdapters,spec.nativeReviewAdapter))||!Array.isArray(review.operations)||!review.domain)reasons.push('Native review contract or implementation is not installed.');
    if(!Object.hasOwn(interactionHandlers,spec.restoration))reasons.push('Native restoration handler is not installed.');
    if(spec.discovery?.composition&&typeof nativeHandlerType(spec.restoration)?.prototype.startPorts!=='function')reasons.push('Native composition input owner is not installed.');
    const aiContext=spec.discovery?.aiContext,handler=nativeHandlerType(spec.restoration)?.prototype;

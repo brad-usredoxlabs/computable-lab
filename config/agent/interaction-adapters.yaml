@@ -2583,3 +2583,184 @@ adapters:
         required: false
         accepted: accepted.sequenceRevisionId
         selection: {}
+
+  paper-intake:
+    implemented: true
+    owner: Paper Intake
+    discovery:
+      chatEntry: compiled-surface
+      inputs:
+        reviewedPaper:
+          schema: https://computable-lab.com/schema/computable-lab/paper-source.schema.yaml
+          meaning: Selected paper at an authorized immutable revision.
+          required: false
+          phase: review
+      prerequisites:
+      - id: paper-owner
+        description: The current reader owns the working draft and can reopen its paper.
+        checkedBy: native-owner
+      version: 1.0.0
+      title: Paper Intake
+      purpose: Download a scientific paper, summarize its scoped findings, review ontology
+        bindings and prepare a claim selection.
+      interactionPolicy:
+        version: 1
+        mode: consequence-based
+      workflow:
+        intent: Review paper-backed scientific claims
+        surfaces:
+        - id: paper-intake
+          intent: Review claims alongside their PDF evidence
+          evidence:
+          - Original wording, exact source revision, passages, table cells and figure
+            panels
+          primaryAction: Prepare selected findings for Save
+          reason: Inspect evidence and edit each finding in the same conversation.
+      useWhen:
+      - Download the PDF of this paper, summarize its claims and link the graph and
+        supporting lines.
+      - Keep my wording, show the supported finding, correct a term, or draft a broader
+        claim.
+      limitations:
+      - Unresolved terms and ambiguous excerpts require review. Scientific graph publication
+        follows the draft handoff.
+      provenance:
+        origin: server-owned
+        capture: shared-action-context
+        inputs: observed-native-versions
+        outputs: native-transaction-receipts
+        sourceAccess: current-source-acl
+        retrieval: none
+      conformanceProfile: native-ai-v1
+      continuation:
+        version: 1
+        outputs: {}
+        destinations: []
+        entry:
+          requiredInputs: []
+        terminalReason: The reviewed draft is the input to scientific Save in phase
+          4.
+      aiContext:
+        schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
+        selection: displayed-sources-at-observed-revisions
+        readTools:
+        - name: inspect_paper_claim
+          effect: read-only
+          scope: displayed-sources
+      nativeProposal:
+        operations:
+        - select-paper-source
+        - retain-paper-wording
+        - extract-paper-claims
+        - add-paper-claim
+        - edit-paper-claim
+        - draft-paper-generalization
+        - prepare-paper-selection
+        instruction: Use the exact displayed draft version, candidate, binding, member
+          and evidence IDs. For a DOI or PDF URL and a request to summarize use select-paper-source
+          with extract true and retain the original claim verbatim. Read the current
+          candidate and its evidence for questions. For corrections use edit-paper-claim.
+          Preserve the scoped finding and propose any requested broader claim separately
+          with its range. Prepare only the selected IDs. A working handoff does not
+          publish scientific records.
+        readyMessage: Paper claim draft updated.
+      operations:
+      - id: select-paper-source
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/select-paper-source
+        effects:
+        - workflow_state_change
+        consequences:
+        - working-state
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: retain-paper-wording
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/retain-paper-wording
+        effects:
+        - workflow_state_change
+        consequences:
+        - working-state
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: extract-paper-claims
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/extract-paper-claims
+        effects:
+        - workflow_state_change
+        consequences:
+        - working-state
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: add-paper-claim
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/add-paper-claim
+        effects:
+        - workflow_state_change
+        consequences:
+        - working-state
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: edit-paper-claim
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/edit-paper-claim
+        effects:
+        - workflow_state_change
+        consequences:
+        - working-state
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: draft-paper-generalization
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/draft-paper-generalization
+        effects:
+        - workflow_state_change
+        consequences:
+        - working-state
+        acceptance: user-request
+        completion: saved
+        produces: []
+      - id: prepare-paper-selection
+        requestSchema: https://computable-lab.com/schema/computable-lab/workflow/working-analysis.schema.yaml#/$defs/request
+        payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml#/$defs/prepare-paper-selection
+        effects:
+        - workflow_state_change
+        consequences:
+        - working-state
+        acceptance: user-request
+        completion: saved
+        produces:
+        - reviewedDraft
+      recovery:
+        workingValues: conversation-action
+        nativeReview: working-draft
+        retry: reuse-native-review-and-receipt
+        staleInputs: require-review
+        completionEvidence: saved-records-at-observed-revisions
+      qualification:
+        experience: scientist-first-v1
+        server:
+        - src/knowledge/paper/PaperClaimDraft.test.ts
+        app:
+        - src/literature/paper/PaperIntake.test.tsx
+    capability: journey.paper-intake
+    surface: paper-intake
+    nativeReviewAdapter: paper-intake
+    restoration: paper-intake
+    startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml
+    resultType: PaperClaimDraft
+    selectionKinds:
+    - paper-claim-draft
+    outputs:
+      reviewedDraft:
+        recordKind: paper-claim-draft
+        schema: https://computable-lab.com/schema/computable-lab/paper-claim-draft.schema.yaml
+        meaning: A private revision and selection prepared for the scientific Save operation.
+        required: false
+        accepted: selected.recordId
+        selection: {}

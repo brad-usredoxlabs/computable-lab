@@ -72,6 +72,11 @@ export function registerPaperIntakeRoutes(
           return service.acquire(actor(req), review.id, req.body, req.query.fileName?.slice(0, 256));
         },
       );
+      routes.get<{Querystring:{objectType:string;role:string;q:string}}>('/terms',async req=>{
+        const {objectType,role,q}=req.query;
+        if(!ctx.paperClaimDrafts||typeof q!=='string'||q.length<2||q.length>256||typeof role!=='string'||typeof objectType!=='string')throw new PaperInputError('Choose a role and enter a search term.');
+        return {results:await ctx.paperClaimDrafts.terms(actor(req),objectType,role,q)};
+      });
       type Id = { id: string };
       type Version = Id & { revision: string };
       routes.get<{ Params: Id }>('/:id', (req) => service.get(actor(req), req.params.id));

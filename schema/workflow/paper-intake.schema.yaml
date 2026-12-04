@@ -1,0 +1,154 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml
+title: Open or resume Paper Intake
+type: object
+additionalProperties: false
+properties:
+  binding:
+    $ref: agent-task-runtime.schema.yaml#/$defs/binding
+  requestId: &id001
+    type: string
+    minLength: 1
+    maxLength: 256
+  taskOwner:
+    $ref: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+  projectId: *id001
+  runId: *id001
+  original: &id002
+    type: string
+    minLength: 1
+    maxLength: 2000
+required: []
+oneOf:
+- required:
+  - taskOwner
+- required:
+  - binding
+  - requestId
+$defs:
+  select-paper-source:
+    type: object
+    additionalProperties: false
+    properties:
+      operation:
+        const: select-paper-source
+      expectedVersion: &id003
+        type: integer
+        minimum: 0
+      reviewId: *id001
+      revision: *id001
+      method:
+        enum:
+        - doi
+        - url
+      value:
+        type: string
+        maxLength: 4096
+        minLength: 1
+      original: *id002
+      extract:
+        type: boolean
+    required:
+    - operation
+    - expectedVersion
+    oneOf:
+    - required:
+      - reviewId
+    - required:
+      - method
+      - value
+  retain-paper-wording:
+    type: object
+    additionalProperties: false
+    required: [operation, expectedVersion, original]
+    properties:
+      operation: {const: retain-paper-wording}
+      expectedVersion: *id003
+      original: *id002
+  extract-paper-claims:
+    type: object
+    additionalProperties: false
+    properties:
+      operation:
+        const: extract-paper-claims
+      expectedVersion: *id003
+      original: *id002
+    required:
+    - operation
+    - expectedVersion
+  add-paper-claim:
+    type: object
+    additionalProperties: false
+    properties:
+      operation:
+        const: add-paper-claim
+      expectedVersion: *id003
+      statement: *id002
+      original: *id002
+    required:
+    - operation
+    - expectedVersion
+    - statement
+  edit-paper-claim:
+    type: object
+    additionalProperties: false
+    properties:
+      operation:
+        const: edit-paper-claim
+      expectedVersion: *id003
+      candidateId: *id001
+      statement: *id002
+      phrase: *id002
+      bindingId: *id001
+      surface: *id002
+      term: *id002
+      curie: *id001
+      evidenceIds:
+        type: array
+        items: *id001
+        uniqueItems: true
+        maxItems: 150
+    required:
+    - operation
+    - expectedVersion
+    - candidateId
+    dependentRequired:
+      term:
+      - bindingId
+      surface:
+      - bindingId
+      curie:
+      - bindingId
+  draft-paper-generalization:
+    type: object
+    additionalProperties: false
+    properties:
+      operation:
+        const: draft-paper-generalization
+      expectedVersion: *id003
+      candidateId: *id001
+      statement: *id002
+      range: *id002
+    required:
+    - operation
+    - expectedVersion
+    - candidateId
+    - statement
+    - range
+  prepare-paper-selection:
+    type: object
+    additionalProperties: false
+    properties:
+      operation:
+        const: prepare-paper-selection
+      expectedVersion: *id003
+      items:
+        type: array
+        items: *id001
+        uniqueItems: true
+        maxItems: 150
+        minItems: 1
+    required:
+    - operation
+    - expectedVersion
+    - items

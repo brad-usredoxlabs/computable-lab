@@ -1,3 +1,4 @@
+import {loadInteractionAdapters} from './InteractionAdapters.js';
 import {currentAction} from '../provenance/ActionContext.js';
 import {readableCitationReferences} from '../retrieval/SourceTools.js';
 import {withReadActor} from '../security/SourceReadService.js';
@@ -110,13 +111,24 @@ export class ChatTaskService {
      if(current.currentActionId||current.context.componentSourceActionId){try{const native=await controller.chatContext(state.conversationId);nativeSnapshot=native;if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){if(nativeContract||current.context.componentSourceActionId)throw error;effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
      if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
      if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
+     const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     result=await execute(event=>{if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     result=await execute(event=>{if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
      const availableCitations=new Set((await readableCitationReferences(this.ctx)).map(ref=>ref.citationId));
      const usedCitations=[...priorCitations,...(currentAction()?.retrievals?.()??[]).filter(ref=>!knownCitations.has(ref.citationId))];
      if(usedCitations.some(ref=>!availableCitations.has(ref.citationId)))throw new AgentRuntimeError('A retrieved source is no longer available. Read the current sources before continuing.',409);
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
+     if(result.success&&!result.refusal&&navigations.length){
+      const registry=await loadInteractionAdapters(this.ctx);
+      for(const event of navigations){
+       const component=Object.entries(registry.adapters).find(([,a])=>a.implemented&&a.discovery?.chatEntry==='compiled-surface'&&a.surface===event.action.surface);
+       if(!component||navigations.length!==1){deferredEvents.push(event);continue}
+       const entry=await controller.enterChatSurface(component[0],state.conversationId,current.taskId,thread.messageId,prompt);
+       state=entry.view.state;deferredEvents.push({type:'agent_task',view:entry.view});
+       result={...result,notes:entry.notes};
+      }
+     }
      if(nativeSnapshot?.readOnly===true&&(result.nativeProposal||result.gcReviewProposal||result.sequenceProposal||hasNativeTaskProposal(result)))throw new AgentRuntimeError('This saved producer is read-only. Choose a declared next step or explicitly reopen its native review.',422);
      // Some answer drivers return only success after streaming their prose.
      // Persist that actual answer before publication so cold recovery has the
@@ -163,7 +175,7 @@ export class ChatTaskService {
       if(dispatch==='performOperation')state=await runtime.get(state.conversationId);
       // Keep the scientific explanation alongside the native review action.
       // Replacing it with a stock acceptance sentence hides the diagnosis.
-      result={...result,notes:[...new Set([...(result.notes??[]).filter(note=>note.trim()),...(dispatch==='compileReview'?[reviewPolicy.readyMessage]:['Updated the unreleased working analysis. Results and any failures are available in the analyzer.'])])]};
+      result={...result,notes:[...new Set([...(result.notes??[]).filter(note=>note.trim()),...(dispatch==='compileReview'?[reviewPolicy.readyMessage]:(Array.isArray(native.notes)?native.notes.filter((n):n is string=>typeof n==='string'):[nativeContract?.readyMessage??'Updated the unreleased working analysis. Results and any failures are available in the analyzer.']))])]};
      }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>key==='componentTransition'||effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      delete result.sourceCitations;

@@ -23,6 +23,8 @@ import type {RuntimeTask,RuntimeAction,ChatTurn} from './types.js';
 /** Native adapters own compilation and scientific writes. This dispatcher owns
  * admission/restoration only; adding a declaration never makes an adapter live. */
 export interface InteractionHandler extends ContinuationNativeOwner {
+ initialIntent?(prompt:string):unknown;
+ entrySummary?(id:string):Promise<string[]>;
  performOperation?(id:string,input:unknown):Promise<unknown>;
  operationScope?(id:string):Promise<ActivePolicyScope>;
  workingAnalysis?(id:string):Promise<unknown>;
@@ -36,13 +38,13 @@ export interface InteractionHandler extends ContinuationNativeOwner {
  compileReview?(conversationId:string,input:unknown):Promise<unknown>;
  reject?(conversationId:string,input:unknown):Promise<unknown>;
  review(conversationId:string):Promise<unknown>;
- update(conversationId:string,input:unknown):Promise<unknown>;
- select(conversationId:string,input:unknown):Promise<unknown>;
- save(conversationId:string,input:unknown):Promise<unknown>;
- advance(conversationId:string,input:unknown):Promise<unknown>;
- dependency(conversationId:string,input:unknown):Promise<unknown>;
+ update?(conversationId:string,input:unknown):Promise<unknown>;
+ select?(conversationId:string,input:unknown):Promise<unknown>;
+ save?(conversationId:string,input:unknown):Promise<unknown>;
+ advance?(conversationId:string,input:unknown):Promise<unknown>;
+ dependency?(conversationId:string,input:unknown):Promise<unknown>;
 }
-export type InteractionOperation=Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'|'verifyReusableOutput'|'inspectEntry'|'prepareTransitionEntry'|'operationScope'>;
+export type InteractionOperation=Exclude<keyof InteractionHandler,'start'|'startPorts'|'chatReadTools'|'verifyReusableOutput'|'inspectEntry'|'prepareTransitionEntry'|'operationScope'|'initialIntent'|'entrySummary'>;
 export class InteractionController {
  private readonly handlers:Record<string,InteractionHandler>;
  private readonly runtime:AgentTaskRuntime;
@@ -240,6 +242,17 @@ export class InteractionController {
   return this.nativeStart(raw);
  }
  async startPorts(adapterId:string,ports:Record<string,unknown>){const handler=await this.handler(adapterId);if(!handler.startPorts)throw new AgentRuntimeError('This adapter has no native composition input owner.',422);return handler.startPorts(ports);}
+ /** A compiled surface navigation can open a declared standalone owner in this same chat. */
+ async enterChatSurface(component:string,id:string,taskId:string,messageId:string,prompt:string){
+  const spec=await interactionAdapter(this.ctx,component);
+  if(spec.discovery?.chatEntry!=='compiled-surface')throw new AgentRuntimeError('Component has no direct chat entry.',422);
+  const handler=await this.handler(component);
+  await this.nativeStart({adapterId:component,input:{taskOwner:{conversationId:id,taskId}}});
+  const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===taskId);
+  const intent=handler.initialIntent?.(prompt);
+  if(intent)await this.dispatch(id,'performOperation',{taskId,actionId:task?.currentActionId,expectedRevision:state.revision,requestId:'entry-'+messageId,intent});
+  return {view:projectAgentTask(this.ctx,await this.runtime.get(id)),notes:await handler.entrySummary?.(id)??[]};
+ }
  async nativeStart(raw:unknown){
   const valid=this.ctx.validator.validate(raw,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/interactionStart');
   if(!valid.valid)throw new AgentRuntimeError('Invalid interaction request.',400);

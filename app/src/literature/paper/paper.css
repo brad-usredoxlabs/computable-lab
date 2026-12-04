@@ -106,3 +106,28 @@
 .paper-panel-fields input {
   width: 6rem;
 }
+.paper-claim-review > label,
+.paper-claim-review article > label,
+.paper-claim-review fieldset label {
+  display: flex;
+  margin: .5rem 0;
+}
+.paper-claim-review textarea,
+.paper-claim-review select,
+.paper-claim-review fieldset {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+.paper-claim-review textarea { min-height: 3em; }
+.paper-claim-review article > p button,
+.paper-claim-review details p button {
+  padding: 0 .12em;
+  color: inherit;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  background: transparent;
+  cursor: pointer;
+}
+.paper-claim-review label:has(input[type="checkbox"]) { flex-direction: row; align-items: baseline; }
+.paper-claim-review q { overflow-wrap: anywhere; white-space: pre-wrap; }

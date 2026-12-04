@@ -1,5 +1,14 @@
 [
   {
+    "prefix": "server/src/knowledge/paper/PaperClaimDraft.ts",
+    "symbols": ["PaperClaimDrafts.apply"],
+    "kinds": ["record-write"],
+    "owner": "paper-intake",
+    "boundary": "Private working draft and owner policy are checked and persisted through retryRecordDecision.",
+    "migration": "paper-intake-phase-3",
+    "notes": "A request receipt and expected draft version guard replay and concurrent edits."
+  },
+  {
     "prefix": "server/src/knowledge/paper/PaperSourceWorkbench.ts",
     "symbols": [
       "PaperSourceWorkbench.write"

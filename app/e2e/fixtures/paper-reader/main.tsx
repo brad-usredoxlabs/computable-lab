@@ -1,9 +1,12 @@
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import PaperReader from '../../../src/literature/paper/PaperReader'
+import { AgentTaskProvider } from '../../../src/agent/AgentTaskProvider'
+import PaperIntake from '../../../src/literature/paper/PaperIntake'
 
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
-    <PaperReader />
+    <AgentTaskProvider>
+      <PaperIntake />
+    </AgentTaskProvider>
   </BrowserRouter>,
 )

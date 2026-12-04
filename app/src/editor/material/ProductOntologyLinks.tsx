@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { vendorProductApi } from '../../shared/api/vendorProductClient'
 import type { ProductIntakePolicy, ProductReview } from '../../types/vendorProductIntake'
-import './ProductOntologyLinks.css'
+import {OntologySearchResults} from './OntologySearchResults'
 
 type SearchResult = Awaited<ReturnType<typeof vendorProductApi.ontology>>['results'][number]
 
@@ -96,16 +96,7 @@ export function ProductOntologyLinks({ roles, links, onChange, disabled }: {
           }}/>
       </label>
       {loading && <p role="status">Searching {role.label}…</p>}
-      {available.length > 0 && <ul id={resultId} className="product-ontology-links__results" aria-label="Ontology search results">
-        {available.map((result, index) => <li key={result.id}>
-          <button type="button" disabled={disabled} className={`product-ontology-links__result${highlight === index ? ' is-highlighted' : ''}`}
-            onMouseEnter={() => setHighlight(index)} onClick={() => select(result)}>
-            <span className="product-ontology-links__result-label">{result.label}</span>
-            <span className="product-ontology-links__result-meta"><code>{result.id}</code><span>{result.namespace}</span></span>
-            {result.description && <span className="product-ontology-links__description">{result.description}</span>}
-          </button>
-        </li>)}
-      </ul>}
+      <OntologySearchResults id={resultId} results={available} highlight={highlight} onHighlight={setHighlight} disabled={disabled} onSelect={select}/>
       {searched && !loading && !available.length && <p role="status">No additional matching terms.</p>}
     </div>}
     {!adding && <button ref={addButton} type="button" className="product-ontology-links__add-button" disabled={disabled} onClick={() => {

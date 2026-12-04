@@ -68,7 +68,8 @@ function reason(err: unknown) {
   return err instanceof Error ? err.message : 'Unable to read this paper.'
 }
 
-export default function PaperReader() {
+type OnSource=(id:string,revision:string|undefined,count:number)=>void
+export default function PaperReader({onSource}:{onSource?:OnSource}={}) {
   const identity = useOptionalCurrentUser()
   const actor = identity?.currentUserId ?? getCurrentUserId()
   const session = getSessionToken()
@@ -78,10 +79,10 @@ export default function PaperReader() {
     if (session) value['x-cl-session'] = session
     return value
   }, [actor, session])
-  return <SourceReader key={actor + '/' + session} headers={headers} />
+  return <SourceReader key={actor + '/' + session} headers={headers} onSource={onSource} />
 }
 
-function SourceReader({ headers }: { headers: HeadersMap }) {
+function SourceReader({ headers,onSource }: { headers: HeadersMap;onSource?:OnSource|undefined }) {
   const [params, setParams] = useSearchParams()
   const id = params.get('paper') ?? ''
   const [review, setReview] = useState<Review | null>(null)
@@ -173,6 +174,7 @@ function SourceReader({ headers }: { headers: HeadersMap }) {
   }
   const visible = review?.id === id ? review : null
   const revision = params.get('paperVersion') ?? visible?.versions.at(-1)?.revisionRef.id
+  useEffect(()=>onSource?.(visible?.id??'',revision,visible?.selections.length??0),[visible?.id,revision,visible?.selections.length,onSource])
   return (
     <section className="paper-reader" aria-label="Paper PDF">
       <h2>Paper PDF</h2>

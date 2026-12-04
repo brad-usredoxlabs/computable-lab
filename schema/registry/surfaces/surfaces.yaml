@@ -163,6 +163,13 @@ surfaces:
     objectTypes: [oligo-spec]
     selectableKinds: [oligo-spec]
     aiRole: "Save supplied oligo bases and modifications as a child of the retained comparison. This is authoring, not algorithmic design."
+  - id: paper-intake
+    taskAdapter: paper-intake
+    label: Paper Intake
+    path: /literature/paper-intake
+    objectTypes: [paper-source, paper-claim-draft]
+    selectableKinds: [paper-source, paper-claim-draft]
+    aiRole: Open this surface to download a scientific paper by DOI or URL, summarize its claims, edit ontology bindings and review PDF evidence. No project is required.
   - id: sequence-library
     taskAdapter: sequence-library
     label: "Sequence Library"
