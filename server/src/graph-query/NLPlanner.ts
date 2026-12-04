@@ -1,3 +1,4 @@
+import {textKey,termKey} from '../knowledge/paper/PaperSearchTerms.js';
 import {randomUUID} from 'node:crypto';
 import type {InferenceClient} from '../ai/types.js';
 import type {Validator} from '../validation/types.js';
@@ -34,7 +35,7 @@ export class NLPlanner {
   }
  }
  configureModel(model:PlanningModel|undefined){this.model=model;}
- capabilities():import('./questionTypes.js').QuestionCapabilities{return {requestSchema:SCHEMA+'#/$defs/request',resultSchema:SCHEMA+'#/$defs/result',defaultTimeZone:this.policy.clock.defaultTimeZone,modelConfigured:Boolean(this.model),offlineForms:this.policy.templates.map(t=>t.id),maxModelCalls:this.policy.limits.maxModelCalls};}
+ capabilities():import('./questionTypes.js').QuestionCapabilities{return {requestSchema:SCHEMA+'#/$defs/request',resultSchema:SCHEMA+'#/$defs/result',defaultTimeZone:this.policy.clock.defaultTimeZone,modelConfigured:Boolean(this.model),offlineForms:[...this.policy.templates,...this.policy.paperQuestions].map(t=>t.id),maxModelCalls:this.policy.limits.maxModelCalls};}
  async legacy(input:unknown):Promise<PlanResult>{
   if(!this.deps.validator?.validate(input,SCHEMA+'#/$defs/legacyRequest').valid)throw Object.assign(new Error('Invalid question planning request.'),{status:400});return this.plan((input as {text:string}).text);
  }
@@ -74,9 +75,17 @@ export class NLPlanner {
      else{if(!view.ids.has(sourceScope.id))throw new QuestionRefusal('unavailable','scope-unavailable','The requested scope is unavailable.');scoped=new Set([...view.entries.values()].filter(e=>e.recordId===sourceScope.id||Object.values(e.links??{}).includes(sourceScope.id)).map(e=>e.recordId));}
     }
     const records=[...view.entries.values()].filter(e=>view.ids.has(e.recordId)&&(!scoped||scoped.has(e.recordId))&&catalog.nodes.some(n=>n.schemaId===e.schemaId));
-    let query:ComposableGraphQuery,deterministic=true;
+    let query:ComposableGraphQuery,deterministic=true,explanation:string|undefined;
+    // These complete, anchored catalog questions run a fixed query. User captures can only fill literal values.
+    const question=request.text?.trim(),paperForm=!request.query && question ? this.policy.paperQuestions.map(form=>({form,match:new RegExp(form.pattern,'iu').exec(question)})).find(hit=>hit.match?.[0]===question):undefined;
     if(request.query){
      query=structuredClone(request.query);if(request.scope&&query.scope&&contentHash(query.scope)!==contentHash(request.scope))throw new QuestionRefusal('clarification','scope','Which of the two supplied scopes should this query use?');if(request.scope)query.scope=request.scope;
+    }else if(paperForm){
+     if(request.sources?.length)throw new QuestionRefusal('unsupported','explicit-version','Use an exact source selector for a version-specific paper question.');
+     const slots=Object.fromEntries(Object.entries(paperForm.match?.groups??{}).map(([k,v])=>[k,paperForm.form.id==='paper-bound-term'?termKey(v):textKey(v)]));
+     query=bindQuestionTemplate(paperForm.form.query,slots) as unknown as ComposableGraphQuery;
+     if(request.scope)query.scope=request.scope;
+     explanation=paperForm.form.explanation;
     }else{
      const meaning=questionMeaning(request,this.policy,records,(this.deps.now??(()=>new Date()))());resolutions.push(...meaning.resolutions);
      const template=this.policy.templates.find(t=>new RegExp(t.pattern,'iu').test(meaning.text));
@@ -107,7 +116,7 @@ export class NLPlanner {
      compileComposable(query,catalog,validator);assertQuestionFidelity(query,meaning,request);
     }
     compileComposable(query,catalog,validator);queries.admit(query,scope);await assertCurrent();
-    const value:QuestionResult={...base,status:'ready',query,explain:explainQuery(query),deterministic};
+    const value:QuestionResult={...base,status:'ready',query,explain:explanation??explainQuery(query),deterministic};
     if(request.execute!==false)value.result=await queries.execute(query,scope,signal);
     await assertCurrent();const result=await finish(value);await assertCurrent();return result;
    }catch(error){

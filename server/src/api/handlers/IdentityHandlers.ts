@@ -127,7 +127,10 @@ function sanitizeGrants(value: unknown): AccessGrant[] {
     if (principalType !== 'user' && principalType !== 'group' && principalType !== 'project') continue;
     if (typeof principalId !== 'string') continue;
     if (!VALID_ROLES.includes(role as (typeof VALID_ROLES)[number])) continue;
-    out.push({ principalType, principalId, role: role as AccessGrant['role'] });
+    out.push({ principalType, principalId, role: role as AccessGrant['role'],
+      ...(typeof row.paperShare==='string'?{paperShare:row.paperShare}:{}),
+      ...(Array.isArray(row.requiresRead)?{requiresRead:row.requiresRead as string[]}:{}),
+      ...(typeof row.originalPdf==='string'?{originalPdf:row.originalPdf}:{}) });
   }
   return out;
 }
@@ -384,6 +387,12 @@ export function createIdentityHandlers(options: IdentityHandlerOptions) {
 
       const now = new Date().toISOString();
       const existing = payloadOf(policyEnv);
+      // Tagged grants are issued by the reviewed paper-sharing operation.
+      const known=sanitizeGrants(existing.grants);
+      if(grants.some(g=>(g.paperShare||g.originalPdf||g.requiresRead)&&!known.some(old=>JSON.stringify(old)===JSON.stringify(g)))){
+        reply.status(400);
+        return {error:'BAD_REQUEST',message:'Preview paper evidence and original-file access through claim sharing.'};
+      }
       const updatedEnvelope: RecordEnvelope = {
         ...policyEnv,
         schemaId: policyEnv.schemaId ?? ACCESS_POLICY_SCHEMA_ID,

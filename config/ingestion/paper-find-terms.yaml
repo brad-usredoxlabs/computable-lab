@@ -1,0 +1,19 @@
+# Topic expansion describes the target of a binding. It never predicts an outcome.
+terms:
+  - key: mufa
+    ids: [CHEBI:25413]
+    labels: [MUFA, monounsaturated fatty acid, monounsaturated fatty acids]
+    topic: unsaturated fatty acid
+  - key: unsaturated fatty acid
+    labels: [unsaturated fatty acid, unsaturated fatty acids]
+    topic: unsaturated fatty acid
+  - key: phosphatidylserine
+    ids: [CHEBI:18303]
+    labels: [PS, phosphatidylserine, phosphatidyl-L-serine]
+    topic: phospholipid fraction
+  - key: phosphatidylinositol
+    ids: [CHEBI:28874]
+    labels: [PI, phosphatidylinositol]
+    topic: phospholipid fraction
+  - key: ppara
+    labels: [PPARα, PPARa, PPAR alpha, peroxisome proliferator-activated receptor alpha]

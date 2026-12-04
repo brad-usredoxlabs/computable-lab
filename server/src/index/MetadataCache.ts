@@ -4,6 +4,7 @@ import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import type {IndexEntry} from './types.js';
 /** Rebuildable local metadata. Never a canonical record or a Git write. */
+export const metadataCacheVersion = '2';
 export class MetadataCache {
  private readonly db:Database.Database;
  constructor(path:string){mkdirSync(dirname(path),{recursive:true});this.db=new Database(path);this.db.pragma('journal_mode=WAL');this.db.exec('CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY,value TEXT NOT NULL);CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT NOT NULL)');initializeProjectionAcks(this.db);}
@@ -13,6 +14,6 @@ export class MetadataCache {
  apply(entries:IndexEntry[],deletes:string[],ack?:ProjectionAck):void{
   this.db.transaction(()=>{const put=this.db.prepare('INSERT OR REPLACE INTO entries VALUES (?,?)');for(const entry of entries)put.run(entry.recordId,JSON.stringify(entry));for(const id of deletes)this.db.prepare('DELETE FROM entries WHERE id=?').run(id);if(ack){const commit=advanceProjectionWatermark(this.db,this.get('commit'),ack);if(commit)this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('commit',commit);}})();
  }
- replace(entries:IndexEntry[],commit?:string):void{this.db.transaction(()=>{this.db.exec('DELETE FROM entries');this.apply(entries,[]);if(commit)this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('commit',commit);this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('version','1');})();}
+ replace(entries:IndexEntry[],commit?:string):void{this.db.transaction(()=>{this.db.exec('DELETE FROM entries');this.apply(entries,[]);if(commit)this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('commit',commit);this.db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run('version',metadataCacheVersion);})();}
  close():void{this.db.close();}
 }

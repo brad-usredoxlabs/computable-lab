@@ -18,6 +18,9 @@ import type { Candidate } from './claimTypes.js';
 import { PaperClaimDrafts } from './PaperClaimDraft.js';
 import { PaperSourceWorkbench } from './PaperSourceWorkbench.js';
 import { proposalSchema } from './PaperClaimExtraction.js';
+import { ActionProvenanceService } from '../../provenance/ActionProvenanceService.js';
+import { retrievalFixture } from '../../test-support/retrievalFixture.js';
+import { createGraphSearchHandlers } from '../../api/handlers/GraphSearchHandlers.js';
 import { registerPaperIntakeRoutes } from '../../api/routes/paper-intake.js';
 
 it.skipIf(process.env.PAPER_BROWSER !== '1')(
@@ -26,6 +29,7 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
     const root = fileURLToPath(new URL('../../../../', import.meta.url));
     const f = await recordHarness(),
       app = Fastify();
+    let retrieval:Awaited<ReturnType<typeof retrievalFixture>>|undefined;
     const actual = process.env.WHEELOCK_PDF;
     const upload = actual ?? join(root, 'server/test/fixtures/paper/example.pdf');
     const caption = actual
@@ -115,6 +119,9 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         async (api) => {
           registerMaterialTaskRoutes(api, f.ctx, join(f.root, 'threads'), () => undefined);
           registerPaperIntakeRoutes(api, f.ctx, blobs);
+          api.post('/search/graph/plan',(req,reply)=>createGraphSearchHandlers(f.ctx.graphQueryService!).plan(req,reply));
+          api.get('/search/graph/capabilities',(req,reply)=>createGraphSearchHandlers(f.ctx.graphQueryService!).capabilities(req,reply));
+          api.post('/search/graph',(req,reply)=>createGraphSearchHandlers(f.ctx.graphQueryService!).search(req,reply));
         },
         { prefix: '/api' },
       );
@@ -366,11 +373,22 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
           await page.keyboard.press('Enter');
           await page.getByLabel('Search ontology or edit term').waitFor();
         }
+        f.ctx.actionProvenance=new ActionProvenanceService(f.ctx,join(f.root,'paper-query-history'));
+        retrieval=await retrievalFixture(f.ctx,f.root);
+        await retrieval.refresh();
+        await page.goto(address+'/find?q='+encodeURIComponent('What supports the claim that clofibrate can increase MUFA share?'));
+        const openRow=page.getByRole('button',{name:'Why this result?'}).first();
+        await openRow.waitFor({timeout:10000}).catch(async()=>{throw Error(JSON.stringify({errors:pageErrors,find:(await page.locator('body').innerText()).slice(0,2500)}));});
+        await openRow.click();
+        await page.getByRole('region',{name:'Paper evidence'}).locator('blockquote').filter({hasText:caption.split('\n')[0]!}).waitFor();
+        await page.getByRole('button',{name:/Open panel/}).first().click();
+        await page.getByRole('region',{name:'Paper evidence'}).locator('img').waitFor();
         expect(pageErrors).toEqual([]);
       } finally {
         await browser.close();
       }
     } finally {
+      await retrieval?.close();
       await app.close();
       await f.close();
     }

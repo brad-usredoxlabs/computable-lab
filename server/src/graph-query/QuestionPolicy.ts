@@ -9,6 +9,7 @@ export interface QuestionRule {
 export interface QuestionPolicy {
  version:1;limits:{maxQuestionChars:number;maxContextRecords:number;maxModelCalls:number;timeoutMs:number;maxModelBytes:number;maxOutputTokens:number};
  clock:{defaultTimeZone:string;weekdays:string[];lastWeekday:'strictly-previous'};instructions:string;stopWords:string;optionalPattern:string;rules:QuestionRule[];
+ paperQuestions:Array<{id:string;pattern:string;explanation:string;query:Record<string,unknown>}>;
  templates:Array<{id:string;pattern:string;query:Record<string,unknown>}>;
  legacy:Array<{pattern:string;query:Record<string,unknown>;explain:string;captureCase?:'upper'|'preserve'}>;
 }

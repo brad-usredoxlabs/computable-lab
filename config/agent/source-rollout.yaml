@@ -17,6 +17,7 @@ stages:
     components:
       gc-review: [1.0.0, 1.1.0]
       gc-analysis: [1.0.0, 1.1.0]
+      paper-intake: [1.0.0, 1.1.0]
       protocol-workbench: [1.0.0, 1.1.0]
       protocol-handoff: [1.0.0, 1.1.0]
       dna-alignment: [1.0.0, 1.1.0]

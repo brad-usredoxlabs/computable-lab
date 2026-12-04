@@ -1,3 +1,4 @@
+import { paperKnowledgeAcceptance } from '../../../test/fixtures/paper/verifySavedKnowledge.js';
 import { expect, it, vi } from 'vitest';
 import { readFile, mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -622,7 +623,8 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
       qualitative: { statement: qualitative.draft.candidates.at(-1)!.statement },
     });
     expect((await save(prepared)).publication).toEqual(publication);
+    await paperKnowledgeAcceptance(f.ctx,f.root,new ArtifactBlobStore(storage,'ingestion-artifacts',createArtifactBlobStoreRecorder(f.ctx.store)),publication,bytes,secondReceipt);
   } finally {
     await f.close();
   }
-}, 120000);
+}, 240000);

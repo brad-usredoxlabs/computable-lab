@@ -2629,7 +2629,10 @@ adapters:
         inputs: observed-native-versions
         outputs: native-transaction-receipts
         sourceAccess: current-source-acl
-        retrieval: none
+        retrieval: authorized-sources
+      sourceRetrieval:
+        tools: [lab.search, lab.read_source, lab.action_history, lab.query, lab.query_capabilities]
+        scope: authorized-sources
       conformanceProfile: native-ai-v1
       continuation:
         version: 1
@@ -2753,6 +2756,7 @@ adapters:
         - src/knowledge/paper/PaperClaimDraft.test.ts
         app:
         - src/literature/paper/PaperIntake.test.tsx
+        - src/literature/paper/PaperKnowledge.test.tsx
     capability: journey.paper-intake
     surface: paper-intake
     nativeReviewAdapter: paper-intake

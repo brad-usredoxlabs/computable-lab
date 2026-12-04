@@ -1,3 +1,5 @@
+import { projectPaperBindings } from '../knowledge/paper/PaperSearchTerms.js';
+import type { ProjectedFact } from './QualifiedProjection.js';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import type {IndexManager} from '../index/IndexManager.js';
 import type {IndexEntry} from '../index/types.js';
@@ -66,7 +68,20 @@ export class GraphProjectionService {
     const projected=new GraphProjector().project({recordId:id,events:payload.events??[],labwares:payload.labwares??[]} as ProjectableEventGraph);
     nodes.push(...projected.nodes);edges.push(...projected.edges);
    }
-   for(const relation of retrievalPolicy.relations)for(const target of atPath(payload,relation.path.split('.')))if(typeof target==='string')edges.push({source:id,verb:relation.verb,target});
+   if(entry.kind==='semantic-object'){
+    const facts:ProjectedFact[]=[];
+    projectPaperBindings(id,payload,facts,[]);
+    for(const fact of facts){
+     const properties=Object.fromEntries(Object.entries(fact.fields).flatMap(([k,v])=>v.type==='text'?[[k,v.value]]:[]));
+     nodes.push({id:fact.id,type:fact.kind,label:String(properties.label),properties,source:{recordId:id,path:fact.path}});
+     edges.push({source:id,verb:'quantity_binding',target:fact.id,provenance:{recordId:id}});
+    }
+   }
+   for(const relation of retrievalPolicy.relations){
+    if(relation.ownerKind&&relation.ownerKind!==entry.kind)continue;
+    if(relation.when&&!atPath(payload,relation.when.path.split('.')).includes(relation.when.value))continue;
+    for(const target of atPath(payload,relation.path.split('.')))if(typeof target==='string')edges.push({source:id,verb:relation.verb,target});
+   }
    const provenance=retrievalPolicy.provenance;
    const subjectType=atPath(payload,provenance.subjectTypePath.split('.'))[0];
    const subjectId=atPath(payload,provenance.subjectIdPath.split('.'))[0];

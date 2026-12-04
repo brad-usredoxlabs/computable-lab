@@ -12,6 +12,13 @@ export interface Passage {
     textHash: string;
     anchor: Anchor;
 }
+/** Produce reopenable citations for exactly the anchor selected in a saved finding. */
+export function selectedPaperCitations(passages:Passage[],path:string,version:import('./types.js').SourceVersion,policy:PassagePolicy,payloadHash:string):import('./types.js').Citation[]{
+  return passages.filter(p=>p.fieldPath===path).map(p=>{
+    const locator={...version,...(version.kind==='record-commit'?{contentHash:payloadHash}:{}),fieldPath:path,adapter:{id:'paper-evidence',version:policy.version},anchor:p.anchor,textHash:p.textHash};
+    return {id:textHash(JSON.stringify(locator)),sourceClass:'record',sourceState:'unknown',meaning:'document',excerpt:p.text,locator};
+  });
+}
 export interface Projection {
     state: 'ready' | 'failed';
     passages: Passage[];

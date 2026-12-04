@@ -1,5 +1,14 @@
 [
   {
+    "prefix": "server/src/knowledge/paper/PaperSharing.ts",
+    "symbols": ["PaperSharing.apply"],
+    "kinds": ["record-write"],
+    "owner": "paper-intake",
+    "boundary": "The reviewed recipient and selected finding determine the access policies in one record transaction.",
+    "migration": "paper-intake-phase-5",
+    "notes": "The reviewed hash binds every included policy revision."
+  },
+  {
     "prefix": "server/src/knowledge/paper/PaperPublication.ts",
     "symbols": ["PaperPublication.pin"],
     "kinds": ["record-write"],

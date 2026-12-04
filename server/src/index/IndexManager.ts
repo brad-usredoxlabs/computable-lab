@@ -1,4 +1,5 @@
-import {MetadataCache} from './MetadataCache.js';
+import { paperEvidenceSources } from '../security/paperEvidenceSources.js';
+import {MetadataCache,metadataCacheVersion} from './MetadataCache.js';
 import type {RecordEnvelope} from '../types/RecordEnvelope.js';
 import type { RecordWriteBatch } from '../store/transactionTypes.js';
 import { serializeRecord } from '../store/RecordParser.js';
@@ -96,6 +97,10 @@ function buildIndexEntry(
   const targetType = (payload.targetType as string) ?? undefined;
   const verb = (payload.verb as string) ?? undefined;
 
+  const claimRefId = (payload.claim_ref as {id?:string} | undefined)?.id;
+  // Paper evidence carries excerpts. Its read access follows every cited paper.
+  const paperSourceIds = kind==='evidence' ? paperEvidenceSources(payload) : kind==='record-revision' && (payload.snapshot as {kind?:string}|undefined)?.kind==='evidence' ? paperEvidenceSources(payload.snapshot) : undefined;
+
   // Capture projectIds[] for multi-project run linking
   const rawProjectIds = payload.projectIds;
   const projectIds = Array.isArray(rawProjectIds)
@@ -125,6 +130,8 @@ function buildIndexEntry(
     ...(updatedAt !== undefined ? { updatedAt } : {}),
     ...(sourceId !== undefined ? { sourceId } : {}),
     ...(sourceType !== undefined ? { sourceType } : {}),
+    ...(claimRefId ? {claimRefId} : {}),
+    ...(paperSourceIds ? {paperSourceIds} : {}),
     ...(targetId !== undefined ? { targetId } : {}),
     ...(targetType !== undefined ? { targetType } : {}),
     ...(verb !== undefined ? { verb } : {}),
@@ -175,7 +182,7 @@ export class IndexManager {
     this.baseDir = config.baseDir || 'records';
     this.indexPath = config.indexPath || INDEX_PATH;
     this.cache=config.cachePath?new MetadataCache(config.cachePath):undefined;
-    if(this.cache)for(const entry of this.cache.entries())this.entries.set(entry.recordId,entry);
+    if(this.cache?.get('version')===metadataCacheVersion)for(const entry of this.cache.entries())this.entries.set(entry.recordId,entry);
   }
   
   /**
@@ -183,7 +190,7 @@ export class IndexManager {
    */
   async load(): Promise<RecordIndex | null> {
     const cached=this.cache?.snapshot();
-    if(cached?.version==='1'){
+    if(cached?.version===metadataCacheVersion){
       const snapshot=await this.repo.captureSnapshot?.();
       if(snapshot?.commit===cached.commit){
         this.entries=new Map(cached.entries.map(entry=>[entry.recordId,entry]));this.metadataCommit=cached.commit;
@@ -440,7 +447,7 @@ export class IndexManager {
   async readSnapshot():Promise<{entries:IndexEntry[];commit?:string}>{
     if(!this.loaded)await this.load();
     const cached=this.cache?.snapshot();
-    if(cached?.version==='1'){
+    if(cached?.version===metadataCacheVersion){
       this.entries=new Map(cached.entries.map(entry=>[entry.recordId,entry]));this.metadataCommit=cached.commit;
       return {entries:cached.entries,...(cached.commit?{commit:cached.commit}:{})};
     }

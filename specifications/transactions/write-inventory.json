@@ -18,14 +18,14 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 2038,
-  "filesWithSites": 385,
+  "filesScanned": 2044,
+  "filesWithSites": 387,
   "counts": {
-    "filesystem-read": 398,
+    "filesystem-read": 399,
     "filesystem-write": 361,
     "git-process": 27,
     "git-publication": 18,
-    "record-write": 373,
+    "record-write": 374,
     "repository-write": 36
   },
   "sites": [
@@ -4624,7 +4624,7 @@
     {
       "id": "faeb2fd6355909c7e6a6-0",
       "file": "server/src/api/handlers/IdentityHandlers.ts",
-      "line": 219,
+      "line": 222,
       "column": 28,
       "kind": "record-write",
       "method": "update",
@@ -4640,7 +4640,7 @@
     {
       "id": "2570db9e2fddb7cfb905-0",
       "file": "server/src/api/handlers/IdentityHandlers.ts",
-      "line": 279,
+      "line": 282,
       "column": 28,
       "kind": "record-write",
       "method": "create",
@@ -4656,7 +4656,7 @@
     {
       "id": "89756736efe2582d76ac-0",
       "file": "server/src/api/handlers/IdentityHandlers.ts",
-      "line": 401,
+      "line": 410,
       "column": 28,
       "kind": "record-write",
       "method": "update",
@@ -4672,7 +4672,7 @@
     {
       "id": "eb1059e64a2cf03bd624-0",
       "file": "server/src/api/handlers/IdentityHandlers.ts",
-      "line": 455,
+      "line": 464,
       "column": 28,
       "kind": "record-write",
       "method": "create",
@@ -4688,7 +4688,7 @@
     {
       "id": "ba176fe8fc6d2c9d04f5-0",
       "file": "server/src/api/handlers/IdentityHandlers.ts",
-      "line": 496,
+      "line": 505,
       "column": 28,
       "kind": "record-write",
       "method": "update",
@@ -4704,7 +4704,7 @@
     {
       "id": "907b8f2ac599eb17bbf6-0",
       "file": "server/src/api/handlers/IdentityHandlers.ts",
-      "line": 527,
+      "line": 536,
       "column": 28,
       "kind": "record-write",
       "method": "update",
@@ -10592,7 +10592,7 @@
     {
       "id": "05953889eae67865bbca-0",
       "file": "server/src/graph-query/QualifiedProjection.ts",
-      "line": 22,
+      "line": 24,
       "column": 26,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -10640,7 +10640,7 @@
     {
       "id": "98c7992da3cb7f142430-0",
       "file": "server/src/graph-query/QuestionPolicy.ts",
-      "line": 16,
+      "line": 17,
       "column": 18,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -10656,7 +10656,7 @@
     {
       "id": "d2765ae076c97c1b6777-0",
       "file": "server/src/graph-query/QuestionPolicy.ts",
-      "line": 17,
+      "line": 18,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -10672,7 +10672,7 @@
     {
       "id": "2fa91bf0a67313f4d16f-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 316,
+      "line": 323,
       "column": 21,
       "kind": "filesystem-read",
       "method": "readdirSync",
@@ -10688,7 +10688,7 @@
     {
       "id": "db3acd529807f7080b6f-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 343,
+      "line": 350,
       "column": 27,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -10704,7 +10704,7 @@
     {
       "id": "ebfaf6f1a0ca9be9e6df-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 407,
+      "line": 414,
       "column": 17,
       "kind": "repository-write",
       "method": "updateFile",
@@ -10720,7 +10720,7 @@
     {
       "id": "a62be0e172b6ed865323-0",
       "file": "server/src/index/IndexManager.ts",
-      "line": 415,
+      "line": 422,
       "column": 15,
       "kind": "repository-write",
       "method": "createFile",
@@ -10736,7 +10736,7 @@
     {
       "id": "575e1acb5e8dd915ac85-0",
       "file": "server/src/index/MetadataCache.ts",
-      "line": 9,
+      "line": 10,
       "column": 27,
       "kind": "filesystem-write",
       "method": "mkdirSync",
@@ -12492,6 +12492,38 @@
       "boundary": "The reviewed graph, policies, immutable pins and receipt are staged inside the actor's active scientific record decision. Entry: PaperPublication.pin.",
       "migration": "paper-intake-phase-4",
       "notes": "The transaction identity must match the frozen selection."
+    },
+    {
+      "id": "529e0ac1d63260f2d435-0",
+      "file": "server/src/knowledge/paper/PaperSearchTerms.ts",
+      "line": 10,
+      "column": 5,
+      "kind": "filesystem-read",
+      "method": "readFileSync",
+      "receiver": "<import>",
+      "resolution": "typed",
+      "symbol": "<module>",
+      "call": "readFileSync(new URL('../../../../config/ingestion/paper-find-terms.yaml', import.meta.url), 'utf8')",
+      "owner": "knowledge",
+      "boundary": "Read declared configuration/definitions or prepare/retain external artifacts and operational state; scientific mutations require a symbol-specific writer boundary. Entry: <module>.",
+      "migration": "phase-5-external-or-declared-reader",
+      "notes": "Reviewed filesystem/config/artifact paths in phase 5; production store, repository and Git mutations must match the separate file/symbol writer ledger. External files have no Git atomicity claim. Source definitions, templates and bundled seeds are read-only."
+    },
+    {
+      "id": "a14bc9f337342e41e44d-0",
+      "file": "server/src/knowledge/paper/PaperSharing.ts",
+      "line": 144,
+      "column": 32,
+      "kind": "record-write",
+      "method": "update",
+      "receiver": "store",
+      "resolution": "typed",
+      "symbol": "PaperSharing.apply",
+      "call": "store.update({ envelope: { ...row.acl, payload: { ...object(row.acl.payload), grants: row.grants, updatedAt: new Date().toISOString(), }, }, expectedSha: token(row.acl)!, })",
+      "owner": "paper-intake",
+      "boundary": "The reviewed recipient and selected finding determine the access policies in one record transaction. Entry: PaperSharing.apply.",
+      "migration": "paper-intake-phase-5",
+      "notes": "The reviewed hash binds every included policy revision."
     },
     {
       "id": "1ff048f59ca971783359-0",
@@ -16416,7 +16448,7 @@
     {
       "id": "e7c1776ee3563d86d59c-0",
       "file": "server/src/security/AuthorizationService.ts",
-      "line": 334,
+      "line": 354,
       "column": 26,
       "kind": "record-write",
       "method": "create",
@@ -16544,7 +16576,7 @@
     {
       "id": "763af2bc5392051449cf-0",
       "file": "server/src/security/SourceReadService.ts",
-      "line": 20,
+      "line": 21,
       "column": 36,
       "kind": "filesystem-read",
       "method": "readFileSync",
@@ -16560,7 +16592,7 @@
     {
       "id": "56529380fe0a802b5e43-0",
       "file": "server/src/security/SourceReadService.ts",
-      "line": 21,
+      "line": 22,
       "column": 84,
       "kind": "filesystem-read",
       "method": "readFileSync",

@@ -8,16 +8,8 @@ import { SourceUnavailable } from '../../retrieval/types.js';
 import { canonical } from '../../revisions/RecordRevisionService.js';
 import type { ReadView, SourceReadService } from '../../security/SourceReadService.js';
 
-export interface PaperPage { pageNumber: number; text: string }
-export interface PaperRange {
-  label: string;
-  page: number;
-  firstLine: number;
-  startColumn: number;
-  lastLine: number;
-  endColumn: number;
-}
-export interface PaperSelection extends PaperRange { excerptHash: string }
+import type { PaperPage, PaperRange, PaperSelection } from './PaperSelectionTypes.js';
+export type { PaperPage, PaperRange, PaperSelection } from './PaperSelectionTypes.js';
 
 function excerpt(pages: PaperPage[], range: PaperRange): string {
   const matches = pages.filter(page => page.pageNumber === range.page);

@@ -1,3 +1,4 @@
+import {paperVocabulary} from '../knowledge/paper/PaperSearchTerms.js';
 import type {Validator} from '../validation/types.js';
 import type {RepoAdapter} from '../repo/types.js';
 import type {ReadView} from '../security/SourceReadService.js';
@@ -19,7 +20,7 @@ export class VersionedSourceStore {
  constructor(readonly repo:RepoAdapter,readonly validator:Validator,readonly index:GraphEdgeIndex,readonly catalog:ComposableCatalog,readonly policy:SourcePolicy,readonly view:ReadView,readonly budget:ComposableBudget,readonly provenance?:ActionProvenanceService){
   this.versions=new SourceVersions(repo,loadPassagePolicy(validator),validator);
   this.admitted=new Set([...catalog.nodes.flatMap(n=>n.schemaId?[n.schemaId]:[]),policy.action.schemaId]);
-  this.policyHash=contentHash({catalog,policy,schemas:[...this.admitted].sort().map(id=>[id,(validator.getSchema(id) as {schema?:unknown})?.schema??id])});
+  this.policyHash=contentHash({catalog,policy,paperVocabulary,schemas:[...this.admitted].sort().map(id=>[id,(validator.getSchema(id) as {schema?:unknown})?.schema??id])});
  }
  private unavailable():never{throw new ComposableError('source-unavailable','Source unavailable.','none');}
  private eligible(id:string,schemaId?:string){const e=this.view.entries.get(id);if(!e||!this.view.ids.has(id)||schemaId&&e.schemaId!==schemaId||!this.admitted.has(e.schemaId)||retrievalPolicy.query.excludedBodyKinds.includes(e.kind??''))return this.unavailable();return e;}
@@ -33,6 +34,7 @@ export class VersionedSourceStore {
    projection=projectQualified(recordId,schemaId,payload,this.catalog,this.policy);this.budget.check();
    if(source.kind!=='private-journal'){const value=JSON.stringify(projection);this.index.cacheQualifiedSource(cacheKey,value,contentHash(value));}
   }
+  if(projection.paperSources?.some(id=>!this.view.ids.has(id)))return this.unavailable();
   return {source,recordId,schemaId,projection};
  }
  async current(id:string,commit=this.view.commit):Promise<LoadedSource>{

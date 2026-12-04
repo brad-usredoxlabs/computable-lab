@@ -76,6 +76,15 @@ export async function executeSourceTool(ctx: AppContext, name: string, args: Rec
         value = result;
         citations = result.hits.map(hit => hit.citation);
     }
+    else if (tool.operation === 'readSource' && args.paperEvidence) {
+        const actor=currentReadActor()?.userId;
+        const input=args.paperEvidence as {source:import('./types.js').SourceVersion;anchor?:string};
+        if(!actor||!ctx.paperProofs||!['record','record-commit'].includes(input.source.kind))throw new Error('Paper evidence is unavailable.');
+        const result=await ctx.paperProofs.proof(actor,input.source,input.anchor);
+        if(Buffer.isBuffer(result))throw new Error('Expected paper evidence.');
+        value=result;
+        citations=result.entries.flatMap(e=>e.citations);
+    }
     else if (tool.operation === 'readSource') {
         const citation = await ctx.sourceRetrieval.readSource(args as unknown as {
             locator: Locator;

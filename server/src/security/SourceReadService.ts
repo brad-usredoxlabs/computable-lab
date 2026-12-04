@@ -1,3 +1,4 @@
+import { paperEvidenceSources } from './paperEvidenceSources.js';
 import {checkReadBudget} from './ReadBudget.js';
 import {AjvValidator} from '../validation/AjvValidator.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -16,7 +17,7 @@ export const withReadActor=<T>(actor:ReadActor,work:()=>T):T=>actors.run(Object.
 export const currentReadActor=():ReadActor|undefined=>actors.getStore()??(currentAction()?{userId:currentAction()!.actor}:undefined);
 export class ReadAccessError extends Error {constructor(message='An authenticated read actor is required.',readonly status=401){super(message);}}
 export interface ReadView {actor:ReadActor;commit?:string; entries:Map<string,IndexEntry>; ids:Set<string>; records(ids:string[]):Promise<RecordEnvelope[]>; canRead(id:string):Promise<boolean>; store:RecordStore}
-export interface RetrievalPolicy {version:number;serviceActor:string|null;privateKinds:string[];knownVerbs:string[];sourceInheritance:Record<string,string>;projection:{version:number;batchRows:number;batchBytes:number;adapterKinds:string[];eventGraphKind:string;referenceVerb:string;excludedKeys:string[];maxTextCharacters:number;maxVisitedValues:number};relations:Array<{path:string;verb:string}>;query:{maxAclRows:number;maxRecordReads:number;maxDepth:number;maxNodes:number;maxVisited:number;timeoutMs:number;excludedBodyKinds:string[]};provenance:{receiptVerb:string;receiptType:string;receiptPrefix:string;auditKind:string;actionSubjectType:string;subjectIdPath:string;subjectTypePath:string;requestRelationsPath:string;requestRelationNamePath:string;requestRelationTargetPath:string;actionEdges:Array<{path:string;verb:string}>;receiptPath:string}}
+export interface RetrievalPolicy {version:number;serviceActor:string|null;privateKinds:string[];knownVerbs:string[];sourceInheritance:Record<string,string>;projection:{version:number;batchRows:number;batchBytes:number;adapterKinds:string[];eventGraphKind:string;referenceVerb:string;excludedKeys:string[];maxTextCharacters:number;maxVisitedValues:number};relations:Array<{path:string;verb:string;ownerKind?:string;when?:{path:string;value:string}}>;query:{maxAclRows:number;maxRecordReads:number;maxDepth:number;maxNodes:number;maxVisited:number;timeoutMs:number;excludedBodyKinds:string[]};provenance:{receiptVerb:string;receiptType:string;receiptPrefix:string;auditKind:string;actionSubjectType:string;subjectIdPath:string;subjectTypePath:string;requestRelationsPath:string;requestRelationNamePath:string;requestRelationTargetPath:string;actionEdges:Array<{path:string;verb:string}>;receiptPath:string}}
 export const retrievalPolicy=parse(readFileSync(new URL('../../../config/agent/graph-retrieval.yaml',import.meta.url),'utf8')) as RetrievalPolicy;
 const policyValidation=new AjvValidator().validateWithSchema(retrievalPolicy,parse(readFileSync(new URL('../../../schema/query/graph-retrieval-policy.schema.yaml',import.meta.url),'utf8')));
 if(!policyValidation.valid)throw new Error('Invalid graph retrieval policy: '+JSON.stringify(policyValidation.errors));
@@ -60,6 +61,10 @@ export class SourceReadService {
     const policy=await authorization.resolveEffectivePolicy(envelope(entry),new Set(),snapshot);
     allowed=policy?await authorization.canAccess(actor.userId,'read',envelope(entry),snapshot):entry.createdBy===actor.userId;
    }else allowed=await authorization.canAccess(actor.userId,'read',envelope(entry),snapshot);
+   if(allowed&&(entry.kind==='evidence'||entry.paperSourceIds?.length)){
+    const sources=entry.paperSourceIds??paperEvidenceSources((await this.source.get(id))?.payload);
+    for(const source of sources)if(!await canRead(source,new Set(seen))){allowed=false;break;}
+   }
    decisions.set(id,allowed);return allowed;
   };
   const ids=new Set<string>();for(const entry of entries)if(await canRead(entry.recordId))ids.add(entry.recordId);

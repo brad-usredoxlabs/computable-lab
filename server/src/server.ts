@@ -278,6 +278,7 @@ function labProfileFor(ctx: AppContext, appConfig?: AppConfig): LabProfile | und
  * Application context holding all initialized components.
  */
 export interface AppContext {
+  paperProofs?: import('./knowledge/paper/PaperProofReader.js').PaperProofReader;
   paperClaimDrafts?: PaperClaimDrafts;
   /** Required actor-private request journal; canonical publication remains admission-gated. */
   actionProvenance?: import('./provenance/ActionProvenanceService.js').ActionProvenanceService;

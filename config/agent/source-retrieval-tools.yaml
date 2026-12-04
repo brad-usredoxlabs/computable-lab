@@ -36,9 +36,8 @@ tools:
   agentName: lab_read_source
   operation: readSource
   inputSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/readSourceRequest
-  resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/citation
-  description: Reopen an exact authorized source citation and bounded text range. Never substitutes current text
-    for a historical locator.
+  resultSchema: https://computable-lab.com/schema/computable-lab/query/source-retrieval.schema.yaml#/$defs/readSourceResult
+  description: Open a cited locator, or supply paperEvidence with an exact evidence source from lab.query and an optional anchor to reopen reviewed snippets, lines and panel references.
 - name: lab.action_history
   agentName: lab_action_history
   operation: actionHistory

@@ -12,6 +12,7 @@ import type {
   PaperEdit,
   PaperDraftView,
 } from '../../../../server/src/knowledge/paper/claimTypes'
+import { PaperShare } from './PaperKnowledge'
 import PaperReader from './PaperReader'
 import { OntologySearchResults } from '../../editor/material/OntologySearchResults'
 
@@ -475,7 +476,7 @@ function Intake() {
             Draft revision {p.draftVersion} · <a href={'/record/' + p.id}>Publication receipt</a>
           </p>
           {p.findings.map((f) => (
-            <p key={f.candidateId}>
+            <div key={f.candidateId}><p>
               <a href={'/record/' + f.assertion.id}>Scoped assertion</a> ·{' '}
               <a href={'/record/' + f.claim.id}>Claim</a> · <a href={'/record/' + f.evidence.id}>Evidence</a>
               {f.broaderClaim && (
@@ -491,6 +492,9 @@ function Intake() {
                 </>
               )}
             </p>
+              <PaperShare target={{publication:p.id,candidate:f.candidateId,claim:f.claim.id}} label="Share scoped claim"/>
+              {f.broaderClaim && <PaperShare target={{publication:p.id,candidate:f.candidateId,claim:f.broaderClaim.id}} label="Share broader claim"/>}
+            </div>
           ))}
         </section>
       ))}

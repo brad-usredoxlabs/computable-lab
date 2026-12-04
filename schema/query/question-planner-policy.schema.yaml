@@ -57,6 +57,17 @@ properties:
         id: {type: string}
         pattern: {type: string}
         query: {type: object}
+  paperQuestions:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, pattern, query, explanation]
+      properties:
+        id: {type: string}
+        pattern: {type: string, pattern: '^\^'}
+        query: {type: object}
+        explanation: {type: string}
   legacy:
     type: array
     items:

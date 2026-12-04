@@ -1,6 +1,6 @@
 version: 1
 maxProjectionBytes: 262144
-cacheVersion: '1'
+cacheVersion: '2'
 revisionSchema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
 pinSchema: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
 members:
@@ -39,6 +39,27 @@ action:
 unavailableRelations:
 - inherits_settings
 rules:
+- ownerKind: claim
+  relation: defined_object
+  path: $.object
+  mode: reference
+  meaning: recorded-reference
+- ownerKind: relationship
+  relation: generalization_assertion
+  path: $.sourceId
+  mode: reference
+  meaning: recorded-reference
+  when:
+    path: $.verb
+    value: supports_generalization
+- ownerKind: relationship
+  relation: generalization_claim
+  path: $.targetId
+  mode: reference
+  meaning: recorded-reference
+  when:
+    path: $.verb
+    value: supports_generalization
 - ownerKind: gc-annotated-standard
   relation: standard_integration
   path: $.sources.integration

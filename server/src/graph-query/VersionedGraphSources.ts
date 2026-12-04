@@ -123,6 +123,7 @@ class SourceGraph {
     else if(typeof id==='string')ids.push(id);else fixed=false;
    }if(fixed)anchors.set(kind,new Set(ids));
   }
+  if(this.wantedKinds.has('semantic-binding'))this.wantedKinds.add('semantic-object');
   if(this.wantedKinds.has(this.policy.members.kind))this.wantedKinds.add(this.policy.members.ownerKind);
   const asUsed=this.patterns().flatMap(p=>p.nodes).filter(n=>n.selector?.mode==='as-used');
   if(q.snapshot?.mode==='action-bound'||asUsed.length){this.wantedKinds.add(this.policy.action.kind);for(const rel of this.policy.action.relations)this.relations.add(rel.relation);this.relations.add(this.policy.action.protocolRelation);}
@@ -165,6 +166,21 @@ class SourceGraph {
    if(this.wantedKinds.has(this.policy.action.kind)||this.wantedKinds.has(this.policy.journal.requestKind)||this.wantedKinds.has(this.policy.journal.observedKind))for(const target of targets)await this.loadHistory(target);
   }
   await this.resolvePending();
+  if(this.relations.has('same_agent')){
+   const claims=this.byKind.get('claim')??[];
+   const targets=new Map<string,BindingNode[]>();
+   for(const node of claims){
+    const agent=node.fields.agentIdentity,predicate=node.fields.predicateId;
+    if(agent?.type==='text'&&predicate?.type==='text'&&predicate.value==='CL:agonist_of')targets.set(agent.value,[...(targets.get(agent.value)??[]),node]);
+   }
+   for(const from of claims){
+    const agent=from.fields.agentIdentity;if(agent?.type!=='text')continue;
+    for(const to of targets.get(agent.value)??[]){
+     this.budget.charge('step');if(from.id===to.id)continue;
+     this.connect({from,to,relation:'same_agent',proofs:[from,to].map(n=>this.store.proof(n.source,'$.subject.id','recorded-reference','same_agent'))});
+    }
+   }
+  }
   if(actionMode){
    const actionId=(q.snapshot as {actionId:string}).actionId,keys=this.usedByAction.get(actionId)??new Set<string>();
    for(const n of [...this.facts.values()])if(n.kind!==this.policy.action.kind&&!keys.has(bindingKey(n)))this.remove(n);

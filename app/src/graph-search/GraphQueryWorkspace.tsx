@@ -21,8 +21,9 @@ export interface GraphQueryWorkspaceProps { initialQuestion?: string; initialQue
 export function GraphQueryWorkspace(props: GraphQueryWorkspaceProps) { const user = useOptionalCurrentUser(), actor = user ? user.currentUserId : getCurrentUserId(); return <FindSession key={JSON.stringify([actor, props.storageKey])} {...props} actor={actor} /> }
 function FindSession({ initialQuestion, initialQuery, storageKey = 'global', scope: initialScope, selectedRecordIds, onQuestionRun, actor }: GraphQueryWorkspaceProps & { actor: string | null }) {
   const panel = useOptionalAiPanel()
+  const personalEntry=initialQuestion?.trim().toLowerCase()==='my knowledge'
   const storage = actor ? `find:${actor}:${storageKey}` : null, initial = useRef(restore(storage)).current
-  const [text, setText] = useState(initialQuestion ?? initial.text), [mode, setMode] = useState<Mode>(initialQuery ? 'structured' : initial.mode), [structured, setStructured] = useState(initialQuery ? JSON.stringify(initialQuery, null, 2) : initial.structured), [scopeType, setScopeType] = useState(initialScope?.type ?? initial.scopeType), [scopeId, setScopeId] = useState(initialScope?.id ?? initial.scopeId)
+  const [text, setText] = useState(initialQuestion ?? initial.text), [mode, setMode] = useState<Mode>(initialQuery ? 'structured' : initialQuestion ? 'question' : initial.mode), [structured, setStructured] = useState(initialQuery ? JSON.stringify(initialQuery, null, 2) : initial.structured), [scopeType, setScopeType] = useState(initialScope?.type ?? (personalEntry ? '' : initial.scopeType)), [scopeId, setScopeId] = useState(initialScope?.id ?? (personalEntry ? '' : initial.scopeId))
   const [capabilities, setCapabilities] = useState<QueryCapabilities | null>(null), [capabilityError, setCapabilityError] = useState(''), [result, setResult] = useState<ComposableGraphResult | null>(null), [legacy, setLegacy] = useState<GraphResult | null>(null), [query, setQuery] = useState<ComposableGraphQuery | undefined>(initialQuery ?? initial.query), [questionState, setQuestionState] = useState<QuestionResult | null>(null), [interpretation, setInterpretation] = useState(''), [executed, setExecuted] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [stale, setStale] = useState(false), [notice, setNotice] = useState(''), [selected, setSelected] = useState<Set<string>>(new Set(initial.selected)), [filter, setFilter] = useState(initial.filter), [column, setColumn] = useState(initial.column), [goal, setGoal] = useState('Explain the selected results'), [page, setPage] = useState(0)
   const root = useRef<HTMLDivElement>(null), generation = useRef(0), controller = useRef<AbortController>(), lastAuto = useRef(''), submitted = useRef<string | null>(null), cursors = useRef<Array<string | undefined>>([undefined]), restoreScroll = useRef(initial.scroll), lastScroll = useRef(initial.scroll), loaded = useRef(false)
@@ -54,6 +55,13 @@ function FindSession({ initialQuestion, initialQuery, storageKey = 'global', sco
     } catch (cause) { if (current === generation.current && !abort.signal.aborted) fail(cause) } finally { if (current === generation.current) setBusy(false) }
   }, [scopeType, scopeId, selectedRecordIds, onQuestionRun])
   useEffect(() => { const key = JSON.stringify([initialQuestion, initialQuery]); if (lastAuto.current === key) return; lastAuto.current = key; if (initialQuestion !== undefined && initialQuestion === submitted.current) return; if (initialQuery) void execute({ query: initialQuery }); else if (initialQuestion?.trim()) void execute({ question: initialQuestion.trim() }); else if (initial.query) void execute({ query: { ...initial.query, ...(initial.query.page ? { page: { size: initial.query.page.size } } : {}) } }) }, [initialQuestion, initialQuery, execute, initial])
+  const paperQuery=query?.match.nodes.some(n=>['claim','semantic-binding','paper-source','assertion'].includes(n.kind))
+  useEffect(()=>{
+    if(!paperQuery||!query)return
+    const refresh=()=>{setResult(null);setSelected(new Set());void execute(executed&&executed!=='Structured query'?{question:executed}:{query})}
+    window.addEventListener('focus',refresh)
+    return ()=>window.removeEventListener('focus',refresh)
+  },[paperQuery,query,executed,execute])
   function cancel() { generation.current++; controller.current?.abort(); setBusy(false); setNotice('Search cancelled.'); setStale(Boolean(result || legacy)) }
   function submit() { if (mode === 'structured') { try { submitted.current = ''; onQuestionRun?.(''); void execute({ query: JSON.parse(structured) }) } catch { setError('The structured query must be valid JSON.') } } else if (text.trim()) void execute({ question: text.trim(), legacy: mode === 'legacy' }) }
   function next(index: number) { if (!query || !result) return; const cursor = index > page ? result.nextCursor : cursors.current[index]; if (index > page) cursors.current[index] = cursor; void execute({ query: { ...query, page: { size: query.page?.size ?? capabilities?.catalog.defaults.pageSize ?? 50, ...(cursor ? { cursor } : {}) } }, page: index }) }
@@ -64,7 +72,7 @@ function FindSession({ initialQuestion, initialQuery, storageKey = 'global', sco
   const examples = capabilities?.catalog.experience.examples as Array<{ label: string; text: string }> | undefined, scopes = capabilities?.catalog.experience.scopeTypes as string[] | undefined
   return <div ref={root} className="graph-query-workspace" onScroll={() => { lastScroll.current = root.current?.scrollTop ?? lastScroll.current; remember.current() }} data-testid="graph-search-page">
     <header>
-      <h1>Find</h1>
+      <h1>Find</h1><a href="/find?q=My%20knowledge">My knowledge</a>
       <p>Ask about your lab information, inspect its sources, and refine the question.</p>
     </header>
     <form onSubmit={event => { event.preventDefault(); submit() }}>
@@ -88,6 +96,7 @@ function FindSession({ initialQuestion, initialQuery, storageKey = 'global', sco
       </label>}{capabilityError && <p>{capabilityError}</p>}</details>{busy && <p role="status">Finding matching lab information…</p>}{stale && (result || legacy) && <p className="query-gap">Previous results for “{executed}”. {busy ? 'An updated question is running.' : 'These do not answer the new question.'}</p>}{error && <p className="query-error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}{questionState && questionState.status === 'clarification' && questionState.choices?.map(choice =>
         <button type="button" key={choice.id} onClick={() => { const amended = text.replace(JSON.stringify(choice.label), choice.id); setText(amended); void execute({ question: amended, ids: [choice.id] }) }}>{choice.label} · {choice.id}</button>)}{result && <>
           <p className="query-interpretation">Results for “{executed}”. Columns: {result.columns.map(c => c.label).join(", ")}. Connections describe recorded sources. {query?.scope ? `Scope: ${query.scope.type} ${query.scope.id}.` : 'All accessible sources.'}</p>
+          {paperQuery&&questionState&&'explain' in questionState&&<p>{questionState.explain}</p>}
           <label>Filter displayed rows<input value={filter} onChange={event => { setFilter(event.target.value); setSelected(new Set()) }} />
           </label>
           <GraphQueryResults result={result} capabilities={capabilities} selected={selected} onSelect={toggle} onSelectAll={selectAll} filter={filter} disabled={busy || stale} />

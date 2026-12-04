@@ -47,9 +47,12 @@ export function GraphQueryResults({ result, capabilities, selected, onSelect, on
                 <td key={column.id}>
                   <Cell cell={row.values[column.id]} column={column.label} />
                 </td>)}<td>
+                {row.values.claim?.type==='reference' && row.values.claim.value.kind==='claim' &&
+                  <button type="button" disabled={disabled} onClick={() => setEvidence(row)}>Why this result?</button>}
                 <details>
                   <summary aria-label={`Actions for result row ${index + 1}`}>⋯</summary>
-                  <button type="button" disabled={disabled} onClick={() => setEvidence(row)}>Why this result?</button>
+                  {!(row.values.claim?.type==='reference' && row.values.claim.value.kind==='claim') &&
+                    <button type="button" disabled={disabled} onClick={() => setEvidence(row)}>Why this result?</button>}
                   <button type="button" disabled={disabled} onClick={() => onSelect(row.key)}>{selected.has(row.key) ? 'Deselect row' : 'Select row'}</button>
                 </details>
               </td>

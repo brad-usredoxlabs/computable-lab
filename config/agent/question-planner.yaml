@@ -271,3 +271,495 @@ legacy:
   captureCase: upper
   query: {op: find, type: measurement, where: [{field: channel, operator: '=', value: '{{value}}'}]}
   explain: 'Find measurements on the explicitly named channel {{value}}.'
+
+paperQuestions:
+- id: paper-library
+  pattern: '^(?:my knowledge|(?:my|show|list|find)(?: my)? (?:saved )?paper claims)[?.!]?$'
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      edges: []
+    where:
+      op: eq
+      left:
+        kind: field
+        node: claim
+        field: paperStatement
+      right:
+        kind: literal
+        value: true
+    return:
+    - as: claim
+      expression:
+        kind: reference
+        node: claim
+        equality: version
+    - as: claim_statement
+      expression:
+        kind: field
+        node: claim
+        field: statement
+  explanation: Saved paper claims you can read across projects. Open a claim to inspect its available evidence.
+- id: paper-wording
+  pattern: ^(?:find|show) (?:paper )?claims (?:mentioning|containing) "(?<term>[^"]{1,200})"[?.!]?$
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      edges: []
+    where:
+      op: and
+      args:
+      - op: eq
+        left:
+          kind: field
+          node: claim
+          field: paperStatement
+        right:
+          kind: literal
+          value: true
+      - op: contains
+        left:
+          kind: field
+          node: claim
+          field: statementKey
+        right:
+          kind: literal
+          value: '{{term}}'
+    return:
+    - as: claim
+      expression:
+        kind: reference
+        node: claim
+        equality: version
+    - as: claim_statement
+      expression:
+        kind: field
+        node: claim
+        field: statement
+  explanation: The shared statement contains the requested words.
+- id: paper-term
+  pattern: ^(?:find (?:claims (?:about|concerning) )?)?(?<term>MUFA|monounsaturated fatty acids?|CHEBI:25413)[?.!]?$
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      - as: quantity
+        kind: semantic-object
+      - as: binding
+        kind: semantic-binding
+      edges:
+      - from: claim
+        via: defined_object
+        to: quantity
+      - from: quantity
+        via: quantity_binding
+        to: binding
+    where:
+      op: eq
+      left:
+        kind: field
+        node: binding
+        field: termKey
+      right:
+        kind: literal
+        value: mufa
+    return: &paperBindingColumns
+    - &paperClaim
+      as: claim
+      expression:
+        kind: reference
+        node: claim
+        equality: version
+    - &paperStatement
+      as: claim_statement
+      expression:
+        kind: field
+        node: claim
+        field: statement
+    - &quantityTitle
+      as: quantity_title
+      expression:
+        kind: field
+        node: quantity
+        field: title
+    - &bindingRole
+      as: binding_role
+      expression:
+        kind: field
+        node: binding
+        field: role
+    - &bindingLabel
+      as: binding_label
+      expression:
+        kind: field
+        node: binding
+        field: label
+    - &bindingComposition
+      as: binding_composition
+      expression:
+        kind: field
+        node: binding
+        field: composition
+  explanation: Matches the identified monounsaturated fatty acid class or its reviewed wording in the displayed role.
+- id: paper-topic
+  pattern: ^(?:find (?:claims about )?)?unsaturated fatty acids?[?.!]?$
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      - as: quantity
+        kind: semantic-object
+      - as: binding
+        kind: semantic-binding
+      edges:
+      - from: claim
+        via: defined_object
+        to: quantity
+      - from: quantity
+        via: quantity_binding
+        to: binding
+    where:
+      op: eq
+      left:
+        kind: field
+        node: binding
+        field: topic
+      right:
+        kind: literal
+        value: unsaturated fatty acid
+    return: *paperBindingColumns
+  explanation: Topic match through the fatty acid class. The measured class and role are shown.
+- id: paper-bound-term
+  pattern: ^(?:find|show) (?:paper )?claims (?:with|about) (?:the )?binding "(?<term>[^"]{1,200})"[?.!]?$
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      - as: quantity
+        kind: semantic-object
+      - as: binding
+        kind: semantic-binding
+      edges:
+      - from: claim
+        via: defined_object
+        to: quantity
+      - from: quantity
+        via: quantity_binding
+        to: binding
+    where:
+      op: eq
+      left:
+        kind: field
+        node: binding
+        field: termKey
+      right:
+        kind: literal
+        value: '{{term}}'
+    return: *paperBindingColumns
+  explanation: Matches the named role value on the defined concept.
+- id: paper-species
+  pattern: ^did (?<term>nervonic acid|oleic acid) increase[?.!]?$
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      - as: quantity
+        kind: semantic-object
+      - as: binding
+        kind: semantic-binding
+      edges:
+      - from: claim
+        via: defined_object
+        to: quantity
+      - from: quantity
+        via: quantity_binding
+        to: binding
+    where:
+      op: or
+      args:
+      - op: eq
+        left:
+          kind: field
+          node: binding
+          field: termKey
+        right:
+          kind: literal
+          value: '{{term}}'
+      - op: eq
+        left:
+          kind: field
+          node: binding
+          field: termKey
+        right:
+          kind: literal
+          value: mufa
+    return: *paperBindingColumns
+  explanation: A MUFA-class result concerns the class as a whole. An increase in the named molecule requires a measurement
+    of that molecule.
+- id: paper-fraction
+  pattern: ^did (?:the |mufa )?share (?:rise|increase) in (?:liver )?PS alone[?.!]?$
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      - as: quantity
+        kind: semantic-object
+      - as: binding
+        kind: semantic-binding
+      edges:
+      - from: claim
+        via: defined_object
+        to: quantity
+      - from: quantity
+        via: quantity_binding
+        to: binding
+    where:
+      op: and
+      args:
+      - op: eq
+        left:
+          kind: field
+          node: binding
+          field: role
+        right:
+          kind: literal
+          value: lipid_fraction
+      - op: eq
+        left:
+          kind: field
+          node: binding
+          field: termKey
+        right:
+          kind: literal
+          value: phosphatidylserine
+    return: *paperBindingColumns
+  explanation: A PS member in a pooled PS/PI measurement cannot establish an increase in isolated PS. Read the reported
+    fraction and statement.
+- id: paper-phospholipid
+  pattern: ^(?:find |show )?(?:MUFA|monounsaturated fatty acids?) in any phospholipid fraction[?.!]?$
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      - as: quantity
+        kind: semantic-object
+      - as: binding
+        kind: semantic-binding
+      - as: fraction
+        kind: semantic-binding
+      edges:
+      - from: claim
+        via: defined_object
+        to: quantity
+      - from: quantity
+        via: quantity_binding
+        to: binding
+      - from: quantity
+        via: quantity_binding
+        to: fraction
+    where:
+      op: and
+      args:
+      - op: eq
+        left:
+          kind: field
+          node: binding
+          field: termKey
+        right:
+          kind: literal
+          value: mufa
+      - op: eq
+        left:
+          kind: field
+          node: fraction
+          field: role
+        right:
+          kind: literal
+          value: lipid_fraction
+      - op: eq
+        left:
+          kind: field
+          node: fraction
+          field: topic
+        right:
+          kind: literal
+          value: phospholipid fraction
+    return:
+    - *paperClaim
+    - *paperStatement
+    - *quantityTitle
+    - *bindingRole
+    - *bindingLabel
+    - *bindingComposition
+    - as: fraction_label
+      expression:
+        kind: field
+        node: fraction
+        field: label
+    - as: fraction_composition
+      expression:
+        kind: field
+        node: fraction
+        field: composition
+  explanation: The same quantity contains the MUFA binding and a phospholipid fraction binding. A combined fraction
+    remains pooled.
+- id: paper-support
+  pattern: ^what supports (?:the claim that |the claim )?["“]?(?<statement>[^"“”?!]{1,400}?)["”]?[?.!]?$
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      - as: link
+        kind: relationship
+      - as: finding
+        kind: assertion
+      - as: evidence
+        kind: evidence
+      - as: paper
+        kind: paper-source
+      edges:
+      - from: link
+        via: generalization_claim
+        to: claim
+      - from: link
+        via: generalization_assertion
+        to: finding
+      - from: evidence
+        via: supports
+        to: finding
+      - from: evidence
+        via: evidence_source
+        to: paper
+    where:
+      op: eq
+      left:
+        kind: field
+        node: claim
+        field: statementKey
+      right:
+        kind: literal
+        value: '{{statement}}'
+    return:
+    - as: claim
+      expression:
+        kind: reference
+        node: claim
+        equality: version
+    - as: finding_statement
+      expression:
+        kind: field
+        node: finding
+        field: statement
+    - as: evidence
+      expression:
+        kind: reference
+        node: evidence
+        equality: version
+    - as: paper_title
+      expression:
+        kind: field
+        node: paper
+        field: title
+  explanation: Each row names an accessible contribution to the broader claim, linked through its reviewed assertion
+    and cited paper.
+- id: paper-agonist
+  pattern: '^(?:find |show )?(?:effects? of |claims (?:about|concerning) )?PPAR(?:α|a| alpha) agonists? (?:on |and
+    )(?:MUFA(?: share)?|lipid composition)[?.!]?$'
+  query:
+    queryVersion: 2
+    op: match
+    match:
+      nodes:
+      - as: claim
+        kind: claim
+      - as: quantity
+        kind: semantic-object
+      - as: binding
+        kind: semantic-binding
+      - as: agonism
+        kind: claim
+      edges:
+      - from: claim
+        via: defined_object
+        to: quantity
+      - from: quantity
+        via: quantity_binding
+        to: binding
+      - from: claim
+        via: same_agent
+        to: agonism
+    where:
+      op: and
+      args:
+      - op: eq
+        left:
+          kind: field
+          node: binding
+          field: termKey
+        right:
+          kind: literal
+          value: mufa
+      - op: eq
+        left:
+          kind: field
+          node: agonism
+          field: predicateId
+        right:
+          kind: literal
+          value: CL:agonist_of
+      - op: eq
+        left:
+          kind: field
+          node: agonism
+          field: targetKey
+        right:
+          kind: literal
+          value: ppara
+    return:
+    - *paperClaim
+    - *paperStatement
+    - *quantityTitle
+    - *bindingRole
+    - *bindingLabel
+    - *bindingComposition
+    - as: agonism
+      expression:
+        kind: reference
+        node: agonism
+        equality: version
+    - as: agonism_statement
+      expression:
+        kind: field
+        node: agonism
+        field: statement
+  explanation: Requires an accessible recorded agonist proposition about PPARα with the same identified intervention
+    as the finding.

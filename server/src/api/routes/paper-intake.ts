@@ -1,3 +1,7 @@
+import { z } from 'zod';
+import {PaperProofReader} from '../../knowledge/paper/PaperProofReader.js';
+import {PaperSharing} from '../../knowledge/paper/PaperSharing.js';
+import type {SourceVersion} from '../../retrieval/types.js';
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AppContext } from '../../server.js';
@@ -76,6 +80,26 @@ export function registerPaperIntakeRoutes(
         const {objectType,role,q}=req.query;
         if(!ctx.paperClaimDrafts||typeof q!=='string'||q.length<2||q.length>256||typeof role!=='string'||typeof objectType!=='string')throw new PaperInputError('Choose a role and enter a search term.');
         return {results:await ctx.paperClaimDrafts.terms(actor(req),objectType,role,q)};
+      });
+      const sharing=new PaperSharing(ctx);
+      const proofs=ctx.paperProofs=new PaperProofReader(ctx,blobs);
+      const shareChoice=z.object({publication:z.string().min(1).max(128),candidate:z.string().min(1).max(128),claim:z.string().min(1).max(128),principalId:z.string().min(1).max(128),principalType:z.enum(['user','group']),mode:z.enum(['claim','evidence','pdf','revoke'])}).strict();
+      routes.post('/sharing/preview',req=>{
+        const choice=shareChoice.safeParse(req.body);if(!choice.success)throw new PaperInputError('Choose a finding and recipient.');
+        return sharing.preview(actor(req),choice.data);
+      });
+      routes.post('/sharing/apply',req=>{
+        const input=z.object({choice:shareChoice,reviewHash:z.string().regex(/^[a-f0-9]{64}$/)}).strict().safeParse(req.body);
+        if(!input.success)throw new PaperInputError('Preview this sharing selection first.');
+        return sharing.apply(actor(req),input.data.choice,input.data.reviewHash);
+      });
+      routes.get<{Params:{id:string}}>('/claims/:id/contributions',req=>proofs.contributions(actor(req),req.params.id));
+      routes.post<{Body:{source:SourceVersion;anchor?:string;asset?:'pdf'|'panel'}}>('/evidence/open',async(req,reply)=>{
+        const input=req.body;
+        if(!input||!['record','record-commit'].includes(input.source?.kind)||!ctx.validator.validate(input.source,'https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml#/$defs/exactSource').valid||input.asset&&!['panel','pdf'].includes(input.asset)||input.anchor!==undefined&&typeof input.anchor!=='string')throw new PaperInputError('Choose an exact evidence version.');
+        const result=await proofs.proof(actor(req),input.source,input.anchor,input.asset);
+        if(Buffer.isBuffer(result))return reply.type(input.asset==='panel'?'image/png':'application/pdf').send(result);
+        return result;
       });
       type Id = { id: string };
       type Version = Id & { revision: string };

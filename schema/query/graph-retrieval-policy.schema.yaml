@@ -62,5 +62,11 @@ $defs:
       additionalProperties: false
       required: [path, verb]
       properties:
+        ownerKind: {type: string, minLength: 1}
+        when:
+          type: object
+          additionalProperties: false
+          required: [path, value]
+          properties: {path: {type: string}, value: {type: string}}
         path: {type: string, minLength: 1}
         verb: {type: string, minLength: 1}

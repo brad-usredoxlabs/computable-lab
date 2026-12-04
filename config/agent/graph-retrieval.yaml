@@ -6,16 +6,21 @@ knownVerbs: [treated_with, measured_at, refers_to, uses, performed_by, derived_f
 sourceInheritance:
   record-revision: sourceRecordId
 projection:
-  version: 1
+  version: 2
   batchRows: 100
   batchBytes: 1048576
   eventGraphKind: event-graph
   referenceVerb: refers_to
-  adapterKinds: [event-graph, action-request, audit-event, analysis-decision]
+  adapterKinds: [event-graph, action-request, audit-event, analysis-decision, semantic-object, claim, assertion, evidence]
   excludedKeys: [signal, signals, baseline, points, sequence, sequenceText, base64, binary, bytes]
   maxTextCharacters: 65536
   maxVisitedValues: 10000
 relations:
+  - {ownerKind: claim, when: {path: object.type, value: semantic-object}, path: object.id, verb: defined_object}
+  - {ownerKind: assertion, path: claim_ref.id, verb: asserts_claim}
+  - {ownerKind: assertion, path: evidence_refs.*.id, verb: cites_evidence}
+  - {ownerKind: evidence, path: supports.*.id, verb: supports}
+  - {ownerKind: evidence, path: sources.*.ref.id, verb: evidence_source}
   - {path: requestRefs.*.id, verb: requested_by}
   - {path: actionProvenance.requestRefs.*.id, verb: requested_by}
   - {path: sourceRefs.*.id, verb: uses_source}

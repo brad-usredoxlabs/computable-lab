@@ -168,6 +168,11 @@ properties:
           - recorded-reference
           - recorded-support
           - used-input
+        when:
+          type: object
+          additionalProperties: false
+          required: [path, value]
+          properties: {path: {type: string, pattern: '^\$'}, value: {type: string}}
         sameItem:
           type: string
           pattern: ^\$

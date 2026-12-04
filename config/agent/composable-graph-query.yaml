@@ -120,6 +120,8 @@ semanticValidation:
 - private-source-owner-and-hash
 experience:
   examples:
+  - {label: My knowledge, text: My saved paper claims}
+  - {label: MUFA findings, text: MUFA in any phospholipid fraction}
   - {label: Protocols and their analyses, text: 'Find protocols mentioning "solvent front" and show analyses that used them'}
   - {label: Integrations by experiment, text: Count distinct successful integrations by experiment}
   - {label: Recent reports, text: Find reports saved yesterday}
@@ -451,6 +453,103 @@ nodes:
     schemaRef: https://computable-lab.com/schema/computable-lab/claim.schema.yaml#/properties/statement
     owner: server/src/graph-query/GraphProjectionService.ts
     availability: adapter-required
+  - id: paperStatement
+    type: boolean
+    path: $.paperStatement
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: statementKey
+    type: text
+    path: $.statement
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: predicateId
+    type: text
+    path: $.predicate.id
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: targetKey
+    type: text
+    path: $.object.label
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+- id: semantic-object
+  schemaId: https://computable-lab.com/schema/computable-lab/semantic-object.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: objectType
+    type: text
+    path: $.objectType
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+- id: semantic-binding
+  schemaId: https://computable-lab.com/schema/computable-lab/semantic-object.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: role
+    type: text
+    path: $.role
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: label
+    type: text
+    path: $.label
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: termKey
+    type: text
+    path: $.termKey
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: topic
+    type: text
+    path: $.topic
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: composition
+    type: text
+    path: $.composition
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: bindingId
+    type: text
+    path: $.bindingId
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: identity
+    type: text
+    path: $.identity
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  projectionPath: $.bindings.*
+- id: paper-source
+  schemaId: https://computable-lab.com/schema/computable-lab/paper-source.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: title
+    type: text
+    path: $.title
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+  - id: doi
+    type: text
+    path: $.doi
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
+- id: relationship
+  schemaId: https://computable-lab.com/schema/computable-lab/relationship.schema.yaml
+  availability: adapter-required
+  fields:
+  - id: verb
+    type: text
+    path: $.verb
+    owner: server/src/graph-query/QualifiedProjection.ts
+    availability: adapter-required
 - id: gc-sample-entry
   schemaId: https://computable-lab.com/schema/computable-lab/gc-sample-collection.schema.yaml
   projectionPath: $.samples.*
@@ -518,6 +617,66 @@ nodes:
     owner: server/src/provenance/HistoricalRecovery.ts
     availability: existing
 relations:
+- id: defined_object
+  from:
+  - claim
+  to:
+  - semantic-object
+  direction: out
+  availability: adapter-required
+  meaning: The claim names this defined concept.
+  evidenceRule: The claim names this defined concept.
+  sources:
+  - owner: server/src/graph-query/QualifiedProjection.ts
+    path: $.object
+- id: quantity_binding
+  from:
+  - semantic-object
+  to:
+  - semantic-binding
+  direction: out
+  availability: adapter-required
+  meaning: The role and value belong to this binding in the same quantity version.
+  evidenceRule: The role and value belong to this binding in the same quantity version.
+  sources:
+  - owner: server/src/graph-query/QualifiedProjection.ts
+    path: $.bindings.*
+- id: generalization_assertion
+  from:
+  - relationship
+  to:
+  - assertion
+  direction: out
+  availability: adapter-required
+  meaning: The reviewed generalization link names this contributing assertion.
+  evidenceRule: The reviewed generalization link names this contributing assertion.
+  sources:
+  - owner: server/src/graph-query/QualifiedProjection.ts
+    path: $.sourceId
+- id: generalization_claim
+  from:
+  - relationship
+  to:
+  - claim
+  direction: out
+  availability: adapter-required
+  meaning: The reviewed generalization link names this broader claim.
+  evidenceRule: The reviewed generalization link names this broader claim.
+  sources:
+  - owner: server/src/graph-query/QualifiedProjection.ts
+    path: $.targetId
+- id: same_agent
+  from:
+  - claim
+  to:
+  - claim
+  direction: out
+  availability: adapter-required
+  meaning: Both recorded propositions identify the same intervention by reference.
+  evidenceRule: Both recorded propositions identify the same intervention by reference.
+  sources:
+  - owner: server/src/graph-query/QualifiedProjection.ts
+    path: $.subject.id
 - id: used_input
   from:
   - action

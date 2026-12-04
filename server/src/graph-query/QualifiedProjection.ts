@@ -1,3 +1,5 @@
+import {paperEvidenceSources} from '../security/paperEvidenceSources.js';
+import {projectPaperBindings,textKey,termKey} from '../knowledge/paper/PaperSearchTerms.js';
 import {retrievalPolicy} from '../security/SourceReadService.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
@@ -7,7 +9,7 @@ import {JsonLdProjector,sourcePathChild} from '../jsonld/JsonLdProjector.js';
 import type {ComposableCatalog} from './ComposableCatalog.js';
 import {COMPOSABLE_BASE,ComposableError} from './ComposableCatalog.js';
 import type {BindingCell,BindingProof} from './composableTypes.js';
-export interface SourceRule {ownerKind:string;relation:string;path:string;mode:'reference'|'pin'|'member';meaning:BindingProof['meaning'];sameItem?:string;targetKinds?:string[];qualifiers?:Record<string,string>}
+export interface SourceRule {ownerKind:string;relation:string;path:string;mode:'reference'|'pin'|'member';meaning:BindingProof['meaning'];when?:{path:string;value:string};sameItem?:string;targetKinds?:string[];qualifiers?:Record<string,string>}
 export interface SourcePolicy {
  version:number;maxProjectionBytes:number;cacheVersion:string;revisionSchema:string;pinSchema:string;
  members:{ownerKind:string;kind:string;path:string;idPath:string;prefix:string;relation:string};
@@ -17,7 +19,7 @@ export interface SourcePolicy {
 }
 export interface ProjectedLink {from:string;relation:string;target:unknown;fieldPath:string;mode:'reference'|'pin'|'local';meaning:BindingProof['meaning'];qualifiers?:Record<string,unknown>}
 export interface ProjectedFact {id:string;kind:string;path:string;fields:Record<string,BindingCell>}
-export interface QualifiedProjection {payloadHash:string;complete?:boolean;facts:ProjectedFact[];links:ProjectedLink[]}
+export interface QualifiedProjection {paperSources?:string[];payloadHash:string;complete?:boolean;facts:ProjectedFact[];links:ProjectedLink[]}
 export function loadSourcePolicy(validator:Validator):SourcePolicy{
  const raw:unknown=parse(readFileSync(new URL('../../../config/agent/composable-graph-sources.yaml',import.meta.url),'utf8'));
  const checked=validator.validate(raw,COMPOSABLE_BASE+'composable-graph-sources.schema.yaml');if(!checked.valid)throw new Error('Invalid qualified graph source policy: '+JSON.stringify(checked.errors));
@@ -53,6 +55,15 @@ export function projectQualified(recordId:string,schemaId:string,payload:Record<
  };
  const rootId=kind===action.kind?String(first(payload,action.subjectPath)):recordId;
  add(rootId,kind,'$',payload);
+ if(kind==='semantic-object')projectPaperBindings(recordId,payload,facts,links);
+ if(kind==='claim'){
+   const fields=facts[0]!.fields;
+   if(typeof payload.statement==='string')fields.statementKey={type:'text',value:textKey(payload.statement)};
+   const obj=object(payload.object), subject=object(payload.subject);
+   if(typeof obj.label==='string'&&obj.id)fields.targetKey={type:'text',value:termKey(obj.label)};
+   if(payload.status!=='retracted'&&typeof subject.id==='string'&&['record','ontology'].includes(String(subject.kind)))fields.agentIdentity={type:'text',value:subject.kind+'|'+subject.id};
+ }
+
  if(kind===policy.members.ownerKind)for(const member of atPaths(payload,policy.members.path)){
   const id=first(member.value,policy.members.idPath);if(typeof id==='string'){
    add(policy.members.prefix+recordId+':'+encodeURIComponent(id),policy.members.kind,member.path,member.value);
@@ -61,6 +72,7 @@ export function projectQualified(recordId:string,schemaId:string,payload:Record<
  }
  for(const fact of facts){const value=fact.path==='$'?payload:first(payload,fact.path);
   for(const rule of policy.rules.filter(r=>r.ownerKind===fact.kind&&r.mode!=='member')){
+   if(rule.when&&first(value,rule.when.path)!==rule.when.value)continue;
    const items=rule.sameItem?atPaths(value,rule.sameItem,fact.path):[{value,path:fact.path}];
    for(const item of items){const relative=rule.sameItem?'$'+rule.path.slice(rule.sameItem.length):rule.path;
     for(const target of atPaths(item.value,relative,item.path)){
@@ -87,7 +99,7 @@ export function projectQualified(recordId:string,schemaId:string,payload:Record<
   if(enclosing.kind==='ontology'||enclosing.kind==='record'&&typeof enclosing.type==='string'&&!catalog.nodes.some(n=>n.id===enclosing.type))continue;
   links.push({from:'$',relation:'refers_to',target:ref.recordId,fieldPath:ref.path,mode:'reference',meaning:'recorded-reference'});
  }
- const result={payloadHash:contentHash(payload),complete:!extractor.lastReferencesTruncated,facts,links};
+ const result={...(kind==='evidence'?{paperSources:paperEvidenceSources(payload)}:{}),payloadHash:contentHash(payload),complete:!extractor.lastReferencesTruncated,facts,links};
  if(Buffer.byteLength(JSON.stringify(result))>policy.maxProjectionBytes)throw new ComposableError('budget-exceeded','The qualified scalar projection exceeds its configured budget.','narrow-scope');
  return result;
 }

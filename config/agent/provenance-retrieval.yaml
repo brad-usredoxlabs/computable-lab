@@ -196,6 +196,27 @@ sourceAdapters:
     requiresPinnedVersion: true
     requiresCurrentReadAccess: true
     authority: source-material
+  paper-evidence:
+    enabled: true
+    sourceKind: record
+    schemaIds: [https://computable-lab.com/schema/computable-lab/evidence.schema.yaml]
+    fields:
+      - $.sources[*].paperAnchors[*].quote
+    format: record-fields
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
+  paper-statements:
+    enabled: true
+    sourceKind: record
+    schemaIds:
+      - https://computable-lab.com/schema/computable-lab/claim.schema.yaml
+      - https://computable-lab.com/schema/computable-lab/assertion.schema.yaml
+    fields: [$.statement, $.proposedRange]
+    format: record-fields
+    requiresPinnedVersion: true
+    requiresCurrentReadAccess: true
+    authority: source-material
   controlled-document:
     enabled: true
     sourceKind: record

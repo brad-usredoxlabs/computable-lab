@@ -267,3 +267,11 @@ predicates:
     subject_kinds: ["chemical", "protein", "antibody", "drug"]
     object_kinds: ["protein", "gene", "pathway", "cell"]
     description: "Subject targets the object (e.g. drug targets protein)"
+
+  - id: "CL:agonist_of"
+    label: "agonist of"
+    namespace: "CL"
+    family: "Association"
+    subject_kinds: ["chemical", "drug"]
+    object_kinds: ["protein", "receptor"]
+    description: "The identified chemical acts as an agonist of the identified receptor."

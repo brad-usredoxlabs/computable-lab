@@ -144,11 +144,31 @@ export class AuthorizationService {
     // the record an access-policy row references satisfies `admin` on that ACL
     // row. Checked here (this service owns store access), never branched per
     // handler; every call site keeps its single canAccess(..., 'admin', ...) call.
+    return this.permitted(userId, action, record, snapshot, new Set());
+  }
+
+  private async permitted(userId:string|null|undefined,action:AccessAction,record:RecordEnvelope,snapshot:AclSnapshot|undefined,seen:Set<string>):Promise<boolean>{
+    if(seen.has(record.recordId)||seen.size>8)return false;
     if (await this.referencedRecordOwnerSatisfiesAdmin(userId, action, record, snapshot)) return true;
-    const effectivePolicy = await this.resolveEffectivePolicy(record, new Set<string>(), snapshot);
+    const policy = await this.resolveEffectivePolicy(record, new Set<string>(), snapshot);
     const groups = snapshot ? snapshot.groups : await this.loadGroups();
     const projectPolicies = snapshot ? snapshot.projectPolicies : await this.loadProjectPolicies();
-    return new AccessControlService(groups).canAccess({ policy: effectivePolicy, userId, action, projectPolicies });
+    const access=new AccessControlService(groups);
+    if(!policy||policy.ownerUserId===userId||!policy.grants.some(g=>g.requiresRead?.length))
+      return access.canAccess({policy,userId,action,projectPolicies});
+    const ordinary=policy.grants.filter(g=>!g.requiresRead?.length);
+    if(access.canAccess({policy:{...policy,grants:ordinary},userId,action,projectPolicies}))return true;
+    for(const grant of policy.grants){
+      if(!grant.requiresRead?.length||!access.canAccess({policy:{...policy,grants:[grant]},userId,action,projectPolicies}))continue;
+      const chain=new Set(seen).add(record.recordId);
+      let allowed=true;
+      for(const id of grant.requiresRead){
+        const dependency=await this.store.get(id);
+        if(!dependency||!await this.permitted(userId,'read',dependency,snapshot,chain)){allowed=false;break}
+      }
+      if(allowed)return true;
+    }
+    return false;
   }
 
   /**

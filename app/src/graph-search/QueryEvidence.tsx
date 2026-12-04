@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BindingRow, BindingProof, ComposableGraphResult, QueryCapabilities, QuerySourceVersion } from '../../../server/src/graph-query/composableTypes'
 import { graphQuery } from '../shared/api/graphSearchClient'
 import { HistoryAndSources } from '../shared/provenance/HistoryAndSources'
+import { PaperFindingProof } from '../literature/paper/PaperKnowledge'
 import { QueryDialog } from './QueryDialog'
 import { sourceIdentity, sourceVersion, cellText } from './queryPresentation'
 export function QueryEvidence({ row, result, capabilities, onClose }: { row: BindingRow; result: ComposableGraphResult; capabilities: QueryCapabilities | null; onClose: () => void }) {
@@ -25,10 +26,13 @@ const source = proof.source; return <article key={proof.id}>
       </>}</article>
 }
   return <QueryDialog title="Result evidence" closeLabel="Close evidence" onClose={onClose}>
+    {Object.entries(row.values).filter(([k,v])=>/^(?:binding_|fraction_)/.test(k)&&v.type==='text').map(([k,v])=><p key={k}>{k.replace(/_/g,' ')} · {cellText(v)}</p>)}
     <p>Recorded connections and exact sources for this row. Matching text and recovered observations do not establish scientific use or approval.</p>{proofs.length ? proofs.map(showProof) : <p>No connection proof is available for this row.</p>}{Object.entries(row.values).map(([name, cell]) => cell.type === 'reference' ? <article key={name}>
       <h3>{name}</h3>
       <p>{cell.value.id}</p>
       <small>{cell.value.kind}</small>
+      {cell.value.kind==='claim'&&!Object.values(row.values).some(v=>v.type==='reference'&&v.value.kind==='evidence')&&<PaperFindingProof claimId={cell.value.id}/>}
+      {cell.value.kind==='evidence'&&<PaperFindingProof source={cell.value.source}/>}
       <p className="query-version">{sourceVersion(cell.value.source)}</p>{cell.value.projectedPath && <code>{cell.value.projectedPath}</code>}<button type="button" onClick={() => void open(cell.value.source, cell.value.kind)}>Inspect {name} version</button>
     </article> : cell.type === 'citations' ? cell.value.map(citation =>
       <article key={citation.id}>

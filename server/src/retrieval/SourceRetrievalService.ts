@@ -1,3 +1,4 @@
+import {paperEvidenceSources} from '../security/paperEvidenceSources.js';
 import {readActionHistory} from './ActionHistory.js';
 import {retrievalAdmission} from './SourceRollout.js';
 import type {HistoryRequest} from './types.js';
@@ -388,7 +389,7 @@ export class SourceRetrievalService {
         length?: number;
     }): Promise<Citation> {
         if(!this.admission().allowed)throw new SourceUnavailable();
-        this.validate(request, 'readSourceRequest');
+        this.validate(request, 'locatorRequest');
         if(request.locator.kind==='historical-capture'){
             if(!this.historical)throw new SourceUnavailable();
             const locator=request.locator;
@@ -405,6 +406,7 @@ export class SourceRetrievalService {
                 throw new SourceUnavailable('version-unavailable');
             try {
                 const source = locator.kind === 'record' ? await this.versions.pinned(locator.ref, view) : { payload: await this.versions.committed(locator) };
+                if(entry.kind==='evidence'&&paperEvidenceSources(source.payload).some(id=>!view.ids.has(id)))throw new SourceUnavailable();
                 if (locator.kind === 'record-commit' && contentHash(source.payload) !== locator.contentHash)
                     throw new SourceUnavailable('version-unavailable');
                 const projected = await projectPassages(source.payload, adapterId, this.policy);

@@ -106,6 +106,7 @@ function LiteratureBodyInner() {
           </button>
         ))}
       </div>
+      <a href="/find?q=My%20knowledge">My knowledge</a>
       <Suspense fallback={<div className="cl-literature__loading">Loading…</div>}>
         {view === 'explore' && <LiteratureExplorer />}
         {view === 'ingest' && <IngestionPage />}

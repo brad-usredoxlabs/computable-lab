@@ -40,6 +40,8 @@ adapters:
     sectionIdPaths:
     - id
     - stepId
+  paper-evidence: {sourceClass: record, meaning: document}
+  paper-statements: {sourceClass: record, meaning: document}
   controlled-document:
     sourceClass: controlled-document
     meaning: document

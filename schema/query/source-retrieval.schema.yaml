@@ -200,6 +200,44 @@ $defs:
         $ref: https://computable-lab.com/schema/computable-lab/workflow/action-provenance.schema.yaml#/$defs/pin
   readSourceRequest:
     type: object
+    oneOf:
+    - $ref: '#/$defs/locatorRequest'
+    - type: object
+      additionalProperties: false
+      required: [paperEvidence]
+      properties:
+        paperEvidence:
+          type: object
+          additionalProperties: false
+          required: [source]
+          properties:
+            source:
+              $ref: https://computable-lab.com/schema/computable-lab/query/composable-graph-query.schema.yaml#/$defs/canonicalSource
+            anchor: {type: string, pattern: '^[a-f0-9]{64}$'}
+  readSourceResult:
+    oneOf:
+    - $ref: '#/$defs/citation'
+    - type: object
+      required: [entries]
+      additionalProperties: false
+      properties:
+        entries:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, paper, text, quote, originalPdf, citations]
+            properties:
+              id: {type: string}
+              paper: {type: string}
+              text: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/paperSelection'}
+              figure: {$ref: 'https://computable-lab.com/schema/computable-lab/paper-source-review.schema.yaml#/$defs/figure'}
+              quote: {type: string}
+              originalPdf: {type: boolean}
+              citations: {type: array, items: {$ref: '#/$defs/citation'}}
+  locatorRequest:
+    type: object
     additionalProperties: false
     required:
     - locator
