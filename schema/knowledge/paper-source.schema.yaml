@@ -19,3 +19,22 @@ properties:
     description: Reader, version, and settings used to produce these page-local lines.
   extractedText:
     $ref: './vendor-pdf.schema.yaml#/properties/extractedText'
+  acquisition:
+    type: object
+    additionalProperties: false
+    required: [method, deviceId]
+    properties:
+      method: {enum: [upload, doi, url]}
+      deviceId: {type: string, minLength: 1}
+      resolvedUrl: {type: string, format: uri}
+      fileName: {type: string}
+  pageMethods:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [page, method]
+      properties:
+        page: {type: integer, minimum: 1}
+        method: {enum: [layout, pdf_text, ocr]}
+  extractionDiagnostics: {$ref: './vendor-pdf.schema.yaml#/properties/extractionDiagnostics'}

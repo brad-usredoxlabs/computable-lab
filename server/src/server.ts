@@ -7,6 +7,7 @@ import type {CompositionProposer} from './agent-runtime/compositionTypes.js';
 import {discoverComponents} from './agent-runtime/ComponentCatalogue.js';
 import { registerDraftRoutes } from './drafts/draftRoutes.js';
 import {registerSourceRetrievalRoutes} from './api/routes/source-retrieval.js';
+import {registerPaperIntakeRoutes} from './api/routes/paper-intake.js';
 import {HistoricalRecovery} from './provenance/HistoricalRecovery.js';
 import { registerVendorProductIntakeRoutes } from './vendor-products/routes.js';
 import { registerGcReviewRoutes } from './analysis/GcReview.js';
@@ -1743,6 +1744,7 @@ export async function createServer(
     registerSequenceRoutes(instance, ctx, toolRegistry, { getAiDeps: () => { const c = protocolIdeAiDeps.current; return c?.llmClient ? { llmClient: c.llmClient as OligoAiReadClient, ...(c.model ? { model: c.model } : {}) } : undefined; } });
     registerDraftRoutes(instance, ctx);
     registerSourceRetrievalRoutes(instance,ctx);
+    registerPaperIntakeRoutes(instance,ctx,ingestionBlobStore);
     registerVendorProductIntakeRoutes(instance, ctx);
     registerGcReviewRoutes(instance, ctx);
     const routeOpts: import('./api/routes.js').RouteOptions = {

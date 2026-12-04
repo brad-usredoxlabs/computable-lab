@@ -42,7 +42,7 @@ export interface UsePdfDocumentResult {
   state: PdfLoadState
 }
 
-export function usePdfDocument(url: string | null): UsePdfDocumentResult {
+export function usePdfDocument(url: string | null, httpHeaders?: Record<string,string>): UsePdfDocumentResult {
   const [state, setState] = useState<PdfLoadState>({ kind: 'idle' })
 
   useEffect(() => {
@@ -63,7 +63,7 @@ export function usePdfDocument(url: string | null): UsePdfDocumentResult {
         pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
         workerConfigured = true
       }
-      task = pdfjsLib.getDocument({ url })
+      task = pdfjsLib.getDocument({ url, ...(httpHeaders ? {httpHeaders} : {}) })
       task.promise
         .then((doc) => {
           if (cancelled) {
@@ -94,7 +94,7 @@ export function usePdfDocument(url: string | null): UsePdfDocumentResult {
       if (task) void task.destroy()
       if (loadedDoc) void loadedDoc.destroy()
     }
-  }, [url])
+  }, [url, httpHeaders])
 
   return { state }
 }

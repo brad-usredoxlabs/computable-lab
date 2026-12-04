@@ -67,6 +67,8 @@ export interface ArtifactBlobStoreResult {
   drefId: string;
 }
 
+class PaperIntegrityError extends Error {}
+
 export class ArtifactBlobStore {
   constructor(
     private readonly storage: StorageService,
@@ -113,6 +115,37 @@ export class ArtifactBlobStore {
     });
 
     return { storedPath, sha256, sizeBytes: buffer.byteLength, drefId };
+  }
+
+  /** Paper revisions are the durable byte references. Derive the key internally,
+   * so an HTTP caller cannot substitute another user's path or the current default device. */
+  async retainPaper(owner: string, bytes: Buffer): Promise<{deviceId: string; sha256: string}> {
+    const deviceId = this.storage.defaultDeviceId();
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const file = this.storage.paperFile(deviceId, owner, sha256);
+    try {
+      await this.readPaper(owner, deviceId, sha256, bytes.length);
+    } catch (error) {
+      if (!(error instanceof PaperIntegrityError || (error instanceof StorageError && error.code === 'NOT_FOUND'))) throw error;
+      await file.write(Readable.from(bytes));
+      await this.readPaper(owner, deviceId, sha256, bytes.length);
+    }
+    return {deviceId, sha256};
+  }
+
+  async readPaper(owner: string, deviceId: string, sha256: string, maxBytes: number): Promise<Buffer> {
+    const stream = await this.storage.paperFile(deviceId, owner, sha256).read();
+    const chunks: Buffer[] = [];
+    let length = 0;
+    for await (const chunk of stream) {
+      const bytes = Buffer.from(chunk);
+      length += bytes.length;
+      if (length > maxBytes) throw new PaperIntegrityError('Stored PDF exceeds the size limit.');
+      chunks.push(bytes);
+    }
+    const bytes = Buffer.concat(chunks, length);
+    if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new PaperIntegrityError('Stored PDF digest mismatch.');
+    return bytes;
   }
 
   async loadBase64(storedPath: string): Promise<string> {

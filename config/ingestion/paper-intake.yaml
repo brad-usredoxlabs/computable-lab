@@ -1,0 +1,6 @@
+maxPdfBytes: 52428800
+maxMetadataBytes: 2097152
+downloadTimeoutMs: 20000
+maxRedirects: 5
+europePmcSearch: https://www.ebi.ac.uk/europepmc/webservices/rest/search
+crossrefWorks: https://api.crossref.org/works/

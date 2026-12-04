@@ -60,13 +60,14 @@ function sha256Hex(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-function extractMetaContent(html: string, name: string): string | undefined {
-  const re = new RegExp(
-    `<meta[^>]+(?:name|property)\\s*=\\s*["']${name}["'][^>]+content\\s*=\\s*["']([^"']+)["']`,
-    'i',
-  );
-  const m = re.exec(html);
-  return m ? m[1]!.trim() : undefined;
+export function extractMetaContent(html: string, name: string): string | undefined {
+  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const attribute = (key: string) => new RegExp('\\s' + key + '\\s*=\\s*(["\'])(.*?)\\1', 'i').exec(tag)?.[2];
+    if ((attribute('name') ?? attribute('property'))?.toLowerCase() === name.toLowerCase()) {
+      return attribute('content')?.trim().replace(/&(?:amp|#38|#x26);/gi, '&');
+    }
+  }
+  return undefined;
 }
 
 function extractTextContent(html: string): string {

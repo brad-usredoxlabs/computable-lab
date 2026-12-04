@@ -32,8 +32,10 @@ const PdfProtocolBuilder = lazy(() =>
   import('./PdfProtocolBuilder').then((m) => ({ default: m.PdfProtocolBuilder })),
 )
 
-export type LiteratureView = 'explore' | 'ingest' | 'drafts' | 'review' | 'build'
-const KNOWN_VIEWS: LiteratureView[] = ['explore', 'ingest', 'drafts', 'review', 'build']
+const PaperReader = lazy(() => import('./paper/PaperReader'))
+
+export type LiteratureView = 'explore' | 'ingest' | 'drafts' | 'review' | 'build' | 'paper'
+const KNOWN_VIEWS: LiteratureView[] = ['explore', 'ingest', 'drafts', 'review', 'build', 'paper']
 
 export function resolveLiteratureView(raw: string | null): LiteratureView {
   if (raw && KNOWN_VIEWS.includes(raw as LiteratureView)) return raw as LiteratureView
@@ -82,6 +84,7 @@ function LiteratureBodyInner() {
       <div className="cl-literature__chips" role="tablist" aria-label="Literature view">
         {([
           ['explore', 'Explore'],
+          ['paper', 'Paper PDF'],
           ['ingest', 'Ingest'],
           ['drafts', 'Drafts'],
           ['review', 'Review'],
@@ -102,6 +105,7 @@ function LiteratureBodyInner() {
       <Suspense fallback={<div className="cl-literature__loading">Loading…</div>}>
         {view === 'explore' && <LiteratureExplorer />}
         {view === 'ingest' && <IngestionPage />}
+        {view === 'paper' && <PaperReader />}
         {view === 'drafts' && <ExtractionDraftsListPage />}
         {view === 'review' && <ExtractionReviewPage />}
         {view === 'build' && <PdfProtocolBuilder />}

@@ -10,6 +10,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { ThemeProvider } from '../shared/shell'
 
+vi.mock('../agent/useSurfaceChat', () => ({ useSurfaceChat: () => ({}) }))
+vi.mock('../extensions/loadOverlay', async () => {
+  const { NULL_MANIFEST } = await import('@cla-lab/ai-extension-api')
+  return { NULL_OVERLAY: NULL_MANIFEST, loadManifest: async () => NULL_MANIFEST }
+})
+vi.mock('./paper/PaperReader', () => ({
+  default: () => <div data-testid="paper-reader">Paper PDF</div>,
+}))
 vi.mock('../knowledge/LiteratureExplorer', () => ({
   LiteratureExplorer: () => <div data-testid="explore-panel">explore-panel</div>,
 }))
@@ -73,6 +81,16 @@ describe('LiteraturePage', () => {
     renderAt('/literature')
     await waitFor(() => expect(screen.getByTestId('explore-panel')).toBeTruthy())
     expect(screen.queryByTestId('ingest-panel')).toBeNull()
+  })
+
+  it('opens the paper reader from Literature and directly from a saved evidence URL', async () => {
+    renderAt('/literature')
+    fireEvent.click(screen.getByRole('tab', { name: 'Paper PDF' }))
+    await waitFor(() => expect(screen.getByTestId('paper-reader')).toBeTruthy())
+    cleanup()
+    renderAt('/literature?view=paper&paper=PSR-test&paperVersion=REV-test&evidence=selection')
+    await waitFor(() => expect(screen.getByTestId('paper-reader')).toBeTruthy())
+    expect(screen.getByRole('tab', { name: 'Paper PDF' }).getAttribute('aria-selected')).toBe('true')
   })
 
   it('mounts the ingest panel for ?view=ingest', async () => {

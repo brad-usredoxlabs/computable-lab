@@ -1,5 +1,31 @@
 [
   {
+    "prefix": "server/src/knowledge/paper/PaperSourceWorkbench.ts",
+    "symbols": [
+      "PaperSourceWorkbench.write"
+    ],
+    "kinds": [
+      "record-write"
+    ],
+    "owner": "paper-intake",
+    "boundary": "Source, owner policy, version and review publish together through retryRecordDecision.",
+    "migration": "paper-intake-phase-2",
+    "notes": "Acquisition and selection updates check the current attempt or pinned revision before committing."
+  },
+  {
+    "prefix": "server/src/knowledge/paper/PaperAcquisition.ts",
+    "symbols": [
+      "extractPaper"
+    ],
+    "kinds": [
+      "filesystem-write"
+    ],
+    "owner": "paper-intake",
+    "boundary": "Temporary PDF input for page extraction and OCR.",
+    "migration": "paper-intake-phase-2",
+    "notes": "The temporary copy is removed after extraction."
+  },
+  {
     "prefix": "server/src/analysis/GcFinalization.ts",
     "symbols": [
       "GcFinalization.freeze",

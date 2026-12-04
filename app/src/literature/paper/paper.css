@@ -1,0 +1,108 @@
+.paper-reader {
+  padding: 1rem;
+  color: var(--cl-text);
+}
+.paper-reader h2,
+.paper-reader h3,
+.paper-reader h4 {
+  margin: 0.75rem 0;
+}
+.paper-reader form,
+.paper-tools {
+  display: flex;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  align-items: end;
+  margin: 0.75rem 0;
+}
+.paper-reader label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.paper-reader button,
+.paper-reader select,
+.paper-reader input {
+  font: inherit;
+}
+.paper-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
+  gap: 1rem;
+}
+.paper-scroll {
+  overflow: auto;
+  max-height: 76vh;
+  background: var(--cl-bg);
+}
+.paper-sheet {
+  display: block;
+  width: max-content;
+  position: relative;
+}
+.paper-sheet .pdf-page {
+  margin: 0;
+  border: 0;
+}
+.paper-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.paper-overlay.drawing {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.paper-rectangle {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #187bbc;
+  background: rgba(24, 123, 188, 0.17);
+}
+.paper-lines {
+  display: flex;
+  width: 100%;
+  margin: 0.5rem 0;
+}
+.paper-lines pre,
+.paper-lines textarea {
+  box-sizing: border-box;
+  font: 13px/1.55 monospace;
+  padding: 0.45rem;
+  margin: 0;
+  height: 19rem;
+  border: 1px solid var(--cl-border);
+}
+.paper-lines pre {
+  overflow: hidden;
+  text-align: right;
+  flex-shrink: 0;
+}
+.paper-lines textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  white-space: pre;
+}
+.paper-inspect q {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.paper-inspect button {
+  margin: 0.25rem;
+}
+@media (max-width: 760px) {
+  .paper-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .paper-scroll {
+    max-height: 50vh;
+  }
+}
+.paper-panel-fields label {
+  margin: 0 0.5rem 0.5rem 0;
+}
+.paper-panel-fields input {
+  width: 6rem;
+}

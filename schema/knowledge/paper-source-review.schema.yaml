@@ -1,0 +1,58 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/paper-source-review.schema.yaml
+title: Paper source review
+type: object
+additionalProperties: false
+required: [kind, id, ownerUserId, selection, status, versions, selections]
+properties:
+  kind: {const: paper-source-review}
+  id: {type: string, pattern: '^PSR-[A-F0-9]{48}$'}
+  ownerUserId: {type: string, minLength: 1}
+  selection: {$ref: '#/$defs/source'}
+  status: {enum: [selected, acquiring, ready, needs-upload, failed]}
+  attempt: {type: string}
+  message: {type: string}
+  title: {type: string}
+  versions:
+    type: array
+    items: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperPin'}
+  selections:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, source, quote, text]
+      properties:
+        id: {type: string}
+        source: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperPin'}
+        text: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperSelection'}
+        quote: {type: string, minLength: 1}
+        figure: {$ref: '#/$defs/figure'}
+$defs:
+  source:
+    type: object
+    additionalProperties: false
+    required: [method, value]
+    properties:
+      method: {enum: [doi, url, upload]}
+      value: {type: string, minLength: 1, maxLength: 4096}
+  figure:
+    type: object
+    description: Coordinates are fractions of the displayed, rotation-adjusted PDF page, measured from its top left.
+    additionalProperties: false
+    required: [page, label, x, y, width, height]
+    properties:
+      page: {type: integer, minimum: 1}
+      label: {type: string, minLength: 1, maxLength: 256}
+      x: {type: number, minimum: 0, exclusiveMaximum: 1}
+      y: {type: number, minimum: 0, exclusiveMaximum: 1}
+      width: {type: number, exclusiveMinimum: 0, maximum: 1}
+      height: {type: number, exclusiveMinimum: 0, maximum: 1}
+  selectionInput:
+    type: object
+    additionalProperties: false
+    required: [text, quote]
+    properties:
+      text: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperRange'}
+      quote: {type: string, minLength: 1, maxLength: 16000}
+      figure: {$ref: '#/$defs/figure'}

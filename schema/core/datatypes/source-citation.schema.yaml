@@ -453,13 +453,18 @@ $defs:
       textHash:
         $ref: '#/$defs/hash'
   paperSelection:
+    allOf:
+      - $ref: '#/$defs/paperRange'
+      - type: object
+        required: [excerptHash]
+  paperRange:
     description: >-
       A selection within a pinned extraction, from the first line/column up to
       the exclusive end column on the last line. Lines count blank lines from
       one on each page. Columns count UTF-16 code units from zero.
     type: object
     additionalProperties: false
-    required: [label, page, firstLine, startColumn, lastLine, endColumn, excerptHash]
+    required: [label, page, firstLine, startColumn, lastLine, endColumn]
     properties:
       label: {type: string, minLength: 1}
       page: {type: integer, minimum: 1}
