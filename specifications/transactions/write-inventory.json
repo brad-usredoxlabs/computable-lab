@@ -18,7 +18,7 @@
     "tests",
     "*.d.ts"
   ],
-  "filesScanned": 2025,
+  "filesScanned": 2026,
   "filesWithSites": 380,
   "counts": {
     "filesystem-read": 395,
@@ -6304,7 +6304,7 @@
     {
       "id": "d18f00e3c2f28e04ff09-0",
       "file": "server/src/api/routes/source-retrieval.ts",
-      "line": 13,
+      "line": 15,
       "column": 27,
       "kind": "filesystem-read",
       "method": "readFileSync",

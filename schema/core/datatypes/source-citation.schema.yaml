@@ -452,3 +452,29 @@ $defs:
         $ref: '#/$defs/anchor'
       textHash:
         $ref: '#/$defs/hash'
+  paperSelection:
+    description: >-
+      A selection within a pinned extraction, from the first line/column up to
+      the exclusive end column on the last line. Lines count blank lines from
+      one on each page. Columns count UTF-16 code units from zero.
+    type: object
+    additionalProperties: false
+    required: [label, page, firstLine, startColumn, lastLine, endColumn, excerptHash]
+    properties:
+      label: {type: string, minLength: 1}
+      page: {type: integer, minimum: 1}
+      firstLine: {type: integer, minimum: 1}
+      startColumn: {type: integer, minimum: 0}
+      lastLine: {type: integer, minimum: 1}
+      endColumn: {type: integer, minimum: 0}
+      excerptHash: {$ref: '#/$defs/hash'}
+  paperPin:
+    allOf:
+      - $ref: '#/$defs/pin'
+      - type: object
+        properties: {type: {const: paper-source}}
+  observationPin:
+    allOf:
+      - $ref: '#/$defs/pin'
+      - type: object
+        properties: {type: {const: paper-observation}}

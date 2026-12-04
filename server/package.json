@@ -11,6 +11,7 @@
     "dev": "APP_BASE_PATH=.. npx tsx --watch src/server.ts",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:paper-intake": "vitest run src/knowledge/paper/PaperEvidence.test.ts",
     "lint": "eslint src/",
     "typecheck": "tsc --noEmit",
     "mcp": "npx tsx src/mcp-stdio.ts",

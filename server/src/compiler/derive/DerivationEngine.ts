@@ -33,6 +33,7 @@ export interface DerivationModel {
   version: number;                                     // integer ≥ 1
   description?: string;
   assumptions?: ReadonlyArray<string>;
+  comparisonRequirements?: {unit: string; basis: string; operandAggregation: string; outputAggregation: string};
   inputs: ReadonlyArray<{
     name: string;
     type: string;                                      // lightweight tag: 'context' | 'volume' | 'concentration' | 'number' | 'quantity' | ...

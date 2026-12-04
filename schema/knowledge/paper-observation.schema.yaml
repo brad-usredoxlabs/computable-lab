@@ -1,0 +1,74 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/paper-observation.schema.yaml
+title: Paper observation
+description: A reported cell or a reproducible calculation from observations of a comparison.
+type: object
+allOf:
+  - $ref: './common.schema.yaml#/$defs/FAIRCommon'
+unevaluatedProperties: false
+required: [kind, id, origin, experiment, comparison, measurement, unit, uncertainty, significance]
+properties:
+  kind: {const: paper-observation}
+  id: {type: string, minLength: 1}
+  origin: {enum: [reported, derived]}
+  experiment:
+    allOf:
+      - $ref: './datatypes/source-citation.schema.yaml#/$defs/pin'
+      - type: object
+        properties: {type: {const: source-experiment}}
+  comparison:
+    type: object
+    additionalProperties: false
+    required: [interventionGroup, comparatorGroup]
+    properties:
+      interventionGroup: {type: string, minLength: 1}
+      comparatorGroup: {type: string, minLength: 1}
+  measurement:
+    allOf:
+      - $ref: './datatypes/source-citation.schema.yaml#/$defs/pin'
+      - type: object
+        properties: {type: {const: measurement-definition}}
+  unit: {type: string, minLength: 1}
+  value: {type: number}
+  uncertainty: {type: string, minLength: 1}
+  significance: {type: string, minLength: 1}
+  reported:
+    type: object
+    additionalProperties: false
+    required: [symbol, state, source, cell]
+    properties:
+      symbol: {type: string, minLength: 1}
+      state: {enum: [numeric, no_reported_change, not_detected, not_analyzed, unknown]}
+      source: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperPin'}
+      cell: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperSelection'}
+      contextSelections:
+        type: array
+        items: {$ref: './datatypes/source-citation.schema.yaml#/$defs/paperSelection'}
+  derivation:
+    type: object
+    additionalProperties: false
+    required: [model, inputs]
+    properties:
+      model:
+        allOf:
+          - $ref: './datatypes/source-citation.schema.yaml#/$defs/pin'
+          - type: object
+            properties: {type: {const: derivation-model}}
+      inputs:
+        type: object
+        minProperties: 1
+        additionalProperties:
+          allOf:
+            - $ref: './datatypes/source-citation.schema.yaml#/$defs/pin'
+            - type: object
+              properties: {type: {const: paper-observation}}
+oneOf:
+  - required: [reported]
+    properties: {origin: {const: reported}}
+    not: {required: [derivation]}
+    if: {properties: {reported: {type: object, properties: {state: {const: numeric}}}}}
+    then: {required: [value]}
+    else: {not: {required: [value]}}
+  - required: [derivation, value]
+    properties: {origin: {const: derived}}
+    not: {required: [reported]}

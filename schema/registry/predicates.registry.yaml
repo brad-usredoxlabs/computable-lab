@@ -234,6 +234,14 @@ predicates:
     object_kinds: ["process", "phenotype", "disease", "state"]
     description: "Subject measurement or observation indicates the object state"
 
+  - id: "CL:increases_relative_to_comparator"
+    label: "increases relative to comparator"
+    namespace: "CL"
+    family: "Measurement & Assay"
+    subject_kinds: ["chemical", "intervention"]
+    object_kinds: ["quantity"]
+    description: "A higher quantity under the intervention in a declared comparison. The assertion supplies the experiment and groups."
+
   # ── Association ─────────────────────────────────────────────────────
 
   - id: "SIO:000008"

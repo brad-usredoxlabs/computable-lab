@@ -1,0 +1,36 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/measurement-definition.schema.yaml
+title: Measurement definition
+description: Operational definition used to interpret or compare a reported quantity.
+type: object
+allOf:
+  - $ref: './common.schema.yaml#/$defs/FAIRCommon'
+unevaluatedProperties: false
+required: [kind, id, title, target, pool, basis, coverage, aggregation]
+properties:
+  kind: {const: measurement-definition}
+  id: {type: string, minLength: 1}
+  target: {$ref: './datatypes/ref.schema.yaml'}
+  pool:
+    allOf:
+      - $ref: './datatypes/source-citation.schema.yaml#/$defs/pin'
+      - type: object
+        properties: {type: {const: semantic-object}}
+  basis: {type: string, minLength: 1}
+  coverage: {type: string, minLength: 1}
+  denominatorRule: {type: string, minLength: 1}
+  aggregation: {type: string, minLength: 1}
+  fractionOf:
+    description: Reviewed numerator and total measurement definitions for a share.
+    type: object
+    additionalProperties: false
+    required: [component, total]
+    properties:
+      component: {$ref: '#/$defs/measurePin'}
+      total: {$ref: '#/$defs/measurePin'}
+$defs:
+  measurePin:
+    allOf:
+      - $ref: './datatypes/source-citation.schema.yaml#/$defs/pin'
+      - type: object
+        properties: {type: {const: measurement-definition}}

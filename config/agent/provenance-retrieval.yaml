@@ -211,6 +211,7 @@ sourceAdapters:
     sourceKind: record
     schemaIds:
       - https://computable-lab.com/schema/computable-lab/vendor-pdf.schema.yaml
+      - https://computable-lab.com/schema/computable-lab/paper-source.schema.yaml
     fields:
       - $.extractedText[*].text
     format: pdf-pages

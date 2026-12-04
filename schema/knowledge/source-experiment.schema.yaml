@@ -1,0 +1,24 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/source-experiment.schema.yaml
+title: Published experiment
+description: A cohort or experiment that may be reported by several publications.
+type: object
+allOf:
+  - $ref: './common.schema.yaml#/$defs/FAIRCommon'
+unevaluatedProperties: false
+required: [kind, id, title, experimentalUnit, groups]
+properties:
+  kind: {const: source-experiment}
+  id: {type: string, minLength: 1}
+  experimentalUnit: {type: string, minLength: 1}
+  groups:
+    type: object
+    minProperties: 1
+    propertyNames: {minLength: 1}
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [description]
+      properties:
+        description: {type: string, minLength: 1}
+        n: {type: integer, minimum: 1}

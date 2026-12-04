@@ -33,6 +33,17 @@ properties:
   description:
     type: string
 
+  comparisonRequirements:
+    description: Operational preconditions used when replaying a comparison of paper observations.
+    type: object
+    additionalProperties: false
+    required: [unit, basis, operandAggregation, outputAggregation]
+    properties:
+      unit: {type: string, minLength: 1}
+      basis: {type: string, minLength: 1}
+      operandAggregation: {type: string, minLength: 1}
+      outputAggregation: {type: string, minLength: 1}
+
   assumptions:
     type: array
     items:

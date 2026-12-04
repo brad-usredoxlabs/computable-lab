@@ -1,0 +1,21 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/paper-source.schema.yaml
+title: Paper source
+description: A publication and the particular PDF extraction reviewed by the scientist.
+type: object
+allOf:
+  - $ref: './common.schema.yaml#/$defs/FAIRCommon'
+unevaluatedProperties: false
+required: [kind, id, title, pdfSha256, extractor, extractedText]
+properties:
+  kind: {const: paper-source}
+  id: {type: string, minLength: 1}
+  title: {type: string, minLength: 1}
+  doi: {type: string, minLength: 1}
+  pdfSha256: {$ref: './datatypes/source-citation.schema.yaml#/$defs/hash'}
+  extractor:
+    type: string
+    minLength: 1
+    description: Reader, version, and settings used to produce these page-local lines.
+  extractedText:
+    $ref: './vendor-pdf.schema.yaml#/properties/extractedText'

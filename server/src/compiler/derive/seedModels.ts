@@ -177,5 +177,14 @@ function validateDerivationModel(parsed: unknown, pathFromRepoRoot: string): Der
     derivationModel.assumptions = obj.assumptions.filter((a): a is string => typeof a === 'string');
   }
 
+  if (obj.comparisonRequirements !== undefined) {
+    const fields = obj.comparisonRequirements as Record<string, unknown> | null;
+    if (!fields || typeof fields.unit !== 'string' || typeof fields.basis !== 'string'
+        || typeof fields.operandAggregation !== 'string' || typeof fields.outputAggregation !== 'string') {
+      throw new Error(`invalid derivation model: ${pathFromRepoRoot} comparison requirements are incomplete`);
+    }
+    derivationModel.comparisonRequirements = {unit: fields.unit, basis: fields.basis,
+      operandAggregation: fields.operandAggregation, outputAggregation: fields.outputAggregation};
+  }
   return derivationModel;
 }

@@ -1,0 +1,18 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/semantic-object.schema.yaml
+title: Semantic object
+type: object
+allOf:
+  - $ref: './common.schema.yaml#/$defs/FAIRCommon'
+  - $ref: './datatypes/semantic-vocabulary.schema.yaml#/$defs/typedObject'
+unevaluatedProperties: false
+required: [kind, id, title, objectType, bindings]
+properties:
+  kind: {const: semantic-object}
+  id: {type: string, minLength: 1}
+  objectType: {type: string}
+  bindings:
+    type: object
+    minProperties: 1
+    propertyNames: {pattern: '^[A-Za-z][A-Za-z0-9_-]*$'}
+    description: Stable binding IDs can be referenced by a mention in the displayed label.

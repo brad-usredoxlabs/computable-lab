@@ -1,0 +1,54 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/datatypes/semantic-vocabulary.schema.yaml
+title: Semantic object vocabulary
+description: Each object type declares its allowed role and value shapes. Binding keys are stable local identifiers.
+$defs:
+  reference: {$ref: './ref.schema.yaml'}
+  fraction:
+    oneOf:
+      - $ref: '#/$defs/reference'
+      - type: object
+        required: [pooled]
+        additionalProperties: false
+        properties:
+          pooled:
+            type: array
+            minItems: 2
+            uniqueItems: true
+            items: {$ref: '#/$defs/reference'}
+  referenceBinding:
+    type: object
+    required: [role, value]
+    additionalProperties: false
+    properties:
+      role: {enum: [measure, numerator, denominator, tissue]}
+      value: {$ref: '#/$defs/reference'}
+  fractionBinding:
+    type: object
+    required: [role, value]
+    additionalProperties: false
+    properties:
+      role: {const: lipid_fraction}
+      value: {$ref: '#/$defs/fraction'}
+  typedObject:
+    type: object
+    oneOf:
+      - properties:
+          objectType: {const: defined_quantity}
+          bindings:
+            type: object
+            additionalProperties:
+              oneOf:
+                - $ref: '#/$defs/referenceBinding'
+                - $ref: '#/$defs/fractionBinding'
+      - properties:
+          objectType: {const: specimen_fraction}
+          bindings:
+            type: object
+            additionalProperties:
+              oneOf:
+                - $ref: '#/$defs/fractionBinding'
+                - allOf:
+                    - $ref: '#/$defs/referenceBinding'
+                    - type: object
+                      properties: {role: {const: tissue}}

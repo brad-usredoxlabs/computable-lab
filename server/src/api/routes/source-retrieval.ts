@@ -6,13 +6,15 @@ import type {WorkingHistoryRequest} from '../../provenance/WorkingHistory.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {SourcePin} from '../../provenance/ActionContext.js';
+import {PaperEvidenceReader} from '../../knowledge/paper/PaperEvidence.js';
+import {withReadBudget} from '../../security/ReadBudget.js';
 import {retrievalAdmission} from '../../retrieval/SourceRollout.js';
 
 /** Browser projections use the same canonical source readers as MCP/native discussions. */
 export function registerSourceRetrievalRoutes(app:FastifyInstance,ctx:AppContext){
  const presentation=parse(readFileSync(new URL('../../../../config/agent/provenance-experience.yaml',import.meta.url),'utf8'));
  if(!ctx.validator.validate(presentation,'https://computable-lab.com/schema/computable-lab/query/provenance-experience.schema.yaml').valid)throw new Error('History presentation is unavailable.');
- const operations={'/sources/search':'lab.search','/sources/read':'lab.read_source','/sources/resolve':'resolve-pin','/sources/history':'lab.action_history','/sources/working-history':'working-history','/sources/historical-inventory':'historical-inventory','/sources/historical-history':'historical-history','/sources/recover-history':'recover-history'};
+ const operations={'/sources/search':'lab.search','/sources/read':'lab.read_source','/sources/replay-share-fold':'replay-share-fold','/sources/resolve':'resolve-pin','/sources/history':'lab.action_history','/sources/working-history':'working-history','/sources/historical-inventory':'historical-inventory','/sources/historical-history':'historical-history','/sources/recover-history':'recover-history'};
  for(const [path,name]of Object.entries(operations))app.post(path,async(request,reply)=>{
   reply.header('Cache-Control','no-store');
   const actor=await ctx.localIdentityService?.resolveRequestUser(request,{requireExplicitIdentity:true});
@@ -27,6 +29,15 @@ export function registerSourceRetrievalRoutes(app:FastifyInstance,ctx:AppContext
     const query=request.body as WorkingHistoryRequest;
     if(!ctx.validator.validate(query,'https://computable-lab.com/schema/computable-lab/query/working-history.schema.yaml#/$defs/request').valid)throw Object.assign(new Error('Invalid history request.'),{status:400});
     return recovery.history(query.target);
+   }
+   if(name==='replay-share-fold'){
+    const schema='https://computable-lab.com/schema/computable-lab/datatypes/source-citation.schema.yaml#/$defs/observationPin';
+    if(!ctx.validator.validate(request.body,schema).valid) return reply.code(400).send({error:'INVALID_OBSERVATION_PIN'});
+    const service=ctx.sourceRetrieval;
+    if(!service)throw new Error('Source reader unavailable.');
+    const reader=new PaperEvidenceReader(service.reads,service.versions);
+    const value=await withReadBudget(service.policy.budgets.maxSourceReadMs,()=>reader.replayShareFold(request.body as SourcePin));
+    return {value,unit:'fold',aggregation:'ratio of group summaries'};
    }
    if(name==='resolve-pin'){
     if(!ctx.sourceRetrieval)throw new Error('Source reader unavailable.');
