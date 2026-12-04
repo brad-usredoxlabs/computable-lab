@@ -4191,22 +4191,14 @@ export function createAgentOrchestrator(
                 onEvent?.({ type: 'agent_action', action: compiled.action });
                 onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: true, durationMs: 0 });
                 const resolvedLabel = (compiled.action.target && 'label' in compiled.action.target ? compiled.action.target.label : undefined) ?? ('tab' in (compiled.action.target ?? {}) ? (compiled.action.target as { tab: string }).tab : undefined) ?? compiled.action.surface ?? 'the workspace';
-                const verbLabel = compiled.action.action === 'focus' ? 'Focused on' : 'Opened';
-                // SEQ2FIX2 D4 (gate 2026-10-15_1420 leg C2-neg, trace 4v654u):
-                // on the sequences surface the server must NOT narrate an
-                // effect (verb + target) the client has not yet confirmed
-                // applying — the frame may still be refused client-side (the
-                // selectableKinds gate renders the honest refusal right after).
-                // The neutral line names no verb and no target; the client's
-                // applied/refused line is the source of truth. Other surfaces
-                // keep the existing note (pinned by
-                // AgentOrchestrator.workspaceAction.test.ts).
+                // The browser applies the action and can still report a routing diagnostic.
+                const requestLabel = compiled.action.action === 'focus' ? 'Focus requested for' : 'Navigation requested for';
                 const needsReview = compiled.action.surface && deps.surfaces?.get(compiled.action.surface)?.navigationReview;
                 const wsResult: AgentResult = needsReview
                   ? { success: true, notes: ['Workbench proposed for review. Accept the workspace proposal to continue.'] }
                   : surface === 'sequences'
                   ? { success: true, notes: ['Action sent — see the workspace.'] }
-                  : { success: true, notes: [`${verbLabel} ${resolvedLabel} — nothing was written.`] };
+                  : { success: true, notes: [`${requestLabel} ${resolvedLabel}.`] };
                 const summary: AgentSummary = {
                   traceId: tid,
                   surface: surfaceName,

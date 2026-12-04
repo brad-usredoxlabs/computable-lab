@@ -2617,6 +2617,7 @@ adapters:
           primaryAction: Save selected claims
           reason: Inspect evidence and edit each finding in the same conversation.
       useWhen:
+      - Take me to paper ingestion. Open Paper Intake to choose a PDF or enter a DOI.
       - Download the PDF of this paper, summarize its claims and link the graph and
         supporting lines.
       - Keep my wording, show the supported finding, correct a term, or draft a broader

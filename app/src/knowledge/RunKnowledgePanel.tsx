@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid'
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { request, type RunWorkspaceResponse } from '../shared/api/client';
 import {
@@ -126,7 +127,7 @@ function RunForms({
   function freeze(e: FormEvent<HTMLFormElement>) {
     const data = values(e),
       hash = JSON.stringify(data);
-    if (requestKey.current.hash !== hash) requestKey.current = { hash, id: crypto.randomUUID() };
+    if (requestKey.current.hash !== hash) requestKey.current = { hash, id: uuidv4() };
     void act(async () => {
       setReceipt('');
       const res = await post<Pin>('predictions', {

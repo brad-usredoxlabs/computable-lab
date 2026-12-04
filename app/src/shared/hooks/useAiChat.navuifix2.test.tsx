@@ -104,11 +104,8 @@ describe('useAiChat — L2-SUITE-A-uifix2 E: a delivered navigation agent_action
     expect(hasFalseBubble(result.current.messages)).toBe(false)
   })
 
-  it('a REFUSED nav (handler reports a block diagnostic) does NOT suppress the bubble (honest no-anything arm)', async () => {
+  it('shows the routing diagnostic when navigation is refused', async () => {
     frames(NAV_FRAME, NAV_DONE)
-    // The handler returns a diagnostic string — the action was BLOCKED (it did
-    // not apply). Like the F4 refused deckLayout mount, the bubble stays up:
-    // the workspace did not visibly change.
     const onAgentAction = vi.fn(() => 'The workspace could not open that tab. Nothing was changed.')
     const { result } = renderHook(() => useAiChat({ aiContext, onAgentAction }))
     await act(async () => {
@@ -116,9 +113,8 @@ describe('useAiChat — L2-SUITE-A-uifix2 E: a delivered navigation agent_action
     })
     await waitFor(() => expect(result.current.isStreaming).toBe(false), { timeout: 4000 })
     expect(onAgentAction).toHaveBeenCalledTimes(1)
-    // The block diagnostic is surfaced (the existing agent_action arm), AND the
-    // honest empty-success bubble is still there (the nav did not apply).
-    expect(hasFalseBubble(result.current.messages)).toBe(true)
+    expect(result.current.messages.some(message => message.content.includes('could not open that tab'))).toBe(true)
+    expect(hasFalseBubble(result.current.messages)).toBe(false)
   })
 
   it('the honest no-anything arm is intact: no nav frame, no proposal, no question STILL lands the bubble', async () => {

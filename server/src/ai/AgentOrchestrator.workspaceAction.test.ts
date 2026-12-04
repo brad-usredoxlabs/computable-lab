@@ -291,7 +291,7 @@ describe('AgentOrchestrator — workspace_action intent (EMIT IS GATED BY COMPIL
   it('a registered surface compiles: open-surface agent_action with the surface id', async () => {
     const store = mutationTripwire();
     const spine = fakeSpine([]);
-    const { events } = await runIntentTurn(
+    const { result, events } = await runIntentTurn(
       { intent: 'workspace_action', action: { action: 'open-surface', surface: 'analysis' } },
       { store, spine },
     );
@@ -299,6 +299,7 @@ describe('AgentOrchestrator — workspace_action intent (EMIT IS GATED BY COMPIL
     expect(actionEvents).toHaveLength(1);
     const payload = (actionEvents[0] as Extract<AgentEvent, { type: 'agent_action' }>).action;
     expect(payload).toMatchObject({ action: 'open-surface', surface: 'analysis' });
+    expect(result.notes).toEqual(['Navigation requested for analysis.']);
     const validator = await agentActionValidator();
     expect(validator.validate(payload, AGENT_ACTION_SCHEMA_ID).valid).toBe(true);
   });

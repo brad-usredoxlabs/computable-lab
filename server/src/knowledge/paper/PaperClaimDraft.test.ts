@@ -505,6 +505,19 @@ it('admits the private draft component and keeps chat, UI, source evidence and r
     } finally {
       metadata.close();
     }
+    const splashThread = { endpoint: 'event-editor' as const, threadId: 'paper-ingestion-from-splash', scope: 'RUN-prior-tab' };
+    const splash = await chat.run(actor, 'Take me to paper ingestion!\n', 'analysis', {
+      labwares: [], availableVerbs: [], eventSummary: '',
+      journeyThread: { ...splashThread, messageId: 'navigate-only', originRoute: '/splash' },
+    }, async emit => {
+      emit?.({type: 'agent_action', action: {action: 'open-surface', surface: 'paper-intake'}});
+      return {success: true, notes: []} as AgentResult;
+    }, () => {});
+    expect(splash.success, JSON.stringify(splash)).toBe(true);
+    const openedFromSplash = await chat.attach(actor, splashThread);
+    expect(openedFromSplash?.projection.route.split('?')[0]).toBe('/literature/paper-intake');
+    expect(splash.notes?.join(' ')).toContain('Enter a DOI or upload the PDF');
+
     const coldBinding = { ...binding, threadId: 'paper-from-new-chat' };
     const prompt =
       'Download the PDF at https://example.org/paper.pdf and summarize its claims. My claim is "' +

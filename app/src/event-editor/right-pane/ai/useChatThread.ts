@@ -303,7 +303,7 @@ export function useChatThread({
                 // break the chat turn (same wrapper as onDraftResult).
                 let mountText: string | void
                 try {
-                  mountText = onAgentAction?.(event.action)
+                  mountText = onAgentAction ? onAgentAction(event.action) : 'This page cannot apply workspace navigation.'
                 } catch {
                   mountText = 'Agent action failed to apply — nothing was written.'
                 }

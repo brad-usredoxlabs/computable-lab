@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAgentTask } from '../../agent/AgentTaskProvider'
@@ -195,7 +196,7 @@ function Intake() {
           taskId: task.taskId,
           actionId: action,
           expectedRevision: view.state.revision,
-          requestId: crypto.randomUUID(),
+          requestId: uuidv4(),
           intent: { ...edit, expectedVersion: expectedVersion ?? snapshot.draft.version },
         }),
       )

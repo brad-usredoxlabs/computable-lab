@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from 'uuid'
 import { useState, type FormEvent } from 'react';
 import { request } from '../shared/api/client';
 import { API_BASE, getCurrentUserId, getSessionToken } from '../shared/api/base';
@@ -35,7 +36,7 @@ function Dataset({ choices }: { choices: Choice[] }) {
     });
     setSnapshot(table);
     setId(id);
-    setExportId(crypto.randomUUID());
+    setExportId(uuidv4());
   };
   function build(e: FormEvent<HTMLFormElement>) {
     const observations = new FormData(e.currentTarget).getAll('observations');

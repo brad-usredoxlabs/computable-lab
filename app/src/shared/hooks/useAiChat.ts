@@ -1933,6 +1933,9 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             persistedIdsRef.current.add(assistantId)
             taskObserver.current?.(event.view)
             const owned=event.view.state.tasks.find(task=>task.taskId===event.view.state.activeTaskId)
+            if (taskObserver.current && owned?.currentActionId && owned.actions.some(action =>
+              action.actionId === owned.currentActionId && action.adapterId && action.status === 'pending'
+            )) handledProposalFrame = true
             const ownedTurn=owned?.turns?.find(turn=>turn.messageId===userMsg.id)??owned?.chatTurn
             taskSourcesRef.current=ownedTurn?.sources?.map(source=>({record_id:source.recordId,revision:source.revision,...(source.placementSnapshot?{placementSnapshot:source.placementSnapshot}:{})}))
             if(ownedTurn?.mode)turnMode=ownedTurn.mode
@@ -2638,7 +2641,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
                 (result.labwareAdditions?.length ?? 0) > 0 ||
                 (result.instrumentApplianceJobs?.length ?? 0) > 0 ||
                 recordCreationsDelivered
-              if (!askedQuestion && !deckLayoutDelivered && !navActionDelivered && !answerDelivered && !labwareOrApplianceDelivered && !handledProposalFrame) {
+              if (!askedQuestion && !deckLayoutDelivered && !navActionDelivered && !accumulated.some(frame => frame.type === 'agent_action') && !answerDelivered && !labwareOrApplianceDelivered && !handledProposalFrame) {
                 setMessages((prev) => [
                   ...prev,
                   {
