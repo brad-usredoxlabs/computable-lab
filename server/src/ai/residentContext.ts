@@ -78,7 +78,7 @@ export function buildPinnedVocab(limit = 40): string {
  * naturally small and lab-specific. Returns '' when no material is grounded
  * yet (caller falls back to the pinned vocab).
  */
-export async function buildInUseVocab(store: RecordStore, limit = 40): Promise<string> {
+export async function buildInUseVocab(store: Pick<RecordStore, 'list'>, limit = 40): Promise<string> {
   let records: Awaited<ReturnType<RecordStore['list']>>;
   try {
     records = await store.list({ kind: 'material' });
@@ -136,7 +136,7 @@ export function buildLabPreamble(profile?: LabProfile): string {
  */
 export async function buildResidentContext(
   registry: SchemaRegistry,
-  store?: RecordStore,
+  store?: Pick<RecordStore, 'list'>,
   labProfile?: LabProfile,
 ): Promise<string> {
   const preamble = buildLabPreamble(labProfile);

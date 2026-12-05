@@ -1,3 +1,5 @@
+import { committedChat, type WarmRef } from '../ai/warm/ChatWarmup.js';
+import { decisionHistoryKey, recentDecisions } from '../ai/surfaceDiscovery.js';
 import {loadInteractionAdapters} from './InteractionAdapters.js';
 import {currentAction} from '../provenance/ActionContext.js';
 import {readableCitationReferences} from '../retrieval/SourceTools.js';
@@ -18,7 +20,7 @@ import {withFileLock} from '../repo/withFileLock.js';
 import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {projectAgentTask,readAgentTask} from './TaskProjection.js';
 import {publishChatTurn,hasNativeTaskProposal} from './ChatTaskDelivery.js';
-import type {ChatTurn,ConversationBinding,RuntimeTask} from './types.js';
+import type {AgentTaskState,ChatTurn,ConversationBinding,RuntimeTask} from './types.js';
 import type {NativeReadTools} from '../ai/NativeReadTools.js';
 import {recordContextFacets} from '../ai/RecordContextFacets.js';
 
@@ -42,9 +44,7 @@ export class ChatTaskService {
   if(!thread||context.materialReturn||context.journeyReturn)return execute();
   const runtime=new AgentTaskRuntime(this.ctx,this.root,actor);
   let state=await runtime.attach({binding:{endpoint:thread.endpoint,threadId:thread.threadId,...(thread.scope?{scope:thread.scope}:{})}});
-  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {protocolLibraryContext?:boolean;sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string;dialogueTool?:{intent:string;inputField:string};contextSources?:string[];nativeReview?:{proposalField:string;readyMessage:string}}>};
-  const valid=this.ctx.validator.validate(policy,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/chatPolicy');
-  if(!valid.valid)throw new AgentRuntimeError('The chat task policy is unavailable.',503);
+  const policy=await this.chatPolicy();
   const reference=context.agentTaskTurn;
   if(reference){
    const checked=this.ctx.validator.validate(reference,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/boundTurn');
@@ -64,7 +64,9 @@ export class ChatTaskService {
   origin.searchParams.delete('agentConversation');origin.searchParams.delete('agentTask');
   origin.searchParams.delete('agentAction');
   const requestId=`chat-${contentHash(thread.messageId)}`;
-  const turn:ChatTurn={messageId:thread.messageId,requestHash:contentHash({prompt,surface,context}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
+  const discoveryScope=contentHash({surface,path:origin.pathname,project:object(context).projectId,
+    action:followup?reference?.actionId:null,sources:sources.map(s=>[s.recordId,s.revision])});
+  const turn:ChatTurn={discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
   const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn,...(reference?{reference}:{})});
   state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),begin);
   emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
@@ -84,33 +86,7 @@ export class ChatTaskService {
     let result:AgentResult;
 
     try{
-     const effectiveContext={...context};
-     delete effectiveContext.recordFacets;
-     const facets=await recordContextFacets(this.ctx,actor,context);
-     if(facets.facets.length)effectiveContext.recordFacets=facets.facets;
-     const deferredEvents:AgentEvent[]=[];
-     delete effectiveContext.sourceCitations;
-     const knownCitations=new Set((currentAction()?.retrievals?.()??[]).map(ref=>ref.citationId));
-     const priorCitations=await readableCitationReferences(this.ctx);if(priorCitations.length)effectiveContext.sourceCitations=priorCitations;
-     delete effectiveContext.agentDiscussionReadTools;
-     delete effectiveContext.agentDiscussionTool;
-     let nativeReads:NativeReadTools|null=null;
-     let nativeSnapshot:Record<string,unknown>|null=null;
-     let nativeProposalBasis:unknown;
-     const interaction=current.actions.find(action=>action.actionId===currentTurn.actionId),override=interaction?.adapterId?policy.interactionOverrides?.[interaction.adapterId]:undefined,effectivePolicy={...policy,...override};
-     const {InteractionController}=await import('./InteractionController.js'),controller=new InteractionController(this.ctx,this.root,actor);
-     const nativeContract=currentTurn.mode==='dialogue'&&interaction?await controller.nativeProposalContract(state.conversationId):null;
-     if(nativeContract)Object.assign(effectivePolicy,{dialogueInstruction:nativeContract.instruction,dialogueTool:{intent:'native_proposal',inputField:'proposal'},contextSources:nativeContract.contextSources,nativeReview:{proposalField:'nativeProposal',readyMessage:nativeContract.readyMessage}});
-     const contextSources=effectivePolicy.contextSources??['protocolLibrary','runExecution'];
-     if(!contextSources.includes('protocolLibrary'))delete effectiveContext.protocolLibrary;
-     if(!contextSources.includes('runExecution'))delete effectiveContext.runExecution;
-     if(contextSources.includes('protocolLibrary')&&policy.protocolLibraryContext&&context.runId){
-      try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
-     }
-     if(contextSources.includes('runExecution')&&context.runId){try{const {readRunExecution}=await import('../execution/RunExecution.js');const execution=await readRunExecution(this.ctx,actor,context.runId);effectiveContext.runExecution=execution as unknown as Record<string,unknown>}catch(error){effectiveContext.runExecution={unavailable:(error as Error).message}}}
-     if(current.currentActionId||current.context.componentSourceActionId){try{const native=await controller.chatContext(state.conversationId);nativeSnapshot=native;if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){if(nativeContract||current.context.componentSourceActionId)throw error;effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
-     if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
-     if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
+     const {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract}=await this.prepareContext(actor,state,current,currentTurn,context,policy);
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
      result=await execute(event=>{if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
@@ -209,6 +185,169 @@ export class ChatTaskService {
    return currentTurn.delivery!.result;
   });
  }
+ private async chatPolicy(){
+  const policy=parse(await readFile(new URL('../../../config/agent/chat-task.yaml',import.meta.url),'utf8')) as {protocolLibraryContext?:boolean;sourceContextFields:string[];dialogueEvents:string[];dialogueResultFields:string[];dialogueInstruction:string;interactionOverrides?:Record<string,{dialogueResultFields:string[];dialogueInstruction:string;dialogueTool?:{intent:string;inputField:string};contextSources?:string[];nativeReview?:{proposalField:string;readyMessage:string}}>};
+  const valid=this.ctx.validator.validate(policy,'https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/chatPolicy');
+  if(!valid.valid)throw new AgentRuntimeError('The chat task policy is unavailable.',503);
+  return policy;
+ }
+ private async prepareContext(actor:string,state:AgentTaskState,current:RuntimeTask,currentTurn:ChatTurn,
+   context:EditorContext,policy:Awaited<ReturnType<ChatTaskService['chatPolicy']>>) {
+     const effectiveContext={...context};
+     delete effectiveContext[decisionHistoryKey];
+     const priorDecisions = [];
+     const previousTurns=state.tasks.flatMap(t=>[t.chatTurn,...(t.turns??[])]).reverse();
+     for (const prior of previousTurns) {
+       if (!prior || prior.messageId===currentTurn.messageId) continue;
+       if (!currentTurn.discoveryScope || prior.discoveryScope!==currentTurn.discoveryScope) break;
+       if (prior.phase==='responded') priorDecisions.push(...prior.delivery?.result.surfaceDecisions??[]);
+     }
+     const decisions=recentDecisions(priorDecisions);
+     if (decisions.length) effectiveContext[decisionHistoryKey] = decisions;
+     delete effectiveContext.recordFacets;
+     const facets=await recordContextFacets(this.ctx,actor,context);
+     if(facets.facets.length)effectiveContext.recordFacets=facets.facets;
+     const deferredEvents:AgentEvent[]=[];
+     delete effectiveContext.sourceCitations;
+     const knownCitations=new Set((currentAction()?.retrievals?.()??[]).map(ref=>ref.citationId));
+     const priorCitations=await readableCitationReferences(this.ctx);if(priorCitations.length)effectiveContext.sourceCitations=priorCitations;
+     delete effectiveContext.agentDiscussionReadTools;
+     delete effectiveContext.agentDiscussionTool;
+     let nativeReads:NativeReadTools|null=null;
+     let nativeSnapshot:Record<string,unknown>|null=null;
+     let nativeProposalBasis:unknown;
+     const interaction=current.actions.find(action=>action.actionId===currentTurn.actionId),override=interaction?.adapterId?policy.interactionOverrides?.[interaction.adapterId]:undefined,effectivePolicy={...policy,...override};
+     const {InteractionController}=await import('./InteractionController.js'),controller=new InteractionController(this.ctx,this.root,actor);
+     const nativeContract=currentTurn.mode==='dialogue'&&interaction?await controller.nativeProposalContract(state.conversationId):null;
+     if(nativeContract)Object.assign(effectivePolicy,{dialogueInstruction:nativeContract.instruction,dialogueTool:{intent:'native_proposal',inputField:'proposal'},contextSources:nativeContract.contextSources,nativeReview:{proposalField:'nativeProposal',readyMessage:nativeContract.readyMessage}});
+     const contextSources=effectivePolicy.contextSources??['protocolLibrary','runExecution'];
+     if(!contextSources.includes('protocolLibrary'))delete effectiveContext.protocolLibrary;
+     if(!contextSources.includes('runExecution'))delete effectiveContext.runExecution;
+     if(contextSources.includes('protocolLibrary')&&policy.protocolLibraryContext&&context.runId){
+      try{const {protocolLibraryContext}=await import('../protocol/ProtocolLibrary.js');const library=await protocolLibraryContext(this.ctx,actor,context.runId,context.attachedProtocol?.recordId);const {events:_events,...deck}=object(library.graph);effectiveContext.protocolLibrary={...library,graph:deck,source:library.source?{...library.source,steps:undefined}:undefined}}catch(error){effectiveContext.protocolLibrary={unavailable:(error as Error).message}}
+     }
+     if(contextSources.includes('runExecution')&&context.runId){try{const {readRunExecution}=await import('../execution/RunExecution.js');const execution=await readRunExecution(this.ctx,actor,context.runId);effectiveContext.runExecution=execution as unknown as Record<string,unknown>}catch(error){effectiveContext.runExecution={unavailable:(error as Error).message}}}
+     if(current.currentActionId||current.context.componentSourceActionId){try{const native=await controller.chatContext(state.conversationId);nativeSnapshot=native;if(native){effectiveContext.nativeInteraction=native;nativeProposalBasis=object(native).proposalBasis}if(currentTurn.mode==='dialogue')nativeReads=await controller.chatReadTools(state.conversationId,native??undefined)}catch(error){if(nativeContract||current.context.componentSourceActionId)throw error;effectiveContext.nativeInteraction={...effectiveContext.nativeInteraction,inspectionUnavailable:(error as Error).message}}}
+     if(nativeReads)effectiveContext.agentDiscussionReadTools=nativeReads.definitions;
+     if(currentTurn.mode==='dialogue'&&effectivePolicy.dialogueTool)effectiveContext.agentDiscussionTool={...effectivePolicy.dialogueTool,...(nativeContract?{schema:nativeContract.schema}:{})};
+     const scope=await this.committedScope(actor,state,currentTurn.messageId);
+     effectiveContext[committedChat]={...scope,workspace:contentHash([current.context.surface,object(context).route,currentTurn.sources.map(s=>[s.recordId,s.revision]),
+       current.currentActionId, effectiveContext.nativeInteraction?.proposalBasis])};
+     return {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract};
+ }
+  private async committedScope(actor: string, state: AgentTaskState, exclude: string) {
+    const acl = await this.ctx.authorizationService.buildAclSnapshot();
+    const access = contentHash([acl.policyEnvelopes.map((r) => [r.recordId, token(r)]).sort(), acl.groups]);
+    const turns = state.tasks
+      .flatMap((task) => [task.chatTurn, ...(task.turns ?? [])])
+      .filter((t): t is ChatTurn => t?.phase === 'responded' && !!t.delivery && t.messageId !== exclude)
+      .slice(-10);
+    const history: import('../ai/types.js').ConversationHistoryMessage[] = [];
+    for (const turn of turns) {
+      let allowed = true;
+      for (const source of turn.sources) {
+        const record = await this.ctx.store.get(source.recordId);
+        if (
+          !record ||
+          token(record) !== source.revision ||
+          !(await this.ctx.authorizationService.canAccess(actor, 'read', record, acl))
+        ) {
+          allowed = false;
+          break;
+        }
+      }
+      if (!allowed) continue;
+      const delivery = turn.delivery!,
+        result = delivery.result;
+      const citations = result.sourceCitations ?? [];
+      if (
+        citations.length &&
+        (await readableCitationReferences(this.ctx, citations)).length !== citations.length
+      )
+        continue;
+      const answer =
+        result.error ||
+        result.clarificationNeeded ||
+        result.notes?.join('\n') ||
+        'The request is ready for review.';
+      history.push(
+        { role: 'user', content: delivery.prompt.trim().slice(0, 8000) },
+        { role: 'assistant', content: answer.trim().slice(0, 8000) },
+      );
+    }
+    const records: Pick<AppContext['store'], 'list'> = {
+      list: async (filter) => {
+        const selected = await this.ctx.store.list(filter);
+        const visible = await Promise.all(
+          selected.map((r) => this.ctx.authorizationService.canAccess(actor, 'read', r, acl)),
+        );
+        return selected.filter((_, i) => visible[i]);
+      },
+    };
+    return {
+      actor,
+      conversationId: state.conversationId,
+      access,
+      history,
+      hasCommittedTurns: turns.length > 0,
+      records,
+    };
+  }
+  async checkWarmReference(actor: string, ref: WarmRef) {
+    const runtime = new AgentTaskRuntime(this.ctx, this.root, actor),
+      state = await runtime.get(ref.conversationId);
+    if (state.revision !== ref.revision || !state.tasks.length)
+      throw new AgentRuntimeError('Stale conversation revision.', 409);
+    const projection = projectAgentTask(this.ctx, state).projection;
+    const current = state.tasks.find((t) => t.taskId === projection.taskId),
+      last = current?.turns?.at(-1) ?? current?.chatTurn;
+    if (!current || !last?.delivery || last.phase !== 'responded')
+      throw new AgentRuntimeError('The turn has not settled.', 409);
+    await this.checkSources(actor, current, current.chatTurn);
+    if (last !== current.chatTurn) await this.checkSources(actor, current, last);
+    return { runtime, state, projection, current, last };
+  }
+  async nextChatPrefix(actor: string, ref: WarmRef) {
+    return withReadActor({ userId: actor }, async () => {
+      const { runtime, state, projection, current, last } = await this.checkWarmReference(actor, ref);
+      const actionId = current.currentActionId ?? projection.componentSourceActionId;
+      const turn: ChatTurn = {
+        ...last,
+        messageId: '',
+        ...(actionId ? { actionId } : {}),
+        mode: projection.turnPurpose === 'continue' ? 'dialogue' : 'preview',
+      };
+      if (!actionId) delete turn.actionId;
+      const context: EditorContext = {
+        labwares: [],
+        eventSummary: '',
+        vocabPackId: 'general',
+        availableVerbs: [],
+        ...object(current.context.editorContext),
+      };
+      const { effectiveContext, effectivePolicy, facets, nativeReads } = await this.prepareContext(
+        actor,
+        state,
+        current,
+        turn,
+        context,
+        await this.chatPolicy(),
+      );
+      if (turn.mode === 'dialogue')
+        effectiveContext.agentDiscussionInstruction = effectivePolicy.dialogueInstruction;
+      await facets.verifyCurrent();
+      await nativeReads?.verifyCurrent();
+      if ((await runtime.get(ref.conversationId)).revision !== ref.revision)
+        throw new AgentRuntimeError('The conversation changed.', 409);
+      const scope = effectiveContext[committedChat]!;
+      return {
+        scope,
+        surface: current.context.surface as AiSurface,
+        context: effectiveContext,
+        history: scope.history,
+      };
+    });
+  }
  private async checkSources(actor:string,task:RuntimeTask,turn=task.chatTurn){
   for(const source of turn?.sources??[]){
    const record=await this.ctx.store.get(source.recordId);

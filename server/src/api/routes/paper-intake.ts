@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {PaperProofReader} from '../../knowledge/paper/PaperProofReader.js';
+import { roles } from '../../knowledge/paper/PaperClaimExtraction.js';
 import {PaperSharing} from '../../knowledge/paper/PaperSharing.js';
 import type {SourceVersion} from '../../retrieval/types.js';
 import { createHash } from 'node:crypto';
@@ -76,11 +77,27 @@ export function registerPaperIntakeRoutes(
           return service.acquire(actor(req), review.id, req.body, req.query.fileName?.slice(0, 256));
         },
       );
-      routes.get<{Querystring:{objectType:string;role:string;q:string}}>('/terms',async req=>{
-        const {objectType,role,q}=req.query;
-        if(!ctx.paperClaimDrafts||typeof q!=='string'||q.length<2||q.length>256||typeof role!=='string'||typeof objectType!=='string')throw new PaperInputError('Choose a role and enter a search term.');
-        return {results:await ctx.paperClaimDrafts.terms(actor(req),objectType,role,q)};
+      routes.get('/ontology-settings', async req => ({
+        defaults: roles,
+        effective: await ctx.paperClaimDrafts!.ontologySettings.vocabulary(actor(req)),
+      }));
+      routes.put('/ontology-settings', async req => {
+        const body = z.object({
+          objectType: z.string(), role: z.string(), prefixes: z.array(z.string()).nullable(),
+        }).strict().safeParse(req.body);
+        if (!body.success) throw new PaperInputError('Choose an object type, role and ontology prefixes.');
+        const { objectType, role, prefixes } = body.data;
+        return { prefixes: await ctx.paperClaimDrafts!.ontologySettings.set(actor(req), objectType, role, prefixes) };
       });
+      routes.get<{ Querystring: { objectType: string; role: string; q: string; scope?: string } }>(
+        '/terms', async req => {
+          const { objectType, role, q, scope } = req.query;
+          if (!ctx.paperClaimDrafts || typeof q !== 'string' || q.trim().length < 2 || q.length > 256 ||
+              typeof role !== 'string' || typeof objectType !== 'string' || (scope !== undefined && scope !== 'all'))
+            throw new PaperInputError('Choose a role and enter a search term.');
+          return { results: await ctx.paperClaimDrafts.terms(actor(req), objectType, role, q, scope) };
+        },
+      );
       const sharing=new PaperSharing(ctx);
       const proofs=ctx.paperProofs=new PaperProofReader(ctx,blobs);
       const shareChoice=z.object({publication:z.string().min(1).max(128),candidate:z.string().min(1).max(128),claim:z.string().min(1).max(128),principalId:z.string().min(1).max(128),principalType:z.enum(['user','group']),mode:z.enum(['claim','evidence','pdf','revoke'])}).strict();

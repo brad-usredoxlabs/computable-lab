@@ -92,6 +92,8 @@ export interface ResolveOptions {
   kinds?: string[];
   /** Bias toward a material layer (concept/spec/instance/aliquot). */
   level?: MaterialLevel;
+  /** CURIE prefixes requested by the picker, applied before result limits. */
+  namespaces?: string[];
   /** Max candidates to return (default 20). */
   limit?: number;
   /**
@@ -109,4 +111,5 @@ export type ResolveProvider = (
   term: string,
   limit: number,
   signal: AbortSignal,
+  namespaces?: string[],
 ) => Promise<ProviderHit[]>;

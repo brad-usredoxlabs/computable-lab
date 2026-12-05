@@ -1,5 +1,8 @@
 import {sourceRetrievalGuidance} from '../retrieval/SourceTools.js';
 import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext,componentTransitionIds} from './nativeDialogue.js';
+import { committedChat, type ChatWarmup } from './warm/ChatWarmup.js';
+import type { WarmPrefix } from './warm/PromptWarmupManager.js';
+import { boundedContinuation, boundedDiscovery, createSurfaceDiscovery, decisionHistoryKey, discoveryPolicy, discoveryTools, lookupTool, recentDecisions, withDiscoveryIntent, type SurfaceDecision } from './surfaceDiscovery.js';
 import {componentCatalogueGrounding} from './componentCatalogueGrounding.js';
 import {object} from '../revisions/RecordRevisionService.js';
 import type {ComponentCatalogue} from '../agent-runtime/ComponentCatalogue.js';
@@ -1237,6 +1240,8 @@ export interface AgentOrchestratorDeps extends ResolveMentionDeps {
    * tool-bearing turns. Computed once at construction.
    */
   residentContext?: string;
+  residentForChat?: (records:Pick<import('../store/types.js').RecordStore,'list'>)=>Promise<string>;
+  chatWarmup?:ChatWarmup;
   /**
    * PROTO-AI-12 §4 shadow-router block (log-only, zero authority). MISSING =
    * fully OFF: zero router calls, zero telemetry writes. Endpoints are DATA —
@@ -1413,8 +1418,14 @@ export function createAgentOrchestrator(
    * token prefixes diverge at the very start of the system region (measured:
    * 3 common tokens when the warm omitted tools).
    */
-  function buildToolDefs(forceDraftTool?: boolean, toolFilter?: readonly string[], nativeContext?:EditorContext) {
-    if(nativeContext&&isNativeDialogue(nativeContext))return [nativeDialogueTool(intentToolDef,nativeContext,deps.sequenceActionSchema),...(nativeContext.agentDiscussionReadTools??[])];
+  const discovery = discoveryPolicy.enabled && deps.surfaces ? createSurfaceDiscovery(deps.surfaces, deps.componentDiscovery) : undefined;
+  const forcedIntent = discovery ? withDiscoveryIntent(intentToolDef) : intentToolDef;
+  const staticPrefix = discovery ? [discovery.prefix]
+    : discoveryPolicy.enabled && deps.componentDiscovery ? ['Component discovery is unavailable. Ask for a registered destination before proposing navigation.'] : [];
+  function buildToolDefs(forceDraftTool?: boolean, toolFilter?: readonly string[], nativeContext?:EditorContext, surface?: string, allowDiscovery = true) {
+    const offeredDiscovery = discovery && allowDiscovery
+      ? discoveryTools.filter(t => !toolFilter || toolFilter.includes(t.function.name)) : [];
+    if(nativeContext&&isNativeDialogue(nativeContext))return [nativeDialogueTool(intentToolDef,nativeContext,deps.sequenceActionSchema),...(nativeContext.agentDiscussionReadTools??[]), ...offeredDiscovery];
     if (forceDraftTool) {
       // Draft mode offers the model a SINGLE forced emission tool whose own
       // schema is the constrained menu (event_graph | deck_layout), keeping
@@ -1425,9 +1436,25 @@ export function createAgentOrchestrator(
       // Sequences surface (main): the sequence_action arm is added to the
       // same construction-time def by a per-surface clone below — Ajv stays
       // the sole authority; this only widens the offered enum.
-      return [deps.sequenceActionSchema ? sequenceIntentTool(intentToolDef, deps.sequenceActionSchema) : intentToolDef];
+      //
+      // PROMPT-WEIGHT-1: the widening is SURFACE-gated. The sequence_action
+      // schema is the ENTIRE DNA/oligo authoring contract expanded inline —
+      // measured 82.8 KB of schema, taking the intent tool from 52.8 KB to
+      // 112.5 KB (~+16.6k prompt tokens) on EVERY draft turn. Only the
+      // sequences surface can emit a sequence_action, and the system-prompt
+      // side of this same contract is already gated on the surface two
+      // functions up (see the `args.surface==='sequences'` guidance push) —
+      // shipping the arm to every other surface was pure prompt weight, paid
+      // on every turn's prefill.
+      const terminal = offeredDiscovery.length ? forcedIntent : intentToolDef;
+      return [deps.sequenceActionSchema && surface === 'sequences'
+        ? sequenceIntentTool(terminal, deps.sequenceActionSchema)
+        : terminal];
     }
-    const allToolDefs = toolBridge.getToolDefinitions();
+    const bridgeDefs = toolBridge.getToolDefinitions();
+    const allToolDefs = discovery
+      ? [...bridgeDefs.filter(d => !discoveryTools.some(t => t.function.name === d.function.name)), ...offeredDiscovery]
+      : bridgeDefs;
     const baseToolDefs = toolFilter
       ? allToolDefs.filter((d) => toolFilter.includes(d.function.name))
       : allToolDefs;
@@ -1459,10 +1486,10 @@ export function createAgentOrchestrator(
     const dialogue=isNativeDialogue(args.context);
     const forceDraftTool = !dialogue&&(args.surface === 'sequences' ? true : args.forceDraftTool ?? defaultForceDraftTool);
     if(dialogue){
-      const component=args.context.nativeInteraction?.component,sections=[nativeDialoguePrompt(args.context)];
+      const component=args.context.nativeInteraction?.component,sections=[...staticPrefix,nativeDialoguePrompt(args.context)];
       if(deps.componentDiscovery&&typeof component==='string')sections.push(await componentCatalogueGrounding(deps.componentDiscovery,component,args.context.nativeInteraction?.lifecycle as import('../agent-runtime/ComponentContinuation.js').ComponentLifecycle|undefined));
       const historyMessages=(args.history??[]).map(normalizeHistoryMessage).filter((m):m is ChatMessage=>m!==null);
-      return {messages:[{role:'system',content:sections.join('\n\n')},...historyMessages.slice(-historyTurns)],tools:buildToolDefs(false,args.toolFilter,args.context),tool_choice:'auto'};
+      return {messages:[{role:'system',content:sections.join('\n\n')},...(historyTurns>0?historyMessages.slice(-historyTurns):[])],tools:buildToolDefs(false,args.toolFilter,args.context),tool_choice:'auto'};
     }
     const systemPrompt = args.surface
       ? buildSurfaceAwarePrompt(args.surface, args.context)
@@ -1471,15 +1498,17 @@ export function createAgentOrchestrator(
     // analysis-composition.yaml `grounding:`); the kind set is that policy's
     // own referenceKinds. Zero surface names, zero kind nouns here (repo rule
     // #1). No store ⇒ no scan, no block.
-    const groundingBlock = deps.store
-      ? await buildAnalysisGroundingBlockForSurface(deps.store, args.surface)
+    const chatRecords=args.context[committedChat]?.records;
+    const records=chatRecords??deps.store;
+    const groundingBlock = records
+      ? await buildAnalysisGroundingBlockForSurface(records, args.surface)
       : null;
     // PB-CH-6 fix1 F1: the WORKSTATE COMPOSE RULES block. Membership is DATA
     // (config/drafting/workstate-composition.yaml `rules.surfaces`); zero
     // surface names here (repo rule #1). No store scan — pure policy text.
     const workstateRulesBlock = buildWorkstateRulesBlockForSurface(args.surface);
-    const systemSections: string[] = [systemPrompt,sourceRetrievalGuidance];
-    if(deps.componentDiscovery)systemSections.push(await componentCatalogueGrounding(deps.componentDiscovery));
+    const systemSections: string[] = [...staticPrefix,systemPrompt,sourceRetrievalGuidance];
+    if(!discoveryPolicy.enabled && deps.componentDiscovery)systemSections.push(await componentCatalogueGrounding(deps.componentDiscovery));
     if(args.surface==='sequences' && deps.sequenceActionSchema){
       // HARNESS-SEQ-2: the navigation bullet names the DECLARED tab vocabulary
       // straight from the surfaces registry entry (data, not literals — repo
@@ -1501,7 +1530,8 @@ export function createAgentOrchestrator(
       'Examples: '+JSON.stringify((deps.sequenceActionSchema.oneOf as Array<Record<string,unknown>>).flatMap(variant=>variant.examples??[])),
     );
     }
-    if (deps.residentContext) systemSections.push(deps.residentContext);
+    const resident=chatRecords && deps.residentForChat ? await deps.residentForChat(chatRecords) : deps.residentContext;
+    if (resident) systemSections.push(resident);
     systemSections.push(SUBMIT_SUGGESTION_INSTRUCTION);
     if (forceDraftTool) {
       const draftingPolicy = loadShorthandDraftingPolicy();
@@ -1520,11 +1550,11 @@ export function createAgentOrchestrator(
       ? args.history.map(normalizeHistoryMessage).filter((m): m is ChatMessage => m !== null)
       : [];
 
-    const tools = buildToolDefs(forceDraftTool, args.toolFilter);
+    const tools = buildToolDefs(forceDraftTool, args.toolFilter, undefined, args.surface);
     return {
       messages: [
         { role: 'system', content: systemSections.join('\n\n---\n\n') },
-        ...historyMessages.slice(-historyTurns),
+        ...(historyTurns>0?historyMessages.slice(-historyTurns):[]),
       ],
       tools,
       tool_choice: forceDraftTool
@@ -1540,15 +1570,35 @@ export function createAgentOrchestrator(
 
   return {
     buildPrefixRequest,
-
     async run(request: AgentRequest): Promise<AgentResult> {
-      const { prompt, context, history, surface, toolFilter, onEvent, attachments, enableThinking, deterministicOnly, clarificationAnswers } = request;
+      const decisions: SurfaceDecision[] = [];
+      const result = await runTurn(request, d => { decisions.unshift(d); });
+      return decisions.length ? {...result, surfaceDecisions: recentDecisions(decisions)} : result;
+    },
+  };
+
+  async function runTurn(request: AgentRequest, remember:(d:SurfaceDecision)=>void): Promise<AgentResult> {
+      const { prompt, context, surface, toolFilter, onEvent, attachments, enableThinking, deterministicOnly, clarificationAnswers } = request;
+      const chatScope=context[committedChat];
+      const history=chatScope?.hasCommittedTurns ? chatScope.history : request.history;
       const effectivePrompt = appendClarificationAnswersToPrompt(prompt, clarificationAnswers);
       // Draft-flow gating: an explicit request value always wins (the
       // event-editor dock sends forceDraftTool: true; Precompile mode sends
       // deterministicOnly). Otherwise agentConfig.draftFlowMode decides.
       const nativeDialogue=isNativeDialogue(context);
       const forceDraftTool = !nativeDialogue&&(surface === 'sequences' ? true : request.forceDraftTool ?? (!deterministicOnly && defaultForceDraftTool));
+      const priorDecisions = recentDecisions((context[decisionHistoryKey] ?? []).filter(d => d.revision === discovery?.revision));
+      const navigation = !nativeDialogue && !deterministicOnly && !attachments?.length && !clarificationAnswers?.length
+        ? discovery?.navigation(prompt, priorDecisions[0]) : undefined;
+      if (navigation) {
+        remember(navigation.decision);
+        if (navigation.decision.unresolved || !navigation.candidates.length) {
+          const options = navigation.candidates.filter(c => navigation.decision.ids.includes(c.id)).map(c => c.label);
+          const question = options.length ? `Which destination did you mean, ${options.join(' or ')}?` : 'I could not find that destination. Which workspace would you like to open?';
+          onEvent?.({type:'text_delta',delta:question});
+          return {success:true,notes:[question],proseDeliverable:true};
+        }
+      }
       const runPreflight = nativeDialogue||surface === 'sequences' ? false : deterministicOnly
         ? true
         : request.forceDraftTool === true
@@ -2382,22 +2432,23 @@ export function createAgentOrchestrator(
       // itself comes from buildPrefixMessages, the same render path the
       // background prompt warmer uses.
       let messages: ChatMessage[];
+      let prefix:WarmPrefix;
       if (isDocDiscussionTurn) {
-        const systemSections: string[] = [effectiveSystemPrompt];
-        if(deps.componentDiscovery)systemSections.push(await componentCatalogueGrounding(deps.componentDiscovery));
+        const systemSections: string[] = [...staticPrefix,effectiveSystemPrompt];
+        if(!discoveryPolicy.enabled && deps.componentDiscovery)systemSections.push(await componentCatalogueGrounding(deps.componentDiscovery));
         for (const m of attachmentMessages) {
           if (typeof m.content === 'string' && m.content.length > 0) systemSections.push(m.content);
         }
         if (resolvedContextMessage) systemSections.push(resolvedContextMessage);
-        messages = [
-          { role: 'system', content: systemSections.join('\n\n---\n\n') },
-          ...historyMessages.slice(-historyTurns),
-          { role: 'user', content: prompt },
-        ];
+        const tools=discovery?discoveryTools.filter(t=>!toolFilter||toolFilter.includes(t.function.name)):[];
+        prefix={messages:[{role:'system',content:systemSections.join('\n\n---\n\n')},...(historyTurns>0?historyMessages.slice(-historyTurns):[])],tools,tool_choice:'auto'};
+        messages=[...prefix.messages,{role:'user',content:prompt}];
       } else {
         const volatileParts: string[] = [];
+        if (navigation) volatileParts.push('Registry-resolved navigation. Use workspace_action open-surface with '+navigation.decision.ids[0]+'. The compiler binds the target.');
         const volatileContext = nativeDialogue?nativeDialogueContext(context):buildVolatileContextMessage(context);
         if (volatileContext) volatileParts.push(volatileContext);
+        if (priorDecisions.length) volatileParts.push('Previous registry decisions: '+JSON.stringify(priorDecisions));
         if(nativeDialogue)for(const attachment of attachmentMessages)if(attachment.content)volatileParts.push(attachment.content);
         if (resolvedContextMessage) volatileParts.push(resolvedContextMessage);
         // SHORTHAND-CHAT OQ1 fallback: when answers could not fold 1:1, the
@@ -2413,16 +2464,14 @@ export function createAgentOrchestrator(
         const userContent = (volatileParts.length > 0
           ? `${volatileParts.join('\n\n')}\n\n[User request]\n${prompt}`
           : prompt) + reextractionBlock;
-        messages = [
-          ...(await buildPrefixRequest({
+        prefix=await buildPrefixRequest({
             context,
             ...(surface ? { surface } : {}),
             ...(history ? { history } : {}),
-            ...(forceDraftTool ? { forceDraftTool } : {}),
+            forceDraftTool,
             ...(toolFilter ? { toolFilter } : {}),
-          })).messages,
-          { role: 'user', content: userContent },
-        ];
+          });
+        messages=[...prefix.messages,{role:'user',content:userContent}];
       }
 
       // Append the structured output tool (#8): the agent finalizes by calling
@@ -2431,10 +2480,13 @@ export function createAgentOrchestrator(
       // only this terminal tool and sets tool_choice to require it.
       // buildToolDefs is shared with the prompt-warm prefix so warm and real
       // requests render identical tool blocks (prefix-relevant).
-      const toolDefs = isDocDiscussionTurn ? [] : buildToolDefs(forceDraftTool, toolFilter,context);
+      let toolDefs = prefix.tools ?? [];
+      const affinity=chatScope ? deps.chatWarmup?.affinity(chatScope,prefix,enableThinking) : deriveContextCacheKey(surface,context);
       let outputLimit=inferenceConfig.maxTokens;
       if(outputLimit===undefined)try{outputLimit=await inferenceClient.getModelOutputLimit?.(model)}catch{console.warn(`[agent ${tid}] model output allowance is unavailable; leaving the output limit unspecified`)}
-      const effectiveMaxTurns = isDocDiscussionTurn ? 1 : maxTurns;
+      let effectiveMaxTurns = isDocDiscussionTurn ? 1 : maxTurns;
+      let discoveryReads = 0;
+      let lastQuery: ReturnType<NonNullable<typeof discovery>['resolve']> | undefined;
       const totalUsage = { promptTokens: 0, completionTokens: 0 };
       console.log(`[agent ${tid}] tools=${toolDefs.length}${toolFilter ? ' (filtered)' : ''} docDiscussion=${isDocDiscussionTurn} maxTurns=${effectiveMaxTurns}`);
 
@@ -2472,14 +2524,12 @@ export function createAgentOrchestrator(
             ...(outputLimit!==undefined?{max_tokens:outputLimit}:{}),
             // Routes this request to the slot holding the background-warmed
             // prefix for this editor context (llama.cpp fork; no-op elsewhere).
-            cache_key: deriveContextCacheKey(surface, context),
+            ...(affinity ? {cache_key:affinity,...(chatScope?{cache_prompt:true}:{})} : {}),
             ...(enableThinking !== undefined ? { enableThinking } : {}),
           };
           if (toolDefs.length > 0) {
             completionReq.tools = toolDefs;
-            completionReq.tool_choice = forceDraftTool
-              ? { type: 'function', function: { name: AGENT_INTENT_TOOL_NAME } }
-              : 'auto';
+            completionReq.tool_choice = prefix.tool_choice ?? 'auto';
           }
 
           // Accumulators for the streaming response
@@ -2601,13 +2651,11 @@ export function createAgentOrchestrator(
           // KV-cache observability (llama.cpp only): how much of this turn's
           // prompt was served from cache. The compiled-context warmer's whole
           // job is making `cached` ≈ the full prefix on the first turn.
-          if (lastTimings?.prompt_n != null) {
-            const cached = lastTimings.cache_n ?? 0;
-            const total = lastTimings.prompt_n + cached;
-            console.log(
-              `[agent ${tid}] prefill: ${lastTimings.prompt_n} new + ${cached} cached tokens` +
-              `${total > 0 ? ` (${Math.round((100 * cached) / total)}% reused)` : ''}`,
-            );
+          const cachedTokens=lastTimings?.cache_n ?? streamUsage?.prompt_tokens_details?.cached_tokens;
+          if(cachedTokens!==undefined) {
+            const total=streamUsage?.prompt_tokens ?? (lastTimings?.prompt_n!==undefined?lastTimings.prompt_n+cachedTokens:undefined);
+            console.log(`[agent ${tid}] prefill: ${cachedTokens} cached tokens`+
+              (total?` (${Math.round(100*cachedTokens/total)}% reused)`:''));
           }
 
           // Reassemble the final assistant message
@@ -2683,17 +2731,75 @@ export function createAgentOrchestrator(
         const choice = response.choices[0];
           const nativeUsage={...totalUsage,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens,turns:turn+1,toolCalls:totalToolCalls};
           const finishNative=(result:AgentResult)=>{turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice?.finish_reason??'stop',promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});logAgentSummary(tid,{traceId:tid,surface:surfaceName,model,success:result.success,elapsedMs:Date.now()-t0,turns:turnStats,totals:{turns:turn+1,toolCalls:totalToolCalls,promptTokens:totalUsage.promptTokens,completionTokens:totalUsage.completionTokens,totalTokens:totalUsage.promptTokens+totalUsage.completionTokens},resolvedMentions:resolvedMentionsCount,bypass:null,...(result.error?{error:result.error}:{})});return result;};
+        if (discovery && choice?.message.tool_calls?.length) {
+          const calls = choice.message.tool_calls;
+          const inspections = calls.flatMap(call=>{
+            const name = call.function.name;
+            let args;
+            try { args = JSON.parse(call.function.arguments); } catch { args = null; }
+            if (name===AGENT_INTENT_TOOL_NAME && forceDraftTool && !isDocDiscussionTurn && args?.intent==='discover') {
+              const {tool,...input} = args.discovery ?? {};
+              return [{call,name:tool,input,valid:Object.keys(args).every(k=>k==='intent'||k==='discovery')}];
+            }
+            return discoveryTools.some(t=>t.function.name===name) ? [{call,name,input:args,valid:toolDefs.some(t=>t.function.name===name)}] : [];
+          });
+          if (inspections.length || isDocDiscussionTurn) {
+            if (inspections.length!==1 || calls.length!==1 || !inspections[0]!.valid || discoveryReads>=discoveryPolicy.readRounds)
+              return {success:false,error:'Discovery requires one read-only lookup within the inspection budget.'};
+            const {call,name,input} = inspections[0]!;
+            if (!discoveryTools.some(t=>t.function.name===name) || (toolFilter && !toolFilter.includes(name)))
+              return {success:false,error:'That inspection is unavailable in this context.'};
+            messages.push(choice.message);
+            const started=Date.now();
+            let content:string,success=true;
+            onEvent?.({type:'tool_call',toolName:name,args:input??{}});
+            try {
+              if (name===lookupTool.function.name) {
+                const lookup=discovery.resolve(input);
+                if (input?.query) lastQuery=lookup;
+                remember(lookup.decision);
+                content=boundedDiscovery(lookup);
+              } else {
+                const inspected=await discovery.read(name,input);
+                const contracts = inspected.components.flatMap(c => 'revision' in c && typeof c.revision==='string'
+                  ? [{id:String(c.id),section:inspected.section,revision:c.revision}] : []);
+                if (contracts.length) remember({revision:discovery.revision,ids:contracts.map(c=>c.id),contracts,unresolved:false});
+                content=boundedDiscovery(inspected);
+              }
+            } catch {
+              success=false; content=JSON.stringify({error:'Inspection unavailable or invalid. Check the requested IDs and section.'});
+            }
+            const durationMs=Date.now()-started;
+            totalToolCalls++;
+            turnToolStats.push({name,durationMs,success});
+            onEvent?.({type:'tool_result',toolName:name,success,durationMs});
+            messages.push({role:'tool',tool_call_id:call.id,content});
+            turnStats.push({turn:turn+1,durationMs:Date.now()-turnStart,finishReason:choice.finish_reason,promptTokens:response.usage?.prompt_tokens??0,completionTokens:response.usage?.completion_tokens??0,tools:turnToolStats});
+            discoveryReads++;
+            if (discoveryReads === discoveryPolicy.readRounds) {
+              toolDefs = isDocDiscussionTurn ? [] : buildToolDefs(forceDraftTool,toolFilter,context,surface,false);
+            }
+            effectiveMaxTurns++;
+            continue;
+          }
+        }
         if(nativeDialogue&&choice){
           if(choice.finish_reason==='length')return finishNative({success:false,error:'The model response was cut off before a complete answer or form proposal was returned. No changes were saved.',usage:nativeUsage});
           const nativeMessage=choice.message;
           if(!nativeMessage.tool_calls?.length){const text=typeof nativeMessage.content==='string'?nativeMessage.content.trim():'';return finishNative(text?{success:true,notes:[text],proseDeliverable:true,usage:nativeUsage}:{success:false,error:'The model returned no answer or native form proposal. No changes were saved.',usage:nativeUsage});}
           const reads=nativeMessage.tool_calls.filter(call=>call.function.name!==AGENT_INTENT_TOOL_NAME);
+          const continuationReads = reads.filter(call=>call.function.name==='inspect_component_continuation').length;
+          if (discovery && continuationReads) {
+            if (discoveryReads+continuationReads > discoveryPolicy.readRounds)
+              return finishNative({success:false,error:'Continuation inspection exceeded the read budget.',usage:nativeUsage});
+            discoveryReads+=continuationReads;
+          }
           const nativeReadTool=request.nativeReadTool;
           if(reads.length&&nativeReadTool&&reads.length===nativeMessage.tool_calls.length&&reads.every(call=>context.agentDiscussionReadTools?.some(tool=>tool.function.name===call.function.name))){
             messages.push(nativeMessage);
             const results=await Promise.all(reads.map(async call=>{
               const started=Date.now();let success=true,content:string;
-              try{const args:unknown=JSON.parse(call.function.arguments);if(!args||typeof args!=='object'||Array.isArray(args))throw new Error('Expected an inspection argument object.');onEvent?.({type:'status',message:'Inspecting saved evidence…'});onEvent?.({type:'tool_call',toolName:call.function.name,args:args as Record<string,unknown>});content=JSON.stringify(await nativeReadTool(call.function.name,args as Record<string,unknown>));}
+              try{const args:unknown=JSON.parse(call.function.arguments);if(!args||typeof args!=='object'||Array.isArray(args))throw new Error('Expected an inspection argument object.');onEvent?.({type:'status',message:'Inspecting saved evidence…'});onEvent?.({type:'tool_call',toolName:call.function.name,args:args as Record<string,unknown>});const inspected=await nativeReadTool(call.function.name,args as Record<string,unknown>);content=discovery && call.function.name==='inspect_component_continuation'?boundedContinuation(inspected):JSON.stringify(inspected);}
               catch(error){success=false;content=JSON.stringify({error:(error as Error).message});}
               totalToolCalls++;const durationMs=Date.now()-started;turnToolStats.push({name:call.function.name,durationMs,success});onEvent?.({type:'tool_result',toolName:call.function.name,durationMs,success});return {role:'tool' as const,tool_call_id:call.id,content};
             }));
@@ -3381,6 +3487,9 @@ export function createAgentOrchestrator(
           // result the client applies to the live editor + persists.
           if (submitCall.function.name === AGENT_INTENT_TOOL_NAME) {
             const agentIntent = parseAgentIntentArgs(submitArgs);
+            if (navigation && agentIntent.intent !== 'workspace_action') {
+              return {success:false,error:'The model did not produce a navigation action for the resolved destination.'};
+            }
             if (agentIntent.intent === 'sequence_action') {
               const sequenceAction=decodeSequenceAction(submitArgs.sequenceAction);
               const validation = deps.validateSequenceAction?.(sequenceAction);
@@ -4113,6 +4222,16 @@ export function createAgentOrchestrator(
             // ZERO action. Structurally NOTHING else runs: no compiler pass, no
             // store write, no session push — propose, never write.
             if (agentIntent.intent === 'workspace_action') {
+              if (!navigation && lastQuery && agentIntent.action?.action==='open-surface') {
+                const proposed=agentIntent.action.surface;
+                if (lastQuery.decision.unresolved || !lastQuery.decision.ids.length || !lastQuery.candidates.some(c=>c.id===proposed)) {
+                  const labels=lastQuery.candidates.map(c=>c.label);
+                  const question=labels.length?'Which destination did you mean, '+labels.join(' or ')+'?':'Which registered workspace would you like to open?';
+                  return {success:true,notes:[question],proseDeliverable:true};
+                }
+              }
+              if (navigation && (agentIntent.action?.action !== 'open-surface' || agentIntent.action.surface !== navigation.decision.ids[0]))
+                return {success:false,error:'The proposed destination differs from the resolved registry entry.'};
               const compileDeps: WorkspaceActionCompilerDeps | null =
                 deps.resolveSpine && deps.surfaces && deps.store
                   ? {
@@ -4140,7 +4259,9 @@ export function createAgentOrchestrator(
                   }
                   : null;
               const compiled: CompileResult = compileDeps
-                ? await compileWorkspaceAction(agentIntent.action, compileDeps)
+                ? await compileWorkspaceAction(navigation
+                  ? {action:'open-surface',surface:navigation.decision.ids[0]}
+                  : agentIntent.action, compileDeps)
                 : {
                   ok: false,
                   diagnostics: [{
@@ -5436,6 +5557,5 @@ export function createAgentOrchestrator(
           toolCalls: totalToolCalls,
         },
       };
-    },
-  };
+  }
 }

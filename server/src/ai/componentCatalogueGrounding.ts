@@ -1,8 +1,7 @@
 import type {ComponentCatalogue} from '../agent-runtime/ComponentCatalogue.js';
 import type {ComponentLifecycle} from '../agent-runtime/ComponentContinuation.js';
 
-/** Deterministic grounding also reaches forced agent_intent turns, which
- * intentionally cannot call discovery mid-turn. No record scans or execution. */
+/** Active native context, or installation-wide grounding for the legacy rollout. */
 export async function componentCatalogueGrounding(discover:()=>Promise<ComponentCatalogue>,componentId?:string,lifecycle?:ComponentLifecycle):Promise<string>{
  try{
   const catalogue=await discover();

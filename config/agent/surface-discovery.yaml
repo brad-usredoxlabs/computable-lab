@@ -1,0 +1,23 @@
+enabled: true
+batchSize: 3
+resultBytes: 8000
+readRounds: 2
+historyDecisions: 2
+historyTokens: 512
+instructions: >-
+  Resolve navigation and journey targets against the surface registry before proposing an action.
+  An exact registered destination satisfies lookup. Use lookup_surfaces for keywords, roles or a choice of destinations.
+  Ask which destination the scientist wants when matches tie. If none match, ask for a different name.
+  Use component_catalogue for selected static contract sections and inspect_component_continuation for current action readiness.
+  In forced agent_intent mode request a read with intent discover and the discovery field.
+  Route patterns describe destinations. Send navigation through workspace_action.
+surfaceTool: Resolve a surface by name, alias, path, role keywords, or registered IDs. Read-only.
+componentTool: Inspect the selected static contract section for registered component IDs or their surface IDs. Live readiness requires the controller.
+sections:
+  overview: [id, owner, availability, surface, contract.title, contract.purpose, contract.version]
+  inputs: [id, availability, startInputSchema, nativeInputSchema, contract.inputs, contract.prerequisites, contract.continuation.entry, dependencies]
+  outputs: [id, availability, outputs, resultType, contract.continuation.outputs]
+  transitions: [id, availability, contract.continuation.destinations, journeys]
+navigationPrefixes: [take me to, navigate to, go to, open, switch to]
+scopeSuffixes: [for this run, for the current run]
+

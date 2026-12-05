@@ -41,7 +41,7 @@ export async function recordHarness(existingRoot?: string, backend: 'git'|'local
     const store = createRecordStore(repoAdapter, definitions.validator, definitions.lintEngine, {cascadePolicyPath: join(definitions.schemaDir,'store/reference-cascade.yaml')});
     // Services exercised here use the real store, schema/UI registries and policy
     // bundle; unrelated HTTP, index and integration services are not booted.
-    const ctx = { ...definitions, store, repoAdapter, authorizationService: new AuthorizationService(store), workspaceRoot: root, recordsDir: root } as unknown as AppContext;
+    const ctx = { ...definitions, store, repoAdapter, authorizationService: new AuthorizationService(store), workspaceRoot: root, recordsDir: root, dataDir: root } as unknown as AppContext;
     if (!existingRoot)
         await create(ctx, 'user', { kind: 'user', recordId: 'USR-CONTRACT', username: 'shared-contract', displayName: 'Shared contract test', email: 'contract@example.test', status: 'active' });
     return { root, ctx, async close() { if (!existingRoot)

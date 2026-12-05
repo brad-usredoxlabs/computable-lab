@@ -30,6 +30,7 @@ import {
   LabProfileSection,
   StorageDevicesSection,
 } from './settings'
+import { PaperOntologySection } from './settings/PaperOntologySection'
 import { Slot } from '../extensions'
 import type { SectionId } from './settings/EditableSection'
 import type { ConfigPatchResponse } from '../types/config'
@@ -182,6 +183,10 @@ export function SettingsPage() {
             label="Status"
             value={loading ? 'Loading...' : error ? 'Error' : 'Connected'}
           />
+        </Section>
+
+        <Section title="Paper Intake ontology search">
+          <PaperOntologySection />
         </Section>
 
         {/* ---- Editable: the AI model every surface uses ---- */}
@@ -484,6 +489,15 @@ export function SettingsPage() {
           background: var(--cl-bg-elev-2);
         }
 
+        .paper-ontology-settings, .paper-ontology-settings label {
+          display: grid;
+          gap: .5rem;
+        }
+        .paper-ontology-settings .edit-row__input,
+        .paper-ontology-settings .edit-row__select {
+          width: 100%;
+          max-width: 30rem;
+        }
         /* --- Info rows --- */
 
         .info-row {

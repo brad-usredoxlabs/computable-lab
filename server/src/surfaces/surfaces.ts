@@ -17,6 +17,7 @@ export interface SurfaceSpec {
   label: string;
   path: string;
   paths?: string[];
+  aliases?: string[];
   /**
    * `:token` in `path` → the objectType that fills it. PRESENCE makes the
    * surface deep-linkable (see app/src/shared/surfaces/surfaceRoute.ts); a
@@ -81,6 +82,7 @@ function normalizeSurface(raw: unknown, index: number): SurfaceSpec {
     path: requiredString(obj.path, `surfaces[${index}].path`),
     objectTypes: stringArray(obj.objectTypes, `surfaces[${index}].objectTypes`),
     selectableKinds: stringArray(obj.selectableKinds, `surfaces[${index}].selectableKinds`),
+    ...(obj.aliases !== undefined ? { aliases: stringArray(obj.aliases, `surfaces[${index}].aliases`) } : {}),
     ...(obj.paths!==undefined?{paths:stringArray(obj.paths,`surfaces[${index}].paths`)}:{}),
   };
   if (obj.params !== undefined) {

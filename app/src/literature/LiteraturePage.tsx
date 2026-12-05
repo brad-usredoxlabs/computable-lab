@@ -8,13 +8,24 @@
  * BEFORE the redirect runs.
  */
 
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { AppShell, NavLinks } from '../shared/shell'
 import { Slot } from '../extensions'
 import { LiteratureBody } from './LiteratureBody'
+import { TaskJourneyMap } from '../journeys/TaskJourneyMap'
 
 export function LiteraturePage() {
+  const { pathname } = useLocation()
+  const [params] = useSearchParams()
+  // Paper Intake may project a single current milestone; the shared compact map
+  // renders it as one dot with a visible label and never collapses it.
+  const paperIntake = pathname === '/literature/paper-intake' || params.get('view') === 'claims'
   return (
-    <AppShell brand="Literature" topbarRight={<NavLinks />}>
+    <AppShell
+      brand="Literature"
+      topbarRight={<NavLinks />}
+      journeyMap={paperIntake ? <TaskJourneyMap compactSingleStep /> : undefined}
+    >
       <LiteratureBody />
       <Slot name="chat.panel.literature" />
     </AppShell>

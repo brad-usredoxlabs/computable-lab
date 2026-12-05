@@ -11,6 +11,8 @@
     "dev": "APP_BASE_PATH=.. npx tsx --watch src/server.ts",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:chat-navigation-browser": "CHAT_BASELINE_BROWSER=1 vitest run src/ai/ChatNavigationBrowser.test.ts",
+    "test:chat-prompt-baseline": "CHAT_BASELINE_CONFIG=\"${CHAT_BASELINE_CONFIG:?Set CHAT_BASELINE_CONFIG to the local inference configuration}\" vitest run src/ai/ChatPromptBaseline.test.ts",
     "test:paper-intake": "vitest run src/knowledge/paper/PaperEvidence.test.ts src/knowledge/paper/PaperSourceWorkbench.test.ts src/knowledge/paper/PaperClaimDraft.test.ts src/knowledge/paper/PaperClaimExtraction.test.ts",
     "test:paper-reader-browser": "PAPER_BROWSER=1 vitest run src/knowledge/paper/PaperSourceBrowser.test.ts --no-cache --pool=forks --poolOptions.forks.singleFork",
     "lint": "eslint src/",

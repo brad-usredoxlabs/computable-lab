@@ -3,6 +3,8 @@ import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
 import {CreationJourneyCheckpoint} from '../ai-threads/CreationJourneyCheckpoint.js';
+import {decisionHistoryKey, type SurfaceDecision} from '../ai/surfaceDiscovery.js';
+import {committedChat} from '../ai/warm/ChatWarmup.js';
 import {deriveContextCacheKey} from '../ai/systemPrompt.js';
 import {holdShorthandIntent,clearHeldShorthandIntent,parseShorthandForChat,factRequestId} from '../ai/shorthandChat.js';
 import {nounCreateJourneyForCandidate} from '../compiler/journey/journeyDeclarationDoors.js';
@@ -27,6 +29,47 @@ async function setup(){
  const result:AgentResult={success:true,events:[],notes:['Original response'],toolCalls:[]};
  return {...f,root,actor,context,binding,make,result};
 }
+it('replays bounded registry choices from delivered turns only within the same conversation and scope',async()=>{
+ const f=await setup(),thread=f.context.journeyThread!;
+ const prior:SurfaceDecision[][]=[];
+ async function send(i:number, originRoute:string, threadId=thread.threadId){
+  const context={...f.context,journeyThread:{...thread,messageId:'lookup-'+i,originRoute,threadId}};
+  const decision={revision:'fixture-v1',ids:['surface-'+i],unresolved:false};
+  await f.make().run(f.actor,'Lookup '+i,'run-workspace',context,async(_emit,_instruction,effective)=>{
+   prior.push(effective?.[decisionHistoryKey]??[]);
+   return {success:true,notes:['Lookup complete.'],surfaceDecisions:[decision]};
+  },vi.fn());
+ }
+ for(let i=0;i<6;i++)await send(i,thread.originRoute);
+ expect(prior[5]!.map(d=>d.ids)).toEqual([['surface-4'],['surface-3']]);
+ await send(6,'/splash');
+ await send(7,thread.originRoute);
+ await send(8,thread.originRoute,'another-thread');
+ expect(prior.slice(6)).toEqual([[],[],[]]);
+});
+it('warms only a settled, authorized revision and rechecks pinned working records',async()=>{
+ const f=await setup(),service=f.make();
+ await service.run(f.actor,'Committed question','run-workspace',f.context,async()=>f.result,vi.fn());
+ const {state}= (await service.attach(f.actor,f.binding))!;
+ const ref={conversationId:state.conversationId,revision:state.revision};
+ const prepared=await service.nextChatPrefix(f.actor,ref);
+ expect(prepared.history).toEqual([{role:'user',content:'Committed question'},{role:'assistant',content:'Original response'}]);
+ await expect(service.nextChatPrefix('USR-OTHER',ref)).rejects.toThrow();
+ await expect(service.nextChatPrefix(f.actor,{...ref,revision:ref.revision-1})).rejects.toThrow(/revision/);
+ const acl=vi.spyOn(f.ctx.authorizationService,'canAccess').mockResolvedValue(false);
+ await expect(service.nextChatPrefix(f.actor,ref)).rejects.toThrow(/access denied/i);
+ acl.mockRestore();
+ const graph=(await f.ctx.store.get('EVG-CHAT-TASK'))!;
+ await f.ctx.store.update({envelope:{...graph,payload:{...graph.payload,name:'Changed after the reply'}}});
+ await expect(service.nextChatPrefix(f.actor,ref)).rejects.toThrow(/working records changed/i);
+ const fresh={...f.context,journeyThread:{...f.context.journeyThread!,messageId:'after-graph-change'}};
+ const run=vi.fn(async(_emit,_instruction,context?:EditorContext)=>{
+   expect(context?.[committedChat]?.history).toEqual([]);
+   return f.result;
+ });
+ await service.run(f.actor,'A new question','run-workspace',fresh,run,vi.fn());
+ expect(run).toHaveBeenCalledOnce();
+});
 it('owns the original request before execution, persists delivery and reuses it after restart without inference',async()=>{
  const f=await setup(),before=await f.ctx.store.get('EVG-CHAT-TASK');
  const execute=vi.fn(async()=>{const state=await new AgentTaskRuntime(f.ctx,f.root,f.actor).attach({binding:f.binding});expect(state.tasks).toHaveLength(1);expect(state.tasks[0]!.context.editorContext).toEqual(f.context);expect(state.tasks[0]!.chatTurn!.phase).toBe('compiling');return f.result;});

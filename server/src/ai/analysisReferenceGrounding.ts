@@ -159,7 +159,7 @@ function byRecordId(a: RecordEnvelope, b: RecordEnvelope): number {
  * sink the rest").
  */
 export async function buildAnalysisReferenceBlock(
-  store: RecordStore,
+  store: Pick<RecordStore, 'list'>,
   scan: AnalysisReferenceScanPolicy,
 ): Promise<string | null> {
   if (!scan.grounding) return null;
@@ -189,7 +189,7 @@ export async function buildAnalysisReferenceBlock(
  * only then scan the store. A non-listed surface costs zero store calls.
  */
 export async function buildAnalysisGroundingBlockForSurface(
-  store: RecordStore,
+  store: Pick<RecordStore, 'list'>,
   surface: string | undefined,
   policyPath: string | URL = defaultPolicyPath,
 ): Promise<string | null> {

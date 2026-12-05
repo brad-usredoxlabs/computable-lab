@@ -166,6 +166,7 @@ function repairTruncatedJson(raw: string): string | null {
 function extractClaimsFromResponse(
   content: string | null,
   usage: { promptTokens: number; completionTokens: number },
+  allowEmpty = false,
 ): { claims: ClaimObject[]; unresolvedRefs: unknown[]; notes: string[]; usage: KnowledgeResult['usage'] } | { error: string; clarificationNeeded?: string; usage: KnowledgeResult['usage'] } {
   const usageResult = {
     ...usage,
@@ -199,7 +200,7 @@ function extractClaimsFromResponse(
 
   for (const candidate of candidates) {
     const parsed = lenientJsonParse(candidate.trim());
-    if (parsed && Array.isArray(parsed.claims) && parsed.claims.length > 0) {
+    if (parsed && Array.isArray(parsed.claims) && (allowEmpty || parsed.claims.length > 0)) {
       return {
         claims: parsed.claims as ClaimObject[],
         unresolvedRefs: Array.isArray(parsed.unresolvedRefs) ? parsed.unresolvedRefs : [],
@@ -338,7 +339,8 @@ export function generateAssertionsAndEvidence(
 // ============================================================================
 
 export async function completeKnowledgeClaims(inferenceClient: InferenceClient, inferenceConfig: InferenceConfig,
-  messages: ChatMessage[], onEvent?: (event: AgentEvent) => void) {
+  messages: ChatMessage[], onEvent?: (event: AgentEvent) => void,
+  options?: { maxTokens: number; enableThinking: boolean; allowEmpty: boolean; responseFormat: NonNullable<CompletionRequest['response_format']> }) {
   // Single completion — no tools, no agent loop
   let response;
   try {
@@ -346,7 +348,8 @@ export async function completeKnowledgeClaims(inferenceClient: InferenceClient, 
       model: inferenceConfig.model,
       messages,
       temperature: inferenceConfig.temperature ?? 0.1,
-      max_tokens: Math.max(inferenceConfig.maxTokens ?? 4096, 8192),
+      max_tokens: options?.maxTokens ?? Math.max(inferenceConfig.maxTokens ?? 4096, 8192),
+      ...(options ? {enableThinking: options.enableThinking, response_format:options.responseFormat} : {}),
     };
     response = await inferenceClient.complete(completionReq);
   } catch (err) {
@@ -369,6 +372,9 @@ export async function completeKnowledgeClaims(inferenceClient: InferenceClient, 
   let content = choice.message.content;
 
   // If truncated, retry once with higher limit
+  if (options && choice.finish_reason === 'length') {
+    return { error: 'The response exceeded the extraction output limit.', usage: { ...totalUsage, totalTokens: totalUsage.promptTokens + totalUsage.completionTokens, turns: 1, toolCalls: 0 } };
+  }
   if (choice.finish_reason === 'length' && content) {
     onEvent?.({ type: 'status', message: 'Output truncated — retrying...' });
 
@@ -398,7 +404,7 @@ export async function completeKnowledgeClaims(inferenceClient: InferenceClient, 
   }
 
   // Parse claims from model output
-  return extractClaimsFromResponse(content, totalUsage);
+  return extractClaimsFromResponse(content, totalUsage, options?.allowEmpty);
 }
 
 async function runKnowledgeExtraction(opts: {

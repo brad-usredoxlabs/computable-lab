@@ -63,6 +63,7 @@ export const DOMAIN_TOOL_SUBSETS = {
   'event-graph': [
     ...sourceAgentToolNames,
     'component_catalogue',
+    'lookup_surfaces',
     'record_get',
     'record_list',
     'record_search',
@@ -81,6 +82,7 @@ export const DOMAIN_TOOL_SUBSETS = {
   'meaning': [
     ...sourceAgentToolNames,
     'component_catalogue',
+    'lookup_surfaces',
     'record_get',
     'record_list',
     'record_search',
@@ -96,6 +98,7 @@ export const DOMAIN_TOOL_SUBSETS = {
   'evidence': [
     ...sourceAgentToolNames,
     'component_catalogue',
+    'lookup_surfaces',
     'record_get',
     'record_list',
     'record_search',

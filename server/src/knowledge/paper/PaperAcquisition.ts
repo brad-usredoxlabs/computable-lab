@@ -19,6 +19,13 @@ import { readResponseBodyLimited, validatePdfBytes } from '../../vendor-document
 export const paperPolicy = z
   .object({
     maxPdfBytes: z.number().int().positive(),
+    claimExtraction: z.object({
+      focusedInputChars:z.number().int().positive(),
+      batchInputChars:z.number().int().positive(),
+      maxBatches:z.number().int().positive(),
+      maxOutputTokens:z.number().int().positive(),
+      findingsPerBatch:z.number().int().positive(),
+    }).strict(),
     maxMetadataBytes: z.number().int().positive(),
     downloadTimeoutMs: z.number().int().positive(),
     maxRedirects: z.number().int().nonnegative(),

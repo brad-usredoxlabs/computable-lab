@@ -1,133 +1,263 @@
+/* Shared by the intake workspace, standalone PDF reader and paper draft list. */
 .paper-reader {
-  padding: 1rem;
+  box-sizing: border-box;
+  min-width: 0;
   color: var(--cl-text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.paper-reader h2,
-.paper-reader h3,
-.paper-reader h4 {
-  margin: 0.75rem 0;
+.paper-workspace,
+.cl-literature > .paper-source {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding: clamp(12px, 2vw, 28px);
 }
-.paper-reader form,
-.paper-tools {
+/* The docked mobile chat drawer leaves a tenth of its width over the workspace. */
+.cl-workspace__drawer-stage :is(.paper-workspace, .cl-literature > .paper-source) {
+  width: calc(100% - var(--cl-drawer-width) / 10);
+  margin-inline: 0;
+}
+.paper-header, .paper-tools, .paper-nav, .paper-reader form, .paper-retrieve {
   display: flex;
-  gap: 0.8rem;
   flex-wrap: wrap;
-  align-items: end;
-  margin: 0.75rem 0;
+  align-items: center;
+  gap: 8px 12px;
 }
+.paper-header { justify-content: space-between; }
+.paper-reader h2, .paper-reader h3, .paper-reader h4, .paper-reader legend {
+  color: var(--cl-text);
+  font-weight: 650;
+  line-height: 1.25;
+}
+.paper-header h2 {
+  margin: 0;
+  font-size: 1.55rem;
+  letter-spacing: -0.025em;
+}
+.paper-reader h3, .paper-source h2, .paper-card > legend { font-size: 1.1rem; }
+.paper-reader h4 { margin-top: 1rem; font-size: .95rem; }
+.paper-reader p { margin-block: .45rem; }
+.paper-card > h3 + p, .paper-source > h2 + p, .paper-drafts li span {
+  color: var(--cl-text-dim);
+}
+.paper-reader a {
+  color: var(--cl-accent);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.paper-nav {
+  margin: .8rem 0 1rem;
+  padding-block: .65rem;
+  border-block: 1px solid var(--cl-border);
+}
+.paper-card, .paper-reader fieldset, .paper-inspect {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(12px, 1.6vw, 22px);
+  border: 1px solid var(--cl-border);
+  border-radius: 8px;
+  background: var(--cl-bg);
+}
+.paper-card + .paper-card, .paper-card + .paper-findings:not(:empty),
+.paper-findings:not(:empty) + .paper-card, .paper-reader article,
+.paper-reader fieldset:not(.paper-card) { margin-top: 1rem; }
+.paper-reader legend { padding-inline: .35rem; }
 .paper-reader label {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--cl-text);
+  font-weight: 550;
 }
-.paper-reader button,
-.paper-reader select,
-.paper-reader input {
+.paper-reader label:has(input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: baseline;
+  gap: .55rem;
+  font-weight: 400;
+}
+.paper-card > label, .paper-reader article > label, .paper-reader fieldset > label,
+.paper-reader article > details, .paper-reader article > fieldset, .paper-tools {
+  margin-block: .7rem;
+}
+.paper-header .paper-tools { margin: 0; }
+.paper-reader form { align-items: end; margin-block: .65rem; }
+.paper-reader form label { flex: 1 1 12rem; }
+.paper-reader button, .paper-upload input::file-selector-button {
+  min-height: 34px;
+  padding: .35rem .75rem;
+  border: 1px solid var(--cl-border-strong);
+  border-radius: 6px;
+  background: var(--cl-bg-elev);
+  color: var(--cl-text);
   font: inherit;
+  font-weight: 550;
+  line-height: 1.35;
+  cursor: pointer;
 }
+.paper-reader button:enabled:hover, .paper-upload input:enabled:hover::file-selector-button {
+  border-color: var(--cl-accent);
+  background: var(--cl-accent-soft);
+}
+.paper-reader button.paper-primary, .paper-upload input::file-selector-button,
+.paper-reader button[aria-pressed="true"] {
+  border-color: var(--cl-accent);
+  background: var(--cl-accent);
+  color: var(--cl-on-accent);
+}
+.paper-reader .paper-primary:enabled:hover, .paper-upload input:enabled:hover::file-selector-button {
+  background: var(--cl-accent-hover);
+  color: var(--cl-on-accent);
+}
+.paper-reader button:disabled {
+  border-color: var(--cl-border);
+  background: var(--cl-bg-elev);
+  color: var(--cl-text-dim);
+  cursor: not-allowed;
+}
+.paper-reader :is(a, button, input, textarea, select, summary, [tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}
+.paper-reader :is(input:not([type="checkbox"],[type="file"]), select, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: .4rem .6rem;
+  border: 1px solid var(--cl-border-strong);
+  border-radius: 5px;
+  background: var(--cl-bg);
+  color: var(--cl-text);
+  font: inherit;
+  font-weight: 400;
+}
+.paper-reader label > textarea { min-height: 5rem; resize: vertical; }
+.paper-reader input[type="checkbox"] { accent-color: var(--cl-accent); }
+.paper-reader form.paper-acquire {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 12px 20px;
+  align-items: end;
+  margin: 1rem 0 0;
+}
+.paper-upload input {
+  width: 100%;
+  min-width: 0;
+  color: var(--cl-text-dim);
+  font: inherit;
+  font-weight: 400;
+  cursor: pointer;
+}
+.paper-upload input::file-selector-button { margin-right: .6rem; }
+.paper-retrieve { align-items: end; }
+.paper-retrieve label { flex: 1 1 9rem; }
+.paper-acquire > button { justify-self: start; grid-column: 1 / -1; }
+.paper-source > form + h3, .paper-source > h3 { margin-top: 1.2rem; }
+
+.paper-reader details {
+  margin-block: .6rem;
+  padding: .55rem .8rem;
+  border: 1px solid var(--cl-border);
+  border-radius: 6px;
+  background: var(--cl-bg-elev);
+}
+.paper-reader summary { font-weight: 550; cursor: pointer; }
+.paper-reader details[open] > summary { margin-bottom: .55rem; }
+.paper-reader p[role="status"], .paper-reader p[role="alert"] {
+  margin-block: .65rem;
+  padding: .55rem .8rem;
+  border-inline-start: 3px solid var(--cl-info);
+  background: var(--cl-info-soft);
+}
+.paper-reader p[role="alert"] {
+  border-color: var(--cl-danger);
+  background: var(--cl-danger-soft);
+}
+.paper-reader .paper-annotation button {
+  display: inline;
+  min-height: 0;
+  padding: 0 .08em;
+  border: 0;
+  border-radius: 2px;
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent);
+  text-decoration: underline dotted;
+  text-underline-offset: .15em;
+}
+.paper-bindings, .paper-evidence { margin-block: .5rem; }
+.paper-bindings button { margin: 2px; }
+.paper-evidence { padding: .75rem; border-inline-start: 2px solid var(--cl-border-strong); }
+.paper-reader q { display: block; margin-block: .4rem; white-space: pre-wrap; }
+.paper-reader .product-ontology-links__result.is-highlighted { border-color: var(--cl-accent); }
+
 .paper-columns {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
-  gap: 1rem;
+  grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+  gap: 12px;
+  align-items: start;
 }
+.paper-source { container-type: inline-size; }
 .paper-scroll {
   overflow: auto;
   max-height: 76vh;
-  background: var(--cl-bg);
+  border: 1px solid var(--cl-border);
+  border-radius: 6px;
+  background: var(--cl-bg-elev-2);
 }
-.paper-sheet {
-  display: block;
-  width: max-content;
-  position: relative;
-}
-.paper-sheet .pdf-page {
-  margin: 0;
-  border: 0;
-}
-.paper-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.paper-overlay.drawing {
-  pointer-events: auto;
-  touch-action: none;
-  cursor: crosshair;
-}
+.paper-sheet { display: block; width: max-content; position: relative; }
+.paper-sheet .pdf-page { margin: 0; border: 0; }
+.paper-overlay { position: absolute; inset: 0; pointer-events: none; }
+.paper-overlay.drawing { pointer-events: auto; touch-action: none; cursor: crosshair; }
 .paper-rectangle {
   position: absolute;
   box-sizing: border-box;
   border: 2px solid #187bbc;
-  background: rgba(24, 123, 188, 0.17);
+  background: rgba(24, 123, 188, .17);
 }
-.paper-lines {
-  display: flex;
-  width: 100%;
-  margin: 0.5rem 0;
-}
-.paper-lines pre,
-.paper-lines textarea {
+.paper-inspect { padding: .85rem; background: var(--cl-bg-elev); }
+.paper-inspect h4:first-child { margin-top: 0; }
+.paper-inspect button { margin-block: .35rem; }
+.paper-lines { display: flex; width: 100%; margin: .7rem 0; }
+.paper-lines pre, .paper-reader .paper-lines textarea {
   box-sizing: border-box;
-  font: 13px/1.55 monospace;
-  padding: 0.45rem;
   margin: 0;
+  padding: .45rem;
   height: 19rem;
   border: 1px solid var(--cl-border);
+  border-radius: 0;
+  font: 13px/1.55 ui-monospace, monospace;
 }
 .paper-lines pre {
   overflow: hidden;
-  text-align: right;
   flex-shrink: 0;
+  border-right: 0;
+  background: var(--cl-bg-elev-2);
+  color: var(--cl-text-dim);
+  text-align: right;
 }
-.paper-lines textarea {
-  flex: 1;
-  min-width: 0;
-  resize: none;
-  white-space: pre;
-}
-.paper-inspect q {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.paper-inspect button {
-  margin: 0.25rem;
-}
-@media (max-width: 760px) {
-  .paper-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .paper-scroll {
-    max-height: 50vh;
-  }
-}
-.paper-panel-fields label {
-  margin: 0 0.5rem 0.5rem 0;
-}
-.paper-panel-fields input {
-  width: 6rem;
-}
-.paper-claim-review > label,
-.paper-claim-review article > label,
-.paper-claim-review fieldset label {
+.paper-lines textarea { flex: 1; min-width: 0; resize: none; white-space: pre; }
+.paper-panel-fields label { display: inline-flex; margin: 0 .5rem .5rem 0; }
+.paper-panel-fields input { width: 6rem; }
+.paper-drafts ul { list-style: none; padding: 0; margin: 1rem 0; }
+.paper-drafts li {
   display: flex;
-  margin: .5rem 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .7rem .25rem;
+  border-bottom: 1px solid var(--cl-border);
 }
-.paper-claim-review textarea,
-.paper-claim-review select,
-.paper-claim-review fieldset {
-  box-sizing: border-box;
-  max-width: 100%;
-  min-width: 0;
+.paper-drafts li span { flex-shrink: 0; }
+@container (max-width: 46rem) {
+  .paper-columns { grid-template-columns: minmax(0, 1fr); }
+  .paper-scroll { max-height: 50vh; }
 }
-.paper-claim-review textarea { min-height: 3em; }
-.paper-claim-review article > p button,
-.paper-claim-review details p button {
-  padding: 0 .12em;
-  color: inherit;
-  border: 0;
-  border-bottom: 1px dotted currentColor;
-  background: transparent;
-  cursor: pointer;
+@media (max-width: 600px) {
+  .paper-nav { gap: 6px; }
+  .paper-reader button, .paper-upload input::file-selector-button { min-height: 40px; }
+  .paper-reader .paper-annotation button { min-height: 0; }
 }
-.paper-claim-review label:has(input[type="checkbox"]) { flex-direction: row; align-items: baseline; }
-.paper-claim-review q { overflow-wrap: anywhere; white-space: pre-wrap; }

@@ -19,7 +19,8 @@ import { retryRecordDecision, recoverRecordDecision } from '../../transactions/r
 import { AgentRuntimeError } from '../../agent-runtime/AgentTaskRuntime.js';
 import { SourceUnavailable } from '../../retrieval/types.js';
 import type { ResolveSpine } from '../../resolve/ResolveSpine.js';
-import { roles, type PaperExtractor, type Proposal } from './PaperClaimExtraction.js';
+import { PaperOntologySettings, paperLookupText, paperRole } from './PaperOntologySettings.js';
+import type { PaperExtractor, Proposal } from './PaperClaimExtraction.js';
 import type { SourcePin } from '../../provenance/types.js';
 import { StandardOperatorRegistry } from '../../compiler/derive/operators.js';
 
@@ -44,10 +45,6 @@ type Scope = WorkingDraft['scope'];
 const fail = (message: string): never => {
   throw new AgentRuntimeError(message, 422);
 };
-function roleFor(type: string, role: string) {
-  const map = Object.hasOwn(roles, type) ? roles[type] : undefined;
-  return map && Object.hasOwn(map, role) ? map[role] : undefined;
-}
 const newId = () => randomUUID();
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -82,12 +79,15 @@ export function locateQuote(pages: PaperPage[], item: Proposal['evidence'][numbe
   return hits.length === 1 ? { text: hits[0]!, quote } : undefined;
 }
 export class PaperClaimDrafts {
+  readonly ontologySettings: PaperOntologySettings;
   constructor(
-    private ctx: Pick<AppContext, 'store' | 'authorizationService' | 'actionProvenance'>,
+    private ctx: Pick<AppContext, 'store' | 'authorizationService' | 'actionProvenance' | 'dataDir'>,
     private papers: PaperSourceWorkbench,
     private resolve: (actor: string) => ResolveSpine,
     private extractor?: PaperExtractor,
-  ) {}
+  ) {
+    this.ontologySettings = new PaperOntologySettings(ctx.dataDir);
+  }
   private key(actor: string, scope: Scope) {
     return 'PCD-' + contentHash([actor, scope.conversationId, scope.taskId]).slice(0, 40);
   }
@@ -148,9 +148,10 @@ export class PaperClaimDrafts {
       ticket: publicationTicket(draft),
       publications,
       predicates: paperPredicates.getAll().map(({ id, label }) => ({ id, label })),
-      roles,
+      roles: await this.ontologySettings.vocabulary(actor),
       evidence:
         review?.selections.filter((e) => e.source.revisionRef.id === draft.source?.pin?.revisionRef.id) ?? [],
+      sourceTitle: review?.title,
       sourceStatus: review?.status,
       sourceMessage: review?.message,
     };
@@ -264,24 +265,48 @@ export class PaperClaimDrafts {
         : {}),
     };
   }
-  async terms(actor: string, objectType: string, role: string, query: string) {
-    const allowed = roleFor(objectType, role);
-    if (!allowed) return [];
-    const results = await this.resolve(actor).resolve(query, { limit: 40 });
-    return results
-      .filter((r) => r.tier !== 5 && allowed.prefixes.includes(r.namespace))
-      .map((r) => ({ id: r.curie, label: r.label }));
+  async terms(actor: string, objectType: string, role: string, query: string, scope?: 'all' | string[]) {
+    if (!paperRole(objectType, role)) return [];
+    const selected = scope ?? await this.ontologySettings.prefixes(actor, objectType, role);
+    const prefixes = selected.includes('*') ? 'all' : selected;
+    const resolver = this.resolve(actor);
+    const variants = [...new Set([paperLookupText(query), query.trim()])];
+    const batches = await Promise.all(variants.map(text => resolver.resolve(text, {
+      limit: 40,
+      ...(prefixes !== 'all' ? { namespaces: prefixes } : {}),
+    })));
+    const allowed = prefixes === 'all' ? undefined : new Set(prefixes.map(p => p.toLowerCase()));
+    const names = new Set(variants.map(text => text.toLowerCase()));
+    const exact = (hit: (typeof batches)[number][number]) =>
+      [hit.curie, hit.label, hit.matchedAlias].some(text => text && names.has(text.toLowerCase()));
+    const hits = batches.flat()
+      .filter(r => r.tier !== 5 && (!allowed || allowed.has(r.namespace.toLowerCase())))
+      .sort((a, b) => Number(exact(b)) - Number(exact(a)) || b.score - a.score);
+    const seen = new Set<string>();
+    return hits.filter(hit => {
+      if (seen.has(hit.curie)) return false;
+      seen.add(hit.curie);
+      return true;
+    }).slice(0, 40).map(r => ({
+      id: r.curie, label: r.label, namespace: r.namespace, ...(r.definition ? { description: r.definition } : {}),
+    }));
   }
   private async term(
     actor: string,
     type: string,
     role: string,
     t: { surface: string; term: string; curie?: string | undefined },
+    manual = false,
   ): Promise<Term> {
-    const ref = t.curie
-      ? (await this.terms(actor, type, role, t.term)).find((r) => r.id === t.curie)
+    const prefix = t.curie?.match(/^([A-Za-z][A-Za-z0-9_.-]{0,39}):[^\s]+$/)?.[1];
+    let ref = t.curie
+      ? (await this.terms(actor, type, role, t.term, manual && prefix ? [prefix] : undefined)).find(r => r.id === t.curie)
       : undefined;
-    return { id: 'b-' + newId(), term: t.term, surface: t.surface, ...(ref ? { reference: ref } : {}) };
+    if (manual && t.curie && !ref) {
+      ref = (await this.terms(actor, type, role, t.term, 'all')).find(r => r.id === t.curie);
+    }
+    return { id: 'b-' + newId(), term: t.term, surface: t.surface,
+      ...(ref ? { reference: { id: ref.id, label: ref.label } } : {}) };
   }
   private async extract(actor: string, d: WorkingDraft) {
     if (!d.source?.pin) fail('Select a PDF revision before extracting claims.');
@@ -296,6 +321,7 @@ export class PaperClaimDrafts {
     const review = await this.source(actor, source);
     let evidence = review.selections.filter((e) => e.source.revisionRef.id === rev);
     const result = await this.extractor({
+      vocabulary: await this.ontologySettings.vocabulary(actor),
       original: d.original,
       pages: paper.extractedText,
       selections: evidence.map((e) => ({
@@ -306,6 +332,7 @@ export class PaperClaimDrafts {
       })),
     });
     d.gaps = result.gaps;
+    let firstAdded: string | undefined;
     for (const proposal of result.claims) {
       if (
         d.candidates.some(
@@ -334,7 +361,7 @@ export class PaperClaimDrafts {
         else c.gaps.push('Review the proposed predicate.');
       }
       for (const b of proposal.bindings) {
-        const role = roleFor(type, b.role);
+        const role = paperRole(type, b.role);
         if (!role) {
           c.gaps.push('Unrecognized role ' + b.role + ' for ' + type);
           continue;
@@ -414,9 +441,10 @@ export class PaperClaimDrafts {
       }
       if ((component || total) && !c.derivation)
         c.gaps.push('Review the component and total fold changes against the same comparison and table row.');
+      firstAdded ??= c.id;
       d.candidates.push(c);
     }
-    if (!d.selected && d.candidates[0]) d.selected = d.candidates[0].id;
+    if (firstAdded) d.selected = firstAdded;
   }
   async apply(actor: string, scope: Scope, requestId: string, edit: PaperEdit) {
     const digest = contentHash(edit);
@@ -437,9 +465,7 @@ export class PaperClaimDrafts {
       next.original = edit.original;
     }
     delete next.prepared;
-    if (edit.operation === 'retain-paper-wording') {
-      if (!next.original) fail('Supply the original wording.');
-    } else if (edit.operation === 'select-paper-source') {
+    if (edit.operation === 'select-paper-source' || (edit.operation === 'add-paper-claim' && edit.reviewId)) {
       const selected = edit.reviewId
         ? await this.papers.get(actor, edit.reviewId)
         : await this.papers.select(actor, { method: edit.method!, value: edit.value! });
@@ -455,7 +481,11 @@ export class PaperClaimDrafts {
       )
         fail('Open a new draft for a different source version.');
       next.source = { reviewId: review.id, ...(pin ? { pin } : {}) };
-      if (edit.extract && pin) {
+    }
+    if (edit.operation === 'retain-paper-wording') {
+      if (!next.original) fail('Supply the original wording.');
+    } else if (edit.operation === 'select-paper-source') {
+      if (edit.extract && next.source?.pin) {
         try {
           await this.extract(actor, next);
         } catch (error) {
@@ -530,7 +560,7 @@ export class PaperClaimDrafts {
               term: edit.term ?? term.term,
               surface: edit.surface ?? term.surface,
               ...(edit.curie ? { curie: edit.curie } : {}),
-            });
+            }, true);
             if (edit.curie && !value.reference)
               fail('Choose an identifier returned by this role’s ontology resolver.');
             delete term.reference;

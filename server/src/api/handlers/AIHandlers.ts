@@ -621,6 +621,9 @@ export function createAIHandlers(
       reply: FastifyReply,
     ) {
       const { context, history, surface } = request.body ?? {};
+      if(history?.length || context?.journeyThread){
+        return reply.code(202).send({accepted:false,reason:'Chat warming requires a committed conversation revision.'});
+      }
       if (!context || typeof context !== 'object') {
         reply.status(400);
         return { error: 'INVALID_REQUEST', message: 'context is required' };

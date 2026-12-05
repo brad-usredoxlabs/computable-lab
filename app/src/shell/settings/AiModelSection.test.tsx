@@ -90,6 +90,9 @@ describe('AiModelSection', () => {
         provider: 'openai-compatible',
         baseUrl: 'http://appliance-2:11434/v1',
         model: 'qwen3.6-35b-a3b',
+        // The profile under test rides along so the server resolves THAT
+        // profile's stored key, not the active provider's (the 401 fix).
+        profile: 'qwen36-35b',
       }),
     )
     expect(screen.getByTestId('settings-ai-test-result').textContent).toContain('serves qwen3.6-35b-a3b')

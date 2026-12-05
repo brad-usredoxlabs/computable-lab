@@ -643,6 +643,9 @@ $defs:
     properties:
       messageId:
         $ref: '#/$defs/identifier'
+      discoveryScope:
+        type: string
+        description: Server fingerprint of the workspace, source records and native action for lookup replay.
       requestHash:
         $ref: '#/$defs/text'
       requestId:

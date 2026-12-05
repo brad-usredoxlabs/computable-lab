@@ -125,3 +125,75 @@ appends a decision under the original task and preserves earlier results.
 
 
 CC-11f connects the located genomics stages under one original task. Saved stage links open exact native receipts; viewing them preserves the current pending form. Explicit earlier revision can pause and restore later unfinished work. Exact native dependency inspection offers selective assay/specificity updates, keeps old accepted evidence and manual chemistry, and shows completed updates. Contextual continuation and update actions change controller metadata only; scientific Save and Run remain owned by existing native tools.
+
+## Compact default footprint and progressive disclosure (2026-12-05, revised 2026-12-06)
+
+The default Journey Map is a compact strip, not a tall always-open card. It
+shows, in one line: the journey title and exactly one current-position cue
+(`Current: <step>`, `Journey complete`, `Journey cancelled`, `Steps saved ·
+original request pending`, or `Saved journey` — reusing the existing status
+logic in one place). The horizontal milestone rail is the visual centerpiece:
+blue (`--cl-accent`) current dot, ✓/! status glyphs, and a connecting line that
+is light-on-dark and contrasted-on-light via a theme-aware token. The rail
+stays roughly one row tall (target 40–70px on desktop).
+
+**Visible labels are mandatory.** A navigator of anonymous dots is not
+acceptable: on fresh load — before any click, hover, focus, or expansion — the
+current milestone must show a readable human label directly beneath its dot,
+and nearby milestones show labels too where the available width allows. The
+connecting rail runs at dot height so it never strikes through a label. Labels are
+the supplied scientific step names, truncated thoughtfully with CSS ellipsis;
+the full text always remains the button's accessible name (`aria-label`), so
+truncation never loses information. The current step's name appears as exactly
+one visible rail label; the header carries the single current-position cue
+(`Current: <step>` or the status phrasing above) so the scientist can read both
+their place and the journey purpose without interaction.
+
+**The navigator is never hidden.** No caret, disclosure, `<details>`, popover,
+or wrapper may hide the whole map, the rail, or the current position. The map
+must render visibly on first paint and after reload; a zero-height or collapsed
+map is a defect. Tooltips, popovers, and Details are reserved for secondary
+content only (description, detail, attention note, pinned sources/revisions,
+and the native `Open` action).
+
+Secondary detail is disclosed on demand, never expanded by default:
+
+- An explicit **Details** control (`aria-expanded`, `aria-controls`) toggles a
+  disclosure region containing the full step heading (with the `Viewing:`
+  prefix when inspecting), description, saved/freshness line, detail,
+  attention note, pinned sources/revisions, and the native `Open` action.
+- Clicking or tapping a milestone selects it **and** opens the same region.
+- Hover and keyboard focus show a portaled, fixed-position tooltip (the
+  WellTooltip pattern, portaled to the nearest `.cl-app` host so the compact
+  card's `overflow:auto` can never clip it) with the step's full label, status,
+  description, and detail; there is no native `title` tooltip. Closing the
+  Details region leaves the title, current-position cue, rail labels, and the
+  connecting line visible.
+- Dismissal: Escape or the Details control closes the region; focus moves into
+  the region heading on open and returns to the Details control on dismiss.
+  `Return to current` remains available while inspecting a historical step and
+  restores focus to the current milestone in the rail.
+- Nothing is clipped: the region scrolls with the map and has no fixed height.
+
+Branch behavior is unchanged: active branches stay visible, completed branches
+collapse and expand on request, and branch ancestry anchors are retained.
+
+**Single-step journeys (`compactSingleStep`).** The real Paper Intake task
+currently projects exactly one milestone that is `current`. In that case the
+map renders one dot with its visible label — never invented milestones, and
+never collapsed. `TaskJourneyMap` accepts a `compactSingleStep` prop so the
+Paper Intake caller can request compact single-step rendering; because the
+shared component is already compact, the prop changes nothing about visibility:
+the wrapper must never wrap the map in a disclosure. A standalone fixture
+cannot establish page behavior — regression coverage runs through the real
+`TaskJourneyMap` wrapper.
+
+Phone layouts (≤600px) keep ≥44×44 touch targets for every actionable control,
+no page-level horizontal overflow, and keep the current position visible
+without any expansion (rail labels truncate inside a contained horizontal
+rail; the current-position cue is always in the header line).
+
+This is presentation only: milestone selection still changes viewed position
+via navigation state only; only an explicit native `Open` action navigates;
+no record, save, accept, or engine call is introduced by inspecting or
+dismissing the map.

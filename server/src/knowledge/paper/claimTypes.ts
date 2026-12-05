@@ -121,6 +121,7 @@ export interface PaperDraftView {
   ticket?: PublicationTicket | undefined;
   publications?: PublicationSummary[];
   predicates?: { id: string; label: string }[];
+  sourceTitle?: string | undefined;
   sourceMessage?: string | undefined;
   sourceStatus?: string | undefined;
 }

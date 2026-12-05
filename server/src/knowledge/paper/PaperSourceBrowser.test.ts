@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { chromium } from 'playwright';
 import { createRequire } from 'node:module';
 import { readFile, mkdtemp } from 'node:fs/promises';
@@ -59,11 +59,14 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         'ingestion-artifacts',
         createArtifactBlobStoreRecorder(f.ctx.store),
       );
+      let liveExtract: import('./PaperClaimExtraction.js').PaperExtractor | undefined;
       f.ctx.paperClaimDrafts = new PaperClaimDrafts(
         f.ctx,
         new PaperSourceWorkbench(f.ctx, blobs),
         () => ({
-          resolve: async () => [
+          resolve: async (query) => query === 'test classification'
+            ? [{ curie: 'NCIT:C123', namespace: 'NCIT', label: 'test classification', tier: 3 } as RankedCandidate]
+            : [
             {
               curie: 'CHEBI:25413',
               namespace: 'CHEBI',
@@ -72,7 +75,9 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
             } as RankedCandidate,
           ],
         }),
-        async ({ selections, pages }) => {
+        async (input) => {
+          if(liveExtract)return liveExtract(input);
+          const {selections,pages}=input;
           const page = pages.find((p) => p.pageNumber === (actual ? 5 : 1))!;
           const lines = page.text.split('\n'),
             line = lines.findIndex((l) => l.includes('PS/PI') && l.includes('+3.1'));
@@ -150,6 +155,11 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         await page.addInitScript(() => localStorage.setItem('cl.currentUserId', 'USR-CONTRACT'));
         await page.goto(address + '/literature/paper-intake');
         await page.getByLabel('Original claim or question').waitFor();
+        const intake = page.locator('[data-journey-board="paper-intake"]');
+        const uploadFirst = await intake.evaluate(el =>
+          !!(el.querySelector('input[type="file"]')!.compareDocumentPosition(el.querySelector('textarea')!) &
+             Node.DOCUMENT_POSITION_FOLLOWING));
+        expect(uploadFirst).toBe(true);
         await page.getByLabel('Upload PDF', { exact: true }).setInputFiles(upload);
         const number = page.getByLabel('Page', { exact: true }),
           area = page.getByLabel('Extracted page text');
@@ -227,8 +237,8 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         });
         [left, top, width, height].forEach((v, i) => expect(Math.abs(ratios[i]! - v)).toBeLessThan(0.008));
         await page.getByRole('button', { name: 'Liver PS/PI MUFA', exact: true }).click();
-        expect(await number.inputValue()).toBe(actual ? '5' : '1');
-        expect(await page.locator('.paper-inspect q').innerText()).toBe('+3.1');
+        await vi.waitFor(async () => expect(await number.inputValue()).toBe(actual ? '5' : '1'), {timeout:5000});
+        await vi.waitFor(async () => expect(await page.locator('.paper-inspect q').innerText()).toBe('+3.1'), {timeout:5000});
         expect(
           await area.evaluate((field: HTMLTextAreaElement) =>
             field.value.slice(field.selectionStart, field.selectionEnd),
@@ -247,6 +257,30 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         expect(await wording.inputValue()).toBe('MUFA share in liver PS/PI increased with clofibrate.');
         await page.getByRole('button', { name: 'MUFA', exact: true }).first().click();
         await page.getByText('Numerator · MUFA', { exact: true }).last().waitFor();
+        const termField = page.getByLabel('Search ontology or edit term');
+        await termField.fill('test classification');
+        await page.getByText(/No matches returned for “test classification”/).waitFor();
+        await page.getByLabel('Ontology search scope').selectOption('all');
+        await page.getByRole('button', {name: /test classification.*NCIT:C123/}).click();
+        await page.getByText('test classification (NCIT:C123) · test classification', {exact:true}).waitFor();
+        const popup = page.waitForEvent('popup');
+        await page.getByRole('link', {name:/Edit my search defaults/}).click();
+        const settings = await popup;
+        const prefixes = settings.getByLabel('Ontologies to search');
+        await prefixes.fill('NCIT, local');
+        await settings.getByRole('button', { name: 'Save my default' }).click();
+        await settings.getByText('Your search default is saved.').waitFor();
+        await settings.reload();
+        await prefixes.waitFor();
+        expect(await prefixes.inputValue()).toBe('NCIT, local');
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.getByLabel('Ontology search scope').selectOption({ label: 'Role default · NCIT, local' });
+        await page.getByRole('button', {name:/test classification.*NCIT:C123/}).waitFor();
+        await settings.getByRole('button', {name:'Use role default'}).click();
+        await settings.getByText('Role default restored.').waitFor();
+        await settings.close();
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.getByLabel('Ontology search scope').selectOption({ label:'Role default · CHEBI, local' });
         await page.getByRole('button', { name: 'PS/PI', exact: true }).first().click();
         await page.getByRole('button', { name: 'PI', exact: true }).click();
         await page.getByText('Unresolved term · phosphatidylinositol', { exact: true }).waitFor();
@@ -256,6 +290,7 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         await page.getByLabel('Selected figure panel').waitFor();
         expect(await page.locator('.paper-inspect q').innerText()).toBe(caption);
         await page.getByRole('button', { name: 'MUFA', exact: true }).first().click();
+        await termField.fill('monounsaturated fatty acid');
         await page.getByRole('button', { name: /monounsaturated fatty acid.*CHEBI:25413/ }).click();
         await page
           .getByText('monounsaturated fatty acid (CHEBI:25413) · monounsaturated fatty acid', { exact: true })
@@ -363,6 +398,7 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         expect(await page.getByLabel('Reviewed wording').inputValue()).toContain('MUFA share');
         for (const width of [390, 320]) {
           await page.setViewportSize({ width, height: 840 });
+          expect(await intake.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
           await page.locator('[data-journey-board="paper-intake"]').focus();
           expect(
             await page
@@ -383,6 +419,46 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
         await page.getByRole('region',{name:'Paper evidence'}).locator('blockquote').filter({hasText:caption.split('\n')[0]!}).waitFor();
         await page.getByRole('button',{name:/Open panel/}).first().click();
         await page.getByRole('region',{name:'Paper evidence'}).locator('img').waitFor();
+        // Reproduce the typed-claim path from the original field, including a round trip
+        // through the actor's draft list before attaching the evidence and publishing.
+        await page.goto(saved);
+        await page.getByRole('button',{name:'New paper draft'}).click();
+        await page.waitForFunction(url=>new URL(location.href).searchParams.get('agentConversation')!==new URL(url).searchParams.get('agentConversation'),saved);
+        const manual='Clofibrate increases the proportion of fatty acids that are MUFA';
+        await page.getByLabel('Upload PDF',{exact:true}).setInputFiles(upload);
+        await page.getByLabel('Original claim or question').fill(manual);
+        await page.getByRole('button',{name:'Use my wording as a finding'}).click();
+        expect(await page.getByLabel('Reviewed wording').inputValue()).toBe(manual);
+        await page.getByRole('link',{name:'My paper drafts'}).click();
+        await page.getByRole('link',{name:manual,exact:true}).click();
+        await page.getByRole('button',{name:'Attach evidence from PDF'}).click();
+        await number.selectOption(actual?'3':'1');
+        await highlight(caption);
+        await page.getByLabel('Evidence label').fill('Reviewed MUFA caption');
+        await page.getByRole('button',{name:'Attach passage to finding'}).click();
+        await page.getByText('Evidence attached to the finding.', {exact:true}).waitFor();
+        await page.getByRole('button',{name:'Review attached finding for Save'}).click();
+        expect(await page.getByLabel('Reviewed MUFA caption',{exact:true}).isChecked()).toBe(true);
+        const manualSelection=page.getByRole('group',{name:'Findings to prepare for Save'});
+        expect(await manualSelection.getByRole('checkbox',{name:manual,exact:true}).isChecked()).toBe(true);
+        await manualSelection.getByRole('button',{name:'Prepare selected findings for Save'}).click();
+        await page.getByRole('button',{name:'Save selected claims'}).click();
+        await page.getByRole('link',{name:'Publication receipt'}).waitFor();
+        await page.reload();
+        await page.getByRole('link',{name:'Publication receipt'}).waitFor();
+        expect(await page.getByLabel('Reviewed MUFA caption',{exact:true}).isChecked()).toBe(true);
+        if(process.env.PAPER_LIVE_CLAIMS_CONFIG) {
+          const {loadConfig}=await import('../../config/loader.js');
+          const {resolveAiProfile}=await import('../../config/types.js');
+          const {createInferenceClient}=await import('../../ai/InferenceClient.js');
+          const {paperExtractor}=await import('./PaperClaimExtraction.js');
+          const cfg=await loadConfig({configPath:process.env.PAPER_LIVE_CLAIMS_CONFIG});
+          const model=resolveAiProfile(cfg.ai!).inference;
+          liveExtract=paperExtractor(createInferenceClient(model),model);
+          await page.getByRole('button',{name:'Extract claims'}).click();
+          await page.getByText(/Added \d+ proposed finding/).waitFor({timeout:100000});
+          await page.getByRole('heading',{name:/Evidence \([1-9]\d* attached\)/}).waitFor();
+        }
         expect(pageErrors).toEqual([]);
       } finally {
         await browser.close();
@@ -393,7 +469,7 @@ it.skipIf(process.env.PAPER_BROWSER !== '1')(
       await f.close();
     }
   },
-  180000,
+  process.env.PAPER_LIVE_CLAIMS_CONFIG ? 300000 : 180000,
 );
 
 // Optional publisher smoke test. Ordinary CI is deterministic and uses the local API fixtures.

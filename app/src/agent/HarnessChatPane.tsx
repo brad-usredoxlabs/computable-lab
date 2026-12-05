@@ -1,3 +1,4 @@
+import { useNextChatWarm } from './useNextChatWarm'
 import {CompositionCard} from './CompositionCard'
 import {compositionMessages} from './compositionMessages'
 import {ContextualGraphQuery} from '../graph-search/ContextualGraphQuery'
@@ -199,6 +200,9 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const pendingTurn = activeTask?.chatTurn
   const composition=activeTask?.composition
   const displayedTask=activeTask??task?.view?.state.tasks.at(-1)
+  const settledTurn=displayedTask?.turns?.at(-1)??displayedTask?.chatTurn
+  const warm=useNextChatWarm(task?.view?.state, chat?.threadId, !!chat?.thinkingMode,
+    !!chat && !chat.isStreaming && !chat.isThreadLoading && !chat.isAccepting && settledTurn?.phase==='responded')
   const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
   const [localPrompt, setLocalPrompt] = useState('')
   const prompt = session?.prompt ?? localPrompt
@@ -353,8 +357,8 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         // (never an empty one) and adds no visible text.
         {...(chat.statusRecoveredFrom ? { recoveredFrom: chat.statusRecoveredFrom } : {})}
         prompt={prompt}
-        onPromptChange={setPrompt}
-        onSend={() => { if (!chat.isThreadLoading && !chat.isAccepting) { chat.sendPrompt(prompt); setPrompt('') } }}
+        onPromptChange={value=>{setPrompt(value);warm.activity()}}
+        onSend={() => { if (!chat.isThreadLoading && !chat.isAccepting) { warm.cancel(); chat.sendPrompt(prompt); setPrompt('') } }}
         onCancel={chat.cancelStream}
         selectedWells={selectedWells}
         {...(onReviewProposal ? { onReview: onReviewProposal } : {})}

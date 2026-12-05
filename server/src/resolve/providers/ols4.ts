@@ -26,8 +26,10 @@ export async function searchOls4(
   limit: number,
   signal: AbortSignal,
   ontologies?: string[],
+  exact = false,
 ): Promise<ProviderHit[]> {
   const params = new URLSearchParams({ q: term, rows: String(limit), format: 'json' });
+  if (exact) params.set('exact', 'true');
   if (ontologies && ontologies.length > 0) {
     params.set('ontology', ontologies.join(','));
   }
@@ -53,10 +55,11 @@ export async function searchOls4(
     const synonyms = Array.isArray(doc.related_synonyms)
       ? (doc.related_synonyms as unknown[]).filter((s): s is string => typeof s === 'string')
       : [];
-    const label = pickBestLabel(primaryLabel, synonyms, term);
+    const label = exact ? primaryLabel : pickBestLabel(primaryLabel, synonyms, term);
     return {
       curie,
       label,
+      ...(exact ? { matchedAlias: term } : {}),
       namespace: curie.includes(':') ? (curie.split(':')[0] ?? ontKey) : ontKey,
       level: 'concept',
       ...(iri ? { uri: iri } : {}),
@@ -101,6 +104,15 @@ function pickBestLabel(primary: string, synonyms: string[], term: string): strin
 }
 
 /** Build the tier-3 OLS4 provider. */
-export function createOls4Provider(ontologies?: string[]): ResolveProvider {
-  return (term, limit, signal) => searchOls4(term, limit, signal, ontologies);
+export function createOls4Provider(ontologies?: string[], includeExact = false): ResolveProvider {
+  return async (term, limit, signal, scope) => {
+    const keys = scope?.filter(prefix => prefix !== 'local');
+    if (keys && !keys.length) return [];
+    const selected = keys ?? ontologies;
+    const broad = searchOls4(term, limit, signal, selected);
+    if (!includeExact) return broad;
+    // OLS full-text ranking can omit an exact class label from an entire page of derivatives.
+    const searches = await Promise.allSettled([searchOls4(term, limit, signal, selected, true), broad]);
+    return searches.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  };
 }

@@ -107,6 +107,7 @@ surfaces:
     selectableKinds: []
     aiRole: "project home"
   - id: protocol-workbench
+    aliases: [vendor protocol workbench, vendor protocol intake, vendor protocol ingestion, ingestion]
     taskAdapter: protocol-workbench
     label: "Protocol workbench"
     path: "/runs/:runId/protocol"
@@ -135,6 +136,7 @@ surfaces:
     selectableKinds: [material, labware]
     aiRole: "source documents and extraction jobs"
   - id: protocol-review
+    aliases: [ingestion review]
     label: "Protocol review"
     path: "/ingestion/vendor-pdf/:recordId"
     params:
@@ -164,6 +166,7 @@ surfaces:
     selectableKinds: [oligo-spec]
     aiRole: "Save supplied oligo bases and modifications as a child of the retained comparison. This is authoring, not algorithmic design."
   - id: paper-intake
+    aliases: [paper ingestion, research paper intake, ingestion]
     taskAdapter: paper-intake
     label: Paper Intake
     path: /literature/paper-intake

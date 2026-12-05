@@ -68,8 +68,9 @@ function reason(err: unknown) {
   return err instanceof Error ? err.message : 'Unable to read this paper.'
 }
 
+type FindingAttachment = {finding:string; disabled:boolean; reviewForSave:()=>void; link:(id:string)=>Promise<boolean>}
 type OnSource=(id:string,revision:string|undefined,count:number)=>void
-export default function PaperReader({onSource}:{onSource?:OnSource}={}) {
+export default function PaperReader({onSource,attach}:{onSource?:OnSource;attach?:FindingAttachment|undefined}={}) {
   const identity = useOptionalCurrentUser()
   const actor = identity?.currentUserId ?? getCurrentUserId()
   const session = getSessionToken()
@@ -79,10 +80,10 @@ export default function PaperReader({onSource}:{onSource?:OnSource}={}) {
     if (session) value['x-cl-session'] = session
     return value
   }, [actor, session])
-  return <SourceReader key={actor + '/' + session} headers={headers} onSource={onSource} />
+  return <SourceReader key={actor + '/' + session} headers={headers} onSource={onSource} attach={attach} />
 }
 
-function SourceReader({ headers,onSource }: { headers: HeadersMap;onSource?:OnSource|undefined }) {
+function SourceReader({ headers,onSource,attach }: { headers: HeadersMap;onSource?:OnSource|undefined;attach?:FindingAttachment|undefined }) {
   const [params, setParams] = useSearchParams()
   const id = params.get('paper') ?? ''
   const [review, setReview] = useState<Review | null>(null)
@@ -176,19 +177,17 @@ function SourceReader({ headers,onSource }: { headers: HeadersMap;onSource?:OnSo
   const revision = params.get('paperVersion') ?? visible?.versions.at(-1)?.revisionRef.id
   useEffect(()=>onSource?.(visible?.id??'',revision,visible?.selections.length??0),[visible?.id,revision,visible?.selections.length,onSource])
   return (
-    <section className="paper-reader" aria-label="Paper PDF">
+    <section className="paper-reader paper-source" aria-label="Paper PDF">
       <h2>Paper PDF</h2>
+      {!visible && <p>Choose a PDF or retrieve one by DOI or URL to start collecting findings and evidence.</p>}
       <form
+        className="paper-acquire"
         onSubmit={(e) => {
           e.preventDefault()
           void acquire()
         }}
       >
-        <label>
-          DOI or PDF URL <input value={address} onChange={(e) => setAddress(e.target.value)} />
-        </label>
-        <button disabled={busy || !address.trim()}>Retrieve PDF</button>
-        <label>
+        <label className="paper-upload">
           {visible && visible.selection.method !== 'upload' ? 'Upload PDF for this source' : 'Upload PDF'}
           <input
             ref={file}
@@ -201,6 +200,12 @@ function SourceReader({ headers,onSource }: { headers: HeadersMap;onSource?:OnSo
             }}
           />
         </label>
+        <div className="paper-retrieve">
+          <label>
+            DOI or PDF URL <input placeholder="10.… or https://…" value={address} onChange={(e) => setAddress(e.target.value)} />
+          </label>
+          <button disabled={busy || !address.trim()}>Retrieve PDF</button>
+        </div>
         {visible && (
           <button
             type="button"
@@ -253,6 +258,7 @@ function SourceReader({ headers,onSource }: { headers: HeadersMap;onSource?:OnSo
               review={visible}
               headers={headers}
               selected={params.get('evidence')}
+              attach={attach}
               locate={locate}
             />
           )}
@@ -276,13 +282,14 @@ function VersionReader({
   revision,
   review,
   headers,
-  selected,
+  selected, attach,
   locate,
 }: {
   id: string
   revision: string
   review: Review
   headers: HeadersMap
+  attach?: FindingAttachment | undefined
   selected: string | null
   locate: (r: Review, v?: string, s?: string) => void
 }) {
@@ -300,6 +307,8 @@ function VersionReader({
   const [label, setLabel] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [receipt,setReceipt] = useState<'linked'|'saved'|null>(null)
+  useEffect(()=>setReceipt(null),[attach?.finding,page])
   const area = useRef<HTMLTextAreaElement>(null)
   const gutter = useRef<HTMLPreElement>(null)
   const [find, setFind] = useState('')
@@ -408,7 +417,13 @@ function VersionReader({
               s.figure.height === rect.height
             : !s.figure),
       )
-      if (mounted.current) locate(out, revision, entry?.id)
+      if (mounted.current) {
+        locate(out, revision, entry?.id)
+        if(attach && entry) {
+          const linked=await attach.link(entry.id)
+          if(mounted.current)setReceipt(linked ? 'linked' : 'saved')
+        }
+      }
     } catch (err) {
       setError(reason(err))
     } finally {
@@ -556,6 +571,7 @@ function VersionReader({
         </div>
         <div className="paper-inspect">
           <h4>Extracted lines · page {page}</h4>
+          {attach && <p>Attaching evidence to <strong>{attach.finding}</strong>. Select the supporting text and give it a label.</p>}
           {paper?.pageMethods.find((p) => p.page === page)?.method === 'ocr' && (
             <p>OCR page. Check the transcription against the PDF.</p>
           )}
@@ -620,8 +636,9 @@ function VersionReader({
             Evidence label <input value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
           <button
+            className="paper-primary"
             disabled={
-              saving ||
+              saving || attach?.disabled ||
               drawing ||
               !range ||
               !label.trim() ||
@@ -630,8 +647,10 @@ function VersionReader({
             }
             onClick={() => void save()}
           >
-            {rect ? 'Save panel and caption' : 'Save passage'}
+            {attach ? (rect ? 'Attach panel and caption to finding' : 'Attach passage to finding') : (rect ? 'Save panel and caption' : 'Save passage')}
           </button>
+          {receipt && <p role="status">{receipt==='linked' ? 'Evidence attached to the finding.' : 'Passage saved. Reopen the finding to attach this saved evidence.'}</p>}
+          {receipt==='linked' && attach && <button onClick={attach.reviewForSave}>Review attached finding for Save</button>}
           {!!saved.length && (
             <>
               <h4>Saved evidence</h4>
