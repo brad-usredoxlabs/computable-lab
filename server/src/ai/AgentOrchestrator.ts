@@ -1577,6 +1577,42 @@ export function createAgentOrchestrator(
     },
   };
 
+  function workspaceCompilerDeps(request: AgentRequest): WorkspaceActionCompilerDeps | null {
+    const { context, surface } = request;
+    if (!deps.resolveSpine || !deps.surfaces || !deps.store) return null;
+    return {
+      resolveSpine: deps.resolveSpine,
+      surfaces: deps.surfaces,
+      store: deps.store,
+      ...(surface !== undefined ? { requestingSurface: surface } : {}),
+      scopeValues: { ...context },
+      // HARNESS-SEQ-2 (OQ2 ruling): the visibility door for
+      // navigation targets — the SAME door the ordinary read
+      // routes use (AuthorizationService.canAccess(actor,'read',
+      // record), sequenceRoutes.ts:17), never a parallel policy.
+      // Wired from the RESOLVED request actor (request.
+      // ledgerActor, PB-CH-8). Door ABSENT (no service wired)
+      // ⇒ the compiler skips the check, exactly as before.
+      ...(deps.authorizationService
+        ? {
+          visibility: async ({ recordId }: { recordId: string }): Promise<boolean> => {
+            const record = await deps.store!.get(recordId);
+            if (!record) return false;
+            return deps.authorizationService!.canAccess(request.ledgerActor, 'read', record);
+          },
+        }
+        : {}),
+    };
+  }
+
+  function missingNavigationScope(surfaceId: unknown, context: EditorContext) {
+    const destination = typeof surfaceId === 'string' ? deps.surfaces?.get(surfaceId) : undefined;
+    const field = destination?.navigationReview?.scopeField;
+    if (field && !context[field as keyof EditorContext])
+      return `Which ${destination.params?.[field] ?? 'saved record'} would you like to use for ${destination.label}?`;
+    return undefined;
+  }
+
   async function runTurn(request: AgentRequest, remember:(d:SurfaceDecision)=>void): Promise<AgentResult> {
       const { prompt, context, surface, toolFilter, onEvent, attachments, enableThinking, deterministicOnly, clarificationAnswers } = request;
       const chatScope=context[committedChat];
@@ -1597,6 +1633,33 @@ export function createAgentOrchestrator(
           const question = options.length ? `Which destination did you mean, ${options.join(' or ')}?` : 'I could not find that destination. Which workspace would you like to open?';
           onEvent?.({type:'text_delta',delta:question});
           return {success:true,notes:[question],proseDeliverable:true};
+        }
+        const question = missingNavigationScope(navigation.decision.ids[0], context);
+        if (question) return {success:true,clarificationNeeded:question};
+      }
+      const entryRoute = context.journeyThread?.originRoute ?? ('route' in context && typeof context.route === 'string' ? context.route : undefined);
+      if (entryRoute && discovery && !navigation && !nativeDialogue && !deterministicOnly && !attachments?.length &&
+          !clarificationAnswers?.length && !priorDecisions[0]?.unresolved &&
+          (!context.agentTaskTurn || context.agentTaskTurn.purpose === 'new-task')) {
+        const origin = entryRoute.split(/[?#]/)[0]!;
+        const started = Date.now();
+        const journey = await discovery.journey(prompt, origin, inferenceConfig.model, inferenceClient).catch(error => {
+          console.warn('[journey-lookup] unavailable:', (error as Error).name);
+          return undefined;
+        });
+        if (journey) {
+          const {route, mode} = journey;
+          const path = route.from + ' → ' + route.next + '. ' + route.purpose + ' ' + route.step + '.';
+          if (mode === 'start' && context.journeyThread) {
+            const compiler = workspaceCompilerDeps(request);
+            if (!compiler) return {success:false,error:'Workspace navigation is unavailable.'};
+            const result = await compileWorkspaceAction({action:'open-surface',surface:route.entry}, compiler);
+            if (!result.ok) return {success:false,error:result.diagnostics.map(d=>d.message).join(' ')};
+            onEvent?.({type:'agent_action',action:result.action});
+          }
+          remember({revision:discovery.revision,ids:[route.entry,route.destination],unresolved:false});
+          console.info('[journey-lookup]', route.id, mode, Date.now()-started, 'ms', journey.tokens ?? 'unknown', 'prompt tokens');
+          return {success:true,notes:[path],proseDeliverable:true};
         }
       }
       const runPreflight = nativeDialogue||surface === 'sequences' ? false : deterministicOnly
@@ -4232,32 +4295,7 @@ export function createAgentOrchestrator(
               }
               if (navigation && (agentIntent.action?.action !== 'open-surface' || agentIntent.action.surface !== navigation.decision.ids[0]))
                 return {success:false,error:'The proposed destination differs from the resolved registry entry.'};
-              const compileDeps: WorkspaceActionCompilerDeps | null =
-                deps.resolveSpine && deps.surfaces && deps.store
-                  ? {
-                    resolveSpine: deps.resolveSpine,
-                    surfaces: deps.surfaces,
-                    store: deps.store,
-                    ...(surface !== undefined ? { requestingSurface: surface } : {}),
-                    scopeValues: { ...context },
-                    // HARNESS-SEQ-2 (OQ2 ruling): the visibility door for
-                    // navigation targets — the SAME door the ordinary read
-                    // routes use (AuthorizationService.canAccess(actor,'read',
-                    // record), sequenceRoutes.ts:17), never a parallel policy.
-                    // Wired from the RESOLVED request actor (request.
-                    // ledgerActor, PB-CH-8). Door ABSENT (no service wired)
-                    // ⇒ the compiler skips the check, exactly as before.
-                    ...(deps.authorizationService
-                      ? {
-                        visibility: async ({ recordId }: { recordId: string }): Promise<boolean> => {
-                          const record = await deps.store!.get(recordId);
-                          if (!record) return false;
-                          return deps.authorizationService!.canAccess(request.ledgerActor, 'read', record);
-                        },
-                      }
-                      : {}),
-                  }
-                  : null;
+              const compileDeps = workspaceCompilerDeps(request);
               const compiled: CompileResult = compileDeps
                 ? await compileWorkspaceAction(navigation
                   ? {action:'open-surface',surface:navigation.decision.ids[0]}
@@ -4352,7 +4390,11 @@ export function createAgentOrchestrator(
               // A no-op with a visible reason is a SUCCESSFUL compile decision:
               // success:false would ride the existing error surface and read as
               // an endpoint failure. The corrective text rides the notes channel.
-              const wsResult: AgentResult = { success: true, notes: diagnostics.map((d) => d.message) };
+              const question = compiled.diagnostics.some(d => d.code === 'MISSING_TARGET')
+                ? missingNavigationScope(agentIntent.action?.surface, context) : undefined;
+              const wsResult: AgentResult = question
+                ? { success: true, clarificationNeeded: question }
+                : { success: true, notes: diagnostics.map((d) => d.message) };
               const summary: AgentSummary = {
                 traceId: tid,
                 surface: surfaceName,

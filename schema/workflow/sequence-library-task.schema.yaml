@@ -5,7 +5,11 @@ type: object
 additionalProperties: false
 oneOf:
 - required: [binding, requestId, projectIds]
+  not: {required: [taskOwner]}
 - required: [taskOwner, review]
+- required: [taskOwner]
+  maxProperties: 1
+  description: Open an empty unfiled library in the current chat task.
 properties:
   binding: {$ref: 'agent-task-runtime.schema.yaml#/$defs/binding'}
   requestId: {type: string, minLength: 1}

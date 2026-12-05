@@ -20,6 +20,9 @@ import {
 import { warmProbe } from '../../test/fixtures/chat-baseline/warmProbe.js';
 
 const routes = [
+  { id: 'journey', prompt: 'I want to download some sequences and then perform a sequence alignment.', surface: 'sequence-alignment' },
+  { id: 'journey-plan', prompt: 'Describe the path to retrieve sequences and then align them. I only want the plan.', surface: 'sequence-alignment' },
+  { id: 'alignment-scope', prompt: 'Open DNA ingestion and alignment.', surface: 'sequence-alignment' },
   { id: 'paper', prompt: paperPrompt, surface: 'paper-intake' },
   {
     id: 'protocol',
@@ -50,6 +53,12 @@ describe.skipIf(process.env.CHAT_BASELINE_BROWSER !== '1')('splash navigation re
     model.post('/v1/chat/completions', async (req, reply) => {
       const body = req.body as { messages: Array<{ content: string }> };
       expect(body.messages.at(-1)?.content).toContain(answeringChoice ? paperChoice : selected.prompt.trim());
+      if ((selected.id === 'journey' || selected.id === 'journey-plan') && 'response_format' in body) {
+        expect(JSON.stringify(body.messages)).toContain('sequence-library/align-collection');
+        expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(12000);
+        expect(body).not.toMatchObject({stream:true});
+        return {id:'fixture-route',choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({route:'sequence-library/align-collection',mode:selected.id === 'journey-plan' ? 'describe' : 'start'})}}]};
+      }
       if (answeringChoice) expect(body.messages.at(-1)?.content).toContain('open-surface with paper-intake');
       const args = answeringChoice
         ? { intent: 'workspace_action', action: { action: 'open-surface', surface: 'paper-intake' } }
@@ -209,6 +218,9 @@ describe.skipIf(process.env.CHAT_BASELINE_BROWSER !== '1')('splash navigation re
           );
           const log = page.getByRole('log', { name: 'Conversation' }).first();
           const expectedReceipt = {
+            journey: /Sequence Library.*Multiple Sequence Alignment/i,
+            'journey-plan': /Sequence Library.*Multiple Sequence Alignment/i,
+            'alignment-scope': /Which project/i,
             paper: /Enter a DOI or upload the PDF/i,
             protocol: /Workbench proposed for review/i,
             ambiguous: /\?/,
@@ -224,6 +236,7 @@ describe.skipIf(process.env.CHAT_BASELINE_BROWSER !== '1')('splash navigation re
             .waitFor()
             .then(clock, () => null);
           const routeVisible =
+            item.id === 'journey' ? page.getByRole('heading',{name:'Import sequences',exact:true}).waitFor().then(clock, () => null) :
             item.id === 'paper'
               ? page
                   .getByLabel('Original claim or question')
@@ -241,7 +254,22 @@ describe.skipIf(process.env.CHAT_BASELINE_BROWSER !== '1')('splash navigation re
           const done = frames.find((f) => f.type === 'done')?.result;
           expect(done?.success, JSON.stringify(done)).toBe(true);
           const receipt = page.getByTestId('harness-chat-pane');
-          if (item.id === 'paper') {
+          if (item.id === 'journey') {
+            expect(done.notes.join(' ')).toMatch(/Sequence Library.*Multiple Sequence Alignment/i);
+            expect(frames.filter(f=>f.type==='agent_task').some(f=>f.view.projection?.route?.split('?')[0]==='/sequences/library')).toBe(true);
+            expect(frames.some(f=>f.type==='pipeline_diagnostics'&&f.outcome==='gap')).toBe(false);
+            await page.waitForURL(url=>url.pathname==='/sequences/library');
+            await page.getByRole('heading',{name:'Import sequences',exact:true}).waitFor();
+            expect(await firstVisible).not.toBeNull();
+            expect(done.notes.join(' ')).toMatch(/save a versioned collection/i);
+            expect(await receipt.innerText()).not.toMatch(/did not propose any changes/i);
+          } else if (item.id === 'journey-plan' || item.id === 'alignment-scope') {
+            expect(new URL(page.url()).pathname).toBe('/splash');
+            expect(frames.some(f=>f.type==='agent_action'||f.type==='agent_task'&&f.view.state.tasks.some((t:{actions:unknown[]})=>t.actions.length))).toBe(false);
+            if(item.id==='journey-plan') expect(done.notes.join(' ')).toMatch(expectedReceipt);
+            else expect(done.clarificationNeeded).toMatch(expectedReceipt);
+            expect(await firstVisible).not.toBeNull();
+          } else if (item.id === 'paper') {
             expect(request.prompt).toBe(paperPrompt);
             expect(request.context.journeyThread).toMatchObject(binding);
             expect(request.context.journeyThread.originRoute.split('?')[0]).toBe('/splash');

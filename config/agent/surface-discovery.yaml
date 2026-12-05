@@ -21,3 +21,19 @@ sections:
 navigationPrefixes: [take me to, navigate to, go to, open, switch to]
 scopeSuffixes: [for this run, for the current run]
 
+
+journeyLookup:
+  origins: [/splash, /]
+  connectors: [then, and, followed by, before, after, next]
+  maxPromptChars: 512
+  maxRequestBytes: 8192
+  timeoutMs: 8000
+  maxTokens: 64
+  instruction: >-
+    Match the scientist's complete request to an installed two-step workflow in the supplied list.
+    The first component must serve their starting need and its saved output must serve their second need.
+    Return its route ID only if both stages fit in that order. For a request to begin a workflow choose start.
+    For a question about the path or an explicit request for a plan only choose describe.
+    Return none for a negated stage, an instruction to skip review, a request about particular records
+    or supplied scientific data requiring operations now, an unrelated question, or an uncertain match.
+    Choosing a route opens only the first workspace; it never imports, saves or executes the second stage.

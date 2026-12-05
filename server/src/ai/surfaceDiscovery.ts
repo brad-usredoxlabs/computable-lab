@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { z } from 'zod';
 import type { ComponentCatalogue } from '../agent-runtime/ComponentCatalogue.js';
 import type { SurfacesRegistry, SurfaceSpec } from '../surfaces/surfaces.js';
-import type { ToolDefinition } from './types.js';
+import type { CompletionRequest, InferenceClient, ToolDefinition } from './types.js';
 
 const positive = z.number().int().positive();
 const strings = z.array(z.string().min(1)).min(1);
@@ -22,6 +22,15 @@ export const discoveryPolicy = z
     sections: z.record(z.string(), strings),
     navigationPrefixes: strings,
     scopeSuffixes: strings,
+    journeyLookup: z.strictObject({
+      origins: strings,
+      connectors: strings,
+      maxPromptChars: positive,
+      maxRequestBytes: positive,
+      timeoutMs: positive,
+      maxTokens: positive,
+      instruction: z.string().min(1),
+    }),
   })
   .parse(
     parse(readFileSync(new URL('../../../config/agent/surface-discovery.yaml', import.meta.url), 'utf8')),
@@ -216,14 +225,75 @@ export function createSurfaceDiscovery(
     const suffix = policy.scopeSuffixes.find((s) => term.endsWith(' ' + s));
     if (suffix) term = term.slice(0, -suffix.length).trim();
     // Compound instructions, record references and in-page tabs use the normal compiler.
-    if (!term || term.length > 256 || /[,;\n@#]|\b(and|then|tab|well|step)\b|\b[a-z]{2,}-\d/i.test(term))
-      return;
+    if (!term || term.length > 256 || /[,;\n@#]|\b[a-z]{2,}-\d/i.test(term)) return;
     if (!start) term = term.replace(/\s+one$/, '');
     const result = resolve({ query: term }, start ? undefined : previous?.ids);
+    // A conjunction can also belong to the full registered name of one surface.
+    if (/\b(and|then|tab|well|step)\b/.test(term) &&
+        !result.candidates.some(c => c.reason === 'id or label' || c.reason === 'alias' || c.reason === 'path')) return;
     if (!start && !result.candidates.length) return;
     // "Open" also acts on records. Only intercept unmatched requests with explicit navigation language.
     if (!result.candidates.length && start === 'open' && !/\b(surface|workbench|page)\b/.test(term)) return;
     return result;
+  }
+  async function journey(prompt: string, origin: string, model: string, client: InferenceClient) {
+    const routing = policy.journeyLookup;
+    if (!catalogue || !routing.origins.includes(origin) || prompt.length > routing.maxPromptChars) return;
+    const words = ' ' + normalize(prompt) + ' ';
+    if (!routing.connectors.some(c => words.includes(' ' + c + ' '))) return;
+    // Only advertise registered transitions with installed endpoints and a standalone chat entry.
+    // Selection cannot bind records or authorize the downstream operation.
+    const installed = (await catalogue()).components.filter(c => c.availability.installed && c.surface && c.contract);
+    const routes = installed.flatMap(source => {
+      const contract = source.contract!;
+      const entry = registry.get(source.surface!.id);
+      if (contract.chatEntry !== 'compiled-surface' || !entry || entry.navigationReview || Object.keys(entry.params ?? {}).length ||
+          contract.continuation?.entry.requiredInputs.length) return [];
+      return (contract.continuation?.destinations ?? []).flatMap(edge => {
+        const target = installed.find(c => c.id === edge.component);
+        const destination = target?.surface && registry.get(target.surface.id);
+        if (!destination || !target?.contract) return [];
+        return [{
+          id: source.id + '/' + edge.id, entry: entry.id, destination: destination.id,
+          from: contract.title, purpose: contract.purpose, next: target.contract.title, step: edge.title,
+        }];
+      });
+    });
+    if (!routes.length) return;
+    const selection = z.strictObject({ route: z.string(), mode: z.enum(['start', 'describe']) });
+    const request: CompletionRequest = {
+      model,
+      enableThinking: false,
+      temperature: 0,
+      max_tokens: routing.maxTokens,
+      messages: [
+        { role: 'system', content: routing.instruction + '\n' + JSON.stringify(routes) },
+        { role: 'user', content: prompt },
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'registered_journey',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              route: { type: 'string', enum: ['none', ...routes.map(r => r.id)] },
+              mode: { type: 'string', enum: ['start', 'describe'] },
+            },
+            required: ['route', 'mode'],
+            additionalProperties: false,
+          },
+        },
+      },
+    };
+    if (Buffer.byteLength(JSON.stringify(request)) > routing.maxRequestBytes) return;
+    const reply = await client.complete(request, AbortSignal.timeout(routing.timeoutMs));
+    const choice = reply.choices[0];
+    if (choice?.finish_reason !== 'stop' || !choice.message.content) return;
+    const decision = selection.parse(JSON.parse(choice.message.content));
+    const route = routes.find(r => r.id === decision.route);
+    return route ? { route, mode: decision.mode, tokens: reply.usage?.prompt_tokens } : undefined;
   }
   async function read(name: string, raw: unknown) {
     if (name !== contractTool.function.name || !catalogue)
@@ -249,5 +319,5 @@ export function createSurfaceDiscovery(
     });
     return { section, components };
   }
-  return { prefix, revision, resolve, navigation, read };
+  return { prefix, revision, resolve, navigation, read, journey };
 }

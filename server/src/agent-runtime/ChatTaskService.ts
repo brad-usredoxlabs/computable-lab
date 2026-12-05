@@ -102,7 +102,7 @@ export class ChatTaskService {
        if(!component||navigations.length!==1){deferredEvents.push(event);continue}
        const entry=await controller.enterChatSurface(component[0],state.conversationId,current.taskId,thread.messageId,prompt);
        state=entry.view.state;deferredEvents.push({type:'agent_task',view:entry.view});
-       result={...result,notes:entry.notes};
+       if(entry.notes.length)result={...result,notes:result.proseDeliverable?[...(result.notes??[]),...entry.notes]:entry.notes};
       }
      }
      if(nativeSnapshot?.readOnly===true&&(result.nativeProposal||result.gcReviewProposal||result.sequenceProposal||hasNativeTaskProposal(result)))throw new AgentRuntimeError('This saved producer is read-only. Choose a declared next step or explicitly reopen its native review.',422);

@@ -52,6 +52,30 @@ it('bounds replay, supersedes open choices and emits complete JSON on oversized 
     'error',
   );
 });
+it('offers only installed continuations and falls through on an unregistered choice', async () => {
+  const f = await recordHarness();
+  try {
+    const catalogue = await discoverComponents(f.ctx);
+    const read = vi.fn(async () => catalogue);
+    const lookup = createSurfaceDiscovery(registry, read);
+    const complete = vi.fn(async () => ({
+      choices: [{finish_reason:'stop',message:{role:'assistant',content:'{"route":"invented","mode":"start"}'}}],
+    }));
+    const client = {complete} as unknown as InferenceClient;
+    const prompt = 'Retrieve sequences and then align them.';
+    expect(await lookup.journey(prompt, '/runs/some-run', 'test', client)).toBeUndefined();
+    expect(await lookup.journey(prompt.repeat(32), '/splash', 'test', client)).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+    expect(await lookup.journey(prompt, '/splash', 'test', client)).toBeUndefined();
+    expect(complete).toHaveBeenCalledTimes(1);
+    const target = catalogue.components.find(c=>c.id==='dna-alignment')!;
+    target.availability.installed = false;
+    expect(await lookup.journey(prompt, '/splash', 'test', client)).toBeUndefined();
+    expect(complete).toHaveBeenCalledTimes(1);
+  } finally {
+    await f.close();
+  }
+});
 it('runs a bounded surface and contract read before the forced terminal intent', async () => {
   const f = await recordHarness();
   try {
