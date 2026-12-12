@@ -9,6 +9,7 @@ import { InteractionController } from "../agent-runtime/InteractionController.js
 import { join } from "node:path";
 import { contentHash, object } from "../revisions/RecordRevisionService.js";
 import {
+  readWorkingStandardEvidence,
   stageWorkingStandardSave,
   standardSavePolicy,
 } from "./GcStandardWorking.js";
@@ -341,16 +342,16 @@ it("reuses an accepted standard version for viewing, keeps working changes priva
         review: { baseStandardRef: base.ref },
       },
     });
-    const analyzed = await operation(configured.view, {
-      operation: "analyze-working-samples",
-      expectedVersion: configured.working.version,
-    });
-    expect(calls).not.toHaveBeenCalled();
-    const initial = await evidence(analyzed.view);
+    expect(configured.working.selectedResults).toEqual({});
+    expect(configured.working.jobs).toEqual({});
+    const initial = await evidence(configured.view);
     expect(initial.standardReview.editable).toBe(true);
+    const changedSettings = structuredClone(configured.working);
+    changedSettings.configuration.standardSource.parameters.peak_width_s += 1;
+    expect((await readWorkingStandardEvidence(f.ctx, f.actor, changedSettings)).standardReview.editable).toBe(false);
     const intent = {
       operation: "identify-working-standard",
-      expectedVersion: analyzed.working.version,
+      expectedVersion: configured.working.version,
       identification: {
         assignmentChanges: [
           {
@@ -360,7 +361,7 @@ it("reuses an accepted standard version for viewing, keeps working changes priva
         ],
       },
     };
-    const request = body(analyzed.view, intent, "same-private-edit"),
+    const request = body(configured.view, intent, "same-private-edit"),
       post = () =>
         f.app.inject({
           method: "POST",

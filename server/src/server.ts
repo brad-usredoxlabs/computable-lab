@@ -102,7 +102,7 @@ import {
   createProtocolBuilderHandlers,
   createCheckinHandlers,
 } from './api/handlers/index.js';
-import { createResolveSpineFromContext, createCompileOntologyResolver, createResolveSpine, createTermProvider, createRecordProvider } from './resolve/index.js';
+import { createLocalOboProvider, createResolveSpineFromContext, createCompileOntologyResolver, createResolveSpine, createTermProvider, createRecordProvider } from './resolve/index.js';
 import { warmLocalOboSources } from './resolve/providers/localObo.js';
 import { buildResidentContext } from './ai/residentContext.js';
 import { createIngestionAIHandlers } from './api/handlers/IngestionAIHandlers.js';
@@ -152,6 +152,8 @@ import {
   RunContextAssembler,
 } from './ai/index.js';
 import { createRunDraftHandlers, createRunWarmRequester } from './api/handlers/RunDraftHandlers.js';
+import { ChatWarmup, verifiedChatBackend } from './ai/warm/ChatWarmup.js';
+import { registerChatWarmRoutes } from './ai/warm/chatWarmRoutes.js';
 import { createPromptWarmupManager } from './ai/warm/PromptWarmupManager.js';
 import { createLlamaCacheClient } from './ai/warm/LlamaCacheClient.js';
 import { createActivityTracker, withActivityTracking } from './ai/warm/InferenceActivityTracker.js';
@@ -279,6 +281,7 @@ function labProfileFor(ctx: AppContext, appConfig?: AppConfig): LabProfile | und
  * Application context holding all initialized components.
  */
 export interface AppContext {
+  chatWarmChanges?:{invalidate?:()=>void};
   paperProofs?: import('./knowledge/paper/PaperProofReader.js').PaperProofReader;
   paperClaimDrafts?: PaperClaimDrafts;
   /** Required actor-private request journal; canonical publication remains admission-gated. */
@@ -651,10 +654,14 @@ export async function initializeApp(
   });
   let graphProjection:GraphProjectionService|undefined;
   let sourceRetrieval:SourceRetrievalService|undefined;
+  const chatWarmChanges:{invalidate?:()=>void}={};
+  const notifyChatChanges=(records:readonly {payload:unknown}[],deletes:readonly string[])=>{
+    if(deletes.length||records.some(record=>(record.payload as {kind?:string})?.kind!=='audit-event'))chatWarmChanges.invalidate?.();
+  };
   store.setWriteHook({
-    onCommit: notification=>jsonLdIndex.applyRecordTransaction(notification,record=>jsonLdProjector.project(record),async batch=>{indexManager.applyCommittedBatch(batch);sourceRetrieval?.enqueueBatch(batch);await graphProjection?.applyBatch(batch);}),
-    onUpsert: async(env) => {jsonLdIndex.upsert(jsonLdProjector.project(env));indexManager.applySourceChanges([env],[]);sourceRetrieval?.enqueue([env.recordId]);await graphProjection?.applyChanges([env],[]);},
-    onDelete: async(id) => {jsonLdIndex.tombstone(id);indexManager.applySourceChanges([],[id]);sourceRetrieval?.enqueue([id]);await graphProjection?.applyChanges([],[id]);},
+    onCommit: notification=>jsonLdIndex.applyRecordTransaction(notification,record=>jsonLdProjector.project(record),async batch=>{notifyChatChanges(batch.upserts,batch.deletes);indexManager.applyCommittedBatch(batch);sourceRetrieval?.enqueueBatch(batch);await graphProjection?.applyBatch(batch);}),
+    onUpsert: async(env) => {notifyChatChanges([env],[]);jsonLdIndex.upsert(jsonLdProjector.project(env));indexManager.applySourceChanges([env],[]);sourceRetrieval?.enqueue([env.recordId]);await graphProjection?.applyChanges([env],[]);},
+    onDelete: async(id) => {notifyChatChanges([],[id]);jsonLdIndex.tombstone(id);indexManager.applySourceChanges([],[id]);sourceRetrieval?.enqueue([id]);await graphProjection?.applyChanges([],[id]);},
   });
 
   // Bootstrap only headers from the existing metadata projection. Heavy source
@@ -728,6 +735,7 @@ export async function initializeApp(
   console.log(`App initialized`);
 
   const ctx: AppContext = {
+    chatWarmChanges,
     bootedAt,
     schemaRegistry,
     validator,
@@ -1144,7 +1152,7 @@ export async function createServer(
   );
   let extractPaperClaims:PaperExtractor|undefined;
   ctx.paperClaimDrafts = new PaperClaimDrafts(ctx,new PaperSourceWorkbench(ctx,ingestionBlobStore),
-    actor => createResolveSpine({...(ctx.appConfig?.ontology?{ontology:ctx.appConfig.ontology}:{}),
+    actor => createResolveSpine({exactOntologyMatches:true, localOboProvider:createLocalOboProvider(), ...(ctx.appConfig?.ontology?{ontology:ctx.appConfig.ontology}:{}),
       ...(ctx.sourceReads?{termProvider:createTermProvider(ctx.sourceReads.contextualStore(actor,actor))}:{})}),
     input => {if(!extractPaperClaims)throw Object.assign(new Error('Configure inference to extract paper claims.'),{status:503});return extractPaperClaims(input)});
   const ingestionHandlers = createIngestionHandlers(
@@ -1259,6 +1267,16 @@ export async function createServer(
   let humanStepsHandlersImpl: HumanStepsHandlers | undefined;
   let aiRecordDraftHandlersImpl: ReturnType<typeof createAiRecordDraftHandlers> | undefined;
   let currentOrchestrator: import('./ai/types.js').AgentOrchestrator | undefined;
+  let chatWarm:ChatWarmup|undefined;
+  if(ctx.chatWarmChanges)ctx.chatWarmChanges.invalidate=()=>chatWarm?.invalidate();
+  registerChatWarmRoutes(fastify,ctx,aiThreadsRoot,()=>chatWarm&&currentOrchestrator?{manager:chatWarm,orchestrator:currentOrchestrator}:undefined);
+  fastify.addHook('onClose',async()=>{chatWarm?.close();});
+  fastify.addHook('onRequest',async request=>{
+    if(chatWarm && request.method==='POST' && request.url.split('?')[0]==='/api/auth/logout') {
+      const {userId}=await ctx.localIdentityService.resolveRequestUser(request,{requireExplicitIdentity:true});
+      if(userId)chatWarm.logout(userId);
+    }
+  });
   let currentWarmup: import('./ai/warm/PromptWarmupManager.js').PromptWarmupManager | undefined;
   let aiInfo: {
     available: boolean;
@@ -1280,6 +1298,7 @@ export async function createServer(
     aiRecordDraftHandlersImpl = undefined;
     currentOrchestrator = undefined;
     currentWarmup = undefined;
+    chatWarm?.close();chatWarm=undefined;
     protocolIdeAiDeps.current = undefined;
     aiInfo = undefined;
 
@@ -1310,7 +1329,7 @@ export async function createServer(
       // wrapper serves all interactive paths so the warmer can defer while
       // real requests are in flight.
       const rawInferenceClient = createInferenceClient(inferenceConfig);
-      const activityTracker = createActivityTracker();
+      const activityTracker = createActivityTracker(()=>chatWarm?.interrupt());
       const inferenceClient = withActivityTracking(rawInferenceClient, activityTracker);
       ctx.graphQueryService?.planner.configureModel({client:inferenceClient,model:inferenceConfig.model});
       const toolBridge = createToolBridge(toolRegistry);
@@ -1326,6 +1345,16 @@ export async function createServer(
         maxLibraryEntries: warmupConfig.maxLibraryEntries ?? 4,
         manifestPath: warmupConfig.manifestPath ?? 'var/compiled-contexts.json',
       };
+
+      // A single-slot backend with graph-slot persistence cannot isolate private chat KV on disk.
+      if((warmupConfig.chatEnabled ?? warmupConfig.enabled ?? false) && !warmupSettings.slotPersistence) {
+        const backend=await verifiedChatBackend(inferenceConfig);
+        if(backend) {
+          chatWarm=new ChatWarmup(rawInferenceClient,inferenceConfig.model,backend,warmupSettings.debounceMs,
+            ()=>activityTracker.inFlight()>0, async()=>await verifiedChatBackend(inferenceConfig)===backend);
+          fastify.log.info({model:inferenceConfig.model},'Enabled memory-only next-turn chat warming');
+        }
+      }
 
       // Reuse the fully-wired extraction runner built above (populator + real
       // extractorFactory + library matcher). The earlier stub here crashed
@@ -1357,6 +1386,8 @@ export async function createServer(
         llmClient: inferenceClient,
         ...(compileOntologyResolver ? { ontologyResolver: compileOntologyResolver } : {}),
         ...(ctx.appConfig?.ontology ? { ontology: ctx.appConfig.ontology } : {}),
+        ...(chatWarm?{chatWarmup:chatWarm}:{}),
+        residentForChat:(records:Pick<AppContext['store'],'list'>)=>buildResidentContext(ctx.schemaRegistry,records,labProfileFor(ctx,appConfig)),
         residentContext: await buildResidentContext(ctx.schemaRegistry, ctx.store, labProfileFor(ctx, appConfig)),
         store: ctx.store,
         // L2-SUITE-A-uifix2 FIX2 (D1): the platform manifest registry —
@@ -1431,7 +1462,8 @@ export async function createServer(
       // Wire the orchestrator into the protocol-builder handlers (for draft endpoint).
       pbOrchestratorRef.current = orchestrator;
       currentWarmup = createPromptWarmupManager({
-        inferenceClient: rawInferenceClient,
+        // A graph prefill also occupies the local slot and supersedes any chat warm.
+        inferenceClient: chatWarm ? inferenceClient : rawInferenceClient,
         cacheClient: warmupSettings.slotPersistence
           ? createLlamaCacheClient(inferenceConfig.baseUrl, inferenceConfig.apiKey)
           : undefined,

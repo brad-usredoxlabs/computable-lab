@@ -88,3 +88,14 @@ it('keeps a completed versioned owner in its compatible workbench after rollback
  task('pending');state.task.view.state.tasks[0].actions[0].status='consumed';
  render(<GcReviewPage/>);expect(screen.getByText('Working standard review')).toBeVisible();
 });
+
+it("waits for the bookmarked conversation before mounting the acquisition picker", () => {
+  state.query = "agentConversation=CNV-standard&agentAction=action";
+  const page = render(<GcReviewPage />);
+  expect(screen.getByRole("status")).toHaveTextContent("Opening GC workspace");
+  expect(screen.queryByText("Working standard review")).toBeNull();
+  task("pending");
+  state.task.view.state.conversationId = "CNV-standard";
+  page.rerender(<GcReviewPage />);
+  expect(screen.getByText("Working standard review")).toBeVisible();
+});

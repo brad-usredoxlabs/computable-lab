@@ -1,3 +1,4 @@
+import { mappingLabel } from './GcCompoundLabel.js';
 import type {AppContext} from '../server.js';
 import {contentHash,object,token} from '../revisions/RecordRevisionService.js';
 import {getCompoundClassRegistry,type CompoundClass} from '../registry/CompoundClassRegistry.js';
@@ -11,20 +12,6 @@ export function referenceTable(library:CompoundClass,order:'table'|'declared-elu
  const candidates=order==='table'?library.candidates:library.suggestedElutionOrder?.map(id=>library.candidates.find(item=>item.compoundId===id)!);
  if(!candidates?.length||candidates.some(item=>!item))throw new Error('This library has no complete declared order.');
  return {libraryId:library.id,revision:contentHash(library),order,assumption:library.elutionOrderAssumption??'Reference table order; not an established elution order',components:candidates.map((item,index)=>({position:index+1,...item}))};
-}
-function mappingLabel(component:CompoundClass['candidates'][number],format:unknown):string {
- if(format===undefined||format==='library-name')return component.name;
- if(format!=='structure-name'&&format!=='structure-name-without-methyl')throw new Error('Choose a declared GC mapping label format.');
- const structure=component.structuralNomenclature?.trim()||component.chain?.trim();
- if(!structure)throw new Error(`Component ${component.compoundId} has no declared structural nomenclature for the requested label format.`);
- // Some reference libraries already decorate names with this exact structure.
- // Move that declared suffix to the front instead of duplicating it.
- const suffix=` — ${structure}`;
- let name=component.name.trim();
- if(name.endsWith(suffix))name=name.slice(0,-suffix.length).trimEnd();
- if(format==='structure-name-without-methyl')name=name.replace(/^methyl\s+/i,'');
- if(!name)throw new Error(`Component ${component.compoundId} has no compound name for the requested label format.`);
- return `${structure} ${name}`;
 }
 /** Expand a scientist-declared rule using stable measured IDs and the pinned
  * reference order. No inference of chemical identity or quantitative absence. */
@@ -42,24 +29,29 @@ export function expandPeakMapping(intent:Record<string,unknown>, reference:Retur
  return {...native,assignments:[...(Array.isArray(intent.assignments)?intent.assignments as Record<string,unknown>[]:[]).filter(item=>!assignments.some(next=>next.peak===item.peak)),...assignments],elutionOrderAssumption:`${mapping.instruction} (${reference.order}; ${reference.assumption}; revision ${reference.revision})`,...(unavailable.length?{unavailable:[...(Array.isArray(intent.unavailable)?intent.unavailable as Record<string,unknown>[]:[]).filter(item=>!unavailable.some(next=>String(item.label).includes(next.label))),...unavailable]}:{})};
 }
 export async function resolveGcFormIntent(ctx:AppContext,actor:string,intent:Record<string,unknown>) {
+ if(intent.operation!=='identify-gc-standard'||(!intent.assignmentChanges&&!intent.mapping&&!intent.labelFormat))return intent;
+ const source=await gcMeasuredResult(ctx,actor,intent);
+ return resolveMeasuredIdentityIntent(intent,source,object(object(source.method.payload).analysis));
+}
+
+/** The working editor already owns the measured rows and its current draft. */
+export function resolveMeasuredIdentityIntent(intent:Record<string,unknown>,source:Awaited<ReturnType<typeof gcMeasuredResult>>,analysis:Record<string,unknown>) {
  if(intent.operation==='identify-gc-standard'&&intent.assignmentChanges){
   if(intent.mapping)throw new Error('Review a new mapping and changes to existing identities separately.');
-  const source=await gcMeasuredResult(ctx,actor,intent);
   if(intent.methodId!==source.method.recordId)throw new Error('The identity changes belong to another method.');
-  const saved=object(object(source.method.payload).analysis).compound_assignments;
+  const saved=analysis.compound_assignments;
   intent=patchExistingGcIdentities(intent,Array.isArray(saved)?saved:[],source.rows,source.recipe.peakFields.id!);
  }
  if(intent.operation!=='identify-gc-standard'||(!intent.mapping&&!intent.labelFormat))return intent;
  if(intent.mapping&&intent.labelFormat)throw new Error('Choose bulk mapping or formatting of existing assignments in one proposal.');
- const source=await gcMeasuredResult(ctx,actor,intent);
  if(intent.methodId!==source.method.recordId)throw new Error('The proposed names belong to a different working method.');
  const artifact=source.artifacts[source.recipe.outputs.peaks]!,revision=token(artifact);
  if(!revision)throw new Error('The measured peak table has no saved revision.');
  if(intent.labelFormat){
-  const assignments=object(object(source.method.payload).analysis).compound_assignments;
+  const assignments=analysis.compound_assignments;
   return formatExistingGcIdentities(intent,gcReferenceTable(String(intent.libraryId)),source.rows,source.recipe.peakFields.id!,Array.isArray(assignments)?assignments:[]);
  }
- const priorUnavailable=object(object(object(source.method.payload).analysis).standard).unavailable;
+ const priorUnavailable=object(analysis.standard).unavailable;
  const scoped=intent.unavailable===undefined&&Array.isArray(priorUnavailable)?{...intent,unavailable:priorUnavailable}:intent;
  return expandPeakMapping(scoped,gcReferenceTable(String(intent.libraryId),object(intent.mapping).order==='declared-elution'?'declared-elution':'table'),source.rows,source.recipe.peakFields.id!,source.recipe.peakFields.rt!,{id:artifact.recordId,revision});
 }

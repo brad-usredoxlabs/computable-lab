@@ -1,36 +1,67 @@
-.journey-map {max-height:45vh; max-height:45dvh; overflow:auto; flex-shrink:0; margin:12px; padding:14px; border:1px solid var(--cl-border); border-radius:8px; background:var(--cl-bg-elev); color:var(--cl-text); min-width:0;}
-.journey-map__header {display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap; margin-bottom:12px;}
-.journey-map__header h2,.journey-map__detail h3 {margin:0; font-size:.95rem; font-weight:600;}
-.journey-map__header p {margin:3px 0 0; overflow-wrap:anywhere;}
-.journey-map__header>span,.journey-map__state,.journey-map__branch-label {font-size:.78rem; color:var(--cl-text-dim);}
+/* Compact default strip: title + one current-position cue, milestone rail as
+ * the centerpiece, secondary detail behind on-demand disclosure. See
+ * specifications/journey-map.md ("Compact default footprint"). */
+.journey-map {--cl-journey-connector:#e6edf3;max-height:45vh;max-height:45dvh;overflow:auto;flex-shrink:0;margin:8px 12px;padding:2px 12px 4px;border:1px solid var(--cl-border);border-radius:8px;background:var(--cl-bg-elev);color:var(--cl-text);min-width:0;}
+.cl-app[data-theme='light'] .journey-map {--cl-journey-connector:#57606a;}
+.journey-map__header {display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}
+.journey-map__header h2 {margin:0;font-size:.85rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere;min-width:0;}
+.journey-map__position {font-size:.78rem;line-height:1.25;color:var(--cl-text-dim);overflow-wrap:anywhere;min-width:0;}
+.journey-map__details-toggle {margin-left:auto;flex-shrink:0;padding:0 8px;font-size:.68rem;line-height:1.5;color:var(--cl-text);background:var(--cl-bg-elev-2);border:1px solid var(--cl-border-strong);border-radius:6px;cursor:pointer;}
+.journey-map__details-toggle:hover {border-color:var(--cl-accent);}
 .journey-map__lane {min-width:0;}
-.journey-map__lane--branch {position:relative; margin-left:var(--journey-indent); padding-top:10px; border-left:1px solid var(--cl-border);}
-.journey-map__branch-label {display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:0 8px 4px; overflow-wrap:anywhere;}
-.journey-map__steps {display:grid; grid-template-columns:repeat(var(--journey-steps),minmax(0,1fr)); list-style:none; margin:0; padding:0;}
-.journey-map__steps li {position:relative; min-width:0;}
-.journey-map__steps li:not(:last-child)::after {content:''; position:absolute; height:1px; background:var(--cl-border); left:50%; right:-50%; top:23px; pointer-events:none;}
-.journey-map .journey-map__steps button {position:relative; display:flex; flex-direction:column; align-items:center; gap:5px; width:100%; min-height:88px; padding:10px 3px; margin:0; background:transparent; border:0; color:inherit; border-radius:6px; font:inherit; cursor:pointer;}
+.journey-map__lane--branch {display:flex;align-items:center;gap:6px;position:relative;margin-left:var(--journey-indent);padding-left:4px;border-left:1px solid var(--cl-journey-connector);}
+.journey-map__branch-label {flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:6px;font-size:.68rem;line-height:1.3;color:var(--cl-text-dim);overflow:hidden;}
+.journey-map__branch-label>span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.journey-map__branch-label button {padding:1px 6px;font-size:.68rem;color:var(--cl-text);background:var(--cl-bg-elev-2);border:1px solid var(--cl-border-strong);border-radius:5px;cursor:pointer;}
+.journey-map__steps {display:grid;grid-template-columns:repeat(var(--journey-steps),minmax(0,1fr));list-style:none;margin:0;padding:0;min-width:0;}
+/* Inside a branch flex row the ol must grow so its equal-column grid spreads
+ * the dots across the available width (distinct hit targets). */
+.journey-map__lane--branch .journey-map__steps {flex:1 1 auto;}
+.journey-map__steps li {position:relative;min-width:0;}
+.journey-map__steps li:not(:last-child)::after {content:'';position:absolute;height:2px;background:var(--cl-journey-connector);left:50%;right:-50%;top:10px;pointer-events:none;}
+.journey-map .journey-map__steps button {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:100%;min-height:30px;padding:2px 2px 0;margin:0;background:transparent;border:0;color:inherit;border-radius:6px;font:inherit;cursor:pointer;}
 .journey-map .journey-map__steps button:hover {background:var(--cl-bg-elev-2);}
-.journey-map__dot {position:relative; z-index:1; display:flex; align-items:center; justify-content:center; width:26px; height:26px; flex-shrink:0; border:2px solid var(--cl-border-strong,var(--cl-border)); border-radius:50%; background:var(--cl-bg-elev); font-size:.8rem;}
-.journey-map__steps button[aria-pressed=true] .journey-map__dot {outline:2px solid var(--cl-accent); outline-offset:3px;}
-.journey-map__steps button[aria-current=step] .journey-map__dot {background:var(--cl-accent); border-color:var(--cl-accent); color:var(--cl-on-accent);}
-.journey-map__steps [data-status=completed] .journey-map__dot {background:var(--cl-success-soft,var(--cl-bg)); color:var(--cl-success); border-color:var(--cl-success);}
-.journey-map__steps [data-status=attention] .journey-map__dot {color:var(--cl-warn); border-color:var(--cl-warn);}
-.journey-map__label {font-size:.82rem; text-align:center; overflow-wrap:anywhere; line-height:1.35;}
-.journey-map__state {text-align:center; overflow-wrap:anywhere;}
-.journey-map__detail {border-top:1px solid var(--cl-border); padding-top:10px; margin-top:10px; font-size:.86rem; overflow-wrap:anywhere;}
-.journey-map__detail-heading {display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;}
+.journey-map__dot {position:relative;z-index:1;display:flex;align-items:center;justify-content:center;width:18px;height:18px;flex-shrink:0;border:2px solid var(--cl-border-strong,var(--cl-border));border-radius:50%;background:var(--cl-bg-elev);font-size:.62rem;line-height:1;}
+/* Visible milestone label under the dot: an anonymous-dot navigator is not
+ * acceptable. Truncation is CSS-only (ellipsis); the button's aria-label keeps
+ * the full scientific name, and the portaled tooltip carries description. The
+ * label sits below the dot so the connecting line never strikes it through. */
+.journey-map__label {max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.64rem;line-height:1.15;text-align:center;}
+.journey-map__steps button[aria-pressed=true] .journey-map__dot {outline:2px solid var(--cl-accent);outline-offset:2px;}
+.journey-map__steps button[aria-current=step] .journey-map__dot {background:var(--cl-accent);border-color:var(--cl-accent);color:var(--cl-on-accent);box-shadow:0 0 0 4px var(--cl-accent-soft);}
+.journey-map__steps [data-status=completed] .journey-map__dot {background:var(--cl-success-soft,var(--cl-bg));color:var(--cl-success);border-color:var(--cl-success);}
+.journey-map__steps [data-status=attention] .journey-map__dot {color:var(--cl-warn);border-color:var(--cl-warn);}
+/* Portaled to the nearest .cl-app host and fixed-positioned so the compact
+ * card's overflow:auto can never clip it (WellTooltip pattern). */
+.journey-map__tooltip {position:fixed;z-index:60;display:flex;flex-direction:column;gap:2px;width:max-content;max-width:min(260px,80vw);padding:6px 10px;font-size:.75rem;line-height:1.35;text-align:left;color:var(--cl-text);background:var(--cl-bg-elev-2);border:1px solid var(--cl-border-strong);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.35);overflow-wrap:anywhere;pointer-events:none;}
+.journey-map__detail {border-top:1px solid var(--cl-border);padding-top:6px;margin-top:6px;font-size:.86rem;overflow-wrap:anywhere;}
+.journey-map__detail[hidden] {display:none;}
+.journey-map__detail-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.journey-map__detail-heading h3 {margin:0;font-size:.95rem;font-weight:600;}
+.journey-map__detail-heading h3:focus {outline:2px solid var(--cl-focus-ring);outline-offset:2px;}
 .journey-map__detail p {margin:6px 0;}
 .journey-map__detail ul {padding-left:20px;}
-.journey-map__detail code {white-space:normal; overflow-wrap:anywhere;}
-.journey-map__attention {color:var(--cl-warn); font-size:.82rem;}
+.journey-map__detail code {white-space:normal;overflow-wrap:anywhere;}
+.journey-map__detail button {padding:4px 10px;font-size:.8rem;color:var(--cl-text);background:var(--cl-bg-elev-2);border:1px solid var(--cl-border-strong);border-radius:6px;cursor:pointer;}
+.journey-map__open {border-color:var(--cl-accent);}
+.journey-map__attention {color:var(--cl-warn);font-size:.82rem;margin:4px 0 0;}
 @media(max-width:600px) {
- .journey-map {margin:8px; padding:10px;}
- .journey-map__steps {display:flex; flex-wrap:wrap; gap:8px 0;}
- .journey-map__steps li {flex:1 1 64px;}
- .journey-map__steps li:not(:last-child)::after {display:none;}
- .journey-map__lane--branch {margin-left:min(var(--journey-indent),12%);}
- .journey-map button {min-height:44px;}
+ .journey-map {margin:8px;padding:6px 8px;}
+ /* Contained horizontal rail: one row, no wrap; if the steps outgrow the
+ * strip the ol scrolls inside the card so page overflow stays zero while the
+ * dot/line connector remains visible between adjacent dots. */
+ .journey-map__steps {display:flex;flex-wrap:nowrap;gap:0;overflow-x:auto;overflow-y:hidden;}
+ .journey-map__steps li {flex:1 0 64px;}
+ /* Phone: label stacks under the dot so the contained rail keeps its width
+ * while the current name stays readable without any expansion. The dot sits
+ * at the top of the taller button, so the connector rides the dot's centre. */
+ .journey-map .journey-map__steps button {justify-content:flex-start;padding-top:3px;}
+ .journey-map__steps li:not(:last-child)::after {left:50%;right:-50%;top:11px;}
+ .journey-map__lane--branch {display:block;margin-left:min(var(--journey-indent),12%);padding-left:0;}
+ .journey-map__branch-label {margin-bottom:2px;}
+ .journey-map__branch-label>span {white-space:normal;overflow-wrap:anywhere;}
+ .journey-map .journey-map__steps button,.journey-map button {min-height:44px;min-width:44px;}
 }
+
 
 .journey-map-group{max-height:45vh;max-height:45dvh;overflow:auto;flex-shrink:0;min-width:0}.journey-map-group>.journey-map{max-height:none;overflow:visible}

@@ -250,6 +250,8 @@ $defs:
         type: array
         items:
           $ref: component-composition.schema.yaml#/$defs/state
+      promptJourney:
+        $ref: '#/$defs/promptJourney'
     allOf:
     - if:
         properties:
@@ -525,6 +527,184 @@ $defs:
     $ref: component-composition.schema.yaml#/$defs/identifier
   text:
     $ref: component-composition.schema.yaml#/$defs/text
+  promptJourney:
+    type: object
+    additionalProperties: false
+    required:
+    - id
+    - revision
+    - status
+    - origin
+    - prompt
+    - steps
+    - createdAt
+    - updatedAt
+    properties:
+      id:
+        $ref: '#/$defs/identifier'
+      revision:
+        type: integer
+        minimum: 1
+      status:
+        enum:
+        - planned
+        - started
+        - waiting
+        - completed
+        - partial
+      origin:
+        type: object
+        additionalProperties: false
+        required:
+        - kind
+        - requestId
+        - routeId
+        - edges
+        - binding
+        - messageId
+        properties:
+          kind:
+            const: chatObjective
+          requestId:
+            $ref: '#/$defs/text'
+          routeId:
+            $ref: '#/$defs/text'
+          edges:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required:
+              - id
+              - from
+              - to
+              - title
+              - bindings
+              properties:
+                id:
+                  $ref: '#/$defs/identifier'
+                from:
+                  $ref: '#/$defs/identifier'
+                to:
+                  $ref: '#/$defs/identifier'
+                title:
+                  $ref: '#/$defs/text'
+                bindings:
+                  type: object
+                  additionalProperties:
+                    $ref: '#/$defs/text'
+          binding:
+            type: object
+            additionalProperties: false
+            required:
+            - endpoint
+            - threadId
+            properties:
+              endpoint:
+                $ref: '#/$defs/text'
+              threadId:
+                $ref: '#/$defs/text'
+              scope:
+                $ref: '#/$defs/text'
+          messageId:
+            $ref: '#/$defs/text'
+      prompt:
+        type: string
+      steps:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - component
+          - title
+          - purpose
+          - status
+          properties:
+            id:
+              $ref: '#/$defs/identifier'
+            component:
+              $ref: '#/$defs/identifier'
+            title:
+              $ref: '#/$defs/text'
+            purpose:
+              type: string
+            status:
+              enum:
+              - expected
+              - current
+              - waiting
+              - ready
+              - completed
+              - blocked
+            needs:
+              type: object
+              additionalProperties: false
+              required:
+              - output
+              - label
+              properties:
+                output:
+                  $ref: '#/$defs/identifier'
+                label:
+                  type: string
+            bindings:
+              type: object
+              additionalProperties:
+                type: object
+                additionalProperties: false
+                required:
+                - step
+                - output
+                properties:
+                  step:
+                    $ref: '#/$defs/identifier'
+                  output:
+                    $ref: '#/$defs/identifier'
+            receipt:
+              type: object
+              additionalProperties: false
+              required:
+              - recordId
+              - revision
+              - recordKind
+              - output
+              - draftId
+              properties:
+                recordId:
+                  $ref: '#/$defs/text'
+                revision:
+                  type: string
+                  minLength: 1
+                recordKind:
+                  $ref: '#/$defs/text'
+                output:
+                  $ref: '#/$defs/text'
+                draftId:
+                  $ref: '#/$defs/text'
+      currentStep:
+        $ref: '#/$defs/identifier'
+      partial:
+        type: object
+        additionalProperties: false
+        required:
+        - requestedStep
+        - reachable
+        - reason
+        properties:
+          requestedStep:
+            type: string
+          reachable:
+            type: array
+            items:
+              type: string
+          reason:
+            type: string
+      createdAt:
+        $ref: '#/$defs/text'
+      updatedAt:
+        $ref: '#/$defs/text'
   taskStatus:
     enum:
     - active
@@ -643,6 +823,9 @@ $defs:
     properties:
       messageId:
         $ref: '#/$defs/identifier'
+      discoveryScope:
+        type: string
+        description: Server fingerprint of the workspace, source records and native action for lookup replay.
       requestHash:
         $ref: '#/$defs/text'
       requestId:

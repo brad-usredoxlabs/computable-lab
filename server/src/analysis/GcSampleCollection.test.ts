@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {gcAnalysisHarness,gcTestActor,gcTuple} from '../contracts/gcAnalysisHarness.js';
 import {object,contentHash} from '../revisions/RecordRevisionService.js';
 import {AnalysisRunner} from './analysisRunner.js';
-import {readGcSampleCollection,readGcSampleCollectionView,verifyGcCollectionIntegration,gcCollectionSourceOptions} from './GcSampleCollection.js';
+import {readGcSampleCollection,readGcSampleCollectionView,readGcSelectedCollection,verifyGcCollectionIntegration,gcCollectionSourceOptions} from './GcSampleCollection.js';
 import {create} from '../contracts/recordHarness.js';
 import {readGcAnalysisView} from './GcAnalysis.js';
 const fixtures:Array<Awaited<ReturnType<typeof gcAnalysisHarness>>>=[];
@@ -65,4 +65,17 @@ it('builds one permission snapshot per source catalogue request and checks each 
  expect(access.mock.calls.every(call=>call[3]!==undefined)).toBe(true);
  const view=await readGcAnalysisView(f.ctx,gcTestActor,'RUN-GCA-TEST');expect(view.sampleCollections).toHaveLength(1);expect(snapshots).toHaveBeenCalledTimes(2);expect(access.mock.calls.every(call=>call[3]!==undefined)).toBe(true);
  await gcCollectionSourceOptions(f.ctx,gcTestActor,measurements);expect(snapshots).toHaveBeenCalledTimes(3);
+},90000);
+
+it('reopens just the authorized collection revision for the requested run',async()=>{
+ const f=await setup(),saved=await f.review(intent(f));
+ const ref=saved.result.collectionRef;
+ const otherRun=await create(f.ctx,'run',{kind:'run',recordId:'RUN-ANOTHER-COLLECTION',title:'Other run',status:'planned',createdBy:gcTestActor});
+ await f.ctx.authorizationService.ensureOwnerPolicy(otherRun,gcTestActor);
+ const catalog=await readGcSelectedCollection(f.ctx,gcTestActor,'RUN-GCA-TEST',ref.id,ref.revisionRef.id);
+ expect(catalog.sampleCollections.map(c=>c.ref)).toEqual([ref]);
+ expect(catalog.annotatedStandards.map(s=>s.ref)).toEqual([catalog.sampleCollections[0]!.payload.annotatedStandardRef]);
+ await expect(readGcSelectedCollection(f.ctx,gcTestActor,otherRun.recordId,ref.id,ref.revisionRef.id)).rejects.toThrow(/another run/);
+ await expect(readGcSelectedCollection(f.ctx,gcTestActor,'RUN-GCA-TEST',ref.id,'REV-wrong')).rejects.toThrow();
+ await expect(readGcSelectedCollection(f.ctx,'USR-no-access','RUN-GCA-TEST',ref.id,ref.revisionRef.id)).rejects.toThrow();
 },90000);

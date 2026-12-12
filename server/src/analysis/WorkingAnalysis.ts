@@ -104,9 +104,11 @@ export class WorkingAnalysisStore {
         return { record, session: structuredClone(record.payload) as WorkingSession };
     }
     async verifySources(session: WorkingSession) {
+        if (!session.sources.length) return;
+        const acl = await this.ctx.authorizationService.buildAclSnapshot();
         for (const source of session.sources) {
             const record = await this.ctx.store.get(source.recordId);
-            if (!record || !await this.ctx.authorizationService.canAccess(this.actor, 'read', record))
+            if (!record || !await this.ctx.authorizationService.canAccess(this.actor, 'read', record, acl))
                 throw new AgentRuntimeError('Working-analysis source access was revoked: ' + source.recordId, 403);
             if (contentHash(record.payload) !== source.fingerprint)
                 throw new AgentRuntimeError('A working-analysis source changed. Reselect its current version: ' + source.recordId, 409);

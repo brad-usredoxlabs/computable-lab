@@ -3,7 +3,8 @@ import {join} from 'node:path';
 import type {AppContext} from '../server.js';
 import {object,contentHash,token} from '../revisions/RecordRevisionService.js';
 import {AgentTaskRuntime,AgentRuntimeError} from './AgentTaskRuntime.js';
-import {loadInteractionAdapters} from './InteractionAdapters.js';
+import {projectAgentTask} from './TaskProjection.js';
+import {interactionAdapter,loadInteractionAdapters} from './InteractionAdapters.js';
 import {InteractionController} from './InteractionController.js';
 import {loadWorkstateTabKindMapping,compileWorkstateIntent,workstateDepsFromContext} from '../drafts/workstateCompile.js';
 import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
@@ -57,11 +58,26 @@ export async function acceptedWorkspaceTask(ctx:AppContext,actor:string,draft:{i
  * workspace card. Existing conversation ownership and retained edits survive. */
 export async function openGcAnalysisWorkspace(ctx:AppContext,root:string,actor:string,runId:string,raw:unknown,component:'gc-analysis'|'gc-review'='gc-analysis'){
  const input=object(raw);
- if(Object.keys(input).some(k=>k!=='conversationId')||input.conversationId!==undefined&&typeof input.conversationId!=='string')throw new AgentRuntimeError('Invalid GC analysis entry.',400);
+ const from = input.fromActionId;
+ if (from !== undefined && (component !== 'gc-analysis' || typeof from !== 'string' || !from || !input.conversationId)) throw new AgentRuntimeError('A retained analysis and its conversation are required.',400);
+ if(Object.keys(input).some(k=>k!=='conversationId'&&k!=='fromActionId')||input.conversationId!==undefined&&typeof input.conversationId!=='string')throw new AgentRuntimeError('Invalid GC analysis entry.',400);
  const run=await ctx.store.get(runId);
  if(!run||object(run.payload).kind!=='run'||!await ctx.authorizationService.canAccess(actor,'read',run))throw new AgentRuntimeError('This run is unavailable.',403);
  const runtime=new AgentTaskRuntime(ctx,root,actor);
  let state=typeof input.conversationId==='string'?await runtime.get(input.conversationId):await runtime.attach({binding:{endpoint:'event-editor',scope:runId,threadId:component+'-'+contentHash([actor,runId]).slice(0,20)}});
+ if (typeof from === 'string') {
+  const task = state.tasks.find(t => t.taskId === state.activeTaskId);
+  const current = task?.actions.find(a => a.actionId === task.currentActionId);
+  if (!task || current?.adapterId !== component || current.input.runId !== runId) throw new AgentRuntimeError('This analysis is no longer current.',409);
+  const workflow = resolveWorkflow(ctx, component);
+  const actionId = 'workspace-' + contentHash([task.taskId, component, runId, from, 'compare-samples']).slice(0,32);
+  if (current.actionId === actionId && current.workspaceSourceActionId === from) return projectAgentTask(ctx,state);
+  if (current.actionId !== from || current.status !== 'pending' || current.review || current.workingValues.nativeReview || current.workingValues.pendingCompile) throw new AgentRuntimeError('Finish the current GC review before continuing the comparison.',409);
+  if (resolveWorkflow(ctx,component,current)?.presentation !== 'legacy' || workflow?.presentation !== 'evidence-first') throw new AgentRuntimeError('The visual comparison is unavailable for this workflow.',409);
+  const spec = await interactionAdapter(ctx,component);
+  const next = await runtime.openWorkspace(state.conversationId,{taskId:task.taskId,expectedRevision:state.revision,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{runId,entryKind:'presentation'}});
+  return projectAgentTask(ctx,next);
+ }
  if(!state.activeTaskId)state=(await runtime.command(state.conversationId,{commandId:'open-'+contentHash([runId,state.revision]),expectedRevision:state.revision,command:{type:'start-task',requestId:component+'-'+contentHash([runId,state.revision]),prompt:component==='gc-review'?'Review GC standard':'Compare GC samples',context:{originRoute:'/runs/'+encodeURIComponent(runId),surface:'analysis',editorContext:{runId}}}})).state;
  return new InteractionController(ctx,root,actor).nativeStart({adapterId:component,input:{taskOwner:{conversationId:state.conversationId,taskId:state.activeTaskId},runId}});
 }

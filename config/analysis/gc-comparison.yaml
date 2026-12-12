@@ -1,6 +1,11 @@
 version: 1
 defaultMetric: selected_area_percent
 workingDefaultMetric: area_pa_min
+workingMetrics:
+- id: matched_area_percent
+  label: Percent of matched peak areas
+  unit: '%'
+  definition: 100 × this peak's area / the sum of included, matched, usable peak areas in this column. Requires a positive matched area total.
 interpretation: >-
   Provisional measured retention-time correspondences to a reviewed annotated standard.
   Percentages describe only the selected compound areas within each sample.

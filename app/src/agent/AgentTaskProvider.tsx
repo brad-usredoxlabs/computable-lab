@@ -1,4 +1,4 @@
-import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
+import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {ChatNotice} from './ChatNotice'
 import {ComponentNavigation} from './ComponentNavigation'
@@ -10,10 +10,12 @@ import type {JourneyCheckpointRef} from '../types/ai'
 import {useOptionalOpenTabs} from '../shared/shell/OpenTabsContext'
 import {sessionDocumentToState} from '../shared/session/sessionYaml'
 import {stableTabId} from '../shared/session/tabId'
+import {getCurrentUserId} from '../shared/api/base'
+import {createTaskViewCache, type TaskViewCache} from '../shared/shell/viewRetention/viewRetention'
 import type {NativeDraftTransport} from '../shared/ai/useWorkstateProposalFlow'
 
 interface TaskController {
-  openGcAnalysis:(runId:string)=>Promise<AgentTaskView>
+  openGcAnalysis:(runId:string,fromActionId?:string)=>Promise<AgentTaskView>
   openGcReview:(runId:string)=>Promise<AgentTaskView>
   performOperation:(intent:Record<string,unknown>,requestId:string)=>Promise<WorkingAnalysisView>
   freezeAnalysis:(intent:Record<string,unknown>,requestId:string)=>Promise<import("../../../server/src/analysis/GcDecisionTypes").GcDecisionView>
@@ -53,11 +55,26 @@ const taskOf=(view:AgentTaskView)=>view.state.tasks.find(task=>task.taskId===vie
 const ownerIdentity=(view:AgentTaskView|null)=>view&&[view.state.conversationId,view.state.activeTaskId,taskOf(view)?.currentActionId].join(':')
 const hasPendingChat=(task:ReturnType<typeof taskOf>)=>(task?.turns?.at(-1)??task?.chatTurn)?.phase==='compiling'
 const hasContinuation=(view:AgentTaskView)=>{const task=taskOf(view);return Boolean(task&&!task.currentActionId&&(view.projection.delivery?.mode==='preview'||task.actions.some(action=>action.continuation)))}
+// Passive refreshes must keep a bookmarked analysis on its requested owner.
+function inspectingGcBookmark(route: {pathname:string;search:string}, next:AgentTaskView) {
+  if (!/^\/runs\/[^/]+\/analysis\/?$/.test(route.pathname)) return false
+  const params=new URLSearchParams(route.search)
+  if (params.get('agentConversation')!==next.state.conversationId) return false
+  if (params.has('agentInspect')) return true
+  const requestedTask=params.get('agentTask'),requestedAction=params.get('agentAction')
+  const active=next.state.tasks.find(t=>t.taskId===next.state.activeTaskId)
+  return !!((requestedTask&&requestedTask!==active?.taskId)||(requestedAction&&requestedAction!==active?.currentActionId))
+}
 /** The conversation controller alone projects task transitions. Surfaces send
  * observations and review edits; their save callbacks never choose a route. */
-export function AgentTaskProvider({children}:{children:ReactNode}){
+export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;chatBinding?:AgentTaskView['state']['binding']}){
   const location=useLocation(),navigate=useNavigate(),route=useRef(location);route.current=location
   const [view,setView]=useState<AgentTaskView|null>(null),current=useRef(view)
+  // Warm-return cache, scoped to this provider instance: a warm tab return
+  // adopts the last view for the conversation synchronously while the GET
+  // below revalidates. Instance-scoped so user switches (full reload) and
+  // test providers never inherit another session's cached views.
+  const [viewCache]=useState<TaskViewCache<AgentTaskView>>(()=>createTaskViewCache<AgentTaskView>({maxEntries:8}))
   const [loading,setLoading]=useState(false)
   const [{message:error,dismissed:errorDismissed},setFailure]=useState({message:'',dismissed:false})
   const setError=useCallback((message:string)=>setFailure(previous=>previous.message===message?previous:{message,dismissed:false}),[])
@@ -69,15 +86,31 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   const refreshFlight=useRef<{conversationId:string;promise:Promise<AgentTaskView|null>}|null>(null)
   const writes=useRef<Promise<unknown>>(Promise.resolve()),pendingWrites=useRef(0)
   const editBase=useRef<{revision:number;actionRevision:number;generation:number}|null>(null),editGeneration=useRef(0)
-  const id=new URLSearchParams(location.search).get('agentConversation')
+  // An independently selected chat attaches by thread. Its transcript and
+  // ordinary replies must never replace the bookmarked analysis controller.
+  const live=useRef(true)
+  useLayoutEffect(()=>{live.current=true;return()=>{live.current=false}},[])
+  const chatThread = chatBinding?.threadId
+  const acceptsBinding = useCallback((binding: AgentTaskView['state']['binding']) => !chatBinding ||
+    (binding.threadId === chatBinding.threadId && binding.scope === chatBinding.scope && binding.endpoint === chatBinding.endpoint),
+    [chatBinding?.threadId, chatBinding?.scope, chatBinding?.endpoint])
+  const id=chatThread ? view?.state.conversationId : new URLSearchParams(location.search).get('agentConversation')
+  const conversationId=useCallback(()=>chatThread ? current.current?.state.conversationId : new URLSearchParams(route.current.search).get('agentConversation'),[chatThread])
   const tabs=useOptionalOpenTabs(),tabsRef=useRef(tabs);tabsRef.current=tabs
   const projectedWorkspaces=useRef(new Set<string>())
-  const adopt=useCallback((next:AgentTaskView,project=false)=>{
+  const adopt=useCallback((next:AgentTaskView,project=false,mode:'restore'|'refresh'|'command'='command')=>{
+    if(!live.current || !acceptsBinding(next.state.binding))return
+    // Warm-return cache: remember the adopted view so a tab return can paint
+    // synchronously while the next GET revalidates (identity-scoped, bounded).
+    viewCache.put(getCurrentUserId()??'',next.state.conversationId,next)
     if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return
-    const changed=current.current?.state.conversationId!==next.state.conversationId||current.current.state.revision!==next.state.revision
+    const previous=current.current
+    const changed=previous?.state.conversationId!==next.state.conversationId||previous.state.revision!==next.state.revision
+    const keepBookmark=mode!=='command' && inspectingGcBookmark(route.current,next) &&
+      (mode==='restore' || !previous || previous.state.conversationId!==next.state.conversationId || inspectingGcBookmark(route.current,previous))
     if(changed){current.current=next;setView(next)}
     const workspace=next.projection.workspaceProjection,open=tabsRef.current
-    if(workspace&&open&&next.state.activeTaskId&&!new URLSearchParams(route.current.search).has('agentInspect')&&!projectedWorkspaces.current.has(workspace.key)){
+    if((!chatThread||project)&&!keepBookmark&&workspace&&open&&next.state.activeTaskId&&!new URLSearchParams(route.current.search).has('agentInspect')&&!projectedWorkspaces.current.has(workspace.key)){
       const restored=sessionDocumentToState(workspace.sessionDocument,stableTabId)
       // Enrich only new tabs; retain local inputs and history in existing tabs.
       for(const entry of restored.tabs)if(!open.state.tabs.some(t=>stableTabId(t.tab)===stableTabId(entry.tab))){open.openTab(entry.tab,false);open.setConversation(entry.tab.id,next.state.binding);open.setRightPaneMode(entry.tab.id,entry.activeRightPaneMode)}
@@ -85,27 +118,30 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
       if(active)open.activateTab(existing?.tab.id??active.tab.id)
       projectedWorkspaces.current.add(workspace.key)
     }
-    if(project){const target=new URL(next.projection.route,window.location.origin),params=new URLSearchParams(route.current.search);if(route.current.pathname!==target.pathname||params.get('agentConversation')!==next.state.conversationId||params.get('agentTask')!==next.projection.taskId||params.get('agentAction')!==target.searchParams.get('agentAction')||(changed&&target.searchParams.has('protocol')&&params.get('protocol')!==target.searchParams.get('protocol')))navigate(next.projection.route,{replace:route.current.pathname===target.pathname})}
-  },[navigate])
+    if(project&&!keepBookmark){const target=new URL(next.projection.route,window.location.origin),params=new URLSearchParams(route.current.search);if(route.current.pathname!==target.pathname||params.get('agentConversation')!==next.state.conversationId||params.get('agentTask')!==next.projection.taskId||params.get('agentAction')!==target.searchParams.get('agentAction')||(changed&&target.searchParams.has('protocol')&&params.get('protocol')!==target.searchParams.get('protocol')))navigate(next.projection.route,{replace:route.current.pathname===target.pathname})}
+  },[navigate,chatThread,acceptsBinding])
   const observe=useCallback((next:AgentTaskView)=>{
     if(current.current?.state.conversationId===next.state.conversationId&&current.current.state.revision>next.state.revision)return
     const ownerChanged=ownerIdentity(current.current)!==ownerIdentity(next)
     if(ownerChanged){observed.current++;editBase.current=null}
     // Chat hydration may deliver a newer frame for the same active owner while
     // its saved inputs are being inspected. Keep that read-only view open.
-    setError('');setLoading(false);adopt(next,!new URLSearchParams(route.current.search).has('agentInspect'))
-  },[adopt])
+    const opensWorkspace = !chatThread || (ownerChanged && !!taskOf(next)?.currentActionId) || !!next.projection.workspaceProjection
+    setError('');setLoading(false)
+    adopt(next, opensWorkspace && !new URLSearchParams(route.current.search).has('agentInspect'), 'refresh')
+  },[adopt,chatThread])
   const connect=useCallback(async(binding:AgentTaskView['state']['binding'])=>{
-    if(current.current||new URLSearchParams(route.current.search).has('agentConversation'))return
+    if(current.current||!acceptsBinding(binding)||(!chatThread && new URLSearchParams(route.current.search).has('agentConversation')))return
     const generation=observed.current,next=await agentTaskApi.attach(binding)
     if(generation!==observed.current||current.current)return
-    if(next.view)adopt(next.view,true)
-  },[adopt])
+    if(next.view)adopt(next.view,!chatThread)
+  },[adopt,chatThread,acceptsBinding])
   const detach=useCallback(()=>{
     observed.current++;editBase.current=null;current.current=null;setView(null);setError('');setLoading(false)
+    if(chatThread)return
     const params=new URLSearchParams(route.current.search);params.delete('agentConversation');params.delete('agentTask');params.delete('agentAction')
     navigate(route.current.pathname+(params.size?'?'+params:'')+route.current.hash,{replace:true})
-  },[navigate])
+  },[navigate,chatThread])
   const launch=useCallback(async(href:string)=>{
     const generation=++observed.current
     setLoading(true);setError('')
@@ -118,33 +154,43 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     }catch(cause){if(generation===observed.current)setError((cause as Error).message);throw cause}finally{if(generation===observed.current)setLoading(false)}
   },[adopt])
   useEffect(()=>{
+    if(chatThread)return
     const params=new URLSearchParams(location.search)
     if(params.has('taskAdapter')&&!id){void launch(location.pathname+location.search).catch(()=>{});return}
     if(!id){current.current=null;setView(null);return}
     let active=true;setLoading(true);setError('')
-    agentTaskApi.get(id).then(next=>{if(active){const action=new URLSearchParams(route.current.search).get('agentAction');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==taskOf(next)?.currentActionId)))}}).catch(cause=>{if(active)setError((cause as Error).message)}).finally(()=>{if(active)setLoading(false)})
+    // Warm return: adopt the cached conversation view synchronously so the
+    // surface paints its retained snapshot before the revalidation lands.
+    // The GET below still runs and adopts the fresh revision when it arrives.
+    const cached=viewCache.get(getCurrentUserId()??'',id)
+    if(cached&&current.current?.state.conversationId!==id)adopt(cached,false,'restore')
+    agentTaskApi.get(id).then(next=>{if(active){const action=new URLSearchParams(route.current.search).get('agentAction');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==taskOf(next)?.currentActionId)),'restore')}}).catch(cause=>{if(active)setError((cause as Error).message)}).finally(()=>{if(active)setLoading(false)})
     return()=>{active=false}
     // A route change in one task retains the same state and binding.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[id,launch])
+  },[id,launch,chatThread])
   const refresh=useCallback(async()=>{
-    const conversation=new URLSearchParams(route.current.search).get('agentConversation')
+    const conversation=conversationId()
     if(!conversation||pendingWrites.current||editBase.current)return current.current
     if(refreshFlight.current?.conversationId===conversation)return refreshFlight.current.promise
     const promise=(async()=>{
       const next=await agentTaskApi.get(conversation)
-      if(new URLSearchParams(route.current.search).get('agentConversation')!==conversation)return current.current
+      if(conversationId()!==conversation)return current.current
       // A completed chat transition may arrive only through polling after its
       // stream disconnects. Older bookmarks have no agentAction to compare.
       const ownerChanged=Boolean(current.current&&ownerIdentity(current.current)!==ownerIdentity(next))
-      const task=taskOf(next),action=new URLSearchParams(route.current.search).get('agentAction');setError('');adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(ownerChanged||!next.state.activeTaskId||hasContinuation(next)||Boolean(action&&action!==task?.currentActionId)))
+      const task=taskOf(next),params=new URLSearchParams(route.current.search),action=params.get('agentAction')
+      const project = chatThread ? ownerChanged && !!task?.currentActionId :
+        ownerChanged || !next.state.activeTaskId || hasContinuation(next) || Boolean(action && action!==task?.currentActionId)
+      setError('')
+      adopt(next, project && !params.has('agentInspect'), 'refresh')
       // Polling may predate a native compile adopted while the read was in flight.
       // Mutations use the newest adopted revision, never that stale reply.
       return current.current
     })()
     refreshFlight.current={conversationId:conversation,promise}
     try{return await promise}finally{if(refreshFlight.current?.promise===promise)refreshFlight.current=null}
-  },[adopt])
+  },[adopt,conversationId,chatThread])
   useEffect(()=>{
     if(!id)return
     const check=()=>{if(document.visibilityState!=='hidden')void refresh().catch(cause=>setError((cause as Error).message))}
@@ -154,7 +200,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
   },[id,refresh])
   const advanced=useRef('')
   useEffect(()=>{
-    if(!view||loading||error)return
+    if(chatThread||!view||loading||error||inspectingGcBookmark(route.current,view))return
     const task=taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
     if(!task||!action||!(action.status==='saving'||action.status==='result-ready'||action.review))return
     const key=view.state.conversationId+':'+view.state.revision
@@ -162,7 +208,7 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     let active=true
     agentTaskApi.advance(view.state.conversationId,task.taskId).then(next=>{if(active)adopt(next,!new URLSearchParams(route.current.search).has('agentInspect')&&(hasContinuation(next)||taskOf(next)?.currentActionId!==action.actionId))}).catch(cause=>{if(active)setError((cause as Error).message)})
     return()=>{active=false}
-  },[view,loading,error,adopt])
+  },[view,loading,error,adopt,chatThread])
   const update=useCallback(async(patch:Record<string,unknown>|((values:Record<string,unknown>)=>Record<string,unknown>),review?:TaskReview)=>{
     pendingWrites.current++
     const generation=editGeneration.current
@@ -221,11 +267,13 @@ export function AgentTaskProvider({children}:{children:ReactNode}){
     const scope={conversationId:state.state.conversationId,taskId:task.taskId,actionId:action.actionId,expectedActionRevision:action.revision??0}
     try{return await work(scope)}finally{const next=await agentTaskApi.get(scope.conversationId);if(generation===observed.current)adopt(next)}
   },[adopt])
-  const openGcAnalysis=useCallback(async(runId:string)=>{
+  const openGcAnalysis=useCallback(async(runId:string,fromActionId?:string)=>{
     await flushWorkingEdits();await writes.current
     const state=current.current,editor=state?taskOf(state)?.context.editorContext as Record<string,unknown>|undefined:undefined
     const sameRun=state&&(editor?.runId??state.state.binding.scope)===runId
-    const generation=observed.current,next=await agentTaskApi.openGcAnalysis(runId,sameRun?state.state.conversationId:undefined)
+    const generation=observed.current,active=state&&taskOf(state),action=active?.actions.find(a=>a.actionId===active.currentActionId)
+    if(fromActionId&&(!state||action?.adapterId!=='gc-analysis'||action.input.runId!==runId||action.actionId!==fromActionId))throw new Error('The comparison changed. Reopen the current task.')
+    const next=fromActionId&&state?await agentTaskApi.openGcAnalysis(runId,state.state.conversationId,fromActionId):await agentTaskApi.openGcAnalysis(runId,sameRun?state.state.conversationId:undefined)
     if(generation!==observed.current)throw new Error('The conversation changed while opening this analysis.')
     observed.current++;editBase.current=null;adopt(next,true);return next
   },[adopt,flushWorkingEdits])

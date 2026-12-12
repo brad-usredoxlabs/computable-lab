@@ -31,30 +31,35 @@ export function GcComparisonMatrix({readOnly=false,reportTitle,reportNotes,onRep
   try{await onReview({operation:'save-gc-comparison',runId,collectionRef,evidenceHash:inspection.evidenceHash,title:effective.title,notes:effective.notes,selectedPeaks:effective.selectedPeaks,matches:effective.matches,...(comparisonRef?{previousRef:comparisonRef}:{})})}catch(cause){setError((cause as Error).message)}finally{setSubmitting(false)}
  }
  return <section className="gc-matrix" aria-label="Multi-sample GC comparison" data-journey-board="gc-analysis-integrate-compare" tabIndex={-1}>
-  <h2>Compare sample compounds</h2>
+  <h2>{readOnly ? saved?.title ?? "Saved comparison" : "Compare sample compounds"}</h2>
+  {readOnly ? saved?.notes && <p>{saved.notes}</p> : <>
   <p>Match measured peaks to the annotated standard, then review and save the comparison. RT suggestions are provisional identities.</p>
-  <label>Saved comparison<select aria-label="Saved GC comparison" disabled={disabled||loading||readOnly} value={comparisonRef?.id??''} onChange={e=>onSelect(comparisons.find(c=>c.ref.id===e.target.value)?.ref??null)}><option value="">New comparison</option>{comparisons.filter(c=>c.collectionRef.id===collectionRef.id&&c.available).map(c=><option key={c.ref.id} value={c.ref.id}>{c.title}</option>)}</select></label>
+  <label>Saved comparison<select aria-label="Saved GC comparison" disabled={disabled||loading} value={comparisonRef?.id??''} onChange={e=>onSelect(comparisons.find(c=>c.ref.id===e.target.value)?.ref??null)}><option value="">New comparison</option>{comparisons.filter(c=>c.collectionRef.id===collectionRef.id&&c.available).map(c=><option key={c.ref.id} value={c.ref.id}>{c.title}</option>)}</select></label>
+  </>}
   {loading&&<p role="status">Reading selected integration peak tables…</p>}
   {error&&<p role="alert">{error}</p>}
   {stale&&<p role="alert">The inspected source evidence changed. Reload matching suggestions before reviewing a new comparison.</p>}
-  <button type="button" disabled={disabled||loading||readOnly} onClick={()=>{if(comparisonRef)onSelect(null);else onDraft(null)}}>Reload matching suggestions</button>
+  {!readOnly&&<button type="button" disabled={disabled||loading} onClick={()=>{if(comparisonRef)onSelect(null);else onDraft(null)}}>Reload matching suggestions</button>}
   {inspection&&effective&&<>
-   <fieldset disabled={disabled||readOnly||submitting||stale}>
+   {!readOnly&&<fieldset disabled={disabled||submitting||stale}>
     <legend>Selected compound and group areas</legend>
     <p>Each percentage is the compound or combined group area divided by the sum of the selected areas in that same sample, × 100. Every selected area must be usable. Missing peaks are not zeros.</p>
     {inspection.compounds.map(c=><label key={c.standardPeak} title={c.diagnostic}><input type="checkbox" checked={effective.selectedPeaks.includes(c.standardPeak)} disabled={!c.supported||effective.selectedPeaks.length===1&&effective.selectedPeaks.includes(c.standardPeak)} onChange={e=>{const selectedPeaks=e.target.checked?[...effective.selectedPeaks,c.standardPeak]:effective.selectedPeaks.filter(p=>p!==c.standardPeak);const matches=inspection.samples.flatMap(s=>selectedPeaks.map(p=>effective.matches.find(m=>m.sampleId===s.id&&m.standardPeak===p)??{sampleId:s.id,standardPeak:p,samplePeak:null}));change({selectedPeaks,matches})}}/>{c.label}{c.group&&' · co-eluting group (combined area)'}{!c.supported&&' · unresolved identity'}</label>)}
-   </fieldset>
+   </fieldset>}
    {inspection.compounds.filter(c=>c.group&&effective.selectedPeaks.includes(c.standardPeak)).map(c=><p key={'group-'+c.standardPeak}>Co-eluting group: {c.label}. One measured peak; member amounts are not determined. Standard basis: {c.group!.basis}. Members: {c.group!.members.map(m=>(m.compound_ref.label??m.compound_ref.id)+(m.declared_fraction!==undefined?` (standard declared fraction ${m.declared_fraction})`:'')).join('; ')}.</p>)}
-   {inspection.samples.map((sample,index)=><details key={sample.id} open={index===0}>
+   {inspection.samples.map((sample,index)=><details key={sample.id} open={!readOnly && index===0}>
     <summary>Peak matches · {sample.label}</summary>
     {sample.diagnostic&&<p role="alert">{sample.diagnostic}</p>}
     {sample.state==='awaiting-integration'&&<p>No successful integration is selected. Prepare this sample and save a collection revision before matching.</p>}
-    <fieldset disabled={disabled||readOnly||submitting||stale||!!sample.diagnostic||sample.state!=='ready'}><legend>Measured peak choices</legend>
+    {readOnly ? <ul>{inspection.compounds.filter(c=>effective.selectedPeaks.includes(c.standardPeak)).map(c=>{
+      const match=effective.matches.find(m=>m.sampleId===sample.id&&m.standardPeak===c.standardPeak);
+      return <li key={c.standardPeak}>{c.label} · {match?.samplePeak == null ? "Unresolved" : "Peak "+match.samplePeak}{match?.reason && " · "+match.reason}</li>;
+    })}</ul> : <fieldset disabled={disabled||submitting||stale||!!sample.diagnostic||sample.state!=='ready'}><legend>Measured peak choices</legend>
      {inspection.compounds.filter(c=>effective.selectedPeaks.includes(c.standardPeak)).map(c=>{
       const match=effective.matches.find(m=>m.sampleId===sample.id&&m.standardPeak===c.standardPeak),chosen=sample.rows.find(r=>r.peak===match?.samplePeak),outside=chosen&&c.rtMin!==null&&Math.abs(chosen.rt_min-c.rtMin)>c.rtWindowMin+1e-9
       return <div key={c.standardPeak} className="gc-matrix__match"><label>{c.label} · {c.rtMin?.toFixed(4)} ± {c.rtWindowMin} min<select aria-label={`${sample.label}: peak for ${c.label}`} value={match?.samplePeak??''} onChange={e=>chooseMatch(sample.id,c.standardPeak,e.target.value?Number(e.target.value):null)}><option value="">Unresolved / no peak selected</option>{sample.rows.map(r=><option key={r.peak} value={r.peak}>Peak {r.peak} · {r.rt_min?.toFixed(4)} min · {r.area_pa_min??'unknown'} pA·min{r.saturated?' · saturated':''}</option>)}</select></label>{outside&&<label>Reason for RT override<input aria-label={`${sample.label}: RT override for ${c.label}`} value={match?.reason??''} onChange={e=>change({matches:effective.matches.map(m=>m===match?{sampleId:m.sampleId,standardPeak:m.standardPeak,samplePeak:m.samplePeak,...(e.target.value?{reason:e.target.value}:{})}:m)})}/></label>}</div>
      })}
-    </fieldset>
+    </fieldset>}
    </details>)}
    <div className="gc-matrix__controls" tabIndex={-1}><h3>Comparison matrix</h3><label>Displayed field<select aria-label="GC comparison field" disabled={disabled} value={selectedMetric?.id??''} onChange={e=>onMetric(e.target.value)}>{inspection.policy.metrics.map(m=><option key={m.id} value={m.id}>{m.label} ({m.unit})</option>)}</select></label><label><input type="checkbox" checked={showStandard} onChange={e=>onShowStandard(e.target.checked)}/>Show standard reference column</label></div>
    {inspection.matrixDiagnostic&&<p role="alert">{inspection.matrixDiagnostic}</p>}
@@ -66,7 +71,7 @@ export function GcComparisonMatrix({readOnly=false,reportTitle,reportNotes,onRep
    </table></div>}
    {!effective.selectedPeaks.length&&<p>No standard compounds or co-eluting groups with a unique measured peak are available to compare.</p>}
    <p>{inspection.policy.interpretation}</p>
-   <fieldset disabled={disabled||readOnly||submitting||stale}><legend>Save comparison</legend><label>Comparison name<input aria-label="GC comparison name" value={effective.title} onChange={e=>change({title:e.target.value})}/></label><label>Review notes and unresolved content<textarea aria-label="GC comparison review notes" value={effective.notes} onChange={e=>change({notes:e.target.value})}/></label><button type="button" disabled={loading||!!error||!!inspection.matrixDiagnostic||!inspection.matrix||!inspection.samples.length||!effective.selectedPeaks.length||!effective.title.trim()||!effective.notes.trim()} onClick={()=>void review()}>Review comparison</button></fieldset>
+   {!readOnly&&<fieldset disabled={disabled||submitting||stale}><legend>Save comparison</legend><label>Comparison name<input aria-label="GC comparison name" value={effective.title} onChange={e=>change({title:e.target.value})}/></label><label>Review notes and unresolved content<textarea aria-label="GC comparison review notes" value={effective.notes} onChange={e=>change({notes:e.target.value})}/></label><button type="button" disabled={loading||!!error||!!inspection.matrixDiagnostic||!inspection.matrix||!inspection.samples.length||!effective.selectedPeaks.length||!effective.title.trim()||!effective.notes.trim()} onClick={()=>void review()}>Review comparison</button></fieldset>}
    {!readOnly&&comparisonRef&&isSaved&&selectedMetric&&onReportTitle&&onReportNotes&&<GcReportPublication runId={runId} comparisonRef={comparisonRef} metricId={selectedMetric.id} includeStandard={showStandard} title={reportTitle??'GC Analysis report'} notes={reportNotes??''} disabled={disabled||loading||stale||!!inspection.matrixDiagnostic} onTitle={onReportTitle} onNotes={onReportNotes} onReview={onReview}/>}
    {!readOnly&&comparisonRef&&!isSaved&&<p>Save or discard comparison edits before publishing a report.</p>}
    <details><summary>Source evidence</summary><p>Collection: {collectionRef.id} · {collectionRef.revisionRef?.id}</p><p>Evidence: {inspection.evidenceHash}</p>{inspection.sources&&<><p>Annotated standard: {inspection.sources.annotatedStandardRef.id} · {inspection.sources.annotatedStandardRef.revisionRef?.id}</p><p>Standard peak table: {inspection.sources.standardPeaks.id}</p>{inspection.sources.samples.map(s=><p key={s.sampleId}>{inspection.samples.find(row=>row.id===s.sampleId)?.label}: {s.measurementRef.id} · {s.integrationRef?.id??'no selected integration'} · {s.peakArtifactRef?.id??'no selected peak table'}</p>)}</>}{saved&&<p>Saved comparison: {saved.ref.id}</p>}</details>

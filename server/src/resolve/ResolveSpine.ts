@@ -54,6 +54,8 @@ export function localOboTierEnabled(registryPath?: string): boolean {
 }
 
 export interface ResolveSpineDeps {
+  /** Include exact OLS labels and synonyms when curating an ontology reference. */
+  exactOntologyMatches?: boolean;
   /** Ontology config (drives the OAK tier + OLS4 ontology restriction). */
   ontology?: OntologyConfig;
   /** Tier 0 — canonical term nodes (alias-first; the identity spine). */
@@ -153,11 +155,12 @@ async function runProvider(
   term: string,
   limit: number,
   timeoutMs: number,
+  namespaces?: string[],
 ): Promise<ProviderHit[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await provider(term, limit, controller.signal);
+    return await provider(term, limit, controller.signal, namespaces);
   } catch {
     return [];
   } finally {
@@ -186,7 +189,7 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
   tiers.push({
     tier: 3,
     source: 'ols4',
-    provider: createOls4Provider(deps.ontology?.localOntologies),
+    provider: createOls4Provider(deps.ontology?.localOntologies, deps.exactOntologyMatches),
     remote: true,
   });
   if (deps.vendorProvider) {
@@ -200,6 +203,7 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
 
     if (trimmed.length < 1) return [mint];
 
+    const scope = opts.namespaces?.map(prefix => prefix.toLowerCase());
     const perTier = Math.max(limit, 5);
     const activeTiers = opts.localOnly ? tiers.filter((spec) => !spec.remote) : tiers;
     const results = await Promise.all(
@@ -209,13 +213,16 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
           trimmed,
           perTier,
           spec.remote ? remoteTimeout : localTimeout,
+          scope,
         );
         return hits
+          .filter(hit => !scope || scope.includes(namespaceOf(hit).toLowerCase()))
           // Tier-0 canonical-term hits are already authoritative: the term
           // provider only returns records whose normalized alias matched, so the
           // loose lexical re-filter (which strips single-char tokens like "F" in
           // "F praus") must NOT drop them — it would lose "FPRAUS" as a query.
-          .filter((hit) => spec.source === 'canonical-term' || hasLexicalSupport(trimmed, hit.label, hit.definition) ||
+          .filter((hit) => spec.source === 'canonical-term' || hit.curie.toLowerCase() === trimmed.toLowerCase() ||
+            (spec.source === 'ols4' && hit.matchedAlias === trimmed) || hasLexicalSupport(trimmed, hit.label, hit.definition) ||
             (spec.source === 'local-record' && hit.matchedAlias && hasLexicalSupport(trimmed, hit.matchedAlias)))
           .map((hit) => toCandidate(hit, spec, trimmed, opts.level));
       }),
@@ -231,7 +238,12 @@ export function createResolveSpine(deps: ResolveSpineDeps = {}): ResolveSpine {
       }
     }
 
-    const ranked = [...byCurie.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+    const query = trimmed.toLowerCase();
+    const exact = (hit: RankedCandidate) => hit.curie.toLowerCase() === query ||
+      hit.label.toLowerCase() === query || hit.matchedAlias?.toLowerCase() === query;
+    const ranked = [...byCurie.values()].sort((a, b) =>
+      (deps.exactOntologyMatches ? Number(exact(b)) - Number(exact(a)) : 0) || b.score - a.score
+    ).slice(0, limit);
     ranked.push(mint);
     return ranked;
   }

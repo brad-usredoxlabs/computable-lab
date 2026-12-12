@@ -81,7 +81,7 @@ export class GcTaskService {
    const existing=task.actions.find(a=>a.actionId===task.currentActionId);if(existing?.adapterId===this.adapterId&&existing.input.runId===runId)return projectAgentTask(this.ctx,state);
    const actionId='gc-'+contentHash([task.taskId,input.review]).slice(0,32);if(task.actions.some(action=>action.actionId===actionId)){if(task.currentActionId!==actionId)throw new AgentRuntimeError('This GC review has already finished.');return projectAgentTask(this.ctx,state)}
    if(task.currentActionId)throw new AgentRuntimeError('Finish the current interaction before opening GC review.');
-   state=await this.runtime.openWorkspace(id,{taskId:task.taskId,expectedRevision:state.revision,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{runId,entryReview:input.review},retainedWorkflow:resolveWorkflow(this.ctx,this.adapterId,{workingValues:{}})});return projectAgentTask(this.ctx,state);
+   state=await this.runtime.openWorkspace(id,{taskId:task.taskId,expectedRevision:state.revision,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{runId,entryReview:input.review},...(this.adapterId==='gc-analysis'?{}:{retainedWorkflow:resolveWorkflow(this.ctx,this.adapterId,{workingValues:{}})})});return projectAgentTask(this.ctx,state);
   });
  }
  get(id:string){return readAgentTask(this.ctx,this.root,this.actor,id)}
@@ -103,9 +103,10 @@ export class GcTaskService {
  }
  async workingEvidence(id:string,raw:unknown={}){
   const session=await this.workingAnalysis(id);if(!session)return null;
-  const query=object(raw),startMin=query.startMin===undefined?undefined:Number(query.startMin),endMin=query.endMin===undefined?undefined:Number(query.endMin);
+  const query=object(raw),num=(value:unknown)=>value===undefined?undefined:Number(value),startMin=num(query.startMin),endMin=num(query.endMin),refStartMin=num(query.refStartMin),refEndMin=num(query.refEndMin);
   if((startMin!==undefined||endMin!==undefined)&&(!Number.isFinite(startMin)||!Number.isFinite(endMin)||endMin!<=startMin!))throw new AgentRuntimeError('Choose an increasing interval in minutes.',400);
-  const result=await (this.adapterId===standardWorkingPolicy(this.ctx).component?readWorkingStandardEvidence:readWorkingGcEvidence)(this.ctx,this.actor,session,startMin!==undefined?{startMin,endMin:endMin!}:{});
+  if((refStartMin!==undefined||refEndMin!==undefined)&&(!Number.isFinite(refStartMin)||!Number.isFinite(refEndMin)||refEndMin!<=refStartMin!))throw new AgentRuntimeError('The reference window is not a finite increasing interval in minutes.',400);
+  const result=await (this.adapterId===standardWorkingPolicy(this.ctx).component?readWorkingStandardEvidence:readWorkingGcEvidence)(this.ctx,this.actor,session,{...(startMin!==undefined?{startMin}:{}),...(endMin!==undefined?{endMin}:{}),...(refStartMin!==undefined?{refStartMin}:{}),...(refEndMin!==undefined?{refEndMin}:{})});
   await new WorkingAnalysisStore(this.ctx,this.actor).verifySources(session);return result;
  }
  async performOperation(id:string,raw:unknown){

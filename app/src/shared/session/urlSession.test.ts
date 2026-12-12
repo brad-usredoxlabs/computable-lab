@@ -81,6 +81,12 @@ describe('tabFromStableId (mirror of stableTabId)', () => {
       ['protocol-review:VPDF-2:RUN-1', 'protocol-review', { recordId: 'VPDF-2', runId: 'RUN-1' }],
       ['protocol-workbench:RUN-1', 'protocol-workbench', { runId: 'RUN-1' }],
       ['sequence-alignment:STU-DNA', 'sequence-alignment', { studyId: 'STU-DNA' }],
+      // Working surfaces (the tab-continuity task's boundary): the decoder must
+      // mirror every kind stableTabId encodes, or a ?ws= round trip silently
+      // drops the tab (paper-intake had no decode case — review round 3).
+      ['gc-analysis:RUN-1', 'gc-analysis', { runId: 'RUN-1' }],
+      ['gc-review:RUN-1', 'gc-review', { runId: 'RUN-1' }],
+      ['paper-intake', 'paper-intake', { title: 'Paper Intake' }],
     ]
     for (const [id, kind, fields] of cases) {
       const tab = tabFromStableId(id)

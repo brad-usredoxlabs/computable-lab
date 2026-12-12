@@ -113,6 +113,30 @@ export type WorkspaceTab =
       id: string
       kind: 'protocol-workbench' | 'gc-review' | 'gc-analysis'
       runId: string
+      /** Working-analysis owner conversation, stamped when the evidence-first
+       *  analyzer opens (or reattaches to) its owner. Tab returns navigate
+       *  with these so AgentTaskProvider reattaches instead of cold-starting
+       *  a selection stage. Absent on legacy inspection tabs. */
+      conversationId?: string
+      taskId?: string
+      actionId?: string
+      title: string
+    }
+  | {
+      id: string
+      kind: 'paper-intake'
+      /** Review being read; undefined while no draft source is selected. */
+      reviewId?: string
+      /** Revision the reader is pinned to; undefined = latest visible. */
+      pinnedRevision?: string
+      /** Owner conversation/task/action, stamped once the intake attaches to
+       *  its agent task. Tab returns navigate with these (mirroring
+       *  gc-analysis) so PaperIntake reattaches to the SAME owner instead of
+       *  reading a param-stripping URL as a different owner — which used to
+       *  wipe the unsaved draft text on an active-tab re-click (review B1). */
+      conversationId?: string
+      taskId?: string
+      actionId?: string
       title: string
     }
   | {
@@ -294,6 +318,7 @@ export function entityTabType(tab: WorkspaceTab): EntityTabType | null {
     case 'protocol-review':
     case 'project-details':
     case 'record-create':
+    case 'paper-intake':
       return null
     case 'collection':
     case 'splash':

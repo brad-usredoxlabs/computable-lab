@@ -1,3 +1,6 @@
+import { fetchApi } from '../shared/api/client';
+import { useOptionalCurrentUser } from '../shared/identity/CurrentUserProvider';
+import { getCurrentUserId } from '../shared/api/base';
 /**
  * ExtractionReviewPage — the biologist-facing review of an extraction draft.
  *
@@ -60,6 +63,10 @@ const THINKING_PHASES = [
 ];
 
 export function ExtractionReviewPage(): JSX.Element {
+  const identity=useOptionalCurrentUser();
+  return <DraftView key={identity?.currentUserId ?? getCurrentUserId()} />;
+}
+function DraftView(): JSX.Element {
   const params = useParams<{ recordId: string }>();
   const [searchParams] = useSearchParams();
   const recordId = params.recordId ?? searchParams.get('recordId') ?? undefined;
@@ -87,7 +94,7 @@ export function ExtractionReviewPage(): JSX.Element {
       setLoading(false);
       return;
     }
-    fetch(`/api/records/${recordId}`)
+    fetchApi(`/records/${recordId}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data) => {
         if (cancelled) return;
@@ -118,7 +125,7 @@ export function ExtractionReviewPage(): JSX.Element {
     let cancelled = false;
     setGenerating(true);
     setGenerateError(null);
-    fetch(`/api/extraction/human-steps/${encodeURIComponent(srcId)}`, { method: 'POST' })
+    fetchApi(`/extraction/human-steps/${encodeURIComponent(srcId)}`, { method: 'POST' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((d) => {
         if (cancelled) return;
@@ -164,7 +171,7 @@ export function ExtractionReviewPage(): JSX.Element {
     if (!recordId || !primaryCandidate || actionInProgress) return;
     setActionInProgress(true);
     try {
-      const response = await fetch(`/api/extraction/drafts/${recordId}/candidates/0/promote`, {
+      const response = await fetchApi(`/extraction/drafts/${recordId}/candidates/0/promote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(humanStepsText ? { humanStepsText } : {}),
@@ -202,7 +209,7 @@ export function ExtractionReviewPage(): JSX.Element {
     if (!recordId || !primaryCandidate || actionInProgress) return;
     setActionInProgress(true);
     try {
-      const response = await fetch(`/api/extraction/drafts/${recordId}/candidates/0/reject`, {
+      const response = await fetchApi(`/extraction/drafts/${recordId}/candidates/0/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),

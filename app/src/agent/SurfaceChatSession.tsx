@@ -11,7 +11,8 @@ import { useOwnedSurfaceChat, type SurfaceChat } from './useOwnedSurfaceChat'
 import { ChatProtocolFocusContext, SurfaceChatSessionContext, type FocusProtocolStep } from './SurfaceChatSessionContext'
 import {SessionConversationSync} from './SessionConversationSync'
 import {useOptionalOpenTabs} from '../shared/shell/OpenTabsContext'
-import {useAgentTask} from './AgentTaskProvider'
+import {AgentTaskProvider,useAgentTask} from './AgentTaskProvider'
+import {useSessionReady} from '../shared/session/SessionSyncProvider'
 import {AgentTaskBridge} from './AgentTaskBridge'
 
 const callbacks = ['onAcceptEvent', 'onAddLabwareFromRecord', 'onSequenceProposal', 'onProposalDrafted', 'onPreviewDiscarded', 'onPreviewAccept', 'onStagedExtras', 'onDeckLayout', 'onAgentAction', 'onGcReviewProposal', 'onRunExecutionProposal', 'onProtocolMethodProposal', 'onWorkstateProposal', 'onAnalysisProposal', 'onRecordDraftProposal', 'onChainProposal'] as const
@@ -28,7 +29,27 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   const task=useAgentTask()
   const taskBinding=task?.view?.state.binding
   const tabs=useOptionalOpenTabs()
-  const workspaceConversation=tabs?.state.tabs.find(t=>t.tab.id===tabs.state.activeTabId)?.conversation
+  const entry = tabs?.state.tabs.find(item => item.tab.id === tabs.state.activeTabId)
+  const workspaceConversation = entry?.conversation
+  const ready = useSessionReady()
+  const routeParams = new URLSearchParams(location.search)
+  const requestedOwner = routeParams.get('agentConversation')
+  const analysisRoute = matchPath('/runs/:runId/analysis', location.pathname)
+  const savedAnalysis = entry?.tab.kind === 'gc-analysis' && entry.tab.runId === analysisRoute?.params.runId ? entry.tab : undefined
+  // A historical inspection may have a different owner from the active tab.
+  const bookmarked = !!tabs && !!analysisRoute && !!(requestedOwner || savedAnalysis?.conversationId) &&
+    (!routeParams.has('agentInspect') || requestedOwner === savedAnalysis?.conversationId)
+  const ownerReady = bookmarked && ready && !!requestedOwner && savedAnalysis?.conversationId === requestedOwner &&
+    task?.view?.state.conversationId === requestedOwner && !!taskBinding
+  const savedChat = ownerReady && workspaceConversation?.endpoint === taskBinding.endpoint && workspaceConversation.scope === taskBinding.scope
+    ? workspaceConversation : undefined
+  const chatBinding = savedChat ?? taskBinding
+  const independentChat = savedChat?.threadId !== taskBinding?.threadId ? savedChat : undefined
+  const setConversation = tabs?.setConversation
+  const tabId = savedAnalysis?.id
+  useLayoutEffect(() => {
+    if (ownerReady && tabId && !savedChat) setConversation?.(tabId, taskBinding)
+  }, [ownerReady, tabId, savedChat, setConversation, taskBinding])
   const routeRef=useRef(location.pathname)
   routeRef.current=location.pathname
   const runtime = useRef<SurfaceChat | null>(null)
@@ -67,11 +88,11 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   }, [prompt])
   const updateOptions = useCallback((next: UseAiChatOptions) => { optionsRef.current = next; setOptions(next) }, [])
   useLayoutEffect(()=>{
-    if(!taskBinding)return
-    setThreadTabId(taskBinding.scope,taskBinding.threadId)
+    if(!chatBinding)return
+    setThreadTabId(chatBinding.scope,chatBinding.threadId)
     const previous=optionsRef.current
-    if(previous.endpoint!==taskBinding.endpoint||previous.scope!==taskBinding.scope)updateOptions({aiContext:fallbackRef.current,endpoint:taskBinding.endpoint,...(taskBinding.scope!==undefined?{scope:taskBinding.scope}:{})})
-  },[taskBinding?.endpoint,taskBinding?.scope,taskBinding?.threadId,updateOptions])
+    if(previous.endpoint!==chatBinding.endpoint||previous.scope!==chatBinding.scope)updateOptions({aiContext:fallbackRef.current,endpoint:chatBinding.endpoint,...(chatBinding.scope!==undefined?{scope:chatBinding.scope}:{})})
+  },[chatBinding?.endpoint,chatBinding?.scope,chatBinding?.threadId,updateOptions])
   useLayoutEffect(()=>{
     if(taskBinding||active.current||!workspaceConversation||!endpoints.includes(workspaceConversation.endpoint))return
     const previous=optionsRef.current
@@ -124,18 +145,29 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   const hasSurface = Boolean(active.current)
   const canApplyPreview = Boolean(active.current?.options.onPreviewAccept || active.current?.options.onAcceptEvent || active.current?.options.onAddLabwareFromRecord)
   const binding = useMemo(() => ({ ...(options.endpoint ? { endpoint: options.endpoint } : {}), ...(options.scope !== undefined ? { scope: options.scope } : {}), ...(options.scopeStatus ? { scopeStatus: options.scopeStatus } : {}) }), [options.endpoint, options.scope, options.scopeStatus])
+  const saveThreadSelection = useCallback((threadId: string) => {
+    if (!ownerReady || !tabId) return
+    setConversation?.(tabId, {...taskBinding, threadId})
+    setPrompt('')
+  }, [ownerReady, tabId, setConversation, taskBinding])
+  const selectWorkspaceThread = ownerReady ? saveThreadSelection : undefined
+  const workspaceThreadPending = bookmarked && !ownerReady && !task?.error &&
+    (!ready || !requestedOwner || requestedOwner !== task?.view?.state.conversationId || !savedAnalysis)
   const value = useMemo(() => ({
     get session(): SurfaceChat {
       if (!runtime.current) throw new Error('The conversation runtime must mount before its surfaces.')
       return runtime.current
     },
-    publish, release, prompt, setPrompt, canApplyPreview, hasSurface, binding,
-  }), [publish, release, prompt, canApplyPreview, hasSurface, binding])
+    publish, release, prompt, setPrompt, canApplyPreview, hasSurface, binding, selectWorkspaceThread, workspaceThreadPending,
+  }), [publish, release, prompt, canApplyPreview, hasSurface, binding, selectWorkspaceThread, workspaceThreadPending])
   const awaitingPublisher=nativeHosts.some(path=>matchPath(path,location.pathname))&&(!active.current||active.current.route!==location.pathname)
-  const runtimeOptions:UseAiChatOptions=awaitingPublisher?{...options,scopeStatus:'provisional'}:options
+  const runtimeOptions:UseAiChatOptions=(awaitingPublisher || workspaceThreadPending)?{...options,scopeStatus:'provisional'}:options
+  const runtimeNode=<SessionRuntime key={`${options.endpoint ?? ''}:${options.scope ?? ''}`} options={runtimeOptions} runtime={runtime}
+    synchronize={hasSurface&&active.current?.route===location.pathname} retained={!hasSurface} bookmarked={bookmarked}
+    expectedThread={bookmarked ? chatBinding?.threadId : undefined} />
   return <ChatProtocolFocusContext.Provider value={active.current?.focus ? focus : undefined}>
     <SurfaceChatSessionContext.Provider value={value}>
-      <SessionRuntime key={`${options.endpoint ?? ''}:${options.scope ?? ''}`} options={runtimeOptions} runtime={runtime} synchronize={hasSurface&&active.current?.route===location.pathname} retained={!hasSurface} />
+      {independentChat ? <AgentTaskProvider key={independentChat.threadId} chatBinding={independentChat}>{runtimeNode}</AgentTaskProvider> : runtimeNode}
       {children}
     </SurfaceChatSessionContext.Provider>
   </ChatProtocolFocusContext.Provider>
@@ -143,11 +175,11 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
 
 /** Only the runtime changes when a different scoped conversation is selected.
  * The routed page stays mounted. A journey detour retains the same binding. */
-function SessionRuntime({ options, runtime, synchronize, retained }: { options: UseAiChatOptions; runtime: React.MutableRefObject<SurfaceChat | null>; synchronize:boolean;retained:boolean }) {
+function SessionRuntime({ options, runtime, synchronize, retained, bookmarked, expectedThread }: { options: UseAiChatOptions; runtime: React.MutableRefObject<SurfaceChat | null>; synchronize:boolean;retained:boolean;bookmarked:boolean;expectedThread:string|undefined }) {
   const session = useOwnedSurfaceChat(options)
   runtime.current = session
   const latest = useRef(session)
   latest.current = session
   useLayoutEffect(() => () => latest.current.chat.cancelStream(), [])
-  return <><SessionConversationSync chat={session.chat} options={options} enabled={synchronize} retained={retained}/><AgentTaskBridge session={session} options={options} ready={synchronize}/></>
+  return <>{!bookmarked && <SessionConversationSync chat={session.chat} options={options} enabled={synchronize} retained={retained}/>}<AgentTaskBridge session={session} options={options} ready={synchronize && (!bookmarked || session.chat.threadId===expectedThread)}/></>
 }

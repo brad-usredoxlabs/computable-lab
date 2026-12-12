@@ -288,6 +288,72 @@ function validateRepositoryConfig(config: unknown, path: string): asserts config
 }
 
 /**
+ * Validate an inference configuration block (top-level ai.inference or a
+ * named profile's inference). Thinking-level fields are validated here so
+ * settings saved from the UI or hand-edited config.yaml fail fast on garbage.
+ */
+function validateInferenceConfig(inference: unknown, path: string): asserts inference is Record<string, unknown> {
+  if (!inference || typeof inference !== 'object') {
+    throw new ConfigValidationError('inference is required', path, inference);
+  }
+
+  const i = inference as Record<string, unknown>;
+
+  if (!i.baseUrl || typeof i.baseUrl !== 'string') {
+    throw new ConfigValidationError('baseUrl is required', `${path}.baseUrl`, i.baseUrl);
+  }
+  if (!i.model || typeof i.model !== 'string') {
+    throw new ConfigValidationError('model is required', `${path}.model`, i.model);
+  }
+
+  if (
+    i.provider !== undefined &&
+    i.provider !== 'openai' &&
+    i.provider !== 'openai-compatible'
+  ) {
+    throw new ConfigValidationError(
+      'provider must be one of: openai, openai-compatible',
+      `${path}.provider`,
+      i.provider,
+    );
+  }
+
+  if (i.enableThinking !== undefined && typeof i.enableThinking !== 'boolean') {
+    throw new ConfigValidationError(
+      'enableThinking must be a boolean',
+      `${path}.enableThinking`,
+      i.enableThinking,
+    );
+  }
+  if (i.defaultThinkingLevel !== undefined && typeof i.defaultThinkingLevel !== 'string') {
+    throw new ConfigValidationError(
+      'defaultThinkingLevel must be a string',
+      `${path}.defaultThinkingLevel`,
+      i.defaultThinkingLevel,
+    );
+  }
+  if (i.thinkingLevels !== undefined) {
+    const levels = i.thinkingLevels as Record<string, unknown>;
+    if (!levels || typeof levels !== 'object' || Array.isArray(levels)) {
+      throw new ConfigValidationError(
+        'thinkingLevels must be an object',
+        `${path}.thinkingLevels`,
+        i.thinkingLevels,
+      );
+    }
+    for (const [levelId, definition] of Object.entries(levels)) {
+      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+        throw new ConfigValidationError(
+          `thinkingLevels.${levelId} must be an object`,
+          `${path}.thinkingLevels.${levelId}`,
+          definition,
+        );
+      }
+    }
+  }
+}
+
+/**
  * Validate AI configuration.
  */
 function validateAIConfig(config: unknown, path = 'ai'): asserts config is AIConfig {
@@ -298,28 +364,7 @@ function validateAIConfig(config: unknown, path = 'ai'): asserts config is AICon
   const c = config as Record<string, unknown>;
   const inference = c.inference as Record<string, unknown> | undefined;
 
-  if (!inference || typeof inference !== 'object') {
-    throw new ConfigValidationError('inference is required', `${path}.inference`, inference);
-  }
-
-  if (!inference.baseUrl || typeof inference.baseUrl !== 'string') {
-    throw new ConfigValidationError('baseUrl is required', `${path}.inference.baseUrl`, inference.baseUrl);
-  }
-  if (!inference.model || typeof inference.model !== 'string') {
-    throw new ConfigValidationError('model is required', `${path}.inference.model`, inference.model);
-  }
-
-  if (
-    inference.provider !== undefined &&
-    inference.provider !== 'openai' &&
-    inference.provider !== 'openai-compatible'
-  ) {
-    throw new ConfigValidationError(
-      'provider must be one of: openai, openai-compatible',
-      `${path}.inference.provider`,
-      inference.provider,
-    );
-  }
+  validateInferenceConfig(inference, `${path}.inference`);
 
   // Validate extractor profile if present
   const extractor = c.extractor as Record<string, unknown> | undefined;
@@ -366,7 +411,7 @@ function validateAIConfig(config: unknown, path = 'ai'): asserts config is AICon
       throw new ConfigValidationError('warmup must be an object', `${path}.warmup`, warmup);
     }
     const w = warmup as Record<string, unknown>;
-    for (const key of ['enabled', 'slotPersistence'] as const) {
+    for (const key of ['enabled', 'chatEnabled', 'slotPersistence'] as const) {
       if (w[key] !== undefined && typeof w[key] !== 'boolean') {
         throw new ConfigValidationError(`warmup.${key} must be a boolean`, `${path}.warmup.${key}`, w[key]);
       }
@@ -456,11 +501,16 @@ function validateAIConfig(config: unknown, path = 'ai'): asserts config is AICon
     );
   }
   if (c.profiles && typeof c.profiles === 'object' && !Array.isArray(c.profiles)) {
-    for (const profile of Object.values(c.profiles as Record<string, unknown>)) {
+    for (const [profileName, profile] of Object.entries(c.profiles as Record<string, unknown>)) {
       if (profile && typeof profile === 'object') {
         const p = profile as Record<string, unknown>;
         if (p.agent === undefined || p.agent === null) {
           p.agent = {};
+        }
+        // Profiles are created and edited through the settings UI; validate
+        // their inference blocks with the same rules as the top-level block.
+        if (p.inference !== undefined) {
+          validateInferenceConfig(p.inference, `${path}.profiles.${profileName}.inference`);
         }
       }
     }

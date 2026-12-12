@@ -2,7 +2,7 @@ import {API_BASE,getCurrentUserId,getSessionToken} from '../../shared/api/base'
 import {ApiError} from '../../shared/api/errors'
 
 /** Explicit local download using the same actor/session identity as JSON API reads. */
-export async function downloadGcReport(runId:string,reportId:string,format:'csv'|'json'|'html'){
+export async function downloadGcReport(runId:string,reportId:string,format:'csv'|'json'|'html'|'md'){
  const headers:Record<string,string>={},actor=getCurrentUserId(),session=getSessionToken()
  if(actor)headers['x-user-id']=actor
  if(session)headers['x-cl-session']=session

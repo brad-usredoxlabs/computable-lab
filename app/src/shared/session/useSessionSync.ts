@@ -53,6 +53,7 @@ export interface SessionSyncOptions {
   /** Active same-origin route; ws/wsa are synchronized separately. */
   route?: string
   canAdopt?: boolean
+  canPush?: boolean
 }
 
 /** Route of a session's active tab (null when it has none / no route). */
@@ -100,6 +101,8 @@ export function useSessionSync(options: SessionSyncOptions = {}): boolean {
   // new deep link and must never cancel an in-flight startup read.
   const skipBootPull = useRef(options.skipBootPull === true).current
   const [ready, setReady] = useState(skipBootPull)
+  const canPushRef = useRef(options.canPush)
+  canPushRef.current = options.canPush
   const routeRef = useRef(options.route)
   routeRef.current = options.route
   const documentFor = (tabs: OpenTabsState): SessionDocument => ({
@@ -199,8 +202,9 @@ export function useSessionSync(options: SessionSyncOptions = {}): boolean {
   // A stale cache cannot write until the startup read has settled. Remote
   // adoption sets the baseline first, so unchanged focus reads stay quiet.
   useEffect(() => {
-    if (!ready) return
+    if (!ready || options.canPush === false) return
     const save = (keepalive = false) => {
+      if (canPushRef.current === false) return
       const doc = documentRef.current(tabsRef.current)
       const key = contentKey(doc)
       if (key === lastPushedPayload.current) return
@@ -224,6 +228,6 @@ export function useSessionSync(options: SessionSyncOptions = {}): boolean {
       flushRef.current = null
       if (pushTimer.current) { clearTimeout(pushTimer.current); pushTimer.current = null }
     }
-  }, [state, options.route, ready])
+  }, [state, options.route, options.canPush, ready])
   return ready
 }

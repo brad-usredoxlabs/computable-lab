@@ -21,12 +21,8 @@ vi.mock('./paper/PaperReader', () => ({
 vi.mock('../knowledge/LiteratureExplorer', () => ({
   LiteratureExplorer: () => <div data-testid="explore-panel">explore-panel</div>,
 }))
-vi.mock('../ingestion/IngestionPage', () => ({
-  IngestionPage: () => <div data-testid="ingest-panel">ingest-panel</div>,
-}))
-vi.mock('../extraction/ExtractionDraftsListPage', () => ({
-  ExtractionDraftsListPage: () => <div data-testid="drafts-panel">drafts-panel</div>,
-}))
+vi.mock('./paper/PaperIntake',()=>({default:()=> <div data-testid="intake-panel"/>}))
+vi.mock('./paper/PaperDrafts',()=>({default:()=> <div data-testid="drafts-panel"/>}))
 vi.mock('../extraction/ExtractionReviewPage', () => ({
   ExtractionReviewPage: () => <div data-testid="review-panel">review-panel</div>,
 }))
@@ -93,9 +89,10 @@ describe('LiteraturePage', () => {
     expect(screen.getByRole('tab', { name: 'Paper PDF' }).getAttribute('aria-selected')).toBe('true')
   })
 
-  it('mounts the ingest panel for ?view=ingest', async () => {
+  it('opens the dedicated intake from an existing Literature ingest link', async () => {
     renderAt('/literature?view=ingest')
-    await waitFor(() => expect(screen.getByTestId('ingest-panel')).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId('intake-panel')).toBeTruthy())
+    expect(screen.queryByRole('tablist',{name:'Literature view'})).toBeNull()
   })
 
   it('mounts the drafts panel for ?view=drafts', async () => {
@@ -111,7 +108,7 @@ describe('LiteraturePage', () => {
   it('switches facets when a chip is clicked', async () => {
     renderAt('/literature')
     await waitFor(() => expect(screen.getByTestId('explore-panel')).toBeTruthy())
-    fireEvent.click(screen.getByRole('tab', { name: 'Drafts' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Paper drafts' }))
     await waitFor(() => expect(screen.getByTestId('drafts-panel')).toBeTruthy())
     expect(screen.queryByTestId('explore-panel')).toBeNull()
   })
@@ -124,7 +121,7 @@ describe('LiteraturePage', () => {
   it('marks the active facet chip with aria-selected=true', async () => {
     renderAt('/literature?view=drafts')
     await waitFor(() => expect(screen.getByTestId('drafts-panel')).toBeTruthy())
-    expect(screen.getByRole('tab', { name: 'Drafts' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: 'Paper drafts' }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getByRole('tab', { name: 'Explore' }).getAttribute('aria-selected')).toBe('false')
   })
 })

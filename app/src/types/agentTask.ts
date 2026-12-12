@@ -38,10 +38,20 @@ export interface ComponentContext {
  outputLabels:Record<string,string>;currentRoute:string;inspectionRoute:string;resumeAvailable:boolean
 }
 export interface AgentTaskView {
-  state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;prompt?:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];composition?:TaskComposition;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
+  state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;prompt?:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];composition?:TaskComposition;promptJourney?:TaskPromptJourney;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
   projection:{workspaceProjection?:{key:string;sessionDocument:import('../shared/session/sessionYaml').SessionDocument};componentSourceActionId?:string;journeyDefinition?:string;journey?:import('../../../server/src/journeys/types').JourneyView;creationRequests?:Array<{adapterId:string;creationIndex:number;name:string}>;route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
 }
 
+/** Durable multi-step plan compiled from an ordinary chat objective. Step
+ * positions are derived server-side from verified native receipts only. */
+export interface TaskPromptJourney {
+ id:string;revision:number;status:'planned'|'started'|'waiting'|'completed'|'partial'
+ origin:{kind:'chatObjective';routeId:string;messageId:string}
+ prompt:string
+ steps:Array<{id:string;component:string;title:string;purpose:string;status:'expected'|'current'|'waiting'|'ready'|'completed'|'blocked';needs?:{output:string;label:string};receipt?:{recordId:string;revision:string;output:string;draftId:string}}>
+ currentStep?:string
+ partial?:{requestedStep:string;reachable:string[];reason:string}
+}
 export interface TaskComposition {
  id:string;revision:number;reviewHash:string;status:'proposed'|'blocked'|'running'|'completed'|'rejected'|'cancelled';currentStep?:string;instruction?:string;
  steps:Array<{coversRequestIds?:string[];id:string;component?:string;requestId?:string;title:string;query:string;status:'pending'|'completed'}>;

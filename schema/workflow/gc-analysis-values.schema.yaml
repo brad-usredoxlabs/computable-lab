@@ -110,6 +110,7 @@ $defs:
       id:
         enum:
         - selected_area_percent
+        - matched_area_percent
         - area_pa_min
         - rt_min
         - height_pa
@@ -156,6 +157,7 @@ $defs:
               - number
               - 'null'
               exclusiveMinimum: 0
+            matchedAreaTotal: {type: [number, 'null'], exclusiveMinimum: 0}
             diagnostic:
               type: string
       rows:
@@ -217,6 +219,7 @@ $defs:
                     - 'null'
                     minimum: 0
                     maximum: 100
+                  matched_area_percent: {type: [number, 'null'], minimum: 0, maximum: 100}
                   area_pa_min:
                     type:
                     - number
@@ -236,6 +239,24 @@ $defs:
                     - 'null'
                     minimum: 0
                     maximum: 100
+                  matchBasis:
+                    description: Retention-time basis that centred the match
+                      window. Absent means the legacy measured-standard-RT
+                      basis. Optional so unaligned frozen records stay valid.
+                    type: string
+                    enum:
+                    - standard-rt
+                    - aligned-rt
+                  alignmentSourceSampleId:
+                    description: Sample whose landmarks supplied the shared standard alignment.
+                    type: string
+                  alignedExpectedRtMin:
+                    description: Alignment-expected sample retention time (min)
+                      behind an aligned-rt basis. The measured rt_min above is
+                      never rewritten by an alignment.
+                    type:
+                    - number
+                    - 'null'
   scope:
     type: object
     additionalProperties: false

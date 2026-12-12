@@ -1,11 +1,14 @@
 import { v4 as uuidv4 } from 'uuid'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useAgentTask } from '../../agent/AgentTaskProvider'
 import { request } from '../../shared/api/client'
 import { getCurrentUserId } from '../../shared/api/base'
 import { getThreadTabId, newThreadTabId } from '../../shared/api/threadTabIds'
 import { useOptionalCurrentUser } from '../../shared/identity/CurrentUserProvider'
+import { useOptionalOpenTabs } from '../../shared/shell/OpenTabsContext'
+import { viewRetention } from '../../shared/shell/viewRetention/viewRetention'
+import { getRouteGeneration } from '../../shared/session/routeGeneration'
 import type { AgentTaskView } from '../../types/agentTask'
 import type {
   Candidate,
@@ -31,20 +34,50 @@ function Intake() {
   const controller = useAgentTask(),
     controllerRef = useRef(controller)
   controllerRef.current = controller
+  // Workspace tab continuity: Paper Intake is a returnable workspace tab.
+  // The review/pinned-revision fields update the tab in place so a tab
+  // return lands on the same draft at the same revision.
+  const tabs = useOptionalOpenTabs()
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  // The owner params are this surface's only while this surface owns the
+  // route. During a tab switch React Router keeps this component mounted
+  // (lazy chunk suspension) with the OTHER surface's URL; acting on its
+  // agentConversation attached the paper surface to the foreign interaction
+  // and navigated back, pulling the scientist out of the tab they clicked
+  // (review round 3 pull-back). Mirrors LiteratureBody's own view test —
+  // PaperIntake is hosted at /literature/paper-intake and /literature?view=claims.
+  const onOwnRoute =
+    location.pathname === '/literature/paper-intake' ||
+    (location.pathname === '/literature' && params.get('view') === 'claims')
   const conversation = params.get('agentConversation'),
-    taskId = params.get('agentTask')
+    taskId = params.get('agentTask'),
+    actionId = params.get('agentAction'),
+    // The URL is the tab's source of truth: tabPath('paper-intake') emits
+    // reviewId/pinnedRevision from the tab record, and a tab return navigates
+    // to that path. Stamping the tab from the URL params (instead of the
+    // in-memory `source` state) keeps the identity across a hard reload —
+    // retention is in-memory only, so `source` is empty after reload and the
+    // wholesale tab replacement used to drop reviewId/pinnedRevision, after
+    // which every tab round trip stripped the paper params and stranded the
+    // scientist on the empty "Choose a PDF" surface (review round 3).
+    reviewParam = params.get('paper'),
+    revisionParam = params.get('paperVersion')
   const [view, setView] = useState<AgentTaskView | null>(null),
     [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [original, setOriginal] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const [extractionSummary,setExtractionSummary]=useState('')
+  const [extracting, setExtracting] = useState(false)
   const [reload, refresh] = useState(0)
   const [source, setSource] = useState<{ id: string; revision?: string; count: number } | null>(null)
   const [linkProject, setLinkProject] = useState(false)
   const [items, setItems] = useState<string[]>([])
   const controllerVersion = controller?.interaction?.workingValues.draftVersion
   const restoredSource = useRef('')
+  const adoptedSource = useRef('')
+  const lastOwnerConversation = useRef<string | null>(null)
   const restored = useRef(''),
     mounted = useRef(true)
   const last = useRef<{ id: string; version: number } | null>(null)
@@ -67,7 +100,67 @@ function Intake() {
     }
   }, [])
   useEffect(() => {
+    // Foreign-surface params during a tab switch must not re-stamp (or
+    // re-activate) this tab — see onOwnRoute above.
+    if (!onOwnRoute) return
+    tabs?.openTab(
+      {
+        id: 'paper-intake',
+        kind: 'paper-intake',
+        // Review identity comes from the URL params, so a cold deep-link mount
+        // (e.g. after a hard reload, with the in-memory retention empty) stamps
+        // the tab immediately instead of replacing it review-less; the snapshot
+        // read's setParams restore path re-runs this effect too.
+        ...(reviewParam ? { reviewId: reviewParam } : {}),
+        ...(revisionParam ? { pinnedRevision: revisionParam } : {}),
+        // Owner params ride on the tab so a tab return (including a re-click
+        // of the already-active tab) reattaches to the same conversation;
+        // tabPath('paper-intake') emits them just like gc-analysis (B1).
+        ...(conversation ? { conversationId: conversation } : {}),
+        ...(taskId ? { taskId } : {}),
+        ...(actionId ? { actionId } : {}),
+        title: 'Paper Intake',
+      },
+      true,
+    );
+    // Dep on the stable openTab callback, not the context value.
+  }, [reviewParam, revisionParam, conversation, taskId, actionId, onOwnRoute, tabs?.openTab])
+  // ── Workspace tab continuity: draft retention ──────────────────────────
+  // Key tracks the URL (paper/paperVersion) so a tab return reads the same
+  // draft at the same revision; deep links to a different paper produce a
+  // different key and beat the stale snapshot. Painted once per mount,
+  // before the start/open revalidation lands.
+  const intakeKey = useMemo(
+    () => ({
+      surface: 'paper-intake' as const,
+      identity: getCurrentUserId() ?? '',
+      draftId: params.get('paper') ?? 'new',
+      pinnedRevision: params.get('paperVersion'),
+    }),
+    [params],
+  )
+  const paintedIntake = useRef(false)
+  const latestIntake = useRef({ original, items, linkProject, source, extractionSummary })
+  latestIntake.current = { original, items, linkProject, source, extractionSummary }
+  useEffect(() => {
+    return () => {
+      viewRetention.retain(intakeKey, latestIntake.current)
+    }
+  }, [intakeKey])
+  useEffect(() => {
+    // A foreign surface's params (tab switch during lazy suspension) are not
+    // this surface's owner: do not attach, do not clear the draft, do not
+    // navigate — see onOwnRoute above.
+    if (!onOwnRoute) return
     let live = true
+    // Snapshot the route generation BEFORE the await: if the user navigates
+    // to another surface (tab click) while interactions/start is in flight,
+    // the response handler would run before React re-renders this surface
+    // with the new location — neither `live` nor the onOwnRoute guard can
+    // cancel in time, and the projection navigation below would overwrite
+    // the user's navigation (review round 3 pull-back). Re-check after the
+    // await: a bumped generation means the user moved on; drop the stale view.
+    const gen = getRouteGeneration()
     async function open() {
       const runtime = controllerRef.current?.view
       const current = active(runtime ?? null)
@@ -98,6 +191,7 @@ function Intake() {
         post({ adapterId: 'paper-intake', input }),
       )
       if (!live) return
+      if (getRouteGeneration() !== gen) return
       setView(v)
       controllerRef.current?.observe(v)
       if (!conversation || !taskId)
@@ -111,17 +205,53 @@ function Intake() {
           { replace: true },
         )
     }
-    setSnapshot(null)
-    setView(null)
-    setError('')
-    setOriginal('')
+    // Clear stale draft state only when re-attaching to a DIFFERENT KNOWN
+    // owner. Not on first mount, not when open() below stamps the agent params
+    // of the same draft (that re-run used to wipe the retained unsaved text),
+    // and NOT when the params are merely absent: a param-stripping
+    // re-navigation (conversation === null — e.g. a stale tab path or a
+    // hand-edited URL) is not an owner change. open() below either reattaches
+    // through the compatible runtime or re-stamps the same owner; clearing
+    // there destroyed unsaved text with no prompt (review B1).
+    const prevOwner = lastOwnerConversation.current
+    lastOwnerConversation.current = conversation ?? null
+    if (prevOwner !== null && conversation !== null && prevOwner !== conversation) {
+      setSnapshot(null)
+      setExtractionSummary('')
+      setView(null)
+      setError('')
+      setOriginal('')
+    }
     void open().catch((e) => {
       if (live) setError(e.message)
     })
     return () => {
       live = false
     }
-  }, [conversation, taskId])
+  }, [conversation, taskId, onOwnRoute])
+  // Painted AFTER the open() effect above: that effect resets draft fields on
+  // mount, so the retained snapshot must land after it or the unsaved text
+  // would be wiped before the scientist ever sees it. Once per mount; the
+  // open()/read() flow then revalidates and converges the draft.
+  useEffect(() => {
+    if (paintedIntake.current) return
+    paintedIntake.current = true
+    const snap = viewRetention.read(intakeKey) as
+      | {
+          original?: string
+          items?: string[]
+          linkProject?: boolean
+          source?: { id: string; revision?: string; count: number } | null
+          extractionSummary?: string
+        }
+      | undefined
+    if (!snap) return
+    if (typeof snap.original === 'string') setOriginal(snap.original)
+    if (Array.isArray(snap.items)) setItems(snap.items)
+    if (typeof snap.linkProject === 'boolean') setLinkProject(snap.linkProject)
+    if (snap.source) setSource(snap.source)
+    if (typeof snap.extractionSummary === 'string') setExtractionSummary(snap.extractionSummary)
+  }, [intakeKey])
   useEffect(() => {
     if (!view) return
     let live = true
@@ -176,12 +306,13 @@ function Intake() {
         const p = new URLSearchParams(prev)
         p.set('paper', src.reviewId)
         p.set('paperVersion', src.pin!.revisionRef.id)
-        p.set('evidence', id)
+        if(id)p.set('evidence', id)
+        else p.delete('evidence')
         return p
       },
       { replace: true },
     )
-    document.getElementById('intake-pdf')?.scrollIntoView?.()
+    jumpTo('intake-pdf')
   }
   const write: Write = async (edit, expectedVersion) => {
     if (!view || !snapshot || busy) return false
@@ -189,6 +320,7 @@ function Intake() {
       action = task.currentActionId
     setError('')
     setBusy(true)
+    setExtracting(!!edit.extract || edit.operation === 'extract-paper-claims')
     try {
       const result = await request<{ view: AgentTaskView; working: Snapshot }>(
         path(view.state.conversationId) + '/operations',
@@ -201,6 +333,10 @@ function Intake() {
         }),
       )
       if (mounted.current) {
+        if(edit.extract || edit.operation==='extract-paper-claims'){
+          const added=result.working.draft.candidates.length-snapshot.draft.candidates.length
+          setExtractionSummary(added>0 ? `Added ${added} proposed ${added===1?'finding':'findings'}. Review the wording and cited evidence below.` : 'No new findings were added. You can use your own wording and attach evidence from the PDF.')
+        } else setExtractionSummary('')
         display(result.working)
         setView(result.view)
         controllerRef.current?.observe(result.view)
@@ -213,7 +349,7 @@ function Intake() {
       }
       return false
     } finally {
-      if (mounted.current) setBusy(false)
+      if (mounted.current) { setBusy(false); setExtracting(false) }
     }
   }
   async function publish() {
@@ -275,6 +411,30 @@ function Intake() {
   }
   const d = snapshot?.draft,
     c = d?.candidates.find((c) => c.id === d.selected)
+  const wording = (d?.original || original).trim()
+  const readerMatchesDraft = !!source?.revision && source.id === d?.source?.reviewId && source.revision === d.source.pin?.revisionRef.id
+  const sourceReady = !!(source?.revision || d?.source?.pin)
+  const reviewForSave = () => {
+    if (!c) return
+    setItems(previous => [...new Set([...previous,c.id])])
+    jumpTo('intake-save')
+  }
+  const addFinding = (statement:string) => write({
+    operation: 'add-paper-claim', statement,
+    ...(source?.revision ? {reviewId:source.id, revision:source.revision} : {}),
+    ...(!d?.original && wording ? {original:wording} : {}),
+  })
+  const needsEvidence = d?.candidates.some(row =>
+    (items.includes(row.id) || (row.broader && items.includes(row.broader.id))) &&
+    (!row.evidenceIds.length || !items.includes(row.id)))
+  useEffect(()=>{
+    if(!source?.revision || !d || d.source?.pin || busy || !view ||
+       params.get('paper')!==source.id || params.get('paperVersion')!==source.revision)return
+    const key=[d.id,source.id,source.revision].join('/')
+    if(adoptedSource.current===key)return
+    adoptedSource.current=key
+    void write({operation:'select-paper-source',reviewId:source.id,revision:source.revision})
+  },[source,d,busy,view,params,write])
   const needsComparison = d?.candidates.some(
     (candidate) => items.includes(candidate.id) && candidate.derivation && !candidate.comparisonReview,
   )
@@ -282,124 +442,133 @@ function Intake() {
   for (const publication of snapshot?.publications ?? []) {
     for (const item of publication.items) savedAt.set(item, publication.draftVersion)
   }
-  return (
-    <section
-      aria-label="Paper Intake"
-      className="paper-reader paper-claim-review"
-      tabIndex={-1}
-      data-journey-board="paper-intake"
-    >
-      <h2>Paper Intake</h2>
-      {(snapshot || error) && (
-        <button disabled={busy} onClick={() => void newDraft()}>
-          New paper draft
-        </button>
-      )}
-      {error && <p role="alert">{error}</p>}
+  const reader = (
+    <div key="pdf" className="paper-card" id="intake-pdf" tabIndex={-1}>
+      <PaperReader onSource={sourceChanged} attach={readerMatchesDraft && c ? {
+        finding:c.statement, disabled:busy, reviewForSave,
+        link:(id) => write({ operation:'edit-paper-claim', candidateId:c.id, evidenceIds:[...new Set([...c.evidenceIds,id])] })
+      } : undefined} />
+      {sourceReady && <button onClick={() => jumpTo('intake-findings')}>Return to findings</button>}
+    </div>
+  )
+  const findings = (
+    <div key="findings" className="paper-findings">
       {snapshot && d && (
         <>
-          <label>
-            Original claim or question
-            <textarea
-              value={d.original || original}
-              readOnly={!!d.original}
-              onChange={(e) => setOriginal(e.target.value)}
-            />
-          </label>
-          {!d.original && original.trim() && (
-            <button
-              disabled={busy}
-              onClick={() => void write({ operation: 'retain-paper-wording', original })}
-            >
-              Keep original wording
-            </button>
-          )}
-          <button
-            disabled={busy || !(source?.revision || d.source?.pin)}
-            onClick={() =>
-              void write(
-                source?.revision
-                  ? {
+          <section className="paper-card" id="intake-findings" tabIndex={-1} aria-labelledby="finding-form-title">
+            <h3 id="finding-form-title">Draft a finding</h3>
+            {sourceReady && <p>Use your wording as a finding, or extract suggestions from the PDF.</p>}
+            <label>
+              Original claim or question
+              <textarea
+                value={d.original || original}
+                readOnly={!!d.original}
+                onChange={(e) => setOriginal(e.target.value)}
+              />
+            </label>
+            <div className="paper-tools">
+              {sourceReady && wording && !d.candidates.some(row=>row.statement===wording) && (
+                <button className="paper-primary" disabled={busy} onClick={() => void addFinding(wording)}>Use my wording as a finding</button>
+              )}
+              {!d.original && original.trim() && (
+                <button
+                  disabled={busy}
+                  onClick={() => void write({ operation: 'retain-paper-wording', original })}
+                >
+                  Keep original wording
+                </button>
+              )}
+              <button
+                className={wording ? undefined : 'paper-primary'}
+                disabled={busy || !sourceReady}
+                onClick={() =>
+                  void write(
+                    source?.revision
+                      ? {
+                          operation: 'select-paper-source',
+                          reviewId: source.id,
+                          revision: source.revision,
+                          extract: true,
+                          ...(!d.original && original ? { original } : {}),
+                        }
+                      : { operation: 'extract-paper-claims', ...(!d.original && original ? { original } : {}) },
+                  )
+                }
+              >
+                Extract claims
+              </button>
+              {source?.revision && !readerMatchesDraft && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void write({
                       operation: 'select-paper-source',
                       reviewId: source.id,
                       revision: source.revision,
-                      extract: true,
-                      ...(!d.original && original ? { original } : {}),
-                    }
-                  : { operation: 'extract-paper-claims', ...(!d.original && original ? { original } : {}) },
-              )
-            }
-          >
-            Extract claims
-          </button>
-          {source?.revision && !d.source?.pin && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                void write({
-                  operation: 'select-paper-source',
-                  reviewId: source.id,
-                  revision: source.revision,
-                  ...(original ? { original } : {}),
-                })
-              }
-            >
-              Use this PDF
-            </button>
-          )}
-          {d.source?.pin && (
-            <details>
-              <summary>Add a finding manually</summary>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  const f = new FormData(e.currentTarget)
-                  void write({
-                    operation: 'add-paper-claim',
-                    statement: String(f.get('statement')),
-                    ...(!d.original && original ? { original } : {}),
-                  })
-                }}
-              >
-                <label>
-                  Finding <input name="statement" required />
-                </label>
-                <button disabled={busy}>Add finding</button>
-              </form>
-            </details>
-          )}
-          {snapshot.sourceMessage && <p role="status">{snapshot.sourceMessage}</p>}
-          {busy && <p role="status">Updating paper draft…</p>}
-          {d.gaps.map((g, i) => (
-            <p key={i}>{g}</p>
-          ))}
+                      ...(original ? { original } : {}),
+                    })
+                  }
+                >
+                  Use this PDF
+                </button>
+              )}
+            </div>
+            {sourceReady && (
+              <details>
+                <summary>Add a finding manually</summary>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const f = new FormData(e.currentTarget)
+                    void addFinding(String(f.get('statement')).trim())
+                  }}
+                >
+                  <label>
+                    Finding <input name="statement" required />
+                  </label>
+                  <button disabled={busy}>Add finding</button>
+                </form>
+              </details>
+            )}
+            {snapshot.sourceMessage && <p role="status">{snapshot.sourceMessage}</p>}
+            {busy && <p role="status">{extracting ? (wording ? 'Reviewing PDF passages for this claim…' : 'Extracting findings from the PDF…') : 'Updating paper draft…'}</p>}
+            {extractionSummary && <p role="status">{extractionSummary}</p>}
+            {d.gaps.length > 0 && <>
+              {!extractionSummary && !d.candidates.length && <p role="status">Extraction returned no findings. Choose “Use my wording as a finding” or add a finding manually, then attach evidence from the PDF.</p>}
+              <details><summary>Extraction details ({d.gaps.length})</summary>{d.gaps.map((g,i)=><p key={i}>{g}</p>)}</details>
+            </>}
+          </section>
           {!!d.candidates.length && (
             <>
-              <label>
-                Finding{' '}
-                <select
-                  value={d.selected}
-                  disabled={busy}
-                  onChange={(e) => void write({ operation: 'edit-paper-claim', candidateId: e.target.value })}
-                >
-                  {d.candidates.map((row, i) => (
-                    <option key={row.id} value={row.id}>
-                      {i + 1}. {row.statement}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {c && (
-                <ClaimEditor
-                  key={c.id}
-                  candidate={c}
-                  snapshot={snapshot}
-                  write={write}
-                  busy={busy}
-                  reopen={selectEvidence}
-                />
-              )}
-              <fieldset>
+              <section className="paper-card" aria-label="Review finding">
+                <label>
+                  Finding{' '}
+                  <select
+                    value={d.selected}
+                    disabled={busy}
+                    onChange={(e) => void write({ operation: 'edit-paper-claim', candidateId: e.target.value })}
+                  >
+                    {d.candidates.map((row, i) => (
+                      <option key={row.id} value={row.id}>
+                        {i + 1}. {row.statement}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {c && (
+                  <ClaimEditor
+                    key={c.id}
+                    candidate={c}
+                    snapshot={snapshot}
+                    write={write}
+                    busy={busy}
+                    reopen={selectEvidence}
+                    openReader={() => selectEvidence('')}
+                    reviewForSave={reviewForSave}
+                  />
+                )}
+              </section>
+              <fieldset className="paper-card" id="intake-save" tabIndex={-1}>
                 <legend>Findings to prepare for Save</legend>
                 {d.candidates
                   .flatMap((row) => [
@@ -436,11 +605,13 @@ function Intake() {
                   </label>
                 )}
                 <button
-                  disabled={busy || !items.length}
+                  disabled={busy || !items.length || needsEvidence}
                   onClick={() => void write({ operation: 'prepare-paper-selection', items, linkProject })}
                 >
                   Prepare selected findings for Save
                 </button>
+                {!items.length && <p>Select the findings to save to your knowledge layer.</p>}
+                {needsEvidence && <p>Attach evidence to each selected finding. Include the source finding when selecting a broader claim.</p>}
                 {d.prepared && (
                   <p role="status">
                     Draft revision {d.prepared.version} prepared with {d.prepared.items.length} selected.
@@ -453,6 +624,7 @@ function Intake() {
                 )}
                 {snapshot.ticket && (
                   <button
+                    className="paper-primary"
                     disabled={
                       busy ||
                       needsComparison ||
@@ -471,8 +643,9 @@ function Intake() {
         </>
       )}
       {snapshot?.publications?.map((p) => (
-        <section key={p.id} aria-label="Saved paper selection">
+        <section className="paper-card" key={p.id} aria-label="Saved paper selection">
           <h3>Saved paper selection</h3>
+          <Link to="/find?q=My%20knowledge">My knowledge</Link>
           <p>
             Draft revision {p.draftVersion} · <a href={'/record/' + p.id}>Publication receipt</a>
           </p>
@@ -499,11 +672,39 @@ function Intake() {
           ))}
         </section>
       ))}
-      <div id="intake-pdf">
-        <PaperReader onSource={sourceChanged} />
-      </div>
+    </div>
+  )
+  return (
+    <section
+      aria-label="Paper Intake"
+      className="paper-reader paper-workspace"
+      tabIndex={-1}
+      data-journey-board="paper-intake"
+    >
+      <header className="paper-header">
+        <h2>Paper Intake</h2>
+        <div className="paper-tools">
+          <Link to="/literature?view=drafts">My paper drafts</Link>
+          {(snapshot || error) && (
+            <button disabled={busy} onClick={() => void newDraft()}>New paper draft</button>
+          )}
+        </div>
+      </header>
+      <nav className="paper-nav" aria-label="Paper intake sections">
+        <button onClick={() => jumpTo('intake-pdf')}>PDF &amp; evidence</button>
+        <button disabled={!snapshot} onClick={() => jumpTo('intake-findings')}>Findings</button>
+        <button disabled={!d?.candidates.length} onClick={() => jumpTo('intake-save')}>Save claims</button>
+      </nav>
+      {error && <p role="alert">{error}</p>}
+      {sourceReady ? [findings, reader] : [reader, findings]}
     </section>
   )
+}
+
+function jumpTo(id:string) {
+  const section=document.getElementById(id)
+  section?.focus({preventScroll:true})
+  section?.scrollIntoView?.({block:'start'})
 }
 
 export function ClaimEditor({
@@ -511,26 +712,32 @@ export function ClaimEditor({
   snapshot,
   write,
   busy,
-  reopen,
+  reopen, openReader, reviewForSave,
 }: {
   candidate: Candidate
   snapshot: Snapshot
   write: Write
   busy: boolean
+  reviewForSave?: () => void
+  openReader?: () => void
   reopen: (id: string) => void
 }) {
   const [selected, setSelected] = useState(''),
     [query, setQuery] = useState(''),
-    [options, setOptions] = useState<{ id: string; label: string }[]>([]),
+    [options, setOptions] = useState<{ id: string; label: string; namespace?: string; description?: string }[]>([]),
     [error, setError] = useState('')
   const [highlight, setHighlight] = useState(0)
+  const [wideSearch, setWideSearch] = useState(false)
+  const [searchComplete, setSearchComplete] = useState(false)
   const binding = c.bindings.find((b) => b.id === selected || b.members.some((m) => m.id === selected))
   const target = binding?.members.find((m) => m.id === selected) ?? binding
   const role = binding ? snapshot.roles[c.objectType]?.[binding.role] : undefined
   const members = c.bindings.flatMap((b) => [b, ...b.members])
   const [buffer, setBuffer] = useState<{ value: string; version: number } | null>(null)
   const [surface, setSurface] = useState('')
+  const scopeLabel = role?.prefixes.includes('*') ? 'All configured ontologies' : role?.prefixes.join(', ')
   const choose = (t: Term) => {
+    setWideSearch(false)
     setSurface(t.surface)
     setSelected(t.id)
     setQuery(t.term)
@@ -539,15 +746,16 @@ export function ClaimEditor({
   useEffect(() => {
     let live = true
     setOptions([])
+    setSearchComplete(false)
     setHighlight(0)
     if (!binding || query.trim().length < 2) return
     const timer = setTimeout(() => {
       void request<{ results: typeof options }>(
         '/paper-intake/reviews/terms?' +
-          new URLSearchParams({ q: query, objectType: c.objectType, role: binding.role }),
+          new URLSearchParams({ q: query, objectType: c.objectType, role: binding.role, ...(wideSearch ? { scope: 'all' } : {}) }),
       )
         .then((r) => {
-          if (live) setOptions(r.results)
+          if (live) { setOptions(r.results); setSearchComplete(true); setError('') }
         })
         .catch((e) => {
           if (live) setError(e.message)
@@ -557,7 +765,7 @@ export function ClaimEditor({
       live = false
       clearTimeout(timer)
     }
-  }, [query, binding?.role, c.objectType])
+  }, [query, binding?.role, c.objectType, scopeLabel, wideSearch])
   function annotated(field: 'statement' | 'phrase') {
     const phrase = c[field],
       parts: React.ReactNode[] = []
@@ -582,7 +790,7 @@ export function ClaimEditor({
   return (
     <article>
       <h3>Scoped finding</h3>
-      <p>{annotated('statement')}</p>
+      <p className="paper-annotation">{annotated('statement')}</p>
       {c.phrase && (
         <details open>
           <summary>Defined concept</summary>
@@ -594,7 +802,7 @@ export function ClaimEditor({
               {c.objectType.replace(/_/g, ' ')} · {c.bindings.length} semantic roles
             </p>
           )}
-          <p>{annotated('phrase')}</p>
+          <p className="paper-annotation">{annotated('phrase')}</p>
         </details>
       )}
       {!!c.qualifiers.length && <p>{c.qualifiers.join(' · ')}</p>}
@@ -633,7 +841,7 @@ export function ClaimEditor({
           : 'Update wording'}
       </button>
       {c.bindings.map((b) => (
-        <div key={b.id}>
+        <div className="paper-bindings" key={b.id}>
           <button onClick={() => choose(b)}>
             {snapshot.roles[c.objectType]?.[b.role]?.label ?? b.role} · {b.surface}
           </button>{' '}
@@ -663,11 +871,20 @@ export function ClaimEditor({
             Update linked words
           </button>
           <label>
+            Ontology search scope
+            <select value={wideSearch ? 'all' : 'role'} onChange={e => setWideSearch(e.target.value === 'all')}>
+              <option value="role">Role default · {scopeLabel}</option>
+              <option value="all">All configured ontologies</option>
+            </select>
+          </label>
+          <a href={'/settings?' + new URLSearchParams({ paperObjectType: c.objectType, paperRole: binding.role }) + '#ontology-search'}
+            target="_blank" rel="noreferrer">Edit my search defaults (opens in a new tab)</a>
+          <label>
             Search ontology or edit term{' '}
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={role?.prefixes.join(', ')}
+              placeholder="Term, synonym or ontology ID"
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown' && options.length) {
                   e.preventDefault()
@@ -688,6 +905,9 @@ export function ClaimEditor({
           >
             Keep as unresolved term
           </button>
+          {searchComplete && !options.length && <p role="status">
+            No matches returned for “{query}” in {wideSearch ? 'the configured ontologies' : scopeLabel}.
+          </p>}
           <OntologySearchResults
             results={options}
             disabled={busy}
@@ -698,9 +918,14 @@ export function ClaimEditor({
           {error && <p role="alert">{error}</p>}
         </fieldset>
       )}
-      <h4>Evidence</h4>
+      <h4>Evidence ({c.evidenceIds.length} attached)</h4>
+      <div className="paper-tools">
+        {openReader && <button className="paper-primary" onClick={openReader}>Attach evidence from PDF</button>}
+        {c.evidenceIds.length > 0 && reviewForSave && <button disabled={busy} onClick={reviewForSave}>Review this finding for Save</button>}
+      </div>
+      {!c.evidenceIds.length && <p>Select a saved passage below, or open the PDF and select the lines that support this finding. For a graph, select its caption and draw a box around the panel.</p>}
       {snapshot.evidence.map((e) => (
-        <div key={e.id}>
+        <div className="paper-evidence" key={e.id}>
           <label>
             <input
               type="checkbox"

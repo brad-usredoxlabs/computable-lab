@@ -1,11 +1,18 @@
 import {HistoryAndSources} from '../../../shared/provenance/HistoryAndSources';
 import {useState} from 'react';
 import {GcDialog} from './GcWorkingAnalyzer';
+import {computeGcSampleSummary} from '../../../../../server/src/analysis/GcSampleSummary';
+import {numberText} from './types';
 import type {AnalysisScientificReview} from './useGcAnalysisSave';
 export function FrozenAnalysisValues({review}:{review:AnalysisScientificReview}){
  const columns=review.matrix.columns.filter(c=>review.includeStandard||c.role!=='standard-reference');
+ // Same derived summary the saved report exports; the standard never contributes.
+ const summary=computeGcSampleSummary({columns:review.matrix.columns,rows:review.matrix.rows.map(row=>({standardPeak:row.standardPeak,label:row.label,cells:Object.fromEntries(review.matrix.columns.map(c=>{const cell=row.cells[c.id]!;return [c.id,{value:(cell[review.metric.id as keyof typeof cell] as number)??null,state:cell.state??'unmatched'}]}))})),metric:review.metric});
+ const statFor=(peak:number)=>summary.rows.find(r=>r.standardPeak===peak)!;
+ const matchedPercent = review.metric.id === 'matched_area_percent';
+ const meanText=(v:number|null)=>numberText(v);
  return <><p><strong>{review.metric.label} ({review.metric.unit})</strong> · {review.metric.definition}</p>
-  <div className="gc-visual__scroll"><table aria-label="Exact analysis values to save"><thead><tr><th>Reference peak</th>{columns.map(c=><th key={c.id}>{c.label}<small>Selected area denominator: {c.denominator??"unresolved"} pA·min</small></th>)}</tr></thead><tbody>{review.matrix.rows.map(row=><tr key={row.standardPeak}><th>{row.label}</th>{columns.map(c=>{const cell=row.cells[c.id]!,value=cell[review.metric.id as keyof typeof cell];return <td key={c.id} title={cell.diagnostic}>{typeof value==='number'?String(value):'—'}{cell.state!=='matched'&&<small> · {cell.state}</small>}</td>})}</tr>)}</tbody></table></div>
+  <div className="gc-visual__scroll"><table aria-label="Exact analysis values to save"><thead><tr><th>Reference peak</th>{columns.map(c=><th key={c.id}>{c.label}<small>{matchedPercent ? "Matched" : "Selected"} area denominator: {(matchedPercent ? c.matchedAreaTotal : c.denominator)??"unresolved"} pA·min</small></th>)}<th>Contributing</th><th>Mean ({review.metric.unit})</th><th>CV (%)</th></tr></thead><tbody>{review.matrix.rows.map(row=>{const stat=statFor(row.standardPeak);return <tr key={row.standardPeak}><th>{row.label}</th>{columns.map(c=>{const cell=row.cells[c.id]!,value=cell[review.metric.id as keyof typeof cell];return <td key={c.id} title={cell.diagnostic}>{typeof value==='number'?String(value):'—'}{cell.state!=='matched'&&<small> · {cell.state}</small>}{cell.matchBasis==='aligned-rt'&&<small>aligned basis · expected {cell.alignedExpectedRtMin??'—'} min · measured {cell.rt_min??'—'} min</small>}{cell.matchBasis==='standard-rt'&&<small>native basis · measured {cell.rt_min??'—'} min</small>}</td>})}<td title={`Sample acquisitions contributing, of ${stat.total} selected samples.`}>{stat.contributing}/{stat.total}</td><td title={stat.meanUnavailableReason??'Arithmetic mean of contributing sample acquisitions.'}>{meanText(stat.mean)}{stat.mean===null&&<small>Unavailable</small>}</td><td title={stat.cvUnavailableReason??'100 × sample standard deviation (n−1) ÷ mean.'}>{stat.cvPercent===null?'—':numberText(stat.cvPercent,2)}{stat.cvPercent===null&&<small>Unavailable</small>}</td></tr>})}</tbody></table></div>
  </>;
 }
 export function GcAnalysisSaveReview({review,busy,error,stale,retry,onBack,onSave}:{review:AnalysisScientificReview;busy:boolean;error:string;stale:boolean;retry:boolean;onBack:()=>void;onSave:(password:string)=>void}){

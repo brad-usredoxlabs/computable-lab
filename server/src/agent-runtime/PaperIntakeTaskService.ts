@@ -167,6 +167,26 @@ export class PaperIntakeTaskService {
       ...(scope.runId ? { runId: scope.runId } : {}),
     };
   }
+  async openDrafts() {
+    const rows = [];
+    for (const record of await this.ctx.store.list({kind:'paper-claim-draft'})) {
+      const draft = record.payload as import('../knowledge/paper/PaperClaimDraft.js').WorkingDraft;
+      if(draft.ownerUserId !== this.actor || !draft.scope?.conversationId)continue;
+      try {
+        const state=await this.runtime.get(draft.scope.conversationId);
+        if(state.activeTaskId!==draft.scope.taskId)continue;
+        const {scope,task}=this.owner(state);
+        await this.authorizedScope(scope);
+        const {draft:visible,sourceTitle}=await this.drafts.view(this.actor,scope);
+        rows.push({id:visible.id,route:projectAgentTask(this.ctx,state).projection.route,
+          title:visible.original || sourceTitle || visible.candidates[0]?.statement || 'Paper draft',
+          findings:visible.candidates.length,updatedAt:task.updatedAt});
+      } catch(error) {
+        if (![403,404,409].includes((error as {status?:number}).status ?? 0))throw error;
+      }
+    }
+    return {drafts:rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))};
+  }
   async workingAnalysis(id: string) {
     const { scope } = this.owner(await this.runtime.get(id));
     await this.authorizedScope(scope);

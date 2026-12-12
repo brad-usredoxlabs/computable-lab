@@ -27,7 +27,7 @@ vi.mock('../hooks/useResolveOntology', () => ({
 
 const renderFor = (
   valueShape: 'ref' | 'ontology-ref' | 'material-ref' | 'record-ref' | 'text' | undefined,
-  plan?: { sources: string[]; ontologies: string[]; searchField: string; isRef: boolean; isCombobox: boolean; valueShape: 'ref' | 'ontology-ref' | 'material-ref' | 'record-ref' | 'text' }
+  plan?: { sources: string[]; ontologies: string[]; searchField: 'keywords' | 'tags'; isRef: boolean; isCombobox: boolean; valueShape: 'ref' | 'ontology-ref' | 'material-ref' | 'record-ref' | 'text' }
 ) => render(
   <RefCombobox value="" refKind="cl" onSelect={vi.fn()} onCancel={vi.fn()}
     {...(plan !== undefined

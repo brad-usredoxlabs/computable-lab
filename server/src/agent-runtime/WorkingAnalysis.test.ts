@@ -10,6 +10,8 @@ import {InteractionController} from './InteractionController.js';
 import {ChatTaskService} from './ChatTaskService.js';
 import {AnalysisRunner} from '../analysis/analysisRunner.js';
 import {WorkingAnalysisStore} from '../analysis/WorkingAnalysis.js';
+import {ALIGNMENT_ANCHOR_REASON, undoSampleAlignment} from '../analysis/GcAlignmentUndo.js';
+import {retentionTransformFromAnchors} from '../analysis/GcRetentionAlignment.js';
 import {GcWorkingAnalysis} from '../analysis/GcWorkingAnalysis.js';
 import {stageGcReview} from '../analysis/GcReview.js';
 import {RecordDecisionError} from '../transactions/recordOperation.js';
@@ -40,6 +42,53 @@ function envelope(view:any,intent:Record<string,unknown>,requestId=crypto.random
  const task=view.state.tasks.find((t:any)=>t.taskId===view.state.activeTaskId);return {taskId:task.taskId,actionId:task.currentActionId,expectedRevision:view.state.revision,requestId,intent};
 }
 const configuration=(source:Record<string,unknown>)=>({standardRef:f.standard.annotatedStandardRef,samples:[{id:'sample-one',label:'My sample',source}]});
+
+it('retains per-sample alignment undo across reload and restores displaced peak decisions', async () => {
+ const initial = await start();
+ let view = initial, version = 0;
+ const path = '/agent/interactions/' + view.state.conversationId;
+ async function save(configuration: unknown) {
+  const result = await app.inject({method:'POST', url:path + '/operations',
+   payload:envelope(view, {operation:'update-working-analysis', expectedVersion:version, configuration})});
+  expect(result.statusCode, result.body).toBe(200);
+  const saved = result.json(); view = saved.view; version = saved.working.version;
+  return saved.working;
+ }
+ const original = {standardPeak:1, samplePeak:null, reason:'Original manual decision'};
+ const anchor = (peak: number) => ({standardPeak:peak, samplePeak:peak, reason:ALIGNMENT_ANCHOR_REASON});
+ const fit = (offset: number) => ({
+  ...retentionTransformFromAnchors([1, 2].map(peak => ({
+   standardPeak:peak, samplePeak:peak, standardRtMin:peak, sampleRtMin:peak+offset,
+  }))), appliedAt:new Date(1700000000000 + 1000*offset).toISOString(),
+ });
+ const base = configuration({measurementId:f.sample.measurementId, analysisRunId:f.sample.analysisRunId});
+ let saved = await save({...base, samples:[{...base.samples[0], provisionalMatches:[original]}]});
+ const sample = saved.configuration.samples[0], id = sample.id;
+ const first = fit(0.1), second = fit(0.2);
+ sample.alignment = first; sample.provisionalMatches = [anchor(1), anchor(2)];
+ saved = await save(saved.configuration);
+ saved.configuration.samples[0].alignment = second;
+ saved = await save(saved.configuration);
+ const later = {standardPeak:2, samplePeak:null, reason:'Reviewed later'};
+ saved.configuration.samples[0].provisionalMatches[1] = later;
+ saved.configuration.display = {metric:'height_pa'};
+ await save(saved.configuration);
+ const reloaded = await app.inject({url:path+'/working-analysis'});
+ expect(reloaded.statusCode).toBe(200);
+ saved = reloaded.json();
+ expect(saved.domainState.alignmentHistory[id]).toHaveLength(2);
+ undoSampleAlignment(saved.configuration.samples[0], saved.domainState.alignmentHistory[id].at(-1));
+ saved = await save(saved.configuration);
+ expect(saved.configuration.samples[0].alignment).toEqual(first);
+ expect(saved.domainState.alignmentHistory[id]).toHaveLength(1);
+ undoSampleAlignment(saved.configuration.samples[0], saved.domainState.alignmentHistory[id].at(-1));
+ saved = await save(saved.configuration);
+ expect(saved.configuration.samples[0].alignment).toBeUndefined();
+ expect(saved.configuration.samples[0].provisionalMatches).toEqual([later, original]);
+ expect(saved.configuration.display.metric).toBe('height_pa');
+ expect(saved.domainState?.alignmentHistory).toBeUndefined();
+ expect(saved.jobs).toEqual({});
+}, 180000);
 
 it('opens a real controller workspace and integrates an original folder without a workspace or collection approval',async()=>{
  const drafts=(await f.ctx.store.list({kind:'form-draft'})).length,source=(await f.ctx.store.get(f.standard.methodId))!,before=contentHash(source.payload),runBefore=contentHash((await f.ctx.store.get('RUN-GCA-TEST'))!.payload),calls=vi.spyOn(AnalysisRunner.prototype,'executeRun');
@@ -166,6 +215,35 @@ it('refuses a selection changed between admission and queueing instead of analyz
  await expect(service.perform(session.id,{operation:'analyze-working-samples',expectedVersion:session.version},'stale-queue')).rejects.toThrow(/selection changed/);
  expect((await service.sessions.read(session.id)).session.jobs).toEqual({});
 },90000);
+
+it('completes three accepted sample jobs while the view stays absent and reattaches without extra engine execution',async()=>{
+ const view=await start(),config=configuration({folder:{deviceId:'source',directoryKey:'WORKING.D'}});
+ config.samples=[0,1,2].map(i=>({...config.samples[0]!,id:'absent-'+i}));
+ const response=await app.inject({method:'POST',url:'/agent/interactions/'+view.state.conversationId+'/operations',payload:envelope(view,{operation:'update-working-analysis',expectedVersion:0,configuration:config})});
+ expect(response.statusCode,response.body).toBe(200);const initial=response.json().working;
+ // Hold the integration behind a barrier: at most `concurrency` jobs run at once, the rest queue.
+ let engineCalls=0,release!:()=>void;const gate=new Promise<void>(r=>{release=r});
+ const service=new GcWorkingAnalysis(f.ctx,actor,async()=>{},async(ctx,runId,signal)=>{engineCalls++;await gate;return new AnalysisRunner(ctx,undefined,undefined,actor).executeRun(runId,{signal})});
+ const intent={operation:'analyze-working-samples',expectedVersion:initial.version};
+ const running=service.perform(initial.id,intent,'absent-view-analysis');
+ // The view is absent while the three jobs are in flight: a detached reader sees them queued/running.
+ await vi.waitFor(async()=>{const s=await service.sessions.read(initial.id);const st=Object.values(s.session.jobs).map(j=>j.status);expect(st.filter(x=>x==='queued'||x==='running')).toHaveLength(3)});
+ const inflight=(await service.sessions.read(initial.id)).session;
+ const inflightJobIds=Object.keys(inflight.jobs).sort();
+ expect(Object.values(inflight.jobs).every(j=>['queued','running'].includes(j.status))).toBe(true);
+ // The work completes server-side while the view is still absent; only then does the view return.
+ release!();
+ const completed=await running;
+ expect(engineCalls).toBe(3);
+ expect(Object.values(completed.jobs).every(j=>j.status==='succeeded')).toBe(true);
+ const settled=(await service.sessions.read(initial.id)).session;
+ expect(Object.keys(settled.jobs).sort()).toEqual(inflightJobIds); // original job IDs are stable
+ expect(Object.keys(settled.selectedResults)).toHaveLength(3);
+ // Reattachment with the same requestId (a fresh service instance) adds zero engine execution.
+ const reattached=await new GcWorkingAnalysis(f.ctx,actor,async()=>{},async()=>{throw new Error('reattachment must not dispatch')}).perform(initial.id,intent,'absent-view-analysis');
+ expect(reattached.selectedResults).toEqual(settled.selectedResults);
+ expect(engineCalls).toBe(3); // zero extra engine starts on reattachment
+},180000);
 
 it('recovers a prepared trial and a lost completion acknowledgement with the same request and one engine execution',async()=>{
  const view=await start(),configured=await app.inject({method:'POST',url:'/agent/interactions/'+view.state.conversationId+'/operations',payload:envelope(view,{operation:'update-working-analysis',expectedVersion:0,configuration:configuration({folder:{deviceId:'source',directoryKey:'WORKING.D'}})})});expect(configured.statusCode,configured.body).toBe(200);

@@ -109,6 +109,17 @@ it('keeps a saved inspection open while loading or refreshing a completed task',
  expect(agentTaskApi.advance).not.toHaveBeenCalled();expect(agentTaskApi.save).not.toHaveBeenCalled()
 })
 
+it('keeps an explicitly bookmarked GC analysis on its own route while another action is current',async()=>{
+ const bookmark='/runs/RUN-test/analysis?agentConversation=CNV-test&agentTask=TASK-test&agentAction=earlier'
+ vi.mocked(agentTaskApi.get).mockResolvedValue(view)
+ const wrapper=({children}:{children:React.ReactNode})=><MemoryRouter initialEntries={[bookmark]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>
+ const hook=renderHook(()=>({controller:useAgentTask(),location:useLocation()}),{wrapper})
+ await waitFor(()=>expect(hook.result.current.controller?.view?.state.revision).toBe(2))
+ await act(async()=>{await hook.result.current.controller?.refresh()})
+ expect(hook.result.current.location.pathname+hook.result.current.location.search).toBe(bookmark)
+ expect(agentTaskApi.advance).not.toHaveBeenCalled()
+})
+
 it('coalesces overlapping task refreshes and starts a fresh read after completion',async()=>{
  vi.mocked(agentTaskApi.get).mockResolvedValueOnce(view)
  const hook=renderHook(()=>useAgentTask(),{wrapper:({children})=><MemoryRouter initialEntries={[view.projection.route]}><AgentTaskProvider>{children}</AgentTaskProvider></MemoryRouter>})
@@ -214,3 +225,25 @@ it('flushes edits before a direct working operation and retains the caller reque
  await act(async()=>{await hook.result.current!.performOperation(intent,'stable-request')});
  expect(vi.mocked(agentTaskApi.performOperation).mock.calls[1]![1].requestId).toBe('stable-request');expect(agentTaskApi.save).not.toHaveBeenCalled();
 });
+
+it('attaches and polls the selected chat while a GC analysis keeps its own bookmark', async () => {
+ const bookmark='/runs/RUN-test/analysis?agentConversation=CNV-gc&agentTask=TASK-gc&agentAction=working'
+ const binding={...view.state.binding,threadId:'new-thread'}
+ const reply={...view,state:{...view.state,conversationId:'CNV-chat',binding,
+   tasks:[{...view.state.tasks[0],currentActionId:undefined,actions:[]}]},projection:{...view.projection,binding}}
+ vi.mocked(agentTaskApi.attach).mockResolvedValue({view:reply} as any)
+ vi.mocked(agentTaskApi.get).mockResolvedValue(reply as any)
+ const wrapper=({children}:{children:React.ReactNode})=><MemoryRouter initialEntries={[bookmark]}>
+   <AgentTaskProvider chatBinding={binding}>{children}<Probe/></AgentTaskProvider>
+ </MemoryRouter>
+ const {result}=renderHook(()=>useAgentTask(),{wrapper})
+ expect(agentTaskApi.get).not.toHaveBeenCalled()
+ await act(async()=>{await result.current!.connect(binding)})
+ expect(result.current?.view?.state.conversationId).toBe('CNV-chat')
+ await act(async()=>{await result.current!.refresh()})
+ expect(agentTaskApi.get).toHaveBeenCalledWith('CNV-chat')
+ act(()=>result.current!.observe({...reply,state:{...reply.state,revision:3}} as any))
+ expect(await result.current!.prepareTurn(view.state.binding)).toBeUndefined()
+ expect((await result.current!.prepareTurn(binding))?.conversationId).toBe('CNV-chat')
+ expect(screen.getByTestId('route').textContent).toBe(bookmark)
+})

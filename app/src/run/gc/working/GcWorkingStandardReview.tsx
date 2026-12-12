@@ -1,3 +1,4 @@
+import { gcDisplayLabel, type GcLabelComponent } from "../../../../../server/src/analysis/GcCompoundLabel";
 import {HistoryAndSources} from '../../../shared/provenance/HistoryAndSources';
 import { useEffect, useRef, useState } from "react";
 import { useAgentTask } from "../../../agent/AgentTaskProvider";
@@ -13,7 +14,7 @@ import { GcStandardContinuation } from "../GcStandardContinuation";
 import { GcOverlayPlot, type PeakFocus } from "./GcOverlayPlot";
 import { Menu, GcDialog } from "./GcWorkingAnalyzer";
 import { useWorkingGc } from "./useWorkingGc";
-import { STANDARD_ID, numberText, type GcWorkingConfiguration } from "./types";
+import { numberText, type GcWorkingConfiguration } from "./types";
 import type {
   GcStandardDraft,
   GcStandardReviewEvidence,
@@ -49,8 +50,9 @@ const assignmentInput = (a: Record<string, any>) => ({
     ? { evidence: a.reporting_basis_ref.label }
     : {}),
 });
-const caption = (a: Record<string, any> | undefined) =>
-  a?.label ?? a?.compound_ref?.label ?? "Unassigned";
+const caption = (a: Record<string, any> | undefined, components?: GcLabelComponent[]) =>
+  gcDisplayLabel(a?.label ?? a?.compound_ref?.label ?? "Unassigned",
+    components?.find(c => c.compoundId === a?.compound_ref?.id));
 export function GcWorkingStandardReview({ runId }: { runId: string }) {
   const task = useAgentTask(),
     model = useWorkingGc(runId, "gc-review"),
@@ -69,6 +71,7 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
     [unavailable, setUnavailable] = useState(false),
     [checked, setChecked] = useState<number[]>([]),
     [focus, setFocus] = useState<PeakFocus | null>(null),
+    [locateWindow, setLocateWindow] = useState<[number, number] | null>(null),
     [compiled, setCompiled] = useState<any>(null),
     [saving, setSaving] = useState(false),
     [saved, setSaved] = useState(false),
@@ -96,25 +99,23 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
     };
   useEffect(() => {
     let live = true;
-    void Promise.all([
-      request<GcRunView>(`/runs/${encodeURIComponent(runId)}/gc-review`),
-      apiClient.getGcCompoundLibraries(),
-      request<any>(`/runs/${encodeURIComponent(runId)}/gc-analysis`),
-    ])
-      .then(([value, refs, sources]) => {
-        if (live) {
-          setCatalog(value);
-          setLibraries(refs.libraries);
-          setSavedStandards(sources.annotatedStandards ?? []);
-        }
-      })
-      .catch((e) => {
-        if (live) setCatalogError(e.message);
-      });
-    return () => {
-      live = false;
-    };
-  }, [runId]);
+    void apiClient.getGcCompoundLibraries().then(refs => {
+      if (live) setLibraries(refs.libraries);
+    }).catch(e => { if (live) setCatalogError(e.message); });
+    return () => { live = false; };
+  }, []);
+  const choosingSource = !config.standardSource && !model.restoring && !resultReady;
+  useEffect(() => {
+    if (!choosingSource) return;
+    const abort = new AbortController();
+    const options = {signal: abort.signal};
+    const report = (e: Error) => {if (!abort.signal.aborted) setCatalogError(e.message);};
+    void request<GcRunView>(`/runs/${encodeURIComponent(runId)}/gc-review`, options)
+      .then(value => {if (!abort.signal.aborted) setCatalog(value);}).catch(report);
+    void request<{annotatedStandards: any[]}>(`/runs/${encodeURIComponent(runId)}/gc-analysis?view=standards`, options)
+      .then(value => {if (!abort.signal.aborted) setSavedStandards(value.annotatedStandards ?? []);}).catch(report);
+    return () => abort.abort();
+  }, [runId, choosingSource]);
   useEffect(() => {
     if (!catalog || session || config.standardSource) return;
     // Restore only the source explicitly owned by the original standard review.
@@ -146,6 +147,7 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
       lastRun.current = draft?.analysisRunId ?? "";
       setChecked([]);
       setFocus(null);
+      setLocateWindow(null);
       previousIdentities.current = [];
       setCanUndoIdentity(false);
     }
@@ -253,13 +255,16 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
     model.setError("");
     setNotice("Preparing the selected standard for Save…");
     try {
+      const currentEvidence = evidence.version === session.version && evidence.checkpoint === session.checkpoint
+        ? evidence
+        : await model.currentStandardEvidence();
       const value = await task.draftTransport.compile({
         adapter: "gc-review",
         intent: {
           operation: "save-working-standard",
           workingSessionId: session.id,
           expectedVersion: session.version,
-          evidenceHash: evidence.evidenceHash,
+          evidenceHash: currentEvidence.evidenceHash,
         },
       });
       if (!value.canAccept)
@@ -292,10 +297,19 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
       setSaving(false);
     }
   };
+  const locatePeak = (peak: (typeof peaks)[number]) => {
+    if (!trace) return;
+    const margin = Math.max(0.5, (peak.width_min ?? 0) * 2);
+    setFocus({sampleId: trace.id, peak: peak.peak});
+    setLocateWindow([
+      Math.max(trace.t0Min, Math.min(peak.start_min ?? peak.rt_min, peak.rt_min - margin)),
+      Math.min(trace.tEndMin, Math.max(peak.end_min ?? peak.rt_min, peak.rt_min + margin)),
+    ]);
+  };
   const shownTrace = trace
     ? {
         ...trace,
-        peaks: peaks.map((p) => ({ ...p, label: caption(byPeak.get(p.peak)) })),
+        peaks: peaks.map((p) => ({ ...p, label: caption(byPeak.get(p.peak), review?.referenceTable?.components) })),
       }
     : null;
   return (
@@ -478,6 +492,8 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
             {shownTrace ? (
               <GcOverlayPlot
                 single
+                locateWindow={locateWindow}
+                standardLabels={new Map(assignments.map(a => [sourcePeak(a), caption(a, review?.referenceTable?.components)]))}
                 traces={[shownTrace]}
                 hidden={[]}
                 normalization="raw"
@@ -486,7 +502,13 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
                 onFocus={setFocus}
                 onVisibility={() => {}}
                 onNormalization={() => {}}
-                onWindow={model.setWindow}
+                onWindow={(range) =>
+                  model.setWindow(
+                    range === null
+                      ? null
+                      : { startMin: range[0], endMin: range[1] },
+                  )
+                }
               />
             ) : (
               <p role="status">Loading original chromatogram…</p>
@@ -508,8 +530,9 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
               <div>
                 <h2>Measured peaks and identities</h2>
                 <p>
-                  Choose names after inspecting the signal. Identity confidence
-                  and missing components remain explicit.
+                  {config.review?.baseStandardRef && editable
+                    ? "Select an identity to edit it. Save standard records a new version."
+                    : "Choose names after inspecting the signal. Identity confidence and missing components remain explicit."}
                 </p>
               </div>
               <Menu label="Peak table actions">
@@ -710,12 +733,7 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
                             <button
                               type="button"
                               className="gc-standard__peak"
-                              onClick={() =>
-                                setFocus({
-                                  sampleId: STANDARD_ID,
-                                  peak: p.peak,
-                                })
-                              }
+                              onClick={() => locatePeak(p)}
                             >
                               {p.peak}
                             </button>
@@ -723,7 +741,13 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
                           <td>{numberText(p.rt_min)}</td>
                           <td>{numberText(p.area_pa_min)}</td>
                           <td>
-                            {caption(a)}
+                            {editable ? (
+                              <button type="button" className="gc-standard__peak"
+                                aria-label={`Edit identity for peak ${p.peak}: ${caption(a, review?.referenceTable?.components)}`}
+                                onClick={() => setIdentity(p.peak)}>
+                                {caption(a, review?.referenceTable?.components)}
+                              </button>
+                            ) : caption(a, review?.referenceTable?.components)}
                             {a?.group && (
                               <small>Co-eluting group · {a.group.basis}</small>
                             )}
@@ -742,12 +766,7 @@ export function GcWorkingStandardReview({ runId }: { runId: string }) {
                             <Menu label={`Actions for peak ${p.peak}`}>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setFocus({
-                                    sampleId: STANDARD_ID,
-                                    peak: p.peak,
-                                  })
-                                }
+                                onClick={() => locatePeak(p)}
                               >
                                 Locate in chromatogram
                               </button>
@@ -954,10 +973,13 @@ function IdentityEditor({
   onClose: () => void;
   onApply: (value: Record<string, unknown>) => Promise<void>;
 }) {
+  const components: GcLabelComponent[] = review.referenceTable?.components ?? [];
+  const displayName = (id: string, label: string) =>
+    gcDisplayLabel(label, components.find(c => c.compoundId === id));
   const [ref, setRef] = useState<Record<string, any> | null>(
       assignment?.compound_ref ?? null,
     ),
-    [label, setLabel] = useState(assignment?.compound_ref?.label ?? ""),
+    [label, setLabel] = useState(displayName(assignment?.compound_ref?.id, assignment?.label ?? assignment?.compound_ref?.label ?? "")),
     [query, setQuery] = useState(""),
     [search, setSearch] = useState(false),
     [state, setState] = useState(assignment?.assignment_state ?? ""),
@@ -978,8 +1000,8 @@ function IdentityEditor({
     ),
     [groupBasis, setGroupBasis] = useState(assignment?.group?.basis ?? ""),
     [busy, setBusy] = useState(false);
-  const components = review.referenceTable?.components ?? [],
-    select = (value: Record<string, any>) => {
+  const select = (candidate: Record<string, any>) => {
+      const value = {...candidate, id: candidate.id, label: displayName(candidate.id, candidate.label)};
       if (group)
         setMembers((current) =>
           current.some((m) => m.compoundRef.id === value.id)
@@ -1045,7 +1067,7 @@ function IdentityEditor({
             <option value="">Choose compound…</option>
             {components.map((c: any) => (
               <option key={c.compoundId} value={c.compoundId}>
-                {c.name}
+                {gcDisplayLabel(c.name, c)}
               </option>
             ))}
           </select>
@@ -1136,7 +1158,7 @@ function IdentityEditor({
         <>
           {ref && (
             <p>
-              Compound identity: {ref.label} <small>{ref.id}</small>
+              Compound identity: {displayName(ref.id, ref.label)} <small>{ref.id}</small>
             </p>
           )}
           <label>
@@ -1219,7 +1241,7 @@ function IdentityEditor({
             }).finally(() => setBusy(false));
           }}
         >
-          Apply identity
+          {busy ? "Applying identity…" : "Apply identity"}
         </button>
       </footer>
     </GcDialog>

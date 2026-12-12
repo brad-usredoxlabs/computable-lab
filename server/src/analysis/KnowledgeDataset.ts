@@ -47,7 +47,9 @@ const unknown = (v: unknown) =>
 const fingerprint = (v: unknown) => (object(v).kind === 'record' ? [object(v).id, object(v).contentHash] : v);
 const stableSort = (pins: SourcePin[]) =>
   pins.sort((a, b) => a.id.localeCompare(b.id) || a.revisionRef.id.localeCompare(b.revisionRef.id));
-interface Decision {
+// Exported so declaration emit can name it in KnowledgeDataset.load()'s
+ // public return type (TS4058 in AnalysisHandlers). Type-only; no runtime change.
+export interface Decision {
   observation: SourcePin;
   splitKey?: string;
   status: 'included' | 'excluded' | 'unresolved';

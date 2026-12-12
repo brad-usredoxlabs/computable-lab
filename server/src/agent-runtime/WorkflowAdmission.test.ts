@@ -59,3 +59,21 @@ it('reads unversioned working sessions without rewriting scientific state or rec
  expect(contentHash(await f.ctx.store.get(created.id))).toBe(contentHash(before));expect(read.session.state).toBe('unreleased');
  expect(f.ctx.validator.validate({...legacy,schemaVersion:2},'https://computable-lab.com/schema/computable-lab/working-analysis-session.schema.yaml').valid).toBe(false);
 },90000);
+
+it('resumes the saved GC collection in the visual workflow only at a completed handoff', () => {
+ const ref={id:'GCCOL-eggs',revisionRef:{id:'REV-eggs'}};
+ const values={fields:{'analysis.collectionRef':ref},lastAccepted:{operation:'save-gc-sample-collection',result:{collectionRef:ref}}};
+ const pending={status:'pending' as const,workingValues:values};
+ const resolve=(action:Parameters<typeof resolveWorkflow>[2])=>resolveWorkflow(f.ctx,'gc-analysis',action)?.presentation;
+ f.ctx.appConfig={analysis:{workflowVersions:{'gc-analysis':'evidence-v2'}}} as any;
+ expect(resolve(pending)).toBe('evidence-first');
+ for(const status of ['consumed','suspended','result-ready','saving','cancelled'] as const)expect(resolve({...pending,status})).toBe('legacy');
+ for(const extra of [{pendingCompile:{intent:{}}},{nativeReview:{draftId:'draft'}},{execution:{phase:'running'}},{fields:{'analysis.collectionRef':{...ref,revisionRef:{id:'REV-other'}}}}]) {
+  expect(resolve({...pending,workingValues:{...values,...extra}})).toBe('legacy');
+ }
+ expect(resolve({...pending,review:{draftId:'draft',revision:1,reviewHash:'hash'}})).toBe('legacy');
+ const old=resolveWorkflow(f.ctx,'gc-analysis',{workingValues:{}})!;
+ expect(resolve({...pending,workflow:old})).toBe('legacy');
+ f.ctx.appConfig.analysis!.workflowVersions!['gc-analysis']='legacy-v1';
+ expect(resolve(pending)).toBe('legacy');
+});

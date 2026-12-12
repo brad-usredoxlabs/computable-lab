@@ -1,9 +1,9 @@
-import {cleanup,fireEvent,render,screen} from '@testing-library/react'
+import {act,cleanup,fireEvent,render,screen} from '@testing-library/react'
 import {MemoryRouter,Route,Routes} from 'react-router-dom'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
-import {GcAnalysisLegacyPage as GcAnalysisPage} from './GcAnalysisLegacyPage'
-import {apiClient} from '../../shared/api/client'
+import {GcAnalysisPage} from './GcAnalysisPage'
 const mock=vi.hoisted(()=>({controller:null as any,request:vi.fn(),getRecord:vi.fn(),send:vi.fn(),review:vi.fn(),save:vi.fn()}))
+vi.mock('../../shared/workflow/useWorkflowAdmission',()=>({useWorkflowAdmission:()=>({pending:false,error:'',workflow:{presentation:'legacy'}})}))
 vi.mock('../../agent/AgentTaskProvider',()=>({useAgentTask:()=>mock.controller}))
 vi.mock('../../agent/useSurfaceChat',()=>({useSurfaceChat:()=>({chat:{isStreaming:false,isThreadLoading:false,sendPrompt:mock.send}})}))
 vi.mock('../../shared/shell',()=>({AppShell:({leftPane}:any)=><>{leftPane}</>}))
@@ -39,23 +39,21 @@ it('opens every completed journey board without mounting an editor or changing t
  mock.controller.view.state.tasks.push({taskId:'TASK-LATER',status:'completed',actions:[{...action,actionId:'ACTION-LATER'}]});mount()
  await screen.findByRole('heading',{name:'Frozen standard'});await screen.findByRole('table',{name:/Saved comparison/});await screen.findByRole('button',{name:'Publish and export Done'});expect(screen.queryByText('Editable integration owner')).toBeNull()
  for(let i=0;i<steps.length;i++){fireEvent.click(screen.getByRole('button',{name:labels[i]+' Done'}));fireEvent.click(await screen.findByRole('button',{name:'Open '+labels[i]}));expect(document.querySelector(`[data-journey-board="gc-analysis-${steps[i]}"]`)).toHaveFocus()}
- expect(screen.getByRole('button',{name:'Review comparison'})).toBeDisabled();fireEvent.change(screen.getByLabelText('GC comparison field'),{target:{value:'area_pa_min'}});expect(screen.getByRole('cell',{name:'C6:0 caproate, One: 20.000 pA·min'})).toBeVisible();expect(screen.getByRole('button',{name:'Download CSV'})).toBeEnabled()
+ expect(screen.queryByRole('button',{name:'Review comparison'})).toBeNull();fireEvent.change(screen.getByLabelText('GC comparison field'),{target:{value:'area_pa_min'}});expect(screen.getByRole('cell',{name:'C6:0 caproate, One: 20.000 pA·min'})).toBeVisible();expect(screen.getByRole('button',{name:'Download CSV'})).toBeEnabled()
  expect(mock.review).not.toHaveBeenCalled();expect(mock.save).not.toHaveBeenCalled();expect(mock.controller.update).not.toHaveBeenCalled();expect(mock.request.mock.calls.filter(([p]:any)=>String(p).startsWith('/journey/')).every(([p]:any)=>String(p).includes('actionId=ACTION-OLD'))).toBe(true)
 })
-it('renders the collection workflow and all three registered boards on the active owner, keeping calibration optional',async()=>{
- action.status='pending';mock.controller.view.state.activeTaskId='TASK-OLD';mock.controller.view.state.tasks[0].currentActionId=action.actionId;mock.controller.interaction={...action,workingValues:action.workingValues};mount();await screen.findByTestId('gc-analysis-page');await screen.findByRole('heading',{name:'Sample collection'});await screen.findByRole('table',{name:/Saved comparison/});for(const id of steps)expect(document.querySelector(`[data-journey-board="gc-analysis-${id}"]`)).toBeTruthy();expect(screen.queryByLabelText('Stock concentration (ng/µL)')).toBeNull();expect(mock.save).not.toHaveBeenCalled()
+it('continues a retained comparison only after an explicit click',async()=>{
+ action.status='pending';mock.controller.view.state.activeTaskId='TASK-OLD';mock.controller.view.state.tasks[0].currentActionId=action.actionId;
+ mock.controller.openGcAnalysis=vi.fn().mockResolvedValue(mock.controller.view);
+ mount();const button=await screen.findByRole('button',{name:'Continue comparison'});
+ expect(mock.controller.openGcAnalysis).not.toHaveBeenCalled();expect(screen.queryByTestId('gc-analysis-page')).toBeNull();
+ await act(async()=>{fireEvent.click(button)});expect(mock.controller.openGcAnalysis).toHaveBeenCalledWith('RUN-TEST','ACTION-OLD');expect(mock.save).not.toHaveBeenCalled()
 })
-it('allows independent conversation entry before a standard is selected without inventing a ready comparison',async()=>{
- mock.controller.view=null;mount('/runs/RUN-TEST/analysis');const start=await screen.findByRole('button',{name:'Start GC Analysis in conversation'});fireEvent.click(start);expect(mock.send).toHaveBeenCalledWith(expect.stringContaining('Open GC Analysis'));expect(mock.review).not.toHaveBeenCalled();expect(mock.save).not.toHaveBeenCalled()
+it('keeps a pending native review with its original owner',async()=>{
+ action.status='pending';action.review={draftId:'DRAFT-1',revision:1,reviewHash:'h'};mock.controller.view.state.activeTaskId='TASK-OLD';mock.controller.view.state.tasks[0].currentActionId=action.actionId;
+ mount();expect(await screen.findByText(/Finish the pending review/)).toBeVisible();expect(screen.queryByRole('button',{name:'Continue comparison'})).toBeNull();expect(mock.save).not.toHaveBeenCalled()
 })
 it('refuses historical source details when access to the selected standard or sample evidence is lost',async()=>{
  view.annotatedStandards[0].available=false;view.annotatedStandards[0].diagnostic='Standard source access revoked.';view.sampleCollections[0].payload.samples[0].available=false;view.sampleCollections[0].payload.samples[0].diagnostic='Sample source access revoked.'
  const request=mock.request.getMockImplementation()!;mock.request.mockImplementation((path:string,...args:any[])=>path.endsWith('/gc-comparison/inspect')?Promise.reject(new Error('Comparison source access revoked.')):request(path,...args));mount();await screen.findByText('Standard source access revoked.');await screen.findByText('Comparison source access revoked.');expect(mock.getRecord).not.toHaveBeenCalled();expect(mock.save).not.toHaveBeenCalled()
-})
-
-it('does not read optional pairwise artifacts for the primary collection workflow',async()=>{
- action.status='pending';action.workingValues.fields={...fields,'analysis.standardRunId':'ANR-standard','analysis.sampleRunId':'ANR-queued'};mock.controller.view.state.activeTaskId='TASK-OLD';mock.controller.view.state.tasks[0].currentActionId=action.actionId;mock.controller.interaction={...action,workingValues:action.workingValues};mount();await screen.findByRole('heading',{name:'Sample collection'});expect(apiClient.getAnalysisRun).not.toHaveBeenCalled();
-})
-it('restores a visible collection-save receipt from server state without accepting or integrating again',async()=>{
- action.status='pending';mock.controller.view.state.activeTaskId='TASK-OLD';mock.controller.view.state.tasks[0].currentActionId=action.actionId;mock.controller.interaction={...action,workingValues:{...action.workingValues,lastAccepted:{operation:'save-gc-sample-collection',result:{collectionTitle:'202610-Butters',sampleInputs:Array.from({length:5},(_,i)=>({measurementId:'MSR-'+i}))}}}};mount();expect(await screen.findByTestId('gc-collection-save-receipt')).toHaveTextContent('Saved collection 202610-Butters with 5 samples.');expect(mock.save).not.toHaveBeenCalled();expect(mock.review).not.toHaveBeenCalled()
 })

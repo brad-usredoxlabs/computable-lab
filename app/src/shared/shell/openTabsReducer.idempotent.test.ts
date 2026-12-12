@@ -74,3 +74,14 @@ describe('navigate-active on the already-active entity is a no-op', () => {
     expect(nextActive.tab.kind).toBe('run')
   })
 })
+
+it('keeps the chosen chat on GC tab restore and uses a new owner for a different comparison', () => {
+  const tab: WorkspaceTab = {kind:'gc-analysis', id:'gc-analysis:RUN-one', runId:'RUN-one', title:'Eggs', conversationId:'CNV-one'}
+  const opened = openTabsReducer(stateWithProject(), {type:'open', tab})
+  const conversation = {endpoint:'event-editor' as const, scope:'RUN-one', threadId:'fresh'}
+  const selected = openTabsReducer(opened, {type:'set-conversation', tabId:tab.id, conversation})
+  const restored = openTabsReducer(selected, {type:'open', tab:{...tab,actionId:'gc-working'}})
+  expect(restored.tabs.find(entry=>entry.tab.id===tab.id)?.conversation).toEqual(conversation)
+  const other = openTabsReducer(restored, {type:'open', tab:{...tab,conversationId:'CNV-two'}})
+  expect(other.tabs.find(entry=>entry.tab.id===tab.id)?.conversation).toBeUndefined()
+})

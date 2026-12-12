@@ -428,6 +428,10 @@ export function getSurfacePreamble(surface: AiSurface): string {
 
 function formatContextSummary(context: EditorContext): string {
   return Object.entries(context)
+    // Controller envelope IDs change even when the scientist stays on the same surface.
+    // They route the request and are already consumed before building the model prompt.
+    .filter(([key]) => key !== 'agentTaskTurn' && key !== 'journeyThread')
+    .sort(([a],[b])=>a.localeCompare(b))
     .filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && v.length === 0))
     .map(([k, v]) => `- **${k}**: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
     .join('\n');

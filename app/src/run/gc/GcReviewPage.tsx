@@ -42,6 +42,10 @@ export function GcReviewPage() {
   );
   const selected=(historical??action)?.adapterId==='gc-review'&&(historical??action)?.input.runId===runId?(historical??action):undefined;
   const admission=useWorkflowAdmission('gc-review',task?.view?.state.conversationId,selected);
+  const requestedConversation = params.get("agentConversation");
+  if (requestedConversation && task?.view?.state.conversationId !== requestedConversation) {
+    return task?.error ? <p role="alert">{task.error}</p> : <p role="status">Opening GC workspace…</p>;
+  }
   if(admission.pending)return <p role="status">Opening GC workspace…</p>;
   if(admission.error)return <p role="alert">{admission.error}</p>;
   if(admission.workflow?.presentation==='legacy')return <GcReviewLegacyPage/>;

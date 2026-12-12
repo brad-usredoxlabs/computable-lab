@@ -1556,6 +1556,8 @@ export function registerRoutes(
   if (gcPreviewHandlers) {
     fastify.get('/gc/trace', gcPreviewHandlers.getTrace.bind(gcPreviewHandlers));
     fastify.post('/gc/preview-integration', gcPreviewHandlers.previewIntegration.bind(gcPreviewHandlers));
+    fastify.get('/gc/baseline-methods', gcPreviewHandlers.baselineMethods.bind(gcPreviewHandlers));
+    fastify.post('/gc/baseline-preview', gcPreviewHandlers.baselinePreview.bind(gcPreviewHandlers));
   }
 
   // ============================================================================

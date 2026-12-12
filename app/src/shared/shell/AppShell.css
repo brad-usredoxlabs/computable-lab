@@ -504,6 +504,7 @@
    Only rendered in the isMobile branch of WorkspaceMain. When docked it sits
    ~90% off-screen; its revealed edge stays tappable to pull it into place. */
 .cl-app--workspace .cl-workspace__drawer-stage {
+  --cl-drawer-width: min(88%, 480px);
   grid-row: 2;
   position: relative;
   min-height: 0;
@@ -522,8 +523,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: 88%;
-  max-width: 480px;
+  width: var(--cl-drawer-width);
   z-index: 20;
   display: flex;
   flex-direction: column;

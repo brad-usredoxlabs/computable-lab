@@ -87,6 +87,23 @@
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+.gc-visual__landmarks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0 0 0.5rem;
+  margin: 0 0 0.5rem;
+  border: 0;
+  min-width: 0;
+}
+.gc-visual__landmarks legend {
+  font-weight: 600;
+}
+.gc-visual__landmarks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
 .gc-visual .gc-visual__primary {
   background: #245cc1;
   color: #fff;
@@ -298,8 +315,30 @@
   text-decoration: underline dotted;
   text-underline-offset: 0.2rem;
 }
+.gc-value[aria-expanded]::after {
+  content: "";
+  display: inline-block;
+  width: 0.36em;
+  height: 0.36em;
+  margin-inline: 0.45em 0.15em;
+  vertical-align: 0.18em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.gc-value[aria-expanded="true"]::after {
+  transform: rotate(225deg);
+  vertical-align: 0;
+}
+.gc-value__details {
+  color: var(--text-primary, #17212b);
+  margin: 0.4rem 0;
+  border-inline-start: 2px solid var(--gc-border);
+  padding-inline-start: 0.55rem;
+  overflow-wrap: anywhere;
+}
 .gc-visual__excluded {
-  opacity: 0.6;
+  color: var(--gc-muted);
 }
 .gc-menu {
   position: relative;
@@ -429,3 +468,57 @@
 
 .gc-visual__analysis-save { width: min(1200px, calc(100vw - 2rem)); }
 .gc-visual__analysis-save pre, .gc-visual__analysis-save dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Two-landmark retention alignment: landmark picking is visibly distinct
+ * from drag-to-zoom, and matched cells on an aligned basis carry provenance. */
+.gc-overlay--picking {
+  outline: 2px dashed var(--gc-accent, #2f81f7);
+  outline-offset: 2px;
+}
+.gc-overlay__picking {
+  color: var(--gc-accent, #2f81f7);
+  font-weight: 500;
+}
+.gc-visual .gc-value__aligned-basis {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--gc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On the phone, only the chat handle shares space with the sample controls. */
+.gc-analysis-workspace .cl-workspace__drawer:not(.cl-workspace__drawer--open) {
+  transform: translateX(100%);
+}
+.gc-analysis-workspace .cl-workspace__drawer:not(.cl-workspace__drawer--open) .cl-workspace__drawer-peek {
+  left: -36px;
+}
+.gc-overlay__picking { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; margin: .5rem 0; }
+/* Reserve the hover readout's row so moving onto a peak cannot move its click target. */
+.gc-overlay__picking-hover { flex: 0 0 100%; min-width: 0; height: 1.4em; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-overlay--picking svg { cursor: crosshair; }
+.gc-overlay__landmark circle { stroke: var(--gc-accent, #2f81f7); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.gc-overlay__landmark text { font-size: 12px; font-weight: 700; fill: var(--text-primary, #17212b); stroke: var(--bg-primary, white); stroke-width: 3px; paint-order: stroke; }
+
+.gc-overlay__plot { position: relative; }
+.gc-overlay__peak-tooltip {
+  position: absolute;
+  width: max-content;
+  box-sizing: border-box;
+  pointer-events: none;
+  display: grid;
+  gap: .15rem;
+  max-width: min(80%, 24rem);
+  padding: .45rem .65rem;
+  color: var(--text-primary, #17212b);
+  background: var(--bg-primary, white);
+  border: 1px solid var(--gc-border);
+  border-radius: .4rem;
+  box-shadow: 0 2px 8px #0002;
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+.gc-overlay__matched circle { fill: none; vector-effect: non-scaling-stroke; }
+.gc-overlay__match-panel { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: .6rem 0; }
+.gc-overlay__match-window { fill: var(--gc-accent, #2f81f7); fill-opacity: .11; stroke: var(--gc-accent, #2f81f7); stroke-opacity: .55; }
+.gc-overlay__match-window-note { color: var(--text-secondary, #4a5664); }

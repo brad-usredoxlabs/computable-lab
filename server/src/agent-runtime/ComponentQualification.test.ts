@@ -21,7 +21,7 @@ it('invalidates producer qualification when a consumer or transition contract ch
  registry.adapters['gc-review'].discovery.continuation.destinations[0].title='Changed transition';
  expect(componentContractFingerprint(f.ctx,'gc-review',registry)).not.toBe(consumerChange);
 });
-it.each(['gc-evidence-first','gc-standard-to-analysis','sequence-library-to-alignment'])('requires retained browser proof separately from installed %s contracts',async id=>{
+it.each(['gc-evidence-first','gc-standard-to-analysis','sequence-library-to-alignment','sequence-library-msa-to-regions','alignment-to-regions'])('requires retained browser proof separately from installed %s contracts',async id=>{
  const f=await recordHarness();fixtures.push(f);
  const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
  if(id==='gc-standard-to-analysis')for(const component of ['gc-review','gc-analysis'])registry.adapters[component].discovery.qualification.journeys.push(id);
@@ -33,6 +33,17 @@ it.each(['gc-evidence-first','gc-standard-to-analysis','sequence-library-to-alig
  expect(checkJourneyEvidence(plan,{...evidence,cases:[]}).status).toBe('missing-or-failed');
  expect(checkJourneyEvidence(plan,evidence).scientific.status).toBe('not-certified');
  if(plan.campaign.modelPrompt)expect(checkJourneyEvidence(plan,{...evidence,modelAttempts:[{...evidence.modelAttempts[0],status:'failed'}]}).status).toBe('missing-or-failed');
+});
+it('qualifies every declared journey destination of the sequence chain components',async()=>{
+ const f=await recordHarness();fixtures.push(f);
+ const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+ // Every declared continuation destination of these components is enrolled in a
+ // matching campaign; an unenrolled destination would fail admission here.
+ for(const component of ['sequence-library','dna-alignment','sequence-regions']){
+  const plan=await componentQualificationPlan(f.ctx,component,registry);
+  expect(plan.component).toBe(component);
+  if(component==='dna-alignment')expect(plan.journeys).toEqual(expect.arrayContaining(['sequence-library-msa-to-regions','alignment-to-regions']));
+ }
 });
 it('does not qualify a legacy or nonexistent component merely because discovery can list it',async()=>{
  const f=await recordHarness();fixtures.push(f);

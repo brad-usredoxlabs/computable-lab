@@ -1,3 +1,4 @@
+import { useNextChatWarm } from './useNextChatWarm'
 import {CompositionCard} from './CompositionCard'
 import {compositionMessages} from './compositionMessages'
 import {ContextualGraphQuery} from '../graph-search/ContextualGraphQuery'
@@ -56,6 +57,8 @@ export interface HarnessChatPaneProps {
  */
 function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
   const task = useAgentTask()
+  const session = useSurfaceChatSession()
+  const selectWorkspaceThread = session?.selectWorkspaceThread
   const listThreads = chat.listThreads
   const switchThread = chat.switchThread
   const newThread = chat.newThread
@@ -136,11 +139,13 @@ function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
             onChange={(event) => {
               const value = event.target.value
               if (!value) return
-              task?.detach()
+              resumedRef.current = true
+              if (!selectWorkspaceThread) task?.detach()
               switchThread(value)
+              selectWorkspaceThread?.(value)
               void load()
             }}
-            disabled={!activeId}
+            disabled={!activeId || session?.workspaceThreadPending || chat.isStreaming || chat.isAccepting}
           >
             <option value="" disabled>
               {loading ? 'Loading threads…' : rows.length === 0 ? 'No threads yet' : 'Threads…'}
@@ -164,9 +169,13 @@ function ThreadPicker({ chat }: { chat: UseAiChatReturn }) {
         data-testid="thread-picker-new"
         aria-label="New thread"
         title="New thread"
+        disabled={!activeId || session?.workspaceThreadPending || chat.isStreaming || chat.isAccepting}
         onClick={() => {
-          task?.detach()
+          resumedRef.current = true
+          if (!selectWorkspaceThread) task?.detach()
           newThread()
+          const id = tabThreadId?.()
+          if (id) selectWorkspaceThread?.(id)
           void load()
         }}
       >
@@ -194,11 +203,15 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const chat = panel?.chat ?? null
   const proposalFlow = panel?.proposalFlow ?? null
   const session = useSurfaceChatSession()
-  const task = useAgentTask()
+  const nativeTask = useAgentTask()
+  const task = chat && session ? session.session.task ?? nativeTask : nativeTask
   const activeTask = task?.view?.state.tasks.find(item => item.taskId === task.view?.state.activeTaskId)
   const pendingTurn = activeTask?.chatTurn
   const composition=activeTask?.composition
   const displayedTask=activeTask??task?.view?.state.tasks.at(-1)
+  const settledTurn=displayedTask?.turns?.at(-1)??displayedTask?.chatTurn
+  const warm=useNextChatWarm(task?.view?.state, chat?.threadId, !!chat?.thinkingMode,
+    !!chat && !chat.isStreaming && !chat.isThreadLoading && !chat.isAccepting && settledTurn?.phase==='responded')
   const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
   const [localPrompt, setLocalPrompt] = useState('')
   const prompt = session?.prompt ?? localPrompt
@@ -345,7 +358,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         </>}
         messages={compositionMessages(chat.messages,task?.view,chat.threadId)}
         isStreaming={chat.isStreaming}
-        composerDisabled={Boolean(chat.isThreadLoading || chat.isAccepting)}
+        composerDisabled={Boolean(session?.workspaceThreadPending || chat.isThreadLoading || chat.isAccepting)}
         // L2-PROSE-SHORTHAND-SALVAGE-1 (gate D2 surface half): the drafting
         // transcript exposes the recovery marker the hook recorded. Same
         // conditional-spread key-absent discipline as the card props above:
@@ -353,8 +366,8 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         // (never an empty one) and adds no visible text.
         {...(chat.statusRecoveredFrom ? { recoveredFrom: chat.statusRecoveredFrom } : {})}
         prompt={prompt}
-        onPromptChange={setPrompt}
-        onSend={() => { if (!chat.isThreadLoading && !chat.isAccepting) { chat.sendPrompt(prompt); setPrompt('') } }}
+        onPromptChange={value=>{setPrompt(value);warm.activity()}}
+        onSend={() => { if (!session?.workspaceThreadPending && !chat.isThreadLoading && !chat.isAccepting) { warm.cancel(); chat.sendPrompt(prompt); setPrompt('') } }}
         onCancel={chat.cancelStream}
         selectedWells={selectedWells}
         {...(onReviewProposal ? { onReview: onReviewProposal } : {})}

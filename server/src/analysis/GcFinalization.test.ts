@@ -3,6 +3,7 @@ import {contentHash} from "../revisions/RecordRevisionService.js";
 import {writeGcRecord,gcPin} from "./GcWorkflow.js";
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {gcVisualHarness} from '../contracts/gcVisualHarness.js';
+import {computeGcSampleSummary} from './GcSampleSummary.js';
 import {AgentTaskRuntime} from '../agent-runtime/AgentTaskRuntime.js';
 import {GcWorkingAnalysis} from './GcWorkingAnalysis.js';
 import {WorkingAnalysisStore} from './WorkingAnalysis.js';
@@ -111,11 +112,28 @@ it('saves ordinary provisional inspection directly and preserves its exact histo
  try{
   bundle.settings.operationConsent!.scientificCommitment='allow';
   const selected=await ready(),config=structuredClone(selected.working.configuration);delete config.standardRef;config.standardSource={source:{measurementId:f.standard.measurementId,analysisRunId:f.standard.analysisRunId}};
+  config.display.metric='matched_area_percent';
   const updated=await post(selected.view,{operation:'update-working-analysis',expectedVersion:selected.working.version,configuration:config}),frozen=await freezeView(updated.view,updated.working);expect(frozen.decision.policy.additionalReview).toBe(false);expect(frozen.decision.snapshot.standard.status).toBe('provisional');
   const compiled=await compileDecision(frozen.view,frozen.decision),saved=await acceptDecision(compiled);expect(saved.statusCode,saved.body).toBe(200);
   const url='/api/runs/RUN-GCA-TEST/gc-reports/'+compiled.compiled.result.reportId+'/download?format=json',original=await f.app.inject(url);expect(original.statusCode,original.body).toBe(200);expect(original.json().report.annotatedStandardRef).toBeUndefined();expect(original.json().report.standardSource.status).toBe('provisional');
+  const report=original.json().report;
+  expect(report.metric.id).toBe('matched_area_percent');
+  for(const column of report.columns){
+   expect(column.matchedAreaTotal).toBeGreaterThan(0);
+   const values=report.rows.map((row:any)=>row.cells[column.id].value).filter((v:number|null)=>v!==null);
+   expect(values.reduce((sum:number,v:number)=>sum+v,0)).toBeCloseTo(100,8);
+  }
+  const derived=computeGcSampleSummary({columns:original.json().report.columns,rows:original.json().report.rows,metric:original.json().report.metric});expect(original.json().sampleSummary).toEqual(derived);expect(derived.calculationVersion).toBe(1);
   config.display.metric='rt_min';await post(saved.json(),{operation:'update-working-analysis',expectedVersion:updated.working.version,configuration:config});const historical=await f.app.inject(url);expect(historical.statusCode,historical.body).toBe(200);expect(historical.json()).toEqual(original.json());
-  for(const format of ['csv','html']){const file=await f.app.inject(url.replace('format=json','format='+format));expect(file.statusCode,file.body).toBe(200);expect(file.body).toContain(frozen.decision.decisionHash);expect(file.body).toContain(compiled.compiled.result.reportId)}
+  const denominatorLabels={csv:'matched_area_denominator_pa_min',html:'matched area:',md:'matched area denominator'};
+  for(const [format,denominatorLabel] of Object.entries(denominatorLabels)){
+   const file=await f.app.inject(url.replace('format=json','format='+format));
+   expect(file.statusCode,file.body).toBe(200);
+   expect(file.body).toContain(frozen.decision.decisionHash);
+   expect(file.body).toContain(compiled.compiled.result.reportId);
+   expect(file.body.toLowerCase()).toContain(denominatorLabel);
+  }
+  const md=await f.app.inject(url.replace('format=json','format=md'));expect(md.statusCode,md.body).toBe(200);expect(md.headers['content-type']).toBe('text/markdown; charset=utf-8');expect(md.body).toContain('Contributing | Total samples');expect(md.body).toContain('Sample acquisitions');const mdJson=await f.app.inject(url.replace('format=json','format=json'));const sum=mdJson.json().sampleSummary;for(const r of sum.rows)if(r.mean!==null)expect(md.body).toContain(String(r.mean));expect(md.body).toContain('calculation version: '+sum.calculationVersion)
  }finally{bundle.settings=before}
 },180000);
 it('rejects self-consistent forged scientific units and source claims against the actual frozen working revision',async()=>{

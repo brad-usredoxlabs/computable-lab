@@ -1709,10 +1709,10 @@ export async function extractPdfFromUrl(url: string): Promise<ExtractPdfFromUrlR
   })
 }
 
-export async function request<T>(
+export function fetchApi(
   path: string,
   options: RequestInit = {}
-): Promise<T> {
+): Promise<Response> {
   const url = `${API_BASE}${path}`
 
   // Only set Content-Type: application/json when there's actually a body —
@@ -1731,15 +1731,12 @@ export async function request<T>(
   const sessionToken = getSessionToken()
   if (sessionToken) baseHeaders['x-cl-session'] = sessionToken
 
-  try {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        ...baseHeaders,
-        ...options.headers,
-      },
-    })
+  return fetch(url, { ...options, headers: { ...baseHeaders, ...options.headers } })
+}
 
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  try {
+    const response = await fetchApi(path, options)
     if (!response.ok) {
       throw await ApiError.fromResponse(response)
     }
@@ -6180,7 +6177,22 @@ export const apiClient = {
     for (const event of parseSseBlocks(`${buffer}\n\n`).events) {
       handlers.onEvent(event as ExtractionStreamEvent)
     }
-  }
+  },
+
+  // === GC Baseline Correction ===
+
+  /** GET /api/gc/baseline-methods — declared method registry. */
+  async gcBaselineMethods(): Promise<Record<string, unknown>> {
+    return request("/gc/baseline-methods")
+  },
+
+  /** POST /api/gc/baseline-preview — read-only baseline fit preview. */
+  async gcBaselinePreview(input: Record<string, unknown>): Promise<{ success: boolean; fit?: Record<string, unknown>; code?: string; error?: string }> {
+    return request("/gc/baseline-preview", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
 }
 
 /**

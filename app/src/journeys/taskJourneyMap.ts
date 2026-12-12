@@ -1,5 +1,11 @@
-import type {AgentTaskView,TaskAction} from '../types/agentTask'
+import type {AgentTaskView,TaskAction,TaskPromptJourney} from '../types/agentTask'
 import type {JourneyLane,JourneyMapModel,JourneySource,JourneyStep} from './JourneyMap'
+
+/** A prompt journey step is positioned by the server from verified native
+ * receipts only. A route visit, a local callback or a copied working value
+ * never completes it; the map mirrors the derived status honestly. */
+const promptJourneyStatus:Record<NonNullable<TaskPromptJourney['steps'][number]['status']>,JourneyStep['status']>={
+ completed:'completed',current:'current',ready:'current',waiting:'waiting',blocked:'attention',expected:'expected'}
 
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{}
 function sources(action:TaskAction):JourneySource[]{
@@ -8,8 +14,9 @@ function sources(action:TaskAction):JourneySource[]{
 /** Projection of existing controller facts. Never infers a saved result from
  * visiting a route or a locally observed success callback. */
 export function taskJourneyMap(view:AgentTaskView,surfaces:ReadonlyArray<{id:string;label:string}>):JourneyMapModel|null{
-  const task=view.state.tasks.find(item=>item.taskId===view.projection.taskId)??view.state.tasks.at(-1)
-  if(!task||(!task.actions.length&&!task.composition?.steps.length))return null
+  const tasks=view.state.tasks
+  const task=tasks.find(item=>item.taskId===view.projection.taskId)??tasks[tasks.length-1]
+  if(!task||(!task.actions.length&&!task.composition?.steps.length&&!task.promptJourney))return null
   const label=(action:TaskAction)=>surfaces.find(surface=>surface.id===action.surfaceId)?.label??'Scientific review'
   const actionStep=(action:TaskAction):JourneyStep=>{
     const execution=object(action.workingValues.execution),failed=execution.phase==='failed'||!!action.workingValues.saveError
@@ -31,6 +38,25 @@ export function taskJourneyMap(view:AgentTaskView,surfaces:ReadonlyArray<{id:str
   const finished=task.status==='completed',cancelled=task.status==='cancelled'
   main.push({id:'return',label:finished?'Saved result':cancelled?'Journey cancelled':'Return to original request',description:finished?'The native saved result remains available in this conversation.':cancelled?'Previously saved records remain available. This journey will not dispatch more work.':'Resume the original objective after its dependencies. The original Save or Apply remains explicit.',status:finished?'completed':cancelled?'cancelled':!task.currentActionId?'current':'expected'})
   const lanes:JourneyLane[]=[{id:'main',label:'Main journey',steps:main}]
+  // A durable chat-objective journey is exposed as its own lane. Its steps
+  // carry the scientist-facing need of every waiting slot and are positioned
+  // only by verified native receipts derived server-side.
+  let promptCurrentId:string|undefined
+  if(task.promptJourney){
+   const plan=task.promptJourney
+   const journeySteps:JourneyStep[]=plan.steps.map(step=>({
+    id:'journey:'+step.id,label:step.title,
+    description:step.status==='completed'?'Saved by the native scientific tool.':step.needs?`Waiting for ${step.needs.label}.`:step.purpose||step.title,
+    status:promptJourneyStatus[step.status],
+    detail:step.receipt?`Verified native receipt ${step.receipt.recordId}@${step.receipt.revision}.`:step.needs?step.needs.label:step.status==='blocked'?'The declared native dependency could not be verified.':'Unfinished values remain with this interaction.',
+    sources:step.receipt?[{label:step.receipt.output,recordId:step.receipt.recordId,revision:step.receipt.revision}]:[],
+    canOpen:false}))
+   // A describe plan is a proposal: it is labelled as such and never marked as
+   // underway. Only a started plan positions its current step from verified receipts.
+   const laneLabel=plan.status==='partial'?'Requested journey (partial)':plan.status==='planned'?'Proposed journey (not started)':'Prompt journey'
+   lanes.push({id:'prompt-journey',label:laneLabel,steps:journeySteps})
+   promptCurrentId=plan.status!=='planned'&&plan.currentStep?'journey:'+plan.currentStep:undefined
+  }
   // Parents occur before children in the durable action history. Each branch
   // owns its saved siblings; repeated ingredient visits never replace history.
   for(const parent of task.actions){
@@ -39,6 +65,7 @@ export function taskJourneyMap(view:AgentTaskView,surfaces:ReadonlyArray<{id:str
     lanes.push({id:'children:'+parent.actionId,label:'Resolve ingredients',parentStepId:ownerIds.get(parent.actionId)??'action:'+parent.actionId,steps:children.map(actionStep)})
   }
   const current=task.actions.find(action=>action.actionId===task.currentActionId)
-  const currentStepId=current?ownerIds.get(current.actionId)??'action:'+current.actionId:finished||cancelled?undefined:'return'
-  return {id:task.taskId,title:String(task.prompt??task.context.intentPrompt??'Scientific journey'),status:finished?'completed':cancelled?'cancelled':'active',lanes,...(currentStepId?{currentStepId}:{})}
+  const currentStepId=promptCurrentId??(current?ownerIds.get(current.actionId)??'action:'+current.actionId:finished||cancelled?undefined:'return')
+  const status=task.promptJourney?.status==='completed'?'completed':finished?'completed':cancelled?'cancelled':'active'
+  return {id:task.taskId,title:String(task.prompt??task.context.intentPrompt??'Scientific journey'),status,lanes,...(currentStepId?{currentStepId}:{})}
 }

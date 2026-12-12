@@ -172,6 +172,14 @@ export function tabFromStableId(id: string): WorkspaceTab | null {
       if (!runId) return null
       return { id: trimmed, kind: head, runId, title: `${head==='gc-review'?'GC':head==='gc-analysis'?'GC analysis':'Protocol'} · ${runId}` }
     }
+    case 'paper-intake':
+      // One intake surface per workspace; the stable id deliberately carries no
+      // review binding (reviewId/pinnedRevision update the tab in place), so the
+      // rebuilt record has no identity: PaperIntake re-stamps them from the URL
+      // params on mount and a server-session adopt restores the full record.
+      // Without this case the ?ws= decode dropped the paper tab entirely, which
+      // stranded wsa=paper-intake and broke the reload round trip (review r3).
+      return { id: trimmed, kind: 'paper-intake', title: 'Paper Intake' }
     case 'sequence-specificity': {
       const designId=rest[0]
       return designId?{id:trimmed,kind:'sequence-specificity',designId,title:'Specificity · '+designId}:null

@@ -3,6 +3,7 @@ import type {AppContext} from '../server.js';
 import {object,token} from '../revisions/RecordRevisionService.js';
 import type {EditorContext,MaterialJourneyReturn,JourneyCheckpointRef} from '../ai/types.js';
 import type {RuntimeAction,BoundResult} from './types.js';
+import type {CompositionReturn} from './compositionTypes.js';
 import type {MaterialTaskCompile} from './MaterialTaskService.js';
 import {NativeCreationTaskService} from './NativeCreationTaskService.js';
 import {AgentRuntimeError} from './AgentTaskRuntime.js';
@@ -30,7 +31,10 @@ export class PreparationTaskService extends NativeCreationTaskService {
   if(intent.cellCulture&&culture.runId!==context.runId)throw new AgentRuntimeError('The cell protocol belongs to a different original run.',422);
   return intent;
  }
- protected async returned(action:RuntimeAction){
+ // Explicit return type: the inferred shape resolves through EditorContext's
+ // symbol-keyed members, which declaration emit cannot name (TS4053). Same type
+ // the abstract base contract already declares; no runtime change.
+ protected async returned(action:RuntimeAction):Promise<CompositionReturn>{
   const refs=action.boundResult!.references,material=refs.material!,spec=refs.spec!,recipe=refs.recipe!,instance=refs.instance,derivation=refs.derivation;
   if(Boolean(instance)!==Boolean(derivation))throw new AgentRuntimeError('The native preparation has an incomplete physical stock identity.');
   const checkpoint=action.input.checkpoint as unknown as JourneyCheckpointRef,parked=await this.origin(action),source=await this.read((instance??spec).recordId);

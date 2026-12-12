@@ -7,6 +7,35 @@ import { readWorkingGcEvidence, workingIntegrationOffRegions } from './GcWorking
 afterEach(() => vi.restoreAllMocks());
 const off = (start: number, end: number) => ({timed_events: [{at_min: start, integration: 'off'}, {at_min: end, integration: 'on'}]});
 
+it('normalizes matched areas independently by sample after exclusions, even with unresolved compounds', async () => {
+  vi.spyOn(standard, 'readWorkingStandard').mockResolvedValue({
+    parameters:{}, assignments:[], unavailable:[], label:'Standard', status:'reviewed', pins:[],
+    source:{target:{recordId:'std'},analysisRun:{recordId:'standard'}},
+  } as any);
+  vi.spyOn(workflow, 'gcWorkingResult').mockImplementation(async (_ctx,_actor,input) => {
+    const areas = input.analysisRunId === 'standard' ? [10,10,10,10,10,10,10] : [10,30,0,null,90,80,70];
+    return {recipe:{outputs:{signal:'signal',peaks:'peaks'}},
+      values:{signal:{axis:[0,8],values:[0,1],axis_units:'min',value_units:'pA'}},
+      rows:areas.flatMap((area,i)=>area === null ? [] : [{peak:i+1,rt_min:i+1,area_pa_min:area,saturated:input.analysisRunId!=='standard' && i===6}]),
+      analysisRun:{recordId:input.analysisRunId,payload:{parameters:{}}},
+      artifacts:{signal:{recordId:'signal-'+input.analysisRunId},peaks:{recordId:'peaks-'+input.analysisRunId}},
+    } as any;
+  });
+  const sample = {id:'egg',label:'Egg',source:{measurementId:'m',analysisRunId:'sample'},excludedPeaks:[5]};
+  const session={id:'work',version:1,checkpoint:1,configuration:{standardRef:{id:'std'},samples:[sample],excludedStandardPeaks:[6]},selectedResults:{}};
+  const read = () => readWorkingGcEvidence({} as any,'user',session as any);
+  const {matrix,presentation} = await read();
+  expect(presentation.metrics.some(m => m.id === 'matched_area_percent' && m.unit === '%')).toBe(true);
+  expect(matrix.columns[1]).toMatchObject({denominator:null,matchedAreaTotal:40});
+  expect(matrix.columns[0]!.matchedAreaTotal).toBe(60);
+  expect(matrix.rows.map(r=>r.cells.egg!.matched_area_percent)).toEqual([25,75,0,null,null,null,null]);
+  expect(matrix.rows[0]!.cells.egg!.selected_area_percent).toBeNull();
+  sample.excludedPeaks.push(1,2);
+  const zero = (await read()).matrix;
+  expect(zero.columns[1]!.matchedAreaTotal).toBeNull();
+  expect(zero.rows.every(row=>row.cells.egg!.matched_area_percent===null)).toBe(true);
+});
+
 it('projects repeated, zero-width and open-ended events without inventing a solvent region', () => {
   expect(workingIntegrationOffRegions({})).toEqual([]);
   expect(workingIntegrationOffRegions({timed_events: [

@@ -51,10 +51,12 @@ export class SequenceLibraryTaskService {
   if(input.taskOwner){
    state=await this.runtime.get(input.taskOwner.conversationId);
    if(state.activeTaskId!==input.taskOwner.taskId)throw new AgentRuntimeError('The original workspace task changed.');
-   const draft=object((await this.reader().read(input.review!.draftId)).payload),origin=object(draft.input),spec=await interactionAdapter(this.ctx,'sequence-library');
-   const tab=acceptedActiveTab(object(object(draft.compiled).result),spec.discovery!.workspaceEntry!,spec.surface);
-   if(draft.actor!==this.actor||draft.status!=='accepted'||draft.revision!==input.review!.revision||object(draft.compiled).reviewHash!==input.review!.reviewHash||origin.adapter!=='workstate'||contentHash(origin.taskOwner)!==contentHash(input.taskOwner)||!tab)throw new AgentRuntimeError('Accept the original library workspace review.');
-   projectIds=typeof tab.studyId==='string'?[tab.studyId]:[];entryReview=input.review;
+   if(input.review){
+    const draft=object((await this.reader().read(input.review.draftId)).payload),origin=object(draft.input),spec=await interactionAdapter(this.ctx,'sequence-library');
+    const tab=acceptedActiveTab(object(object(draft.compiled).result),spec.discovery!.workspaceEntry!,spec.surface);
+    if(draft.actor!==this.actor||draft.status!=='accepted'||draft.revision!==input.review.revision||object(draft.compiled).reviewHash!==input.review.reviewHash||origin.adapter!=='workstate'||contentHash(origin.taskOwner)!==contentHash(input.taskOwner)||!tab)throw new AgentRuntimeError('Accept the original library workspace review.');
+    projectIds=typeof tab.studyId==='string'?[tab.studyId]:[];entryReview=input.review;
+   }
   }else{
    await resolveSequenceProjects(this.reader(),{projectIds});
    state=await this.runtime.attach({binding:input.binding});
@@ -66,7 +68,8 @@ export class SequenceLibraryTaskService {
   await resolveSequenceProjects(this.reader(),{projectIds});
   const id=state.conversationId;
   return this.locked(id,async()=>{
-   state=await this.runtime.get(id);const task=state.tasks.find(t=>t.taskId===state.activeTaskId)!;
+   state=await this.runtime.get(id);const task=state.tasks.find(t=>t.taskId===state.activeTaskId);
+   if(!task||(input.taskOwner&&task.taskId!==input.taskOwner.taskId))throw new AgentRuntimeError('The original workspace task changed.');
    const existing=task.actions.find(a=>a.adapterId==='sequence-library'&&contentHash(a.input.entryReview)===contentHash(entryReview));
    if(existing){if(existing.actionId!==task.currentActionId)throw new AgentRuntimeError('This library curation already finished.');return projectAgentTask(this.ctx,state)}
    if(task.currentActionId)throw new AgentRuntimeError('Finish the current interaction before opening the library.');

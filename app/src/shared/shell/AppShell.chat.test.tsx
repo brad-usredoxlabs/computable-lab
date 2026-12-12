@@ -62,3 +62,16 @@ it('keeps a pending native form reachable when its route is also the original co
   expect(screen.queryByRole('button',{name:'Hide panel'})).toBeNull()
 })
 vi.mock('../../journeys/TaskJourneyMap',()=>({TaskJourneyMap:()=>null}))
+
+it('shows a reopened GC action ahead of its historical dialogue and reveals a newly delivered reply', async () => {
+  viewport.mobile = true
+  const props = {brand:'GC Analysis',layout:'workspace' as const,leftPane:<button>Analyze 3 samples</button>}
+  const route = '/runs/R/analysis?agentAction=gc-eggs'
+  const renderEntry = () => <MemoryRouter initialEntries={[route]}><ThemeProvider><OpenTabsProvider><AppShell {...props}/></OpenTabsProvider></ThemeProvider></MemoryRouter>
+  task.view = {projection:{taskId:'task',originRoute:'/',delivery:{mode:'dialogue',payload:{deliveryId:'previous'}}},state:{tasks:[{taskId:'task',currentActionId:'gc-eggs',actions:[]}]}}
+  const view = render(renderEntry())
+  expect(screen.getByRole('button',{name:'Show panel'})).toHaveAttribute('aria-expanded','false')
+  task.view.projection.delivery.payload.deliveryId='new-reply'
+  view.rerender(renderEntry())
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Hide panel'})).toHaveAttribute('aria-expanded','true'))
+})

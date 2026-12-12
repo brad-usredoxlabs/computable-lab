@@ -85,6 +85,15 @@ $defs:
       expectedVersion: *id003
       statement: *id002
       original: *id002
+      reviewId: *id001
+      revision: *id001
+    allOf:
+    - if:
+        anyOf:
+        - required: [reviewId]
+        - required: [revision]
+      then:
+        required: [reviewId, revision]
     required:
     - operation
     - expectedVersion

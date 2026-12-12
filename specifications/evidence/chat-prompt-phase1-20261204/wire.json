@@ -1,0 +1,655 @@
+{
+  "model": "qwen4-35b-a3b-ud-q2_k_xl",
+  "build": "PolyStrata 0.1.66",
+  "templateSha256": "50383841da44f207c2963a785171af043576cd160e905140878537cf72dd4e78",
+  "measurements": [
+    {
+      "scenario": "forcedNavigation",
+      "cachePrompt": false,
+      "lookups": 0,
+      "success": true,
+      "surface": "paper-intake",
+      "firstContentMs": 71818,
+      "outcomeMs": 71819,
+      "calls": [
+        {
+          "bytes": 240447,
+          "toolNames": [
+            "agent_intent"
+          ],
+          "sections": {
+            "instructions": {
+              "bytes": 46601,
+              "tokens": 10495
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "currentUser": {
+              "bytes": 28,
+              "tokens": 7
+            },
+            "tools": {
+              "bytes": 53836,
+              "tokens": 12113
+            },
+            "toolChoice": {
+              "bytes": 54,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 51166,
+            "prompt_ms": 67394.9,
+            "prompt_per_token_ms": 1.317,
+            "prompt_per_second": 759.2,
+            "predicted_n": 106,
+            "predicted_ms": 2485,
+            "predicted_per_token_ms": 25.619,
+            "predicted_per_second": 39,
+            "draft_n": 82,
+            "draft_n_accepted": 56
+          },
+          "promptTokens": 51166
+        }
+      ]
+    },
+    {
+      "scenario": "forcedNavigation",
+      "cachePrompt": true,
+      "lookups": 0,
+      "success": true,
+      "surface": "paper-intake",
+      "firstContentMs": 23151,
+      "outcomeMs": 23151,
+      "calls": [
+        {
+          "bytes": 240446,
+          "toolNames": [
+            "agent_intent"
+          ],
+          "sections": {
+            "instructions": {
+              "bytes": 46601,
+              "tokens": 10495
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "currentUser": {
+              "bytes": 28,
+              "tokens": 7
+            },
+            "tools": {
+              "bytes": 53836,
+              "tokens": 12113
+            },
+            "toolChoice": {
+              "bytes": 54,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 38912,
+            "prompt_n": 12254,
+            "prompt_ms": 19889.3,
+            "prompt_per_token_ms": 1.623,
+            "prompt_per_second": 616.1,
+            "predicted_n": 105,
+            "predicted_ms": 1841.1,
+            "predicted_per_token_ms": 19.178,
+            "predicted_per_second": 52.1,
+            "draft_n": 61,
+            "draft_n_accepted": 49
+          },
+          "promptTokens": 51166
+        }
+      ]
+    },
+    {
+      "scenario": "ordinary",
+      "cachePrompt": false,
+      "prefixHash": "41c41c8ca3ed1458e200a68587c6a0aeec52bd6c0f746da128f8c179e5f9448f",
+      "lookups": 0,
+      "success": true,
+      "firstContentMs": 69224,
+      "outcomeMs": 69224,
+      "calls": [
+        {
+          "bytes": 240580,
+          "toolNames": [
+            "agent_intent"
+          ],
+          "sections": {
+            "instructions": {
+              "bytes": 46601,
+              "tokens": 10495
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "historyAndToolResults": {
+              "bytes": 50,
+              "tokens": 12
+            },
+            "currentUser": {
+              "bytes": 49,
+              "tokens": 13
+            },
+            "tools": {
+              "bytes": 53836,
+              "tokens": 12113
+            },
+            "toolChoice": {
+              "bytes": 54,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 51197,
+            "prompt_ms": 66349.4,
+            "prompt_per_token_ms": 1.296,
+            "prompt_per_second": 771.6,
+            "predicted_n": 70,
+            "predicted_ms": 1111.8,
+            "predicted_per_token_ms": 18.226,
+            "predicted_per_second": 54.9,
+            "draft_n": 46,
+            "draft_n_accepted": 33
+          },
+          "promptTokens": 51197
+        }
+      ]
+    },
+    {
+      "scenario": "ordinary",
+      "cachePrompt": true,
+      "prefixHash": "41c41c8ca3ed1458e200a68587c6a0aeec52bd6c0f746da128f8c179e5f9448f",
+      "lookups": 0,
+      "success": true,
+      "firstContentMs": 2671,
+      "outcomeMs": 2671,
+      "calls": [
+        {
+          "bytes": 240579,
+          "toolNames": [
+            "agent_intent"
+          ],
+          "sections": {
+            "instructions": {
+              "bytes": 46601,
+              "tokens": 10495
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "historyAndToolResults": {
+              "bytes": 50,
+              "tokens": 12
+            },
+            "currentUser": {
+              "bytes": 49,
+              "tokens": 13
+            },
+            "tools": {
+              "bytes": 53836,
+              "tokens": 12113
+            },
+            "toolChoice": {
+              "bytes": 54,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 51196,
+            "prompt_n": 1,
+            "prompt_ms": 686,
+            "prompt_per_token_ms": 686,
+            "prompt_per_second": 1.5,
+            "predicted_n": 78,
+            "predicted_ms": 1183.5,
+            "predicted_per_token_ms": 17.152,
+            "predicted_per_second": 58.3,
+            "draft_n": 42,
+            "draft_n_accepted": 36
+          },
+          "promptTokens": 51197
+        }
+      ]
+    },
+    {
+      "scenario": "attachment",
+      "cachePrompt": false,
+      "prefixHash": "e17104b9c7fc748cefa2698a5b90367e8416c4ba2960aea26eec96013a642d59",
+      "lookups": 0,
+      "success": true,
+      "firstContentMs": null,
+      "outcomeMs": 38339,
+      "calls": [
+        {
+          "bytes": 140008,
+          "toolNames": [],
+          "sections": {
+            "instructions": {
+              "bytes": 338,
+              "tokens": 67
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "attachment": {
+              "bytes": 70,
+              "tokens": 17
+            },
+            "historyAndToolResults": {
+              "bytes": 50,
+              "tokens": 12
+            },
+            "currentUser": {
+              "bytes": 56,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 27230,
+            "prompt_ms": 33861.6,
+            "prompt_per_token_ms": 1.244,
+            "prompt_per_second": 804.2,
+            "predicted_n": 229,
+            "predicted_ms": 4311,
+            "predicted_per_token_ms": 18.825,
+            "predicted_per_second": 53.1,
+            "draft_n": 180,
+            "draft_n_accepted": 116
+          },
+          "promptTokens": 27230
+        }
+      ]
+    },
+    {
+      "scenario": "attachment",
+      "cachePrompt": true,
+      "prefixHash": "e17104b9c7fc748cefa2698a5b90367e8416c4ba2960aea26eec96013a642d59",
+      "lookups": 0,
+      "success": true,
+      "firstContentMs": null,
+      "outcomeMs": 3231,
+      "calls": [
+        {
+          "bytes": 140007,
+          "toolNames": [],
+          "sections": {
+            "instructions": {
+              "bytes": 338,
+              "tokens": 67
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "attachment": {
+              "bytes": 70,
+              "tokens": 17
+            },
+            "historyAndToolResults": {
+              "bytes": 50,
+              "tokens": 12
+            },
+            "currentUser": {
+              "bytes": 56,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 27229,
+            "prompt_n": 1,
+            "prompt_ms": 44.7,
+            "prompt_per_token_ms": 44.7,
+            "prompt_per_second": 22.4,
+            "predicted_n": 136,
+            "predicted_ms": 2500.4,
+            "predicted_per_token_ms": 18.385,
+            "predicted_per_second": 54.4,
+            "draft_n": 97,
+            "draft_n_accepted": 71
+          },
+          "promptTokens": 27230
+        }
+      ]
+    },
+    {
+      "scenario": "native",
+      "cachePrompt": false,
+      "prefixHash": "282a82012043956fe47036ae2265dac8e2faa438eaf09aa3e90c0487f0aa6f5f",
+      "lookups": 0,
+      "success": true,
+      "firstContentMs": 5171,
+      "outcomeMs": 5398,
+      "calls": [
+        {
+          "bytes": 17844,
+          "toolNames": [
+            "agent_intent"
+          ],
+          "sections": {
+            "instructions": {
+              "bytes": 4913,
+              "tokens": 869
+            },
+            "componentCatalogue": {
+              "bytes": 10881,
+              "tokens": 2276
+            },
+            "historyAndToolResults": {
+              "bytes": 50,
+              "tokens": 12
+            },
+            "currentUser": {
+              "bytes": 242,
+              "tokens": 49
+            },
+            "tools": {
+              "bytes": 682,
+              "tokens": 141
+            },
+            "toolChoice": {
+              "bytes": 6,
+              "tokens": 3
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 3506,
+            "prompt_ms": 4611.3,
+            "prompt_per_token_ms": 1.315,
+            "prompt_per_second": 760.3,
+            "predicted_n": 36,
+            "predicted_ms": 624.2,
+            "predicted_per_token_ms": 17.339,
+            "predicted_per_second": 57.7,
+            "draft_n": 24,
+            "draft_n_accepted": 18
+          },
+          "promptTokens": 3506
+        }
+      ]
+    },
+    {
+      "scenario": "native",
+      "cachePrompt": true,
+      "prefixHash": "282a82012043956fe47036ae2265dac8e2faa438eaf09aa3e90c0487f0aa6f5f",
+      "lookups": 0,
+      "success": true,
+      "firstContentMs": 1177,
+      "outcomeMs": 1325,
+      "calls": [
+        {
+          "bytes": 17843,
+          "toolNames": [
+            "agent_intent"
+          ],
+          "sections": {
+            "instructions": {
+              "bytes": 4913,
+              "tokens": 869
+            },
+            "componentCatalogue": {
+              "bytes": 10881,
+              "tokens": 2276
+            },
+            "historyAndToolResults": {
+              "bytes": 50,
+              "tokens": 12
+            },
+            "currentUser": {
+              "bytes": 242,
+              "tokens": 49
+            },
+            "tools": {
+              "bytes": 682,
+              "tokens": 141
+            },
+            "toolChoice": {
+              "bytes": 6,
+              "tokens": 3
+            }
+          },
+          "timings": {
+            "cache_n": 3505,
+            "prompt_n": 1,
+            "prompt_ms": 42.1,
+            "prompt_per_token_ms": 42.1,
+            "prompt_per_second": 23.8,
+            "predicted_n": 34,
+            "predicted_ms": 605.9,
+            "predicted_per_token_ms": 17.821,
+            "predicted_per_second": 56.1,
+            "draft_n": 23,
+            "draft_n_accepted": 17
+          },
+          "promptTokens": 3506
+        }
+      ]
+    }
+  ],
+  "additionalCacheObservations": [
+    {
+      "scenario": "forcedNavigation",
+      "cachePrompt": false,
+      "prefixHash": "ffccb9e0d828b3d5126acd621bfa7ee7b82b44d30a6eb120e5e46a6179e8dd07",
+      "lookups": 0,
+      "success": true,
+      "surface": "paper-intake",
+      "firstContentMs": 62615,
+      "outcomeMs": 62615,
+      "calls": [
+        {
+          "bytes": 240447,
+          "toolNames": [
+            "agent_intent"
+          ],
+          "sections": {
+            "instructions": {
+              "bytes": 46601,
+              "tokens": 10495
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "currentUser": {
+              "bytes": 28,
+              "tokens": 7
+            },
+            "tools": {
+              "bytes": 53836,
+              "tokens": 12113
+            },
+            "toolChoice": {
+              "bytes": 54,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 8192,
+            "prompt_n": 42974,
+            "prompt_ms": 58535.4,
+            "prompt_per_token_ms": 1.362,
+            "prompt_per_second": 734.2,
+            "predicted_n": 105,
+            "predicted_ms": 1786,
+            "predicted_per_token_ms": 18.604,
+            "predicted_per_second": 53.8,
+            "draft_n": 62,
+            "draft_n_accepted": 51
+          },
+          "promptTokens": 51166
+        }
+      ]
+    },
+    {
+      "scenario": "forcedNavigation",
+      "cachePrompt": true,
+      "prefixHash": "ffccb9e0d828b3d5126acd621bfa7ee7b82b44d30a6eb120e5e46a6179e8dd07",
+      "lookups": 0,
+      "success": true,
+      "surface": "paper-intake",
+      "firstContentMs": 3092,
+      "outcomeMs": 3093,
+      "calls": [
+        {
+          "bytes": 240446,
+          "toolNames": [
+            "agent_intent"
+          ],
+          "sections": {
+            "instructions": {
+              "bytes": 46601,
+              "tokens": 10495
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "currentUser": {
+              "bytes": 28,
+              "tokens": 7
+            },
+            "tools": {
+              "bytes": 53836,
+              "tokens": 12113
+            },
+            "toolChoice": {
+              "bytes": 54,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 51165,
+            "prompt_n": 1,
+            "prompt_ms": 545.9,
+            "prompt_per_token_ms": 545.9,
+            "prompt_per_second": 1.8,
+            "predicted_n": 105,
+            "predicted_ms": 1757.1,
+            "predicted_per_token_ms": 18.303,
+            "predicted_per_second": 54.6,
+            "draft_n": 60,
+            "draft_n_accepted": 52
+          },
+          "promptTokens": 51166
+        }
+      ]
+    },
+    {
+      "scenario": "attachment",
+      "cachePrompt": false,
+      "prefixHash": "e17104b9c7fc748cefa2698a5b90367e8416c4ba2960aea26eec96013a642d59",
+      "lookups": 0,
+      "success": true,
+      "firstContentMs": 5382,
+      "outcomeMs": 5382,
+      "calls": [
+        {
+          "bytes": 140008,
+          "toolNames": [],
+          "sections": {
+            "instructions": {
+              "bytes": 338,
+              "tokens": 67
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "attachment": {
+              "bytes": 70,
+              "tokens": 17
+            },
+            "historyAndToolResults": {
+              "bytes": 50,
+              "tokens": 12
+            },
+            "currentUser": {
+              "bytes": 56,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 27229,
+            "prompt_n": 1,
+            "prompt_ms": 322.9,
+            "prompt_per_token_ms": 322.9,
+            "prompt_per_second": 3.1,
+            "predicted_n": 176,
+            "predicted_ms": 3058.1,
+            "predicted_per_token_ms": 17.376,
+            "predicted_per_second": 57.6,
+            "draft_n": 116,
+            "draft_n_accepted": 91
+          },
+          "promptTokens": 27230
+        }
+      ]
+    },
+    {
+      "scenario": "attachment",
+      "cachePrompt": true,
+      "prefixHash": "e17104b9c7fc748cefa2698a5b90367e8416c4ba2960aea26eec96013a642d59",
+      "lookups": 0,
+      "success": true,
+      "firstContentMs": 2825,
+      "outcomeMs": 2825,
+      "calls": [
+        {
+          "bytes": 140007,
+          "toolNames": [],
+          "sections": {
+            "instructions": {
+              "bytes": 338,
+              "tokens": 67
+            },
+            "componentCatalogue": {
+              "bytes": 128868,
+              "tokens": 27082
+            },
+            "attachment": {
+              "bytes": 70,
+              "tokens": 17
+            },
+            "historyAndToolResults": {
+              "bytes": 50,
+              "tokens": 12
+            },
+            "currentUser": {
+              "bytes": 56,
+              "tokens": 12
+            }
+          },
+          "timings": {
+            "cache_n": 27229,
+            "prompt_n": 1,
+            "prompt_ms": 44.4,
+            "prompt_per_token_ms": 44.4,
+            "prompt_per_second": 22.5,
+            "predicted_n": 113,
+            "predicted_ms": 2024.9,
+            "predicted_per_token_ms": 17.919,
+            "predicted_per_second": 55.8,
+            "draft_n": 68,
+            "draft_n_accepted": 53
+          },
+          "promptTokens": 27230
+        }
+      ]
+    }
+  ]
+}

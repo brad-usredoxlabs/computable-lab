@@ -52,6 +52,8 @@ playwright-report/
 server/schema
 server/records
 server/config
+# Same convention in app/ so e2e specs that import server modules resolve the schema triplet
+app/schema
 
 # Ontology download cache
 scripts/.ontology-cache/*

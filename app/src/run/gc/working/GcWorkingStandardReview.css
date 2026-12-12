@@ -3,8 +3,18 @@
 .gc-standard__source label,.gc-standard__library { display: grid; gap: .4rem; margin: .8rem 0; max-width: 32rem; }
 .gc-standard__bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .7rem 0; }
 .gc-standard small { display: block; font-size: .78rem; color: var(--gc-muted); max-width: 28rem; overflow-wrap: anywhere; }
-.gc-standard .gc-standard__peak { border: none; background: transparent; text-decoration: underline; }
-.gc-standard__focused { background: var(--bg-selected,#edf3ff); }
+.gc-standard .gc-standard__peak { border: none; padding: 0; min-height: 0; background: transparent; text-decoration: underline; text-align: start; }
+/* Keep the header menu at the visible edge even when its heading wraps. */
+.gc-standard { container-type: inline-size; }
+.gc-standard section > header > .gc-menu { margin-inline-start: auto; }
+.gc-standard .gc-menu > div { box-sizing: border-box; min-width: 0; width: min(19rem, calc(100cqi - 3rem)); }
+.gc-standard .gc-menu button { white-space: normal; overflow-wrap: anywhere; }
+.gc-standard__focused > td {
+  background: color-mix(in srgb, var(--gc-bg) 85%, var(--text-primary,#17212b));
+  color: var(--text-primary,#17212b);
+}
+.gc-standard__focused > td:first-child { box-shadow: inset 3px 0 var(--text-primary,#17212b); }
+.gc-standard__focused small, .gc-overlay__located { color: var(--text-primary,#17212b); }
 .gc-standard__member { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .5rem 0; }
 .gc-standard__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .gc-standard .gc-visual__dialog label { display: grid; gap: .3rem; margin: .65rem 0; }

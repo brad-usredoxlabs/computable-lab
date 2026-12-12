@@ -14,7 +14,15 @@ import {
   gcMatrixPolicy,
   buildGcComparisonMatrix,
   suggestGcMatrixMatches,
+  type GcExpectedTimes,
+  type GcNativeBasis,
 } from "./GcComparison.js";
+import {
+  retentionAlignmentDrift,
+  retentionAlignmentProblem,
+  retentionForward,
+  retentionInAlignmentBracket,
+} from "./GcRetentionAlignment.js";
 import { readGcAcquisitionTrace } from "../api/handlers/GcPreviewHandlers.js";
 import type { WorkingSession } from "./WorkingAnalysis.js";
 import type {
@@ -160,7 +168,7 @@ async function resultTrace(
     signalArtifactId: source.artifacts[source.recipe.outputs.signal]!.recordId,
   };
   return {
-    trace,
+    source, trace,
     pins: [source.analysisRun, ...Object.values(source.artifacts)].map((r) => ({
       recordId: r.recordId,
       revision: token(r),
@@ -210,8 +218,28 @@ export async function readWorkingGcEvidence(
   ctx: AppContext,
   actor: string,
   session: WorkingSession,
-  window: { startMin?: number; endMin?: number } = {},
+  window: {
+    startMin?: number;
+    endMin?: number;
+    refStartMin?: number;
+    refEndMin?: number;
+  } = {},
 ): Promise<GcWorkingEvidence> {
+  return (await inspectWorkingGcEvidence(ctx, actor, session, window)).evidence;
+}
+
+export async function inspectWorkingGcEvidence(
+  ctx: AppContext,
+  actor: string,
+  session: WorkingSession,
+  window: {
+    startMin?: number;
+    endMin?: number;
+    refStartMin?: number;
+    refEndMin?: number;
+  } = {},
+) {
+  const measured: { standard?: Awaited<ReturnType<typeof gcWorkingResult>> } = {};
   const policy = gcReviewPolicy();
   const config = session.configuration as GcWorkingConfiguration,
     standard = await readWorkingStandard(ctx, actor, config),
@@ -234,6 +262,25 @@ export async function readWorkingGcEvidence(
   ) => {
     if (result)
       try {
+        // The reference overlay draws the standard through the alignment of
+        // the focused sample. The analyzer sends that trace's native window
+        // as refStartMin/refEndMin (already inverse-mapped through the
+        // alignment and its display shift) so a zoomed read stays aligned.
+        // Sample traces keep the shift-only inversion below.
+        const reference =
+            role === "standard" &&
+            (window.refStartMin !== undefined ||
+              window.refEndMin !== undefined),
+          startMin = reference
+            ? window.refStartMin
+            : window.startMin !== undefined
+              ? window.startMin - (config.display?.shifts?.[sample.id] ?? 0)
+              : undefined,
+          endMin = reference
+            ? window.refEndMin
+            : window.endMin !== undefined
+              ? window.endMin - (config.display?.shifts?.[sample.id] ?? 0)
+              : undefined;
         const read = await resultTrace(
           ctx,
           actor,
@@ -242,21 +289,11 @@ export async function readWorkingGcEvidence(
           sample.label,
           role,
           {
-            ...(window.startMin !== undefined
-              ? {
-                  startMin:
-                    window.startMin -
-                    (config.display?.shifts?.[sample.id] ?? 0),
-                }
-              : {}),
-            ...(window.endMin !== undefined
-              ? {
-                  endMin:
-                    window.endMin - (config.display?.shifts?.[sample.id] ?? 0),
-                }
-              : {}),
+            ...(startMin !== undefined ? { startMin } : {}),
+            ...(endMin !== undefined ? { endMin } : {}),
           },
         );
+        if (role === "standard") measured.standard = read.source;
         traces.push(read.trace);
         artifactPins.push(...read.pins);
         if (
@@ -370,29 +407,102 @@ export async function readWorkingGcEvidence(
       ? ""
       : (diagnostics[sample.id] ?? ""),
   }));
+  // Validate fits against their own measured landmarks before using one as
+  // the adjusted standard for the other samples in this comparison.
+  const alignmentDiagnostics: Record<string, string> = {},
+    alignmentSources: Record<string, string> = {},
+    expectedRts: GcExpectedTimes = {},
+    nativeBasis: GcNativeBasis = {};
+  let sharedSource: WorkingSample | undefined;
+  for (const sample of config.samples) {
+    const alignment = sample.alignment;
+    if (!alignment) continue;
+    const trace = traces.find((t) => t.id === sample.id),
+      standardTrace = traces[0]!,
+      ready = Boolean(trace?.analysisRunId),
+      revisionOf = (artifactId: string | undefined) =>
+        artifactId === undefined
+          ? undefined
+          : artifactPins.find((p) => p.recordId === artifactId)?.revision;
+    const differentStandard = alignment.standardRef &&
+      (alignment.standardRef.id !== config.standardRef?.id ||
+       object(alignment.standardRef.revisionRef).id !== object(config.standardRef?.revisionRef).id);
+    const problem = !ready ? "This sample has no successful integration." :
+      diagnostics[WORKING_STANDARD_ID] || diagnostics[sample.id] ||
+      (differentStandard ? "The annotated standard has changed." : retentionAlignmentProblem(alignment)) ||
+      retentionAlignmentDrift(alignment, standardTrace.peaks, trace!.peaks, {
+        standardArtifactId: standardTrace.peakArtifactId ?? null,
+        sampleArtifactId: trace!.peakArtifactId ?? null,
+        standardRevision: revisionOf(standardTrace.peakArtifactId),
+        sampleRevision: revisionOf(trace!.peakArtifactId),
+      });
+    if (problem) {
+      alignmentDiagnostics[sample.id] = problem;
+      continue;
+    }
+    if (!sharedSource || alignment.appliedAt > sharedSource.alignment!.appliedAt)
+      sharedSource = sample;
+  }
+  for (const sample of config.samples) {
+    if (alignmentDiagnostics[sample.id] || diagnostics[sample.id] ||
+        !traces.find(t => t.id === sample.id)?.analysisRunId) continue;
+    const source = sample.alignment ? sample : sharedSource;
+    const alignment = source?.alignment;
+    if (!source || !alignment) continue;
+    alignmentSources[sample.id] = source.id;
+    for (const target of targets) {
+      if (target.rtMin === null) continue;
+      if (retentionInAlignmentBracket(alignment, target.rtMin))
+        expectedRts[sample.id + ":" + target.standardPeak] = retentionForward(
+          alignment.transform,
+          target.rtMin,
+        );
+      else nativeBasis[sample.id + ":" + target.standardPeak] = true;
+    }
+  }
   const context = { targets, standardRows, samples },
     selection = targets.map((t) => t.standardPeak),
-    matches = suggestGcMatrixMatches(context, selection);
+    matches = suggestGcMatrixMatches(context, selection, expectedRts),
+    reviewed = new Set<(typeof matches)[number]>();
   for (const sample of config.samples)
     for (const override of sample.provisionalMatches ?? []) {
       const match = matches.find(
         (m) =>
           m.sampleId === sample.id && m.standardPeak === override.standardPeak,
       );
-      if (match) Object.assign(match, override);
+      if (!match) continue;
+      // An unreasoned blank in an older working table can be reconsidered
+      // against the adjusted standard. A reviewed decision to hold it stays.
+      if (override.samplePeak === null && !override.reason?.trim() &&
+          expectedRts[sample.id + ":" + override.standardPeak] !== undefined) continue;
+      Object.assign(match, override);
+      reviewed.add(match);
     }
   const matchDiagnostics = new Map<string, string>();
   for (const match of matches) {
     const sample = samples.find((s) => s.id === match.sampleId)!,
       target = targets.find((t) => t.standardPeak === match.standardPeak)!,
-      peak = sample.rows.find((p) => p.peak === match.samplePeak);
+      peak = sample.rows.find((p) => p.peak === match.samplePeak),
+      key = match.sampleId + ":" + match.standardPeak;
+    // A valid reviewed native-RT assignment in a sibling sample keeps its
+    // original basis when the shared standard moves away from it.
+    if (reviewed.has(match) && !match.reason?.trim() && finite(peak?.rt_min) &&
+        target.rtMin !== null && expectedRts[key] !== undefined &&
+        alignmentSources[sample.id] !== sample.id &&
+        Math.abs(peak.rt_min - expectedRts[key]!) > target.rtWindowMin + 1e-9 &&
+        Math.abs(peak.rt_min - target.rtMin) <= target.rtWindowMin + 1e-9) {
+      delete expectedRts[key];
+      nativeBasis[key] = true;
+      matchDiagnostics.set(key, "Retained the reviewed peak within its native standard RT window.");
+    }
+    const expected = expectedRts[key] ?? target.rtMin;
     if (
       match.samplePeak !== null &&
       (!peak ||
         !target.supported ||
         !finite(peak.rt_min) ||
-        target.rtMin === null ||
-        (Math.abs(peak.rt_min - target.rtMin) > target.rtWindowMin + 1e-9 &&
+        expected === null ||
+        (Math.abs(peak.rt_min - expected) > target.rtWindowMin + 1e-9 &&
           !match.reason?.trim()))
     ) {
       matchDiagnostics.set(
@@ -401,6 +511,13 @@ export async function readWorkingGcEvidence(
       );
       match.samplePeak = null;
     }
+  }
+  const reviewedPeaks = new Set([...reviewed].filter(m => m.samplePeak !== null).map(m => m.sampleId + ":" + m.samplePeak));
+  // A suggestion must not displace a reviewed assignment to the same peak.
+  for (const match of matches) {
+    if (match.samplePeak === null || reviewed.has(match) || !reviewedPeaks.has(match.sampleId + ":" + match.samplePeak)) continue;
+    matchDiagnostics.set(match.sampleId + ":" + match.standardPeak, "The candidate peak already has a reviewed assignment.");
+    match.samplePeak = null;
   }
   const duplicates = matches.filter(
     (m) =>
@@ -437,7 +554,13 @@ export async function readWorkingGcEvidence(
     rows: [],
   };
   if (selection.length) {
-    matrix = buildGcComparisonMatrix(context, selection, matches);
+    matrix = buildGcComparisonMatrix(
+      context,
+      selection,
+      matches,
+      expectedRts,
+      nativeBasis,
+    );
     for (const column of matrix.columns) {
       for (const row of matrix.rows) {
         const sample = config.samples.find((s) => s.id === column.id),
@@ -446,6 +569,12 @@ export async function readWorkingGcEvidence(
           column.id + ":" + row.standardPeak,
         );
         if (matchDiagnostic) cell.diagnostic = matchDiagnostic;
+        const source = alignmentSources[column.id];
+        if (source && source !== column.id && expectedRts[column.id + ":" + row.standardPeak] !== undefined) {
+          cell.alignmentSourceSampleId = source;
+          const label = config.samples.find(s => s.id === source)!.label;
+          cell.diagnostic = [cell.diagnostic, `Standard alignment from ${label}.`].filter(Boolean).join(" ");
+        }
         if (
           config.excludedStandardPeaks?.includes(row.standardPeak) ||
           (cell.peak !== null && sample?.excludedPeaks?.includes(cell.peak))
@@ -456,27 +585,17 @@ export async function readWorkingGcEvidence(
           cell.selected_area_percent = null;
         }
       }
-      const included = matrix.rows.filter(
-          (r) => r.cells[column.id]!.state !== "excluded",
-        ),
-        sum =
-          included.length &&
-          included.every(
-            (r) =>
-              r.cells[column.id]!.state === "matched" &&
-              r.cells[column.id]!.area_pa_min !== null,
-          )
-            ? included.reduce((n, r) => n + r.cells[column.id]!.area_pa_min!, 0)
-            : null;
-      column.denominator = sum !== null && sum > 0 ? sum : null;
-      for (const row of matrix.rows) {
-        const cell = row.cells[column.id]!;
-        cell.selected_area_percent =
-          cell.state !== "excluded" &&
-          column.denominator !== null &&
-          cell.area_pa_min !== null
-            ? (100 * cell.area_pa_min) / column.denominator
-            : null;
+      const cells = matrix.rows.map(row => row.cells[column.id]!);
+      const included = cells.filter(cell => cell.state !== "excluded");
+      const matched = included.filter(cell => cell.state === "matched" && cell.area_pa_min !== null);
+      const total = matched.reduce((sum, cell) => sum + cell.area_pa_min!, 0);
+      column.matchedAreaTotal = Number.isFinite(total) && total > 0 ? total : null;
+      column.denominator = matched.length === included.length ? column.matchedAreaTotal : null;
+      for (const cell of cells) {
+        cell.matched_area_percent = cell.state === "matched" && cell.area_pa_min !== null && column.matchedAreaTotal !== null
+          ? 100 * (cell.area_pa_min / column.matchedAreaTotal) : null;
+        cell.selected_area_percent = column.denominator !== null && cell.state === "matched" && cell.area_pa_min !== null
+          ? (100 * cell.area_pa_min) / column.denominator : null;
       }
     }
   }
@@ -487,7 +606,7 @@ export async function readWorkingGcEvidence(
       a.recordId.localeCompare(b.recordId) ||
       String(a.revision).localeCompare(String(b.revision)),
   );
-  const matrixPolicy = gcMatrixPolicy(),
+  const matrixPolicy = gcMatrixPolicy('working'),
     presentation = {
       defaultMetric: matrixPolicy.workingDefaultMetric,
       metrics: matrixPolicy.metrics,
@@ -502,7 +621,7 @@ export async function readWorkingGcEvidence(
     matrix,
     matches,
   });
-  return {
+  const evidence: GcWorkingEvidence = {
     presentation,
     sessionId: session.id,
     version: session.version,
@@ -515,10 +634,15 @@ export async function readWorkingGcEvidence(
     matches,
     matrix,
     diagnostics,
+    alignmentSources,
+    ...(Object.keys(alignmentDiagnostics).length
+      ? { alignmentDiagnostics }
+      : {}),
     unavailable: standard.unavailable.map((v) => ({
       label: String(v.label),
       reason: String(v.reason),
     })),
     parameterSchema: policy.schema.$defs.parameters,
   };
+  return {evidence, standard, result: measured.standard};
 }

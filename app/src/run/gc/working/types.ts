@@ -7,17 +7,88 @@ export type {
   GcWorkingCell,
   GcWorkingPeak,
 } from "../../../../../server/src/analysis/GcWorkingTypes";
+// The baseline inspection/view/apply-undo domain math is a pure, I/O-free
+// module shared by the native owner and the visual analyzer (same pattern as
+// the retention alignment above). No engine calls, no record access.
+export {
+  baselineAvailability,
+  baselineCandidateKey,
+  baselineCandidateStaleness,
+  baselineResidual,
+  baselineViewSeries,
+  integratedAreaAbove,
+  planGcBaselineApply,
+  restoreGcBaselineUndo,
+} from "../../../../../server/src/analysis/GcBaseline";
+export type {
+  BaselineAvailability,
+  BaselineViewSeries,
+  GcBaselineApplyPlanEntry,
+  GcBaselineCandidate,
+  GcBaselineCandidateKeyInput,
+  GcBaselineUndoRecord,
+  GcBaselineViewMode,
+} from "../../../../../server/src/analysis/GcBaseline";
+// The alignment math is a pure, I/O-free module shared by the native owner and
+// the visual analyzer (same pattern as ProtocolEditCore).
+export {
+  GC_RETENTION_ALIGNMENT_ALGORITHM,
+  GcRetentionAlignmentError,
+  retentionAlignmentBracket,
+  retentionAlignmentDrift,
+  retentionAlignmentProblem,
+  retentionForward,
+  retentionInAlignmentBracket,
+  retentionInverse,
+  retentionResolutionMin,
+  retentionScalePercent,
+  retentionTransformFromAnchors,
+} from "../../../../../server/src/analysis/GcRetentionAlignment";
+export type {
+  GcRetentionAlignmentRecord,
+  GcRetentionAnchor,
+  GcRetentionTransform,
+} from "../../../../../server/src/analysis/GcRetentionAlignment";
 import type { WorkingAnalysisView } from "../../../types/agentTask";
 import type { GcWorkingConfiguration } from "../../../../../server/src/analysis/GcWorkingTypes";
 export type WorkingGcSession = Omit<WorkingAnalysisView, "configuration"> & {
   configuration: GcWorkingConfiguration;
+  domainState?: {standardDrafts?: Record<string, import("../../../../../server/src/analysis/GcWorkingTypes").GcStandardDraft>};
   previousResults?: Record<string, Record<string, unknown>>;
   frozenViews?: Array<{
     id: string;
     version: number;
     evidence?: Record<string, unknown>;
   }>;
+  /** Applied per-sample baseline corrections (M3), keyed by sample id. The
+   * server session is authoritative; the entry records the exact reviewed
+   * candidate and pinned library versions. Absent = nothing applied. */
+  baselineChanges?: Record<
+    string,
+    {
+      sampleId: string;
+      candidateKey: string;
+      method: string;
+      library?: string;
+      libraryVersion: string;
+      parameters?: Record<string, unknown>;
+      appliedAt: string;
+    }
+  >;
 };
+/** Display-space evidence read window. `startMin`/`endMin` are the displayed
+ * minutes of the zoom; the server inverts each sample's display shift. When
+ * the reference overlay is drawn through a retention alignment, the
+ * `ref*` fields carry the standard trace's native window (already inverse
+ * mapped through the alignment and its display shift) so the zoomed read
+ * stays aligned. */
+export interface GcEvidenceWindow {
+  startMin: number;
+  endMin: number;
+  refStartMin?: number;
+  refEndMin?: number;
+}
+
 export const STANDARD_ID = "__standard";
 export const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);

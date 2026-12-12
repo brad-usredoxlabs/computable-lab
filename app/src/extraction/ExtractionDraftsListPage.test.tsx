@@ -5,6 +5,12 @@ import { ExtractionDraftsListPage } from './ExtractionDraftsListPage';
 import { ThemeProvider } from '../shared/shell';
 import { OpenTabsProvider } from '../shared/shell/OpenTabsContext';
 
+import {setCurrentUserId,setSessionToken} from '../shared/api/base';
+vi.mock('../shared/shell',async(importOriginal)=>{
+  const shell=await importOriginal<typeof import('../shared/shell')>();
+  return {...shell,AppShell:({leftPane}:{leftPane:React.ReactNode})=><>{leftPane}</>};
+});
+
 // Mock fetch
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
@@ -48,10 +54,13 @@ describe('ExtractionDraftsListPage', () => {
   });
 
   afterEach(() => {
+    setCurrentUserId(null);setSessionToken(null);
     vi.restoreAllMocks();
   });
 
   it('renders all 3 mocked records', async () => {
+    setCurrentUserId('USR-DRAFT-READER');
+    setSessionToken('draft-test-session');
     // API returns { records: [...], total: number }
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -65,7 +74,7 @@ describe('ExtractionDraftsListPage', () => {
     );
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith('/api/records?kind=extraction-draft');
+      expect(mockFetch).toHaveBeenCalledWith('/api/records?kind=extraction-draft', expect.objectContaining({headers:{'x-user-id':'USR-DRAFT-READER','x-cl-session':'draft-test-session'}}));
     });
 
     // Check that all 3 record IDs are rendered

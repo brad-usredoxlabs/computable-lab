@@ -96,6 +96,7 @@ describe('tool_choice downgrade observability', () => {
 
   it('provider-400 tool_choice retry → one retry, one warn, response carries provider reason', async () => {
     const bodies: any[] = [];
+    const observed: string[] = [];
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     globalThis.fetch = vi.fn(async (_url: string, init: RequestInit | undefined) => {
       bodies.push(JSON.parse(String(init?.body)));
@@ -113,10 +114,11 @@ describe('tool_choice downgrade observability', () => {
       max_tokens: 4096,
     };
 
-    const client = createInferenceClient(config);
+    const client = createInferenceClient(config, { observeRequest: body => observed.push(body) });
     const response = await client.complete(request);
 
     // Exactly two bodies sent (original + downgraded retry)
+    expect(observed).toEqual(vi.mocked(globalThis.fetch).mock.calls.map(([, init]) => init?.body));
     expect(bodies).toHaveLength(2);
     expect(bodies[0].tool_choice).toEqual({ type: 'function', function: { name: 'agent_intent' } });
     expect(bodies[1].tool_choice).toBe('auto');

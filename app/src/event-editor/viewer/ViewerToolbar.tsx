@@ -45,6 +45,7 @@ export function ViewerToolbar({ tab }: ViewerToolbarProps) {
     case 'gc-analysis':
     case 'gc-review':
     case 'protocol-workbench':
+    case 'paper-intake':
     case 'sequence-specificity':
     case 'primer-design':
     case 'sequence-regions':

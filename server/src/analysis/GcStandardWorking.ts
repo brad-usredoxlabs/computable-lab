@@ -14,16 +14,15 @@ import {
   object,
   token,
 } from "../revisions/RecordRevisionService.js";
-import { gcWorkingResult } from "./GcWorkflow.js";
-import { readWorkingGcEvidence } from "./GcWorkingEvidence.js";
-import { WORKING_STANDARD_ID } from "./GcWorkingStandard.js";
-import { readAnnotatedStandard } from "./GcAnnotatedStandard.js";
+import { gcIdentityResult, gcWorkingResult } from "./GcWorkflow.js";
+import { inspectWorkingGcEvidence } from "./GcWorkingEvidence.js";
+import { readWorkingStandard, WORKING_STANDARD_ID } from "./GcWorkingStandard.js";
 import {
   gcReferenceTable,
-  resolveGcFormIntent,
+  resolveMeasuredIdentityIntent,
   verifyGcReference,
 } from "./GcFormProposal.js";
-import { stageGcStandardIdentities, gcReviewPolicy } from "./GcReview.js";
+import { projectGcIdentities, stageGcStandardIdentities, gcReviewPolicy } from "./GcReview.js";
 import {
   AgentTaskRuntime,
   AgentRuntimeError,
@@ -100,23 +99,17 @@ async function ownerSession(ctx: AppContext, actor: string, id: string) {
     );
   return session;
 }
-async function draftFor(
+function draftFor(
   ctx: AppContext,
-  actor: string,
   session: WorkingSession,
-  trace: { analysisRunId?: string; peakArtifactId?: string },
+  result: Awaited<ReturnType<typeof gcWorkingResult>>,
+  base?: Awaited<ReturnType<typeof readWorkingStandard>>,
 ) {
-  if (!trace.analysisRunId || !trace.peakArtifactId) return null;
   const saved = object(
-    object(domain(session).standardDrafts)[trace.analysisRunId],
+    object(domain(session).standardDrafts)[result.analysisRun.recordId],
   );
-  const config = session.configuration as GcWorkingConfiguration,
-    result = await gcWorkingResult(ctx, actor, {
-      analysisRunId: trace.analysisRunId,
-      measurementId:
-        session.selectedResults[WORKING_STANDARD_ID]?.measurementId ??
-        config.standardSource?.source.measurementId,
-    });
+  const runId = result.analysisRun.recordId;
+  const artifactId = result.artifacts[result.recipe.outputs.peaks]!.recordId;
   if (Object.keys(saved).length) {
     if (
       !ctx.validator.validate(saved, STANDARD_WORKING_SCHEMA + "#/$defs/draft")
@@ -127,8 +120,8 @@ async function draftFor(
         503,
       );
     if (
-      saved.analysisRunId !== trace.analysisRunId ||
-      saved.peakArtifactId !== trace.peakArtifactId ||
+      saved.analysisRunId !== runId ||
+      saved.peakArtifactId !== artifactId ||
       saved.peakArtifactRevision !==
         token(result.artifacts[result.recipe.outputs.peaks]!)
     )
@@ -145,9 +138,9 @@ async function draftFor(
         );
       if (
         !row ||
-        object(provenance.source_run_ref).id !== trace.analysisRunId ||
+        object(provenance.source_run_ref).id !== runId ||
         object(provenance.source_peak_artifact_ref).id !==
-          trace.peakArtifactId ||
+          artifactId ||
         assignment.expected_rt_min !== row[result.recipe.peakFields.rt]
       )
         throw new AgentRuntimeError(
@@ -161,21 +154,14 @@ async function draftFor(
     unassignedReason = object(
       object(result.target.payload).gcReview,
     ).unassignedReason;
-  if (config.review?.baseStandardRef) {
-    const standard = await readAnnotatedStandard(
-      ctx,
-      actor,
-      config.review.baseStandardRef,
-    );
-    if (standard.payload.sources.integration.id === trace.analysisRunId) {
-      method = object(standard.source.method.payload);
-      unassignedReason = standard.payload.unassignedReason;
-    }
+  if (base?.source?.analysisRun.recordId === runId && base.method) {
+    method = object(base.method.payload);
+    unassignedReason = base.unassignedReason;
   }
   const analysis = object(method.analysis);
   return {
-    analysisRunId: trace.analysisRunId,
-    peakArtifactId: trace.peakArtifactId,
+    analysisRunId: result.analysisRun.recordId,
+    peakArtifactId: result.artifacts[result.recipe.outputs.peaks]!.recordId,
     peakArtifactRevision: token(
       result.artifacts[result.recipe.outputs.peaks]!,
     )!,
@@ -187,7 +173,7 @@ async function draftFor(
       .filter(
         (a) =>
           object(object(a.provenance).source_run_ref).id ===
-          trace.analysisRunId,
+          runId,
       ),
     standard: object(analysis.standard),
     ...(typeof unassignedReason === "string" ? { unassignedReason } : {}),
@@ -217,10 +203,34 @@ export async function readWorkingStandardEvidence(
   session: WorkingSession,
   window: { startMin?: number; endMin?: number } = {},
 ) {
-  const evidence = await readWorkingGcEvidence(ctx, actor, session, window),
-    trace = evidence.traces[0]!,
-    draft = await draftFor(ctx, actor, session, trace),
-    config = session.configuration as GcWorkingConfiguration;
+  return (await inspectWorkingStandard(ctx, actor, session, window)).evidence;
+}
+
+function editableResult(session: WorkingSession, result?: Awaited<ReturnType<typeof gcWorkingResult>>) {
+  const config = session.configuration as GcWorkingConfiguration;
+  const source = config.standardSource;
+  const selected = session.selectedResults[WORKING_STANDARD_ID];
+  if (selected) return !!result && selected.analysisRunId === result.analysisRun.recordId;
+  return Boolean(
+    result &&
+    config.review?.baseStandardRef &&
+    source?.parameters &&
+    !session.desiredJobs[WORKING_STANDARD_ID] &&
+    source.source.measurementId === result.target.recordId &&
+    source.source.analysisRunId === result.analysisRun.recordId &&
+    contentHash(source.parameters) === contentHash(object(result.analysisRun.payload).parameters)
+  );
+}
+
+async function inspectWorkingStandard(
+  ctx: AppContext,
+  actor: string,
+  session: WorkingSession,
+  window: { startMin?: number; endMin?: number } = {},
+) {
+  const {evidence, result, standard} = await inspectWorkingGcEvidence(ctx, actor, session, window);
+  const config = session.configuration as GcWorkingConfiguration;
+  const draft = result ? draftFor(ctx, session, result, config.review?.baseStandardRef ? standard : undefined) : null;
   const libraryId = config.review?.libraryId ?? draft?.standard.libraryId,
     referenceTable = libraryId
       ? gcReferenceTable(String(libraryId))
@@ -236,10 +246,7 @@ export async function readWorkingStandardEvidence(
   const review = {
     identitySearch: gcReviewPolicy().recipe.identitySearch,
     draft,
-    editable:
-      !!session.selectedResults[WORKING_STANDARD_ID] &&
-      trace.analysisRunId ===
-        session.selectedResults[WORKING_STANDARD_ID]!.analysisRunId,
+    editable: editableResult(session, result),
     ...(referenceTable ? { referenceTable } : {}),
     identificationSchema: parse(
       readFileSync(
@@ -256,13 +263,16 @@ export async function readWorkingStandardEvidence(
       : [],
   };
   return {
-    ...evidence,
-    evidenceHash: contentHash({
-      visual: evidence.evidenceHash,
-      draft,
-      reference: referenceTable?.revision,
-    }),
-    standardReview: review,
+    result,
+    evidence: {
+      ...evidence,
+      evidenceHash: contentHash({
+        visual: evidence.evidenceHash,
+        draft,
+        reference: referenceTable?.revision,
+      }),
+      standardReview: review,
+    },
   };
 }
 export class GcStandardWorking {
@@ -307,113 +317,52 @@ export class GcStandardWorking {
         "The standard working inputs changed. Reload its current version.",
         409,
       );
-    const evidence = await readWorkingStandardEvidence(
-        this.ctx,
-        this.actor,
-        session,
-      ),
-      draft = evidence.standardReview.draft,
-      selected = session.selectedResults[WORKING_STANDARD_ID];
-    if (!evidence.standardReview.editable || !draft || !selected)
-      throw new AgentRuntimeError(
-        "Integrate the current settings before naming their measured peaks.",
-        409,
-      );
-    const result = await gcWorkingResult(this.ctx, this.actor, selected),
-      config = session.configuration as GcWorkingConfiguration;
-    const plan = await this.ctx.store.withActor(this.actor, () =>
-      this.ctx.store.prepareRecords!(async (store) => {
-        const current = (await store.get(result.method.recordId))!,
-          p = object(current.payload),
-          analysis = object(p.analysis);
-        const reset = await store.update({
-          envelope: {
-            ...current,
-            payload: {
-              ...p,
-              analysis: {
-                ...analysis,
-                compound_assignments: draft.assignments,
-                standard: draft.standard,
-              },
-            },
-          },
-          expectedSha: token(current)!,
-          actor: this.actor,
-        });
-        if (!reset.success)
-          throw new Error("Could not project the working identities.");
-        const { unassignedReason: _reason, ...specified } =
-            intent.identification,
-          changes: Record<string, unknown> = Object.keys(specified).length
-            ? specified
-            : { unavailable: draft.standard.unavailable ?? [] },
-          libraryId =
-            changes.libraryId ??
-            config.review?.libraryId ??
-            draft.standard.libraryId;
-        let native = {
-          ...changes,
-          operation: "identify-gc-standard",
-          measurementId: result.target.recordId,
-          methodId: result.method.recordId,
-          analysisRunId: result.analysisRun.recordId,
-          ...(libraryId ? { libraryId } : {}),
-          ...(libraryId && changes.referenceRevision === undefined
-            ? {
-                referenceRevision:
-                  config.review?.referenceRevision ??
-                  gcReferenceTable(String(libraryId)).revision,
-              }
-            : {}),
-          requestId,
-        };
-        const projected = { ...this.ctx, store } as AppContext;
-        if (
-          !this.ctx.validator.validate(
-            native,
-            "https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification",
-          ).valid
-        )
-          throw new AgentRuntimeError(
-            "The requested identity fields are incomplete.",
-            400,
-          );
-        verifyGcReference(native);
-        native = (await resolveGcFormIntent(
-          projected,
-          this.actor,
-          native,
-        )) as typeof native;
-        await stageGcStandardIdentities(projected, this.actor, native, () =>
-          new Date().toISOString(),
-        );
-        const updated = object(
-          object((await store.get(result.method.recordId))!.payload).analysis,
-        );
-        return {
-          ...draft,
-          assignments: (
-            updated.compound_assignments as Record<string, any>[]
-          ).filter(
-            (a) =>
-              object(object(a.provenance).source_run_ref).id ===
-              draft.analysisRunId,
-          ),
-          standard: object(updated.standard),
-          ...(intent.identification.unassignedReason !== undefined
-            ? {
-                unassignedReason: String(
-                  intent.identification.unassignedReason,
-                ),
-              }
-            : {}),
-        };
-      }),
-    ); // Deliberately discard the native projection's writes.
+    const config = session.configuration as GcWorkingConfiguration;
+    const source = config.standardSource!;
+    const base = config.review?.baseStandardRef
+      ? await readWorkingStandard(this.ctx, this.actor, config, false, true)
+      : undefined;
+    const selected = session.selectedResults[WORKING_STANDARD_ID];
+    const input = selected ?? (base && source.source);
+    const result = input?.analysisRunId ? await gcIdentityResult(this.ctx, this.actor, input) : undefined;
+    if (!result || !editableResult(session, result))
+      throw new AgentRuntimeError("Integrate the current settings before naming their measured peaks.", 409);
+    const draft = draftFor(this.ctx, session, result, base);
+    const {unassignedReason, ...specified} = intent.identification;
+    const changes: Record<string, unknown> = Object.keys(specified).length
+      ? specified : {unavailable: draft.standard.unavailable ?? []};
+    const libraryId = changes.libraryId ?? config.review?.libraryId ?? draft.standard.libraryId;
+    const referenceRevision = config.review?.referenceRevision;
+    if (referenceRevision && gcReferenceTable(String(config.review?.libraryId ?? draft.standard.libraryId)).revision !== referenceRevision)
+      throw new AgentRuntimeError("The selected reference library changed. Choose its current version.", 409);
+    const native = {
+      ...changes, operation: "identify-gc-standard", measurementId: result.target.recordId,
+      methodId: result.method.recordId, analysisRunId: result.analysisRun.recordId,
+      ...(libraryId ? {libraryId, referenceRevision: changes.referenceRevision ?? referenceRevision ??
+        gcReferenceTable(String(libraryId)).revision} : {}), requestId,
+    };
+    if (!this.ctx.validator.validate(native, "https://computable-lab.com/schema/computable-lab/workflow/gc-review.schema.yaml#/$defs/identification").valid)
+      throw new AgentRuntimeError("The requested identity fields are incomplete.", 400);
+    verifyGcReference(native);
+    const analysis = {compound_assignments: draft.assignments, standard: draft.standard};
+    const resolved = resolveMeasuredIdentityIntent(native, result, analysis);
+    const fields = result.recipe.peakFields;
+    const times = new Map<string, number>();
+    for (const row of result.rows) {
+      const peak = row[fields.id], rt = row[fields.rt];
+      if (typeof peak !== "number" || !Number.isFinite(peak) || typeof rt !== "number" || !Number.isFinite(rt) || times.has(String(peak)))
+        throw new AgentRuntimeError("The measured peak table has invalid or duplicate peak identities.", 409);
+      times.set(String(peak), rt);
+    }
+    if (Array.isArray(resolved.assignments) && resolved.assignments.some(value => !times.has(String(object(value).peak))))
+      throw new AgentRuntimeError("Choose a peak from the current measured peak table.", 400);
+    const {merged, standard} = projectGcIdentities(this.actor, () => new Date().toISOString(),
+      resolved, analysis, times, draft.peakArtifactId);
+    const updated = {...draft, assignments: merged, standard,
+      ...(unassignedReason !== undefined ? {unassignedReason: String(unassignedReason)} : {})};
     if (
       !this.ctx.validator.validate(
-        plan.value,
+        updated,
         STANDARD_WORKING_SCHEMA + "#/$defs/draft",
       ).valid
     )
@@ -439,7 +388,7 @@ export class GcStandardWorking {
           ...domain(current),
           standardDrafts: {
             ...object(domain(current).standardDrafts),
-            [draft.analysisRunId]: plan.value,
+            [draft.analysisRunId]: updated,
           },
         };
         current.version++;
@@ -488,10 +437,9 @@ export async function stageWorkingStandardSave(
       "This standard Save belongs to another active task.",
       409,
     );
-  const evidence = await readWorkingStandardEvidence(ctx, actor, session),
+  const { evidence, result } = await inspectWorkingStandard(ctx, actor, session),
     review = evidence.standardReview,
-    draft = review.draft,
-    selected = session.selectedResults[WORKING_STANDARD_ID];
+    draft = review.draft;
   if (
     session.version !== intent.expectedVersion ||
     evidence.evidenceHash !== intent.evidenceHash
@@ -503,7 +451,7 @@ export async function stageWorkingStandardSave(
   if (
     !review.editable ||
     !draft ||
-    !selected ||
+    !result ||
     Object.values(session.jobs).some(
       (j) =>
         session.desiredJobs[j.sampleId] === j.id &&
@@ -520,8 +468,7 @@ export async function stageWorkingStandardSave(
       403,
     );
   const decisionHash=contentHash(session),workingRecord=(await new WorkingAnalysisStore(ctx,actor).read(session.id)).record,workingRevisionRef=await gcPin(ctx,actor,workingRecord,now);
-  const result = await gcWorkingResult(ctx, actor, selected),
-    nativeAssignments = draft.assignments.map((a) => {
+  const nativeAssignments = draft.assignments.map((a) => {
       const group = object(a.group);
       return {
         peak: Number(object(a.provenance).source_peak_label),

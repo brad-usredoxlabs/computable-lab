@@ -589,6 +589,16 @@ export class AgentTaskRuntime {
   async finishComposition(id:string,taskId:string,actionId:string){
     return this.changeComposition(id,taskId,undefined,async(task,state)=>{const plan=task.composition!,action=task.actions.find(a=>a.actionId===actionId);if(!plan.steps.every(step=>step.status==='completed')||!action?.continuation)throw new AgentRuntimeError('The original native continuation is not ready.');await this.apply(state,{type:'consume-result',taskId,actionId},await this.lifecycle());plan.status='completed';delete plan.currentStep;});
   }
+  /** Persist a durable chat-objective journey on the active task. Idempotent by
+   * receipt key: replaying the same command returns the stored state unchanged. */
+  async storePromptJourney(id:string,taskId:string,expectedRevision:number,plan:import('./PromptJourney.js').PromptJourneyPlan,receipt:{key:string;payload:unknown}){
+    return this.changeComposition(id,taskId,expectedRevision,async task=>{
+      const old=task.promptJourney;
+      if(old&&old.id!==plan.id)throw new AgentRuntimeError('This task already carries a different journey objective.');
+      if(old&&plan.revision<old.revision)throw new AgentRuntimeError('The journey plan is older than the stored revision.');
+      task.promptJourney=structuredClone(plan);
+    },receipt);
+  }
 
   private async checkDeclaration(capabilityId: string, surfaceId: string): Promise<void> {
     const catalogue = await loadCapabilityCatalogueDir(capabilitiesPath, new Set<string>(AGENT_ALLOWED_TOOLS));

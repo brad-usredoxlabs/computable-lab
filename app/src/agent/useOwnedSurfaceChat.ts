@@ -12,6 +12,7 @@ import {
 export type { AiProposalDraft }
 
 export interface SurfaceChat {
+  task?: ReturnType<typeof useAgentTask>
   chat: UseAiChatReturn
   flow: WorkstateProposalFlow
 }
@@ -49,5 +50,5 @@ export function useOwnedSurfaceChat(options: UseAiChatOptions): SurfaceChat {
 
   useRegisterAiChat(chat, flow)
 
-  return { chat, flow }
+  return { chat, flow, task }
 }

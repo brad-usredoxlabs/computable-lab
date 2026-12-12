@@ -29,5 +29,9 @@
   },
   "dependencies": {
     "zod": "^4.4.3"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.10.0": true,
+    "esbuild@0.21.5": true
   }
 }

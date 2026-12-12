@@ -49,6 +49,7 @@ export async function readWorkingStandard(
   actor: string,
   config: GcWorkingConfiguration,
   full = false,
+  peaksOnly = false,
 ) {
   if (config.standardRef) {
     const saved = full
@@ -89,6 +90,7 @@ export async function readWorkingStandard(
       ctx,
       actor,
       config.review.baseStandardRef,
+      peaksOnly,
     );
     if (
       selected.source.measurementId !== saved.payload.sources.measurement.id ||
@@ -100,6 +102,7 @@ export async function readWorkingStandard(
       );
     return {
       method: saved.source.method,
+      unassignedReason: saved.payload.unassignedReason,
       parameters: selected.parameters ?? saved.payload.parameters,
       assignments: saved.payload.assignments,
       unavailable: saved.payload.unavailable,

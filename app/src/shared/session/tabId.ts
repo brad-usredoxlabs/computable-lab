@@ -63,6 +63,10 @@ export function stableTabId(tab: WorkspaceTab): string {
     case 'gc-review':
     case 'protocol-workbench':
       return `${tab.kind}:${tab.runId}`
+    case 'paper-intake':
+      // One intake surface per workspace; reviewId/pinnedRevision are fields
+      // that update the tab in place rather than spawning new tabs.
+      return 'paper-intake'
     case 'sequence-library':
       return `sequence-library:${tab.studyId}`
     case 'sequence-alignment':

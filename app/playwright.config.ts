@@ -18,7 +18,11 @@ export default defineConfig({
       name: 'chromium',
       use: {
         browserName: 'chromium',
-        ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? {launchOptions:{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}} : {}),
+        launchOptions: {
+          // Dev previews served over tailnet/LAN IPs trip Chromium's Private Network Access checks; opt out so module scripts load.
+          args: ['--disable-features=BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessResolutionsPreflights,LocalNetworkAccessChecks,LocalNetworkAccessReservationsPreflights,LocalNetworkAccessResolutionsPreflights'],
+          ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? {executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH} : {}),
+        },
       },
     },
     {

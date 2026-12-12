@@ -26,7 +26,7 @@ export function nativeDialoguePrompt(context:EditorContext):string {
  ].join('\n\n');
 }
 export function nativeDialogueContext(context:EditorContext):string {
- const {agentDiscussionInstruction:_instruction,agentDiscussionTool:_tool,agentDiscussionReadTools:_readTools,...evidence}=context;
+ const {agentDiscussionInstruction:_instruction,agentDiscussionTool:_tool,agentDiscussionReadTools:_readTools,agentTaskTurn:_turn,journeyThread:_binding,...evidence}=context;
  const native=context.nativeInteraction;
  // Native owners define the relevant context. Old surface hints can contain
  // whole traces, plate state or unrelated task history and must not duplicate it.

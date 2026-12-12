@@ -49,6 +49,85 @@ $defs:
             standardPeak: {type: integer, minimum: 1}
             samplePeak: {type: [integer, 'null'], minimum: 1}
             reason: {type: string}
+      # Reversible two-anchor retention alignment applied by an explicit
+      # scientist step. Measured peak tables are never rewritten; the alignment
+      # is a projection used for display and provisional matching only.
+      alignment:
+        type: object
+        additionalProperties: false
+        required: [algorithm, transform, anchors, appliedAt]
+        properties:
+          algorithm:
+            type: object
+            additionalProperties: false
+            required: [id, version]
+            properties:
+              id: {type: string, minLength: 1}
+              version: {type: integer, minimum: 1}
+          transform:
+            type: object
+            additionalProperties: false
+            required: [slope, intercept]
+            properties:
+              slope: {type: number, exclusiveMinimum: 0}
+              intercept: {type: number}
+          anchors:
+            description: Scientific application requires two reviewed peak
+              pairs. One-pair translation is a preview-only capability and is
+              never retained as a record.
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: object
+              additionalProperties: false
+              required: [standardPeak, samplePeak, standardRtMin, sampleRtMin]
+              properties:
+                standardPeak: {type: integer, minimum: 1}
+                samplePeak: {type: integer, minimum: 1}
+                standardRtMin: {type: number}
+                sampleRtMin: {type: number}
+          bracketPolicy:
+            description: Bracket policy stored with the alignment. Targets
+              inside the anchor bracket are matched against the alignment
+              expectation; targets outside the bracket keep the ordinary
+              native-RT matching rule and their matched cells carry the
+              standard-rt basis.
+            type: object
+            additionalProperties: false
+            required: [minStandardRtMin, maxStandardRtMin, outsideBracket]
+            properties:
+              minStandardRtMin: {type: number}
+              maxStandardRtMin: {type: number}
+              outsideBracket:
+                type: string
+                enum: [native-standard-rt]
+          appliedAt: {type: string, minLength: 1}
+          standardRef:
+            $ref: https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/reference
+          sourcePins:
+            description: Peak tables the scientist's anchors were drawn from.
+              Provenance only — drift checks revalidate the anchors against the
+              current measured tables on every read, and a moved table disables
+              the projection without deleting the record.
+            type: object
+            additionalProperties: false
+            required: [standardPeakTable, samplePeakTable]
+            properties:
+              standardPeakTable:
+                type: object
+                additionalProperties: false
+                required: [id]
+                properties:
+                  id: {type: string, minLength: 1}
+                  revision: {type: string, minLength: 1}
+              samplePeakTable:
+                type: object
+                additionalProperties: false
+                required: [id]
+                properties:
+                  id: {type: string, minLength: 1}
+                  revision: {type: string, minLength: 1}
   configuration:
     type: object
     additionalProperties: false
@@ -76,7 +155,7 @@ $defs:
         properties:
           hiddenSamples: {type: array, uniqueItems: true, items: {type: string}}
           normalization: {enum: [raw, normalized]}
-          metric: {enum: [area_pa_min, selected_area_percent, area_percent, rt_min, height_pa]}
+          metric: {enum: [area_pa_min, selected_area_percent, matched_area_percent, area_percent, rt_min, height_pa]}
           shifts: {type: object, additionalProperties: {type: number, minimum: -60, maximum: 60}}
       standardSource:
         type: object

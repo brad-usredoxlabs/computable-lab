@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from 'react'
 import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist'
+import { pdfCache } from '../../../shared/shell/viewRetention/viewRetention'
 // Vite emits this worker file as a static asset and gives us a URL; pdfjs
 // then spawns it as a Web Worker. Vendoring the worker URL through Vite
 // avoids cross-origin issues in dev and production builds alike.
@@ -42,8 +43,31 @@ export interface UsePdfDocumentResult {
   state: PdfLoadState
 }
 
-export function usePdfDocument(url: string | null, httpHeaders?: Record<string,string>): UsePdfDocumentResult {
+/**
+ * Optional retention key for the workspace tab continuity PDF cache. When
+ * provided, the bytes for {identity, artifactId, revision} are served from
+ * the bounded in-memory cache on a warm return — zero additional network
+ * downloads — and downloaded bytes are cached for the next activation.
+ * pdf.js detaches the ArrayBuffer it is given, so the cache always hands
+ * pdf.js a copy and keeps its own bytes intact.
+ */
+export interface PdfDocumentCacheKey {
+  identity: string
+  artifactId: string
+  revision: string
+}
+
+export function usePdfDocument(
+  url: string | null,
+  httpHeaders?: Record<string,string>,
+  cacheKey?: PdfDocumentCacheKey,
+): UsePdfDocumentResult {
   const [state, setState] = useState<PdfLoadState>({ kind: 'idle' })
+  // Depend on primitives so an unstable cacheKey object cannot retrigger the
+  // load effect on every render.
+  const cacheIdentity = cacheKey?.identity
+  const cacheArtifactId = cacheKey?.artifactId
+  const cacheRevision = cacheKey?.revision
 
   useEffect(() => {
     if (!url) {
@@ -56,14 +80,41 @@ export function usePdfDocument(url: string | null, httpHeaders?: Record<string,s
     let loadedDoc: PDFDocumentProxy | null = null
     let task: PDFDocumentLoadingTask | null = null
 
-    void loadPdfjs().then((pdfjsLib) => {
+    void loadPdfjs().then(async (pdfjsLib) => {
       if (cancelled) return
       // Worker setup happens at first real use only (d5attr repair).
       if (!workerConfigured) {
         pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
         workerConfigured = true
       }
-      task = pdfjsLib.getDocument({ url, ...(httpHeaders ? {httpHeaders} : {}) })
+      const cacheRef =
+        cacheIdentity !== undefined && cacheArtifactId !== undefined && cacheRevision !== undefined
+          ? { identity: cacheIdentity, artifactId: cacheArtifactId, revision: cacheRevision }
+          : undefined
+      let source: { url: string; httpHeaders?: Record<string,string> } | { data: ArrayBuffer }
+      if (cacheRef) {
+        const hit = pdfCache.get(cacheRef)
+        if (hit) {
+          // Warm return: serve retained bytes; pdf.js detaches what it is
+          // given, so hand it a copy and keep the cached bytes intact.
+          source = { data: hit.slice().buffer as ArrayBuffer }
+        } else {
+          const response = await fetch(url, { ...(httpHeaders ? { headers: httpHeaders } : {}) })
+          if (!response.ok) throw new Error(`PDF request failed: ${response.status}`)
+          const bytes = new Uint8Array(await response.arrayBuffer())
+          // Cache the completed download even if this mount was cancelled
+          // mid-flight: the bytes belong to the identity-scoped bounded cache,
+          // so the next activation is warm instead of discarding finished
+          // work. Only the pdf.js hand-off below stays cancel-guarded.
+          pdfCache.put(cacheRef, bytes)
+          if (cancelled) return
+          source = { data: bytes.slice().buffer as ArrayBuffer }
+        }
+      } else {
+        source = { url, ...(httpHeaders ? { httpHeaders } : {}) }
+      }
+      if (cancelled) return
+      task = pdfjsLib.getDocument(source)
       task.promise
         .then((doc) => {
           if (cancelled) {
@@ -94,7 +145,7 @@ export function usePdfDocument(url: string | null, httpHeaders?: Record<string,s
       if (task) void task.destroy()
       if (loadedDoc) void loadedDoc.destroy()
     }
-  }, [url, httpHeaders])
+  }, [url, httpHeaders, cacheIdentity, cacheArtifactId, cacheRevision])
 
   return { state }
 }

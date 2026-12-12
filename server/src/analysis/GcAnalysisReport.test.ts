@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import Fastify from 'fastify';
 import {gcAnalysisHarness,gcTestActor,gcTuple} from '../contracts/gcAnalysisHarness.js';
 import {inspectGcComparison} from './GcComparison.js';
-import {inspectGcReport,readGcReport,exportGcReport,gcCsvCell,gcReportHtml,gcReportCsv,registerGcReportRoutes} from './GcAnalysisReport.js';
+import {inspectGcReport,readGcReport,exportGcReport,gcCsvCell,gcReportHtml,gcReportCsv,gcReportMarkdown,gcSampleSummary,registerGcReportRoutes} from './GcAnalysisReport.js';
 import {contentHash,object} from '../revisions/RecordRevisionService.js';
 import {readGcAnalysisResults} from './GcAnalysis.js';
 import {AnalysisRunner} from './analysisRunner.js';
@@ -23,8 +23,19 @@ async function setup(partial=false){
 it('neutralizes spreadsheet text formulas and escapes every user-authored HTML field without changing numeric negatives or zero',()=>{
  expect(gcCsvCell('  =SUM(A1:A2)')).toBe('"\'  =SUM(A1:A2)"');expect(gcCsvCell('@IMPORT')).toBe('"\'@IMPORT"');expect(gcCsvCell('\tbad')).toBe('"\'\tbad"');expect(gcCsvCell('a,"b"')).toBe('"a,""b"""');expect(gcCsvCell(-2)).toBe('-2');expect(gcCsvCell(0)).toBe('0');expect(gcCsvCell(null)).toBe('');
  const pin={id:'SAFE',revisionRef:{id:'REV'}},report={title:'<script>alert(1)</script>',summary:'<img onerror=bad>',createdBy:'<user>',createdAt:'now',metric:{label:'Area',unit:'%',definition:'a < b'},columns:[{id:'a',label:'<sample>',role:'sample',denominator:1}],rows:[{label:'<compound>',compoundRef:{id:'<id>'},cells:{a:{value:0,diagnostic:'<unsafe>'}}}],interpretation:'A & B',notes:'<script>bad</script>',comparisonRef:pin,collectionRef:pin,annotatedStandardRef:pin,evidenceHash:'hash'};
- const legacy=gcReportCsv({...report,rows:[{...report.rows[0],compoundRef:undefined}]} as any,pin as any);expect(legacy.trim().split('\r\n')[1]).toMatch(/,"","","","",""$/);
+ const legacy=gcReportCsv({...report,rows:[{...report.rows[0],compoundRef:undefined}]} as any,pin as any);expect(legacy.trim().split('\r\n')[1]).toMatch(/,"","",0,1,,$/);
  const text=gcReportHtml(report as any,pin as any);expect(text).not.toContain('<script>');expect(text).toContain('&lt;compound&gt;');expect(text).toContain('&lt;sample&gt;');expect(text).toContain('<td>0');expect(text).toContain('A &amp; B');
+});
+
+it('derives the sample summary from report cells and escapes scientist-entered Markdown safely',()=>{
+ const pin={id:'SAFE',revisionRef:{id:'REV'}},metric={id:'area_pa_min',label:'Integrated area',unit:'pA·min',definition:'a | b `c`'};
+ const report={kind:'gc-analysis-report',id:'GCRPT-TEST',schemaVersion:1,title:'My|Report',notes:'line\nbreak',createdAt:'now',createdBy:'sci',runRef:{id:'RUN-X',revisionRef:{id:'R'}},review:{draftId:'D',revision:1},comparisonRef:pin,collectionRef:pin,evidenceHash:'h',metric,includeStandard:false,completeness:'partial',unresolvedCells:0,summary:'s',interpretation:'i',columns:[{id:'standard-reference',label:'Std',role:'standard-reference',denominator:null,diagnostic:''},{id:'EGG1',label:'E|GG',role:'sample',denominator:100,diagnostic:''},{id:'EGG2',label:'EGG2',role:'sample',denominator:400,diagnostic:''},{id:'EGG3',label:'EGG3',role:'sample',denominator:400,diagnostic:''}],rows:[{standardPeak:1,label:'Peak|1',compoundRef:{id:'CMP|1'},cells:{'standard-reference':{value:999,state:'matched',peak:1,diagnostic:''},EGG1:{value:20,state:'matched',peak:1,diagnostic:''},EGG2:{value:10,state:'matched',peak:1,diagnostic:''},EGG3:{value:15,state:'matched',peak:1,diagnostic:''}}},{standardPeak:2,label:'Missing',cells:{'standard-reference':{value:null,state:'unresolved',peak:null,diagnostic:''},EGG1:{value:null,state:'unresolved',peak:null,diagnostic:''},EGG2:{value:5,state:'excluded',peak:2,diagnostic:'Excluded'},EGG3:{value:null,state:'matched',peak:null,diagnostic:'denominator'}}}]} as any;
+ const summary=gcSampleSummary(report);expect(summary.rows[0]).toMatchObject({contributing:3,total:3,mean:15});expect(summary.rows[0]!.cvPercent).toBeCloseTo(33.33333333333333,8);expect(summary.rows[1]).toMatchObject({contributing:0,total:3,mean:null});
+ const md=gcReportMarkdown(report,pin as any);
+ expect(md).toContain('# My\\|Report');expect(md).toContain('E\\|GG');expect(md).toContain('Peak\\|1');expect(md).not.toContain('\nbreak');expect(md).toContain('a \\| b \\`c\\`');
+ expect(md).toContain('Contributing | Total samples');expect(md).toContain('| 3 | 3 | 15 | 33.33 |');expect(md).toContain('unavailable');expect(md).toContain('never zero');expect(md).toContain('Sample acquisitions');expect(md).toContain('RUN-X');expect(md).toContain('REV');
+ const csv=gcReportCsv(report,pin as any);const [header,...rows]=csv.trim().split('\r\n');expect(header.endsWith('"sample_summary_contributing","sample_summary_total","sample_summary_mean","sample_summary_cv_percent"')).toBe(true);expect(rows[0]!.endsWith(',3,3,15,'+String(summary.rows[0]!.cvPercent))).toBe(true);expect(rows[1]!.endsWith(',0,3,,')).toBe(true);
+ const html=gcReportHtml(report,pin as any);expect(html).toContain('CV (%)');expect(html).toContain('33.33');expect(html).toContain('Unavailable');expect(html).toContain('999');
 });
 
 it('previews and rejects without publishing; accepts once and exports the exact saved values and pinned evidence without integration',async()=>{

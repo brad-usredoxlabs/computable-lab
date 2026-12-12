@@ -119,8 +119,21 @@ async function finishGcAnalysis(ctx:AppContext,actor:string,intent:Record<string
  const prior=object(context.sample.target.payload),entries=(prior[policy.resultField]??[]) as any[];const measurement=await writeGcRecord(ctx,actor,{...context.sample.target,payload:{...prior,[policy.resultField]:[...entries,entry]}},context.sample.target),pin=await gcPin(ctx,actor,measurement,now);
  return {mode,measurementId:measurement.recordId,measurementRevisionId:pin.revisionRef.id,analysisRunId:job.run.recordId,analysisRunRevisionId:analysisRunRef.revisionRef.id,artifactId:artifact.record.recordId,artifactRevisionId:artifactRef.revisionRef.id,summary:entry.interpretation,recordFields:[{label:'Interpretation',value:entry.interpretation},{label:'Reviewed result rows',value:String(rows.length)},{label:'Unassigned content',value:intent.unassignedReason}]};
 }
+async function gcAnalysisMeasurements(ctx:AppContext,actor:string,acl:Awaited<ReturnType<AppContext["authorizationService"]["buildAclSnapshot"]>>){
+ const measurements=[];
+ for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(p.workingAnalysis||!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
+ return measurements;
+}
+export async function readGcSourceOptions(ctx:AppContext,actor:string,runId:string,view:'sources'|'standards'){
+ const acl=await ctx.authorizationService.buildAclSnapshot();
+ const run=await readGcRecord(ctx,actor,runId,'run',acl);
+ const annotatedStandards=await listAnnotatedStandards(ctx,actor,acl);
+ if(view==='standards') return {run,annotatedStandards};
+ const measurements=await gcAnalysisMeasurements(ctx,actor,acl);
+ return {run,annotatedStandards,sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements,acl)};
+}
 export async function readGcAnalysisView(ctx:AppContext,actor:string,runId:string){
- const acl=await ctx.authorizationService.buildAclSnapshot(),run=await readGcRecord(ctx,actor,runId,'run',acl),measurements=[],jobs=[];for(const record of await ctx.store.list({kind:'measurement'})){const p=object(record.payload);if(p.workingAnalysis||!p.gcMethodRef||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;measurements.push(record)}
+ const acl=await ctx.authorizationService.buildAclSnapshot(),run=await readGcRecord(ctx,actor,runId,'run',acl),measurements=await gcAnalysisMeasurements(ctx,actor,acl),jobs=[];
  for(const record of await ctx.store.list({kind:'analysis-run'})){if(object(record.payload).workingAnalysis||!await ctx.authorizationService.canAccess(actor,'read',record,acl))continue;const revision=await ctx.store.get(String(object(object(record.payload).revisionRef).id));if(object(object(object(revision?.payload).gcAnalysis).sourceRunRef).id===runId)jobs.push(record)}
  return {run,measurements,jobs,reports:await listGcReports(ctx,actor,runId,acl),comparisons:await listGcComparisons(ctx,actor,runId,acl),sampleSources:await gcCollectionSourceOptions(ctx,actor,measurements,acl),sampleCollections:await listGcSampleCollections(ctx,actor,runId,acl),annotatedStandards:await listAnnotatedStandards(ctx,actor,acl),policy:gcAnalysisPolicy()};
 }

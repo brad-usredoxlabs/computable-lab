@@ -1,6 +1,6 @@
 import {stageGcReport,registerGcReportRoutes} from './GcAnalysisReport.js';
 import {stageGcComparison,registerGcComparisonRoutes} from './GcComparison.js';
-import {stageGcSampleCollection,verifyGcCollectionIntegration} from './GcSampleCollection.js';
+import {stageGcSampleCollection,verifyGcCollectionIntegration,readGcSelectedCollection} from './GcSampleCollection.js';
 import {resolveGcFormIntent,gcIdentificationFields,verifyGcReference} from './GcFormProposal.js';
 import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
@@ -11,7 +11,7 @@ import type {RecordEnvelope} from '../store/types.js';
 import {object,contentHash,revisionRef} from '../revisions/RecordRevisionService.js';
 import {packageAnalysisInputs} from '../storage/acquisitionPackage.js';
 import {getAnalysisArtifactContent} from './analysisArtifactContent.js';
-import {gcAnalysisPolicy,stageGcAnalysis,normalizeGcThreshold,readGcAnalysisView} from './GcAnalysis.js';
+import {gcAnalysisPolicy,stageGcAnalysis,normalizeGcThreshold,readGcAnalysisView,readGcSourceOptions} from './GcAnalysis.js';
 import {AnalysisService} from './analysisService.js';
 import {gcReviewContext,gcWorkflowPolicy,gcRevisions,stageGcAttachment,stageGcCompletion,readGcRunReview,verifyGcAnalysisSources} from './GcWorkflow.js';
 
@@ -217,6 +217,19 @@ function draftAssignments(actor:string,now:()=>string,intent:Record<string,unkno
  return [...retained,...drafted];
 }
 
+/** Apply naming rules equally to a private draft and to a deliberately saved method. */
+export function projectGcIdentities(actor:string,now:()=>string,intent:Record<string,unknown>,analysis:Record<string,unknown>,measuredRt:Map<string,number>,peakArtifactId:string){
+ const assignments=(Array.isArray(analysis.compound_assignments)?analysis.compound_assignments:[]) as Array<Record<string,unknown>>;
+ const declared=Array.isArray(intent.assignments)?intent.assignments:[];
+ const merging=declared.length>0||(Array.isArray(intent.unassignedPeaks)&&intent.unassignedPeaks.length>0);
+ if(intent.operation==='identify-gc-standard'&&!merging&&intent.unavailable===undefined)throw new Error('An identification draft needs assignments, explicit measured peaks to clear or a declared unavailable component.');
+ const merged=merging?draftAssignments(actor,now,intent,assignments,assignments,measuredRt,peakArtifactId):assignments;
+ const unavailable=Array.isArray(intent.unavailable)?intent.unavailable:Array.isArray(object(analysis.standard).unavailable)?object(analysis.standard).unavailable as unknown[]:[];
+ const standard:Record<string,unknown>={...(object(analysis.standard)),...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),...(intent.elutionOrderAssumption?{elutionOrderAssumption:String(intent.elutionOrderAssumption)}:{})};
+ if(intent.unavailable!==undefined)standard.unavailable=unavailable;
+ return {merged, unavailable, standard};
+}
+
 export async function stageGcStandardIdentities(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string,adoption?:Record<string,unknown>){
  const method=await read(ctx,actor,intent.methodId,'gc-method');
  if(intent.operation==='identify-gc-standard'&&intent.analysisRunId){
@@ -250,14 +263,7 @@ export async function stageGcStandardIdentities(ctx:AppContext,actor:string,inte
   }
  }
  const prior=object(method.payload),analysis=object(prior.analysis);
- const assignments=(Array.isArray(analysis.compound_assignments)?analysis.compound_assignments:[]) as Array<Record<string,unknown>>;
- const declared=Array.isArray(intent.assignments)?intent.assignments:[];
- const merging=declared.length>0||(Array.isArray(intent.unassignedPeaks)&&intent.unassignedPeaks.length>0);
- if(intent.operation==='identify-gc-standard'&&!merging&&intent.unavailable===undefined)throw new Error('An identification draft needs assignments, explicit measured peaks to clear or a declared unavailable component.');
- const merged=merging?draftAssignments(actor,now,intent,assignments,assignments,measuredRt,peakArtifactId):assignments;
- const unavailable=Array.isArray(intent.unavailable)?intent.unavailable:Array.isArray(object(analysis.standard).unavailable)?object(analysis.standard).unavailable as unknown[]:[];
- const standard:Record<string,unknown>={...(object(analysis.standard)),...(intent.libraryId?{libraryId:String(intent.libraryId)}:{}),...(intent.elutionOrderAssumption?{elutionOrderAssumption:String(intent.elutionOrderAssumption)}:{})};
- if(intent.unavailable!==undefined)standard.unavailable=unavailable;
+ const {merged, unavailable, standard}=projectGcIdentities(actor,now,intent,analysis,measuredRt,peakArtifactId);
  if(intent.operation==='identify-gc-standard'){
   await save(ctx,{...method,payload:{...prior,analysis:{...analysis,compound_assignments:merged,standard}}},method);
   const revision=await gcRevisions(ctx,actor,now).capture((await ctx.store.get(method.recordId))!,actor,'derivation');
@@ -297,7 +303,15 @@ export async function readGcReview(ctx:AppContext,actor:string,input:{entryId?:s
 export function registerGcReviewRoutes(app:FastifyInstance,ctx:AppContext){
  registerGcComparisonRoutes(app,ctx);
  registerGcReportRoutes(app,ctx);
- app.get<{Params:{runId:string}}>('/runs/:runId/gc-analysis',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcAnalysisView(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(404).send({error:'GC_ANALYSIS_UNAVAILABLE',message:(error as Error).message})}});
+ app.get<{Params:{runId:string;collectionId:string;revisionId:string}}>('/runs/:runId/gc-analysis/collections/:collectionId/revisions/:revisionId',async(request,reply)=>{
+  reply.header('Cache-Control','no-store');
+  const actor=await ctx.localIdentityService.resolveRequestUser(request);
+  if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});
+  const {runId,collectionId,revisionId}=request.params;
+  try{return await readGcSelectedCollection(ctx,actor.userId,runId,collectionId,revisionId)}
+  catch(error){return reply.code(404).send({error:'GC_COLLECTION_UNAVAILABLE',message:(error as Error).message})}
+ });
+ app.get<{Params:{runId:string};Querystring:{view?:string}}>('/runs/:runId/gc-analysis',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{const view=request.query.view;if(view==='sources'||view==='standards')return await readGcSourceOptions(ctx,actor.userId,request.params.runId,view);return await readGcAnalysisView(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(404).send({error:'GC_ANALYSIS_UNAVAILABLE',message:(error as Error).message})}});
  for(const [path,key] of [['entries','entryId'],['measurements','measurementId']] as const)app.get<{Params:{id:string}}>(`/gc-review/${path}/:id`,async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcReview(ctx,actor.userId,{[key]:request.params.id})}catch(error){return reply.code(404).send({error:'GC_REVIEW_UNAVAILABLE',message:(error as Error).message})}});
  app.get<{Params:{runId:string}}>('/runs/:runId/gc-review',async(request,reply)=>{const actor=await ctx.localIdentityService.resolveRequestUser(request);if(!actor.userId)return reply.code(401).send({error:'UNAUTHENTICATED'});try{return await readGcRunReview(ctx,actor.userId,request.params.runId)}catch(error){return reply.code(404).send({error:'GC_REVIEW_UNAVAILABLE',message:(error as Error).message})}});
 }

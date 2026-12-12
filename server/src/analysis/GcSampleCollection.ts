@@ -2,7 +2,7 @@ import type {AppContext} from '../server.js';
 import type {RecordEnvelope} from '../store/types.js';
 import {contentHash,object,RecordRevisionService} from '../revisions/RecordRevisionService.js';
 import {gcReviewContext,gcMeasuredResult,gcPin,readGcRecord,stageGcAttachment,writeGcRecord} from './GcWorkflow.js';
-import {readAnnotatedStandard,type GcStandardPin} from './GcAnnotatedStandard.js';
+import {readAnnotatedStandard,readAnnotatedStandardRecord,type GcStandardPin} from './GcAnnotatedStandard.js';
 import {verifyAcquisitionPackage} from '../storage/acquisitionPackage.js';
 import {hashStream} from '../storage/acquisition.js';
 import {verifyGcAcquisitionCompatibility} from './GcAcquisitionCompatibility.js';
@@ -114,6 +114,20 @@ export async function readGcSampleCollectionView(ctx:AppContext,actor:string,ref
   rows.push({...member,available:!diagnostic,...(diagnostic?{diagnostic}:{}),attempts});
  }
  return {recordId:collection.record.recordId,ref:collection.ref,payload:{...collection.payload,samples:rows}};
+}
+/** Restore the selected acquisition set without scanning other collections or reports. */
+export async function readGcSelectedCollection(ctx:AppContext,actor:string,runId:string,collectionId:string,revisionId:string){
+ const acl=await ctx.authorizationService.buildAclSnapshot();
+ const run=await readGcRecord(ctx,actor,runId,'run',acl);
+ const ref={kind:'record',type:'gc-sample-collection',id:collectionId,revisionRef:{kind:'record',type:'record-revision',id:revisionId}};
+ const collection=await readGcSampleCollectionView(ctx,actor,ref,acl);
+ if(collection.payload.runRef.id!==runId)throw new Error('The selected sample collection belongs to another run.');
+ const standard=await readAnnotatedStandardRecord(ctx,actor,collection.payload.annotatedStandardRef,acl);
+ return {
+  run:{recordId:run.recordId,payload:{title:object(run.payload).title}},
+  annotatedStandards:[{recordId:standard.record.recordId,ref:standard.ref,payload:{title:standard.payload.title},available:true}],
+  sampleCollections:[collection],sampleSources:[],
+ };
 }
 export async function listGcSampleCollections(ctx:AppContext,actor:string,runId:string,snapshot?:AclSnapshot){
  const collections=[],acl=snapshot??await ctx.authorizationService.buildAclSnapshot();

@@ -23,6 +23,7 @@ export interface BoundResult {
 export interface ParentBinding {actionId:string;slotId:string;bindingId:string}
 export interface BoundTurn {conversationId:string;taskId:string;actionId?:string;expectedRevision:number;purpose:'continue'|'revise'|'new-task'}
 export interface ChatTurn {
+  discoveryScope?:string;
   messageId:string;requestHash:string;phase:'compiling'|'responded'|'failed';
   sources:Array<{recordId:string;revision:string;placementSnapshot?:Record<string,unknown>}>;
   finishedAt?:string;
@@ -59,6 +60,8 @@ export interface RuntimeAction {
 export interface RuntimeTask {
   composition?:CompositionState;
   compositionHistory?:CompositionState[];
+  /** Durable journey compiled from an ordinary chat objective (server-owned). */
+  promptJourney?:import('./PromptJourney.js').PromptJourneyPlan;
   taskId: string;
   requestId: string;
   prompt: string;

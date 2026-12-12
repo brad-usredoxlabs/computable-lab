@@ -158,9 +158,16 @@ export function openTabsReducer(state: OpenTabsState, action: OpenTabsAction): O
       let nextTabs: OpenTabState[]
       if (existingIndex >= 0) {
         // Replace the existing tab (updates refs) and optionally activate.
-        nextTabs = state.tabs.map((t, i) =>
-          i === existingIndex ? { ...t, tab: action.tab } : t,
-        )
+        nextTabs = state.tabs.map((entry, i) => {
+          if (i !== existingIndex) return entry
+          const before = entry.tab, after = action.tab
+          if (before.kind === 'gc-analysis' && after.kind === 'gc-analysis' && before.conversationId && after.conversationId &&
+              before.conversationId !== after.conversationId) {
+            const {conversation, ...rest} = entry
+            return {...rest, tab: after}
+          }
+          return {...entry, tab: after}
+        })
       } else {
         const newEntry = newOpenTabState(action.tab, action.seedBreadcrumb)
         nextTabs = [...state.tabs, newEntry]
@@ -409,6 +416,7 @@ export function defaultRightPaneMode(tab: WorkspaceTab): WorkspaceRightPaneMode 
     case 'collection':
     case 'splash':
     case 'registry':
+    case 'paper-intake':
       return 'ai'
     default: {
       const _exhaustive: never = tab
@@ -591,7 +599,19 @@ export function initialTabsState(userId?: string): OpenTabsState {
   if (typeof window === 'undefined') return stored
   if (window.history.state?.usr?.[SESSION_URL_STATE] && stored.tabs.length) return stored
   const decoded = decodeWorkspaceParams(window.location.search)
-  return decoded.state ?? stored
+  const strip = decoded.state
+  if (!strip) return stored
+  // The strip names the run, but cannot encode the analysis or selected chat.
+  // Restore that metadata only for the same user's matching GC bookmark.
+  const active = strip.tabs.find(entry => entry.tab.id === strip.activeTabId)
+  const local = stored.tabs.find(entry => entry.tab.id === strip.activeTabId)
+  if (active?.tab.kind !== 'gc-analysis' || local?.tab.kind !== 'gc-analysis' ||
+      active.tab.runId !== local.tab.runId || !local.tab.conversationId ||
+      window.location.pathname !== `/runs/${encodeURIComponent(active.tab.runId)}/analysis`) return strip
+  const owner = new URLSearchParams(window.location.search).get('agentConversation')
+  if (owner && owner !== local.tab.conversationId) return strip
+  const restored = {...active, tab: local.tab, conversation: local.conversation}
+  return {...strip, tabs: strip.tabs.map(entry => entry === active ? restored : entry)}
 }
 
 export function OpenTabsProvider({ userId, children }: OpenTabsProviderProps) {

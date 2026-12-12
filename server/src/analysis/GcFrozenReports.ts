@@ -5,11 +5,12 @@ import {readAnalysisDecision,gcFinalizationPolicy} from './GcFinalization.js';
 import type {GcStandardPin} from './GcAnnotatedStandard.js';
 import type {GcDecisionSnapshot} from './GcDecisionTypes.js';
 import type {GcReport} from './GcAnalysisReport.js';
+import {computeGcSampleSummary} from './GcSampleSummary.js';
 import {AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 
 export function frozenReportScope(snapshot:GcDecisionSnapshot){return {standard:snapshot.standard,samples:snapshot.samples,issues:snapshot.issues,unavailable:snapshot.unavailable,configuration:snapshot.configuration}}
 export function frozenReportValues(snapshot:GcDecisionSnapshot){
- const columns=snapshot.matrix.columns.filter(c=>snapshot.includeStandard||c.role!=='standard-reference'),rows=snapshot.matrix.rows.map(r=>({...r,cells:Object.fromEntries(columns.map(c=>{const cell=r.cells[c.id]!,value=cell[snapshot.metric.id as keyof typeof cell];return [c.id,{value:typeof value==='number'?value:null,state:cell.state,peak:cell.peak,diagnostic:cell.diagnostic}]}))}));
+ const columns=snapshot.matrix.columns.filter(c=>snapshot.includeStandard||c.role!=='standard-reference'),rows=snapshot.matrix.rows.map(r=>({...r,cells:Object.fromEntries(columns.map(c=>{const cell=r.cells[c.id]!,value=cell[snapshot.metric.id as keyof typeof cell];return [c.id,{value:typeof value==='number'?value:null,state:cell.state,peak:cell.peak,diagnostic:cell.diagnostic,...(cell.alignmentSourceSampleId?{alignmentSourceSampleId:cell.alignmentSourceSampleId}:{}),...(cell.matchBasis?{rtMin:typeof cell.rt_min==='number'?cell.rt_min:null,matchBasis:cell.matchBasis,alignedExpectedRtMin:typeof cell.alignedExpectedRtMin==='number'?cell.alignedExpectedRtMin:null}:{})}]}))}));
  return {columns,rows};
 }
 /** Version-2 readers verify frozen native lineage, never reinterpret it as a
@@ -32,6 +33,7 @@ export async function readFrozenGcResult(ctx:AppContext,actor:string,raw:unknown
 }
 export async function frozenGcReportJson(ctx:AppContext,actor:string,ref:unknown){
  const saved=await readFrozenGcResult(ctx,actor,ref,'report'),comparison=await readFrozenGcResult(ctx,actor,saved.payload.comparisonRef,'comparison'),collection=await readFrozenGcResult(ctx,actor,saved.payload.collectionRef,'collection'),d=saved.decision;
- return {format:'computable-lab-gc-analysis-report',version:2,reportRef:saved.ref,report:saved.payload,comparison:comparison.payload,collection:collection.payload,decisionRef:d.ref,decision:d.payload,sampleIntegrations:d.payload.snapshot.samples.map(s=>({sampleId:s.id,state:s.state,integration:s.bindings.integrationRef?{ref:s.bindings.integrationRef,parameters:s.parameters,engineRef:s.bindings.engineRef}:null}))};
+ // Derived at export time from the authorized frozen payload; the stored, hash-locked v2 payload is never modified.
+ return {format:'computable-lab-gc-analysis-report',version:2,reportRef:saved.ref,report:saved.payload,sampleSummary:computeGcSampleSummary({columns:saved.payload.columns as GcReport['columns'],rows:saved.payload.rows as GcReport['rows'],metric:saved.payload.metric as GcReport['metric']}),comparison:comparison.payload,collection:collection.payload,decisionRef:d.ref,decision:d.payload,sampleIntegrations:d.payload.snapshot.samples.map(s=>({sampleId:s.id,state:s.state,integration:s.bindings.integrationRef?{ref:s.bindings.integrationRef,parameters:s.parameters,engineRef:s.bindings.engineRef}:null}))};
 }
 export function asFrozenReport(payload:Record<string,unknown>):GcReport{return payload as unknown as GcReport}

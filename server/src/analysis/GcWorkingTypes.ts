@@ -1,4 +1,6 @@
 /** Transport data shared by the native GC owner and the visual analyzer. */
+import type { GcRetentionAlignmentRecord } from "./GcRetentionAlignment.js";
+export type { GcRetentionAlignmentRecord } from "./GcRetentionAlignment.js";
 export interface GcWorkingSource {
   folder?: { deviceId: string; directoryKey: string };
   measurementId?: string;
@@ -15,6 +17,9 @@ export interface WorkingSample {
     samplePeak: number | null;
     reason?: string;
   }>;
+  /** Explicitly applied two-anchor retention alignment. Optional so unaligned
+   * working analyses remain valid; absence means no alignment is applied. */
+  alignment?: GcRetentionAlignmentRecord;
 }
 export interface GcWorkingConfiguration extends Record<string, unknown> {
   reporting?:{notes?:string;includeStandard?:boolean};
@@ -82,10 +87,22 @@ export interface GcWorkingCell {
   state: string;
   diagnostic: string;
   selected_area_percent: number | null;
+  matched_area_percent?: number | null;
   area_pa_min: number | null;
+  /** Measured sample retention time at the supplying peak, minutes. Always
+   * the measured value; an alignment never rewrites it. */
   rt_min: number | null;
   height_pa: number | null;
   area_percent: number | null;
+  /** Which retention-time basis centred the match window: the measured
+   * standard RT, or the applied alignment's expected RT. Absent when no
+   * alignment moved the expectation (the legacy basis). */
+  matchBasis?: "standard-rt" | "aligned-rt";
+  /** Sample whose reviewed landmarks provided the shared standard. */
+  alignmentSourceSampleId?: string;
+  /** The alignment-expected sample retention time (minutes) behind an
+   * `aligned-rt` basis. Present only when matchBasis is `aligned-rt`. */
+  alignedExpectedRtMin?: number | null;
 }
 export interface GcWorkingEvidence {
   standardReview?:GcStandardReviewEvidence;
@@ -118,6 +135,7 @@ export interface GcWorkingEvidence {
       label: string;
       role: string;
       denominator: number | null;
+      matchedAreaTotal?: number | null;
       diagnostic: string;
     }>;
     rows: Array<{
@@ -128,6 +146,12 @@ export interface GcWorkingEvidence {
     }>;
   };
   diagnostics: Record<string, string>;
+  /** Per-sample reasons an applied alignment is not being used (drift or an
+   * invalid record). Alignment data is retained; matching falls back to the
+   * measured windows and says so. */
+  alignmentDiagnostics?: Record<string, string>;
+  /** Effective fit owner for each sample with an active matching projection. */
+  alignmentSources?: Record<string, string>;
   unavailable: Array<{ label: string; reason: string }>;
   parameterSchema: Record<string, unknown>;
 }

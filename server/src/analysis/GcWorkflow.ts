@@ -59,28 +59,32 @@ export async function gcReviewContext(ctx:AppContext,actor:string,input:{entryId
  if(object(object(pkg.payload).sourceRunRef).id!==run.recordId||input.runId&&input.runId!==run.recordId)throw new Error('GC input belongs to another run.');
  return {target,run,method,pkg,contextKey:input.entryId?'entryRef':'measurementRef',runList:input.entryId?'analysisRunRefs':'gcRunRefs',sourceContext:object(p.gcSourceContext)};
 }
-async function measuredResult(ctx:AppContext,actor:string,input:{entryId?:unknown;measurementId?:unknown;runId?:unknown;analysisRunId?:unknown},historical=false,allowEmpty=false){
- const context=await gcReviewContext(ctx,actor,input),run=await readGcRecord(ctx,actor,input.analysisRunId,'analysis-run'),p=object(run.payload),revision=await readGcRecord(ctx,actor,object(p.revisionRef).id,'analysis-revision'),binding=object(object(revision.payload).gcReview),refs=object(object(p.outputManifest).artifactRefs);
+async function measuredResult(ctx:AppContext,actor:string,input:{entryId?:unknown;measurementId?:unknown;runId?:unknown;analysisRunId?:unknown},historical=false,allowEmpty=false,snapshot?:AclSnapshot,peaksOnly=false){
+ const acl=snapshot??await ctx.authorizationService.buildAclSnapshot();
+ const context=await gcReviewContext(ctx,actor,input,acl),run=await readGcRecord(ctx,actor,input.analysisRunId,'analysis-run',acl),p=object(run.payload),revision=await readGcRecord(ctx,actor,object(p.revisionRef).id,'analysis-revision',acl),binding=object(object(revision.payload).gcReview),refs=object(object(p.outputManifest).artifactRefs);
  if(p.status!=='succeeded'||!((object(context.target.payload)[context.runList]??[]) as Array<{id:string}>).some(ref=>ref.id===run.recordId)||object(binding[context.contextKey]).id!==context.target.recordId||object(binding.methodRef).id!==context.method.recordId||object(binding.acquisitionPackageRef).id!==context.pkg.recordId)throw new Error('Choose a successful integration belonging to this acquisition and method.');
  if(historical){
   // Historical inspection verifies immutable source snapshots and output ownership.
   // Current source bytes/settings are still required by every native Save/Run owner.
   const pins=[binding.methodRef,binding.acquisitionPackageRef,binding[context.contextKey],...(binding.inputReferencePins as unknown[]??[])] as Array<{id:string;revisionRef?:{id:string}}>;
-  for(const pin of pins){if(!pin.revisionRef)throw new Error('Historical integration source has no pinned revision.');await readGcRecord(ctx,actor,pin.id);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision');await new RecordRevisionService(ctx.store).read(pin.revisionRef,pin.id)}
- }else await verifyGcAnalysisSources(ctx,actor,context,revision);
+  for(const pin of pins){if(!pin.revisionRef)throw new Error('Historical integration source has no pinned revision.');await readGcRecord(ctx,actor,pin.id,undefined,acl);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision',acl);await new RecordRevisionService(ctx.store).read(pin.revisionRef,pin.id)}
+ }else await verifyGcAnalysisSources(ctx,actor,context,revision,acl);
  const recipe=parse(readFileSync(new URL('../../../config/analysis/gc-integration.yaml',import.meta.url),'utf8')),artifacts:Record<string,RecordEnvelope>={},values:Record<string,unknown>={};
- for(const name of [recipe.outputs.signal,recipe.outputs.peaks]){const artifact=await readGcRecord(ctx,actor,object(refs[name]).artifactRecordId,'analysis-output-artifact'),ap=object(artifact.payload);if(object(ap.runRef).id!==run.recordId||ap.name!==name)throw new Error('The GC artifact belongs to another integration.');if(ap.dataReferenceRef)await readGcRecord(ctx,actor,object(ap.dataReferenceRef).id,'data-reference');const content=ap.inlineValue!==undefined?ap.inlineValue:(await getAnalysisArtifactContent(ctx,artifact.recordId)).content;artifacts[name]=artifact;values[name]=content}
+ for(const name of [recipe.outputs.signal,recipe.outputs.peaks]){const artifact=await readGcRecord(ctx,actor,object(refs[name]).artifactRecordId,'analysis-output-artifact',acl),ap=object(artifact.payload);if(object(ap.runRef).id!==run.recordId||ap.name!==name)throw new Error('The GC artifact belongs to another integration.');if(ap.dataReferenceRef)await readGcRecord(ctx,actor,object(ap.dataReferenceRef).id,'data-reference',acl);artifacts[name]=artifact;if(peaksOnly && name===recipe.outputs.signal)continue;const content=ap.inlineValue!==undefined?ap.inlineValue:(await getAnalysisArtifactContent(ctx,artifact.recordId)).content;values[name]=content}
  const table=object(values[recipe.outputs.peaks]),rows=table.rows;if(!Array.isArray(rows)||!allowEmpty&&!rows.length)throw new Error('The integration has no measured peak table.');return {...context,analysisRun:run,revision,artifacts,values,rows:rows as Record<string,unknown>[],columns:table.columns??[],recipe};
 }
 export const gcWorkingResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2])=>measuredResult(ctx,actor,input,false,true);
+/** Private naming needs only the measured rows. Still authorize both output references. */
+export const gcIdentityResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2])=>measuredResult(ctx,actor,input,false,true,undefined,true);
 export const gcMeasuredResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2])=>measuredResult(ctx,actor,input);
 /** Read-only historical evidence; never used to admit a new save or execution. */
-export const gcHistoricalResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2])=>measuredResult(ctx,actor,input,true);
+export const gcHistoricalResult=(ctx:AppContext,actor:string,input:Parameters<typeof measuredResult>[2],snapshot?:AclSnapshot,peaksOnly=false)=>measuredResult(ctx,actor,input,true,false,snapshot,peaksOnly);
 /** A saved result keeps its original input identities even if a mutable NAS
  * file or a source record is subsequently edited. Drift requires new review. */
-export async function verifyGcAnalysisSources(ctx:AppContext,actor:string,context:Awaited<ReturnType<typeof gcReviewContext>>,revision:RecordEnvelope){
+export async function verifyGcAnalysisSources(ctx:AppContext,actor:string,context:Awaited<ReturnType<typeof gcReviewContext>>,revision:RecordEnvelope,snapshot?:AclSnapshot){
+ const acl=snapshot??await ctx.authorizationService.buildAclSnapshot();
  const binding=object(object(revision.payload).gcReview),pins=[binding.acquisitionPackageRef,...(binding.inputReferencePins as unknown[]??[])] as Array<{id:string;revisionRef?:{id:string}}>;
- for(const pin of pins){if(!pin.revisionRef)continue;const current=await readGcRecord(ctx,actor,pin.id);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision');const frozen=await new RecordRevisionService(ctx.store).read(pin.revisionRef,pin.id);if(contentHash(current.payload)!==frozen.payload.contentHash)throw new Error('A pinned GC input changed. Review a new integration.');}
+ for(const pin of pins){if(!pin.revisionRef)continue;const current=await readGcRecord(ctx,actor,pin.id,undefined,acl);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision',acl);const frozen=await new RecordRevisionService(ctx.store).read(pin.revisionRef,pin.id);if(contentHash(current.payload)!==frozen.payload.contentHash)throw new Error('A pinned GC input changed. Review a new integration.');}
  await verifyAcquisitionPackage(ctx,context.pkg.recordId);
  const methodPin=object(object(binding.methodRef).revisionRef);if(typeof methodPin.id==='string'){
   const old=await new RecordRevisionService(ctx.store).read({id:methodPin.id},context.method.recordId),recipe=(value:unknown)=>{
@@ -96,7 +100,7 @@ export async function verifyGcAnalysisSources(ctx:AppContext,actor:string,contex
   };
   if(contentHash(recipe(old.payload.snapshot))!==contentHash(recipe(context.method.payload)))throw new Error('The GC method changed after integration. Review a new integration before naming peaks.');
  }
- for(const document of (context.sourceContext.sourceDocuments??[]) as Array<{ref:{id:string;revisionRef:{id:string}}}>){await readGcRecord(ctx,actor,document.ref.id,'data-reference');const frozen=await new RecordRevisionService(ctx.store).read(document.ref.revisionRef,document.ref.id),p=object(frozen.payload.snapshot),hash=await hashStream(await ctx.storageService.getProvider(String(p.storageDeviceId)).read(String(p.path)));if(hash.contentHash!==p.contentHash||hash.sizeBytes!==p.sizeBytes)throw new Error('A pinned GC reference document changed. Review its original source.');}
+ for(const document of (context.sourceContext.sourceDocuments??[]) as Array<{ref:{id:string;revisionRef:{id:string}}}>){await readGcRecord(ctx,actor,document.ref.id,'data-reference',acl);const frozen=await new RecordRevisionService(ctx.store).read(document.ref.revisionRef,document.ref.id),p=object(frozen.payload.snapshot),hash=await hashStream(await ctx.storageService.getProvider(String(p.storageDeviceId)).read(String(p.path)));if(hash.contentHash!==p.contentHash||hash.sizeBytes!==p.sizeBytes)throw new Error('A pinned GC reference document changed. Review its original source.');}
 }
 export async function stageGcCompletion(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string,adoption?:Record<string,unknown>){
  const policy=gcWorkflowPolicy(),result=await gcMeasuredResult(ctx,actor,intent),assignments=((object(object(result.method.payload).analysis).compound_assignments??[]) as Record<string,any>[]).filter(assignment=>object(object(assignment.provenance).source_run_ref).id===result.analysisRun.recordId),named=new Set(assignments.map(assignment=>String(object(assignment.provenance).source_peak_label)));

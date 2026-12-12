@@ -172,6 +172,9 @@ interface AiTestBody {
   baseUrl?: unknown;
   apiKey?: unknown;
   model?: unknown;
+  /** The saved profile being tested. A blank `apiKey` then means "use the key
+   *  stored on THIS profile" rather than the global inference block. */
+  profile?: unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -484,9 +487,22 @@ export class ConfigHandlers {
     const baseUrl = typeof body?.baseUrl === 'string' ? body.baseUrl.trim() : '';
     const model = typeof body?.model === 'string' ? body.model.trim() : '';
     const postedApiKey = typeof body?.apiKey === 'string' ? body.apiKey.trim() : undefined;
+    // Resolution order: the key just typed in the form, then the key stored on
+    // the PROFILE under test, then the global inference key. The profile step
+    // is load-bearing: testing a saved profile used to fall straight through
+    // to ai.inference.apiKey — the ACTIVE provider's secret — so a profile
+    // pointing at a different host authenticated with the wrong key and the
+    // remote answered 401 "missing or wrong API key" even though the profile's
+    // own key was stored correctly.
+    const profileName = typeof body?.profile === 'string' ? body.profile.trim() : '';
+    const profileKey = profileName
+      ? this.appConfig.ai?.profiles?.[profileName]?.inference?.apiKey
+      : undefined;
     const apiKey = postedApiKey && postedApiKey.length > 0
       ? postedApiKey
-      : this.appConfig.ai?.inference?.apiKey;
+      : typeof profileKey === 'string' && profileKey.length > 0
+        ? profileKey
+        : this.appConfig.ai?.inference?.apiKey;
     const provider = body?.provider === 'openai' || body?.provider === 'openai-compatible'
       ? body.provider
       : 'openai-compatible';

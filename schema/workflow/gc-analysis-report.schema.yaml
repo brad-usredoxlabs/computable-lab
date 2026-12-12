@@ -17,7 +17,7 @@ properties:
 $defs:
   comparisonRef:
     $ref: https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml#/$defs/reference
-  metricId: {enum: [selected_area_percent, area_pa_min, rt_min, height_pa, area_percent]}
+  metricId: {enum: [selected_area_percent, matched_area_percent, area_pa_min, rt_min, height_pa, area_percent]}
   inspection:
     type: object
     additionalProperties: false

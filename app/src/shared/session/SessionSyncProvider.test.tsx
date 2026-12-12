@@ -1,11 +1,11 @@
-import {useEffect} from 'react'
-import {act,cleanup,render,screen} from '@testing-library/react'
+import {useEffect,useState} from 'react'
+import {act,cleanup,render,screen,fireEvent} from '@testing-library/react'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 import {MemoryRouter,Route,Routes,useLocation,useParams} from 'react-router-dom'
 import {OpenTabsProvider,useOpenTabs} from '../shell/OpenTabsContext'
 import {HomeRedirect} from '../shell/HomeRedirect'
 import {TabUrlSync} from '../shell/TabUrlSync'
-import {SessionSyncProvider} from './SessionSyncProvider'
+import {SessionSyncProvider,useVerifiedSessionRoute} from './SessionSyncProvider'
 import {SESSION_URL_STATE} from './sessionNavigation'
 
 const {getSession,putSession}=vi.hoisted(()=>({getSession:vi.fn(),putSession:vi.fn()}))
@@ -43,4 +43,20 @@ it('restores an automatically written URL on a later load instead of treating it
  mount('/runs/RUN-LOCAL?ws=run:RUN-LOCAL&wsa=run:RUN-LOCAL',{[SESSION_URL_STATE]:true});await flush()
  expect(getSession).toHaveBeenCalledTimes(1)
  expect(screen.getByRole('heading').textContent).toBe('RUN-REMOTE')
+})
+
+it('only shares a controller-verified GC bookmark, including when the browser hides the page',async()=>{
+ function Bookmark(){
+  const [valid,setValid]=useState(false);
+  useVerifiedSessionRoute(valid);
+  return <button onClick={()=>setValid(true)}>Verify action</button>;
+ }
+ const path='/runs/R1/analysis?agentConversation=C&agentTask=T&agentAction=A';
+ getSession.mockResolvedValue({session:{tabs:[]}});
+ render(<OpenTabsProvider><MemoryRouter initialEntries={[path]}><SessionSyncProvider><Bookmark/></SessionSyncProvider></MemoryRouter></OpenTabsProvider>);
+ await flush();await advance();
+ act(()=>window.dispatchEvent(new Event('pagehide')));
+ expect(putSession).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Verify action'}));await advance();
+ expect(putSession).toHaveBeenCalledWith(expect.objectContaining({route:path}));
 })

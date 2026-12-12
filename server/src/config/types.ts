@@ -226,8 +226,10 @@ export interface AIConfig {
  * meaningful when the inference provider is a llama.cpp server.
  */
 export interface WarmupConfig {
-  /** Master switch (default false). */
+  /** Enable graph warming and supply the default for chatEnabled. Defaults to false. */
   enabled?: boolean;
+  /** Override memory-only next-turn warming for a qualified local chat backend. */
+  chatEnabled?: boolean;
   /** Quiet period after a graph mutation before warming fires (default 2000). */
   debounceMs?: number;
   /** Persist warmed contexts via llama.cpp --slot-save-path (default false). */

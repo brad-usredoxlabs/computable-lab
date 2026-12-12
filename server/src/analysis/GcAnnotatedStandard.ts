@@ -69,17 +69,18 @@ export async function readAnnotatedStandardRecord(ctx:AppContext,actor:string,ra
  return {record,payload,ref,snapshots};
 }
 
-export async function readAnnotatedStandard(ctx:AppContext,actor:string,raw:unknown){
- const {record,payload,ref,snapshots}=await readAnnotatedStandardRecord(ctx,actor,raw);
- const source=await gcHistoricalResult(ctx,actor,{measurementId:payload.sources.measurement.id,analysisRunId:payload.sources.integration.id});
+export async function readAnnotatedStandard(ctx:AppContext,actor:string,raw:unknown,peaksOnly=false){
+ const acl=await ctx.authorizationService.buildAclSnapshot();
+ const {record,payload,ref,snapshots}=await readAnnotatedStandardRecord(ctx,actor,raw,acl);
+ const source=await gcHistoricalResult(ctx,actor,{measurementId:payload.sources.measurement.id,analysisRunId:payload.sources.integration.id},acl,peaksOnly);
  for(const [role,id]of [['method',source.method.recordId],['acquisition',source.pkg.recordId],['integrationRevision',source.revision.recordId],['peaks',source.artifacts[source.recipe.outputs.peaks]!.recordId],['signal',source.artifacts[source.recipe.outputs.signal]!.recordId]])if(payload.sources[role as keyof typeof payload.sources]?.id!==id)throw new Error('The annotated standard source lineage differs from its integration.');
  const frozenAssignments=(object(object(snapshots.method!.payload).analysis).compound_assignments??[]) as Record<string,any>[];
  if(contentHash(payload.assignments)!==payload.assignmentHash||contentHash(frozenAssignments.filter(a=>object(object(a.provenance).source_run_ref).id===source.analysisRun.recordId))!==payload.assignmentHash)throw new Error('The annotated standard identities differ from their frozen method.');
  const resolved={...source,target:snapshots.measurement!,method:snapshots.method!,pkg:snapshots.acquisition!,sourceContext:object(object(snapshots.measurement!.payload).gcSourceContext)};
- await verifyGcAnalysisSources(ctx,actor,resolved,source.revision);
+ await verifyGcAnalysisSources(ctx,actor,resolved,source.revision,acl);
  for(const artifact of Object.values(source.artifacts)){
   const dataRef=object(object(artifact.payload).dataReferenceRef);if(!dataRef.id)continue;
-  const data=object((await readGcRecord(ctx,actor,dataRef.id,'data-reference')).payload),hash=await hashStream(await ctx.storageService.getProvider(String(data.storageDeviceId)).read(String(data.path)));
+  const data=object((await readGcRecord(ctx,actor,dataRef.id,'data-reference',acl)).payload),hash=await hashStream(await ctx.storageService.getProvider(String(data.storageDeviceId)).read(String(data.path)));
   if(hash.contentHash!==data.contentHash||hash.sizeBytes!==data.sizeBytes)throw new Error('Pinned annotated-standard artifact bytes changed.');
  }
  return {record,payload,ref,source:resolved};

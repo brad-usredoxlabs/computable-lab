@@ -11,9 +11,14 @@ import {getAnalysisArtifactContent} from './analysisArtifactContent.js';
 
 export const GC_COMPARISON_SCHEMA='https://computable-lab.com/schema/computable-lab/gc-comparison.schema.yaml';
 export const GC_COMPARISON_REQUEST='https://computable-lab.com/schema/computable-lab/workflow/gc-comparison.schema.yaml';
-export const gcMatrixPolicy=()=>parse(readFileSync(new URL('../../../config/analysis/gc-comparison.yaml',import.meta.url),'utf8')) as {
- version:number;defaultMetric:string;workingDefaultMetric:string;interpretation:string;metrics:Array<{id:string;label:string;unit:string;definition:string}>;
-};
+type MatrixMetric = {id:string; label:string; unit:string; definition:string};
+export function gcMatrixPolicy(scope?: 'working') {
+ const {workingMetrics, ...policy} = parse(readFileSync(new URL('../../../config/analysis/gc-comparison.yaml',import.meta.url),'utf8')) as {
+  version:number; defaultMetric:string; workingDefaultMetric:string; interpretation:string; metrics:MatrixMetric[]; workingMetrics?:MatrixMetric[];
+ };
+ // The original comparison policy is also part of the evidence hash in v1 records.
+ return scope === 'working' ? {...policy, metrics:[...(workingMetrics ?? []), ...policy.metrics]} : policy;
+}
 type Peak=Record<string,unknown>;
 export interface GcMatrixMatch {sampleId:string;standardPeak:number;samplePeak:number|null;reason?:string}
 interface Target {standardPeak:number;label:string;compoundRef?:Record<string,unknown>;group?:Record<string,unknown>;rtMin:number|null;rtWindowMin:number;supported:boolean;diagnostic:string}
@@ -62,24 +67,34 @@ async function comparisonContext(ctx:AppContext,actor:string,ref:unknown,full=fa
  return {collection,standard,standardRows,targets,samples,evidenceHash};
 }
 type Context=Awaited<ReturnType<typeof comparisonContext>>;
-const candidates=(target:Target,sample:Sample)=>target.supported&&target.rtMin!==null?sample.rows.filter(row=>finite(row.rt_min)&&Math.abs(row.rt_min-target.rtMin!)<=target.rtWindowMin+1e-9):[];
-export function suggestGcMatrixMatches(context:Pick<Context,'targets'|'samples'>,selection:number[]):GcMatrixMatch[]{
+/** expectedRts maps `sampleId:standardPeak` to the retention time the standard
+ * peak is expected at in that sample (e.g. through an applied retention
+ * alignment). Absent keys fall back to the measured standard RT, so callers
+ * without alignment behavior is unchanged. */
+export type GcExpectedTimes=Record<string,number>;
+/** nativeBasis marks `sampleId:standardPeak` cells of an aligned sample that
+ * fall outside the alignment's anchor bracket: they keep the ordinary
+ * native-RT matching rule and are labelled with the standard-rt basis. */
+export type GcNativeBasis=Record<string,true>;
+const expectedTime=(target:Target,sampleId:string,expectedRts:GcExpectedTimes)=>expectedRts[sampleId+':'+target.standardPeak]??target.rtMin;
+const candidates=(target:Target,sample:Sample,expectedRts:GcExpectedTimes={})=>{const expected=expectedTime(target,sample.id,expectedRts);return target.supported&&expected!==null?sample.rows.filter(row=>finite(row.rt_min)&&Math.abs(row.rt_min-expected)<=target.rtWindowMin+1e-9):[]};
+export function suggestGcMatrixMatches(context:Pick<Context,'targets'|'samples'>,selection:number[],expectedRts:GcExpectedTimes={}):GcMatrixMatch[]{
  const targets=context.targets.filter(t=>selection.includes(t.standardPeak));
  return context.samples.flatMap(sample=>targets.map(target=>{
-  const choices=candidates(target,sample),peak=choices.length===1?choices[0]!.peak:null;
+  const choices=candidates(target,sample,expectedRts),peak=choices.length===1?choices[0]!.peak:null;
   // Overlapping RT windows never silently reuse one sample peak for two compounds.
-  const unique=peak!==null&&!targets.some(other=>other!==target&&candidates(other,sample).some(row=>row.peak===peak));
+  const unique=peak!==null&&!targets.some(other=>other!==target&&candidates(other,sample,expectedRts).some(row=>row.peak===peak));
   return {sampleId:sample.id,standardPeak:target.standardPeak,samplePeak:unique?peak as number:null};
  }));
 }
 
-export function buildGcComparisonMatrix(context:Pick<Context,'targets'|'samples'|'standardRows'>,selection:number[],matches:GcMatrixMatch[]){
+export function buildGcComparisonMatrix(context:Pick<Context,'targets'|'samples'|'standardRows'>,selection:number[],matches:GcMatrixMatch[],expectedRts:GcExpectedTimes={},nativeBasis:GcNativeBasis={}){
  if(!selection.length||new Set(selection).size!==selection.length||selection.some(peak=>!context.targets.some(t=>t.standardPeak===peak)))throw new Error('Select a nonempty subset of the annotated standard’s measured compound peaks.');
  const targets=context.targets.filter(t=>selection.includes(t.standardPeak)),wanted=new Set(context.samples.flatMap(s=>targets.map(t=>s.id+':'+t.standardPeak))),seen=new Set<string>();
  for(const match of matches){const key=match.sampleId+':'+match.standardPeak;if(!wanted.has(key)||seen.has(key))throw new Error('Each selected compound needs exactly one match decision per collection sample.');seen.add(key)}
  if(seen.size!==wanted.size)throw new Error('Each selected compound needs an explicit peak or unresolved decision for every sample.');
  const columns=[{id:'standard-reference',label:'Standard (reference)',role:'standard-reference' as const,denominator:null as number|null,diagnostic:''},...context.samples.map(s=>({id:s.id,label:s.label,role:'sample' as const,denominator:null as number|null,diagnostic:s.diagnostic}))];
- type Cell={peak:number|null;state:'matched'|'unresolved'|'awaiting-integration'|'unusable';diagnostic:string;selected_area_percent:number|null;area_pa_min:number|null;rt_min:number|null;height_pa:number|null;area_percent:number|null};
+ type Cell={peak:number|null;state:'matched'|'unresolved'|'awaiting-integration'|'unusable';diagnostic:string;selected_area_percent:number|null;area_pa_min:number|null;rt_min:number|null;height_pa:number|null;area_percent:number|null;matchBasis?:'standard-rt'|'aligned-rt';alignedExpectedRtMin?:number|null};
  const rows=targets.map(t=>({standardPeak:t.standardPeak,label:t.label,...(t.compoundRef?{compoundRef:t.compoundRef}:t.group?{group:t.group}:{}),cells:{} as Record<string,Cell>}));
  for(const column of columns){
   const sample=context.samples.find(s=>s.id===column.id),table=sample?.rows??context.standardRows,used=new Set<number>();
@@ -89,13 +104,19 @@ export function buildGcComparisonMatrix(context:Pick<Context,'targets'|'samples'
    if(sample&&peak!==null){
     if(!target.supported)throw new Error('An unresolved standard identity cannot establish an individual sample match.');
     if(!row||!finite(row.rt_min)||used.has(peak))throw new Error('Choose one distinct measured sample peak per compound.');used.add(peak);
-    if(Math.abs(row.rt_min-target.rtMin!)>target.rtWindowMin+1e-9&&!match?.reason?.trim())throw new Error('A match outside the standard RT window needs an explicit override reason.');
+    if(Math.abs(row.rt_min-expectedTime(target,sample.id,expectedRts)!)>target.rtWindowMin+1e-9&&!match?.reason?.trim())throw new Error('A match outside the standard RT window needs an explicit override reason.');
    }
    const usable=target.supported&&!sample?.diagnostic?area(row):null;
    const state:Cell['state']=sample?.diagnostic||!target.supported?'unusable':sample?.state==='awaiting-integration'?'awaiting-integration':!row?'unresolved':usable===null?'unusable':'matched';
-   const count=sample?candidates(target,sample).length:0;
+   const count=sample?candidates(target,sample,expectedRts).length:0;
    const diagnostic=sample?.diagnostic||target.diagnostic||(state==='awaiting-integration'?'No successful integration is selected.':state==='unresolved'?(count>1?'Multiple RT candidates; choose a measured peak.':count===1?'No peak selected; review the candidate and any overlapping RT windows.':'No accepted peak selected in the RT window; absence is not established.'):state==='unusable'?'Saturated, negative or missing area.':match?.reason??'');
-   rows[index]!.cells[column.id]={peak,state,diagnostic:[diagnostic,...(target.group?['Co-eluting group: combined measured peak only; member amounts are not determined.']:[])].filter(Boolean).join(' '),selected_area_percent:null,area_pa_min:usable,rt_min:row&&finite(row.rt_min)?row.rt_min:null,height_pa:row&&finite(row.height_pa)&&row.height_pa>=0?row.height_pa:null,area_percent:usable!==null&&total!==null&&Number.isFinite(total)&&total>0?100*(usable/total):null};
+   // A matched cell whose expectation came from an applied alignment is
+   // labelled with its aligned basis and the expected time behind it. The
+   // measured rt_min above is never rewritten by the alignment.
+   const expected=sample?expectedRts[sample.id+':'+target.standardPeak]:undefined,
+     alignedBasis=state==='matched'&&expected!==undefined&&target.rtMin!==null&&expected!==target.rtMin,
+     native=state==='matched'&&sample!==undefined&&nativeBasis[sample.id+':'+target.standardPeak]===true;
+   rows[index]!.cells[column.id]={peak,state,diagnostic:[diagnostic,...(target.group?['Co-eluting group: combined measured peak only; member amounts are not determined.']:[])].filter(Boolean).join(' '),selected_area_percent:null,area_pa_min:usable,rt_min:row&&finite(row.rt_min)?row.rt_min:null,height_pa:row&&finite(row.height_pa)&&row.height_pa>=0?row.height_pa:null,area_percent:usable!==null&&total!==null&&Number.isFinite(total)&&total>0?100*(usable/total):null,...(alignedBasis?{matchBasis:'aligned-rt' as const,alignedExpectedRtMin:expected}:native?{matchBasis:'standard-rt' as const}:{})};
   }
   const values=rows.map(row=>row.cells[column.id]!.area_pa_min),sum=values.every(value=>value!==null)?values.reduce<number>((n,value)=>n+value!,0):null;
   column.denominator=sum!==null&&Number.isFinite(sum)&&sum>0?sum:null;

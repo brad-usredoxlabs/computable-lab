@@ -14,6 +14,14 @@ properties:
       properties:
         default: {type: string, minLength: 1}
         unversioned: {type: string, minLength: 1}
+        acceptedHandoff:
+          type: object
+          additionalProperties: false
+          required: [operation, resultKey, field]
+          properties:
+            operation: {type: string, minLength: 1}
+            resultKey: {type: string, minLength: 1}
+            field: {type: string, minLength: 1}
         retainedWorkingPath: {type: string, minLength: 1}
         retainedWorkingVersion: {type: string, minLength: 1}
         versions:

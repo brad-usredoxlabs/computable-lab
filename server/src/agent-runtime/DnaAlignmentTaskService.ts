@@ -99,6 +99,22 @@ export class DnaAlignmentTaskService {
     const evidence=await alignmentEvidence(this.ctx,this.actor,{collectionRef:String(object(inputs.collectionRef).id)}),reader=this.sequences().forReading(),filing=await resolveSequenceProjects(reader,source.input,evidence.collection),record=await reader.read(evidence.collectionId),config=await import('../sequences/sequenceRuntime.js').then(m=>m.sequenceConfig('alignment'));
     return {input:{...filing,studyId:filing.studyId??'',collectionRef:inputs.collectionRef,componentEntry:true},workingValues:{collection:{recordId:object(record.payload).sourceRecordId,revisionRef:inputs.collectionRef},fields:{stage:'result',selection:evidence.members.map(m=>m.revisionId),label:evidence.collection.label,parameters:config.parameters,alignmentSelection:{}}}};
   }
+  /** Reuse authority for the declared alignmentHandoff output. The generic
+   * handoff is verified natively (producing run, artifact and collection
+   * revisions); a queued or failed engine run never satisfies a dependency
+   * that needs a successful result. */
+  async verifyReusableOutput(port:string,value:unknown,_receipt:ReviewReference,inspection?:{acl?:AclSnapshot}){
+    if(port!=='alignmentHandoff')throw new ComponentReadinessError('incompatible','This output is not owned by Multiple Sequence Alignment.','Choose a declared saved output.');
+    if(!this.ctx.validator.validate(value,'https://computable-lab.com/schema/computable-lab/sequence-analysis/genomics-handoff.schema.yaml#/$defs/alignment').valid)throw new ComponentReadinessError('incompatible','The alignment handoff does not satisfy its declared port.','Select the reviewed alignment handoff.');
+    const handoff=object(value),run=await readContinuationSource(this.ctx,this.actor,String(object(handoff.runRef).id),undefined,inspection?.acl);
+    // A runRef may pin the record-revision envelope; the lifecycle status lives
+    // in the frozen snapshot for revision pins and in the payload otherwise.
+    const envelope=object(run.payload),body=envelope.kind==='record-revision'?object(envelope.snapshot):envelope;
+    if(body.status!=='succeeded')throw new ComponentReadinessError('incompatible','A queued or failed alignment run does not establish a successful result.','Run the alignment to a successful saved result before continuing.');
+    const verified=await inspectGenomicsHandoff(this.ctx,this.actor,value),sources=[];
+    for(const source of verified.sources){const record=await readContinuationSource(this.ctx,this.actor,source.ref.id,undefined,inspection?.acl);sources.push({recordId:record.recordId,revision:token(record)!})}
+    return {sources};
+  }
   private async startCollection(input:Record<string,any>){
     if(input.library){await inspectGenomicsHandoff(this.ctx,this.actor,input.library);if(input.collectionRef&&input.collectionRef.id!==input.library.collectionRef.id)throw new AgentRuntimeError('The Library port names a different collection.');input={...input,collectionRef:input.library.collectionRef};}
     const evidence=await alignmentEvidence(this.ctx,this.actor,{collectionRef:input.collectionRef.id,...(input.alignmentRef?{runId:input.alignmentRef.id}:{})});

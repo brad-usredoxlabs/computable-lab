@@ -8,21 +8,14 @@
  */
 
 import { lazy, Suspense, useMemo } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useSurfaceChat } from '../agent/useSurfaceChat'
 import type { AiContext } from '../types/aiContext'
 
 const LiteratureExplorer = lazy(() =>
   import('../knowledge/LiteratureExplorer').then((m) => ({ default: m.LiteratureExplorer })),
 )
-const IngestionPage = lazy(() =>
-  import('../ingestion/IngestionPage').then((m) => ({ default: m.IngestionPage })),
-)
-const ExtractionDraftsListPage = lazy(() =>
-  import('../extraction/ExtractionDraftsListPage').then((m) => ({
-    default: m.ExtractionDraftsListPage,
-  })),
-)
+const PaperDrafts = lazy(() => import('./paper/PaperDrafts'))
 const ExtractionReviewPage = lazy(() =>
   import('../extraction/ExtractionReviewPage').then((m) => ({
     default: m.ExtractionReviewPage,
@@ -84,15 +77,15 @@ function LiteratureBodyInner() {
 
   return (
     <div className="cl-literature">
+      {view !== 'claims' && <>
       <div className="cl-literature__chips" role="tablist" aria-label="Literature view">
         {([
           ['explore', 'Explore'],
           ['paper', 'Paper PDF'],
           ['claims', 'Paper Intake'],
-          ['ingest', 'Ingest'],
-          ['drafts', 'Drafts'],
-          ['review', 'Review'],
-          ['build', 'Build'],
+          ['drafts', 'Paper drafts'],
+          ['review', 'Protocol review'],
+          ['build', 'Protocol builder'],
         ] as Array<[LiteratureView, string]>).map(([key, label]) => (
           <button
             key={key}
@@ -107,12 +100,13 @@ function LiteratureBodyInner() {
         ))}
       </div>
       <a href="/find?q=My%20knowledge">My knowledge</a>
+      </>}
       <Suspense fallback={<div className="cl-literature__loading">Loading…</div>}>
         {view === 'explore' && <LiteratureExplorer />}
-        {view === 'ingest' && <IngestionPage />}
+        {view === 'ingest' && <Navigate replace to={'/literature/paper-intake?' + searchParams.toString()} />}
         {view === 'paper' && <PaperReader />}
         {view === 'claims' && <PaperIntake />}
-        {view === 'drafts' && <ExtractionDraftsListPage />}
+        {view === 'drafts' && <PaperDrafts />}
         {view === 'review' && <ExtractionReviewPage />}
         {view === 'build' && <PdfProtocolBuilder />}
       </Suspense>

@@ -220,6 +220,48 @@ it("places measured signal before the identity table and changes identities priv
   );
   expect(mock.task.draftTransport.compile).not.toHaveBeenCalled();
 });
+it("uses structure-first library labels in the table, picker, and submitted identity while preserving custom captions", async () => {
+  const c20 = {compoundId: "FAME-LOCAL:c20", name: "Methyl arachidate — C20:0", structuralNomenclature: "C20:0"};
+  const c201 = {compoundId: "FAME-LOCAL:c20-1", name: "Methyl eicosenoate — C20:1 (c11)", structuralNomenclature: "C20:1 (c11)"};
+  const review = mock.model.evidence.standardReview;
+  review.referenceTable = {components: [c20, c201]};
+  const a = review.draft.assignments[0];
+  a.label = c20.name;
+  a.compound_ref = {...a.compound_ref, id: c20.compoundId, label: c20.name};
+  const page = render(<GcWorkingStandardReview runId="RUN" />);
+  fireEvent.click(screen.getByRole("button", {name: "Edit identity for peak 1: C20:0 arachidate"}));
+  const editor = screen.getByRole("dialog");
+  expect(within(editor).getByLabelText("Peak display label")).toHaveValue("C20:0 arachidate");
+  expect(within(editor).getByRole("option", {name: "C20:1 (c11) eicosenoate"})).toBeInTheDocument();
+  fireEvent.change(within(editor).getByLabelText("Reference compound"), {target:{value:c201.compoundId}});
+  fireEvent.click(within(editor).getByRole("button",{name:"Apply identity"}));
+  await waitFor(() => expect(mock.model.identify).toHaveBeenCalledWith({assignments:[expect.objectContaining({
+    compoundRef: expect.objectContaining({id:c201.compoundId,label:"C20:1 (c11) eicosenoate"}), assignmentState:"provisional",
+  })]}));
+  a.label = "My own caption";
+  page.rerender(<GcWorkingStandardReview runId="RUN" />);
+  expect(screen.getByRole("button",{name:"Edit identity for peak 1: My own caption"})).toBeInTheDocument();
+});
+
+it("opens the identity editor from a saved standard's compound name", () => {
+  mock.model.configuration.review = {baseStandardRef: {id: "saved-standard"}};
+  render(<GcWorkingStandardReview runId="RUN" />);
+  fireEvent.click(screen.getByRole("button", {name: "Edit identity for peak 1: Original caption"}));
+  expect(screen.getByRole("dialog", {name: "Edit peak 1 identity"})).toBeVisible();
+  expect(mock.model.run).not.toHaveBeenCalled();
+});
+
+it("locates a table peak on the chromatogram and can reset the zoom", () => {
+  render(<GcWorkingStandardReview runId="RUN" />);
+  fireEvent.click(screen.getByLabelText("Actions for peak 1"));
+  fireEvent.click(screen.getByRole("button", { name: "Locate in chromatogram" }));
+  expect(screen.getByRole("img", { name: /GC standard chromatogram/ })).toHaveFocus();
+  expect(screen.getByText("Peak 1 · Original caption · 1 min")).toBeVisible();
+  expect(mock.model.setWindow).toHaveBeenLastCalledWith({startMin: 0.5, endMin: 1.5});
+  fireEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+  expect(mock.model.setWindow).toHaveBeenLastCalledWith(null);
+});
+
 it("shows only the final scientific review under regulated policy, then saves its exact native receipt", async () => {
   render(<GcWorkingStandardReview runId="RUN" />);
   fireEvent.click(screen.getByRole("button", { name: "Save standard" }));

@@ -4,3 +4,9 @@ downloadTimeoutMs: 20000
 maxRedirects: 5
 europePmcSearch: https://www.ebi.ac.uk/europepmc/webservices/rest/search
 crossrefWorks: https://api.crossref.org/works/
+claimExtraction:
+  focusedInputChars: 10000
+  batchInputChars: 20000
+  maxBatches: 24
+  maxOutputTokens: 1536
+  findingsPerBatch: 2

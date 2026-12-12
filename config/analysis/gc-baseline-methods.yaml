@@ -1,0 +1,162 @@
+version: 1
+title: GC-FID baseline-correction method registry
+description: >-
+  Declarative registry of baseline-estimation methods available to the
+  baseline-correction integration path. Method names, exposed parameters,
+  defaults, bounds, units and the analysis-library pin live here, never in
+  TypeScript or Python policy code. The executor module
+  (computable_lab_analysis.peak_integration_baseline) reads this file and
+  refuses to run any method or parameter that is not declared below.
+library:
+  name: pybaselines
+  # Pinned exactly. The executor probes the installed version and reports a
+  # named LIBRARY_PIN_MISMATCH diagnostic on any divergence; it never silently
+  # substitutes another version or another library.
+  pin: 1.2.1
+  probe: pybaselines.__version__
+configParser:
+  # The registry is read as data; its parser is pinned like the estimator.
+  # `name` is the import name; `distribution` is the installed package name.
+  name: yaml
+  distribution: pyyaml
+  pin: 6.0.4
+fit:
+  # Declared, shared fit policy applied to every method.
+  # The fit runs at acquisition resolution on the native time axis, so
+  # acquisition gaps are honoured by the native axis itself (methods receive
+  # the measured minutes, never an assumed uniform spacing).
+  minPoints: 50
+  # A trace with no variation carries no gradient information; the estimate
+  # would be degenerate, so a named diagnostic is returned and the current
+  # integration is left intact instead of manufacturing an estimate.
+  flatTraceIsDiagnostic: true
+  # Integration-off regions are masked out of the fit. The declared policy
+  # for masked points: the baseline holds the nearest fitted value outward.
+  # This is declared behaviour, not an incidental side effect.
+  offRegionPolicy: hold-nearest
+  # Signed residual check after the fit: values - baseline must not fall
+  # below minus this fraction of the signal range (asymmetric estimators may
+  # overshoot slightly under noise). Exceeding it is a named
+  # NEGATIVE_RESIDUALS diagnostic; the correction is refused.
+  negativeResidualToleranceFractionOfRange: 0.005
+  # The estimate is exactly reproducible from the declared recipe: method,
+  # effective parameters, native axis, masks and library pin. The fit is
+  # deterministic, so original/estimate/residual are reproducible rather
+  # than duplicated into storage; the provenance record names the inputs.
+  reproducibility: exact-from-recipe
+# Per-method contracts. `libraryParam` names the pybaselines keyword;
+# `unit: min` parameters are time-based and translated to the sample's
+# native point spacing by `pointsFromMinutes` before the fit
+# (points = round(minutes / 60 / dt), dt in minutes); `unit: points`
+# parameters are used as declared. Defaults are the library defaults,
+# restated here so the record is self-describing; bounds are inclusive.
+methods:
+  arpls:
+    label: arPLS — asymmetric least squares with adaptive reweighting
+    factory: arpls
+    params:
+      lam:
+        libraryParam: lam
+        kind: number
+        unit: signal-units-squared
+        default: 100000.0
+        minimum: 0.0
+        maximum: 1.0e12
+      diffOrder:
+        libraryParam: diff_order
+        kind: integer
+        unit: dimensionless
+        default: 2
+        minimum: 1
+        maximum: 3
+      maxIter:
+        libraryParam: max_iter
+        kind: integer
+        unit: iterations
+        default: 50
+        minimum: 1
+        maximum: 1000
+      tol:
+        libraryParam: tol
+        kind: number
+        unit: dimensionless
+        default: 0.001
+        minimum: 1.0e-12
+        maximum: 1.0
+  asls:
+    label: asLS — asymmetric least squares (fixed penalty)
+    factory: asls
+    params:
+      lam:
+        libraryParam: lam
+        kind: number
+        unit: signal-units-squared
+        default: 1000000.0
+        minimum: 0.0
+        maximum: 1.0e12
+      p:
+        libraryParam: p
+        kind: number
+        unit: ratio
+        default: 0.01
+        minimum: 0.0
+        maximum: 0.5
+      diffOrder:
+        libraryParam: diff_order
+        kind: integer
+        unit: dimensionless
+        default: 2
+        minimum: 1
+        maximum: 3
+      maxIter:
+        libraryParam: max_iter
+        kind: integer
+        unit: iterations
+        default: 50
+        minimum: 1
+        maximum: 1000
+      tol:
+        libraryParam: tol
+        kind: number
+        unit: dimensionless
+        default: 0.001
+        minimum: 1.0e-12
+        maximum: 1.0
+  snip:
+    label: SNIP — statistics-sensitive nonlinear iterative peak clipping
+    factory: snip
+    params:
+      # Time-based: translated to native point spacing before the fit.
+      maxHalfWindowMin:
+        libraryParam: max_half_window
+        pointsFromMinutes: true
+        kind: number
+        unit: min
+        default: 2.0
+        minimum: 0.001
+        maximum: 60.0
+      filterOrder:
+        libraryParam: filter_order
+        kind: integer
+        unit: dimensionless
+        default: 2
+        minimum: 1
+        maximum: 4
+      decreasing:
+        libraryParam: decreasing
+        kind: boolean
+        unit: dimensionless
+        default: false
+  rolling-ball:
+    label: rolling ball — morphological rolling-ball estimate
+    factory: rolling_ball
+    params:
+      # Time-based: translated to native point spacing before the fit.
+      halfWindowMin:
+        libraryParam: half_window
+        pointsFromMinutes: true
+        kind: number
+        unit: min
+        default: 1.0
+        minimum: 0.001
+        maximum: 60.0

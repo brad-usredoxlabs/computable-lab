@@ -1,4 +1,5 @@
 import {request} from './client'
+import type {GcEvidenceWindow,GcWorkingEvidence} from '../../run/gc/working/types'
 import type {AgentTaskView,TaskReview,ComponentSource,ComponentContext,WorkingAnalysisView} from '../../types/agentTask'
 import type {JourneyCheckpointRef} from '../../types/ai'
 import type {ProductExtraction} from '../../types/vendorProductIntake'
@@ -6,9 +7,16 @@ const path=(id:string)=>'/agent/interactions/'+encodeURIComponent(id)
 const reviewRef=(review:TaskReview)=>({draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash})
 type NativeCompiled=Awaited<ReturnType<typeof import('./client').apiClient.compileWorkstateDraft>>
 export const agentTaskApi={
-  openGcAnalysis:(runId:string,conversationId?:string)=>request<AgentTaskView>('/runs/'+encodeURIComponent(runId)+'/gc-analysis/open',{method:'POST',body:JSON.stringify(conversationId?{conversationId}:{})}),
+  openGcAnalysis:(runId:string,conversationId?:string,fromActionId?:string)=>request<AgentTaskView>('/runs/'+encodeURIComponent(runId)+'/gc-analysis/open',{method:'POST',body:JSON.stringify({conversationId,fromActionId})}),
   openGcReview:(runId:string,conversationId?:string)=>request<AgentTaskView>('/runs/'+encodeURIComponent(runId)+'/gc-review/open',{method:'POST',body:JSON.stringify(conversationId?{conversationId}:{})}),
-  workingEvidence:(id:string,window?:[number,number])=>request<import('../../run/gc/working/types').GcWorkingEvidence|null>(path(id)+'/working-analysis/evidence'+(window?'?'+new URLSearchParams({startMin:String(window[0]),endMin:String(window[1])}):'')),
+  workingEvidence:(id:string,window?:GcEvidenceWindow,signal?:AbortSignal)=>{
+    const query=window ? new URLSearchParams({
+      startMin:String(window.startMin), endMin:String(window.endMin),
+      ...(window.refStartMin!==undefined?{refStartMin:String(window.refStartMin)}:{}),
+      ...(window.refEndMin!==undefined?{refEndMin:String(window.refEndMin)}:{}),
+    }) : null
+    return request<GcWorkingEvidence|null>(path(id)+'/working-analysis/evidence'+(query?'?'+query:''),{signal})
+  },
   workingAnalysis:(id:string)=>request<WorkingAnalysisView|null>(path(id)+'/working-analysis'),
   performOperation:(id:string,body:{taskId:string;actionId:string;expectedRevision:number;requestId:string;intent:Record<string,unknown>})=>request<{view:AgentTaskView;working:WorkingAnalysisView;decision?:import("../../../../server/src/analysis/GcDecisionTypes").GcDecisionView}>(path(id)+'/operations',{method:'POST',body:JSON.stringify(body)}),
   continuation:(id:string,source:ComponentSource)=>request<ComponentContext>(path(id)+'/continuation?'+new URLSearchParams({taskId:source.taskId,actionId:source.actionId,...(source.consumerActionId?{consumerActionId:source.consumerActionId}:{})})),

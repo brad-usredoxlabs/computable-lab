@@ -1,0 +1,63 @@
+{
+  "ui": "http://localhost:5174",
+  "backend": "disposable embedded Git repository",
+  "liveModel": "qwen4-35b-a3b-ud-q2_k_xl",
+  "live": [
+    {
+      "passed": true,
+      "case": "paper",
+      "model": "live",
+      "firstVisibleMs": 62737,
+      "outcomeMs": 64456,
+      "path": "/literature/paper-intake"
+    },
+    {
+      "passed": true,
+      "case": "protocol",
+      "model": "live",
+      "firstVisibleMs": 76220,
+      "outcomeMs": 78072,
+      "path": "/runs/RUN-2026-11-23-run-8jqo/protocol"
+    },
+    {
+      "case": "ambiguous",
+      "model": "live",
+      "passed": false,
+      "path": "/splash"
+    }
+  ],
+  "controlled": [
+    {
+      "passed": true,
+      "case": "paper",
+      "model": "controlled",
+      "firstVisibleMs": 2881,
+      "outcomeMs": 4473,
+      "path": "/literature/paper-intake"
+    },
+    {
+      "passed": true,
+      "case": "protocol",
+      "model": "controlled",
+      "firstVisibleMs": 1309,
+      "outcomeMs": 3316,
+      "path": "/runs/RUN-2026-11-23-run-8jqo/protocol"
+    },
+    {
+      "passed": true,
+      "case": "ambiguous",
+      "model": "controlled",
+      "firstVisibleMs": 1410,
+      "outcomeMs": 1609,
+      "path": "/splash"
+    },
+    {
+      "passed": true,
+      "case": "refused",
+      "model": "controlled",
+      "firstVisibleMs": 1396,
+      "outcomeMs": 1920,
+      "path": "/splash"
+    }
+  ]
+}

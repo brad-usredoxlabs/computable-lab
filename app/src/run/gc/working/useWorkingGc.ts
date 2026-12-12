@@ -1,12 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { v4 as uuid } from "uuid";
 import { useAgentTask } from "../../../agent/AgentTaskProvider";
 import { agentTaskApi } from "../../../shared/api/agentTaskClient";
+import { getCurrentUserId } from "../../../shared/api/base";
+import { useOptionalOpenTabs } from "../../../shared/shell/OpenTabsContext";
+import { viewRetention } from "../../../shared/shell/viewRetention/viewRetention";
 import type {
+  GcEvidenceWindow,
   GcWorkingConfiguration,
   GcWorkingEvidence,
   WorkingGcSession,
 } from "./types";
+
+/**
+ * Retained view state for one GC working analysis (workspace tab continuity).
+ * Painted synchronously on activation, then revalidated by the normal
+ * load()/evidence flights. Held in memory only — never browser-persisted,
+ * never a source of truth; the server session remains authoritative.
+ */
+interface GcRetentionSnapshot {
+  session: WorkingGcSession | null;
+  configuration: GcWorkingConfiguration;
+  evidence: GcWorkingEvidence | null;
+  stage: "select" | "view";
+  // RT-alignment widened the evidence window to GcEvidenceWindow (display-space
+  // minutes plus optional reference-overlay native window); retention stores
+  // whatever shape the hook currently holds.
+  window: GcEvidenceWindow | null;
+  loadedEvidenceKey: string;
+  savedAt: number;
+}
 const key = (value: WorkingGcSession) =>
   JSON.stringify([
     value.id,
@@ -43,16 +66,49 @@ export function useWorkingGc(
     [saving, setSaving] = useState(false),
     [editPending, setEditPending] = useState(0),
     [canUndo, setCanUndo] = useState(false),
-    [window, setWindow] = useState<[number, number] | null>(null);
+    [window, setWindow] = useState<GcEvidenceWindow | null>(null);
   const restored = useRef(false);
   const windowRef = useRef(window);
   windowRef.current = window;
+  const evidenceRef = useRef(evidence);
+  evidenceRef.current = evidence;
+  const stageRef = useRef(stage);
+  stageRef.current = stage;
+  const tabs = useOptionalOpenTabs();
+  // Retention key: {identity, conversationId, actionId, runId}. Deep links to
+  // a different owner produce a different key, so they beat stale snapshots.
+  // Memoized on primitives so effect deps stay stable across renders.
+  const retentionConversationId =
+    controller.current?.interaction?.conversationId ??
+    task?.view?.state.conversationId ??
+    "";
+  const retentionActionId = action?.actionId ?? "";
+  const retentionKey = useMemo(
+    () =>
+      owned && retentionConversationId && retentionActionId
+        ? {
+            surface: "gc-analysis" as const,
+            identity: getCurrentUserId() ?? "",
+            conversationId: retentionConversationId,
+            actionId: retentionActionId,
+            runId,
+          }
+        : null,
+    [owned, retentionConversationId, retentionActionId, runId],
+  );
   const queue = useRef<Promise<unknown>>(Promise.resolve()),
     generation = useRef(0),
     localEdit = useRef(0),
     pending = useRef(0),
     undo = useRef<GcWorkingConfiguration[]>([]),
-    evidenceFlight = useRef(0),
+    // Keep one full-range trace set while the plot displays detailed windows.
+    overview = useRef<{
+      owner: string;
+      key: string;
+      checkpoint: number;
+      hash: string;
+      traces: GcWorkingEvidence["traces"];
+    } | null>(null),
     runRequests = useRef(new Map<string, Record<string, unknown>>()),
     [retryRequest, setRetryRequest] = useState<string | null>(null);
   const setConfig = (value: GcWorkingConfiguration) => {
@@ -65,6 +121,8 @@ export function useWorkingGc(
       sessionRef.current.checkpoint > value.checkpoint
     )
       return;
+    if (edit === undefined && sessionRef.current?.id === value.id &&
+        sessionRef.current.checkpoint === value.checkpoint && sessionRef.current.version === value.version) return;
     sessionRef.current = value;
     setSession(value);
     if (edit === localEdit.current || (edit === undefined && !pending.current))
@@ -80,6 +138,7 @@ export function useWorkingGc(
     const latest = controller.current?.interaction;
     if (!latest || scope !== [latest.conversationId, latest.actionId].join(":"))
       return;
+    if (!value) overview.current = null;
     if (value) {
       accept(value);
       if (
@@ -92,71 +151,167 @@ export function useWorkingGc(
       }
     }
   }, [accept]);
+  const jobsRunning = Object.values(session?.jobs ?? {}).some(j => ["queued", "running"].includes(j.status));
   useEffect(() => {
     if (!owned) return;
-    let live = true;
-    void load().catch((cause) => {
-      if (live) setError((cause as Error).message);
-    });
-    const timer = globalThis.setInterval(() => {
-      if (document.visibilityState !== "hidden")
-        void load().catch((cause) => {
-          if (live) setError((cause as Error).message);
-        });
-    }, 1500);
+    let live = true, polling = false;
+    let timer: ReturnType<typeof globalThis.setTimeout>;
+    const poll = async () => {
+      if (!live || polling) return;
+      globalThis.clearTimeout(timer);
+      polling = true;
+      try {
+        if (document.visibilityState !== "hidden") await load();
+      } catch (cause) {
+        if (live) {
+          overview.current = null;
+          setError((cause as Error).message);
+        }
+      } finally {
+        polling = false;
+        const current = sessionRef.current;
+        const running = Object.values(current?.jobs ?? {}).some(j =>
+          ["queued", "running"].includes(j.status));
+        if (live) timer = globalThis.setTimeout(poll, running || !current ? 1500 : 15000);
+      }
+    };
+    const wake = () => { if (document.visibilityState !== "hidden") void poll(); };
+    void poll();
+    document.addEventListener("visibilitychange", wake);
+    globalThis.addEventListener("focus", wake);
     return () => {
       live = false;
-      clearInterval(timer);
+      globalThis.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      globalThis.removeEventListener("focus", wake);
     };
-  }, [owned, action?.actionId, load]);
+  }, [owned, retentionConversationId, retentionActionId, load, jobsRunning]);
   const evidenceKey = session ? key(session) : "";
   const [loadedEvidenceKey, setLoadedEvidenceKey] = useState("");
-  useEffect(() => {
+  const evidenceOwner = JSON.stringify([getCurrentUserId(), component, runId, retentionConversationId, retentionActionId]);
+  const windowKey = JSON.stringify(window);
+  // Only a locally acknowledged annotation of this exact displayed peak table
+  // may reuse the plot. A new owner, source, zoom or external edit rereads it.
+  const displayedWindow = useRef<string | null>(null);
+  const retainedEdit = useRef<{owner: string; key: string; windowKey: string} | null>(null);
+  const usingEditedPlot = retainedEdit.current?.owner === evidenceOwner &&
+    retainedEdit.current.key === evidenceKey && retainedEdit.current.windowKey === windowKey;
+  useLayoutEffect(() => {
     const active = controller.current?.interaction;
-    if (
-      !owned ||
-      !active ||
-      !session ||
-      !(
-        session.configuration.standardRef ||
-        session.configuration.standardSource
-      )
-    )
+    if (!owned || !active || !session || !(session.configuration.standardRef || session.configuration.standardSource)) {
+      overview.current = null;
       return;
-    const request = ++evidenceFlight.current,
-      scope = active.actionId;
-    void agentTaskApi
-      .workingEvidence(active.conversationId, window ?? undefined)
+    }
+    if (usingEditedPlot) return;
+    retainedEdit.current = null;
+    const cached = overview.current;
+    const displayed = evidenceRef.current;
+    if (cached && (cached.owner !== evidenceOwner || cached.key !== evidenceKey || cached.checkpoint !== session.checkpoint)) {
+      overview.current = null;
+    } else if (!window && cached && displayed?.sessionId === session.id &&
+               displayed.evidenceHash === cached.hash && displayed.checkpoint === cached.checkpoint) {
+      if (displayed.traces !== cached.traces) setEvidence({...displayed, traces: cached.traces});
+      displayedWindow.current = windowKey;
+      setLoadedEvidenceKey(evidenceKey);
+      setEvidenceError("");
+      return;
+    }
+
+    const abort = new AbortController();
+    void agentTaskApi.workingEvidence(active.conversationId, window ?? undefined, abort.signal)
       .then((value) => {
-        if (
-          value &&
-          controller.current?.interaction?.actionId === scope &&
-          value.version === sessionRef.current?.version &&
-          JSON.stringify(windowRef.current) === JSON.stringify(window)
-        ) {
-          setEvidence((current) =>
-            current?.version === value.version &&
-            current.checkpoint > value.checkpoint
-              ? current
-              : value,
-          );
-          if (request === evidenceFlight.current)
-            setLoadedEvidenceKey(evidenceKey);
-          setEvidenceError("");
+        const latest = sessionRef.current;
+        if (abort.signal.aborted || !latest || key(latest) !== evidenceKey) return;
+        if (!value) {
+          overview.current = null;
+          return;
         }
+        if (value.sessionId !== latest.id || value.version !== latest.version) return;
+        const previous = evidenceRef.current;
+        if (previous?.sessionId === value.sessionId && previous.version === value.version && previous.checkpoint > value.checkpoint) return;
+        if (!window) {
+          overview.current = {owner: evidenceOwner, key: evidenceKey, checkpoint: value.checkpoint, hash: value.evidenceHash, traces: value.traces};
+        } else if (overview.current && (overview.current.hash !== value.evidenceHash ||
+                   overview.current.checkpoint !== value.checkpoint)) {
+          overview.current = null;
+        }
+        displayedWindow.current = windowKey;
+        setEvidence(value);
+        setLoadedEvidenceKey(evidenceKey);
+        setEvidenceError("");
       })
       .catch((cause) => {
-        if (request === evidenceFlight.current)
-          setEvidenceError((cause as Error).message);
+        if (abort.signal.aborted) return;
+        overview.current = null;
+        setEvidenceError((cause as Error).message);
       });
-  }, [owned, evidenceKey, JSON.stringify(window)]);
-  useEffect(
-    () => () => {
-      generation.current++;
-      evidenceFlight.current++;
-    },
-    [],
-  );
+    return () => abort.abort();
+  }, [owned, evidenceOwner, evidenceKey, windowKey, usingEditedPlot]);
+  useEffect(() => () => { generation.current++; }, []);
+  // ── Workspace tab continuity: snapshot paint + retain/evict ─────────────
+  const painted = useRef(false);
+  const evicted = useRef(false);
+  const loadedEvidenceKeyRef = useRef(loadedEvidenceKey);
+  loadedEvidenceKeyRef.current = loadedEvidenceKey;
+  // Activation is a read: paint the retained snapshot once per mount, before
+  // the revalidation flights land. The normal load()/evidence effects then
+  // converge the view onto the authoritative server session.
+  useEffect(() => {
+    if (!retentionKey || painted.current) return;
+    painted.current = true;
+    const snap = viewRetention.read(retentionKey) as
+      | GcRetentionSnapshot
+      | undefined;
+    if (!snap) return;
+    if (snap.session) accept(snap.session);
+    if (snap.configuration) setConfig(snap.configuration);
+    if (snap.evidence) setEvidence(snap.evidence);
+    if (snap.window !== undefined) setWindow(snap.window);
+    if (snap.stage) {
+      setStage(snap.stage);
+      if (snap.stage === "view") restored.current = true;
+    }
+    if (snap.loadedEvidenceKey) setLoadedEvidenceKey(snap.loadedEvidenceKey);
+  }, [retentionKey, accept]);
+  // Closing the tab evicts the retained memory (never accepted server work).
+  // Absence before the tab has ever been observed is NOT closure: on a cold
+  // deep-link entry the parent page registers the tab in an effect that runs
+  // after this one (child effects fire first), so the tab is briefly absent at
+  // mount. Treating that absence as closure made `evicted` sticky and
+  // suppressed retention for the whole mount, so the first departure retained
+  // nothing and the first warm return repaid the cold cost.
+  const tabSeen = useRef(false);
+  useEffect(() => {
+    if (!retentionKey || !tabs) return;
+    const present = tabs.state.tabs.some(
+      (t) => t.tab.id === "gc-analysis:" + runId,
+    );
+    if (present) {
+      tabSeen.current = true;
+      // A re-registered tab resumes retention for this mount.
+      evicted.current = false;
+      return;
+    }
+    if (!tabSeen.current) return;
+    viewRetention.close(retentionKey);
+    evicted.current = true;
+  }, [tabs, retentionKey, runId]);
+  // Deactivation (tab switch / route leave) retains the current view state.
+  useEffect(() => {
+    if (!retentionKey) return;
+    return () => {
+      if (evicted.current) return;
+      viewRetention.retain(retentionKey, {
+        session: sessionRef.current,
+        configuration: configRef.current,
+        evidence: evidenceRef.current,
+        stage: stageRef.current,
+        window: windowRef.current,
+        loadedEvidenceKey: loadedEvidenceKeyRef.current,
+        savedAt: Date.now(),
+      });
+    };
+  }, [retentionKey]);
   const ensureOwner = async () => {
     const api = controller.current;
     if (!api) throw new Error("The analysis controller is unavailable.");
@@ -263,6 +418,9 @@ export function useWorkingGc(
       .catch(() => {})
       .then(async () => {
         const api = await ensureOwner();
+        const before = sessionRef.current;
+        const shown = evidenceRef.current;
+        const currentWindow = JSON.stringify(windowRef.current);
         const result = (await api.performOperation(
           {
             operation: "identify-working-standard",
@@ -271,6 +429,21 @@ export function useWorkingGc(
           },
           requestId,
         )) as WorkingGcSession;
+        const displayedDraft = shown?.standardReview?.draft;
+        const updated = displayedDraft && result.domainState?.standardDrafts?.[displayedDraft.analysisRunId];
+        const latest = sessionRef.current;
+        if (before && latest?.id === before.id && latest.checkpoint === before.checkpoint &&
+            result.id === before.id && result.version === before.version + 1 && result.checkpoint === before.checkpoint + 1 &&
+            shown?.sessionId === before.id && shown === evidenceRef.current && displayedDraft && updated &&
+            updated.peakArtifactId === displayedDraft.peakArtifactId && updated.peakArtifactRevision === displayedDraft.peakArtifactRevision &&
+            updated.standard?.libraryId === displayedDraft.standard?.libraryId &&
+            JSON.stringify(windowRef.current) === currentWindow && currentWindow === windowKey && displayedWindow.current === currentWindow &&
+            (loadedEvidenceKey === key(before) || usingEditedPlot)) {
+          retainedEdit.current = {owner: evidenceOwner, key: key(result), windowKey: currentWindow};
+          // Keep the original evidence version/hash until Save obtains a fresh
+          // server proof. Only the server-confirmed identities change here.
+          setEvidence({...shown, standardReview: {...shown.standardReview!, draft: updated}});
+        }
         accept(result);
         return result;
       });
@@ -299,7 +472,7 @@ export function useWorkingGc(
       setStarting(false);
     }
   };
-  const seed = (config: GcWorkingConfiguration) => {
+  const seed = useCallback((config: GcWorkingConfiguration) => {
     if (
       !sessionRef.current &&
       !configRef.current.standardRef &&
@@ -307,7 +480,7 @@ export function useWorkingGc(
       !localEdit.current
     )
       setConfig(config);
-  };
+  }, []);
   const draft = (
     change: (config: GcWorkingConfiguration) => GcWorkingConfiguration,
   ) => {
@@ -359,11 +532,43 @@ export function useWorkingGc(
       setSaving(false);
     }
   };
+  // Baseline correction apply/undo — delegates to server-side integration.
+  const applyBaseline = async (input: { sampleIds: string[]; method?: string; params?: Record<string, unknown>; undo?: boolean }): Promise<void> => {
+    try {
+      setSaving(true);
+      const response = await fetch("/api/gc/baseline-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...input, deviceId: "", directoryKey: "" }),
+      });
+      if (!response.ok) throw new Error(`Baseline operation failed: ${response.status}`);
+      await load();
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+
   return {
     session,
     configuration,
     evidence,
-    evidencePending: evidenceKey !== loadedEvidenceKey,
+    restoring: owned && !!action.workingValues?.workingAnalysisId && !session,
+    evidencePending: evidenceKey !== loadedEvidenceKey && !usingEditedPlot,
+    async currentStandardEvidence() {
+      const active = controller.current?.interaction;
+      const before = sessionRef.current;
+      if (!active || !before) throw new Error("The working standard is unavailable.");
+      const current = await agentTaskApi.workingEvidence(active.conversationId, windowRef.current ?? undefined);
+      if (!current || current.sessionId !== before.id || current.version !== before.version ||
+          current.checkpoint !== before.checkpoint || sessionRef.current?.id !== before.id ||
+          sessionRef.current.version !== before.version || sessionRef.current.checkpoint !== before.checkpoint ||
+          controller.current?.interaction?.actionId !== active.actionId || controller.current?.interaction?.conversationId !== active.conversationId)
+        throw new Error("The standard changed. Review its current values before saving.");
+      return current;
+    },
     stage,
     setStage,
     owned,
@@ -383,6 +588,7 @@ export function useWorkingGc(
     save,
     undo: undoEdit,
     reload: load,
+    applyBaseline,
     flush: async () => { await queue.current; },
     setWindow,
     setError,

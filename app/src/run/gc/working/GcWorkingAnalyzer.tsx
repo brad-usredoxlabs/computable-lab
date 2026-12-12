@@ -8,17 +8,26 @@ import { ParameterForm } from "../../../analysis/ParameterForm";
 import { GcFolderPicker, type GcFolder } from "../GcFolderPicker";
 import type { AnnotatedStandardOption } from "../GcAnnotatedStandardPicker";
 import { GcOverlayPlot, type PeakFocus } from "./GcOverlayPlot";
+import { GcBaselinePanel } from "./GcBaseline";
+import type { GcBaselineViewMode } from "./types";
 import {useGcAnalysisSave} from "./useGcAnalysisSave";
 import {GcAnalysisSaveReview,FrozenAnalysisValues} from "./GcAnalysisSaveReview";
 import {downloadGcReport} from "../gcReportDownload";
+import {computeGcSampleSummary} from "../../../../../server/src/analysis/GcSampleSummary";
 import { useWorkingGc } from "./useWorkingGc";
 import {
   STANDARD_ID,
   numberText,
   sampleColors,
+  retentionForward,
+  retentionResolutionMin,
+  retentionScalePercent,
+  retentionTransformFromAnchors,
   type GcWorkingConfiguration,
   type GcWorkingCell,
+  type GcRetentionAlignmentRecord,
 } from "./types";
+const ALIGNMENT_ANCHOR_REASON = "Two-anchor retention alignment anchor";
 import "./GcWorkingAnalyzer.css";
 type Source = {
   measurementId: string;
@@ -44,6 +53,11 @@ export interface GcCatalog {
 }
 const folderName = (path: string) =>
   path.replace(/\/$/, "").split("/").at(-1) ?? path;
+/** Fit-check residuals below display precision read as "0", never "-0". */
+const residualText = (residual: number) => {
+  const shown = Math.round(residual * 1000) / 1000;
+  return shown === 0 ? "0" : (shown > 0 ? "+" : "") + numberText(shown);
+};
 export function GcWorkingAnalyzer({
   runId,
   seedStandard,
@@ -64,10 +78,48 @@ export function GcWorkingAnalyzer({
     [focus, setFocus] = useState<PeakFocus | null>(null),
     [settings, setSettings] = useState<string[] | null>(null),
     [matchPeak, setMatchPeak] = useState<number | null>(null),
-    [inspectedSample, setInspectedSample] = useState<string | null>(null);
+    [inspectedSample, setInspectedSample] = useState<string | null>(null),
+    [alignmentFor, setAlignmentFor] = useState<string | null>(null),
+    /** Baseline inspection panel state. Pure client view state over the
+     * loaded evidence: opening, switching samples/views or closing never
+     * refetches evidence and never queues an integration. */
+    [baselinePanel, setBaselinePanel] = useState<{
+      open: boolean;
+      sampleId: string | null;
+      mode: GcBaselineViewMode;
+      defaulted: boolean;
+    }>({ open: false, sampleId: null, mode: "original", defaulted: false }),
+    [alignmentPreview, setAlignmentPreview] = useState(true),
+    /** Draws the standard at its measured retention times beside the aligned
+     * drawing, so the original reference stays visible during alignment. */
+    [showMeasuredRef, setShowMeasuredRef] = useState(false),
+    [alignmentPairs, setAlignmentPairs] = useState<
+      Array<{ standardPeak: number | null; samplePeak: number | null }>
+    >([
+      { standardPeak: null, samplePeak: null },
+      { standardPeak: null, samplePeak: null },
+    ]),
+    /** Before/after summary captured at the moment an alignment is applied,
+     * so the scientist can see which provisional assignments changed. The
+     * pre-apply evidence matches let the summary report the actual matrix
+     * changes (newly matched, lost or ambiguous, re-paired) once the
+     * refreshed evidence lands — not just the anchor re-pairings. */
+    [alignmentAppliedSummary, setAlignmentAppliedSummary] = useState<{
+      sampleId: string;
+      changes: Array<{
+        standardPeak: number;
+        before: number | null;
+        after: number | null;
+      }>;
+      beforeMatches: Array<{
+        standardPeak: number;
+        samplePeak: number | null;
+      }>;
+      beforeHash: string;
+    } | null>(null);
   useEffect(() => {
     let live = true;
-    void request<GcCatalog>(`/runs/${encodeURIComponent(runId)}/gc-analysis`)
+    void request<GcCatalog>(`/runs/${encodeURIComponent(runId)}/gc-analysis?view=sources`)
       .then((value) => {
         if (live) {
           setCatalog(value);
@@ -264,9 +316,135 @@ export function GcWorkingAnalyzer({
     ),
     metric =
       config.display?.metric ?? evidence?.presentation.defaultMetric ?? "",
-    display = config.display ?? {},
-    allIds = config.samples.map((s) => s.id),
+    display = config.display ?? {};
+  // Derived, read-only preview of the same sample-acquisition summary that
+  // saved reports export; the standard-reference column never contributes.
+  const sampleSummary = useMemo(() => {
+    if (!evidence?.matrix || !metric) return null;
+    const m = evidence.presentation.metrics.find((x) => x.id === metric);
+    return computeGcSampleSummary({
+      columns: evidence.matrix.columns,
+      rows: evidence.matrix.rows.map((row) => ({
+        standardPeak: row.standardPeak,
+        label: row.label,
+        cells: Object.fromEntries(
+          evidence.matrix.columns.map((c) => {
+            const cell = row.cells[c.id];
+            return [
+              c.id,
+              {
+                value: (cell?.[metric as keyof GcWorkingCell] as number) ?? null,
+                state: cell?.state ?? "unmatched",
+              },
+            ];
+          }),
+        ),
+      })),
+      metric: {
+        id: metric,
+        label: m?.label ?? metric,
+        unit: m?.unit ?? "",
+      },
+    });
+  }, [evidence, metric]);
+  const summaryByPeak = useMemo(
+    () => new Map(sampleSummary?.rows.map((r) => [r.standardPeak, r]) ?? []),
+    [sampleSummary],
+  );
+  // Per-sample matched area (pA·min) for the baseline candidate table's
+  // "% of matched area" column. Computed only when the active metric is the
+  // area metric; otherwise the panel shows "—" instead of a fabricated ratio.
+  const matchedAreas = useMemo(() => {
+    if (!evidence?.matrix || metric !== "area_pa_min") return undefined;
+    const out: Record<string, number | undefined> = {};
+    for (const col of evidence.matrix.columns) {
+      if (col.role !== "sample") continue;
+      let sum = 0,
+        any = false;
+      for (const row of evidence.matrix.rows) {
+        const cell = row.cells[col.id],
+          value = cell?.area_pa_min;
+        if (
+          cell?.state === "matched" &&
+          typeof value === "number" &&
+          Number.isFinite(value)
+        ) {
+          sum += value;
+          any = true;
+        }
+      }
+      out[col.id] = any ? sum : undefined;
+    }
+    return out;
+  }, [evidence, metric]);
+  const allIds = config.samples.map((s) => s.id),
     selectedIds = checked.filter((id) => allIds.includes(id));
+  // Acquisition sources for the read-only baseline preview panel. A sample
+  // without a folder source gets no entry — the panel explains that instead
+  // of guessing a source.
+  // OFF-REGION PROJECTION (display/preview only): the same half-open
+  // semantics the server declares in GcWorkingEvidence.workingIntegrationOffRegions
+  // (off-event starts a region; the next on-event closes it; a trailing
+  // off-event runs to the end). Kept client-side here so the analyzer does
+  // not pull the server evidence module graph into the browser bundle.
+  function baselineOffRegions(parameters: Record<string, unknown>) {
+    const regions: Array<{ startMin: number; endMin: number | null }> = [];
+    const events = (parameters.timed_events ?? []) as Array<{
+      at_min: number;
+      integration: "off" | "on";
+    }>;
+    let start: number | null = null;
+    for (const event of events) {
+      if (event.integration === "off") start ??= event.at_min;
+      else if (start !== null) {
+        if (event.at_min > start) regions.push({ startMin: start, endMin: event.at_min });
+        start = null;
+      }
+    }
+    if (start !== null) regions.push({ startMin: start, endMin: null });
+    return regions;
+  }
+  const baselineSources = useMemo(
+    () =>
+      Object.fromEntries(
+        config.samples.map((s) => [
+          s.id,
+          s.source.folder
+            ? {
+                deviceId: s.source.folder.deviceId,
+                directoryKey: s.source.folder.directoryKey,
+                offRegions: baselineOffRegions(s.parameters ?? {}),
+              }
+            : undefined,
+        ]),
+      ),
+    [config.samples],
+  );
+  const toggleBaseline = () =>
+    setBaselinePanel((current) => {
+      if (current.open) return { ...current, open: false };
+      const id =
+        current.sampleId ??
+        (focus && focus.sampleId !== STANDARD_ID ? focus.sampleId : null) ??
+        inspectedSample ??
+        config.samples[0]?.id ??
+        null;
+      const trace = evidence?.traces.find((t) => t.id === id);
+      const hasBaseline = Boolean(trace?.baseline?.length);
+      return {
+        open: true,
+        sampleId: id,
+        // First inspection of an available baseline shows the original with
+        // its dashed, identifiable baseline; a missing baseline falls back
+        // to the original plus the explicit explanation — never a zero line.
+        mode: current.defaulted
+          ? current.mode
+          : hasBaseline
+            ? "original-plus-baseline"
+            : "original",
+        defaulted: true,
+      };
+    });
   const updateDisplay = (
     patch: Partial<NonNullable<GcWorkingConfiguration["display"]>>,
   ) => change((c) => ({ ...c, display: { ...c.display, ...patch } }));
@@ -279,6 +457,360 @@ export function GcWorkingAnalyzer({
           : (sample.excludedPeaks ?? []).filter((p) => p !== peak);
       return c;
     });
+  // ---- Two-anchor retention alignment (preview + explicit apply) ----
+  const alignmentSample = config.samples.find((s) => s.id === alignmentFor),
+    alignmentStdTrace = evidence?.traces.find((t) => t.id === STANDARD_ID),
+    alignmentSampleTrace = evidence?.traces.find((t) => t.id === alignmentFor),
+    alignmentAnchorPairs = alignmentPairs.map((pair) => {
+      const standard =
+          pair.standardPeak === null
+            ? undefined
+            : alignmentStdTrace?.peaks.find((p) => p.peak === pair.standardPeak),
+        sample =
+          pair.samplePeak === null
+            ? undefined
+            : alignmentSampleTrace?.peaks.find(
+                (p) => p.peak === pair.samplePeak,
+              );
+      return standard && sample
+        ? {
+            standardPeak: standard.peak,
+            samplePeak: sample.peak,
+            standardRtMin: standard.rt_min,
+            sampleRtMin: sample.rt_min,
+          }
+        : null;
+    }),
+    alignmentResolution = alignmentSampleTrace
+      ? retentionResolutionMin(alignmentSampleTrace)
+      : null,
+    alignmentAttempt = (() => {
+      const pairs = alignmentAnchorPairs.filter(
+        (p): p is NonNullable<typeof p> => Boolean(p),
+      );
+      if (
+        alignmentPairs.some(
+          (p) => (p.standardPeak === null) !== (p.samplePeak === null),
+        )
+      )
+        return {
+          error: "Complete both peaks of every anchor pair, or leave the pair empty.",
+          candidate: null,
+        };
+      if (!pairs.length) return { error: null, candidate: null };
+      try {
+        return {
+          error: null,
+          candidate: retentionTransformFromAnchors(pairs, {
+            resolutionMin: alignmentResolution,
+          }),
+        };
+      } catch (cause) {
+        return { error: (cause as Error).message, candidate: null };
+      }
+    })(),
+    alignmentError = alignmentAttempt.error,
+    alignmentCandidate = alignmentAttempt.candidate,
+    // Scientific application requires two reviewed pairs. One pair is a
+    // preview-only translation: the overlay may show it, but it can never be
+    // applied to provisional matches.
+    alignmentCanApply =
+      Boolean(alignmentCandidate) && alignmentCandidate!.anchors.length === 2,
+    // The overlay draws the standard trace through the previewed candidate or,
+    // once applied and this sample is focused/inspected, its retained
+    // alignment. Sample traces keep their measured axes either way.
+    plotAlignment = (() => {
+      const id = alignmentFor ?? inspectedSample ?? focus?.sampleId ?? null;
+      if (!id) return null;
+      const sample = config.samples.find((s) => s.id === id),
+        transform =
+          alignmentFor === id && alignmentPreview && alignmentCandidate
+            ? alignmentCandidate.transform
+            : sample?.alignment?.transform;
+      return transform && (transform.slope !== 1 || transform.intercept !== 0)
+        ? { sampleId: id, label: sample?.label ?? id, transform }
+        : null;
+    })(),
+    plotAlignments: Record<string, { slope: number; intercept: number }> =
+      plotAlignment ? { [STANDARD_ID]: plotAlignment.transform } : {},
+    // The actual matrix changes the apply produced, computed from the
+    // pre-apply evidence matches once the refreshed evidence lands. The
+    // anchor-only list can never see lost or newly ambiguous matches, so the
+    // summary reports the real before/after (M3).
+    alignmentMatrixChanges = (() => {
+      const summary = alignmentAppliedSummary;
+      if (!summary || !evidence || evidence.evidenceHash === summary.beforeHash)
+        return null;
+      const after = new Map(
+          (evidence.matches ?? [])
+            .filter((m) => m.sampleId === summary.sampleId)
+            .map((m) => [m.standardPeak, m.samplePeak] as const),
+        ),
+        changes: string[] = [],
+        text = (peak: number | null) =>
+          peak === null ? "unresolved" : "sample peak " + peak;
+      for (const before of summary.beforeMatches) {
+        const next = after.get(before.standardPeak);
+        if (next === undefined || next === before.samplePeak) continue;
+        const label =
+            evidence.targets.find((t) => t.standardPeak === before.standardPeak)
+              ?.label ?? "reference peak " + before.standardPeak;
+        changes.push(
+          before.samplePeak === null
+            ? `${label}: ${text(before.samplePeak)} → ${text(next)} (newly matched)`
+            : next === null
+              ? `${label}: ${text(before.samplePeak)} → ${text(next)} (lost or newly ambiguous)`
+              : `${label}: ${text(before.samplePeak)} → ${text(next)} (re-paired)`,
+        );
+      }
+      return changes;
+    })(),
+    // Fit check on peaks the anchors did not use: predict their sample time
+    // through the active transform and compare with the one measured sample
+    // peak near the prediction. This is a check on the fit; it never refits
+    // the line and never changes any match.
+    alignmentThirdCheck = (() => {
+      const transform =
+          alignmentCandidate?.transform ??
+          alignmentSample?.alignment?.transform,
+        stdTrace = alignmentStdTrace,
+        sampleTrace = alignmentSampleTrace;
+      if (!transform || !stdTrace || !sampleTrace) return [];
+      const used = new Set(
+          alignmentPairs
+            .map((p) => p.standardPeak)
+            .filter((p): p is number => p !== null),
+        ),
+        anchorRts = alignmentAnchorPairs
+          .map((p) => p?.standardRtMin)
+          .filter((r): r is number => r !== undefined),
+        checks: Array<{
+          standardPeak: number;
+          label: string;
+          predictedRtMin: number;
+          measuredRtMin: number | null;
+          residualRtMin: number | null;
+          extrapolated: boolean;
+        }> = [];
+      for (const peak of stdTrace.peaks) {
+        if (used.has(peak.peak)) continue;
+        const predicted = retentionForward(transform, peak.rt_min),
+          near = (sampleTrace.peaks ?? []).filter(
+            (p) => Math.abs(p.rt_min - predicted) <= 0.5,
+          ),
+          measured = near.length === 1 ? near[0]! : null;
+        checks.push({
+          standardPeak: peak.peak,
+          label:
+            evidence?.targets.find((t) => t.standardPeak === peak.peak)
+              ?.label ?? "Reference peak " + peak.peak,
+          predictedRtMin: predicted,
+          measuredRtMin: measured ? measured.rt_min : null,
+          residualRtMin: measured ? measured.rt_min - predicted : null,
+          extrapolated:
+            anchorRts.length === 2 &&
+            (peak.rt_min < Math.min(...anchorRts) ||
+              peak.rt_min > Math.max(...anchorRts)),
+        });
+      }
+      return checks;
+    })(),
+    openAlignment = (id: string) => {
+      const anchors = config.samples.find((s) => s.id === id)?.alignment
+        ?.anchors ?? [];
+      // Opening another sample's panel replaces the in-progress pairs; warn
+      // first so an unsaved pairing is never discarded silently.
+      if (
+        alignmentFor !== null &&
+        alignmentFor !== id &&
+        alignmentPairs.some(
+          (pair) => pair.standardPeak !== null || pair.samplePeak !== null,
+        ) &&
+        !window.confirm(
+          "Discard the unsaved alignment pairs for " +
+            (config.samples.find((s) => s.id === alignmentFor)?.label ??
+              alignmentFor) +
+            " and open " +
+            (config.samples.find((s) => s.id === id)?.label ?? id) +
+            "?",
+        )
+      )
+        return;
+      setAlignmentFor(id);
+      setAlignmentPreview(true);
+      setAlignmentAppliedSummary(null);
+      setAlignmentPairs([
+        anchors[0]
+          ? {
+              standardPeak: anchors[0].standardPeak,
+              samplePeak: anchors[0].samplePeak,
+            }
+          : { standardPeak: null, samplePeak: null },
+        anchors[1]
+          ? {
+              standardPeak: anchors[1].standardPeak,
+              samplePeak: anchors[1].samplePeak,
+            }
+          : { standardPeak: null, samplePeak: null },
+      ]);
+    },
+    /** Landmark picking from the overlay: click a standard peak, then its
+     * sample peak, to pair the first incomplete anchor. Distinct from
+     * drag-to-zoom and from plain peak inspection. */
+    pickAnchor = (traceId: string, peak: number) => {
+      if (alignmentFor === null || !alignmentPreview) return;
+      const side =
+          traceId === STANDARD_ID
+            ? "standard"
+            : traceId === alignmentFor
+              ? "sample"
+              : null;
+      if (!side) return;
+      const field = side === "standard" ? "standardPeak" : "samplePeak";
+      setAlignmentPairs((current) => {
+        const index = current.findIndex((pair) =>
+          side === "standard"
+            ? pair.standardPeak === null
+            : pair.samplePeak === null,
+        );
+        const at = index === -1 ? 0 : index;
+        return current.map((pair, i) =>
+          i === at ? { ...pair, [field]: peak } : pair,
+        );
+      });
+    },
+    /** Peak interaction: pairs landmarks while picking, otherwise inspects. */
+    plotFocus = (next: PeakFocus | null) => {
+      if (
+        next &&
+        alignmentFor !== null &&
+        alignmentPreview &&
+        (next.sampleId === STANDARD_ID || next.sampleId === alignmentFor)
+      ) {
+        pickAnchor(next.sampleId, next.peak);
+        return;
+      }
+      setFocus(next);
+    },
+    applyAlignment = () => {
+      const id = alignmentFor;
+      // Scientific application requires two reviewed pairs; a one-pair
+      // translation stays a preview capability.
+      if (!id || !alignmentCanApply || !alignmentCandidate) return;
+      // Pin the exact measured peak tables the anchors were drawn from, so
+      // the retained record names the data the scientist authorized.
+      const pinFor = (traceId: string) => {
+          const trace = evidence?.traces.find((t) => t.id === traceId),
+            artifact = evidence?.artifactPins.find(
+              (p) => p.recordId === trace?.peakArtifactId,
+            );
+          return trace?.peakArtifactId
+            ? {
+                id: trace.peakArtifactId,
+                ...(artifact?.revision ? { revision: artifact.revision } : {}),
+              }
+            : null;
+        },
+        standardPin = pinFor(STANDARD_ID),
+        samplePin = pinFor(id),
+        anchorRts = alignmentCandidate.anchors.map((a) => a.standardRtMin);
+      const alignment: GcRetentionAlignmentRecord = {
+        ...alignmentCandidate,
+        // Bracket policy travels with the record (M4): inside the anchor
+        // bracket the alignment expectation drives matching; outside it the
+        // ordinary native-RT rule keeps its place and labels its basis.
+        bracketPolicy: {
+          minStandardRtMin: Math.min(...anchorRts),
+          maxStandardRtMin: Math.max(...anchorRts),
+          outsideBracket: "native-standard-rt",
+        },
+        appliedAt: new Date().toISOString(),
+        ...(config.standardRef ? { standardRef: config.standardRef } : {}),
+        ...(standardPin && samplePin
+          ? {
+              sourcePins: {
+                standardPeakTable: standardPin,
+                samplePeakTable: samplePin,
+              },
+            }
+          : {}),
+      };
+      // Capture the before/after of the provisional assignments this apply
+      // changes, for the review summary shown after the edit lands.
+      const sample = config.samples.find((s) => s.id === id);
+      if (sample) {
+        const before = sample.provisionalMatches ?? [],
+          changes: Array<{
+            standardPeak: number;
+            before: number | null;
+            after: number | null;
+          }> = [];
+        for (const anchor of alignment.anchors) {
+          const prev = before.find((m) => m.standardPeak === anchor.standardPeak)
+              ?.samplePeak ?? null,
+            next = anchor.samplePeak;
+          if (prev !== next)
+            changes.push({
+              standardPeak: anchor.standardPeak,
+              before: prev,
+              after: next,
+            });
+        }
+        setAlignmentAppliedSummary({
+          sampleId: id,
+          changes,
+          beforeMatches: (evidence?.matches ?? [])
+            .filter((m) => m.sampleId === id)
+            .map((m) => ({
+              standardPeak: m.standardPeak,
+              samplePeak: m.samplePeak,
+            })),
+          beforeHash: evidence?.evidenceHash ?? "",
+        });
+      }
+      change((c) => {
+        const target = c.samples.find((s) => s.id === id);
+        if (!target) return c;
+        target.alignment = alignment;
+        // Each anchor becomes an explicit provisional match with its reason.
+        for (const anchor of alignment.anchors)
+          target.provisionalMatches = [
+            ...(target.provisionalMatches ?? []).filter(
+              (m) => m.standardPeak !== anchor.standardPeak,
+            ),
+            {
+              standardPeak: anchor.standardPeak,
+              samplePeak: anchor.samplePeak,
+              reason: ALIGNMENT_ANCHOR_REASON,
+            },
+          ];
+        return c;
+      });
+      setAlignmentFor(null);
+      setShowMeasuredRef(false);
+    },
+    clearAlignment = () => {
+      const id = alignmentFor;
+      if (!id) return;
+      change((c) => {
+        const sample = c.samples.find((s) => s.id === id);
+        if (sample) {
+          // Clearing removes the anchor-derived provisional matches too:
+          // they exist only because of the alignment, and keeping them would
+          // freeze phantom matches into saved reports.
+          const kept = (sample.provisionalMatches ?? []).filter(
+            (m) => m.reason !== ALIGNMENT_ANCHOR_REASON,
+          );
+          if (kept.length) sample.provisionalMatches = kept;
+          else delete sample.provisionalMatches;
+          delete sample.alignment;
+        }
+        return c;
+      });
+      setAlignmentAppliedSummary((current) =>
+        current?.sampleId === id ? null : current,
+      );
+    };
   const remove = (ids: string[]) => {
     change((c) => ({
       ...c,
@@ -316,6 +848,9 @@ export function GcWorkingAnalyzer({
         }}
       >
         Inspect measured peaks
+      </button>
+      <button type="button" onClick={() => openAlignment(id)}>
+        Align retention times…
       </button>
       <button type="button" onClick={() => setSettings([id])}>
         Integration settings
@@ -550,7 +1085,48 @@ export function GcWorkingAnalyzer({
               Add sample folders
             </button>
           </section>
+          {baselinePanel.open && (
+            <GcBaselinePanel
+              traces={evidence?.traces ?? []}
+              sampleIds={config.samples.map((s) => s.id)}
+              selectedSampleId={
+                baselinePanel.sampleId ?? config.samples[0]?.id ?? ""
+              }
+              onSelectSample={(id) =>
+                setBaselinePanel((c) => ({ ...c, sampleId: id }))
+              }
+              mode={baselinePanel.mode}
+              onMode={(mode) => setBaselinePanel((c) => ({ ...c, mode }))}
+              onClose={() =>
+                setBaselinePanel((c) => ({ ...c, open: false }))
+              }
+              sources={baselineSources}
+              appliedChanges={model.session?.baselineChanges}
+              matchedAreas={matchedAreas}
+              onApply={(input) =>
+                model.applyBaseline({
+                  sampleIds: input.sampleIds,
+                  method: input.method,
+                  params: input.params,
+                })
+              }
+              onUndo={(sampleIds) =>
+                model.applyBaseline({ sampleIds, undo: true })
+              }
+            />
+          )}
           <GcOverlayPlot
+            onBaseline={toggleBaseline}
+            baselineView={
+              baselinePanel.open &&
+              baselinePanel.mode !== "original" &&
+              baselinePanel.sampleId
+                ? {
+                    sampleId: baselinePanel.sampleId,
+                    mode: baselinePanel.mode,
+                  }
+                : null
+            }
             traces={
               evidence?.traces.filter(
                 (t) =>
@@ -586,22 +1162,314 @@ export function GcWorkingAnalyzer({
             hidden={display.hiddenSamples ?? []}
             normalization={display.normalization ?? "raw"}
             shifts={display.shifts ?? {}}
+            alignments={plotAlignments}
+            alignmentCaption={
+              plotAlignment
+                ? `reference alignment driven by ${plotAlignment.label}`
+                : undefined
+            }
+            measuredReference={showMeasuredRef}
             colors={colors}
             focus={focus}
-            onFocus={setFocus}
+            onFocus={plotFocus}
             onVisibility={(hiddenSamples) => updateDisplay({ hiddenSamples })}
             onNormalization={(normalization) =>
               updateDisplay({ normalization })
             }
-            onWindow={model.setWindow}
+            onWindow={(range) => {
+              if (range === null) return model.setWindow(null);
+              const a = plotAlignments[STANDARD_ID],
+                shift = display.shifts?.[STANDARD_ID] ?? 0,
+                // The standard's native window under the active alignment;
+                // without one the server falls back to the display shift.
+                native = (t: number) =>
+                  a ? (t - shift - a.intercept) / a.slope : t - shift;
+              model.setWindow({
+                startMin: range[0],
+                endMin: range[1],
+                ...(a
+                  ? {
+                      refStartMin: native(range[0]),
+                      refEndMin: native(range[1]),
+                    }
+                  : {}),
+              });
+            }}
+            onAlign={() => {
+              const id =
+                alignmentFor ??
+                (focus && focus.sampleId !== STANDARD_ID
+                  ? focus.sampleId
+                  : null) ??
+                inspectedSample ??
+                config.samples[0]?.id;
+              if (id) openAlignment(id);
+            }}
+            picking={
+              alignmentFor !== null && alignmentPreview && alignmentSample
+                ? { sampleId: alignmentFor, label: alignmentSample.label }
+                : null
+            }
           />
+          {alignmentAppliedSummary && alignmentFor === null && (
+            <p
+              className="gc-visual__notice"
+              role="status"
+              data-testid="gc-rt-applied-summary"
+            >
+              Applied retention alignment for{" "}
+              {config.samples.find(
+                (s) => s.id === alignmentAppliedSummary.sampleId,
+              )?.label ?? alignmentAppliedSummary.sampleId}
+              {alignmentAppliedSummary.changes.length === 0
+                ? " · no provisional assignments changed."
+                : " · provisional matches now: " +
+                  alignmentAppliedSummary.changes
+                    .map(
+                      (c) =>
+                        `reference peak ${c.standardPeak}: ${
+                          c.before === null
+                            ? "unassigned"
+                            : "sample peak " + c.before
+                        } → sample peak ${c.after}`,
+                    )
+                    .join("; ") +
+                  "."}
+              {alignmentMatrixChanges && (
+                <>{" "}
+                  {alignmentMatrixChanges.length === 0
+                    ? "Matrix changes: none beyond the provisional assignments above."
+                    : "Matrix changes: " +
+                      alignmentMatrixChanges.join("; ") +
+                      "."}
+                </>
+              )}
+              {alignmentAppliedSummary &&
+                evidence &&
+                evidence.evidenceHash === alignmentAppliedSummary.beforeHash &&
+                " Matching changes refresh with the next evidence read."}
+              {" "}Measured retention times, areas and integrations are
+              unchanged.
+            </p>
+          )}
+          {alignmentFor !== null && alignmentSample && (
+            <section
+              className="gc-visual__inline"
+              aria-label="Retention time alignment"
+              data-testid="gc-rt-alignment-panel"
+            >
+              <header>
+                <h2>Align retention times · {alignmentSample.label}</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAlignmentFor(null);
+                    setShowMeasuredRef(false);
+                  }}
+                >
+                  Close alignment panel
+                </button>
+              </header>
+              <p>
+                Pair measured standard peaks with the measured sample peaks
+                they correspond to. One pair previews a pure translation;
+                two separated pairs fit the retention scale and are required
+                to apply. The preview only redraws the standard trace —
+                measured retention times, areas and integrations are never
+                changed. Targets outside the two-anchor bracket keep the
+                ordinary native-RT matching rule and keep their native basis.
+              </p>
+              {[0, 1].map((index) => (
+                <label key={index}>
+                  Anchor {index + 1}
+                  {index === 1 && <small> · optional second pair</small>}
+                  <select
+                    aria-label={`Anchor ${index + 1} standard peak`}
+                    value={alignmentPairs[index]!.standardPeak ?? ""}
+                    onChange={(e) =>
+                      setAlignmentPairs((current) =>
+                        current.map((pair, i) =>
+                          i === index
+                            ? {
+                                ...pair,
+                                standardPeak: e.target.value
+                                  ? Number(e.target.value)
+                                  : null,
+                              }
+                            : pair,
+                        ),
+                      )
+                    }
+                  >
+                    <option value="">Standard peak…</option>
+                    {alignmentStdTrace?.peaks.map((p) => (
+                      <option key={p.peak} value={p.peak}>
+                        Peak {p.peak} · {numberText(p.rt_min)} min
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={`Anchor ${index + 1} sample peak`}
+                    value={alignmentPairs[index]!.samplePeak ?? ""}
+                    onChange={(e) =>
+                      setAlignmentPairs((current) =>
+                        current.map((pair, i) =>
+                          i === index
+                            ? {
+                                ...pair,
+                                samplePeak: e.target.value
+                                  ? Number(e.target.value)
+                                  : null,
+                              }
+                            : pair,
+                        ),
+                      )
+                    }
+                  >
+                    <option value="">Sample peak…</option>
+                    {alignmentSampleTrace?.peaks.map((p) => (
+                      <option key={p.peak} value={p.peak}>
+                        Peak {p.peak} · {numberText(p.rt_min)} min
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              {alignmentError && <p role="alert">{alignmentError}</p>}
+              {alignmentCandidate && (
+                <p role="status" data-testid="gc-rt-alignment-preview-status">
+                  Preview: standard scale ×
+                  {numberText(alignmentCandidate.transform.slope, 4)} ({
+                    numberText(
+                      retentionScalePercent(alignmentCandidate.transform),
+                      2,
+                    )
+                  }
+                  %){alignmentCanApply
+                    ? " · two-anchor scale"
+                    : " · pure translation"}
+                  . Applying this is one working-analysis edit; no integration
+                  runs.
+                </p>
+              )}
+              {alignmentCandidate &&
+                (() => {
+                  // Signed shift the alignment corrects at the last complete
+                  // anchor: sample minutes minus measured standard minutes.
+                  const complete = alignmentAnchorPairs.filter(
+                    (p): p is NonNullable<typeof p> => Boolean(p),
+                  ),
+                    anchor = complete[complete.length - 1];
+                  if (!anchor) return null;
+                  const shift = anchor.sampleRtMin - anchor.standardRtMin,
+                    direction =
+                      Math.abs(shift) < 1e-9
+                        ? "no shift"
+                        : shift > 0
+                          ? "sample later than standard"
+                          : "sample earlier than standard";
+                  return (
+                    <p
+                      role="status"
+                      data-testid="gc-rt-shift-summary"
+                    >
+                      Signed shift at the anchors: {shift > 0 ? "+" : ""}
+                      {numberText(shift)} min · {direction}. The alignment
+                      moves the standard overlay onto the sample axis only.
+                    </p>
+                  );
+                })()}
+              {alignmentCandidate && alignmentThirdCheck.length > 0 && (
+                <div data-testid="gc-rt-third-peak-check">
+                  <h3>Fit check on unused peaks</h3>
+                  <p>
+                    Predicted through the fit, not refit. A residual is a check
+                    on the anchors; it changes no match.
+                  </p>
+                  <ul>
+                    {alignmentThirdCheck.map((c) => (
+                      <li key={c.standardPeak}>
+                        {c.label} · standard{" "}
+                        {numberText(
+                          alignmentStdTrace?.peaks.find(
+                            (p) => p.peak === c.standardPeak,
+                          )?.rt_min,
+                        )}
+                        {" "}min → predicted {numberText(c.predictedRtMin)} min
+                        {c.extrapolated &&
+                          " · outside the anchor bracket (extrapolated)"}
+                        {c.measuredRtMin === null
+                          ? " · no unique sample peak within ±0.5 min"
+                          : ` · measured ${numberText(c.measuredRtMin)} min · residual ${residualText(c.residualRtMin!)} min`}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {alignmentSample.alignment && (
+                <p role="status">
+                  Applied {alignmentSample.alignment.appliedAt} · scale ×
+                  {numberText(alignmentSample.alignment.transform.slope, 4)}
+                  {evidence?.alignmentDiagnostics?.[alignmentSample.id] && (
+                    <small role="alert">
+                      {" "}
+                      {evidence.alignmentDiagnostics[alignmentSample.id]}
+                    </small>
+                  )}
+                </p>
+              )}
+              <div className="gc-visual__actions">
+                <label>
+                  <input
+                    type="checkbox"
+                    data-testid="gc-rt-measured-reference"
+                    aria-label="Show measured standard reference"
+                    checked={showMeasuredRef}
+                    onChange={(e) => setShowMeasuredRef(e.target.checked)}
+                  />
+                  Show measured standard reference
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    aria-label="Preview alignment on the overlay"
+                    checked={alignmentPreview}
+                    onChange={(e) => setAlignmentPreview(e.target.checked)}
+                  />
+                  Preview on the overlay
+                </label>
+                {alignmentCandidate && !alignmentCanApply && (
+                  <p role="note" data-testid="gc-rt-apply-requirement">
+                    Applying requires two reviewed pairs; one pair only
+                    previews the translation and is never applied to
+                    provisional matches.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="gc-visual__primary"
+                  disabled={!alignmentCanApply || model.editPending > 0}
+                  onClick={applyAlignment}
+                >
+                  Use alignment for provisional matches
+                </button>
+                {alignmentSample.alignment && (
+                  <button type="button" onClick={clearAlignment}>
+                    Clear applied alignment
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
           <section className="gc-visual__matrix">
             <header>
               <div>
                 <h2>Compound-by-sample table</h2>
                 <p>
                   {metricNames[metric]}. Missing or ambiguous peaks remain
-                  unknown; an empty cell is not zero.
+                  unknown; an empty cell is not zero.{" "}
+                  {sampleSummary &&
+                    `Mean and CV (%) summarize ${sampleSummary.metric.label} across the selected sample acquisitions (sample SD, n−1); the reference standard never contributes.`}
                 </p>
               </div>
               <Menu label="Compound table options">
@@ -706,6 +1574,13 @@ export function GcWorkingAnalyzer({
                         )}
                       </th>
                     ))}
+                    {sampleSummary && (
+                      <>
+                        <th>Contributing</th>
+                        <th>Mean ({sampleSummary.metric.unit})</th>
+                        <th>CV (%)</th>
+                      </>
+                    )}
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -790,10 +1665,68 @@ export function GcWorkingAnalyzer({
                                   </small>
                                 )
                               )}
+                              {!excluded &&
+                                cell?.state === "matched" &&
+                                cell.matchBasis === "aligned-rt" && (
+                                  <small
+                                    className="gc-value__aligned-basis"
+                                    data-testid="gc-rt-aligned-cell"
+                                    title={`Matched through the applied retention alignment; expected sample RT ${numberText(cell.alignedExpectedRtMin)} min. Measured retention times are unchanged.`}
+                                  >
+                                    aligned basis · expected{" "}
+                                    {numberText(cell.alignedExpectedRtMin)} min
+                                  </small>
+                                )}
+                              {!excluded &&
+                                cell?.state === "matched" &&
+                                cell.matchBasis === "standard-rt" && (
+                                  <small
+                                    className="gc-value__aligned-basis"
+                                    data-testid="gc-rt-native-basis-cell"
+                                    title="Matched on the ordinary native standard-RT rule: this reference peak sits outside the applied alignment's anchor bracket, so the alignment expectation is not used for it."
+                                  >
+                                    native basis
+                                  </small>
+                                )}
                             </td>
                           );
                         },
                       )}
+                      {sampleSummary &&
+                        (() => {
+                          const stat = summaryByPeak.get(row.standardPeak);
+                          if (!stat) return null;
+                          return (
+                            <>
+                              <td title={`Sample acquisitions contributing, of ${stat.total} selected samples.`}>
+                                {stat.contributing}/{stat.total}
+                              </td>
+                              <td
+                                title={
+                                  stat.meanUnavailableReason ??
+                                  "Arithmetic mean of contributing sample acquisitions (sample SD summary)."
+                                }
+                              >
+                                {numberText(stat.mean)}
+                                {stat.mean === null && <small>Unavailable</small>}
+                              </td>
+                              <td
+                                title={
+                                  stat.cvUnavailableReason ??
+                                  "100 × sample standard deviation (n−1) ÷ mean."
+                                }
+                              >
+                                {stat.cvPercent === null ? (
+                                  <>
+                                    —<small>Unavailable</small>
+                                  </>
+                                ) : (
+                                  numberText(stat.cvPercent, 2)
+                                )}
+                              </td>
+                            </>
+                          );
+                        })()}
                       <td>
                         <Menu label={"Options for " + row.label}>
                           <button
@@ -966,6 +1899,16 @@ export function GcWorkingAnalyzer({
                           )}
                           {evidence?.diagnostics[sample.id] && (
                             <small>{evidence.diagnostics[sample.id]}</small>
+                          )}
+                          {sample.alignment && (
+                            <small
+                              data-testid={`gc-rt-alignment-note-${sample.id}`}
+                            >
+                              RT alignment applied
+                              {evidence?.alignmentDiagnostics?.[sample.id]
+                                ? " · not used for provisional matches"
+                                : ""}
+                            </small>
                           )}
                           {["failed", "cancelled", "interrupted"].includes(
                             status,
@@ -1211,8 +2154,9 @@ export function GcWorkingAnalyzer({
           </header>
           <p>
             Measured RT is used for suggestions. Multiple candidates stay
-            unresolved; changing the display alignment never changes these
-            matches.
+            unresolved; display shifts never change these matches. An applied
+            retention alignment shifts the RT each reference peak is expected
+            at inside that sample.
           </p>
           {config.samples.map((s) => {
             const matched = evidence?.matches.find(

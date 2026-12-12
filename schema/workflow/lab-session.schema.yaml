@@ -59,6 +59,7 @@ properties:
           - protocol-workbench
           - gc-review
           - gc-analysis
+          - paper-intake
           - sequence-library
           - sequence-alignment
           - oligo-comparison

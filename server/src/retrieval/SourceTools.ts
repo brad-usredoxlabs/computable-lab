@@ -128,8 +128,7 @@ export function mergeReadTools(left: NativeReadTools | null, right: NativeReadTo
     return { definitions, verifyCurrent: async () => { await left.verifyCurrent(); await right.verifyCurrent(); }, execute: (name, args) => left.definitions.some(d => d.function.name === name) ? left.execute(name, args) : right.execute(name, args) };
 }
 /** Retained references are re-authorized before inclusion in a later model turn or delivery. */
-export async function readableCitationReferences(ctx: AppContext) {
-    const refs = currentAction()?.retrievals?.() ?? [];
+export async function readableCitationReferences(ctx: AppContext, refs = currentAction()?.retrievals?.() ?? []) {
     if (!sourceToolsEnabled || !ctx.sourceRetrieval || !refs.length||!retrievalAdmission(ctx).allowed)
         return [];
     const view = await ctx.sourceRetrieval.reads.view();

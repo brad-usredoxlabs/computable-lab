@@ -1,4 +1,6 @@
 import {inspectGenomicsHandoff} from '../sequences/GenomicsHandoff.js';
+import {readContinuationSource,ComponentReadinessError} from './ComponentContinuation.js';
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 import {resolveSequenceProjects,sequenceProjectIds} from '../sequences/SequenceProjectScope.js';
 import {regionAlignmentEvidence,analysisLimits,analysisReadTools,inspectAlignmentWindow,mafftSemantics,validateAlignmentSelection} from '../sequences/SequenceAnalysisInspection.js';
 import type {NativeReadTools} from '../ai/NativeReadTools.js';
@@ -38,6 +40,29 @@ export class ConservationTaskService{
   const draft=object((await this.service().read(action.review.draftId)).payload),input=object(draft.input),compiled=object(draft.compiled);
   if(draft.actor!==this.actor||draft.revision!==action.review.revision||compiled.reviewHash!==action.review.reviewHash||input.adapter!==conservationPolicy().reviewAdapter||contentHash(input.taskOwner)!==contentHash({conversationId:id,taskId:task.taskId}))throw new AgentRuntimeError('The scoped native region review changed.');
   return draft;
+ }
+ /** Native entry readiness for a declared alignmentHandoff transition: the
+  * generic handoff is verified against its pinned run, artifact and collection
+  * revisions; a queued or failed run never qualifies. */
+ async inspectEntry(inputs:Record<string,unknown>,inspection?:{acl?:AclSnapshot;action?:RuntimeAction}){
+  const handoff=inputs.alignmentHandoff;
+  if(!handoff)throw new ComponentReadinessError('missing','Choose a reviewed alignment handoff first.','Complete the alignment step or select a saved alignment.');
+  const verified=await inspectGenomicsHandoff(this.ctx,this.actor,handoff);
+  const sources:Array<{recordId:string;revision:string}>=[];
+  for(const item of verified.sources){const saved=await readContinuationSource(this.ctx,this.actor,item.ref.id,undefined,inspection?.acl);sources.push({recordId:saved.recordId,revision:token(saved)!})}
+  return {sources};
+ }
+ async prepareTransitionEntry({inputs}:{inputs:Record<string,unknown>;source:RuntimeAction;task:RuntimeTask;conversationId:string}){
+  await this.inspectEntry(inputs);
+  const handoff=object(inputs.alignmentHandoff),runRef=object(handoff.runRef);
+  const pins=await pinConservationAlignment(this.service(),this.ctx,String(runRef.id));
+  return {input:{...pins,alignmentHandoff:inputs.alignmentHandoff},workingValues:{fields:{label:'Selected alignment regions',question:'',regions:[],alignmentSelection:{}}}};
+ }
+ async verifyReusableOutput(port:string,value:unknown,_receipt:ReviewReference,inspection?:{acl?:AclSnapshot}){
+  if(port!=='alignmentHandoff')throw new ComponentReadinessError('incompatible','This output is not owned by Region Analysis.','Choose a declared saved output.');
+  const opts=inspection?.acl?{acl:inspection.acl}:{};
+  await this.inspectEntry({alignmentHandoff:value},opts);
+  return {sources:[]};
  }
  async start(raw:unknown){if(object(raw).binding)return this.startAlignment(this.validate<Record<string,any>>(raw,schema));const input=this.validate<{taskOwner:{conversationId:string;taskId:string};review:ReviewReference}>(raw,schema),id=input.taskOwner.conversationId;return this.locked(id,async()=>{
   let state=await this.runtime.get(id);const task=state.tasks.find(t=>t.taskId===state.activeTaskId),draft=object((await this.service().read(input.review.draftId)).payload),compiled=object(draft.compiled),origin=object(draft.input),spec=await interactionAdapter(this.ctx,conservationPolicy().adapter),tab=acceptedActiveTab(object(compiled.result),spec.discovery!.workspaceEntry!,spec.surface);

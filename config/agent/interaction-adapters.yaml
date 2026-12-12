@@ -2471,6 +2471,7 @@ adapters:
     resultType: SequenceLibraryReference
     selectionKinds: [record-revision]
     discovery:
+      chatEntry: compiled-surface
       provenance:
         origin: server-owned
         capture: shared-action-context
@@ -2496,7 +2497,7 @@ adapters:
         entry: {requiredInputs: []}
       conformanceProfile: native-ai-v1
       title: Sequence Library
-      purpose: Import, retrieve, inspect and curate versioned sequence collections independently of analysis.
+      purpose: Retrieve or import sequences, review them and save a versioned collection.
       useWhen: [Upload or paste sequences, search GenBank, reuse records and curate a collection before alignment.]
       limitations:
       - Equal bases do not establish equal provenance or experimental function.

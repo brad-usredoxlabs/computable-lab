@@ -5,6 +5,8 @@
  * agent request/response shapes, and streaming event types.
  */
 
+import type { committedChat, ChatScope } from './warm/ChatWarmup.js';
+import type { decisionHistoryKey } from './surfaceDiscovery.js';
 import type { ExecutionScalePlan, InstrumentApplianceJob } from '../compiler/pipeline/CompileContracts.js';
 import type { AssuranceResult } from './assurance.js';
 import type { DraftTermUse } from './draftTermManifest.js';
@@ -114,6 +116,7 @@ export interface CompletionResponse {
   }>;
   usage?: {
     prompt_tokens: number;
+    prompt_tokens_details?: {cached_tokens?:number};
     completion_tokens: number;
     total_tokens: number;
   };
@@ -397,6 +400,9 @@ export interface MaterialJourneyReturn {
 }
 
 export interface EditorContext {
+  [committedChat]?: ChatScope;
+  /** Registry decisions from prior delivered turns in this actor's conversation. */
+  [decisionHistoryKey]?: import('./surfaceDiscovery.js').SurfaceDecision[];
   /** Server-resolved prior citations; browser-supplied values are replaced. */
   sourceCitations?:import('../retrieval/types.js').ResolvedCitationReference[];
   recordFacets?:Record<string,unknown>[];
@@ -798,9 +804,14 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  surfaceDecisions?: import('./surfaceDiscovery.js').SurfaceDecision[];
   /** Exact actor-authorized references retained with this delivery, without source excerpts. */
   sourceCitations?:import('../retrieval/types.js').ResolvedCitationReference[];
   componentTransition?:{transitionId:string};
+  /** Server-owned marker that the fast journey lookup resolved a declared route
+   * for this ordinary chat objective. ChatTaskService persists the durable plan
+   * from the registry; the marker itself authorizes no navigation or science. */
+  promptJourney?:{routeId:string;mode:'start'|'describe';entry:string;destinations:string[]};
   /** Unaccepted proposal for the server-bound native component. The task
    * controller validates/compiles it; no client action is authorized by it. */
   nativeProposal?: Record<string,unknown>;
@@ -1155,7 +1166,7 @@ export type AgentEvent =
 export interface InferenceClient {
   /** Read-only model metadata; absent when the provider does not advertise it. */
   getModelOutputLimit?(model: string): Promise<number | undefined>;
-  complete(request: CompletionRequest): Promise<CompletionResponse>;
+  complete(request: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse>;
   completeStream(request: CompletionRequest): AsyncIterable<StreamChunk>;
 }
 

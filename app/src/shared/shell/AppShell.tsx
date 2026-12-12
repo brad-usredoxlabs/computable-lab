@@ -220,14 +220,30 @@ function WorkspaceMain({
   const hasNav = navPane !== undefined && navPane !== null
   const { isMobile } = useViewport()
   const location = useLocation()
-  const materialReturn = new URLSearchParams(location.search).get('materialReturn')
+  const entryParams = new URLSearchParams(location.search)
+  const materialReturn = entryParams.get('materialReturn')
   const task = useAgentTask()?.view
   const currentTask = task?.state.tasks.find(item => item.taskId === task.projection.taskId)
   const delivery = task?.projection.delivery?.payload ?? currentTask?.actions.at(-1)?.continuation ?? currentTask?.chatTurn?.delivery
   const onOrigin = task && !currentTask?.currentActionId && location.pathname === new URL(task.projection.originRoute, window.location.origin).pathname
   const reply = materialReturn ?? (onOrigin||task?.projection.delivery?.mode==='dialogue' ? delivery?.deliveryId : undefined)
-  const [drawerOpen, setDrawerOpen] = useState(() => isMobile && Boolean(reply))
-  useEffect(() => { if (isMobile && reply) setDrawerOpen(true) }, [isMobile, reply])
+  const entryAction = !materialReturn && currentTask?.currentActionId === entryParams.get('agentAction')
+    ? currentTask?.currentActionId : undefined
+  const seenEntry = useRef<{ action: string; reply?: string } | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(() => isMobile && !entryAction && Boolean(reply))
+  useEffect(() => {
+    if (entryAction) {
+      const previous = seenEntry.current
+      seenEntry.current = { action: entryAction, reply }
+      // Opening a saved action should show its controls. The dialogue loaded
+      // with that action is history; a subsequent delivery can open chat.
+      if (previous?.action !== entryAction) { setDrawerOpen(false); return }
+      if (previous.reply === reply) return
+    } else {
+      seenEntry.current = null
+    }
+    if (isMobile && reply) setDrawerOpen(true)
+  }, [isMobile, reply, entryAction])
 
   const topBar = viewerToolbar ? (
     <div className="cl-workspace__toolbar">{viewerToolbar}</div>

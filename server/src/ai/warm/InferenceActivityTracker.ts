@@ -16,12 +16,13 @@ interface MutableTracker extends InferenceActivityTracker {
   begin(): () => void;
 }
 
-export function createActivityTracker(): MutableTracker {
+export function createActivityTracker(onInteractiveStart?: () => void): MutableTracker {
   let count = 0;
   return {
     inFlight: () => count,
     begin() {
       count += 1;
+      onInteractiveStart?.();
       let done = false;
       return () => {
         if (!done) {
@@ -39,10 +40,10 @@ export function withActivityTracking(
 ): InferenceClient {
   return {
     ...(client.getModelOutputLimit ? { getModelOutputLimit: (model: string) => client.getModelOutputLimit!(model) } : {}),
-    async complete(request: CompletionRequest): Promise<CompletionResponse> {
+    async complete(request: CompletionRequest,signal?:AbortSignal): Promise<CompletionResponse> {
       const end = tracker.begin();
       try {
-        return await client.complete(request);
+        return await client.complete(request,signal);
       } finally {
         end();
       }

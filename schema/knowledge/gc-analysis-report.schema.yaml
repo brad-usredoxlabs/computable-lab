@@ -74,6 +74,25 @@ properties:
               state: {enum: [matched, unresolved, awaiting-integration, unusable, excluded]}
               peak: {type: [number, 'null']}
               diagnostic: {type: string}
+              rtMin:
+                description: Measured sample retention time (min) of the matched
+                  peak. Never rewritten by a retention alignment.
+                type: [number, 'null']
+              matchBasis:
+                description: Retention-time basis behind the match. Absent means
+                  the legacy measured-standard-RT basis. Optional so unaligned
+                  frozen reports stay valid.
+                type: string
+                enum:
+                - standard-rt
+                - aligned-rt
+              alignmentSourceSampleId:
+                description: Sample whose landmarks supplied the shared standard alignment.
+                type: string
+              alignedExpectedRtMin:
+                description: Alignment-expected sample retention time (min) behind
+                  an aligned-rt basis, beside the measured rtMin.
+                type: [number, 'null']
 $defs:
   pin: {$ref: 'https://computable-lab.com/schema/computable-lab/gc-annotated-standard.schema.yaml#/$defs/pin'}
   reference:

@@ -44,11 +44,12 @@ export function createOakProvider(ontology?: OntologyConfig): ResolveProvider | 
       ? ontology.localOntologies
       : DEFAULT_LOCAL_ONTOLOGIES;
 
-  return async (term, limit, signal) => {
-    const perOntology = Math.max(1, Math.ceil(limit / Math.max(1, ontologies.length)));
+  return async (term, limit, signal, scope) => {
+    const selected = scope ? ontologies.filter(name => scope.includes(name.toLowerCase())) : ontologies;
+    const perOntology = Math.max(1, Math.ceil(limit / Math.max(1, selected.length)));
 
     const batches = await Promise.all(
-      ontologies.map(async (name): Promise<ProviderHit[]> => {
+      selected.map(async (name): Promise<ProviderHit[]> => {
         const url =
           `${baseUrl}/ontologies/${encodeURIComponent(name)}/search` +
           `?q=${encodeURIComponent(term)}&limit=${perOntology}`;

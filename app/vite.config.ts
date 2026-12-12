@@ -35,6 +35,29 @@ function aiOverlayPlugin(): Plugin {
   }
 }
 
+/**
+ * Disposable GC sample-summary preview (QA only). When GC_SUMMARY_PREVIEW is
+ * set, /runs/RUN-GC-SUMMARY-QA/analysis serves the self-contained synthetic
+ * fixture (e2e/fixtures/gc-sample-summary.tsx) instead of the app shell, so a
+ * reviewer can open the preview URL directly with no backend. Off by default;
+ * unset in every normal dev/build configuration.
+ */
+function gcSummaryPreviewPlugin(): Plugin | null {
+  if (!process.env.GC_SUMMARY_PREVIEW) return null
+  const PATH = '/runs/RUN-GC-SUMMARY-QA/analysis'
+  return {
+    name: 'gc-summary-preview',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0]
+        if (url !== PATH) return next()
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script type="module">import RefreshRuntime from '/@react-refresh';RefreshRuntime.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;</script><script type="module" src="/e2e/fixtures/gc-sample-summary.tsx"></script></head><body><div id="root"></div></body></html>`)
+      })
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   // Per-server dependency cache. Vite's default (node_modules/.vite) is SHARED
@@ -149,6 +172,7 @@ export default defineConfig({
     ],
   },
   plugins: [
+    gcSummaryPreviewPlugin(),
     aiOverlayPlugin(),
     tailwindcss(),
     react(),

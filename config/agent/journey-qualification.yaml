@@ -16,6 +16,35 @@ journeys:
     cases: [desktop, phone-390, phone-320, keyboard, reload-restart, lost-response, independent-entry]
     modelPrompt: I saved the standard. Now I want to compare multiple samples!
     scientificLimits: Synthetic acquisition fixtures qualify persistence, integration execution and within-sample arithmetic. They do not validate chemical identities, calibration, absolute quantities or instrument performance.
+  sequence-library-msa-to-regions:
+    producer: sequence-library
+    transition: align-collection
+    server:
+    - src/agent-runtime/PromptJourney.test.ts
+    - src/agent-runtime/DnaAlignmentTaskService.test.ts
+    - src/agent-runtime/ConservationTaskService.test.ts
+    app:
+    - src/journeys/taskJourneyMap.test.ts
+    - src/agent/CompositionCard.test.tsx
+    browser: e2e/prompt-journey-chaining.spec.ts
+    cases: [saved-collection-handoff, reload-resume, three-step-handoff]
+    fixtures: [app/e2e/fixtures/seed-dna-alignment-task.mts, app/e2e/fixtures/seed-genomics-journey.mts]
+    modelPrompt: I want to download some sequences and then perform a sequence alignment and review conserved regions.
+    scientificLimits: Benign fixtures qualify registry-driven route composition, exact-revision native handoff verification and durable journey restoration. The browser campaign is explicitly seeded (PROMPT_JOURNEY_FIXTURE) like the existing real-engine campaigns and is skipped without that disposable project and configured engine. ConservationTaskService.test.ts carries one pre-existing failure unrelated to this journey (a sequence-list content hash at HEAD d29eb4c97); the journey-specific region-step coverage is in PromptJourney.test.ts. Biological interpretation of alignments or regions requires separate validation.
+  alignment-to-regions:
+    producer: dna-alignment
+    transition: review-regions
+    server:
+    - src/agent-runtime/PromptJourney.test.ts
+    - src/agent-runtime/DnaAlignmentTaskService.test.ts
+    app:
+    - src/journeys/taskJourneyMap.test.ts
+    - src/agent/CompositionCard.test.tsx
+    browser: e2e/prompt-journey-chaining.spec.ts
+    cases: [three-step-handoff, reload-resume]
+    fixtures: [app/e2e/fixtures/seed-dna-alignment-task.mts, app/e2e/fixtures/seed-genomics-journey.mts]
+    modelPrompt: The alignment is saved. Now review the conserved and separated regions!
+    scientificLimits: Benign fixtures qualify the declared alignment-handoff edge, exact-revision native entry verification and durable journey restoration. The browser campaign is explicitly seeded (PROMPT_JOURNEY_FIXTURE) like the existing real-engine campaigns. Biological interpretation of alignments or regions requires separate validation.
   sequence-library-to-alignment:
     producer: sequence-library
     transition: align-collection

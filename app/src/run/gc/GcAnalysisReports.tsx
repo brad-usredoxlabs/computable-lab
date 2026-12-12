@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react'
 import {request} from '../../shared/api/client'
 import {downloadGcReport} from './gcReportDownload'
 
-export type GcReportSummary={ref:Record<string,any>;title:string;createdAt?:string;completeness?:'complete'|'partial';metric?:{label:string;unit:string};summary?:string;available:boolean;diagnostic?:string}
+export type GcReportSummary={ref:Record<string,any>;title:string;createdAt?:string;completeness?:'complete'|'partial';metric?:{label:string;unit:string};summary?:string;alignedCells?:number;available:boolean;diagnostic?:string}
 type Preview={comparisonRef:Record<string,any>;comparisonTitle:string;completeness:'complete'|'partial';unresolvedCells:number;summary:string;metric:{id:string;label:string;unit:string;definition:string}}
 
 export function GcReportPublication({runId,comparisonRef,metricId,includeStandard,title,notes,disabled,onTitle,onNotes,onReview}:{runId:string;comparisonRef:Record<string,any>;metricId:string;includeStandard:boolean;title:string;notes:string;disabled:boolean;onTitle:(value:string)=>void;onNotes:(value:string)=>void;onReview:(intent:Record<string,unknown>)=>Promise<void>}){
@@ -27,10 +27,10 @@ export function GcReportPublication({runId,comparisonRef,metricId,includeStandar
 
 export function GcAnalysisReports({runId,reports}:{runId:string;reports:GcReportSummary[]}){
  const [error,setError]=useState(''),[busy,setBusy]=useState('')
- const download=async(id:string,format:'csv'|'json'|'html')=>{setError('');setBusy(id);try{await downloadGcReport(runId,id,format)}catch(cause){setError((cause as Error).message)}finally{setBusy('')}}
+ const download=async(id:string,format:'csv'|'json'|'html'|'md')=>{setError('');setBusy(id);try{await downloadGcReport(runId,id,format)}catch(cause){setError((cause as Error).message)}finally{setBusy('')}}
  return <section className="gc-matrix" aria-label="Saved GC Analysis reports" data-journey-board="gc-analysis-publish" tabIndex={-1}><h2>Saved analysis reports</h2>
   {!reports.length&&<p>No report has been published for this run.</p>}
   {error&&<p role="alert">{error}</p>}
-  {reports.map(report=><article key={report.ref?.id??report.title}><h3>{report.title}</h3>{report.available?<><p>{report.summary}</p><p>Accepted {report.createdAt} · {report.metric?.label} ({report.metric?.unit})</p>{(['csv','json','html'] as const).map(format=><button type="button" key={format} disabled={!!busy} onClick={()=>void download(String(report.ref.id),format)}>{format==='html'?'Download printable HTML':'Download '+format.toUpperCase()}</button>)}</>:<p role="alert">{report.diagnostic??'Report source evidence is unavailable.'}</p>}</article>)}
+  {reports.map(report=><article key={report.ref?.id??report.title}><h3>{report.title}</h3>{report.available?<><p>{report.summary}</p>{!!report.alignedCells&&<p role="status">{report.alignedCells} cell(s) matched on an alignment-expected retention-time basis; measured retention times are unchanged.</p>}<p>Accepted {report.createdAt} · {report.metric?.label} ({report.metric?.unit})</p>{(['csv','json','html','md'] as const).map(format=><button type="button" key={format} disabled={!!busy} onClick={()=>void download(String(report.ref.id),format)}>{format==='html'?'Download printable HTML':format==='md'?'Download Markdown':'Download '+format.toUpperCase()}</button>)}</>:<p role="alert">{report.diagnostic??'Report source evidence is unavailable.'}</p>}</article>)}
  </section>
 }

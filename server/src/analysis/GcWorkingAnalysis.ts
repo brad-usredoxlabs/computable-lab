@@ -7,11 +7,13 @@ import { stageGcReview, gcReviewPolicy } from './GcReview.js';
 import { verifyAcquisitionPackage } from '../storage/acquisitionPackage.js';
 import { AnalysisRunner } from './analysisRunner.js';
 import { AnalysisService } from './analysisService.js';
-import { WorkingAnalysisStore, WORKING_SCHEMA, workingAnalysisPolicy, workingContext, workingPin, withAnalysisSlot, type WorkingPin,type WorkingJob, type WorkingTag } from './WorkingAnalysis.js';
+import { type WorkingSession, WorkingAnalysisStore, WORKING_SCHEMA, workingAnalysisPolicy, workingContext, workingPin, withAnalysisSlot, type WorkingPin,type WorkingJob, type WorkingTag } from './WorkingAnalysis.js';
 export type {WorkingSample,GcWorkingConfiguration} from './GcWorkingTypes.js';
 import type {WorkingSample,GcWorkingConfiguration} from './GcWorkingTypes.js';
 import {readWorkingStandard,workingSamples,WORKING_STANDARD_ID} from './GcWorkingStandard.js';
 import {readWorkingGcEvidence} from './GcWorkingEvidence.js';
+import {captureAlignmentUndo, type AlignmentHistory} from './GcAlignmentUndo.js';
+import {retentionAlignmentProblem} from './GcRetentionAlignment.js';
 export interface WorkingIntent extends Record<string, unknown> {
     operation: string;
     expectedVersion: number;
@@ -23,6 +25,28 @@ export interface WorkingIntent extends Record<string, unknown> {
 }
 const active = new WeakMap<object, Map<string, AbortController>>();
 const fingerprint = (configuration: GcWorkingConfiguration, sample: WorkingSample, sourceFingerprint: string) => contentHash({ sourceFingerprint, standard: sample.id===WORKING_STANDARD_ID?configuration.standardSource?.source:undefined, source: sample.source, parameters: sample.parameters });
+/** Keep undo in the private working session, outside the scientific configuration and exports. */
+function updateAlignmentHistory(session: WorkingSession, old: GcWorkingConfiguration, next: GcWorkingConfiguration) {
+    const previous = session.domainState?.alignmentHistory as AlignmentHistory | undefined;
+    const history = new Map<string, AlignmentHistory[string]>();
+    const sameReference = contentHash([old.standardRef, old.standardSource?.source]) === contentHash([next.standardRef, next.standardSource?.source]);
+    for (const sample of next.samples) {
+        if (!sample.alignment || !sameReference) continue;
+        const before = old.samples?.find(s => s.id === sample.id);
+        if (!before || contentHash(before.source) !== contentHash(sample.source)) continue;
+        const stack = previous && Object.hasOwn(previous, sample.id) ? previous[sample.id]! : [];
+        const last = stack.at(-1);
+        let retained = stack;
+        if (contentHash(before.alignment) !== contentHash(sample.alignment)) {
+            retained = last?.previous && contentHash(last.previous) === contentHash(sample.alignment)
+                ? stack.slice(0, -1)
+                : [...stack, captureAlignmentUndo(before, sample)];
+        }
+        if (retained.length) history.set(sample.id, retained);
+    }
+    if (history.size) session.domainState = {...session.domainState, alignmentHistory: Object.fromEntries(history)};
+    else if (session.domainState) delete session.domainState.alignmentHistory;
+}
 /** GC owner for unreleased work. It invokes ordinary acquisition/integration
  * preparation and the existing runner; it never accepts a scientific draft. */
 export class GcWorkingAnalysis {
@@ -32,6 +56,14 @@ export class GcWorkingAnalysis {
     async configure(id: string, expectedVersion: number, configuration: GcWorkingConfiguration, key: string, requestFingerprint?: string) {
         if (!this.ctx.validator.validate(configuration, WORKING_SCHEMA + '#/$defs/configuration').valid)
             throw new AgentRuntimeError('Invalid working GC selection or parameters.', 400);
+        // An applied alignment must be internally consistent with its own
+        // measured anchors before it can enter a working version. Drift against
+        // the current peak tables is verified whenever evidence is read.
+        for (const sample of configuration.samples)
+            if (sample.alignment) {
+                const problem = retentionAlignmentProblem(sample.alignment);
+                if (problem) throw new AgentRuntimeError('The retention alignment is not usable: ' + problem, 400);
+            }
         const owner=(await this.sessions.read(id)).session,mode=workingAnalysisPolicy(this.ctx).components[owner.component];
         if(!mode||mode.standardOnly&&(!configuration.standardSource||configuration.samples.length)||!mode.standardOnly&&configuration.review)throw new AgentRuntimeError('This selection does not belong to this working surface.',400);
         if(configuration.samples.some(s=>s.id===WORKING_STANDARD_ID))throw new AgentRuntimeError('That sample identity is reserved for the standard.',400);
@@ -74,6 +106,7 @@ export class GcWorkingAnalysis {
             const old = session.configuration as GcWorkingConfiguration;
             const oldFingerprints = session.sourceFingerprints;
             session.sourceFingerprints = sourceFingerprints;
+            if (session.component === 'gc-analysis') updateAlignmentHistory(session, old, next);
             session.configuration = next;
             session.sources = [...new Map(pins.map(p => [p.recordId, p])).values()];
             session.version++;

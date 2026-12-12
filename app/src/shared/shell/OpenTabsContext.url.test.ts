@@ -65,6 +65,22 @@ describe('OpenTabsProvider URL hydration (cl:workspace-strip-binding)', () => {
     expect(JSON.parse(raw!).activeTabId).toBe('run:RUN-OLD')
   })
 
+  it('restores the chosen GC thread on its copied URL and honors a link to another owner', () => {
+    const tab = {id:'gc-analysis:RUN-one',kind:'gc-analysis',runId:'RUN-one',title:'Eggs',conversationId:'CNV-own',taskId:'task',actionId:'work'}
+    const conversation = {endpoint:'event-editor',scope:'RUN-one',threadId:'fresh'}
+    localStorage.setItem(KEY,JSON.stringify({...STORED,tabs:[...STORED.tabs,{...STORED.tabs[0],tab,conversation}],activeTabId:tab.id}))
+    const link = '/runs/RUN-one/analysis?ws=gc-analysis:RUN-one&wsa=gc-analysis:RUN-one&agentConversation='
+    setUrl(link+'CNV-own')
+    const first = renderHook(() => useOpenTabs(), {wrapper})
+    expect(first.result.current.state.tabs).toHaveLength(1)
+    expect(first.result.current.state.tabs[0]).toMatchObject({tab,conversation})
+    first.unmount()
+    setUrl(link+'CNV-other')
+    const other = renderHook(() => useOpenTabs(), {wrapper})
+    expect(other.result.current.state.tabs[0]?.conversation).toBeUndefined()
+    expect(other.result.current.state.tabs[0]?.tab).not.toHaveProperty('conversationId')
+  })
+
   it('a malformed ws keeps the storage state (the default workspace)', () => {
     setUrl('/record/DOC-9?ws=%%nonsense%%&wsa=zzz')
     const { result } = renderHook(() => useOpenTabs(), { wrapper })
