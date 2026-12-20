@@ -10,3 +10,12 @@ it('updates one progress status while retaining the full source event trail',()=
  expect(buildAssistantContent([...events,{type:'done',result:{success:true,events:[],notes:['Review the changes.']}}])).toBe('Review the changes.')
  expect(buildAssistantContent([...events,{type:'error',message:'Source changed'}])).toBe('Error: Source changed')
 })
+
+it('shows streamed answers once and retains distinct follow-up notes', () => {
+  const events: AiStreamEvent[] = [
+    { type: 'text_delta', delta: 'The question ' },
+    { type: 'text_delta', delta: 'is saved.' },
+    { type: 'done', result: { success: true, events: [], notes: ['The question is saved.', 'Check the source.'] } },
+  ]
+  expect(buildAssistantContent(events)).toBe('The question is saved.\n\nCheck the source.')
+})

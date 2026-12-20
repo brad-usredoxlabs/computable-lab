@@ -293,3 +293,11 @@ describe('Reviewed outcomes', () => {
     expect(complete).toHaveBeenCalledTimes(2);
   });
 });
+
+it('lets discussion cite the question itself even before later entries are visible',async()=>{
+ const {read,complete}=fixture();
+ const point={text:'Why the difference?',citations:['q']};
+ complete.mockResolvedValueOnce({id:'question',choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({points:[point]})}}]});
+ expect(await read('owner',{...scope,through:'q',discussion:true,focus:'all',prompt:'What is our research question?'}))
+   .toMatchObject({points:[point],citations:['q']});
+});

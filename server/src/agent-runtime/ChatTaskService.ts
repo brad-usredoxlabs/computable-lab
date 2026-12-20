@@ -53,7 +53,7 @@ export class ChatTaskService {
   const followup=Boolean(reference&&reference.purpose!=='new-task');
   const sources:NonNullable<RuntimeTask['chatTurn']>['sources']=[];
   for(const field of policy.sourceContextFields){
-   const id=object(context)[field];if(typeof id!=='string'||!id)continue;
+   const id=object(context)[field];if(typeof id!=='string'||!id||sources.some(source=>source.recordId===id))continue;
    const record=await this.ctx.store.get(id),revision=record&&token(record);
    if(!record||!revision)throw new AgentRuntimeError(`The original working record ${id} is unavailable.`);
    if(!await this.ctx.authorizationService.canAccess(actor,'read',record))throw new AgentRuntimeError(`Original working record access denied: ${id}.`,403);

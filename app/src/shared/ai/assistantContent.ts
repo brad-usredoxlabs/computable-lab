@@ -33,8 +33,9 @@ export function buildAssistantContent(events: AiStreamEvent[]): string {
         if (ev.result.error) {
           parts.push(`Error: ${ev.result.error}`)
         }
-        if ((ev.result.notes ?? []).length) {
-          parts.push((ev.result.notes ?? []).join('\n'))
+        const notes = ev.result.notes ?? []
+        if (notes.join('\n').trim() !== modelText.trim()) {
+          parts.push(...notes.filter(note => note.trim() !== modelText.trim()))
         }
         if ((ev.result.clarificationNeeded ?? '').trim().length > 0 && modelText.length === 0) {
           // Plain-text answer that didn't come through as streaming chunks
