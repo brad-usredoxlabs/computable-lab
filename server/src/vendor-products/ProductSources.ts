@@ -135,7 +135,9 @@ export async function captureProductSelection(ctx: AppContext, actor: string, in
 }
 export async function acquireProductSources(ctx: AppContext, actor: string, input: ProductIntakeRequest, previousSources: ProductSource[] = []) {
   // Resolve storage before any download: never silently put originals in git.
-  ctx.storageService.defaultDeviceId();
+  if (!ctx.storageService.listDevices().length) {
+    throw new Error('Product intake needs a storage device for original files. Add one in Settings under Storage Devices and restart the server, then try again. No vendor download was attempted.');
+  }
   const sources: ProductSource[] = [...previousSources], warnings: string[] = [];
   const config = productIntakePolicy().source;
   if (input.documentKind && config.documentRoles.some(role => role.kind === input.documentKind && role.target !== 'vendor-product'))

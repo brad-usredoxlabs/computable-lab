@@ -112,3 +112,11 @@ it('recognizes a Unicode minus in a cited storage temperature without accepting 
  expect(validateProductEvidence({facts:[{...fact,value:'−20 °C'}],warnings:[]},[source])).toEqual([]);
  expect(validateProductEvidence({facts:[{...fact,value:'+20°C'}],warnings:[]},[source])).not.toEqual([]);
 });
+
+it('explains missing storage before contacting the vendor',async()=>{
+  const fetch=vi.fn();
+  vi.stubGlobal('fetch',fetch);
+  await expect(acquireProductSources({...h.ctx,storageService:new StorageService([])},'USR-CONTRACT',
+    {url:'https://vendor.example/item',title:'Example'})).rejects.toThrow(/Storage Devices.*No vendor download/);
+  expect(fetch).not.toHaveBeenCalled();
+});

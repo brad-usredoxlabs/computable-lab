@@ -83,7 +83,7 @@ export interface AppShellProps {
   fixItLauncher?: ReactNode
   rootClassName?: string
   bare?: boolean
-  /** A clarifier task shows only its title, return action, working pane and chat. */
+  /** Keep the task return action visible alongside global navigation. */
   focusMode?: boolean
   layout?: 'stacked' | 'workspace'
   /**
@@ -148,7 +148,7 @@ export function AppShell({
 
   return (
     <div className={cls} data-theme={resolvedTheme}>
-      {focusMode ? <header className="topbar cl-task-header"><strong>{brand}</strong>{topbarRight}</header> : isWorkspace ? (
+      {isWorkspace ? (
         // Phase 1: the workspace header is two rows:
         //   1. GlobalNavbar — persistent 4-destination nav + search + create
         //   2. Tab strip — open workspace tabs (passed via topbarTabs prop)
@@ -169,6 +169,11 @@ export function AppShell({
           <div className="topbar__surface">
             <WorkspaceContextHost />
           </div>
+          {focusMode && <div className="cl-task-header">
+            <strong>{brand}</strong>
+            <a href="/settings" target="_blank" rel="noopener noreferrer">Settings (new tab)</a>
+            {topbarRight}
+          </div>}
         </header>
       ) : (
         <AppShellTopBar

@@ -107,11 +107,12 @@ export async function writeConfigYaml(
   await rename(tmpPath, configPath);
 }
 
-/** Return `true` when git URL, branch, or auth changed for any repository. */
+/** Repository connections and storage providers are initialized at startup. */
 function checkRestartRequired(
   existing: AppConfig,
   updated: AppConfig,
 ): boolean {
+  if (JSON.stringify(existing.storageDevices ?? []) !== JSON.stringify(updated.storageDevices ?? [])) return true;
   for (const updatedRepo of updated.repositories) {
     const existingRepo = existing.repositories.find(
       (r) => r.id === updatedRepo.id,

@@ -27,10 +27,13 @@ it('does not duplicate a host-provided conversation', () => {
   mount({ brand: 'Run', layout: 'workspace', leftPane: <p>Plate</p>, rightPaneHasChat: true, rightPane: <aside data-testid="conversation">Host chat</aside> })
   expect(screen.getAllByTestId('conversation')).toHaveLength(1)
 })
-it('removes global navigation in a focused clarifier task while keeping chat', () => {
+it('keeps global navigation in a focused clarifier task while keeping chat', () => {
   mount({ brand: 'Choose a material', focusMode: true, layout: 'workspace', leftPane: <input aria-label="Search materials" />, topbarRight: <button>Back to conversation</button> })
   expect(screen.getByTestId('conversation')).toBeDefined()
-  expect(screen.queryByRole('navigation')).toBeNull()
+  expect(screen.getByTestId('settings-menu-trigger')).toBeDefined()
+  const settings = screen.getByRole('link', { name: 'Settings (new tab)' })
+  expect(settings.getAttribute('target')).toBe('_blank')
+  expect(settings.getAttribute('href')).toBe('/settings')
   expect(screen.getByRole('button', { name: 'Back to conversation' })).toBeDefined()
 })
 

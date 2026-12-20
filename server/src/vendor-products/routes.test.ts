@@ -28,6 +28,15 @@ vi.mock('../ai/InferenceClient.js', () => ({ createInferenceClient: () => ({
 }) }));
 let h: Awaited<ReturnType<typeof recordHarness>>, app: ReturnType<typeof Fastify>;
 const actor = 'USR-CONTRACT';
+// Capturing a source advances the repository HEAD even if no product changed.
+// Compare the full product records including their per-record content hashes.
+async function productSnapshot(){
+  const records=await h.ctx.store.list({kind:'vendor-product'});
+  return records.map(({meta,...record})=>{
+    const {gitCommit:_head,...stable}=meta??{};
+    return {...record,meta:stable};
+  });
+}
 beforeAll(async () => {
   h=await recordHarness();
   h.ctx.storageService=new StorageService([{id:'lab-bucket',label:'Lab bucket',kind:'local-mount',default:true,mountPath:join(h.root,'bucket')}]);
@@ -43,7 +52,7 @@ const post=(url:string,payload:unknown)=>app.inject({method:'POST',url,payload,h
 describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
  it('extracts pasted specifications through the real review pipeline without a vendor download or product save',async()=>{
   const text='Clofibrate\nFixture Vendor\nTEST-123\nCAS 637-07-0\nMolecular weight 242.70 g/mol.';
-  const before=await h.ctx.store.list({kind:'vendor-product'}),calls=vi.mocked(fetch).mock.calls.length;
+  const before=await productSnapshot(),calls=vi.mocked(fetch).mock.calls.length;
   const response=await post('/api/vendor-product-intake',{url:'https://vendor.example/pasted',title:'Pasted fixture',pastedSource:{text}});
   expect(response.statusCode,response.payload).toBe(200);
   expect(vi.mocked(fetch).mock.calls).toHaveLength(calls);
@@ -52,7 +61,7 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   expect(result.sources[0].engine).toBe('paste');expect(result.sources[0].pages[0].text).toBe(text);
   const stored=await app.inject({method:'GET',url:`/api/vendor-product-intake/sources/${result.sources[0].id}/content`,headers:{'x-user-id':actor}});
   expect(stored.statusCode).toBe(200);expect(stored.payload).toBe(text);expect(stored.headers['content-type']).toContain('text/plain');
-  expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+  expect(await productSnapshot()).toEqual(before);
  });
  it('rejects blank pasted text and ambiguous mixed source inputs at the schema boundary',async()=>{
   for(const patch of [{pastedSource:{text:' \n '}},{pastedSource:{text:'CAS 67-68-5'},documentUrl:'https://vendor.example/spec.pdf'},{pastedSource:{text:'CAS 67-68-5'},upload:{fileName:'source.txt',contentBase64:'dGV4dA=='}}]){
@@ -62,7 +71,7 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
  });
  it('extracts an actual uploaded vendor PDF and serves byte-identical originals from lab storage',async()=>{
   const bytes=await readFile(new URL('../../../resources/vendor_pdfs/mp10471.pdf',import.meta.url));
-  const before=await h.ctx.store.list({kind:'vendor-product'});
+  const before=await productSnapshot();
   const response=await post('/api/vendor-product-intake',{url:'https://vendor.example/pdf-round-trip',title:'PDF storage integration',documentKind:'safety_data_sheet',upload:{fileName:'vendor-fixture.pdf',contentBase64:bytes.toString('base64')}});
   expect(response.statusCode,response.payload).toBe(200);
   const source=response.json().sources.find((item:any)=>item.mediaType==='application/pdf');
@@ -75,7 +84,7 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   const content=await app.inject({method:'GET',url:`/api/vendor-product-intake/sources/${source.id}/content`,headers:{'x-user-id':actor}});
   expect(content.statusCode).toBe(200);expect(content.headers['content-type']).toBe('application/pdf');
   expect(content.rawPayload).toEqual(bytes);
-  expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+  expect(await productSnapshot()).toEqual(before);
  },30000);
  it('refuses unsupported upload formats instead of labeling arbitrary binary files as HTML',async()=>{
   const response=await post('/api/vendor-product-intake',{url:'https://vendor.example/bad-upload',title:'Invalid upload',upload:{fileName:'binary.zip',contentBase64:Buffer.from('PK\u0003\u0004binary').toString('base64')}});
@@ -87,7 +96,7 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   expect(extracted.statusCode,extracted.payload).toBe(200);
   const review=extracted.json();expect(review.sources.some((source:any)=>source.documentKind==='safety_data_sheet')).toBe(true);
   expect(review.compiled.canAccept,JSON.stringify(review.compiled.diagnostics)).toBe(true);
-  expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual([]);
+  expect(await productSnapshot()).toEqual([]);
   const compiled=await post('/api/drafts/compile',{adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:review.extractionId,mappings:review.candidate.facts.map((fact:any)=>({factId:fact.id,field:fact.field,value:fact.value})),ontologyLinks:[]}});
   expect(compiled.statusCode,compiled.payload).toBe(200);const draft=compiled.json();expect(draft.canAccept,compiled.payload).toBe(true);
   const before=ai.calls;
@@ -135,19 +144,19 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   const review=(await post('/api/vendor-product-intake',{url:'https://vendor.example/stale',title:'Stale source validation'})).json();
   const draft=(await post('/api/drafts/compile',{adapter:'vendor-product-ingestion',intent:{operation:'ingest-vendor-product',extractionId:review.extractionId,mappings:review.candidate.facts.map((fact:any)=>({factId:fact.id,field:fact.field,value:fact.value})),ontologyLinks:[]}})).json();
   expect(draft.canAccept).toBe(true);
-  const before=await h.ctx.store.list({kind:'vendor-product'}), source=(await h.ctx.store.get(review.sources[0].id))!;
+  const before=await productSnapshot(), source=(await h.ctx.store.get(review.sources[0].id))!;
   const payload=source.payload as any;const updated=await h.ctx.store.update({envelope:{...source,payload:{...payload,title:'Changed since review'}}});expect(updated.success).toBe(true);
   const response=await post('/api/drafts/accept',{draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
-  expect(response.statusCode).toBe(409);expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+  expect(response.statusCode).toBe(409);expect(await productSnapshot()).toEqual(before);
  });
  it('refuses a stored-file pointer changed after compilation',async()=>{
   const review=(await post('/api/vendor-product-intake',{url:'https://vendor.example/file-pointer-drift',title:'File pointer dependency'})).json();
   expect(review.compiled.canAccept).toBe(true);
   const reference=(await h.ctx.store.get(review.sources[0].dataRefId))!;
   expect((await h.ctx.store.update({envelope:{...reference,payload:{...(reference.payload as any),path:'changed-source.html'}}})).success).toBe(true);
-  const before=await h.ctx.store.list({kind:'vendor-product'});
+  const before=await productSnapshot();
   const response=await post('/api/drafts/accept',{draftId:review.compiled.draftId,revision:review.compiled.revision,reviewHash:review.compiled.reviewHash});
-  expect(response.statusCode).toBe(409);expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+  expect(response.statusCode).toBe(409);expect(await productSnapshot()).toEqual(before);
  });
  it('retains saved catalog details when specifications omit the product header',async()=>{
   const body={url:'https://www.sigmaaldrich.com/US/en/product/sigma/b7273',title:'Bezafibrate',pastedSource:{text:'Bezafibrate; CAS 41859-67-0; Molecular weight 361.82 g/mol.'}};
@@ -165,7 +174,7 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   const draft=compiled.json();expect(draft.canAccept,compiled.payload).toBe(true);
   const accepted=await post('/api/drafts/accept',{draftId:draft.draftId,revision:draft.revision,reviewHash:draft.reviewHash});
   expect(accepted.statusCode,accepted.payload).toBe(200);
-  const before=await h.ctx.store.list({kind:'vendor-product'});
+  const before=await productSnapshot();
   const retry=await post('/api/vendor-product-intake',{...body,priorExtractionId:original.extractionId});
   expect(retry.statusCode,retry.payload).toBe(200);
   const result=retry.json();
@@ -179,18 +188,18 @@ describe('real vendor intake HTTP, draft compiler and lab storage',()=>{
   ]));
   expect(result.candidate.facts.map((fact:any)=>fact.field)).not.toContain('vendor');
   expect(result.candidate.facts).toContainEqual(expect.objectContaining({field:'cas_number',value:'41859-67-0'}));
-  expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+  expect(await productSnapshot()).toEqual(before);
  });
  it('carries selected metadata for an unregistered vendor and keeps package options separate from a selected bottle',async()=>{
   const body={url:'https://new-supplier.example/methanol',title:'Methanol for synthesis | Any Supplier',snippet:'Catalog M-42. Available sizes: 500 mL and 1 L.',pastedSource:{text:'Methanol. CAS 67-56-1. Molecular weight 32.04 g/mol.'}};
-  const before=await h.ctx.store.list({kind:'vendor-product'});
+  const before=await productSnapshot();
   const response=await post('/api/vendor-product-intake',body);expect(response.statusCode,response.payload).toBe(200);
   const result=response.json();expect(result.compiled.canAccept,JSON.stringify(result.compiled.diagnostics)).toBe(true);expect(result.requiresReview).toBe(true);
   expect(result.suggestedMappings).toEqual(expect.arrayContaining([expect.objectContaining({field:'vendor',value:'Any Supplier'}),expect.objectContaining({field:'catalog_number',value:'M-42'}),expect.objectContaining({field:'package_size',value:'500 mL'}),expect.objectContaining({field:'package_size',value:'1 L'})]));
   const selected=result.sources.find((source:any)=>source.retrievalMethod==='search-result');
   expect(selected.pages[0].text).toBe(body.title+'\n\n'+body.snippet);
   const stored=await app.inject({method:'GET',url:`/api/vendor-product-intake/sources/${selected.id}/content`,headers:{'x-user-id':actor}});expect(stored.payload).toBe(selected.pages[0].text);
-  expect(await h.ctx.store.list({kind:'vendor-product'})).toEqual(before);
+  expect(await productSnapshot()).toEqual(before);
   const accepted=await post('/api/drafts/accept',{draftId:result.compiled.draftId,revision:result.compiled.revision,reviewHash:result.compiled.reviewHash});expect(accepted.statusCode,accepted.payload).toBe(200);
   const product=(await h.ctx.store.get(accepted.json().productId))!.payload as any;
   expect(product.package_size).toBeUndefined();expect(product.provenance.packageSizeOptions).toEqual(['500 mL','1 L']);
