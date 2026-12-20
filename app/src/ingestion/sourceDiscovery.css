@@ -1,0 +1,4 @@
+.source-matches { display: grid; gap: .45rem; margin: .65rem 0; }
+.source-matches button { justify-self: start; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
+.source-plan { font-size: .85rem; overflow-wrap: anywhere; }
+.source-plan summary { cursor: pointer; }

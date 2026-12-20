@@ -148,7 +148,7 @@ describe('L2-ONTSRC idmintreadonly6 — a projection-marked readonly identity sl
     ).toBe(false)
   }, 20000)
 
-  it('D16 pin (writable identity): $.id NOT readonly → the "client does not mint knowledge ids" note renders and the payload carries NO client-minted id (the discriminator is the slot readOnly flag, not the kind)', async () => {
+  it('D16 pin (writable identity): $.id NOT readonly → the "client does not mint knowledge ids" note renders and requires the author to supply an ID and preserves it', async () => {
     render(
       <RecordCreatePanel nodeType="assertion" draftTitle="scoped assertion" onCreated={() => {}} />,
     )
@@ -159,13 +159,17 @@ describe('L2-ONTSRC idmintreadonly6 — a projection-marked readonly identity sl
       'the D16 note must still render for a writable identity',
     ).toContain('the client does not mint knowledge ids')
     submitCreate()
+    expect(await screen.findByText('An identifier is required before saving')).toBeVisible()
+    expect(calls).toHaveLength(0)
+    commitText(fieldRow('ID'), 'ASN-authored')
+    submitCreate()
     await waitFor(() => expect(calls).toHaveLength(1))
     const payload = calls[0]
     console.log('RAW CAPTURED PAYLOAD (writable $.id):', JSON.stringify(payload))
     expect(
       payload.id,
-      'writable identity ⇒ NO client-minted id (D16 — the author supplies it; the server speaks)',
-    ).toBeUndefined()
+      'A writable identity preserves the supplied ID',
+    ).toBe('ASN-authored')
     expect(payload.name).toBe('scoped assertion')
     expect(payload.kind).toBe('assertion')
   }, 20000)

@@ -1,0 +1,88 @@
+id: protocol-handoff
+implemented: true
+owner: CC-08
+capability: journey.protocol-handoff
+surface: protocol-handoff
+nativeReviewAdapter: workstate
+restoration: protocol-handoff
+startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/protocol-task.schema.yaml
+resultType: AttachedProtocolReference
+selectionKinds: []
+discovery:
+  provenance:
+    origin: server-owned
+    capture: shared-action-context
+    inputs: observed-native-versions
+    outputs: native-transaction-receipts
+    sourceAccess: current-source-acl
+    retrieval: authorized-sources
+  sourceRetrieval:
+    tools:
+      - lab.search
+      - lab.read_source
+      - lab.action_history
+      - lab.query
+      - lab.query_capabilities
+    scope: authorized-sources
+  version: 1.0.0
+  title: Attach the saved protocol
+  purpose: Review attachment of an accepted source procedure or reviewed local method to the originating run and select its pinned revision.
+  useWhen:
+    - Attach an accepted source procedure or local method to its originating run
+  limitations:
+    - Entered by the controller from the accepted source result; standalone start and automatic composition are unavailable.
+    - Event realization remains a separate review.
+  inputs:
+    taskOwner:
+      schema: https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner
+      meaning: The actor-scoped original conversation and active task.
+      required: true
+      phase: start
+    review:
+      schema: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
+      meaning: Actual accepted source-save review from this conversation.
+      required: true
+      phase: start
+  prerequisites:
+    - id: original-task
+      description: Actor owns the active conversation and its reviewed originating run.
+      checkedBy: native-start
+    - id: saved-source
+      description: The source-save receipt and immutable revisions belong to this task and remain readable.
+      checkedBy: native-save
+  operations:
+    - id: attach-source
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/workstate-intent.schema.yaml
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - procedure
+  recovery:
+    workingValues: conversation-action
+    nativeReview: form-draft
+    retry: reuse-native-review-and-receipt
+    staleInputs: require-review
+    completionEvidence: saved-records-at-observed-revisions
+  continuationEntry:
+    adapter: protocol-workbench
+outputs:
+  procedure:
+    recordKind: protocol
+    required: true
+    accepted: accepted.protocolSelection.sourceProcedureId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/protocol.schema.yaml
+    meaning: Saved source output at its observed revision.
+  localProtocol:
+    recordKind: local-protocol
+    required: false
+    accepted: accepted.protocolSelection.localMethodId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml
+    meaning: Reviewed local method, separate from its immutable global source.
+relations:
+  - from: localProtocol
+    path: inherits_from.id
+    to: procedure

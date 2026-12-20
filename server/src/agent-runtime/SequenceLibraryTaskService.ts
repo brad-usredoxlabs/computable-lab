@@ -7,7 +7,8 @@ import {withFileLock} from '../repo/withFileLock.js';
 import {object,contentHash,token} from '../revisions/RecordRevisionService.js';
 import {FormDraftService,type CompiledDraft} from '../drafts/FormDraftService.js';
 import {SequenceService} from '../sequences/SequenceService.js';
-import {libraryPolicy,LIBRARY_SCHEMA,libraryRecord,inspectLibraryRecord,suppliedLibrarySource} from '../sequences/SequenceLibrary.js';
+import {libraryPolicy,LIBRARY_SCHEMA,libraryRecord,inspectLibraryRecord,suppliedLibrarySource,resolveCurrentTargetSetPin} from '../sequences/SequenceLibrary.js';
+import {conservationSnapshot} from '../sequences/ConservationWorkspace.js';
 import {resolveSequenceProjects,sequenceProjectIds} from '../sequences/SequenceProjectScope.js';
 import {fetchSequenceSource} from '../sequences/sequenceSources.js';
 import {parseFasta} from '../sequences/sequenceEngine.js';
@@ -45,8 +46,17 @@ export class SequenceLibraryTaskService {
   if(draft.actor!==this.actor||input.adapter!==libraryPolicy().nativeAdapter||contentHash(input.taskOwner)!==contentHash({conversationId:id,taskId:task.taskId})||draft.revision!==action.review.revision||object(draft.compiled).reviewHash!==action.review.reviewHash)throw new AgentRuntimeError('The native library review changed.');
   return draft;
  }
+ /** Resolve the exact target-set revision behind a start pin and verify actor access.
+  * Refuses a stale, unreadable or wrong-kind pin with a visible 409/422. */
+ private async targetSetPin(raw:Record<string,unknown>){
+  const pin=object(raw.targetSet);
+  if(!pin.id)return undefined;
+  await resolveCurrentTargetSetPin(this.ctx,this.actor,pin);
+  return pin;
+ }
  async start(raw:unknown){
-  const input=this.validate<{binding?:ConversationBinding;requestId?:string;projectIds?:string[];collectionRef?:{id:string};taskOwner?:{conversationId:string;taskId:string};review?:ReviewReference}>(raw,SequenceLibraryTaskService.compositionInputSchema);
+  const input=this.validate<{binding?:ConversationBinding;requestId?:string;projectIds?:string[];collectionRef?:{id:string};targetSet?:{id:string;revisionRef:{id:string};contentHash:string};taskOwner?:{conversationId:string;taskId:string};review?:ReviewReference}>(raw,SequenceLibraryTaskService.compositionInputSchema);
+  const targetSet=await this.targetSetPin(raw as Record<string,unknown>);
   let state:AgentTaskState,projectIds=input.projectIds??[],entryReview:ReviewReference|undefined;
   if(input.taskOwner){
    state=await this.runtime.get(input.taskOwner.conversationId);
@@ -77,7 +87,7 @@ export class SequenceLibraryTaskService {
    let base:Record<string,unknown>|undefined;
    if(input.collectionRef){const record=await inspectLibraryRecord(this.ctx,this.actor,input.collectionRef.id);if(record.payload.kind!=='sequence-collection')throw new AgentRuntimeError('Choose a sequence collection.');fields={...fields,label:record.payload.label,selection:record.members.map(m=>m.ref.id)};base={ref:input.collectionRef,revision:record.revision};}
    const spec=await interactionAdapter(this.ctx,'sequence-library');
-   state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId:'library-'+contentHash([task.taskId,raw]).slice(0,32),capabilityId:spec.capability,surfaceId:spec.surface,input:{projectIds,...(projectIds[0]?{studyId:projectIds[0]}:{}),...(entryReview?{entryReview}:{}),...(base?{base}:{}),initialFields:fields}});
+   state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId:'library-'+contentHash([task.taskId,raw]).slice(0,32),capabilityId:spec.capability,surfaceId:spec.surface,input:{projectIds,...(projectIds[0]?{studyId:projectIds[0]}:{}),...(entryReview?{entryReview}:{}),...(targetSet?{targetSet}:{}),...(base?{base}:{}),initialFields:fields}});
    const owned=this.current(state);state=await this.command(id,{type:'update-action',taskId:owned.task.taskId,actionId:owned.action.actionId,workingValues:{fields}});
    return projectAgentTask(this.ctx,state);
   });
@@ -143,12 +153,27 @@ export class SequenceLibraryTaskService {
    }
    if(intent.operation==='import_sequences'){delete intent.suppliedInput;if(fields.importText)intent.suppliedInput={text:fields.importText,name:fields.sourceName??'pasted input'};}
    if(intent.operation==='save_collection'){
+    // A target-set curation pins its collection to the exact reviewed set
+    // revision; a stale pin or a mismatching target-set/search ref blocks save.
+    const pin=object(object(action.input).targetSet);
+    if(typeof pin.id==='string'){
+     await resolveCurrentTargetSetPin(this.ctx,this.actor,pin);
+     if(intent.targetSetRef!==undefined&&contentHash(intent.targetSetRef)!==contentHash(object(pin).revisionRef))throw new AgentRuntimeError('The collection must pin this curation\u2019s exact target-set revision.',422);
+     intent.targetSetRef=object(pin).revisionRef;
+    }
     const base=object(action.workingValues.collection).revisionRef??object(object(action.input.base).ref);
     if(intent.supersedes&&(!base||object(intent.supersedes).id!==object(base).id))throw new AgentRuntimeError('A revision must supersede the collection opened by this curation.');
     if(base&&object(base).id&&intent.supersedes===undefined){const original=await libraryRecord(this.ctx,this.actor,String(object(base).id));if(object(action.input.base).revision&&object(original.record.payload).kind!=='record-revision'&&original.revision!==object(action.input.base).revision)throw new AgentRuntimeError('The source collection changed. Reopen its current version.');intent.supersedes=base;}
     const searchRefs=action.workingValues.searches as Array<{id:string}>??[];
     if(intent.searchRefs===undefined&&searchRefs.length){intent.searchRefs=searchRefs;intent.searchDecisions=fields.searchDecisions??{};}
     if((intent.searchRefs as Array<{id:string}>??[]).some(ref=>!searchRefs.some(saved=>saved.id===ref.id)))throw new AgentRuntimeError('Use searches retained by this curation.');
+    // Defense in depth: every retained search named by this save must have been
+    // scoped to this curation's exact target-set revision.
+    const targetPin=object(object(action.input).targetSet);
+    if(typeof targetPin.id==='string')for(const ref of intent.searchRefs as Array<{id:string}>??[]){
+     const snapshot=(await conservationSnapshot(this.reader(),this.ctx,ref.id)).payload;
+     if(contentHash(snapshot.targetSetRef??null)!==contentHash(object(targetPin).revisionRef))throw new AgentRuntimeError('Use searches retained against this curation\u2019s target-set revision.',422);
+    }
    }
    if(intent.operation==='finish-sequence-library'&&contentHash(intent.collectionRef)!==contentHash(object(action.workingValues.collection).revisionRef))throw new AgentRuntimeError('Finish with this curation’s accepted collection revision.');
    const compiled=await new FormDraftService(this.ctx,this.actor).compile({adapter:'sequence-library',intent,taskOwner:{conversationId:id,taskId:task.taskId},...(prior?{draftId:action.review!.draftId,revision:action.review!.revision}:{})},id+':'+action.actionId+':'+state.revision+':'+contentHash(intent));

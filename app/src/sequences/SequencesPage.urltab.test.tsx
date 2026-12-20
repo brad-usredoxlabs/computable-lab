@@ -41,6 +41,9 @@ vi.mock('./api', () => ({
 
 vi.mock('../shared/surfaces/registry', () => ({
   loadSurfaceRegistry: async () => [],
+  // AppShell now renders WorkspaceContextHost, which reads the registry hook;
+  // null means "not loaded" and every consumer null-guards it.
+  useSurfaceRegistry: () => null,
 }))
 
 vi.mock('../shared/hooks/useAiChat', () => ({

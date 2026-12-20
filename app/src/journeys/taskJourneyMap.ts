@@ -48,7 +48,7 @@ export function taskJourneyMap(view:AgentTaskView,surfaces:ReadonlyArray<{id:str
     id:'journey:'+step.id,label:step.title,
     description:step.status==='completed'?'Saved by the native scientific tool.':step.needs?`Waiting for ${step.needs.label}.`:step.purpose||step.title,
     status:promptJourneyStatus[step.status],
-    detail:step.receipt?`Verified native receipt ${step.receipt.recordId}@${step.receipt.revision}.`:step.needs?step.needs.label:step.status==='blocked'?'The declared native dependency could not be verified.':'Unfinished values remain with this interaction.',
+    detail:step.receipt?`Verified native receipt ${step.receipt.recordId}@${step.receipt.revision}.`:step.needs?step.needs.label:step.status==='blocked'?step.reason??'The declared native dependency could not be verified.':'Unfinished values remain with this interaction.',
     sources:step.receipt?[{label:step.receipt.output,recordId:step.receipt.recordId,revision:step.receipt.revision}]:[],
     canOpen:false}))
    // A describe plan is a proposal: it is labelled as such and never marked as

@@ -1,35 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import {gitCommand} from '../repo/GitObjectRepository.js';
-import { recordHarness, create } from '../contracts/recordHarness.js';
-import { IndexManager } from '../index/IndexManager.js';
-import { SourceReadService, withReadActor } from '../security/SourceReadService.js';
+import { create } from '../contracts/recordHarness.js';
+import { withReadActor } from '../security/SourceReadService.js';
 import { RecordRevisionService, contentHash, token } from '../revisions/RecordRevisionService.js';
-import { createSourceRetrievalService } from './SourceRetrievalService.js';
-import { createGraphQueryService } from '../graph-query/service.js';
-import { JsonLdIndex } from '../jsonld-index/index.js';
-import { JsonLdProjector } from '../jsonld/JsonLdProjector.js';
+import { retrievalFixture as fixture } from './retrievalFixture.js';
 import type { SourcePin } from '../provenance/ActionContext.js';
 const asOwner = <T>(work: () => Promise<T>) => withReadActor({ userId: 'USR-CONTRACT' }, work);
-async function fixture() {
-    const h = await recordHarness();
-    const empty = join(h.root, 'empty');
-    await mkdir(empty);
-    const metadata = new IndexManager(h.ctx.repoAdapter, { cachePath: join(h.root, 'metadata.sqlite') });
-    await metadata.rebuild(empty);
-    const reads = new SourceReadService(h.ctx.store, metadata);
-    const jsonLd = new JsonLdIndex({ dbPath: join(h.root, 'jsonld.sqlite') }), projector = new JsonLdProjector();
-    const graph = await createGraphQueryService({ ...h.ctx, indexManager: metadata, sourceReads: reads, jsonLdIndex: jsonLd });
-    const service = createSourceRetrievalService({ ...h.ctx, indexManager: metadata, sourceReads: reads, graphQueryService: graph }, join(h.root, 'passages.sqlite'));
-    const refresh = async () => { await metadata.rebuild(empty); for (const entry of await metadata.query({})) {
-        const record = !['analysis-output-artifact', 'sequence', 'sequence-record'].includes(entry.kind ?? '') ? await h.ctx.store.get(entry.recordId) : { recordId: entry.recordId, schemaId: entry.schemaId, payload: { kind: entry.kind, title: entry.title } };
-        if (record)
-            jsonLd.upsert(projector.project(record));
-    } await graph.rebuild(); await service.rebuild(); };
-    return { ...h, metadata, reads, service, refresh, async close() { await service.close(); await graph.close(); jsonLd.close(); metadata.close(); await h.close(); } };
-}
 const document = (id: string, body: string) => ({ kind: 'controlled-document', id, title: 'GC solvent SOP', state: 'draft', lifecycleId: 'document-controlled-signing', body });
 async function saveDoc(f: Awaited<ReturnType<typeof fixture>>, id: string, body: string) {
     const doc = await create(f.ctx, 'controlled-document', document(id, body));

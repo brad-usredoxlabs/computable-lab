@@ -1,5 +1,5 @@
-import {WorkingAnalysisStore} from '../analysis/WorkingAnalysis.js';
-import type {AppContext} from '../server.js';
+import {WorkingAnalysisReader} from '../analysis/WorkingAnalysis.js';
+import type {JourneyReadContext} from './readOnlyContext.js';
 import {AgentTaskRuntime,AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 import {contentHash,object} from '../revisions/RecordRevisionService.js';
 import {readAnnotatedStandardRecord} from '../analysis/GcAnnotatedStandard.js';
@@ -8,19 +8,20 @@ import {readGcComparison} from '../analysis/GcComparison.js';
 import {readGcReport} from '../analysis/GcAnalysisReport.js';
 import {readGcRecord} from '../analysis/GcWorkflow.js';
 import type {FactSet,FactStep,JourneyContext} from './types.js';
+import {assertStepConformance,mainStepOrder,type Definition} from './PresentationRegistry.js';
 
 /** Read accepted evidence and retained working decisions. This projection never
  * selects an attempt, accepts a review or runs the integrator. */
-export async function gcAnalysisFacts(ctx:AppContext,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
+export async function gcAnalysisFacts(ctx:JourneyReadContext,definition:Definition,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
  const state=await new AgentTaskRuntime(ctx,root,actor).get(input.conversationId!),task=state.tasks.find(t=>t.taskId===input.taskId);
  const action=task?.actions.find(a=>a.actionId===(input.actionId??task.currentActionId))??(!input.actionId?task?.actions.filter(a=>a.adapterId==='gc-analysis').at(-1):undefined);
  if(!task||action?.adapterId!=='gc-analysis'||action.input.runId!==input.runId)throw new AgentRuntimeError('The GC Analysis journey does not belong to this task and run.',422);
- const fields=object(action.workingValues.fields),steps=['select','integrate-compare','publish'].map(id=>({id,component:id,verified:false,current:false,waiting:false,cancelled:task.status==='cancelled',execution:'idle',freshness:'current',pendingChanges:null,sources:[],canOpen:true} as FactStep));
- const [select,integrateCompare,publish]=steps as [FactStep,FactStep,FactStep];
+ const fields=object(action.workingValues.fields),steps=mainStepOrder(definition).map(id=>({id,component:id,verified:false,current:false,waiting:false,cancelled:task.status==='cancelled',execution:'idle',freshness:'current',pendingChanges:null,sources:[],canOpen:true} as FactStep));
+ const [select,integrateCompare,publish]=steps as [FactStep,FactStep,FactStep]; // positional assignment follows the gc-analysis.yaml declaration order (select, integrate-compare, publish); a reordering of declared steps must keep semantic roles aligned
  const evidence=(step:FactStep,ref:unknown,label:string)=>{const pin=object(ref);if(pin.id)step.sources.push({recordId:String(pin.id),revision:String(object(pin.revisionRef).id),label})};
  const unavailable=(step:FactStep,error:unknown)=>{step.freshness='unresolved';step.attention=(error as Error).message};
  if(action.workingValues.workingAnalysisId){
-  const store=new WorkingAnalysisStore(ctx,actor),session=(await store.read(String(action.workingValues.workingAnalysisId))).session;
+  const store=new WorkingAnalysisReader(ctx,actor),session=(await store.read(String(action.workingValues.workingAnalysisId))).session;
   if(session.id!==store.idFor({component:'gc-analysis',runId:String(action.input.runId),taskOwner:{conversationId:state.conversationId,taskId:task.taskId,actionId:action.actionId}}))throw new AgentRuntimeError('The working view belongs to another GC task.',403);
   await store.verifySources(session);
   const config=object(session.configuration),samples=Array.isArray(config.samples)?config.samples:[],jobs=Object.values(session.jobs).filter(j=>session.desiredJobs[j.sampleId]===j.id),running=jobs.filter(j=>['queued','running'].includes(j.status));
@@ -28,7 +29,9 @@ export async function gcAnalysisFacts(ctx:AppContext,root:string,actor:string,in
   integrateCompare.verified=select.verified&&samples.every(sample=>!!session.selectedResults[String(object(sample).id)]);integrateCompare.execution=running.length?'running':jobs.some(j=>j.status==='failed')?'failed':jobs.length?'succeeded':'idle';integrateCompare.detail='Inspect the overlaid chromatograms and measured areas. Matches and unknowns remain provisional.';
   publish.verified=session.frozenViews.length>0;publish.pendingChanges=session.dirty?1:0;publish.detail='A saved working view retains these numbers; it does not release a scientific report.';
   (!select.verified?select:running.length||!integrateCompare.verified?integrateCompare:publish).current=true;
-  return {id:'gc-analysis:'+task.taskId+':'+action.actionId,title:'Compare GC samples',completed:false,cancelled:task.status==='cancelled',lanes:[{id:'main',label:'GC Analysis',steps}]};
+  const working={id:'gc-analysis:'+task.taskId+':'+action.actionId,title:'Compare GC samples',completed:false,cancelled:task.status==='cancelled',lanes:[{id:'main',label:'GC Analysis',steps}]};
+  assertStepConformance(definition,working);
+  return working;
  }
  let collectionSaved:Awaited<ReturnType<typeof readGcSampleCollectionView>>|null=null;
  if(fields['analysis.annotatedStandardRef'])try{const saved=await readAnnotatedStandardRecord(ctx,actor,fields['analysis.annotatedStandardRef']);select.verified=true;evidence(select,saved.ref,'Selected annotated-standard version');select.detail=`${saved.payload.assignments.length} reviewed identities; states, assumptions and unavailable components retain this version.`}catch(error){unavailable(select,error)}
@@ -64,5 +67,7 @@ export async function gcAnalysisFacts(ctx:AppContext,root:string,actor:string,in
  else publish.detail='Save or discard comparison edits, then review a complete or explicitly partial report. Downloads read accepted versions only.';
  const completed=task.status!=='cancelled'&&(action.status==='consumed'||task.status==='completed')&&publish.verified;
  const current=steps.find(s=>!s.verified)??publish;current.current=!completed;
- return {id:'gc-analysis:'+task.taskId+':'+action.actionId,title:'GC sample analysis',completed,cancelled:task.status==='cancelled',lanes:[{id:'main',label:'GC Analysis',steps}]};
+ const facts={id:'gc-analysis:'+task.taskId+':'+action.actionId,title:'GC sample analysis',completed,cancelled:task.status==='cancelled',lanes:[{id:'main',label:'GC Analysis',steps}]};
+ assertStepConformance(definition,facts);
+ return facts;
 }

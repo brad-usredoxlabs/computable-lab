@@ -5,16 +5,20 @@ interface ResultsModeViewProps {
   panes: ReactNode
   drawer?: ReactNode
   badges?: string[]
+  /** Controls Plan 2 (M3): per-observable control verdicts section. */
+  controlVerdicts?: ReactNode
 }
 
 export function ResultsModeView({
   deck,
   panes,
   drawer,
+  controlVerdicts,
 }: ResultsModeViewProps) {
   return (
     <div className="results-mode-view">
       {deck}
+      {controlVerdicts}
       {panes}
       {drawer}
 

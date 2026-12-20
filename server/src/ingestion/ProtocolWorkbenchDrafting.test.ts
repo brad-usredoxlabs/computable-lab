@@ -102,10 +102,28 @@ it('joins concurrent extraction and rejects a competing operation', async () => 
   expect(extract).toHaveBeenCalledTimes(1);
 });
 
+// The active store rolls back the entire transaction on a callback failure.
+// Preserve the original lost-checkpoint regression by independently committing
+// the captured orphan, as would be present after a legacy interrupted save.
+async function commitOrphan(operation: 'extract' | 'draft', deps: ReturnType<typeof setup>['deps']) {
+  let orphan: import('../store/types.js').RecordEnvelope | undefined;
+  const broken = new ProtocolWorkbenchDrafting({ ...deps, onCreated: async (_actor, record) => {
+    orphan = structuredClone(record);
+    throw new Error('Interrupted before checkpoint');
+  } });
+  await expect(request(broken, operation)).rejects.toThrow('Interrupted');
+  expect(orphan).toBeDefined();
+  expect(await h.ctx.store.get(orphan!.recordId)).toBeFalsy();
+  const { recordId, schemaId, payload } = orphan!;
+  // The reader adds the envelope ID to the candidate projection.
+  if (operation === 'extract') Reflect.deleteProperty(payload as object, 'recordId');
+  const saved = await h.ctx.store.create({ envelope: { recordId, schemaId, payload } });
+  expect(saved.success, JSON.stringify(saved)).toBe(true);
+}
+
 it('recovers a candidate saved before its checkpoint without another model call', async () => {
   const { deps, extract } = setup();
-  const broken = new ProtocolWorkbenchDrafting({ ...deps, onCreated: async () => { throw new Error('Interrupted after write'); } });
-  await expect(request(broken, 'extract')).rejects.toThrow('Interrupted');
+  await commitOrphan('extract', deps);
   expect(await h.ctx.store.list({ kind: 'vendor-protocol-candidate' })).toHaveLength(1);
   const recovered = await request(new ProtocolWorkbenchDrafting(deps), 'extract');
   expect(recovered.candidate?.steps).toHaveLength(4);
@@ -116,10 +134,7 @@ it('recovers a saved full family after interruption without another semantic pas
   const { engine, deps, semantic } = setup();
   await request(engine, 'extract');
   await request(engine, 'choose', { choices: { 'cell-type': 'adherent', 'cell-state': 'live' } });
-  const broken = new ProtocolWorkbenchDrafting({ ...deps, onCreated: async (_actor, record) => {
-    if (record.recordId.startsWith('XDR-')) throw new Error('Interrupted after family write');
-  } });
-  await expect(request(broken, 'draft')).rejects.toThrow('Interrupted');
+  await commitOrphan('draft', deps);
   expect(await h.ctx.store.list({ kind: 'extraction-draft' })).toHaveLength(1);
   const recovered = await request(new ProtocolWorkbenchDrafting(deps), 'draft');
   expect(recovered.preview?.draft.steps).toHaveLength(2);

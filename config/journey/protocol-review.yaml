@@ -1,0 +1,22 @@
+# Presentation only. Readiness and attachment remain native server decisions.
+review:
+  primaryField: $.steps
+  title: Review extracted steps
+  instruction: Compare the steps with the source. Save corrections here. Make lab-specific changes in the run workbench.
+workbench:
+  board: protocol-workbench
+  route: /runs/:runId/protocol
+  stages:
+    source: Source
+    choices: Procedure choices
+    draft: Draft review
+    local: Lab method
+  actions:
+    local: Review lab method
+    choose: Review procedure choices
+    stale: Resolve changed source
+    select: Choose a run
+handoff:
+  board: protocol-handoff
+  runRoute: /runs/:runId
+  action: Inspect attached method

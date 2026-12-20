@@ -5,6 +5,7 @@ import {HarnessChatPane} from '../agent/HarnessChatPane'
 import {ChatFocusProvider} from '../agent/ChatFocusContext'
 import {useSurfaceChat} from '../agent/useSurfaceChat'
 import {usePrimerDesignTask} from './usePrimerDesignTask'
+import {PrimerDesignParameterAdvice} from './PrimerDesignParameterAdvice'
 import {sequenceApi} from './api'
 import {SequenceResults} from './SequenceResults'
 import './SequencesPage.css'
@@ -40,6 +41,7 @@ export function PrimerDesignPage(){
      <label>Saved region<select aria-label="Saved region" value={fields.regionId??''} onChange={e=>task.patch({regionId:e.target.value})}><option value="" disabled>Choose saved alignment columns…</option>{source.regions.map((r:any)=><option key={r.recordId} value={r.recordId}>{r.regionStart}–{r.regionEnd}</option>)}</select></label>
      <label>Design engine<select aria-label="Design engine" value={fields.endpoint??''} onChange={e=>task.patch({endpoint:e.target.value})}><option value="" disabled>Choose a configured Primer3 endpoint…</option>{source.endpoints.map((ep:any)=><option key={ep.recordId} value={ep.recordId}>{ep.label??ep.id} · {ep.version}</option>)}</select></label>
      {!settings&&<p>Choose starting settings, then review the constraints and reaction conditions. No design runs until you press Run design.</p>}
+     <PrimerDesignParameterAdvice contract={source.engineContract}/>
      <button onClick={()=>{setExclusionsDraft(null);setSettings({mode:'generate',placement:'within',pickProbe:false,requireAllTargets:true,productMin:source.policy.exampleProductRange.min,productMax:source.policy.exampleProductRange.max,excludedRegions:[],constraints:Object.fromEntries(Object.entries(source.policy.fields).map(([k,v]:[string,any])=>[k,v.example]))})}}>Use example starting settings</button><small>Example values are editable and are not a validated assay recommendation.</small>
      {settings&&<>
       <label>Design mode<select aria-label="Design mode" value={settings.mode} onChange={e=>setSettings({mode:e.target.value,authored:undefined})}><option value="generate">Generate candidates</option><option value="check">Check supplied primers</option></select></label>

@@ -153,6 +153,7 @@ describe('drafting-surface recovery marker — hook (useAiChat)', () => {
       ({ scope }: { scope: string }) => useAiChat({ aiContext, endpoint: 'browser', scope }),
       { initialProps: { scope: 'DECK-A' } },
     )
+    await waitFor(() => expect(h.result.current.isThreadLoading).toBe(false))
     await act(async () => {
       h.result.current.sendPrompt('draft it')
     })

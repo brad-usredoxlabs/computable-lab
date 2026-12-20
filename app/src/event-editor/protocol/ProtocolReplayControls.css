@@ -6,6 +6,11 @@
 .protocol-replay p {margin:6px 0;overflow-wrap:anywhere}
 @media(max-width:768px){.protocol-replay {padding-right:calc(12px + 8.8vw)}.protocol-replay button {min-height:36px}.protocol-replay select {flex-basis:65%}}
 
+.focus__stage [data-protocol-step-status="current"] {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2px !important;
+  filter: none !important;
+}
 [data-protocol-step-status="current"] {stroke:var(--cl-accent,#2563eb)!important;stroke-width:2.5!important;filter:drop-shadow(0 0 2px #2563eb80)}
 [data-protocol-step-status="past"] {stroke:var(--cl-border,#94a3b8)}
 .well-tooltip {max-height:85vh;overflow:auto}

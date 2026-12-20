@@ -16,6 +16,9 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../shared/api/client'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { openProtocolReview } from '../shared/lib/openContent'
+import { JourneyBoard } from '../journeys/JourneyBoard'
+import { discovery } from './sourceDiscovery'
+import { useSearchParams } from 'react-router-dom'
 import { VendorPdfSearchSection } from '../event-editor/right-pane/search/VendorPdfSearchSection'
 import type { RecordEnvelope } from '../types/kernel'
 import './VendorPdfWorkflowTab.css'
@@ -40,6 +43,7 @@ function toVendorPdfRecord(record: RecordEnvelope): VendorPdfRecord {
 
 export function VendorPdfWorkflowTab() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const [recent, setRecent] = useState<VendorPdfRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -72,7 +76,10 @@ export function VendorPdfWorkflowTab() {
 
   return (
     <div className="vendor-pdf-workflow" data-testid="vendor-pdf-workflow">
+      <JourneyBoard id={discovery.board}>
       <VendorPdfSearchSection
+        key={params.toString()}
+        context={{ recent, loading, unavailable:!!error, open:openReview, purpose:params.get('purpose') ?? 'general', query:params.get('q') ?? '' }}
         onIngested={() => {
           void loadRecent()
         }}
@@ -80,6 +87,7 @@ export function VendorPdfWorkflowTab() {
           openReview(artifactId)
         }}
       />
+      </JourneyBoard>
 
       <section className="vendor-pdf-workflow__recent" data-testid="vendor-pdf-recent">
         <h3 className="vendor-pdf-workflow__heading">Recent ingests</h3>

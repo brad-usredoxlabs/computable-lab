@@ -59,8 +59,17 @@ export class ConservationTaskService{
   return {input:{...pins,alignmentHandoff:inputs.alignmentHandoff},workingValues:{fields:{label:'Selected alignment regions',question:'',regions:[],alignmentSelection:{}}}};
  }
  async verifyReusableOutput(port:string,value:unknown,_receipt:ReviewReference,inspection?:{acl?:AclSnapshot}){
-  if(port!=='alignmentHandoff')throw new ComponentReadinessError('incompatible','This output is not owned by Region Analysis.','Choose a declared saved output.');
   const opts=inspection?.acl?{acl:inspection.acl}:{};
+  if(port==='regionSet'){
+   // The declared regionSet handoff: the saved region decision must still be
+   // readable with its pinned alignment lineage intact (never a copied value).
+   if(!this.ctx.validator.validate(value,'https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-region-set.schema.yaml').valid)throw new ComponentReadinessError('incompatible','The saved region decision does not satisfy its declared port.','Save the alignment regions again.');
+   const id=String(object(value).id??'');
+   const saved=await readConservationSet(this.service(),this.ctx,id);
+   const record=await readContinuationSource(this.ctx,this.actor,String(saved.sourceId),undefined,inspection?.acl);
+   return {sources:[{recordId:record.recordId,revision:token(record)!}]};
+  }
+  if(port!=='alignmentHandoff')throw new ComponentReadinessError('incompatible','This output is not owned by Region Analysis.','Choose a declared saved output.');
   await this.inspectEntry({alignmentHandoff:value},opts);
   return {sources:[]};
  }

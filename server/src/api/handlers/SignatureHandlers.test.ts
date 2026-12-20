@@ -259,3 +259,113 @@ describe('SignatureHandlers.mintSignature', () => {
     expect((result as any).success).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Plan 4 (M1.1) boundary: under POL-REGULATED (bundle setting
+// requireVerifiedSessionIdentity: 'deny'), minting requires a verified
+// x-cl-session; a bare x-user-id fails closed with 401 IDENTITY_REQUIRED.
+// POL-SANDBOX stays zero-friction. The identity mock below mirrors
+// LocalIdentityService.resolveRequestUser's contract: when the handler asks
+// for a session identity and the request carries no session, it resolves to
+// { userId: null, reason: 'IDENTITY_REQUIRED' }.
+// ---------------------------------------------------------------------------
+describe('Plan 4 M1.1 — signature mint identity boundary', () => {
+  /** Identity mock honouring the requireSessionIdentity option, like the real service. */
+  function sessionAwareIdentity(opts: { sessionUserId?: string | null } = {}) {
+    return {
+      resolveRequestUser: vi.fn(async (_request: unknown, options: { requireSessionIdentity?: boolean } = {}) => {
+        if (options.requireSessionIdentity && opts.sessionUserId == null) {
+          return { userId: null, isSystem: false, reason: 'IDENTITY_REQUIRED' };
+        }
+        return { userId: opts.sessionUserId ?? 'USR-REV', isSystem: false };
+      }),
+    };
+  }
+
+  const regulatedSettings = () => ({ requireVerifiedSessionIdentity: 'deny' as const });
+  const sandboxSettings = () => ({ requireVerifiedSessionIdentity: 'allow' as const });
+
+  it('rejects a header-only (x-user-id) mint with 401 IDENTITY_REQUIRED under POL-REGULATED', async () => {
+    const store = makeMockStore({ get: vi.fn(async (id: string) => (id === 'DOC-1' ? docRecord : null)) });
+    const credentialStore = { getVerifier: vi.fn(async () => 'hash:salt') };
+    const identityService = sessionAwareIdentity({ sessionUserId: null });
+    const handlers = createSignatureHandlers({
+      store,
+      credentialStore: credentialStore as any,
+      identityService: identityService as any,
+      getPolicySettings: regulatedSettings,
+    });
+    const reply = makeMockReply();
+
+    const result = await handlers.mintSignature(makeRequest({}), reply as FastifyReply);
+
+    expect(reply.statusValue).toBe(401);
+    expect((result as any).error).toBe('IDENTITY_REQUIRED');
+    expect(store.create).not.toHaveBeenCalled();
+    // The handler must have ASKED for a session identity (wiring proof).
+    expect(identityService.resolveRequestUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ requireSessionIdentity: true }),
+    );
+  });
+
+  it('proceeds to password re-auth when a verified session IS present under POL-REGULATED', async () => {
+    const store = makeMockStore({ get: vi.fn(async (id: string) => (id === 'DOC-1' ? docRecord : null)) });
+    const credentialStore = { getVerifier: vi.fn(async () => 'hash:salt') };
+    const identityService = sessionAwareIdentity({ sessionUserId: 'USR-REV' });
+    const handlers = createSignatureHandlers({
+      store,
+      credentialStore: credentialStore as any,
+      identityService: identityService as any,
+      getPolicySettings: regulatedSettings,
+    });
+    const reply = makeMockReply();
+
+    const result = await handlers.mintSignature(makeRequest({}), reply as FastifyReply);
+
+    expect((result as any).success).toBe(true);
+    expect(store.create).toHaveBeenCalled();
+  });
+
+  it('keeps POL-SANDBOX zero-friction: header-only identity still mints (no session demanded)', async () => {
+    const store = makeMockStore({ get: vi.fn(async (id: string) => (id === 'DOC-1' ? docRecord : null)) });
+    const credentialStore = { getVerifier: vi.fn(async () => 'hash:salt') };
+    const identityService = sessionAwareIdentity({ sessionUserId: null });
+    const handlers = createSignatureHandlers({
+      store,
+      credentialStore: credentialStore as any,
+      identityService: identityService as any,
+      getPolicySettings: sandboxSettings,
+    });
+    const reply = makeMockReply();
+
+    const result = await handlers.mintSignature(makeRequest({}), reply as FastifyReply);
+
+    // Sandbox never demands a session → the mock falls back to the header user.
+    expect(identityService.resolveRequestUser).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ requireSessionIdentity: true }),
+    );
+    expect((result as any).success).toBe(true);
+  });
+
+  it('stands down when the policy accessor is absent (system works with wiring ripped out)', async () => {
+    const store = makeMockStore({ get: vi.fn(async (id: string) => (id === 'DOC-1' ? docRecord : null)) });
+    const credentialStore = { getVerifier: vi.fn(async () => 'hash:salt') };
+    const identityService = sessionAwareIdentity({ sessionUserId: null });
+    const handlers = createSignatureHandlers({
+      store,
+      credentialStore: credentialStore as any,
+      identityService: identityService as any,
+      // no getPolicySettings
+    });
+    const reply = makeMockReply();
+
+    await handlers.mintSignature(makeRequest({}), reply as FastifyReply);
+
+    expect(identityService.resolveRequestUser).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ requireSessionIdentity: true }),
+    );
+  });
+});

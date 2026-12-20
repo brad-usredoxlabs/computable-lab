@@ -39,3 +39,28 @@
   overflow-y: auto;
   padding: 1rem;
 }
+
+/* Principle 14: the run workspace's primary actions (mode switch, deck editor
+   door) render visibly by default, beside — not inside — the contextual
+   "Run controls" menu. */
+.run-workspace-primary-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.run-auditor-tools summary { cursor: pointer; padding: .5rem; }
+.cl-workspace__pane--action:has(.run-chat-toggle) { position: relative; }
+.run-chat-toggle {
+  position: absolute;
+  z-index: 4;
+  right: .5rem;
+  top: .35rem;
+  padding: .35rem .65rem;
+  border-radius: .5rem;
+  border: 1px solid var(--cl-border);
+  background: var(--cl-bg-elev);
+  color: var(--cl-text);
+  cursor: pointer;
+}
+.run-chat-toggle ~ .event-editor .protocol-library-launch { margin-right: 6rem; }

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { AppContext } from '../../server.js';
+import type {ReadContext} from '../../readContext.js';
 import { StorageError, assertSafeRelativePath } from '../../storage/types.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -116,7 +117,7 @@ export async function runGcPreviewPython(payload: Record<string, unknown>): Prom
 }
 
 async function readAcquisitionFiles(
-  ctx: AppContext,
+  ctx: ReadContext,
   deviceId: string,
   directoryKey: string,
   includeSampleXml: boolean,
@@ -147,7 +148,7 @@ async function readAcquisitionFiles(
 }
 
 /** Read/decode only: no intake, integration, drafts or record writes. */
-export async function readGcAcquisitionTrace(ctx:AppContext,deviceId:string,directoryKey:string,maxPoints=4000){
+export async function readGcAcquisitionTrace(ctx:ReadContext,deviceId:string,directoryKey:string,maxPoints=4000){
  const files=await readAcquisitionFiles(ctx,deviceId,directoryKey,true);
  const result=await runGcPreviewPython({mode:'trace',source:`${deviceId}:${directoryKey}/FID1A.CH`,maxPoints,...files});
  if(!result.success)throw new Error(String(result.error??'The acquisition trace could not be decoded.'));

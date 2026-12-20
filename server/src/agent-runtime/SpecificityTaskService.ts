@@ -9,8 +9,13 @@ import {SequenceService} from '../sequences/SequenceService.js';
 import {readConservationSet,conservationSnapshot} from '../sequences/ConservationWorkspace.js';
 import {readPrimerDecision} from '../sequences/PrimerDesignWorkspace.js';
 import {executeSpecificityRun,reopenSpecificityRun,readSpecificityScope,readSpecificityDecision,specificityPolicy,comparatorCollection} from '../sequences/SpecificityWorkspace.js';
+import {specificityEngineContract,specificityEngineLimits} from '../sequences/SpecificityEngineContract.js';
+import {analysisReadTools} from '../sequences/SequenceAnalysisInspection.js';
+import type {NativeReadTools} from '../ai/NativeReadTools.js';
 import {AgentTaskRuntime,AgentRuntimeError} from './AgentTaskRuntime.js';
 import {interactionAdapter,verifyInteractionReferences} from './InteractionAdapters.js';
+import {ComponentReadinessError,readContinuationSource} from './ComponentContinuation.js';
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 import {acceptedActiveTab} from './WorkspaceTaskEntry.js';
 import {projectAgentTask} from './TaskProjection.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
@@ -28,6 +33,26 @@ export class SpecificityTaskService{
  private async locked<T>(id:string,fn:()=>Promise<T>){await this.runtime.get(id);return withFileLock(join(this.root,'_tasks',this.actor,id+'.flow.lock'),fn)}
  private async command(id:string,command:RuntimeCommand){const s=await this.runtime.get(id);return(await this.runtime.command(id,{commandId:randomUUID(),expectedRevision:s.revision,command})).state}
  private current(state:AgentTaskState,scope?:{taskId:string;actionId:string}){const task=state.tasks.find(t=>t.taskId===(scope?.taskId??state.activeTaskId)),action=task?.actions.find(a=>a.actionId===(scope?.actionId??task.currentActionId));if(!task||state.activeTaskId!==task.taskId||!action||task.currentActionId!==action.actionId||action.adapterId!=='sequence-specificity')throw new AgentRuntimeError('The original specificity decision changed.');return {task,action}}
+ /** Native entry readiness for the declared decision handoff: the saved assay
+  * decision must still be readable through its native owner. */
+ async inspectEntry(inputs:Record<string,unknown>,inspection?:{acl?:AclSnapshot;action?:RuntimeAction}){
+  const value=object(inputs.design);
+  if(!this.ctx.validator.validate(value,'https://computable-lab.com/schema/computable-lab/sequence-analysis/primer-design-decision.schema.yaml').valid)throw new ComponentReadinessError('incompatible','Choose a reviewed saved design decision.','Save the primer/probe assay first.');
+  const saved=await readPrimerDecision(this.service(),this.ctx,String(value.id??''));
+  const record=await readContinuationSource(this.ctx,this.actor,String(saved.recordId),undefined,inspection?.acl);
+  return {sources:[{recordId:record.recordId,revision:token(record)!}]};
+ }
+ /** Declared check-specificity transition entry: pins the exact saved design
+  * decision and starts from an empty reviewed scope. This never runs BLAST;
+  * execution stays a separate explicit native action. */
+ async prepareTransitionEntry({inputs,task}:{inputs:Record<string,unknown>;source:RuntimeAction;task:RuntimeTask;conversationId:string}){
+  await this.inspectEntry(inputs);
+  const designId=String(object(inputs.design).id??'');
+  const design=await readPrimerDecision(this.service(),this.ctx,designId);
+  const pins={projectIds:design.source.projectIds,studyId:design.source.studyId,designId,designRef:await this.service().pin({id:designId},['primer-design-decision'])};
+  const filing=await resolveSequenceProjects(this.service(),object(task.context.editorContext),design.source);
+  return {input:{...pins,...filing,studyId:filing.studyId??''},workingValues:{fields:{label:'Bounded specificity findings',notes:'',exclusions:{},checks:{},scopeDescription:''},execution:null,attemptHistory:[]}};
+ }
  private async draft(id:string,task:RuntimeTask,action:RuntimeAction){if(!action.review)return null;const d=object((await this.service().read(action.review.draftId)).payload),i=object(d.input),c=object(d.compiled);if(d.actor!==this.actor||d.revision!==action.review.revision||c.reviewHash!==action.review.reviewHash||i.adapter!=='sequence-specificity'||contentHash(i.taskOwner)!==contentHash({conversationId:id,taskId:task.taskId}))throw new AgentRuntimeError('The scoped native design review changed.');return d}
  async start(raw:unknown){const input=this.validate<{taskOwner:{conversationId:string;taskId:string};review:ReviewReference}>(raw,schema),id=input.taskOwner.conversationId;return this.locked(id,async()=>{
   let state=await this.runtime.get(id);const task=state.tasks.find(t=>t.taskId===input.taskOwner.taskId),draft=object((await this.service().read(input.review.draftId)).payload),origin=object(draft.input),compiled=object(draft.compiled),spec=await interactionAdapter(this.ctx,'sequence-specificity'),entry=spec.discovery!.workspaceEntry!,tab=acceptedActiveTab(object(compiled.result),entry,spec.surface),designId=tab?.[entry.scopeField];
@@ -128,12 +153,60 @@ export class SpecificityTaskService{
   const state=await this.runtime.get(id),action=this.historical(state,actionId),design=await readPrimerDecision(reader,this.ctx,String(object(action.input.designRef).id)),catalog:{collections:Record<string,any>[];endpoints:Record<string,any>[]}={collections:[],endpoints:[]};
   for(const [key,kind] of [['collections','sequence-collection'],['endpoints','sequence-endpoint']] as const){const records=await this.ctx.store.list({kind,limit:specificityPolicy().catalogLimit+1});if(records.length>specificityPolicy().catalogLimit)throw new AgentRuntimeError('The readable specificity catalog exceeds its configured review limit.');for(const record of records){try{await reader.read(record.recordId)}catch{continue}const p=object(record.payload);if(key==='endpoints'&&!['blastn','virtual-pcr'].includes(String(p.engine)))continue;catalog[key].push({recordId:record.recordId,label:p.label??record.recordId,...(key==='endpoints'?{engine:p.engine,version:p.version}:{})});}}
   const regions=await readConservationSet(reader,this.ctx,String(object(design.payload.regionSetRef).id)),original=await conservationSnapshot(reader,this.ctx,String(object(design.payload.collectionRef).id));
-  return {designId:action.input.designId,studyId:action.input.studyId,question:object(regions.declaration.objective).question,objective:design.source.groups,scope:design.source.scope,assay:design.assay,oligos:design.oligos,originalComparators:original.sourceId,policy:specificityPolicy(),...catalog};
+  return {designId:action.input.designId,studyId:action.input.studyId,question:object(regions.declaration.objective).question,objective:design.source.groups,scope:design.source.scope,assay:design.assay,oligos:design.oligos,originalComparators:original.sourceId,policy:specificityPolicy(),engineContract:specificityEngineContract(),...catalog};
  }
  async collection(id:string,recordId:string){await this.runtime.get(id);return comparatorCollection(this.service(),this.ctx,recordId)}
  async result(id:string,actionId?:string){const state=await this.runtime.get(id),action=this.historical(state,actionId),execution=object(action.workingValues.execution);if(!execution.scopeId)return null;const scope=await readSpecificityScope(this.service(),this.ctx,String(object(execution.scopeRef).id)),runs:Record<string,any>={};for(const [kind,runId] of Object.entries(object(execution.runIds)))runs[kind]=await reopenSpecificityRun(this.service(),this.ctx,String(runId),{},scope);return {scope:scope.payload,collectionId:scope.comparatorSourceId,runs};}
  async revise(id:string,raw:unknown){const input=this.validate<Scope>(raw,schema+'#/$defs/scope');return this.locked(id,async()=>{const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===input.taskId),action=task?.actions.find(a=>a.actionId===input.actionId);if(!task||action?.adapterId!=='sequence-specificity'||!action.boundResult)throw new AgentRuntimeError('Choose a completed native specificity decision.');const previous=await readSpecificityDecision(this.service(),this.ctx,String(object(action.continuation?.nativeSelection).decisionId)),supersedes=await this.service().pin({id:previous.recordId},['specificity-decision']),spec=await interactionAdapter(this.ctx,'sequence-specificity'),next=await this.runtime.reviseNativeTask(id,task.taskId,action.actionId,input.expectedRevision,{type:'request-action',taskId:task.taskId,actionId:'specificity-revision-'+contentHash([action.actionId,input.expectedRevision]).slice(0,24),capabilityId:spec.capability,surfaceId:spec.surface,input:{...action.input,supersedes,revisesActionId:action.actionId}},{fields:action.workingValues.fields,execution:action.workingValues.execution,attemptHistory:action.workingValues.attemptHistory??[]});return projectAgentTask(this.ctx,next)})}
- async chatContext(id:string){const state=await this.runtime.get(id),{action}=this.current(state);return {studyId:action.input.studyId,designId:action.input.designId,fields:action.workingValues.fields,execution:action.workingValues.execution}}
+ /** Native evidence snapshot per native-ai-context.schema.yaml: synchronized
+   * working fields, displayed sources at observed revisions, producing settings
+   * distinct from unsaved edits, the versioned engine-semantics contract and
+   * explicit evidence limits. Reads only — never pins, writes or executes. */
+ async chatContext(id:string){
+  const state=await this.runtime.get(id),{task,action}=this.current(state),fields=object(action.workingValues.fields),execution=object(action.workingValues.execution);
+  const displayedSources:Array<Record<string,unknown>>=[];
+  const observe=async(role:string,recordId:string)=>{const record=await this.ctx.store.get(recordId);if(!record)throw new AgentRuntimeError('A displayed specificity source is unavailable.',422);displayedSources.push({role,recordId,revision:token(record)??contentHash(record.payload),artifacts:[]});return record};
+  await observe('design-decision',String(object(action.input.designRef).id));
+  if(typeof fields.collectionId==='string'&&fields.collectionId)await observe('comparator-collection',fields.collectionId);
+  let producing:Record<string,unknown>|null=null;
+  if(execution.scopeId){
+   const scope=await readSpecificityScope(this.service(),this.ctx,String(object(execution.scopeRef).id));
+   await observe('specificity-scope',scope.sourceId);
+   const frozen:Record<string,unknown>={};
+   for(const [kind,check] of Object.entries(object(scope.payload.checks))){
+    const endpoint=await conservationSnapshot(this.service(),this.ctx,String(object(object(check).endpointRef).id));
+    frozen[kind]={parameters:object(check).parameters,endpoint:{recordId:endpoint.sourceId,engine:object(endpoint.payload).engine,version:object(endpoint.payload).version}};
+   }
+   for(const runId of Object.values(object(execution.runIds))){
+    const run=await this.ctx.store.get(String(runId));if(!run)throw new AgentRuntimeError('A specificity run receipt is unavailable.',422);
+    const artifacts:Array<Record<string,string>>=[];
+    if(object(run.payload).status==='succeeded'){const ref=object(object(object(run.payload).outputManifest).artifactRefs)['specificity-report'],artifactId=object(ref).artifactRecordId;if(typeof artifactId==='string'){const artifact=await this.ctx.store.get(artifactId);if(artifact)artifacts.push({role:'specificity-report',recordId:artifactId,revision:token(artifact)??contentHash(artifact.payload)});}}
+    displayedSources.push({role:'specificity-run',recordId:String(runId),revision:token(run)??contentHash(run.payload),artifacts});
+   }
+   producing={scopeId:scope.sourceId,scopeRef:execution.scopeRef,runs:execution.runIds,checks:frozen};
+  }
+  const evidenceLimits=[...new Set([...(specificityPolicy().limitations as string[]??[]),...specificityEngineLimits()])];
+  const snapshot={contextVersion:1,studyId:action.input.studyId,designId:action.input.designId,fields,review:action.review??null,execution:execution??null,displayedSources,evidenceLimits,producing,engineContract:specificityEngineContract(),readTool:'inspect_specificity',proposalBasis:contentHash({taskId:task.taskId,actionId:action.actionId,fields,review:action.review??null,execution:execution??null})};
+  return {...snapshot,modelContext:{...snapshot,omissions:['comparator residues and per-hit/per-product rows beyond the saved report summary'],detailRead:'inspect_specificity'}};
+ }
+ /** Source-pinned read-only inspection for one captured snapshot: zero writes,
+   * zero engine submission; every read re-verifies the captured task, fields
+   * and displayed-source identities. */
+ async chatReadTools(id:string,snapshot?:Record<string,any>):Promise<NativeReadTools>{
+  return analysisReadTools('inspect_specificity',snapshot??await this.chatContext(id),()=>this.chatContext(id),async args=>{
+   const state=await this.runtime.get(id),{action}=this.current(state),fields=object(action.workingValues.fields),section=String(args.section);
+   if(section==='settings'){const current=await this.chatContext(id);return {working:fields,producing:current.producing,engineContract:specificityEngineContract()};}
+   if(section==='sources')return (await this.chatContext(id)).displayedSources;
+   if(section==='scope'){
+    const execution=object(action.workingValues.execution);
+    if(execution.scopeId){const scope=await readSpecificityScope(this.service(),this.ctx,String(object(execution.scopeRef).id));return {status:'prepared',scope:scope.payload,comparatorSourceId:scope.comparatorSourceId};}
+    if(typeof fields.collectionId==='string'&&fields.collectionId)return {status:'not-prepared',collection:await comparatorCollection(this.service(),this.ctx,fields.collectionId)};
+    return {status:'no-comparator-selected'};
+   }
+   if(section==='findings')return await this.result(id)??{status:'no-checks-run'};
+   throw new AgentRuntimeError('Choose a specificity inspection section.',400);
+  },['settings','scope','findings','sources']);
+ }
  async select(){throw new AgentRuntimeError('Choose scope, checks and settings in the native specificity review.',422)}
  async dependency(){throw new AgentRuntimeError('Save the source assay and comparator sequences before starting specificity checks.',422)}
 }

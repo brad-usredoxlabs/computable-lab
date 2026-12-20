@@ -48,6 +48,9 @@ import {
 import { useSetChatFocus } from '../../agent/ChatFocusContext'
 import { useProtocolSelection } from '../../event-editor/protocol/ProtocolSelectionContext'
 import { protocolChatContext } from '../../event-editor/protocol/protocolChatContext'
+import { useWorkspaceContext } from './workspaceContext/WorkspaceContextResolver'
+import { workspaceParentResolver } from './workspaceContext/workspaceParentResolver'
+import { workspaceChatIdentifiers, type WorkspaceChatIdentifiers } from './workspaceContext/workspaceChatContext'
 import { parse as parseYaml } from 'yaml'
 import chatHostsRaw from '../../../../config/chat/chat-hosts.yaml?raw'
 
@@ -299,8 +302,29 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   // bridge) so the refusal stays unit-pinnable.
   const selection = useProtocolSelection()
   const attachedProtocol = protocolChatContext(selection)
+
+  // M5 — chat alignment: the SAME resolved workspace context the strip reads
+  // (settled active tab + page-owned ids + the server's authorized-parent
+  // answer) rides the chat payload as `workspace` identifiers, so a captured
+  // request and the strip can never disagree. ABSENT when there is no
+  // workspace resolution to mirror (no open-tabs provider / unscoped) — the
+  // legacy payload shape is untouched for those hosts.
+  const { context: workspaceContext } = useWorkspaceContext({ resolveParent: workspaceParentResolver })
+  const workspaceIdentifiers = workspaceChatIdentifiers(workspaceContext)
+  const workspaceRidesChat =
+    workspaceContext.state === 'resolved' ||
+    workspaceContext.state === 'inaccessible' ||
+    workspaceContext.state === 'unknown-relationship' ||
+    hasWorkspaceIdentifiers(workspaceIdentifiers)
+  const aiContext = selection
+    ? { ...collected.aiContext, surfaceContext: { ...collected.aiContext.surfaceContext, attachedProtocol } }
+    : collected.aiContext
+  const chatAiContext = workspaceRidesChat
+    ? { ...aiContext, surfaceContext: { ...aiContext.surfaceContext, workspace: workspaceIdentifiers } }
+    : aiContext
+
   useSurfaceChat({
-    aiContext: selection ? {...collected.aiContext,surfaceContext:{...collected.aiContext.surfaceContext,attachedProtocol}} : collected.aiContext,
+    aiContext: chatAiContext,
     endpoint,
     ...(scope !== undefined && isThreadSegmentSafe(scope) ? { scope } : {}),
     // The settle state travels WITH the value (the unit-2 gate holds the
@@ -360,4 +384,12 @@ function SurfaceChatRegistrar({ host, base, scopePending }: SurfaceChatBridgePro
   }
 
   return null
+}
+
+/** True when the resolved context carries at least one working identifier
+ *  (scopeKind/state alone are never enough to warrant a workspace block). */
+function hasWorkspaceIdentifiers(ids: WorkspaceChatIdentifiers): boolean {
+  return Boolean(
+    ids.studyId || ids.runId || ids.paperId || ids.recordId || ids.innerAssetId || ids.pinnedRevision || ids.analysisOwner,
+  )
 }

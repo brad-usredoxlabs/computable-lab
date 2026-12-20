@@ -75,6 +75,9 @@ export interface UseResultsModeResult {
   activeContext: RunWorkspaceResponse['measurementContexts'][number] | null
   activeContextLabel: string | null
   measurements: RunWorkspaceResponse['measurements']
+  /** Control-family well-role assignments across the run's measurement
+   * contexts (Controls Plan 2 — Control Verdicts panel input). */
+  controlAssignments: RunWorkspaceResponse['wellRoleAssignmentsByContext'][string]
   activeMeasurementId: string | null
   setActiveMeasurementId: (measurementId: string | null) => void
   activeMeasurement: RunWorkspaceResponse['measurements'][number] | null
@@ -909,8 +912,15 @@ export function useResultsMode(args: {
     refresh,
   ])
 
+  const controlAssignments = useMemo(
+    () => Object.values(workspace?.wellRoleAssignmentsByContext ?? {}).flat()
+      .filter((envelope) => envelope.payload.role_family === 'control'),
+    [workspace?.wellRoleAssignmentsByContext],
+  )
+
   return {
     parserOptions: PARSER_OPTIONS.map((option) => ({ ...option })),
+    controlAssignments,
     readEvents,
     activeReadEventId,
     setActiveReadEventId,

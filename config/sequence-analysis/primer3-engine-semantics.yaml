@@ -1,0 +1,354 @@
+# Engine-semantics contract for the native Primer3 region design adapter.
+# Plain versioned data read into the native AI context and the review surface;
+# it is never executed and never substitutes for the frozen per-run parameters,
+# the qualified endpoint identity or the saved artifact evidence of a design
+# run. Parameter meaning lives only in this file; the loader enforces its
+# structure against the executed parameter set derived from the installed
+# Primer3 policy and the registered parameter schema.
+version: 1
+operations:
+  primer3-regions:
+    engine: primer3
+    algorithm: primer3-regions-v1
+    parameters:
+      mode:
+        unit: enum
+        values: [generate, check]
+        meaning: >-
+          Selects the search strategy. generate designs candidate oligos inside
+          the reviewed binding windows; check evaluates exactly the scientist-
+          supplied forward, reverse and optional probe bases against the pinned
+          template. Check mode requires the supplied bases and verifies Primer3
+          did not alter them; generate mode refuses supplied bases. This is a
+          search strategy choice, not a guarantee of amplification.
+      placement:
+        unit: enum
+        values: [within, flank]
+        meaning: >-
+          Selects the primer binding windows relative to the saved region.
+          within searches only inside the selected alignment columns; flank
+          extends the windows outside the region by the reviewed flankBases.
+          Internal oligos stay confined to the selected region even in flank
+          mode. Windows shorter than the declared minimum primer length are
+          refused before the engine runs.
+      pickProbe:
+        unit: boolean
+        meaning: >-
+          Requests an optional internal probe alongside the primer pair. When
+          false the probe limit settings are not executed and no internal oligo
+          is returned; in check mode the supplied probe bases must match this
+          choice exactly. A returned probe must be internal to the selected
+          primers.
+      requireAllTargets:
+        unit: boolean
+        meaning: >-
+          Marks the criterion "exact agreement at all supplied target binding
+          sites" as required for candidate eligibility. When false the same
+          comparison is still computed and displayed, but an unresolved or
+          mismatched target stays informational rather than blocking the
+          candidate. It changes which criteria are required, not what is
+          compared.
+      productMin:
+        unit: bases
+        meaning: >-
+          Shortest predicted product length considered, measured between the
+          outermost primer 5-prime source positions. Together with productMax
+          it bounds the searched product window; returned products outside the
+          window fail their criterion. This is a length filter under the
+          recorded model, not an amplification-efficiency claim.
+      productMax:
+        unit: bases
+        meaning: >-
+          Longest predicted product length considered, within the pinned
+          template. A product must satisfy both productMin and productMax;
+          relaxing one bound cannot rescue a product rejected by the other.
+      flankBases:
+        unit: bases
+        meaning: >-
+          Maximum flank length in source bases added outside the saved region
+          when placement is flank. It widens the binding search windows only;
+          internal oligo search stays inside the selected region. Required when
+          placement is flank and capped by the declared engine length limit.
+      excludedRegions:
+        unit: interval-list
+        meaning: >-
+          Reviewed source intervals removed from the binding search, given as
+          1-based inclusive reference positions. Returned oligos overlapping an
+          exclusion are refused at interpretation; exclusions change where
+          primers may bind, not how binding sites are scored.
+      authored:
+        unit: base-strings
+        meaning: >-
+          The scientist-supplied forward, reverse and optional probe bases
+          (5-prime to 3-prime, unambiguous DNA) evaluated in check mode. These
+          bases remain authored metadata; Primer3 only checks and scores them,
+          it never rewrites them, and degenerate or modified bases are refused.
+      PRIMER_MIN_SIZE:
+        unit: bases
+        meaning: >-
+          Minimum generated primer length. Returned primers shorter than this
+          fail the length criterion; the declared window must also be at least
+          this long before the engine runs.
+      PRIMER_OPT_SIZE:
+        unit: bases
+        meaning: >-
+          Preferred primer length used by the engine's internal scoring
+          heuristic. It is a search preference, not an acceptance bound; the
+          acceptance bounds are PRIMER_MIN_SIZE and PRIMER_MAX_SIZE.
+      PRIMER_MAX_SIZE:
+        unit: bases
+        meaning: >-
+          Maximum generated primer length. Longer returned primers fail the
+          length criterion.
+      PRIMER_MIN_TM:
+        unit: celsius
+        meaning: >-
+          Minimum predicted melting temperature under the recorded reaction
+          model (SantaLuci thermodynamics with salt corrections). Lower Tm
+          predictions fail the Tm criterion; this is a model value, not a
+          measured melting temperature.
+      PRIMER_OPT_TM:
+        unit: celsius
+        meaning: >-
+          Preferred predicted melting temperature used by the engine's internal
+          scoring heuristic. It shapes which candidates are preferred, not
+          which are accepted.
+      PRIMER_MAX_TM:
+        unit: celsius
+        meaning: >-
+          Maximum predicted melting temperature under the recorded reaction
+          model. Higher Tm predictions fail the Tm criterion.
+      PRIMER_MIN_GC:
+        unit: percent
+        meaning: >-
+          Minimum GC content for generated primers. Must not exceed PRIMER_MAX_GC;
+          the ordering check runs before the engine.
+      PRIMER_MAX_GC:
+        unit: percent
+        meaning: >-
+          Maximum GC content for generated primers. Higher GC fails the GC
+          criterion.
+      PRIMER_MAX_POLY_X:
+        unit: bases
+        meaning: >-
+          Maximum tolerated homopolymer run length. Longer runs are avoided by
+          the search and flagged by the recorded model; they are not a separate
+          acceptance criterion in the native interpretation.
+      PRIMER_MAX_SELF_ANY_TH:
+        unit: celsius
+        meaning: >-
+          Maximum predicted self-complementarity Tm of any part of a primer.
+          Higher predictions fail the self-complementarity criterion under the
+          recorded thermodynamic model.
+      PRIMER_MAX_SELF_END_TH:
+        unit: celsius
+        meaning: >-
+          Maximum predicted 3-prime self-complementarity Tm of a primer. 3-prime
+          self-complementarity is the extension-prone failure mode this bound
+          targets; higher predictions fail the criterion.
+      PRIMER_MAX_HAIRPIN_TH:
+        unit: celsius
+        meaning: >-
+          Maximum predicted hairpin Tm of a primer. Higher predictions fail the
+          hairpin criterion under the recorded thermodynamic model.
+      PRIMER_SALT_MONOVALENT:
+        unit: millimolar
+        meaning: >-
+          Monovalent salt concentration of the recorded reaction model used for
+          the predicted Tm and salt corrections. It changes predicted values,
+          not experimental performance; the saved run freezes the value used.
+      PRIMER_SALT_DIVALENT:
+        unit: millimolar
+        meaning: >-
+          Divalent salt concentration (typically Mg2+) of the recorded reaction
+          model. It changes predicted Tm under salt corrections; it is a model
+          input, not a measured condition.
+      PRIMER_DNTP_CONC:
+        unit: millimolar
+        meaning: >-
+          dNTP concentration of the recorded reaction model. Part of the
+          thermodynamic salt-correction inputs; it does not establish
+          amplification efficiency.
+      PRIMER_DNA_CONC:
+        unit: nanomolar
+        meaning: >-
+          Oligo (primer) concentration of the recorded reaction model. Part of
+          the thermodynamic salt-correction inputs; it does not establish
+          experimental performance.
+      PRIMER_INTERNAL_MIN_SIZE:
+        unit: bases
+        meaning: >-
+          Minimum internal probe length. Executed only when pickProbe is true;
+          shorter returned probes fail the probe length criterion.
+      PRIMER_INTERNAL_OPT_SIZE:
+        unit: bases
+        meaning: >-
+          Preferred probe length used by the engine's internal scoring
+          heuristic. Executed only when pickProbe is true; it is a preference,
+          not an acceptance bound.
+      PRIMER_INTERNAL_MAX_SIZE:
+        unit: bases
+        meaning: >-
+          Maximum internal probe length. Executed only when pickProbe is true;
+          longer returned probes fail the probe length criterion.
+      PRIMER_INTERNAL_MIN_TM:
+        unit: celsius
+        meaning: >-
+          Minimum predicted probe Tm under the recorded reaction model.
+          Executed only when pickProbe is true; it is a model value.
+      PRIMER_INTERNAL_OPT_TM:
+        unit: celsius
+        meaning: >-
+          Preferred predicted probe Tm used by the engine's internal scoring
+          heuristic. Executed only when pickProbe is true.
+      PRIMER_INTERNAL_MAX_TM:
+        unit: celsius
+        meaning: >-
+          Maximum predicted probe Tm under the recorded reaction model.
+          Executed only when pickProbe is true.
+      PRIMER_INTERNAL_MIN_GC:
+        unit: percent
+        meaning: >-
+          Minimum probe GC content. Executed only when pickProbe is true; must
+          not exceed PRIMER_INTERNAL_MAX_GC.
+      PRIMER_INTERNAL_MAX_GC:
+        unit: percent
+        meaning: >-
+          Maximum probe GC content. Executed only when pickProbe is true;
+          higher GC fails the probe GC criterion.
+      PRIMER_INTERNAL_MAX_POLY_X:
+        unit: bases
+        meaning: >-
+          Maximum tolerated probe homopolymer run length. Executed only when
+          pickProbe is true.
+      PRIMER_INTERNAL_MAX_SELF_ANY_TH:
+        unit: celsius
+        meaning: >-
+          Maximum predicted probe self-complementarity Tm. Executed only when
+          pickProbe is true.
+      PRIMER_INTERNAL_MAX_SELF_END_TH:
+        unit: celsius
+        meaning: >-
+          Maximum predicted probe 3-prime self-complementarity Tm. Executed only
+          when pickProbe is true.
+      PRIMER_INTERNAL_MAX_HAIRPIN_TH:
+        unit: celsius
+        meaning: >-
+          Maximum predicted probe hairpin Tm. Executed only when pickProbe is
+          true.
+      PRIMER_INTERNAL_SALT_MONOVALENT:
+        unit: millimolar
+        meaning: >-
+          Monovalent salt concentration of the recorded reaction model for
+          probe predictions. Executed only when pickProbe is true.
+      PRIMER_INTERNAL_SALT_DIVALENT:
+        unit: millimolar
+        meaning: >-
+          Divalent salt concentration of the recorded reaction model for probe
+          predictions. Executed only when pickProbe is true.
+      PRIMER_INTERNAL_DNTP_CONC:
+        unit: millimolar
+        meaning: >-
+          dNTP concentration of the recorded reaction model for probe
+          predictions. Executed only when pickProbe is true.
+      PRIMER_INTERNAL_DNA_CONC:
+        unit: nanomolar
+        meaning: >-
+          Probe concentration of the recorded reaction model. Executed only when
+          pickProbe is true.
+      PRIMER_PAIR_MAX_DIFF_TM:
+        unit: celsius
+        meaning: >-
+          Maximum allowed absolute predicted Tm difference between the forward
+          and reverse primers. Larger differences fail the pair criterion; the
+          difference is computed from the recorded model's predictions.
+      PRIMER_PAIR_MAX_COMPL_ANY_TH:
+        unit: celsius
+        meaning: >-
+          Maximum predicted complementarity Tm between the primer pair anywhere
+          along their lengths. Higher predictions fail the pair-complementarity
+          criterion (dimer-prone candidates).
+      PRIMER_PAIR_MAX_COMPL_END_TH:
+        unit: celsius
+        meaning: >-
+          Maximum predicted 3-prime-to-3-prime complementarity Tm between the
+          primer pair. The extension-prone pair failure mode; higher
+          predictions fail the criterion.
+      PRIMER_MAX_END_STABILITY:
+        unit: kilocalorie-per-mole
+        meaning: >-
+          Maximum predicted 3-prime end stacking stability of a primer. Higher
+          predictions fail the end-stability criterion under the recorded model.
+      PRIMER_GC_CLAMP:
+        unit: bases
+        meaning: >-
+          Number of required G or C bases at each primer 3-prime end (GC clamp).
+          Zero disables the clamp; the engine avoids weaker 3-prime binding
+          when the clamp is set.
+      PRIMER_MAX_END_GC:
+        unit: bases
+        meaning: >-
+          Maximum number of G or C bases allowed in the final five bases of a
+          primer. More GC at the very end fails the recorded check.
+      PRIMER_NUM_RETURN:
+        unit: count
+        meaning: >-
+          Maximum number of candidate pairs requested and accepted. A run
+          returning more pairs than this reviewed limit is refused rather than
+          silently truncated; raising it widens the candidate set, never the
+          searched scope.
+rules:
+  binding-window-coupling: >-
+    placement couples the binding windows with flankBases: flank widens the
+    search outside the saved region by the reviewed flank length, while internal
+    oligos remain confined to the selected region in both modes. A window
+    shorter than PRIMER_MIN_SIZE is refused before the engine runs, and
+    excludedRegions remove source intervals from the same windows.
+  size-and-tm-ordering: >-
+    For primers and probes, minimum, preferred and maximum size and Tm must be
+    ordered and minimum GC must not exceed maximum GC. Out-of-order constraints
+    are refused before the engine runs; PRIMER_OPT_* values are scoring
+    preferences only and cannot relax an acceptance bound.
+  product-window-coupling: >-
+    productMin and productMax bound the searched product window jointly with
+    the pinned template and binding windows; a returned product must satisfy
+    both bounds and the independently recomputed product coordinates. Relaxing
+    one bound cannot rescue a product rejected by another.
+  probe-gating: >-
+    Every PRIMER_INTERNAL_* limit and the internal oligo itself are executed
+    only when pickProbe is true; in check mode the supplied probe bases must
+    match that choice exactly. A returned probe must lie strictly internal to
+    the selected primers.
+  check-mode-coupling: >-
+    mode=check requires exactly the reviewed forward, reverse and optional
+    probe bases and verifies Primer3 did not alter them; the candidate origin
+    stays authored. mode=generate refuses supplied bases. Neither mode models
+    degenerate or modified bases.
+  reaction-model-coupling: >-
+    The salt, dNTP and oligo-concentration parameters define the recorded
+    reaction model for predicted Tm and salt corrections; the fixed settings
+    (generic task, SantaLuci Tm formula with salt corrections, no ambiguous
+    bases) are recorded in the installed policy and are not editable review
+    parameters. Changing reaction-model inputs changes predicted values, not
+    experimental performance.
+  candidate-cap: >-
+    PRIMER_NUM_RETURN caps the returned and accepted candidate pairs; a run
+    returning more pairs than the reviewed limit is refused rather than
+    silently truncated.
+limits:
+  - Thermodynamics use unmodified, unambiguous DNA under the recorded reaction
+    model; degenerate oligo design and modified-base thermodynamics are not
+    evaluated.
+  - Homologous-site agreement is bounded by the supplied alignment and pinned
+    reference; this adapter is not an off-target search and establishes no
+    absence of other binding sites.
+  - A candidate is eligible when every required criterion passes under the
+    recorded model; the engine penalty ranks candidates within that model and
+    does not establish experimental performance.
+  - Ambiguous or missing alignment bases stay visible and limit negative
+    interpretation; unresolved target sites are not exact agreement.
+  - The qualified local Primer3 endpoint is pinned by version, executable
+    checksum and thermodynamic-parameter digest; this contract describes
+    parameter semantics, not engine internals, and is never a replay of a run.
+  - Proposed settings describe a future reviewed preparation; they never change
+    the parameters, endpoint or evidence of an already saved run.

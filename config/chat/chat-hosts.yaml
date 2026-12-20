@@ -75,6 +75,15 @@
 # =============================================================================
 
 hosts:
+  - id: add-source
+    surface: ingestion
+    thread_scope: base
+    mount: app/src/ingestion/sourceDiscovery.tsx SurfaceChatBridge
+    route: /ingestion/vendor-pdf
+    required_providers: []
+    optional_providers: []
+    ghost_mount: false
+    answer_selector: '[aria-label="Conversation"]'
   - id: protocol-workbench
     surface: ingestion
     thread_scope: base

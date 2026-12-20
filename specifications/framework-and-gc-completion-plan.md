@@ -22,7 +22,7 @@ The implementation starting points at this baseline are:
 - [Catalogue grounding](../server/src/ai/componentCatalogueGrounding.ts) filters discovery to the active component. [Native dialogue](../server/src/ai/nativeDialogue.ts) binds proposals to its current owner.
 - [GC task context](../server/src/agent-runtime/GcTaskService.ts) exposes fields, pending review and execution, while accepted completion remains in the stored receipts. The shared context and its model projection must preserve the verified output.
 - [Legacy chat instructions](../config/agent/chat-task.yaml), [surface descriptions](../schema/registry/surfaces/surfaces.yaml), the [GC journey declaration](../config/journey/presentation/gc-review.yaml) and [review controls](../app/src/run/gc/GcIntegrationReview.tsx) need to agree on the modern multi-sample destination.
-- [GC Analysis entry](../app/src/run/gc/GcAnalysisPage.tsx) and [adapter declarations](../config/agent/interaction-adapters.yaml) already provide consumer behavior to reuse. Qualification must cover the transition into that owner as well as its local operations.
+- [GC Analysis entry](../app/src/run/gc/GcAnalysisPage.tsx) and [adapter declarations](../config/agent/components/) already provide consumer behavior to reuse. Qualification must cover the transition into that owner as well as its local operations.
 
 ## Decisions that apply throughout
 

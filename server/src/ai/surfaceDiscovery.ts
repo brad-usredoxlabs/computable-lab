@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import type { ComponentCatalogue } from '../agent-runtime/ComponentCatalogue.js';
+import { hash, projectComponents, projectForPlanning } from '../agent-runtime/ComponentProjection.js';
 import type { SurfacesRegistry, SurfaceSpec } from '../surfaces/surfaces.js';
 import type { CompletionRequest, InferenceClient, ToolDefinition } from './types.js';
 
@@ -16,10 +16,13 @@ export const discoveryPolicy = z
     readRounds: positive,
     historyDecisions: positive,
     historyTokens: positive,
+    narrowing: z.strictObject({ summaryBytes: positive }),
     instructions: z.string().min(1),
     surfaceTool: z.string().min(1),
     componentTool: z.string().min(1),
     sections: z.record(z.string(), strings),
+    planning: z.strictObject({ sections: strings, indexFields: strings }),
+    grounding: z.strictObject({ fields: strings }),
     navigationPrefixes: strings,
     scopeSuffixes: strings,
     journeyLookup: z.strictObject({
@@ -29,12 +32,17 @@ export const discoveryPolicy = z
       maxRequestBytes: positive,
       timeoutMs: positive,
       maxTokens: positive,
+      maxRouteSteps: positive,
       instruction: z.string().min(1),
     }),
   })
-  .parse(
-    parse(readFileSync(new URL('../../../config/agent/surface-discovery.yaml', import.meta.url), 'utf8')),
-  );
+  .parse(parse(readFileSync(new URL('../../../config/agent/surface-discovery.yaml', import.meta.url), 'utf8')));
+
+// A planning selection may only name declared sections, so the policy file
+// cannot widen a model request past the field lists above.
+for (const section of discoveryPolicy.planning.sections)
+  if (!discoveryPolicy.sections[section])
+    throw new Error(`Unknown planning section in surface-discovery.yaml: ${section}`);
 
 const policy = discoveryPolicy;
 const names = z.array(z.string().min(1).max(160)).min(1).max(policy.batchSize);
@@ -92,7 +100,6 @@ const normalize = (s: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
-const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
 export const decisionHistoryKey = Symbol('conversation surface decisions');
 export interface SurfaceDecision {
@@ -137,6 +144,24 @@ export function boundedContinuation(value: unknown): string {
   }
   return boundedDiscovery(value);
 }
+/** The only catalogue shape a journey-planner model request may receive: the
+ * declared planning sections for server-selected candidates plus the compact
+ * index entry for every other registered component. Full contracts stay on the
+ * server, where the compiler validates the proposal. */
+export function projectCatalogueForPlanning(catalogue: ComponentCatalogue, candidateIds: readonly string[]) {
+  return projectForPlanning(catalogue, candidateIds, {
+    indexFields: policy.planning.indexFields,
+    sections: policy.sections,
+    planning: policy.planning.sections,
+  });
+}
+
+/** The declared fields the active-component dialogue may keep for the component
+ * it is discussing. Everything else stays server-side. */
+export function groundingFields(): readonly string[] {
+  return policy.grounding.fields;
+}
+
 export function boundedDiscovery(value: unknown): string {
   const json = JSON.stringify(value) ?? 'null';
   return Buffer.byteLength(json) <= policy.resultBytes
@@ -176,6 +201,16 @@ function describe(s: SurfaceSpec, reason: string) {
     scopedSurface: s.scopedSurface,
     component: s.taskAdapter,
   };
+}
+/** Journey route shapes are module-level and exported: the discovery object
+ * returned by createSurfaceDiscovery exposes `journey`, whose inferred return
+ * type names these types, and declaration emit can only reference exported
+ * names. Pure type declarations — no runtime surface, no policy. */
+export type JourneyEdge = { id: string; from: string; to: string; title: string; bindings: Record<string, string> };
+export interface JourneyRoute {
+  id: string; entry: string; destination: string;
+  from: string; purpose: string; next: string; step: string;
+  components: string[]; titles: string[]; edges: JourneyEdge[];
 }
 export function createSurfaceDiscovery(
   registry: SurfacesRegistry,
@@ -238,27 +273,61 @@ export function createSurfaceDiscovery(
   }
   async function journey(prompt: string, origin: string, model: string, client: InferenceClient) {
     const routing = policy.journeyLookup;
-    if (!catalogue || !routing.origins.includes(origin) || prompt.length > routing.maxPromptChars) return;
+    // Origins are declared policy data. A '*' in a declared pattern matches
+    // exactly one path segment, so '/runs/*/gc' admits the GC-scoped run
+    // threads without hardcoding any surface or route here.
+    const originAdmitted = routing.origins.some(o => {
+      if (!o.includes('*')) return o === origin;
+      const pattern = o.split('/'), actual = origin.split('/');
+      return pattern.length === actual.length && pattern.every((part, i) => part === '*' || part === actual[i]);
+    });
+    if (!catalogue || !originAdmitted || prompt.length > routing.maxPromptChars) return;
     const words = ' ' + normalize(prompt) + ' ';
     if (!routing.connectors.some(c => words.includes(' ' + c + ' '))) return;
     // Only advertise registered transitions with installed endpoints and a standalone chat entry.
     // Selection cannot bind records or authorize the downstream operation.
     const installed = (await catalogue()).components.filter(c => c.availability.installed && c.surface && c.contract);
-    const routes = installed.flatMap(source => {
+    const routes: JourneyRoute[] = [];
+    for (const source of installed) {
       const contract = source.contract!;
       const entry = registry.get(source.surface!.id);
       if (contract.chatEntry !== 'compiled-surface' || !entry || entry.navigationReview || Object.keys(entry.params ?? {}).length ||
-          contract.continuation?.entry.requiredInputs.length) return [];
-      return (contract.continuation?.destinations ?? []).flatMap(edge => {
-        const target = installed.find(c => c.id === edge.component);
-        const destination = target?.surface && registry.get(target.surface.id);
-        if (!destination || !target?.contract) return [];
-        return [{
-          id: source.id + '/' + edge.id, entry: entry.id, destination: destination.id,
-          from: contract.title, purpose: contract.purpose, next: target.contract.title, step: edge.title,
-        }];
-      });
-    });
+          contract.continuation?.entry.requiredInputs.length) continue;
+      // Compose routes from the individually declared handoffs, transitively and
+      // bounded by maxRouteSteps. Every hop is a declaration read; nothing here
+      // invents a destination, a binding or a route-specific branch. A route ID
+      // names the source plus each declared edge, with intermediate components
+      // between hops, so a single hop keeps its original source/edge identity.
+      const walk = (node: (typeof installed)[number], edgePath: JourneyEdge[], components: string[]) => {
+        if (edgePath.length) {
+          const last = installed.find(c => c.id === components[components.length - 1])!;
+          const lastSurface = last.surface && registry.get(last.surface.id);
+          const segments = [components[0]!];
+          for (let i = 0; i < edgePath.length; i++) {
+            segments.push(edgePath[i]!.id);
+            if (i < edgePath.length - 1) segments.push(components[i + 1]!);
+          }
+          routes.push({
+            id: segments.join('/'), entry: entry.id, destination: lastSurface?.id ?? '',
+            from: contract.title, purpose: contract.purpose,
+            next: last.contract!.title, step: edgePath[edgePath.length - 1]!.title,
+            components: [...components],
+            titles: components.map(id => installed.find(c => c.id === id)!.contract!.title),
+            edges: edgePath.map(edge => ({ ...edge })),
+          });
+        }
+        if (components.length >= routing.maxRouteSteps) return;
+        for (const edge of node.contract!.continuation?.destinations ?? []) {
+          const target = installed.find(c => c.id === edge.component);
+          const destination = target?.surface && registry.get(target.surface.id);
+          if (!destination || !target?.contract || components.includes(target.id)) continue;
+          walk(target,
+            [...edgePath, { id: edge.id, from: node.id, to: target.id, title: edge.title, bindings: { ...edge.bindings } }],
+            [...components, target.id]);
+        }
+      };
+      walk(source, [], [source.id]);
+    }
     if (!routes.length) return;
     const selection = z.strictObject({ route: z.string(), mode: z.enum(['start', 'describe']) });
     const request: CompletionRequest = {
@@ -300,24 +369,60 @@ export function createSurfaceDiscovery(
       throw new Error('Component inspection is unavailable.');
     const { ids, section } = sectionInput.parse(raw);
     const all = await catalogue();
-    const components = ids.map((id) => {
-      const c = all.components.find((c) => c.id === id || c.id === registry.get(id)?.taskAdapter);
-      if (!c) return { id, error: 'No registered component.' };
-      const fields = Object.fromEntries(
-        policy.sections[section]!.map((path) => [
-          path,
-          path
-            .split('.')
-            .reduce<unknown>(
-              (obj, key) =>
-                obj && typeof obj === 'object' ? (obj as Record<string, unknown>)[key] : undefined,
-              c,
-            ),
-        ]),
-      );
-      return { ...fields, id: c.id, revision: hash(fields) };
-    });
-    return { section, components };
+    // A surface ID is an accepted alias for its component, but the reply always
+    // names the canonical component and the fields of that one section.
+    const canonical = ids.map(
+      (id) => all.components.find((c) => c.id === id || c.id === registry.get(id)?.taskAdapter)?.id ?? id,
+    );
+    const components = projectComponents(all.components, canonical, policy.sections[section]!);
+    // Unknown IDs are named back to the caller instead of disappearing, so every
+    // surface reports the same missing result for an equivalent request.
+    const missingIds = canonical.filter((id) => !all.components.some((c) => c.id === id));
+    // `narrowed` is a hoisted declaration in this closure, so an over-budget read
+    // is narrowed here rather than escaped to the caller.
+    return narrowed({ section, components, ...(missingIds.length ? { missingIds } : {}) });
   }
-  return { prefix, revision, resolve, navigation, read, journey };
+  /** Narrow an over-budget section read instead of truncating it: each oversized
+   * field first becomes a bounded summary of its declared shape, then the ID
+   * batch is paged down. The caller always receives usable declared fields. */
+  function narrowed(value: { section: string; components: Array<Record<string, unknown>>; missingIds?: string[] }) {
+    const fits = (candidate: unknown) => Buffer.byteLength(JSON.stringify(candidate)) <= policy.resultBytes;
+    if (fits(value)) return value;
+    const summarised = {
+      ...value,
+      narrowed: 'summary' as const,
+      components: value.components.map((component) =>
+        Object.fromEntries(
+          Object.entries(component).map(([path, field]) => {
+            const json = JSON.stringify(field) ?? 'null';
+            if (Buffer.byteLength(json) <= policy.narrowing.summaryBytes) return [path, field];
+            const declared = JSON.parse(json) as unknown;
+            // Report the declared shape and count, never a silent prefix of it.
+            return [
+              path,
+              Array.isArray(declared)
+                ? { count: declared.length, summary: true, declaredFields: [...new Set(declared.flatMap((entry) => (entry && typeof entry === 'object' ? Object.keys(entry) : [])))] }
+                : declared && typeof declared === 'object'
+                  ? { count: Object.keys(declared).length, summary: true, declaredFields: Object.keys(declared) }
+                  : { summary: true, declaredFields: [] },
+            ];
+          }),
+        ),
+      ),
+    };
+    if (fits(summarised)) return summarised;
+    // Still too large: page the batch. One component per reply is always usable.
+    for (let size = value.components.length - 1; size >= 1; size--) {
+      const page = { ...value, narrowed: 'page' as const, components: value.components.slice(0, size), omittedIds: value.components.slice(size).map((c) => c.id) };
+      if (fits(page)) return page;
+    }
+    return { ...value, narrowed: 'page' as const, components: value.components.slice(0, 1), omittedIds: value.components.slice(1).map((c) => c.id) };
+  }
+  /** Declared field paths for named sections, for a caller that already resolved
+   * its component IDs. Unknown section names contribute nothing, so a request can
+   * never widen past the declared policy. */
+  function sectionPaths(sections: readonly string[]) {
+    return [...new Set(sections.flatMap((section) => policy.sections[section] ?? []))];
+  }
+  return { prefix, revision, resolve, navigation, read, sectionPaths, journey };
 }

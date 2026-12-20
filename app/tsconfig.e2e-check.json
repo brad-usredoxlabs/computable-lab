@@ -1,0 +1,24 @@
+// Typechecks the full-UI lifecycle e2e spec, which app/tsconfig.json excludes
+// (include: ["src"]) — Playwright transpiles without typechecking, so undefined
+// identifiers in the spec only surface at runtime (check-0-2, run 0). node types
+// come from the server workspace because app/ does not carry @types/node.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "strict": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noEmit": true,
+    "types": ["node"],
+    "typeRoots": ["../server/node_modules/@types"],
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "jsx": "react-jsx"
+  },
+  "files": ["e2e/protocol-full-ui-walkthrough.spec.ts"]
+}

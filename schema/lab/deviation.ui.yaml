@@ -1,0 +1,171 @@
+# UI specification for Deviation records (Controls & QMS Plan 5 — M1).
+#
+# The primary surface is the DEVIATION REVIEW CARD (app/src/qms/): a
+# pre-filled draft compiled by the DeviationDrafter from pinned failed-control
+# evidence, reviewed with Accept / Edit / Reject. The field list below is the
+# projection the card and the record browser render — labels and the
+# disposition vocabulary come from THIS file (projection vocabulary, never TS
+# literals). State is readonly everywhere: state advances only through
+# lifecycle-gated transitions (deviation-control), never as a form field.
+uiVersion: 1
+schemaId: "https://computable-lab.com/schema/computable-lab/deviation.schema.yaml"
+
+display:
+  titleField: "$.summary"
+  subtitleField: "$.state"
+
+# Review-card contract (primary surface). The card renders the pinned facts
+# (evidence_refs / context_ref / affected_record_refs) as read-only provenance
+# rows and the human-judgment fields (summary / suspected_cause / disposition)
+# as the editable review fields. Accept commits the card through the ordinary
+# governed store/lifecycle path; Accept alone is never a regulated signature.
+reviewCard:
+  sections:
+    - id: "pinned-facts"
+      label: "Pinned facts"
+      help: "Exact record revisions the deviation stands on. Read-only — pins are captured, not typed."
+      slots: ["source-run-slot", "evidence-refs-slot", "context-ref-slot", "affected-refs-slot"]
+    - id: "observation"
+      label: "Observation"
+      help: "What was observed, grounded in the pinned facts only. Suspected cause is never fabricated — leave it absent until a person supplies it."
+      slots: ["observable-summary-slot", "summary-slot", "suspected-cause-slot"]
+    - id: "disposition"
+      label: "Disposition"
+      help: "Controlled vocabulary — the reviewer's decision, not free text."
+      slots: ["disposition-slot"]
+    - id: "gaps"
+      label: "Explicit gaps"
+      help: "Facts the drafter could not resolve (§6.2). Recorded, never invented."
+      slots: ["gaps-slot"]
+  slots:
+    - id: "source-run-slot"
+      path: "$.source_run_ref"
+      label: "Source run"
+      widget: "ref"
+      refKind: "run"
+      readonly: true
+    - id: "evidence-refs-slot"
+      path: "$.evidence_refs"
+      label: "Evidence (pinned)"
+      widget: "ref-list"
+      readonly: true
+      help: "Each entry carries an exact REV- pin to the evidence revision recorded."
+    - id: "context-ref-slot"
+      path: "$.context_ref"
+      label: "Context"
+      widget: "ref"
+      refKind: "context"
+      readonly: true
+    - id: "affected-refs-slot"
+      path: "$.affected_record_refs"
+      label: "Affected records (pinned)"
+      widget: "ref-list"
+      readonly: true
+    - id: "observable-summary-slot"
+      path: "$.observable_summary"
+      label: "Observable summary"
+      widget: "textarea"
+      readonly: true
+      help: "Derived from the pinned evidence facts; not editable on the card."
+    - id: "summary-slot"
+      path: "$.summary"
+      label: "Summary"
+      widget: "textarea"
+      required: true
+    - id: "suspected-cause-slot"
+      path: "$.suspected_cause"
+      label: "Suspected cause"
+      widget: "textarea"
+      help: "Optional. Never fabricated by the drafter — a person supplies it only when known."
+    - id: "disposition-slot"
+      path: "$.disposition"
+      label: "Disposition"
+      widget: "select"
+      required: true
+      options:
+        - value: "investigate"
+          label: "Investigate"
+        - value: "repeat-run"
+          label: "Repeat run"
+        - value: "invalidate-result"
+          label: "Invalidate result"
+        - value: "accept-with-justification"
+          label: "Accept with justification"
+    - id: "gaps-slot"
+      path: "$.gaps"
+      label: "Gaps"
+      widget: "readonly"
+      help: "Read-only list of unresolved facts."
+
+# Fallback form for record-browser surfaces (non-card). State/lifecycleId are
+# not editable rows anywhere.
+form:
+  layout: "sections"
+  sections:
+  - title: "Identity"
+    fields:
+    - path: "$.id"
+      widget: "text"
+      label: "ID"
+      readonly: true
+    - path: "$.kind"
+      widget: "text"
+      label: "Kind"
+      readonly: true
+      hidden: true
+    - path: "$.state"
+      widget: "text"
+      label: "State"
+      readonly: true
+      help: "Read-only. Transitions are lifecycle-gated (deviation-control), not editable here."
+  - title: "Observation"
+    fields:
+    - path: "$.source_run_ref"
+      widget: "ref"
+      label: "Source run"
+      refKind: "run"
+    - path: "$.context_ref"
+      widget: "ref"
+      label: "Context"
+      refKind: "context"
+      required: true
+    - path: "$.observable_summary"
+      widget: "textarea"
+      label: "Observable summary"
+      required: true
+    - path: "$.summary"
+      widget: "textarea"
+      label: "Summary"
+      required: true
+    - path: "$.suspected_cause"
+      widget: "textarea"
+      label: "Suspected cause"
+  - title: "Disposition"
+    fields:
+    - path: "$.disposition"
+      widget: "select"
+      label: "Disposition"
+      required: true
+      options:
+      - value: "investigate"
+        label: "Investigate"
+      - value: "repeat-run"
+        label: "Repeat run"
+      - value: "invalidate-result"
+        label: "Invalidate result"
+      - value: "accept-with-justification"
+        label: "Accept with justification"
+
+list:
+  columns:
+  - path: "$.id"
+    label: "ID"
+    width: "140px"
+  - path: "$.summary"
+    label: "Summary"
+  - path: "$.disposition"
+    label: "Disposition"
+    width: "160px"
+  - path: "$.state"
+    label: "State"
+    width: "110px"

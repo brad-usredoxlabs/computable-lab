@@ -36,12 +36,12 @@ const journeyView=(plan:NonNullable<ReturnType<typeof taskJourneyMap>> extends n
  return base
 }
 const plan=(rest:Partial<import('../types/agentTask').TaskPromptJourney>={}):import('../types/agentTask').TaskPromptJourney=>({
- id:'PJ-TEST',revision:1,status:'waiting',origin:{kind:'chatObjective',routeId:'sequence-library/align-collection/review-regions',messageId:'m1'},
+ id:'PJ-TEST',revision:1,status:'waiting',origin:{kind:'chatObjective',requestId:'chat-req-1',routeId:'sequence-library/align-collection/review-regions',edges:[{id:'align-collection',from:'sequence-library',to:'dna-alignment',title:'Align the saved sequence collection',bindings:{collectionRef:'collectionRevision'}},{id:'review-regions',from:'dna-alignment',to:'sequence-regions',title:'Review conserved and separated regions on the saved alignment',bindings:{alignmentHandoff:'alignmentHandoff'}}],binding:{endpoint:'sequences',threadId:'pj-thread'},messageId:'m1'},
  prompt:'I want to download some sequences and then perform a sequence alignment and review conserved regions.',
  steps:[
-  {id:'step-1',component:'sequence-library',title:'Sequence Library',purpose:'Retrieve or import sequences',status:'completed',receipt:{recordId:'DRAFT-COL',revision:'rev-1',output:'collectionRevision',draftId:'DRAFT-COL'}},
-  {id:'step-2',component:'dna-alignment',title:'Multiple Sequence Alignment',purpose:'Align the reviewed collection',status:'ready'},
-  {id:'step-3',component:'sequence-regions',title:'Region Analysis',purpose:'Review conserved regions',status:'waiting',needs:{output:'alignmentHandoff',label:'your reviewed alignment handoff'}},
+  {id:'step-1',component:'sequence-library',title:'Sequence Library',purpose:'Retrieve or import sequences',status:'completed',bindings:{},receipt:{recordId:'DRAFT-COL',revision:'rev-1',recordKind:'record-revision',output:'collectionRevision',draftId:'DRAFT-COL'}},
+  {id:'step-2',component:'dna-alignment',title:'Multiple Sequence Alignment',purpose:'Align the reviewed collection',status:'ready',bindings:{collectionRef:{step:'step-1',output:'collectionRevision'}}},
+  {id:'step-3',component:'sequence-regions',title:'Region Analysis',purpose:'Review conserved regions',status:'waiting',bindings:{alignmentHandoff:{step:'step-2',output:'alignmentHandoff'}},needs:{output:'alignmentHandoff',label:'your reviewed alignment handoff'}},
  ],currentStep:'step-2',...rest})
 it('exposes the durable prompt journey with receipt-verified positions and scientist-facing needs',()=>{
  const map=taskJourneyMap(journeyView(plan()),[])!

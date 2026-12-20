@@ -178,6 +178,42 @@ export function buildWellMenuItems({
     },
   })
 
+  // ---- Wash ----
+  // A wash is its own operation family (removal + replacement, N cycles) — a
+  // single buffer ADD cannot stand in for washing (the plate-event.wash
+  // schema declares cycles / washVolume / buffer identity for exactly this).
+  // The prompt flow collects the cycle count, per-cycle volume and buffer so
+  // the realized event carries the full wash domain model.
+  items.push({
+    id: 'wash',
+    label: single ? 'Wash…' : 'Wash all…',
+    icon: '🚿',
+    onSelect: () => {
+      const cyclesRaw = window.prompt(`Wash cycles for ${title}:`, '2')
+      if (cyclesRaw === null) return
+      const cycles = Number(cyclesRaw)
+      if (!Number.isInteger(cycles) || cycles < 1) return
+      const volumeRaw = window.prompt(`Wash volume per cycle (µL) for ${title}:`, '100')
+      if (volumeRaw === null) return
+      const volume = Number(volumeRaw)
+      if (!Number.isFinite(volume) || volume <= 0) return
+      const buffer = window.prompt(`Wash buffer (e.g. Lab 1× DPBS):`, 'Lab 1× DPBS')
+      if (buffer === null) return
+      actions.appendEvent({
+        eventId: `evt-${Date.now()}-wash`,
+        event_type: 'wash',
+        details: {
+          labwareId,
+          wells: targetWells,
+          cycles,
+          volume: { value: volume, unit: 'uL' },
+          remove_after: true,
+          ...(buffer.trim() ? { buffer_label: buffer.trim(), buffer_ref: buffer.trim() } : {}),
+        },
+      })
+    },
+  })
+
   // ---- Tube actions (tube racks only) ----
   if (tubeRack) {
     items.push({ id: 'sep-tube', label: '', separator: true })

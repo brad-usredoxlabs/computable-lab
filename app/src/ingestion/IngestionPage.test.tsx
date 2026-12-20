@@ -152,3 +152,28 @@ it('opens the material clarifier as a focused task without intake or workspace n
   expect(screen.queryByText('Bring external documents in as first-class lab objects for extraction.')).toBeNull()
   expect(screen.getByRole('button', { name: 'Back to conversation' })).toBeDefined()
 })
+
+it('checks saved documents before using an explicit contextual web search', async () => {
+  listKindMock.mockResolvedValueOnce({records:[{recordId:'VPDF-TEST',payload:{title:'Acme reference'}}]})
+  searchMock.mockReset().mockResolvedValue({items:[],discovery:{purpose:'equipment',planned:true,ranked:false,searchQuery:'Acme user manual'}})
+  renderAt('/ingestion/vendor-pdf?purpose=equipment&q=Acme')
+  await screen.findByText('Acme reference')
+  fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+  expect(await screen.findByText('Already in your lab')).toBeTruthy()
+  expect(searchMock).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Search the web instead'))
+  expect(await screen.findByText(/AI-assisted search/)).toBeTruthy()
+  expect(searchMock).toHaveBeenCalledWith({q:'Acme',limit:12,purpose:'equipment'})
+  fireEvent.change(screen.getByLabelText('Document type'),{target:{value:'protocol'}})
+  expect(screen.queryByText(/AI-assisted search/)).toBeNull()
+})
+
+it('does not send a pasted document link to search',async()=>{
+  searchMock.mockClear()
+  renderAt('/ingestion/vendor-pdf')
+  await screen.findByText('No vendor PDFs ingested yet.')
+  fireEvent.change(screen.getByLabelText('Find a source'),{target:{value:'https://example.org/download?private=1'}})
+  fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+  expect(await screen.findByText(/Use public search words/)).toBeTruthy()
+  expect(searchMock).not.toHaveBeenCalled()
+})

@@ -13,7 +13,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { apiClient, type MeResponse, type UserSummary } from '../api/client'
-import { getCurrentUserId, setCurrentUserId } from '../api/base'
+import { getCurrentUserId, getSessionToken, setCurrentUserId } from '../api/base'
 
 interface CurrentUserContextValue {
   loading: boolean
@@ -45,6 +45,16 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
         if (cancelled) return
         setUsers(u)
         setMe(m)
+        // Bootstrap adoption (M3 independent review F1): with no session token
+        // and no stored local user, /api/me falls back to an active local user
+        // and the shell reports that identity, while requests carried no
+        // x-user-id and record reads 401'd. Adopt the server-resolved identity
+        // as the client's active user so the identity the UI reports is the
+        // identity requests actually carry (reads and writes).
+        // The guard is re-read at resolve time (not at request time) so an
+        // identity established while /me was in flight — a user switch, or a
+        // second bootstrap — always wins: adoption only fills the empty slot.
+        if (m && m.userId != null && !getCurrentUserId() && !getSessionToken()) setCurrentUserId(m.userId)
         // Stale/invalid selected user recovery: when the backend can't resolve
         // the stored `x-user-id` to an active local user (e.g. the user record
         // was deleted/reset), `/me` returns `userId: null`. Clear the stored id

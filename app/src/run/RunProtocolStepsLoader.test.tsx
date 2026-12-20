@@ -59,6 +59,24 @@ function uiRecord(id: string, payload: Record<string, unknown>): Record<string, 
 }
 
 describe('RunProtocolStepsLoader', () => {
+  it("recovers from a stale cross-run selection by showing the run's ACTUAL attachment instead of re-probing the stale id (F3/run-31 regression)", async () => {
+    // The run is attached to LPR-run2 (pinned). The tab carries a stale
+    // activeProtocolId from another run: the first probe 409s, and the loader
+    // must resolve the run's real attachment and publish IT — never loop on
+    // the stale id.
+    mocks.getRecordWithUI
+      .mockResolvedValueOnce(uiRecord('RUN-1', { localProtocolRefs: [{ kind: 'record', type: 'local-protocol', id: 'LPR-run2', revisionRef: { id: 'REV-run2' } }] }))
+    mocks.getRunProtocolView
+      .mockRejectedValueOnce(new Error('The selected protocol is not attached to this run'))
+      .mockResolvedValueOnce({ protocolId: 'LPR-run2', protocol: seedRecord('PRT-universal', { title: 'Attached method', steps: [{ stepId: 's1', label: 'Real attached step', ordinal: 1 }] }), revisionRef: { id: 'REV-run2' }, readOnly: true, bindings: {} })
+    let steps: StepSummary[] = []
+    render(<ProtocolSelectionProvider><RunProtocolStepsLoader runId="RUN-1" activeProtocolId="LPR-stale-from-another-run" /><StepsReader onSteps={next => { steps = next }} /></ProtocolSelectionProvider>)
+    await waitFor(() => expect(steps.map(step => step.stepId)).toEqual(['s1']))
+    // Exactly one probe of the stale id, then the real attachment — no repeats.
+    const staleProbes = mocks.getRunProtocolView.mock.calls.filter(call => call[1] === 'LPR-stale-from-another-run')
+    expect(staleProbes).toHaveLength(1)
+    expect(mocks.getRunProtocolView.mock.calls.some(call => call[1] === 'LPR-run2')).toBe(true)
+  })
   it('publishes the verified pinned view without fetching newer head steps', async () => {
     mocks.getRecordWithUI.mockReset()
     mocks.getRunProtocolView.mockResolvedValue({ protocolId: 'PRT-pinned', protocol: seedRecord('PRT-pinned', { title: 'Saved procedure', steps: [{ stepId: 'saved', label: 'Saved step', ordinal: 1 }] }), revisionRef: { id: 'REV-pinned' }, readOnly: true, bindings: {} })
@@ -446,5 +464,18 @@ it('reads an appended run protocol without requiring a replacement planned-run g
  await waitFor(()=>expect(readSteps[0]?.stepId).toBe('count-source'))
  expect(fetchMock).toHaveBeenCalledWith('/api/protocols/PRT-direct/steps')
  expect(mocks.getRecordWithUI).not.toHaveBeenCalledWith('EVG-existing')
+ fetchMock.mockRestore()
+})
+it('does not fetch a steps endpoint for a run with no resolved protocol attachment',async()=>{
+ // A run whose protocol attachment did not resolve has no steps record: the
+ // old code fell back to /protocols/<runId>/steps, which always answers
+ // 400 NOT_A_PROTOCOL and logs a console resource error for a request that
+ // can never succeed. The loader must simply not issue it.
+ mocks.getRecordWithUI.mockReset().mockResolvedValue(uiRecord('RUN-1',{}))
+ const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response('',{status:400}))
+ render(<ProtocolSelectionProvider><RunProtocolStepsLoader runId="RUN-1" /><StepsReader onSteps={()=>{}} /></ProtocolSelectionProvider>)
+ await waitFor(()=>expect(mocks.getRecordWithUI).toHaveBeenCalled())
+ await new Promise(resolve=>setTimeout(resolve,20))
+ expect(fetchMock.mock.calls.map(call=>String(call[0])).filter(url=>url.includes('/api/protocols/'))).toEqual([])
  fetchMock.mockRestore()
 })

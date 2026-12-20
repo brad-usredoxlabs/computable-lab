@@ -51,6 +51,7 @@ export interface ChatLogProps {
   composerActions?: ReactNode
   /** Read-only tools associated with one original user prompt. */
   promptActions?: (message: ChatMessage) => ReactNode
+  renderContent?: (message: ChatMessage) => React.ReactNode
   messages: ChatMessage[]
   isStreaming: boolean
   composerDisabled?: boolean
@@ -257,7 +258,7 @@ export function clarificationBubbleText(content: string): string {
   return clarificationAnsweredText(content)
 }
 
-export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions }: ChatLogProps) {
+export function ChatLog({ renderContent, messages, isStreaming, composerDisabled, prompt, onPromptChange, onSend, onCancel, onReview, onClarificationPick, onClarificationSubmit, selectedWells, recoveredFrom, trailingContent, composerActions, promptActions }: ChatLogProps) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const followingRef = useRef(true)
@@ -682,7 +683,7 @@ export function ChatLog({ messages, isStreaming, composerDisabled, prompt, onPro
               so printing it here too would be the double-print. Every other
               bubble (loop escalation, a prose answer, a non-verbatim content)
               prints as-is. */}
-          {!bubbleIsOwnedPrompt ? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p> : null}
+          {!bubbleIsOwnedPrompt ? (renderContent?.(message) ?? <p><CitedText text={clarificationBubbleText(message.content)} citations={message.sourceCitations}/></p>) : null}
           <ChatActivity events={message.streamEvents}/>
           {message.materialSelectionLabel && <p role="status" data-testid="chat-material-selection">Selected material: <strong>{message.materialSelectionLabel}</strong></p>}
           {message.sequenceProposal && onReview && <button onClick={() => onReview(message.sequenceProposal!, message.sequenceProposalRequest ?? messages.slice(0, index).reverse().find(m => m.role === 'user')?.content)}>Review action</button>}

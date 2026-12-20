@@ -94,3 +94,17 @@ it('does not replay a source whose read permission has been revoked', async () =
   expect(restored).toMatchObject({ status: 'failed' });
   expect(restored?.sourceId).toBeUndefined();
 });
+
+it('reuses a visible document without a download and keeps the checkpoint on denied reuse', async () => {
+  await source()
+  const input: SourceRequest = {method:'existing',existingId:'VPDF-ABC123'}
+  const download = vi.fn()
+  const owner = service()
+  const saved = await owner.acquire('USR-CONTRACT','RUN-ONE',input,download)
+  expect(saved).toMatchObject({status:'ready',sourceId:input.existingId})
+  const denied = new ProtocolSourceWorkbench(harness.ctx.store, async () => false)
+  await expect(denied.acquire('USR-OTHER','RUN-TWO',input,download)).rejects.toThrow(/unavailable/)
+  expect(await denied.get('USR-OTHER','RUN-TWO')).toBeNull()
+  expect(await owner.get('USR-CONTRACT','RUN-ONE')).toEqual(saved)
+  expect(download).not.toHaveBeenCalled()
+})

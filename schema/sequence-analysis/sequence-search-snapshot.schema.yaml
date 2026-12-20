@@ -61,6 +61,9 @@ properties:
     - boolean
     - 'null'
   queryTranslation: {}
+  targetSetRef:
+    $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    description: Exact evidence-backed-set revision the retained search was scoped to, when the curation carried a target-set pin. Optional so non-targeted retention is unchanged.
   raw:
     type: object
   contentHash:

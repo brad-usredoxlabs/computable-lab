@@ -51,6 +51,14 @@ export function generateReadinessDiagnostics(report: ReadinessReport, policy: Co
     }
     // Training gap diagnostics
     for (const gap of auth.trainingGaps) {
+      // Plan 4 (M2.3): a self-signed empirical competency claim is its own
+      // diagnostic. Its disposition follows the SAME bundle setting that
+      // authorized the check (requireVerifiedSessionIdentity) — data, never TS.
+      if (gap.reason === 'self_signed') {
+        const { severity, disposition } = mapDisposition(policy.requireVerifiedSessionIdentity ?? 'allow')
+        diagnostics.push({ code: 'COMPETENCY_SELF_SIGNED', subject: 'training', subjectId: auth.personId, severity, disposition, message: `Empirical competency claim ${gap.trainingMaterialLabel || gap.trainingMaterialId} lacks an independent signature`, detail: `Requirement: ${gap.requirementId}`, settingKey: 'requireVerifiedSessionIdentity' })
+        continue
+      }
       const { severity, disposition } = mapDisposition(policy.allowExpiredTraining)
       diagnostics.push({ code: 'TRAINING_GAP', subject: 'training', subjectId: auth.personId, severity, disposition, message: `Training gap: ${gap.trainingMaterialLabel || gap.trainingMaterialId} - ${gap.reason}`, detail: `Requirement: ${gap.requirementId}`, settingKey: 'allowExpiredTraining' })
     }

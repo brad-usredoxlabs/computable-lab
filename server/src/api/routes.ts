@@ -167,6 +167,8 @@ export interface RouteOptions {
   ownershipPolicyHandlers?: OwnershipPolicyHandlers;
   /** QMS8-A: read-only GET /settings/permissions aggregate. */
   permissionsHandlers?: PermissionsHandlers;
+  /** Workspace-context Access panel: narrow self-only target-scoped capability read. */
+  workspaceContextAccessHandlers?: import('./handlers/WorkspaceContextAccessHandlers.js').WorkspaceContextAccessHandlers;
   lifecycleHandlers?: LifecycleHandlers;
   signatureHandlers?: SignatureHandlers;
   vendorSearchHandlers?: VendorSearchHandlers;
@@ -318,6 +320,7 @@ export function registerRoutes(
   // Get single record
   // L2-RECORD-DELETE-DEPENDENTS-1 criterion (d): static path must be registered before :id param
   fastify.get('/records/dangling-references', recordHandlers.listDanglingReferences.bind(recordHandlers));
+  fastify.post('/records/:id/inquiry', recordHandlers.readInquiry.bind(recordHandlers));
   fastify.get('/records/:id/revisions', recordHandlers.listRevisions.bind(recordHandlers));
   fastify.post('/records/:id/draft-copy', recordHandlers.draftCopy.bind(recordHandlers));
   fastify.post('/records/:id/accept-graph', recordHandlers.acceptGraph.bind(recordHandlers));
@@ -655,6 +658,9 @@ export function registerRoutes(
     fastify.get('/runs/:id/workspace', runWorkspaceHandlers.getRunWorkspace.bind(runWorkspaceHandlers));
     fastify.get('/runs/:id/analysis-bundle', runWorkspaceHandlers.getRunAnalysisBundle.bind(runWorkspaceHandlers));
     fastify.get('/runs/:id/ai-context', runWorkspaceHandlers.getRunAiContext.bind(runWorkspaceHandlers));
+    // Controls & QMS Plan 5 (M2): read-only auditor packet export
+    // (?format=yaml|markdown). Strictly a read path — no write surface.
+    fastify.get('/runs/:id/auditor-packet', runWorkspaceHandlers.getAuditorPacket.bind(runWorkspaceHandlers));
   }
 
   // GC-12 (deliverable D): the GC run-sheet attach + Analyze routes. Thin glue
@@ -802,7 +808,18 @@ export function registerRoutes(
     fastify.get('/semantics/well-groups', semanticsHandlers.listWellGroups.bind(semanticsHandlers));
     fastify.post('/semantics/well-groups', semanticsHandlers.createWellGroup.bind(semanticsHandlers));
     fastify.get('/semantics/well-role-assignments', semanticsHandlers.listWellRoleAssignments.bind(semanticsHandlers));
+    fastify.get('/semantics/well-context-preview', semanticsHandlers.previewWellContext.bind(semanticsHandlers));
+    fastify.get('/semantics/control-patterns', semanticsHandlers.listControlPatterns.bind(semanticsHandlers));
+    fastify.post('/semantics/control-translation/propose', semanticsHandlers.proposeControlTranslation.bind(semanticsHandlers));
     fastify.post('/semantics/well-role-assignments', semanticsHandlers.createWellRoleAssignment.bind(semanticsHandlers));
+    fastify.post('/semantics/control-evaluation-preview', semanticsHandlers.previewControlEvaluation.bind(semanticsHandlers));
+    fastify.post('/semantics/control-evaluation', semanticsHandlers.publishControlEvaluation.bind(semanticsHandlers));
+    // Controls & QMS Plan 5 (M1): deviation drafting. Preview is PURE (zero
+    // writes); accept is the explicit human decision through the governed
+    // store/lifecycle path. Reject intentionally has NO endpoint — it writes
+    // nothing, not even an audit row.
+    fastify.post('/semantics/deviation-draft-preview', semanticsHandlers.previewDeviationDraft.bind(semanticsHandlers));
+    fastify.post('/semantics/deviation-drafts/accept', semanticsHandlers.acceptDeviationDraft.bind(semanticsHandlers));
   }
 
   // ============================================================================
@@ -870,6 +887,24 @@ export function registerRoutes(
   const { permissionsHandlers } = options;
   if (permissionsHandlers) {
     fastify.get('/settings/permissions', permissionsHandlers.getPermissions.bind(permissionsHandlers));
+  }
+
+  // Workspace-context Access panel: the narrow self-only, target-scoped
+  // capability read (every capability is a real AuthorizationService decision
+  // for the resolved viewer — never the org aggregate).
+  const { workspaceContextAccessHandlers } = options;
+  if (workspaceContextAccessHandlers) {
+    fastify.get(
+      '/workspace-context/access',
+      workspaceContextAccessHandlers.getTargetAccess.bind(workspaceContextAccessHandlers),
+    );
+    // The workspace strip's parent question: which project owns this target
+    // and may the CURRENT viewer see it (authorized/denied/unknown — the
+    // denied/unknown paths name nothing).
+    fastify.get(
+      '/workspace-context/parent',
+      workspaceContextAccessHandlers.getParentScope.bind(workspaceContextAccessHandlers),
+    );
   }
 
   const { lifecycleHandlers } = options;
@@ -1153,6 +1188,7 @@ export function registerRoutes(
   if (configHandlers) {
     fastify.get('/config', configHandlers.getConfig.bind(configHandlers));
     fastify.patch('/config', configHandlers.patchConfig.bind(configHandlers));
+    fastify.post('/config/exa/test', configHandlers.testExaConfig.bind(configHandlers));
     fastify.post('/config/ai/test', configHandlers.testAiConfig.bind(configHandlers));
     fastify.get('/config/ai/profiles', configHandlers.listAiProfiles.bind(configHandlers));
     fastify.put('/config/ai/profiles/:name', configHandlers.saveAiProfile.bind(configHandlers));

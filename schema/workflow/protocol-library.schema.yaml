@@ -77,6 +77,9 @@ $defs:
       parameterBindings:
         type: array
         items: {$ref: '#/$defs/parameterBinding'}
+      # Declared publication option: steps without a pinned realization graph
+      # auto-classify as documentation-only (listed in the review recordFields).
+      defaultUnrealizedToDocumentationOnly: {const: true}
   template:
     type: object
     additionalProperties: false
@@ -129,6 +132,20 @@ $defs:
           properties:
             roleId: {type: string, minLength: 1}
             labwareId: {type: string, minLength: 1}
+            # Intent-declared deck definition fields, used to initialize a
+            # fresh run-owned event-graph; ignored when the run deck exists.
+            labwareType: {type: string, minLength: 1}
+            name: {type: string}
+            addressing: {type: object}
+            geometry: {type: object}
+            instanceRecordId: {type: string}
+            definitionBinding:
+              type: object
+              additionalProperties: false
+              required: [definitionId, definitionRevision]
+              properties:
+                definitionId: {type: string, minLength: 1}
+                definitionRevision: {type: string, minLength: 1}
       materials:
         type: array
         items:
@@ -166,6 +183,10 @@ $defs:
         $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
       bindings: {$ref: '#/$defs/bindings'}
       parameters: {type: object}
+      # Declared instantiation option: a planned run without a method graph
+      # gets the exact published revision attached, a fresh run-owned event
+      # graph initialized and the roles/parameters bound in one reviewed draft.
+      autoAttachAndInitPlan: {type: boolean}
   instance:
     type: object
     additionalProperties: false

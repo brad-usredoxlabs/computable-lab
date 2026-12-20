@@ -30,6 +30,7 @@ export function SequenceLibraryPage(){
  const [project,setProject]=useState(query.get('project')??''),[shared,setShared]=useState(false),[catalog,setCatalog]=useState<{projects:Row[];sequences:Row[];collections:Row[]}>({projects:[],sequences:[],collections:[]});
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[saved,setSaved]=useState<Saved|null>(null),[inspected,setInspected]=useState<Saved|null>(null);
  const [review,setReview]=useState<NativeDraftCompileResponse|null>(null),[matches,setMatches]=useState<Array<{index:number;exact:Row[];differentSource:Row[]}>>([]);
+ const [targetSetView,setTargetSetView]=useState<{payload:Record<string,any>;revisionRef:{id:string};current:boolean}|null>(null),[targetSetError,setTargetSetError]=useState('');
  const board=useRef<HTMLElement>(null),fields=native.fields,action=native.action,working=action?.workingValues??{},filing=action?.adapterId==='sequence-library'&&query.has('agentConversation')||native.owned?(action?.input.projectIds as string[]??[]):project?[project]:[];
  const destination=filing[0]??'',selection=fields.selection as string[]??[],fetched=working.fetched as SequenceInput[]??[];
  const collection=working.collection as {recordId:string;revisionRef:{id:string}}|undefined;
@@ -42,6 +43,10 @@ export function SequenceLibraryPage(){
  useEffect(()=>{openTab?.({kind:'sequence-library',id:'sequence-library:'+destination,studyId:destination,title:'Sequence Library'},true)},[openTab,destination]);
  useEffect(()=>{if(!fields.inspectedRef){if(native.owned)setInspected(null);return}setInspected(null);let active=true;void sequenceApi('/library/record/'+encodeURIComponent(String(fields.inspectedRef))).then(value=>{if(active)setInspected(value)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[fields.inspectedRef]);
  useEffect(()=>{if(query.get('board')==='sequence-library')board.current?.focus({preventScroll:true})},[query]);
+ // The exact target-set revision this curation was started from: evidence is
+ // shown before analytical choices. Reading it saves nothing.
+ const targetSet=action?.adapterId==='sequence-library'?(action?.input.targetSet as {id:string;revisionRef:{id:string}}|undefined):undefined;
+ useEffect(()=>{if(!targetSet){setTargetSetView(null);setTargetSetError('');return}let active=true;void sequenceApi('/library/target-set/'+encodeURIComponent(targetSet.id)+'?revision='+encodeURIComponent(targetSet.revisionRef.id)).then(value=>{if(active){setTargetSetView(value);setTargetSetError('')}}).catch(e=>{if(active){setTargetSetView(null);setTargetSetError((e as Error).message)}});return()=>{active=false}},[targetSet?.id,targetSet?.revisionRef.id]);
  const context=useMemo(()=>({surface:'sequences' as const,summary:'Sequence Library',surfaceContext:{...(destination?{studyId:destination}:{}),libraryCollectionId:savedId??null}}),[destination,savedId]);
  // A bookmarked version is an independent inspection entry. Restoring another
  // project curation must not replace the explicitly requested collection.
@@ -85,6 +90,16 @@ export function SequenceLibraryPage(){
   <label className="sequence-library-page__choice"><input type="checkbox" checked={shared} onChange={e=>setShared(e.target.checked)}/>Browse other authorized projects</label>
   {!native.owned&&<button type="button" disabled={busy||native.controller?.loading} onClick={()=>void act(()=>start(query.get('collection')??undefined))}>Start curation</button>}
   {native.owned&&<>
+   {targetSet&&<section aria-label="Evidence-backed target set"><h2>Target set{targetSetView?`: ${String(targetSetView.payload.title??targetSetView.payload.id)}`:''}</h2>
+    {targetSetError&&<p role="alert">{targetSetError}</p>}
+    {targetSetView&&<>
+     <p>Pinned revision {targetSetView.revisionRef.id}{targetSetView.current?'':' — this revision is no longer current; the search and save authorities refuse it.'}</p>
+     <p>Cohort: {String(targetSetView.payload.cohort??'')}</p>
+     <p>Prevalence meaning: {String((targetSetView.payload.prevalence as Record<string,any>|undefined)?.meaning??'')}</p>
+     <ul aria-label="Target set members">{(targetSetView.payload.members as Array<Record<string,any>>??[]).map((member,index)=><li key={index}><strong>{String(member.label??'')}</strong> · {typeof member.identity?.id==='string'?String(member.identity.id):'no CURIE taxon identity'}{((member.evidenceRefs as Array<Record<string,unknown>>??[])).map((ref,refIndex)=><small key={refIndex}> · {String(ref.kind??'evidence')} {String(ref.recordId)}@{String(ref.revisionId)}</small>)}</li>)}
+     </ul>
+    </>}
+   </section>}
    <section aria-label="Sequence intake"><h2>Import sequences</h2><fieldset disabled={locked||!!review}>
     <label>Sequence alphabet<select aria-label="Sequence alphabet" value={String(fields.alphabet??'iupac_dna')} onChange={e=>patch({alphabet:e.target.value})}><option value="iupac_dna">DNA (IUPAC)</option><option value="iupac_rna">RNA (IUPAC)</option><option value="protein">Protein</option></select></label>
     <label>FASTA file<input aria-label="FASTA file" type="file" accept=".fa,.fasta,.fna,.faa,.txt" onChange={e=>{const file=e.target.files?.[0];if(file)void act(async()=>{if(file.size>1048576)throw new Error('Choose a FASTA file under 1 MB.');patch({importText:await file.text(),sourceName:file.name,importOmissions:[]})})}}/></label>
@@ -97,7 +112,7 @@ export function SequenceLibraryPage(){
     {matches.map(match=><div key={match.index}>{match.differentSource.length>0&&<p>Row {match.index+1} has matching bases with different provenance. Importing retains a separate source record.</p>}{match.exact.map(row=><button key={row.recordId} onClick={()=>patch({selection:[...new Set([...selection,row.recordId])],importOmissions:[...(fields.importOmissions as number[]??[]),match.index]})}>Use existing {row.label}</button>)}</div>)}
     <button disabled={!String(fields.importText??'').trim()&&!fetched.length} onClick={()=>void act(()=>compile({operation:'import_sequences',sequences:importRows()}))}>Review import</button>
    </fieldset></section>
-   <IntakeSearch evidencePath="library" conversationId={native.controller!.view!.state.conversationId} searchRefs={working.searches??[]} decisions={fields.searchDecisions as Record<string,any>??{}} disabled={!!locked||!!review} search={query=>sourceOperation('search',{query,filters:{}})} patch={patch} fetchSelected={async accessions=>{for(const accession of accessions)await sourceOperation('fetch',{accession})}}/>
+   <IntakeSearch evidencePath="library" targetSet={targetSet?{id:targetSet.id}:undefined} conversationId={native.controller!.view!.state.conversationId} searchRefs={working.searches??[]} decisions={fields.searchDecisions as Record<string,any>??{}} disabled={!!locked||!!review} search={query=>sourceOperation('search',{query,filters:{}})} patch={patch} fetchSelected={async accessions=>{for(const accession of accessions)await sourceOperation('fetch',{accession})}}/>
   </>}
   <section aria-label="Sequence catalogue"><h2>Sequences</h2><p>{selection.length} selected. Selecting an existing record reuses it without changing its filing.</p>{native.owned&&selection.length>0&&<ul aria-label="Selected collection members">{selection.map(id=>{const label=saved?.members.find(m=>m.ref.id===id||m.recordId===id)?.label??catalog.sequences.find(r=>r.recordId===id)?.label??id;return <li key={id}>{label}<small> · {id}</small><button disabled={locked||!!review} onClick={()=>patch({selection:selection.filter(selected=>selected!==id)})}>Remove {label}</button></li>})}</ul>}
    {catalog.sequences.map(row=><div className="sequence-library-page__row" key={row.recordId}>{native.owned&&<input aria-label={'Select '+row.label} type="checkbox" checked={selectedFor(row.recordId).length>0} disabled={locked||!!review} onChange={e=>patch({selection:e.target.checked?[...selection,row.recordId]:selection.filter(id=>!selectedFor(row.recordId).includes(id))})}/>}<button type="button" onClick={()=>void act(()=>inspect(row.recordId))}>{row.label}</button><span>{row.length} residues · {row.alphabet}{row.source?' · '+row.source:''}</span></div>)}

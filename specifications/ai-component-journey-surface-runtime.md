@@ -94,7 +94,7 @@ Neither a journey widget nor a browser receipt may certify scientific completion
 
 ## 3. Registration and discovery
 
-Components are declared in `config/agent/interaction-adapters.yaml`. Each installed component binds a capability, surface, native review adapter and restoration handler. Its discovery contract describes purpose, use cases, limitations, prerequisites, operation schemas/effects, acceptance/completion boundaries, typed inputs/outputs, dependencies and recovery.
+Components are declared one per file in `config/agent/components/<component-id>.yaml`. Each installed component binds a capability, surface, native review adapter and restoration handler. Its discovery contract describes purpose, use cases, limitations, prerequisites, operation schemas/effects, acceptance/completion boundaries, typed inputs/outputs, dependencies and recovery.
 
 Other authoritative declarations supply the surrounding pieces:
 

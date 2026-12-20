@@ -2,6 +2,21 @@ import type {PlateEvent} from '../../types/events'
 import type {Labware} from '../../types/labware'
 import type {ProtocolInspectionStep} from '../../types/protocolInspection'
 import {deepEqual} from '../../../../server/src/protocol/ProtocolEditCore'
+/** True when `graph`'s fields are covered by `plan` (recursive subset equality;
+ * `plan` may carry extra provenance fields). Arrays match positionally and by
+ * length. `skipEventId` normalizes the identity field the correspondence
+ * already proves. */
+function coversEvent(graph:Record<string,unknown>,plan:Record<string,unknown>,options:{skipEventId?:boolean}={}):boolean{
+ const covers=(g:unknown,p:unknown):boolean=>{
+  if(Array.isArray(g)||Array.isArray(p))return Array.isArray(g)&&Array.isArray(p)&&g.length===p.length&&g.every((item,index)=>covers(item,(p as unknown[])[index]));
+  if(g!==null&&typeof g==='object'&&p!==null&&typeof p==='object'){
+   const graphMap=g as Record<string,unknown>,planMap=p as Record<string,unknown>;
+   return Object.entries(graphMap).every(([key,value])=>Object.hasOwn(planMap,key)&&covers(value,planMap[key]));
+  }
+  return g===p;
+ };
+ return covers(options.skipEventId?{...graph,eventId:undefined}:graph,options.skipEventId?{...plan,eventId:undefined}:plan);
+}
 export interface ProtocolReplayProjection {
  scopeKey:string;stepId:string;boundary:'before'|'after';beforeEvents:PlateEvent[];afterEvents:PlateEvent[];displayEvents:PlateEvent[];currentEvents:PlateEvent[];labwares:Record<string,Labware>;diagnostics:string[]
 }
@@ -17,7 +32,13 @@ export function projectProtocolReplay(input:{scopeKey:string;steps:ProtocolInspe
    continue;
   }
   graph.sourceEventIds.forEach((sourceId,i)=>{const existing=input.baseline.find(event=>event.eventId===sourceId);if(!existing)return;
-   const event=graph.events[i];if(graph.sourceId===input.baselineGraphId&&event&&deepEqual({...existing,eventId:sourceId},{...event,eventId:sourceId}))excluded.add(sourceId);
+   // The overlap IS the same event when the pinned graph event is COVERED by
+   // the baseline event: a hand realization pins the deck-persisted identity
+   // into the step graph, and compilation drops deck-only provenance (e.g.
+   // details.material_source_requirement), so byte equality is too strict
+   // (runs 14–15 blocked the whole replay on it). A value MISMATCH on the same
+   // identity stays ambiguous.
+   const event=graph.events[i];if(event&&coversEvent(event,existing as unknown as Record<string,unknown>,{skipEventId:true}))excluded.add(sourceId);
    else result.diagnostics.push('Ambiguous event attribution: '+sourceId+' is already present in the run plan.');
   })
  }

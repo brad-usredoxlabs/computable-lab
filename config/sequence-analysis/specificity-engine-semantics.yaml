@@ -1,0 +1,113 @@
+# Engine-semantics contract for the bounded assay specificity checks
+# (qualified local BLASTn and native virtual PCR). Plain versioned data read
+# into the native AI context and the review surface; it is never executed and
+# never substitutes for the frozen per-run parameters, qualified endpoint
+# identity or saved artifact evidence of a specificity run.
+version: 1
+operations:
+  blastn:
+    engine: blastn
+    parameters:
+      task:
+        unit: enum
+        values: [blastn, blastn-short, megablast]
+        meaning: >-
+          Selects the BLAST word-size, scoring and filtering preset.
+          blastn-short is the short-oligo preset (smaller seed words and
+          preset-adjusted scoring/masking behavior) intended for primers,
+          probes and other queries of a few tens of bases; default blastn is
+          tuned for longer queries; megablast is a faster, higher-similarity
+          variant. The preset changes which alignments the heuristic search
+          can find; it is not a sensitivity guarantee.
+      evalue:
+        unit: expect-value
+        meaning: >-
+          Upper bound on the number of alignments expected to occur by chance.
+          A larger limit reports more, weaker alignments; a smaller limit
+          reports fewer, stronger ones. This is a reporting threshold for
+          heuristic local alignments, not a statistical statement about
+          binding or specificity.
+      maxHits:
+        unit: count
+        meaning: >-
+          Cap on the number of subject sequences reported per query
+          (BLAST -max_target_seqs). When the cap is reached, subjects beyond
+          it stay unresolved rather than being classified as no-hit; results
+          report the limit explicitly. Raising the cap widens reported scope
+          but never changes alignment scoring.
+      dust:
+        unit: boolean
+        meaning: >-
+          Enables or disables DUST low-complexity masking of query and subject
+          sequences before seeding. Masking can suppress spurious
+          low-complexity alignments but can also hide real matches in
+          low-complexity regions; it is a filtering choice, not a specificity
+          decision.
+  virtual-pcr:
+    engine: virtual-pcr
+    parameters:
+      minLength:
+        unit: bases
+        meaning: >-
+          Shortest predicted product length considered a product, measured
+          from the outermost primer 5-prime positions. Values below the
+          minimum are not reported; this is a length filter, not a
+          amplification-efficiency model.
+      maxLength:
+        unit: bases
+        meaning: >-
+          Longest predicted product length considered a product. Together
+          with minLength it bounds the searched product window; products
+          outside the window are not reported.
+      maxMismatches:
+        unit: count
+        meaning: >-
+          Maximum tolerated primer-template mismatches per primer binding
+          site. Zero requires exact primer matching; larger values tolerate
+          more mismatches but weaken the claim that the assay binds the
+          comparator at that site.
+      exactThreePrime:
+        unit: bases
+        meaning: >-
+          Number of 3-prime bases at each primer end that must match exactly;
+          mismatches are only tolerated beyond this anchored region. It cannot
+          exceed the shorter of the two primer lengths, and the saved scope
+          re-checks it against the actual primer lengths.
+      maxProducts:
+        unit: count
+        meaning: >-
+          Cap on the number of predicted products reported per reference.
+          Exceeding the cap refuses the run instead of silently truncating
+          results; the operator must narrow the scope or raise the cap
+          explicitly in a new reviewed preparation.
+rules:
+  blastn-task-coupling: >-
+    task couples word size, scoring and masking presets: choosing
+    blastn-short for a short oligo query is a preset change, not a guarantee
+    of finding every possible alignment. evalue and maxHits shape what is
+    reported after alignment; dust changes what is searched. A reached
+    maxHits cap leaves subjects beyond it unresolved, never no-hit.
+  pcr-bounds-coupling: >-
+    minLength and maxLength bound the product window jointly with the pinned
+    primer roles; a product must satisfy both bounds and the exact 3-prime
+    anchoring at the same time. Relaxing one bound cannot rescue a product
+    rejected by another. maxProducts overflow refuses the run rather than
+    reporting a partial result.
+  pcr-three-prime-coupling: >-
+    exactThreePrime is checked against the actual forward and reverse primer
+    lengths during preparation; a value longer than either primer is refused
+    before any engine runs.
+limits:
+  - Only the explicitly included comparator sequence revisions are searched;
+    external databases and excluded or missing members remain unsearched.
+  - BLAST reports heuristic local alignments under the recorded task, masking,
+    e-value and subject-reporting limit; it does not establish absence of all
+    binding.
+  - A reached BLAST subject limit leaves unreported subjects unresolved.
+  - Ambiguous comparator bases remain visible and limit negative interpretation.
+  - Virtual PCR is a sequence-model prediction; probe sites are exact and
+    internal. Product-limit overflow refuses the run.
+  - Oligo chemistry and readouts are preserved as authored metadata; these
+    computations do not model labels or establish experimental performance.
+  - Proposed settings describe a future reviewed preparation; they never
+    change the parameters, endpoint or evidence of an already saved run.

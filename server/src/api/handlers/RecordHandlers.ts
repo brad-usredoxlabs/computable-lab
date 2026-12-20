@@ -1,4 +1,4 @@
-import {retrievalPolicy} from '../../security/SourceReadService.js';
+import {retrievalPolicy,ReadAccessError} from '../../security/SourceReadService.js';
 import type {SourceReadService,ReadView} from '../../security/SourceReadService.js';
 import { RecordAuthoringBoundary } from './RecordAuthoringBoundary.js';
 /**
@@ -26,6 +26,11 @@ import type { ResolvedIdentity } from '../../identity/GitHubIdentity.js';
 import type { MaterialTrackingConfig } from '../../config/types.js';
 import { MaterialUsagePolicyError, normalizeEventGraphMaterialUsage } from '../../materials/AddMaterialSupport.js';
 import { withPlacementInputs } from '../../run-workspace/placementInputs.js';
+import { askInquiry, projectLinks, type InquiryModel } from '../../knowledge/InquiryRead.js';
+import { LOCAL_SCHEMA, ProtocolDesign } from '../../knowledge/ProtocolDesign.js';
+import { InquiryProposals } from '../../knowledge/InquiryProposal.js';
+import { findOutcomes } from '../../knowledge/InquiryOutcome.js';
+import { checkExperimentIntent, prepareInquiry } from '../../knowledge/ProjectInquiry.js';
 import { randomUUID } from 'node:crypto';
 import { RecordRevisionService, RevisionError, contentHash, controlledContent, object, revisionRef, token } from '../../revisions/RecordRevisionService.js';
 import { acceptProtocolGraph } from '../../revisions/ProtocolUseService.js';
@@ -44,6 +49,7 @@ import type { PolicyDisposition } from '../../policy/types.js';
 import type { AuditEventService } from '../../governance/AuditEventService.js';
 import type { KindLifecycleRegistry } from '../../registry/KindLifecycleRegistry.js';
 import { findDanglingReferences } from '../../store/referenceCascade.js';
+import { validateEmpiricalCompetency } from '../../validation/EmpiricalCompetency.js';
 import { getLabwareDefinitionRegistry } from '../../registry/LabwareDefinitionRegistry.js';
 
 /** Schema-driven provenance check: describes which fields the target schema accepts */
@@ -58,10 +64,11 @@ interface RecordHandlerSecurityOptions {
   actionProvenance?:()=>import('../../provenance/ActionProvenanceService.js').ActionProvenanceService|undefined;
   sourceReads?:SourceReadService|undefined;
   identityService?: Pick<LocalIdentityService,'resolveRequestUser'>;
+  inquiryModel?: () => InquiryModel | undefined;
   authorizationService?: AuthorizationService;
   ownershipPolicyService?: OwnershipPolicyService;
   roleResolver?: RoleResolver;
-  getPolicySettings?: () => { enforceTransitionRoles: PolicyDisposition; authoringGate?: PolicyDisposition };
+  getPolicySettings?: () => { enforceTransitionRoles: PolicyDisposition; authoringGate?: PolicyDisposition; requireVerifiedSessionIdentity?: PolicyDisposition };
   /** Appends join Git authoring transactions; legacy filesystem appends remain best-effort. */
   auditService?: AuditEventService;
   /**
@@ -98,6 +105,7 @@ interface RecordHandlerSecurityOptions {
 
 /** Body of an update request extended with optional presented signature refs. */
 type UpdateRecordBodyWithSignatures = UpdateRecordRequest & {
+  inquiryProposalId?: string;
   signatureRefs?: string[];
 };
 
@@ -342,15 +350,46 @@ export function createRecordHandlers(
   security?: RecordHandlerSecurityOptions,
   createClock: () => string = () => new Date().toISOString(),
 ) {
+  const inquiryProposals = new InquiryProposals();
+  const protocolDesign = new ProtocolDesign(store);
   const resolveRequestUser = async (request: FastifyRequest, reply: FastifyReply): Promise<ResolvedRequestUser | null> => {
     if (!security?.identityService) return { userId: null, isSystem: true };
-    const user = await security.identityService.resolveRequestUser(request,{requireExplicitIdentity:true});
+    // Plan 4 (M1.1): under a bundle that denies header-spoofed identity
+    // (POL-REGULATED), governed writes/transitions/signatures require a
+    // verified x-cl-session; a bare x-user-id fails closed with 401
+    // IDENTITY_REQUIRED. Data-driven — the policy bundle decides, never TS.
+    // Reads stay open (plan: "do not enforce on read routes") — the method
+    // check is transport semantics, not domain policy.
+    const isRead = request.method === 'GET' || request.method === 'HEAD';
+    const requireSessionIdentity =
+      !isRead && security.getPolicySettings?.().requireVerifiedSessionIdentity === 'deny';
+    const user = await security.identityService.resolveRequestUser(request, {
+      // Reads resolve exactly like GET /api/me (session -> explicit header ->
+      // active local fallback) so a fresh browser is never told "authenticated
+      // session" while every record read 401s. Non-GET calls keep requiring an
+      // explicit identity: governed writes never act as an anonymous caller.
+      requireExplicitIdentity: !isRead,
+      ...(requireSessionIdentity ? { requireSessionIdentity: true } : {}),
+    });
     if (!user.userId) {
+      if (requireSessionIdentity && user.reason === 'IDENTITY_REQUIRED') {
+        // Fail closed with the stable code (precedent: ProtocolHandlers, run-execution).
+        // The marker is read by identityRefusal() so handlers return the
+        // IDENTITY_REQUIRED body exactly once (never a double send).
+        (reply as FastifyReply & { __identityRequired?: boolean }).__identityRequired = true;
+      }
       reply.status(401);
       return null;
     }
     return user;
   };
+
+  /** Error body for an unresolved identity: IDENTITY_REQUIRED when the active
+   * bundle demanded a verified session, otherwise the legacy UNAUTHENTICATED. */
+  const identityRefusal = (reply: FastifyReply): ApiError =>
+    (reply as FastifyReply & { __identityRequired?: boolean }).__identityRequired
+      ? { error: 'IDENTITY_REQUIRED', message: 'A verified session is required under the active policy bundle.' }
+      : unauthenticatedError('A valid local user is required');
 
   const readViews=new WeakMap<AclSnapshot,Promise<ReadView>>();
   const canAccess = async (
@@ -408,9 +447,67 @@ export function createRecordHandlers(
 
   const boundary = new RecordAuthoringBoundary(store,security?.actionProvenance);
   const handlers = {
+    async readInquiry(request: FastifyRequest<{ Params: { id: string }; Body: unknown }>, reply: FastifyReply) {
+      reply.header('Cache-Control', 'private, no-store');
+      const user = await resolveRequestUser(request, reply);
+      if (!user) return identityRefusal(reply);
+      if (!user.userId) {
+        reply.status(401);
+        return unauthenticatedError('Choose a local user to read project evidence.');
+      }
+      const snapshot = await security?.authorizationService?.buildAclSnapshot();
+      const cache = new Map<string, RecordEnvelope | null>();
+      async function read(id: string) {
+        if (cache.has(id)) return cache.get(id) ?? null;
+        const record = id ? await store.get(id) : null;
+        const allowed = record && await canAccess(user!, 'read', record, snapshot) ? record : null;
+        cache.set(id, allowed);
+        return allowed;
+      }
+      try {
+        const study = await read(request.params.id);
+        if (!study || payloadKind(study.payload) !== 'study') throw new RevisionError('NOT_FOUND', 'Project unavailable.', 404);
+        const body = object(request.body);
+        if (!body.expectedSha || token(study) !== body.expectedSha) {
+          throw new RevisionError('STALE_RECORD', 'Reload the project to review its latest revision.');
+        }
+        if (body.action === 'outcomes') return await findOutcomes(store, study, body, read);
+        if (body.action === 'design') {
+          return await protocolDesign.review(study, body, user.userId, read, security?.inquiryModel?.());
+        }
+        if (body.action === 'experiments') {
+          const history = payloadObject(study.payload).inquiry;
+          const entry = Array.isArray(history) && history.map(payloadObject).find(e => e.id === body.entryId);
+          if (!entry || (entry.type !== 'gap' && entry.type !== 'intent')) {
+            throw new RevisionError('INVALID_SCOPE', 'Choose a recorded gap or investigation.', 422);
+          }
+          const experiments = [];
+          for (const experiment of await store.list({ kind: 'experiment' })) {
+            const payload = payloadObject(experiment.payload);
+            const link = payloadObject(payload.inquiryIntent);
+            if (payload.studyId !== study.recordId || link.questionId !== entry.questionId ||
+                (entry.type === 'gap' ? link.gapId : link.intentId) !== entry.id) continue;
+            if (await canAccess(user, 'read', experiment, snapshot)) {
+              experiments.push({ id: experiment.recordId, title: payload.title, state: payload.state });
+            }
+          }
+          return { experiments };
+        }
+        if (body.action === 'links') return await projectLinks(study, store, read);
+        if (body.action === 'propose') {
+          return await inquiryProposals.propose(study, body, user.userId, read, security?.inquiryModel?.());
+        }
+        if (body.action === 'ask') return await askInquiry(study, body, read, security?.inquiryModel?.());
+        throw new RevisionError('INVALID_ACTION', 'Choose a project read action.', 422);
+      } catch (err) {
+        if (!(err instanceof RevisionError)) throw err;
+        reply.status(err.status);
+        return { error: err.code, message: err.message };
+      }
+    },
     async listRevisions(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
       const user = await resolveRequestUser(request, reply);
-      if (!user) return unauthenticatedError('A valid local user is required');
+      if (!user) return identityRefusal(reply);
       const source = await store.get(request.params.id);
       if (!source || !(await canAccess(user, 'read', source))) return reply.code(404).send({ error: 'NOT_FOUND' });
       return { records: await new RecordRevisionService(store).list(source.recordId) };
@@ -419,7 +516,7 @@ export function createRecordHandlers(
       try {
         const draftMintRefusals: MintPrincipalRefusal[] = [];
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         const source = await store.get(request.params.id);
         if (!source || !(await canAccess(user, 'write', source))) return reply.code(404).send({ error: 'NOT_FOUND' });
         if (!['protocol', 'controlled-document'].includes(String(payloadKind(source.payload)))) return reply.code(422).send({ error: 'DRAFT_COPY_UNSUPPORTED' });
@@ -454,7 +551,7 @@ export function createRecordHandlers(
     async acceptGraph(request: FastifyRequest<{ Params: { id: string }; Body: { expectedSha: string } }>, reply: FastifyReply) {
       try {
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         const graph = await store.get(request.params.id);
         if (!graph || !(await canAccess(user, 'write', graph))) return reply.code(404).send({ error: 'NOT_FOUND' });
         const sourceId = object(object(graph.payload).protocolSource).recordId;
@@ -475,7 +572,7 @@ export function createRecordHandlers(
         const { kind, schemaId, idPrefix, limit, offset, studyId, experimentId, runId } = request.query;
         
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
 
         if(security?.sourceReads&&user.userId){
           const view=await security.sourceReads.view({userId:user.userId});
@@ -560,7 +657,7 @@ export function createRecordHandlers(
         const validate = request.query.validate === 'true';
         const lint = request.query.lint === 'true';
         const user = await resolveRequestUser(request, reply);
-        if(!user)return unauthenticatedError('A valid local user is required');
+        if(!user)return identityRefusal(reply);
         const view=security?.sourceReads&&user.userId?await security.sourceReads.view({userId:user.userId}):undefined;
         const reader=view?.store??store;
         if((validate||lint)&&view&&!view.ids.has(id)){reply.status(404);return {error:'NOT_FOUND',message:`Record not found: ${id}`};}
@@ -581,7 +678,7 @@ export function createRecordHandlers(
             };
           }
 
-          if (!user) return unauthenticatedError('A valid local user is required');
+          if (!user) return identityRefusal(reply);
           if (!(await canAccess(user, 'read', result.envelope))) {
             reply.status(404);
             return { error: 'NOT_FOUND', message: `Record not found: ${id}` };
@@ -594,7 +691,30 @@ export function createRecordHandlers(
           };
         }
         
-        let record: RecordEnvelope | null = await reader.get(id);
+        // The source-read projection is a committed metadata snapshot: a fork
+        // commit landing mid-request makes verify() refuse the stale snapshot
+        // with the named 503 "Source metadata is stale; refresh the projection
+        // before establishing a result." (SourceReadService.ts). Refresh the
+        // projection and retry once instead of surfacing that transient as a
+        // failure; a still-stale read propagates as its typed refusal below,
+        // never a 500 that misreports the failure class (attempt 08: two page
+        // reads landing in the fork window surfaced as 500 INTERNAL_ERROR).
+        let record: RecordEnvelope | null;
+        try {
+          record = await reader.get(id);
+        } catch (err) {
+          if (!(err instanceof ReadAccessError) || err.status !== 503) throw err;
+          // The projection's committed metadata cache lags the repo head when
+          // an external commit lands without going through this process's
+          // write path; re-minting the view alone re-reads the stale cache.
+          // A rebuild rescans the repo snapshot and republishes the cache
+          // (IndexManager.rebuild), which is what lets the retry catch up
+          // (attempt 11: the honest 503 followed a refresh that never moved).
+          await indexManager?.rebuild();
+          await new Promise(resolve => setTimeout(resolve, 100));
+          const refreshed = security?.sourceReads && user.userId ? await security.sourceReads.view({ userId: user.userId }) : undefined;
+          record = await (refreshed?.store ?? store).get(id);
+        }
 
         // Answer channel (L2-P1-ANSWERCHANNEL-1, narrowed by L2-P1-STOCK-IS-A-RECORD-1):
         // the store is the record layer; the vendored labware-definition registry is
@@ -621,7 +741,7 @@ export function createRecordHandlers(
           };
         }
 
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         if (!(await canAccess(user, 'read', record))) {
           reply.status(404);
           return { error: 'NOT_FOUND', message: `Record not found: ${id}` };
@@ -630,6 +750,13 @@ export function createRecordHandlers(
         return { record };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        // A typed read refusal (stale projection, read budget) keeps its own
+        // status and message verbatim: relabelling it INTERNAL_ERROR would lie
+        // about the failure class and hide the refresh-and-retry contract.
+        if (err instanceof ReadAccessError) {
+          reply.status(err.status);
+          return { error: 'READ_REFUSED', message };
+        }
         reply.status(500);
         return {
           error: 'INTERNAL_ERROR',
@@ -643,7 +770,7 @@ export function createRecordHandlers(
      * Create a new record.
      */
     async createRecord(
-      request: FastifyRequest<{ Body: CreateRecordRequest }>,
+      request: FastifyRequest<{ Body: CreateRecordRequest & { protocolDesign?: unknown } }>,
       reply: FastifyReply
     ): Promise<RecordMutationResponse | ApiError> {
       try {
@@ -670,7 +797,7 @@ export function createRecordHandlers(
         }
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
 
         // Declarative authoring gate (from *.lint.yaml `authoring:`): the
         // actor must satisfy the declared policy before the record is
@@ -696,6 +823,34 @@ export function createRecordHandlers(
           if (deny) return { error: deny, message: `Authoring a ${schemaId} record is forbidden for this actor` };
         }
 
+        const proposed = payloadObject(request.body.payload);
+        if (proposed.designBasis !== undefined) {
+          throw new RevisionError('SYSTEM_OWNED_DESIGN', 'Design provenance is assigned during review.', 422);
+        }
+        if (request.body.protocolDesign !== undefined) {
+          const design = object(request.body.protocolDesign);
+          const id = proposed.recordId;
+          if (schemaId !== LOCAL_SCHEMA || proposed.kind !== 'local-protocol' || typeof id !== 'string' ||
+              !/^LPR-[A-Za-z0-9_-]+$/.test(id) || typeof design.studyId !== 'string' ||
+              Object.keys(proposed).some(k => !['kind', 'recordId'].includes(k))) {
+            throw new RevisionError('INVALID_DESIGN', 'Only a new local protocol can be created from this review.', 422);
+          }
+          const snapshot = await security?.authorizationService?.buildAclSnapshot();
+          const read = async (key: string) => {
+            const record = key ? await store.get(key) : null;
+            return record && await canAccess(user, 'read', record, snapshot) ? record : null;
+          };
+          const study = await read(design.studyId);
+          const experiment = typeof design.experimentId === 'string' && await read(design.experimentId);
+          if (!user.userId || !study || payloadKind(study.payload) !== 'study' || !experiment ||
+              !await canAccess(user, 'write', study, snapshot) || !await canAccess(user, 'write', experiment, snapshot)) {
+            throw new RevisionError('DESIGN_FORBIDDEN', 'Project and experiment write access are required.', 403);
+          }
+          if (await store.exists(id)) throw new RevisionError('DUPLICATE_DESIGN', 'This draft already exists. Reload the experiment.');
+          request.body.payload = { kind: 'local-protocol', recordId: id,
+            ...await protocolDesign.build(study, design, user.userId, read) };
+        }
+
         const currentMaterialTracking = getMaterialTracking?.();
         const payload = await normalizeEventGraphMaterialUsage(
           store,
@@ -715,6 +870,17 @@ export function createRecordHandlers(
         }
 
         const kind = payloadKind(payload);
+        if (kind === 'experiment' && payloadObject(payload).inquiryIntent !== undefined) {
+          await checkExperimentIntent(payloadObject(payload), null, async studyId => {
+            const project = await store.get(studyId);
+            return user.userId && project && await canAccess(user, 'read', project) && await canAccess(user, 'write', project)
+              ? project : null;
+          });
+        }
+        if (kind === 'study' && payloadObject(payload).inquiry !== undefined) {
+          reply.status(422);
+          return { error: 'INVALID_INQUIRY', message: 'Create the project first, then append its history.' };
+        }
         if (['record-revision', 'signature'].includes(String(kind))) {
           reply.status(403);
           return { error: 'SYSTEM_OWNED', message: 'Use the revision/signing service to create immutable evidence.' };
@@ -804,6 +970,22 @@ export function createRecordHandlers(
               reply.status(422);
               return { error: 'ARCHIVED_TARGET_ASSIGNMENT', message: denial };
             }
+          }
+        }
+
+        // Plan 4 (M2): cross-record evidence-backed competency check — a
+        // training record claiming observed-execution/method-validation must
+        // reference EXISTING evidence records with assessment: supports.
+        // Cross-record checks cannot live in per-record lint YAML (the DSL
+        // has no store access), so this is the service-level enforcement.
+        {
+          const competencyError = await validateEmpiricalCompetency(
+            { recordId: String(extractRecordId(payload) ?? ''), payload: payloadObject(payload) },
+            store,
+          );
+          if (competencyError) {
+            reply.status(422);
+            return { error: competencyError.code, message: competencyError.message };
           }
         }
         
@@ -1043,7 +1225,8 @@ export function createRecordHandlers(
     ): Promise<RecordMutationResponse | ApiError> {
       try {
         const { id } = request.params;
-        const { expectedSha, message } = request.body;
+        const { message } = request.body;
+        let { expectedSha } = request.body;
         
         // Validate request
         if (!request.body.payload) {
@@ -1065,7 +1248,7 @@ export function createRecordHandlers(
         }
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         const requiredAction: AccessAction = payloadKind(existing.payload) === 'access-policy' ? 'admin' : 'write';
         if (!(await canAccess(user, requiredAction, existing))) {
           reply.status(403);
@@ -1112,8 +1295,47 @@ export function createRecordHandlers(
           }
         }
 
+        if (payloadKind(existing.payload) === 'experiment' || payloadKind(request.body.payload) === 'experiment') {
+          await checkExperimentIntent(payloadObject(request.body.payload), existing, async () => null);
+        }
+        if (payloadKind(existing.payload) === 'study') {
+          const readSource = async (sourceId: string) => {
+            const source = await store.get(sourceId);
+            return source && await canAccess(user, 'read', source) ? source : null;
+          };
+          const proposed = payloadObject(request.body.payload);
+          const review = request.body.inquiryProposalId
+            ? await inquiryProposals.review(request.body.inquiryProposalId, existing, proposed, user.userId, readSource)
+            : undefined;
+          await prepareInquiry(existing, proposed, expectedSha, user.userId, readSource, review, store);
+          // A concurrent title or filing edit must not erase a newly appended entry.
+          expectedSha ??= token(existing);
+        }
         const previousPinned = payloadObject(existing.payload);
         const nextPinned = payloadObject(request.body.payload);
+
+        // Plan 4 (M2): cross-record evidence-backed competency check on the
+        // UPDATE leg too — an edit cannot drop evidenceRefs from a
+        // method-validation/observed-execution training record or point them
+        // at non-supporting evidence.
+        {
+          const competencyError = await validateEmpiricalCompetency(
+            { recordId: existing.recordId, payload: nextPinned },
+            store,
+          );
+          if (competencyError) {
+            reply.status(422);
+            return { error: competencyError.code, message: competencyError.message };
+          }
+        }
+
+        if (previousPinned.designBasis !== undefined || nextPinned.designBasis !== undefined) {
+          for (const field of ['kind', 'recordId', 'designBasis', 'links', 'inherits_from']) {
+            if (contentHash(previousPinned[field] ?? null) !== contentHash(nextPinned[field] ?? null)) {
+              throw new RevisionError('DESIGN_IMMUTABLE', 'Create another draft to change the design sources or experiment.');
+            }
+          }
+        }
         if (!previousPinned.protocolRevisionRef && nextPinned.protocolRevisionRef) return reply.code(422).send({ error: 'SYSTEM_OWNED_REVISION', message: 'Revision pins are assigned when a graph is accepted or a run starts.' });
         if (previousPinned.protocolRevisionRef && nextPinned.protocolRevisionRef && contentHash(previousPinned.protocolRevisionRef) !== contentHash(nextPinned.protocolRevisionRef)) {
           reply.status(409); return { error: 'REVISION_PIN_IMMUTABLE', message: 'Create a new record to change an accepted source revision.' };
@@ -1530,7 +1752,7 @@ export function createRecordHandlers(
         const { status, limit, offset } = request.query;
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
 
         const allClaims = await store.list({ kind: 'claim' });
 
@@ -1586,7 +1808,7 @@ export function createRecordHandlers(
         }
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
 
         const existing = await store.list({ kind: 'claim' });
         // Build lookup: "subjectId|predicateId|objectId" → record ID
@@ -1647,7 +1869,7 @@ export function createRecordHandlers(
         }
 
         const user = await resolveRequestUser(request, reply);
-        if (!user) return unauthenticatedError('A valid local user is required');
+        if (!user) return identityRefusal(reply);
         const requiredAction: AccessAction = payloadKind(existing.payload) === 'access-policy' ? 'admin' : 'write';
         if (!(await canAccess(user, requiredAction, existing))) {
           reply.status(403);
@@ -1736,7 +1958,7 @@ export function createRecordHandlers(
       reply: FastifyReply,
     ): Promise<{ dangling: Array<{ recordId: string; kind: string; pointer: string; targetId: string }>; count: number } | ApiError> {
       const user = await resolveRequestUser(request, reply);
-      if (!user) return unauthenticatedError('A valid local user is required');
+      if (!user) return identityRefusal(reply);
 
       const records = await store.list();
       const dangling = findDanglingReferences(records);

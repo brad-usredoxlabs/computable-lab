@@ -61,6 +61,12 @@ export interface GcWorkingTrace {
    * off through the end of the acquisition. Signal samples remain intact. */
   integrationOffRegions?: Array<{ startMin: number; endMin: number | null }>;
   baseline?: number[];
+  /** Named reason a saved integration carries no baseline: legacy records
+   * degrade the baseline view with this explanation, never a zero line. */
+  baselineUnavailable?: string;
+  /** Integration-baseline provenance (method + library version) when the
+   * saved integration recorded one. */
+  baselineMethod?: Record<string, unknown>;
   t0Min: number;
   tEndMin: number;
   sourceSampleCount: number;

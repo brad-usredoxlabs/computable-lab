@@ -1,0 +1,85 @@
+# Lint rules for Deviation records (Controls & QMS Plan 5 — M1).
+#
+# The deviation is an EVIDENCE-PINNED QMS record: it records an observed
+# departure from a planned result, so it must stand on exact record revisions
+# (REV- pins), on a declared context (WHY, not just WHERE), and on the
+# controlled disposition vocabulary. All three rules are declared here as
+# data (predicate DSL, no invented ops) — Interpretation stays in
+# server/src/lint/, policy in YAML (repo rules 1-2).
+#
+# EXPR notes (v1 DSL): `everyItem` quantifies universally over an array and
+# FAILS LOUDLY when the collectionPath does not resolve, so the optional
+# `affected_record_refs` array is gated with a `when: exists` guard while the
+# schema-required `evidence_refs` array is asserted directly. The pin check
+# resolves the nested path `revisionRef.id` per item (PathResolver dotted
+# paths) — no cross-record operator is needed or invented.
+lintVersion: 1
+schemaId: "https://computable-lab.com/schema/computable-lab/deviation.schema.yaml"
+rules:
+  # Every evidence reference must carry an exact revision pin. A deviation
+  # over a mutable record head proves nothing: the pinned revision is the
+  # immutable snapshot the QA reviewer signs over.
+  - id: "dev-evidence-refs-revision-pinned"
+    title: "Every evidence reference must carry an exact REV- revision pin"
+    severity: "error"
+    scope: "record"
+    assert:
+      op: "everyItem"
+      collectionPath: "evidence_refs"
+      assert:
+        op: "exists"
+        path: "revisionRef.id"
+    message:
+      template: "deviation '{{$.id}}' declares an evidence reference without an exact REV- revision pin — a deviation must pin the exact evidence revision it records"
+      paths: [ "$.id" ]
+
+  # Every affected-record reference must carry an exact revision pin (the
+  # impact set is part of what the QA reviewer dispositions). Optional array:
+  # gated with `when: exists` because everyItem fails loudly on an unresolvable
+  # collectionPath.
+  - id: "dev-affected-record-refs-revision-pinned"
+    title: "Every affected-record reference must carry an exact REV- revision pin"
+    severity: "error"
+    scope: "record"
+    when:
+      op: "exists"
+      path: "affected_record_refs"
+    assert:
+      op: "everyItem"
+      collectionPath: "affected_record_refs"
+      assert:
+        op: "exists"
+        path: "revisionRef.id"
+    message:
+      template: "deviation '{{$.id}}' declares an affected-record reference without an exact REV- revision pin — the impact set must pin the exact revisions affected"
+      paths: [ "$.id" ]
+
+  # The context arm: a deviation records a departure in a biological /
+  # measurement context. Context-is-everything — a WHERE-claim without a WHY
+  # is the conflation the knowledge layer forbids, so context_ref is required
+  # (belt-and-braces with the schema's required list; declared here because
+  # the plan pins it as a lint rule).
+  - id: "dev-context-ref-required"
+    title: "A deviation must declare the context it stands on"
+    severity: "error"
+    scope: "record"
+    assert:
+      op: "exists"
+      path: "context_ref"
+    message:
+      template: "deviation '{{$.id}}' must declare a context_ref — a deviation over a WHERE without a WHY is not a computable deviation"
+      paths: [ "$.id" ]
+
+  # Disposition is a controlled vocabulary, never free text: the reviewer
+  # dispositions into one of the declared values.
+  - id: "dev-disposition-controlled-vocabulary"
+    title: "Disposition must come from the controlled vocabulary"
+    severity: "error"
+    scope: "record"
+    assert:
+      op: "in"
+      path: "disposition"
+      values: [ "investigate", "repeat-run", "invalidate-result", "accept-with-justification" ]
+    message:
+      template: "deviation '{{$.id}}' has disposition '{{$.disposition}}' — disposition must be one of: investigate, repeat-run, invalidate-result, accept-with-justification"
+      paths: [ "$.id", "$.disposition" ]

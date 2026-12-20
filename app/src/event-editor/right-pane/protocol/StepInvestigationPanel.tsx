@@ -92,6 +92,15 @@ export function StepInvestigationPanel({
 
   // Realization actions + feedback loop state.
   const [mode, setMode] = useState<'idle' | 'ai' | 'manual'>('idle')
+  // F1/run-34 regression: the deck's editor state is CUMULATIVE — it carries
+  // every event already on the run deck (including events earlier steps
+  // committed). Committing the whole list into one step graph makes every
+  // step's realization repeat the prior steps' operations (the observed
+  // triple-probe / duplicate-incubation in Run 2). The step's realization is
+  // ONLY what the biologist composes FOR THIS STEP: snapshot the deck's event
+  // identities when manual mode opens and commit just the events added since.
+  const manualBaselineEventIds = useRef<Set<string> | null>(null)
+  const baselineStepRef = useRef<string | null>(null)
   const [refPickerOpen, setRefPickerOpen] = useState(false)
   const [lastInstruction, setLastInstruction] = useState<string | null>(null)
   const [whatToDoDifferently, setWhatToDoDifferently] = useState('')
@@ -270,7 +279,13 @@ export function StepInvestigationPanel({
   const handleAccept = useCallback(async () => {
     if (!editor) return
     const { state, actions } = editor
-    const committedEvents = [...state.events, ...(state.preview?.previewEvents ?? [])] as unknown as Record<string, unknown>[]
+    // F1/run-34: the AI realization commits ONLY the draft's own events
+    // (state.preview.previewEvents). The pre-fix path committed the whole
+    // deck state too, so every step graph inherited the prior steps' events
+    // and Run 2's plan duplicated them. Deliberate repetitions INSIDE the
+    // draft (e.g. a 2-cycle wash composed as two events) are preserved —
+    // they are all in previewEvents.
+    const committedEvents = [...(state.preview?.previewEvents ?? [])] as unknown as Record<string, unknown>[]
     const committedLabwares = { ...state.labwares, ...(state.preview?.previewLabwares ?? {}) } as Record<string, unknown>
     // Durable accept: persist the realization FIRST. Only on durable server
     // success do we flip the local preview to "accepted" (commitPreview). On a
@@ -298,10 +313,35 @@ export function StepInvestigationPanel({
 
   const handleManualSave = useCallback(() => {
     if (!editor) return
-    const events = [...editor.state.events] as unknown as Record<string, unknown>[]
+    // F1/run-34 regression: commit ONLY the events composed for THIS step —
+    // the deck events added since manual mode opened (baseline snapshot).
+    // The pre-fix path committed the entire cumulative deck state, so each
+    // step graph repeated the prior steps' operations and Run 2's plan
+    // inherited duplicates (triple probe, double incubation). Deliberate
+    // repetitions composed in this session are preserved (distinct event
+    // ids, all absent from the baseline).
+    const baseline = manualBaselineEventIds.current
+    const added = baseline
+      ? editor.state.events.filter((event) => !baseline.has(event.eventId))
+      : editor.state.events
+    const events = [...added] as unknown as Record<string, unknown>[]
     const labwares = { ...editor.state.labwares } as Record<string, unknown>
     void onSaveRealization?.(events, labwares)
   }, [editor, onSaveRealization])
+
+  const enterManualMode = useCallback(() => {
+    // Snapshot the deck's current event identities ONCE per step: everything
+    // already on the deck belongs to earlier steps / the run baseline, NOT to
+    // this step. Re-entering manual mode within the same step must NOT reset
+    // the baseline (events composed earlier in this session stay this step's).
+    if (manualBaselineEventIds.current === null || baselineStepRef.current !== step.stepId) {
+      baselineStepRef.current = step.stepId
+      manualBaselineEventIds.current = editor
+        ? new Set(editor.state.events.map((event) => event.eventId))
+        : new Set<string>()
+    }
+    setMode(mode === 'manual' ? 'idle' : 'manual')
+  }, [editor, mode, step.stepId])
 
   const conceptTitle = `STEP ${step.ordinal ?? '?'}: ${step.label}`
 
@@ -327,7 +367,7 @@ export function StepInvestigationPanel({
           type="button"
           className="step-investigation-panel__btn"
           data-testid="step-investigate-edit-hand"
-          onClick={() => setMode(mode === 'manual' ? 'idle' : 'manual')}
+          onClick={enterManualMode}
         >
           {mode === 'manual' ? 'Exit manual' : 'Edit events by hand'}
         </button>

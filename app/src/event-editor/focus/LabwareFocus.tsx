@@ -33,14 +33,6 @@ import { InstrumentFocus } from './InstrumentFocus'
 import { EquipmentFocus } from './EquipmentFocus'
 import type { LabwareOrientation, WellSelection } from '../types'
 
-/**
- * Maximum long-edge pixel size for the well-grid SVG. The actual rendered
- * size is the smaller of this and the available container space — see
- * the ResizeObserver wiring on `stageRef` below. On mobile the
- * `--cl-focus-size` CSS token narrows the container, so the SVG shrinks
- * with the viewport without any media-query duplication here.
- */
-const MAX_FOCUS_SIZE_PX = 720
 const MIN_FOCUS_SIZE_PX = 120
 
 export function LabwareFocus() {
@@ -93,7 +85,7 @@ export function LabwareFocus() {
   // `.focus__stage` (whose max-width is driven by `--cl-focus-size`) so
   // the SVG shrinks smoothly with the viewport on mobile and stays at
   // 720 on desktop.
-  const [focusSize, setFocusSize] = useState(MAX_FOCUS_SIZE_PX)
+  const [focusSize, setFocusSize] = useState(MIN_FOCUS_SIZE_PX)
   const focusOrientation = placement?.orientation ?? 'landscape'
 
   // Phase 13: AddMaterialModal is hosted by FocusModalsProvider so the
@@ -150,7 +142,7 @@ export function LabwareFocus() {
       const long = focusOrientation === 'portrait'
         ? Math.min(h, w * frameAspect)
         : Math.min(w, h * frameAspect)
-      const next = Math.max(MIN_FOCUS_SIZE_PX, Math.min(long, MAX_FOCUS_SIZE_PX))
+      const next = Math.max(MIN_FOCUS_SIZE_PX, long)
       setFocusSize((prev) => (Math.abs(prev - next) < 1 ? prev : next))
     }
     update()
@@ -523,7 +515,7 @@ export function LabwareFocus() {
             className="focus__btn focus__btn--ghost"
             onClick={() => actions.setFocus(null)}
             title="Close (Esc)"
-          >Close</button>
+          >{state.inspection ? 'Bench' : 'Close'}</button>
         </header>
         <div className={`focus__body${meaningOpen ? ' focus__body--meaning' : ''}`}>
         <div className="focus__stage" ref={stageRef} onContextMenu={handleStageContextMenu}>

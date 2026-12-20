@@ -13,7 +13,7 @@
  * AiTabPanel chain: RegistryHostPage.test.tsx idiom.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ThemeProvider } from '../../shared/shell/useTheme'
 import { OpenTabsProvider } from '../../shared/shell/OpenTabsContext'
@@ -22,6 +22,8 @@ import { defaultWorkspaceState } from '../workspace/types'
 
 vi.mock('../../shared/api/client', () => ({
   apiClient: {
+    inquiryExperiments: vi.fn().mockResolvedValue([]),
+    discussInquiry: vi.fn(), proposeInquiry: vi.fn(), updateRecord: vi.fn(),
     getRecord: vi.fn().mockResolvedValue({
       recordId: 'STU-1', payload: { title: 'Test Study', kind: 'study' },
     }),
@@ -90,6 +92,9 @@ vi.mock('../../agent/useSurfaceChat', async (importOriginal) => {
   }
 })
 
+import { apiClient } from '../../shared/api/client'
+import { twoSites } from '../../knowledge/inquiry/example'
+import { appendThreadMessage } from '../../shared/api/aiThreadClient'
 import { ProjectWorkspacePage } from './ProjectWorkspacePage'
 
 function renderHost() {
@@ -116,6 +121,106 @@ describe('ProjectWorkspacePage — universal chat bridge (L2-CHAT-UI-1 LEG C4)',
   afterEach(() => {
     cleanup()
     window.localStorage.clear()
+  })
+
+  it('discusses citations in the shared composer, resets on cutoff and restores the project draft', { timeout: 30000 }, async () => {
+    vi.mocked(apiClient.getRecord).mockResolvedValue({
+      recordId: 'STU-1', schemaId: 'study', meta: { contentSha: 'v1' },
+      payload: { title: 'Test Study', kind: 'study', inquiry: twoSites },
+    })
+    const ask = vi.mocked(apiClient.discussInquiry)
+    const answer = { citations: ['narrow'], cautions: ['b-result'],
+      points: [{ text: 'The site-only view changed.', citations: ['narrow'] }] }
+    let finish!: (value: typeof answer) => void
+    ask.mockResolvedValueOnce(answer).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ citations: [], cautions: [] })
+    renderHost()
+    const pane = within(await screen.findByTestId('harness-chat-pane'))
+    const type = (value: string) => fireEvent.change(pane.getByLabelText('Message'), { target: { value } })
+    const send = (text: string) => { type(text); fireEvent.click(pane.getByText('Send')) }
+    const attach = await pane.findByText('Use project history')
+    type('Keep this draft')
+    fireEvent.click(attach)
+    send('Why did we change our minds?')
+    await pane.findByText(/The site-only view changed/)
+    fireEvent.click(pane.getByRole('button', { name: '[11]' }))
+    expect(within(screen.getByLabelText('Reasoning detail')).getByText(/^The reporting effect/)).toBeTruthy()
+    send('What challenged it?')
+    expect(ask).toHaveBeenLastCalledWith('STU-1', 'v1', 'sites', '', 'What challenged it?',
+      [{ prompt: 'Why did we change our minds?', citations: ['narrow'] }], expect.anything())
+    const signal = ask.mock.calls[1]![6]
+    fireEvent.change(screen.getByLabelText('As understood'), { target: { value: 'a-result' } })
+    expect(signal.aborted).toBe(true)
+    finish(answer)
+    send('What did we know?')
+    await pane.findByText(/couldn’t find support/)
+    expect(ask).toHaveBeenLastCalledWith('STU-1', 'v1', 'sites', 'a-result', 'What did we know?', [], expect.anything())
+    expect(pane.queryByText(/The site-only view changed/)).toBeNull()
+    fireEvent.click(pane.getByText('Return to project thread'))
+    expect((pane.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Keep this draft')
+    fireEvent.click(screen.getByText('Discuss in project chat'))
+    expect(pane.getByText(/Through .*pooled result/)).toBeTruthy()
+    expect(appendThreadMessage).not.toHaveBeenCalled()
+  })
+
+  it('opens a review from chat, rejects without a write and accepts the scientist’s edits once', { timeout: 30000 }, async () => {
+    const study = { recordId: 'STU-1', schemaId: 'study', meta: { contentSha: 'v1' },
+      payload: { title: 'Test Study', kind: 'study', inquiry: twoSites } }
+    vi.mocked(apiClient.getRecord).mockResolvedValue(study)
+    const draft = { id: 'proposal', type: 'hypothesis' as const, questionId: 'sites', revises: 'narrow',
+      basis: ['b-result', 'c-result'], text: 'Possible difference', rationale: 'Short period' }
+    vi.mocked(apiClient.proposeInquiry).mockResolvedValue({ draft, model: 'test', sha: 'v1' })
+    const update = vi.mocked(apiClient.updateRecord).mockImplementation(async (_, payload) => ({
+      record: { ...study, payload, meta: { contentSha: 'v2' } },
+    } as Awaited<ReturnType<typeof apiClient.updateRecord>>))
+    renderHost()
+    const pane = within(await screen.findByTestId('harness-chat-pane'))
+    fireEvent.click(await pane.findByText('Use project history'))
+    fireEvent.change(pane.getByLabelText('Draft target'), { target: { value: 'narrow' } })
+    fireEvent.change(pane.getByLabelText('Message'), { target: { value: 'Limit to verified records' } })
+    fireEvent.click(pane.getByText('Draft reasoning entry'))
+    fireEvent.click(await screen.findByText('Reject suggestion'))
+    expect(update).not.toHaveBeenCalled()
+    expect((pane.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('Limit to verified records')
+    fireEvent.click(pane.getByText('Draft reasoning entry'))
+    await screen.findByText('Review suggested hypothesis')
+    expect(apiClient.proposeInquiry).toHaveBeenLastCalledWith('STU-1', 'v1', 'sites', { reviseId: 'narrow' }, 'Limit to verified records', [], expect.anything())
+    fireEvent.change(screen.getByLabelText('Hypothesis'), { target: { value: 'Only verified records' } })
+    fireEvent.click(screen.getByText('Accept and save entry'))
+    await screen.findByText('Only verified records')
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update.mock.calls[0]![1].inquiry).toEqual([...twoSites, { ...draft, text: 'Only verified records' }])
+    expect(update.mock.calls[0]![2]).toMatchObject({ expectedSha: 'v1', inquiryProposalId: 'proposal' })
+    fireEvent.change(screen.getByLabelText('As understood'), { target: { value: 'b' } })
+    expect(pane.queryByText('Draft reasoning entry')).toBeNull()
+  })
+
+  it('requests a gap-specific investigation in chat, then offers a separate experiment review', { timeout: 30000 }, async () => {
+    const study = { recordId: 'STU-1', schemaId: 'study', meta: { contentSha: 'v1' },
+      payload: { title: 'Test Study', kind: 'study', inquiry: twoSites } }
+    vi.mocked(apiClient.getRecord).mockResolvedValue(study)
+    const draft = { id: 'new-purpose', type: 'intent' as const, questionId: 'sites',
+      basis: ['gap'], text: 'Clarify the source of the difference.' }
+    vi.mocked(apiClient.proposeInquiry).mockResolvedValue({ draft, model: 'test', sha: 'v1' })
+    vi.mocked(apiClient.updateRecord).mockImplementation(async (_, payload) => ({
+      record: { ...study, payload, meta: { contentSha: 'v2' } },
+    } as Awaited<ReturnType<typeof apiClient.updateRecord>>))
+    renderHost()
+    const pane = within(await screen.findByTestId('harness-chat-pane'))
+    fireEvent.click(await pane.findByText('Use project history'))
+    fireEvent.change(pane.getByLabelText('Draft target'), { target: { value: 'gap' } })
+    fireEvent.click(pane.getByText('Draft reasoning entry'))
+    fireEvent.click(await screen.findByText('Accept and save entry'))
+    expect(apiClient.proposeInquiry).toHaveBeenLastCalledWith('STU-1', 'v1', 'sites', { gapId: 'gap' },
+      expect.any(String), [], expect.anything())
+    fireEvent.click(await screen.findByText('Propose experiment'))
+    expect(screen.getByLabelText('Experiment title')).toBeTruthy()
+    expect((screen.getByText('Create draft experiment') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByText('Cancel'))
+    expect(screen.queryByLabelText('Experiment title')).toBeNull()
+    fireEvent.change(screen.getByLabelText('As understood'), { target: { value: 'new-purpose' } })
+    fireEvent.click(screen.getByText(draft.text))
+    expect(screen.queryByText('Propose experiment')).toBeNull()
   })
 
   it('AI tab renders HarnessChatPane with a WORKING chat (composer enabled, no empty state)', { timeout: 30_000 }, async () => {

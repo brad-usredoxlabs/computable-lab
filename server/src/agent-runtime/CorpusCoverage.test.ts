@@ -5,6 +5,7 @@ import {join,relative} from 'node:path';
 import {createHash} from 'node:crypto';
 import {parse} from 'yaml';
 import {recordHarness} from '../contracts/recordHarness.js';
+import {readComponentDeclarationData} from './InteractionAdapters.js';
 const BASE_PROTOCOL_AUDIT='https://computable-lab.com/schema/computable-lab/workflow/protocol-lifecycle-audit.schema.yaml';
 const base=fileURLToPath(new URL('../../../',import.meta.url)),roots:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{await Promise.all(roots.splice(0).map(root=>root.close()))});
@@ -24,7 +25,7 @@ it('accounts for every prompt document and canonical scenario without turning hi
   if(entry.sha256)expect(createHash('sha256').update(await readFile(join(base,path))).digest('hex'),path).toBe(entry.sha256);
  }
  for(const item of ledger.cases){expect(ledger.sources[item.source]).toBeTruthy();if(item.continues_from)expect(ids).toContain(item.continues_from)}
- const adapters=parse(await readFile(join(base,'config/agent/interaction-adapters.yaml'),'utf8')).adapters;
+ const adapters=await readComponentDeclarationData();
  for(const item of ledger.cases)for(const adapter of item.adapters)expect(adapters[adapter],`${item.id}: undeclared adapter`).toBeTruthy();
  const protocolAudit=parse(await readFile(join(base,ledger.protocol_lifecycle.audit),'utf8'));
  const auditValidation=h.ctx.validator.validate(protocolAudit,BASE_PROTOCOL_AUDIT);

@@ -10,6 +10,10 @@ import { MechanismKnowledgePanel } from '../../knowledge/RunKnowledgePanel'
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { OpenDesign } from '../../knowledge/inquiry/ProtocolDesign'
+import type { DesignBasis } from '../../knowledge/inquiry/design'
+import { DesignProvenance, ExperimentPurpose } from '../../knowledge/inquiry/ExperimentalIntent'
+import '../../knowledge/inquiry/inquiry.css'
 import { apiClient } from '../../shared/api/client'
 import {recordRevision} from '../../types/kernel'
 import {ExperimentalNotesFields,ExperimentalNotesHistory,experimentalNotes} from '../../shared/records/ExperimentalNotes'
@@ -31,13 +35,14 @@ export interface RecordEditPanelProps {
   title: string
   recordKind?: string
   onClose?: () => void
+  onOpenDesign?: OpenDesign
 }
 
 // Identity fields are never editable from the form — changing them would
 // fork the record's identity rather than edit it.
 const IDENTITY_PATHS = new Set(['recordId', 'kind'])
 
-export function RecordEditPanel({ recordId, title, recordKind, onClose }: RecordEditPanelProps) {
+export function RecordEditPanel({ recordId, title, recordKind, onClose, onOpenDesign }: RecordEditPanelProps) {
   const [projection, setProjection] = useState<EditorProjectionResponse | null>(null)
   const [projectionError, setProjectionError] = useState<string | null>(null)
   const [formData, setFormData] = useState<Record<string, unknown>>({})
@@ -58,6 +63,9 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
   const [lockPending, setLockPending] = useState(false)
   const [contentLockedUnresolved, setContentLockedUnresolved] = useState(false)
 
+  const [recordSha, setRecordSha] = useState('')
+  const originalDesign = useRef<Record<string, unknown> | null>(null)
+  const originalPurpose = useRef<Record<string, unknown> | null>(null)
   const taptabEditorRef = useRef<TapTabEditorHandle | null>(null)
 
   useEffect(() => {
@@ -82,6 +90,11 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
       .then(([record, proj]) => {
         if (cancelled) return
         const payload = (record.payload ?? {}) as Record<string, unknown>
+        setRecordSha(record.meta?.contentSha ?? record.meta?.commitSha ?? '')
+        originalDesign.current = payload.kind === 'local-protocol' && payload.designBasis
+          ? structuredClone({ designBasis: payload.designBasis, links: payload.links, inherits_from: payload.inherits_from }) : null
+        originalPurpose.current = payload.kind === 'experiment' && payload.inquiryIntent
+          ? { studyId: payload.studyId, inquiryIntent: payload.inquiryIntent } : null
         setFormData(payload)
         setSourceRevision(recordRevision(record))
         if (proj) setProjection(proj)
@@ -122,9 +135,13 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
 
   const slots = useMemo(() => {
     if (!projection) return []
-    return projection.slots.filter(slot=>!hasExperimentalNotes||!slot.path.replace(/^\$\./,'').startsWith('experimentalNotes.')).map((slot) =>
-      IDENTITY_PATHS.has(slot.path.replace(/^\$\./, '')) ? { ...slot, readOnly: true } : slot,
-    )
+    return projection.slots.filter(slot=>!hasExperimentalNotes||!slot.path.replace(/^\$\./,'').startsWith('experimentalNotes.')).map((slot) => {
+      if (originalDesign.current && slot.widget === 'local-protocol-steps') {
+        return { ...slot, path: '$.inherits_from.revisionRef.id', readOnly: true }
+      }
+      return IDENTITY_PATHS.has(slot.path.replace(/^\$\./, '')) ||
+        (originalPurpose.current && /^(?:\$\.)?(studyId|inquiryIntent)(\.|$)/.test(slot.path)) ? { ...slot, readOnly: true } : slot
+    })
   }, [projection,hasExperimentalNotes])
 
   const blocks=useMemo(()=>projection?.blocks.flatMap(block=>{
@@ -158,8 +175,11 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
         if ('recordId' in formData || payload.recordId !== undefined) {
           payload.recordId = recordId
         }
+        if (originalPurpose.current) payload = { ...payload, ...originalPurpose.current }
+        if (originalDesign.current) payload = { ...payload, ...originalDesign.current }
         const result=await (sourceRevision?apiClient.updateRecord(recordId,payload,{expectedSha:sourceRevision}):apiClient.updateRecord(recordId,payload))
         if(result?.record){setFormData(result.record.payload);setSourceRevision(recordRevision(result.record))}
+        if (result?.record) setRecordSha(result.record.meta?.contentSha ?? result.record.meta?.commitSha ?? '')
         window.dispatchEvent(new CustomEvent('cl:records-changed'))
         setSavedAt(Date.now())
       } catch (err) {
@@ -218,6 +238,10 @@ export function RecordEditPanel({ recordId, title, recordKind, onClose }: Record
 
       <form className="record-create-panel__form" onSubmit={(e) => void handleSave(e)}>
         <div className="record-create-panel__body">
+          {!loading && !loadError && originalPurpose.current && <ExperimentPurpose payload={originalPurpose.current}
+            experiment={recordSha ? { id: recordId, sha: recordSha } : undefined} open={onOpenDesign} />}
+          {!loading && !loadError && originalDesign.current &&
+            <DesignProvenance basis={originalDesign.current.designBasis as DesignBasis} />}
           {error ? (
             <div className="record-create-panel__error" role="alert">
               {error}

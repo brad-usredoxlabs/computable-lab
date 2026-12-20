@@ -99,7 +99,7 @@ export class LocalIdentityService {
    * no recovery from an invalid session, and no closed bootstrap header. */
   async resolveRequestUser(
     request: FastifyRequest,
-    options: { requireExplicitIdentity?: boolean } = {},
+    options: { requireExplicitIdentity?: boolean; requireSessionIdentity?: boolean } = {},
   ): Promise<ResolvedRequestUser> {
     // Strongest identity signal: a valid session token.
     const sessionUserId = await this.resolveSessionUserId(request);
@@ -113,6 +113,13 @@ export class LocalIdentityService {
         isSystem: false,
         reason: `Session resolves to an inactive user: ${sessionUserId}`,
       };
+    }
+
+    /* Under POL-REGULATED, governed writes/transitions/signatures require a
+       verified x-cl-session token; bare x-user-id is rejected (no fallback to
+       local admin, no header-only promotion). */
+    if (options.requireSessionIdentity) {
+      return { userId: null, isSystem: false, reason: 'IDENTITY_REQUIRED' };
     }
 
     // Privileged callers must never promote a failed session to the local

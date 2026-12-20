@@ -65,6 +65,7 @@ export function IngestionPage() {
   return (
     <AppShell
       brand="Ingestion"
+      mainPaneDefaultSize={active === 'vendor-pdf' ? 71 : 60}
       layout="workspace"
       topbarTabs={<WorkspaceTabStrip />}
       leftPane={
@@ -72,7 +73,7 @@ export function IngestionPage() {
           <header className="ingestion-page__header">
             <h1 className="ingestion-page__title">Ingestion</h1>
             <p className="ingestion-page__subtitle">
-              Bring external documents in as first-class lab objects for extraction.
+              Choose a source for your work. You can review it before making changes.
             </p>
           </header>
 

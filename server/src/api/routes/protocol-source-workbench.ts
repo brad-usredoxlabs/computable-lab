@@ -113,6 +113,7 @@ export function registerProtocolSourceWorkbenchRoutes(fastify: FastifyInstance, 
       const {task,...input}=request.body;
       const work=()=>workbench.acquire(actor, request.params.runId, input, async () => {
         const { method, ...body } = input;
+        if (method === 'existing') throw new Error('Cannot download an existing record.');
         const sourceRequest = Object.assign(Object.create(request), { body });
         const response = method === 'upload'
           ? await documents.ingestGraphLemurPdfUpload(sourceRequest, reply)

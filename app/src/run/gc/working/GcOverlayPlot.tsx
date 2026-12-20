@@ -1,8 +1,8 @@
 import {Menu} from './GcMenu';
 import { useLayoutEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import type { GcWorkingEvidence, GcWorkingTrace } from "./types";
-import { numberText, sampleColor } from "./types";
+import type { GcBaselineViewMode, GcWorkingEvidence, GcWorkingTrace } from "./types";
+import { baselineViewSeries, numberText, sampleColor } from "./types";
 export interface PeakFocus {
   sampleId: string;
   peak: number;
@@ -56,6 +56,8 @@ export function GcOverlayPlot({
   onResetAdjustment,
   undoAlignment,
   canResetAdjustment,
+  baselineView = null,
+  onBaseline,
   picking = null,
 }: {
   traces: GcWorkingTrace[];
@@ -92,10 +94,19 @@ export function GcOverlayPlot({
   onResetAdjustment?: () => void;
   undoAlignment?: { sample: string; pending: boolean; onUndo: () => void } | undefined;
   canResetAdjustment?: boolean;
+  /** Saved-baseline overlay for one sample: the dashed baseline (or, in the
+   * corrected view, its residual reference) drawn beside the original signal
+   * on that sample's native grid. Views without a saved baseline degrade to
+   * no overlay — never a fabricated zero line. */
+  baselineView?: { sampleId: string; mode: GcBaselineViewMode } | null;
+  /** Opens the saved-baseline panel; rendered as a toolbar toggle when set. */
+  onBaseline?: () => void;
   /** Active landmark-picking mode. Peak clicks pair alignment anchors
    * instead of inspecting peaks, and the mode is visibly distinct from
-   * drag-to-zoom. */
-  picking?: { mode?: "match"; sampleId: string; label: string; pairs: LandmarkPair[]; nextPairIndex: number } | null;
+   * drag-to-zoom. `pairs`/`nextPairIndex` drive the match-pairing flow; an
+   * alignment preview picks without pairs and keeps peak focus available on
+   * the sample and standard traces. */
+  picking?: { mode?: "match"; sampleId: string; label: string; pairs?: LandmarkPair[]; nextPairIndex?: number } | null;
 }) {
   const clipId = useId();
   const height = single ? 300 : defaultHeight,
@@ -271,6 +282,27 @@ export function GcOverlayPlot({
       })),
     [scaled, min, max, yRange, JSON.stringify(shifts), alignmentKey],
   );
+  // The saved-baseline overlay for the declared sample, on that sample's
+  // native grid. Only the raw (pA) display carries the baseline's units; the
+  // per-trace normalized view would misrepresent them, and a view without a
+  // saved baseline draws nothing rather than a fabricated zero line.
+  const baselineOverlay = useMemo(() => {
+    if (!baselineView || normalization !== "raw") return null;
+    const trace = visible.find((t) => t.id === baselineView.sampleId);
+    if (!trace) return null;
+    const secondary = baselineViewSeries(trace, baselineView.mode).secondary;
+    if (!secondary?.length) return null;
+    const path = trace.timeMin
+      .map((time, i) => {
+        const t = map(trace.id, time);
+        return t >= min && t <= max && i < secondary.length
+          ? `${i && map(trace.id, trace.timeMin[i - 1]!) >= min ? "L" : "M"}${x(t).toFixed(2)},${y(secondary[i]!).toFixed(2)}`
+          : "";
+      })
+      .filter(Boolean)
+      .join(" ");
+    return path ? { traceId: trace.id, path } : null;
+  }, [baselineView, normalization, visible, min, max, yRange, JSON.stringify(shifts), alignmentKey]);
   // Use the same apex coordinates for drawing and picking. Test proximity in
   // screen pixels so a small marker on a narrow plot is still easy to select.
   const markers = useMemo(() => paths.flatMap(({trace, signal}) =>
@@ -281,12 +313,16 @@ export function GcOverlayPlot({
       if (matchWindow && (peak.rt_min < trace.timeMin[0]! || peak.rt_min > trace.timeMin.at(-1)!)) return [];
       return [{trace, peak, cx: x(time), cy: y(signal[nearest(trace.timeMin, peak.rt_min)] ?? 0)}];
     })), [paths, matchWindow]);
-  const nextPair = picking?.pairs[picking.nextPairIndex];
+  const nextPair = picking?.pairs?.[picking.nextPairIndex ?? 0];
   const pickStandard = nextPair?.standardPeak === null;
   const expectedTrace = nextPair && (pickStandard ? traces.find(t => t.role === "standard") : traces.find(t => t.id === picking?.sampleId));
-  const anchorIndex = (trace: GcWorkingTrace, peak: number) => neededForPicking(trace)
-    ? picking!.pairs.findIndex(p => (trace.role === "standard" ? p.standardPeak : p.samplePeak) === peak) : -1;
-  const eligible = (trace: GcWorkingTrace, peak: number) => trace.id === expectedTrace?.id && anchorIndex(trace, peak) === -1;
+  const anchorIndex = (trace: GcWorkingTrace, peak: number) => neededForPicking(trace) && picking?.pairs
+    ? picking.pairs.findIndex(p => (trace.role === "standard" ? p.standardPeak : p.samplePeak) === peak) : -1;
+  // Pair-less picking (an alignment preview) keeps focus available on the
+  // traces the preview names; pairing flows restrict clicks to the expected
+  // trace and never to an already-anchored peak.
+  const eligible = (trace: GcWorkingTrace, peak: number) =>
+    (expectedTrace ? trace.id === expectedTrace.id : neededForPicking(trace)) && anchorIndex(trace, peak) === -1;
   const nearPeak = (clientX: number, clientY: number) => {
     const matrix = svg.current?.getScreenCTM?.();
     if (!matrix) return null;
@@ -310,7 +346,7 @@ export function GcOverlayPlot({
   const hoveredStandard = hovered?.trace.role === "standard" ? hovered : undefined;
   const compoundName = hoveredStandard && standardLabels?.get(hoveredStandard.peak.peak);
   const selectedReference = hoveredStandard?.peak.peak ?? nextPair?.standardPeak ??
-    (picking?.mode === "match" ? picking.pairs[0]?.standardPeak : null);
+    (picking?.mode === "match" ? picking.pairs?.[0]?.standardPeak : null);
   const matchedPeaks = new Map(matches?.filter(m => m.standardPeak === selectedReference && m.samplePeak !== null)
     .map(m => [m.sampleId, m.samplePeak]));
   const matchedMarkers = matchedPeaks.size ? markers.filter(m =>
@@ -402,6 +438,16 @@ export function GcOverlayPlot({
           >
             Reset zoom
           </button>
+          {onBaseline && (
+            <button
+              type="button"
+              data-testid="gc-overlay-baseline-toggle"
+              title="Show the saved integration baseline"
+              onClick={onBaseline}
+            >
+              Baseline
+            </button>
+          )}
           {(!single || hasExclusions) && (
             <Menu label="Chromatogram options">
               {!single && <>
@@ -486,8 +532,9 @@ export function GcOverlayPlot({
       {matchControls}
       {picking && picking.mode !== "match" && <div className="gc-overlay__picking" role="status" data-testid="gc-rt-picking-note">
         <strong>{picking.label}</strong>
-        <span>{!nextPair ? "Both pairs selected. Review and apply the alignment below." :
-          <>{`Pair ${picking.nextPairIndex + 1} of 2 · `}
+        <span>{!picking.pairs ? "Select the peaks that anchor the alignment on the highlighted traces." :
+          !nextPair ? "Both pairs selected. Review and apply the alignment below." :
+          <>{`Pair ${(picking.nextPairIndex ?? 0) + 1} of 2 · `}
             {pickStandard ? (picking.nextPairIndex === 1 ? "Select a second standard peak away from the first." : "Select a standard peak.") : `Standard peak ${nextPair.standardPeak} selected. Select the matching sample peak.`}
             {!expectedTrace?.peaks.length && ` No measured ${pickStandard ? "standard" : "sample"} peaks are available yet.`}
           </>}</span>
@@ -616,6 +663,19 @@ export function GcOverlayPlot({
               <title>
                 Standard at measured retention times (original reference)
               </title>
+            </path>
+          )}
+          {baselineOverlay && (
+            <path
+              data-testid={"gc-overlay-baseline-" + baselineOverlay.traceId}
+              d={baselineOverlay.path}
+              fill="none"
+              stroke="var(--text-muted,#7d8794)"
+              strokeWidth={1.2}
+              strokeDasharray="5 4"
+              vectorEffect="non-scaling-stroke"
+            >
+              <title>Saved integration baseline</title>
             </path>
           )}
           {paths.map(({ trace, path }) => (

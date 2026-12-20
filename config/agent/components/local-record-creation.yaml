@@ -1,0 +1,97 @@
+id: local-record-creation
+implemented: true
+owner: CC-06
+discovery:
+  version: 1.0.0
+  title: Local material, product or sample creation
+  purpose: Complete the native schema form and return a saved local identity without losing the original task.
+  useWhen:
+    - A parked instruction needs a local formulation, mixture, cell source or prepared stock.
+  limitations:
+    - The declared schema and native Save govern the new record.
+    - A physical sample needs a saved concept reference and explicit existence attestation.
+  inputs:
+    origin:
+      schema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+      meaning: Server-owned original request and creation door.
+      required: true
+      phase: start
+    record:
+      schema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml
+      meaning: Native schema fields, server-owned identity and explicit sample attestation.
+      required: true
+      phase: review
+  operations:
+    - id: create-local-record
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml#/$defs/save
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - material
+        - product
+        - instance
+  recovery:
+    workingValues: conversation-action
+    nativeReview: form-draft
+    retry: reuse-native-review-and-receipt
+    staleInputs: require-review
+    completionEvidence: saved-records-at-observed-revisions
+  composition:
+    requestKind: material
+    doorId: local-product-or-sample
+    completionOutputs:
+      - material
+    completionStages:
+      - saved
+  prerequisites:
+    - id: original-instruction
+      description: The request checkpoint and current sources belong to the active original instruction.
+      checkedBy: native-start
+    - id: reviewed-source
+      description: The specification, recipe and any physical attestation pass native review and current source checks.
+      checkedBy: native-save
+  directCreationKinds:
+    - material
+capability: journey.material-create
+surface: record-create
+nativeReviewAdapter: local-record-creation
+restoration: local-record-creation
+startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+resultType: MaterialReference
+selectionKinds: []
+dependencies:
+  ingredient:
+    adapter: material-acquisition
+    resultType: MaterialReference
+    invalidatesReview: true
+outputs:
+  material:
+    recordKind: material
+    required: true
+    accepted: accepted.materialId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/material.schema.yaml
+    meaning: Reusable focal concept, never an alias for the complete stock.
+  product:
+    recordKind: vendor-product
+    required: false
+    accepted: accepted.productId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/vendor-product.schema.yaml
+    meaning: Saved local product linked to its material concept.
+  instance:
+    recordKind: material-instance
+    required: false
+    accepted: accepted.instanceId
+    selection: {}
+    schema: https://computable-lab.com/schema/computable-lab/material-instance.schema.yaml
+    meaning: Physical sample, only after explicit existence attestation.
+relations:
+  - from: product
+    path: material_ref.id
+    to: material
+  - from: instance
+    path: material_ref.id
+    to: material

@@ -16,6 +16,7 @@ import type { PaperSourceWorkbench } from './PaperSourceWorkbench.js';
 import type { PaperPage } from './PaperEvidence.js';
 import { contentHash, token } from '../../revisions/RecordRevisionService.js';
 import { retryRecordDecision, recoverRecordDecision } from '../../transactions/recordOperation.js';
+import { targetSetTicket } from './TargetSet.js';
 import { AgentRuntimeError } from '../../agent-runtime/AgentTaskRuntime.js';
 import { SourceUnavailable } from '../../retrieval/types.js';
 import type { ResolveSpine } from '../../resolve/ResolveSpine.js';
@@ -146,6 +147,9 @@ export class PaperClaimDrafts {
     return {
       draft: publicDraft,
       ticket: publicationTicket(draft),
+      // Read-only target-set input: the review pin for a target-set Save of
+      // this draft revision. Reads never save.
+      targetSetTicket: targetSetTicket(draft),
       publications,
       predicates: paperPredicates.getAll().map(({ id, label }) => ({ id, label })),
       roles: await this.ontologySettings.vocabulary(actor),

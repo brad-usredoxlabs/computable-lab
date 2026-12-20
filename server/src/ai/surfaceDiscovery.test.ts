@@ -76,6 +76,72 @@ it('offers only installed continuations and falls through on an unregistered cho
     await f.close();
   }
 });
+it('admits a GC-scoped run thread through the declared segment wildcard and refuses unlisted origins', async () => {
+  const f = await recordHarness();
+  try {
+    const catalogue = await discoverComponents(f.ctx);
+    const read = vi.fn(async () => catalogue);
+    const lookup = createSurfaceDiscovery(registry, read);
+    const complete = vi.fn(async () => ({
+      choices: [{finish_reason:'stop',message:{role:'assistant',content:'{"route":"sequence-library/align-collection","mode":"start"}'}}],
+    }));
+    const client = {complete} as unknown as InferenceClient;
+    const prompt = 'Retrieve sequences and then align them.';
+    // The declared '/runs/*/gc' pattern admits the GC-scoped run thread: one
+    // '*' matches exactly the run segment, so the journey lookup runs and the
+    // thread receives its durable-plan marker from the declared routes.
+    const gc = await lookup.journey(prompt, '/runs/RUN-123/gc', 'test', client);
+    expect(gc?.route.id).toBe('sequence-library/align-collection');
+    expect(complete).toHaveBeenCalledTimes(1);
+    // Origins the declared policy does not list — including segment-count and
+    // literal-segment mismatches — are refused before any model request.
+    expect(await lookup.journey(prompt, '/knowledge/records', 'test', client)).toBeUndefined();
+    expect(await lookup.journey(prompt, '/runs/RUN-123/gc/deep', 'test', client)).toBeUndefined();
+    expect(await lookup.journey(prompt, '/runs/RUN-123', 'test', client)).toBeUndefined();
+    expect(complete).toHaveBeenCalledTimes(1);
+  } finally {
+    await f.close();
+  }
+});
+it('composes multi-hop routes from the declared handoffs alone: one registry extension unlocks the next path', async () => {
+  const f = await recordHarness();
+  try {
+    const seen: string[][] = [];
+    const complete = vi.fn(async (request: CompletionRequest) => {
+      const routes = JSON.parse(request.messages[0]!.content.split('\n').slice(1).join('\n')) as Array<{id: string; components: string[]}>;
+      seen.push(routes.map(route => route.id));
+      expect(routes.every(route => route.components.length <= discoveryPolicy.journeyLookup.maxRouteSteps)).toBe(true);
+      return {choices: [{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({route:'sequence-library/align-collection/dna-alignment/review-regions',mode:'start'})}}]};
+    });
+    const client = {complete} as unknown as InferenceClient;
+    const prompt = 'Retrieve sequences and then align them and review the conserved regions.';
+    // Phase 1: the registry WITHOUT the review-regions handoff declaration.
+    // The multi-hop path does not exist for the routing code to compose.
+    const withoutHandoff = structuredClone(await discoverComponents(f.ctx));
+    const alignment = withoutHandoff.components.find(component => component.id === 'dna-alignment')!;
+    alignment.contract!.continuation!.destinations = [];
+    const phaseOne = createSurfaceDiscovery(registry, async () => withoutHandoff);
+    expect(await phaseOne.journey(prompt, '/splash', 'test', client)).toBeUndefined();
+    expect(seen[0]).toContain('sequence-library/align-collection');
+    expect(seen[0]).not.toContain('sequence-library/align-collection/dna-alignment/review-regions');
+    // Phase 2: the SAME routing code with one compatible handoff declared.
+    // The new path is unlocked by the declaration alone — zero routing edits.
+    const phaseTwo = createSurfaceDiscovery(registry, async () => discoverComponents(f.ctx));
+    const resolved = await phaseTwo.journey(prompt, '/splash', 'test', client);
+    expect(resolved?.route.id).toBe('sequence-library/align-collection/dna-alignment/review-regions');
+    expect(resolved?.route.components).toEqual(['sequence-library', 'dna-alignment', 'sequence-regions']);
+    const installed = (await discoverComponents(f.ctx)).components;
+    expect(resolved?.route.titles).toEqual(resolved!.route.components.map(id => installed.find(component => component.id === id)!.contract!.title));
+    expect(resolved?.route.edges.map(edge => edge.id)).toEqual(['align-collection', 'review-regions']);
+    expect(resolved?.route.edges[1]!.bindings).toEqual({alignmentHandoff: 'alignmentHandoff'});
+    // The route-ID scheme: a single hop keeps its original source/edge
+    // identity; a multi-hop name interleaves the intermediate components.
+    expect(seen[1]).toContain('sequence-library/align-collection');
+    expect(seen[1]).toContain('sequence-library/align-collection/dna-alignment/review-regions');
+  } finally {
+    await f.close();
+  }
+});
 it('runs a bounded surface and contract read before the forced terminal intent', async () => {
   const f = await recordHarness();
   try {

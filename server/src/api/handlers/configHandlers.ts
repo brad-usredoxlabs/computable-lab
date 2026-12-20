@@ -14,6 +14,7 @@ import { writeFile, rename, mkdir } from 'node:fs/promises';
 import { stringify as stringifyYaml } from 'yaml';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { exaSearch, ExaRequestError, resolveExaConfig } from '../../integrations/exa.js';
 import { testInferenceEndpoint, listInferenceModels } from '../../ai/index.js';
 
 // ---------------------------------------------------------------------------
@@ -475,6 +476,48 @@ export class ConfigHandlers {
         aiStatus: this.getAiStatus?.() ?? null,
       },
     });
+  }
+
+  async testExaConfig(
+    request: FastifyRequest<{ Body: { apiKey?: string; baseUrl?: string } }>,
+    reply: FastifyReply,
+  ) {
+    const saved = this.appConfig.integrations?.exa;
+    const body = request.body ?? {};
+    const typed = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const baseUrl = (typeof body.baseUrl === 'string' ? body.baseUrl : saved?.baseUrl)?.trim();
+    const fail = (message: string) => reply.send({ ok: false, message });
+    // Never forward the saved key to an address supplied by the caller.
+    if (baseUrl && baseUrl !== 'https://api.exa.ai' && baseUrl !== 'https://api.exa.ai/') {
+      return fail('Connection testing supports only https://api.exa.ai.');
+    }
+    const config = resolveExaConfig({
+      ...this.appConfig,
+      integrations: { exa: {
+        ...saved, enabled: true, baseUrl: 'https://api.exa.ai',
+        ...(typed ? { apiKey: typed } : {}),
+      } },
+    });
+    if (!config || config.apiKey === REDACTED) return fail('Enter an Exa API key first.');
+    if (/^https?:\/\//i.test(config.apiKey)) return fail('Replace the URL with your Exa API key.');
+    try {
+      const result = await exaSearch(
+        config, { query: 'example.com', numResults: 1, searchType: 'auto', contentMode: 'text', maxCharacters: 100 },
+        (url, init) => fetch(url, { ...init, redirect: 'error' }),
+      );
+      if (!result || typeof result !== 'object' || !('results' in result) || !Array.isArray(result.results)) {
+        return fail('Exa returned an unexpected search response.');
+      }
+      return reply.send({ ok: true, message: 'Exa accepted the key and completed a search.' });
+    } catch (error) {
+      // Upstream error bodies can contain secrets.
+      if (error instanceof ExaRequestError) {
+        if (error.status === 401 || error.status === 403) return fail('Exa rejected the key. Check the key and its permissions.');
+        if (error.status === 429) return fail('Exa rate limit reached. Try again later.');
+        return fail('Exa search failed (HTTP ' + error.status + ').');
+      }
+      return fail('Could not reach Exa. Check the connection and try again.');
+    }
   }
 
   // ---- POST /api/config/ai/test -------------------------------------------

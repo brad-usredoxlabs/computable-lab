@@ -195,6 +195,32 @@ properties:
         $ref: https://computable-lab.com/schema/computable-lab/workflow/run-execution.schema.yaml#/$defs/improvement
       origin:
         $ref: "./datatypes/ref.schema.yaml"
+  designBasis:
+    description: Reviewed experimental intent and source-specific reasons at initial drafting.
+    type: object
+    additionalProperties: false
+    required: [experimentRevisionId, questionId, gapId, intentId, sources]
+    properties:
+      experimentRevisionId: { type: string, pattern: '^REV-[A-F0-9]+$' }
+      questionId: { type: string, minLength: 1 }
+      gapId: { type: string, minLength: 1 }
+      intentId: { type: string, minLength: 1 }
+      model: { type: string, minLength: 1 }
+      edited: { type: boolean }
+      sources:
+        type: array
+        minItems: 1
+        maxItems: 8
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, sha, revisionId, field, reason]
+          properties:
+            id: { type: string, minLength: 1 }
+            sha: { type: string, minLength: 1 }
+            revisionId: { type: string, pattern: '^REV-[A-F0-9]+$' }
+            field: { enum: [title, statement, purpose, overview] }
+            reason: { type: string, minLength: 1, maxLength: 1000 }
 
   overrides:
     type: object

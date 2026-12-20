@@ -638,6 +638,10 @@ $defs:
               - ready
               - completed
               - blocked
+            # The honest position of a blocked step: why its declared native
+            # execution has not produced a verified successful result.
+            reason:
+              $ref: '#/$defs/text'
             needs:
               type: object
               additionalProperties: false

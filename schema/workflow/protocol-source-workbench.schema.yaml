@@ -109,7 +109,8 @@ $defs:
     additionalProperties: false
     required: [method]
     properties:
-      method: {enum: [url, upload]}
+      method: {enum: [url, upload, existing]}
+      existingId: {type: string, pattern: '^VPDF-[A-Za-z0-9_-]+$', maxLength: 150}
       url: {type: string, pattern: '^https?://', maxLength: 4096}
       title: {type: string, maxLength: 1000}
       vendor: {type: string, maxLength: 250}
@@ -117,6 +118,16 @@ $defs:
       fileName: {type: string, minLength: 1, maxLength: 500}
       sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
     allOf:
+      - if: {properties: {method: {const: existing}}}
+        then:
+          required: [existingId]
+          maxProperties: 3
+          not:
+            anyOf:
+              - required: [url]
+              - required: [contentBase64]
+              - required: [sha256]
+        else: {not: {required: [existingId]}}
       - if: {properties: {method: {const: url}}}
         then: {required: [url]}
       - if: {properties: {method: {const: upload}}}
@@ -126,7 +137,8 @@ $defs:
     additionalProperties: false
     required: [method]
     properties:
-      method: {enum: [url, upload]}
+      method: {enum: [url, upload, existing]}
+      existingId: {type: string, pattern: '^VPDF-[A-Za-z0-9_-]+$', maxLength: 150}
       url: {type: string, pattern: '^https?://', maxLength: 4096}
       title: {type: string, maxLength: 1000}
       vendor: {type: string, maxLength: 250}
@@ -135,6 +147,16 @@ $defs:
       task: {$ref: '#/$defs/taskRequest'}
       contentBase64: {type: string, minLength: 1, pattern: '^[A-Za-z0-9+/]+={0,2}$'}
     allOf:
+      - if: {properties: {method: {const: existing}}}
+        then:
+          required: [existingId]
+          maxProperties: 3
+          not:
+            anyOf:
+              - required: [url]
+              - required: [contentBase64]
+              - required: [sha256]
+        else: {not: {required: [existingId]}}
       - if: {properties: {method: {const: url}}}
         then:
           required: [url]

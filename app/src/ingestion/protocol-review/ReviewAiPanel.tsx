@@ -27,7 +27,8 @@
  * No SourcesStrip, no RunInEventEditorButton, no warm chip, no promote
  * affordance — a chat column + review card, honest to this surface.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ReviewWorkingState, type WorkingReview } from './ReviewWorkingState'
+import { useContext, useRef, useCallback, useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../shared/api/client'
 import { useChatThread } from '../../event-editor/right-pane/ai/useChatThread'
 import { MessageLog } from '../../event-editor/right-pane/ai/MessageLog'
@@ -113,11 +114,16 @@ interface OpenProposal {
   ops: ProtocolEditOp[]
   /** The sha the proposal was grounded on (the ATTACHED PROTOCOL sha the model
    *  cited). An Accept against a moved record STOPS — bait 6. */
+  working?: WorkingReview
   groundedSha?: string
 }
 
 export function ReviewAiPanel({ recordId, onDraftApplied }: ReviewAiPanelProps) {
-  const { view, said } = useOpenDraft(recordId)
+  const { view: saved, said } = useOpenDraft(recordId)
+  const shared = useContext(ReviewWorkingState)
+  const working = shared?.current
+  const view = working?.view ?? saved
+  const sent = useRef<WorkingReview | null>(null)
 
   // The ATTACHED protocol: the open draft IS the ground truth the model may
   // cite. No open draft, or a draft whose steps have not landed => null
@@ -181,6 +187,11 @@ export function ReviewAiPanel({ recordId, onDraftApplied }: ReviewAiPanelProps) 
         setApplyError(null)
         return
       }
+      if (shared && (!working || sent.current !== working)) {
+        setProposal(null)
+        setRefusal('The draft changed during this request. Ask again using the current steps.')
+        return
+      }
       const protocolEdit = result.protocolEdit
       if (!protocolEdit || !Array.isArray(protocolEdit.ops) || protocolEdit.ops.length === 0) {
         // A plain answer / notes-only turn: the chat log is its surface. No
@@ -239,9 +250,9 @@ export function ReviewAiPanel({ recordId, onDraftApplied }: ReviewAiPanelProps) 
       setRefusal(null)
       setApplyError(null)
       setApplyNote(null)
-      setProposal({ diff, ops: protocolEdit.ops as ProtocolEditOp[], ...(attachedProtocol.sha ? { groundedSha: attachedProtocol.sha } : {}) })
+      setProposal({ diff, ...(working ? {working} : {}), ops: protocolEdit.ops as ProtocolEditOp[], ...(attachedProtocol.sha ? { groundedSha: attachedProtocol.sha } : {}) })
     },
-    [view, attachedProtocol],
+    [view, attachedProtocol, shared, working],
   )
 
   const thread = useChatThread({
@@ -255,6 +266,13 @@ export function ReviewAiPanel({ recordId, onDraftApplied }: ReviewAiPanelProps) 
     setApplying(true)
     setApplyError(null)
     try {
+      if (shared) {
+        if (!working || proposal.working !== working) throw new Error('The draft changed. Discard this proposal and ask again.')
+        await working.stage(proposal.ops)
+        setProposal(null)
+        setApplyNote('Changes staged in the editor. Review them and save the draft.')
+        return
+      }
       const outcome = await applyDraftProtocolEdit(view.xdr.recordId, view.candidateIndex, proposal.ops, proposal.groundedSha)
       if (outcome.wrote) {
         setProposal(null)
@@ -272,7 +290,7 @@ export function ReviewAiPanel({ recordId, onDraftApplied }: ReviewAiPanelProps) 
     } finally {
       setApplying(false)
     }
-  }, [proposal, view, applying, onDraftApplied])
+  }, [proposal, view, applying, onDraftApplied, shared, working])
 
   const handleDiscard = useCallback(() => {
     setProposal(null)
@@ -287,7 +305,7 @@ export function ReviewAiPanel({ recordId, onDraftApplied }: ReviewAiPanelProps) 
       <header className="review-ai__header">
         <span className="review-ai__title">Ask about this draft</span>
         <span className="review-ai__hint">
-          Proposals show as a review card — nothing is written until you Accept. Edits land on the draft (MEANT), never on the source document (SAID).
+          Review proposed changes here. Save the edited draft beside the document.
         </span>
       </header>
 
@@ -334,7 +352,7 @@ export function ReviewAiPanel({ recordId, onDraftApplied }: ReviewAiPanelProps) 
       <div className="review-ai__input">
         <ChatInput
           isStreaming={thread.isStreaming}
-          onSend={(text) => void thread.send(text)}
+          onSend={(text) => { sent.current = working ?? null; setApplyNote(null); void thread.send(text) }}
           onStop={thread.stop}
           placeholder="Ask about the draft, or request a wording change…"
         />

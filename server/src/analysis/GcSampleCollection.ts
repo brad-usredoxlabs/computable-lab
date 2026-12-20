@@ -1,6 +1,7 @@
 import type {AppContext} from '../server.js';
+import type {ReadContext} from '../readContext.js';
 import type {RecordEnvelope} from '../store/types.js';
-import {contentHash,object,RecordRevisionService} from '../revisions/RecordRevisionService.js';
+import {RecordRevisionReader, contentHash, object} from '../revisions/RecordRevisionService.js';
 import {gcReviewContext,gcMeasuredResult,gcPin,readGcRecord,stageGcAttachment,writeGcRecord} from './GcWorkflow.js';
 import {readAnnotatedStandard,readAnnotatedStandardRecord,type GcStandardPin} from './GcAnnotatedStandard.js';
 import {verifyAcquisitionPackage} from '../storage/acquisitionPackage.js';
@@ -22,9 +23,9 @@ const sourceIdentity=(pkg:Record<string,unknown>)=>contentHash([pkg.storageDevic
 const measurementContext=(p:Record<string,unknown>)=>Object.fromEntries(['sourceRunRef','gcMethodRef','acquisitionPackageRef','gcSourceContext','eventGraphRef','measurementContextRef'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]]));
 
 /** Accepted, immutable membership. Opening it never acquires files or executes. */
-export async function readGcSampleCollection(ctx:AppContext,actor:string,raw:unknown,snapshot?:AclSnapshot){
+export async function readGcSampleCollection(ctx:ReadContext,actor:string,raw:unknown,snapshot?:AclSnapshot){
  if(!ctx.validator.validate(raw,GC_COLLECTION_SCHEMA+'#/$defs/reference').valid)throw new Error('Choose a saved, revision-pinned GC sample collection.');
- const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-sample-collection',snapshot),snapshots=new RecordRevisionService(ctx.store);
+ const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-sample-collection',snapshot),snapshots=new RecordRevisionReader(ctx.store);
  await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',snapshot);const frozen=await snapshots.read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcSampleCollection;
  if(object(payload).schemaVersion===2)throw new Error('This frozen analysis is read through its saved analysis decision. Use the analysis viewer to create a new version.');
  if(!ctx.validator.validate(payload,GC_COLLECTION_SCHEMA).valid||contentHash(record.payload)!==frozen.payload.contentHash)throw new Error('The GC sample collection changed; select its accepted version again.');
@@ -34,8 +35,8 @@ export async function readGcSampleCollection(ctx:AppContext,actor:string,raw:unk
 }
 
 /** Metadata checks are used by the browser; full checks admit native use. */
-export async function verifyGcCollectionMember(ctx:AppContext,actor:string,member:GcCollectionMember,full=true,snapshot?:AclSnapshot){
- const snapshots=new RecordRevisionService(ctx.store),pins=[member.measurementRef,member.methodRef,member.acquisitionRef,member.sourceRunRef,member.integrationRef,member.peakArtifactRef,member.signalArtifactRef,...member.artifactDataRefs??[]].filter((p):p is GcStandardPin=>!!p);
+export async function verifyGcCollectionMember(ctx:ReadContext,actor:string,member:GcCollectionMember,full=true,snapshot?:AclSnapshot){
+ const snapshots=new RecordRevisionReader(ctx.store),pins=[member.measurementRef,member.methodRef,member.acquisitionRef,member.sourceRunRef,member.integrationRef,member.peakArtifactRef,member.signalArtifactRef,...member.artifactDataRefs??[]].filter((p):p is GcStandardPin=>!!p);
  for(const pin of pins){
   const head=await readGcRecord(ctx,actor,pin.id,undefined,snapshot);await readGcRecord(ctx,actor,pin.revisionRef.id,'record-revision',snapshot);const frozen=await snapshots.read(pin.revisionRef,pin.id);
   const current=object(head.payload),prior=object(frozen.payload.snapshot);
@@ -99,7 +100,7 @@ export async function stageGcSampleCollection(ctx:AppContext,actor:string,intent
  return {collectionId:id,collectionRevisionId:ref.revisionRef.id,collectionRef:ref,annotatedStandardRef:standard.ref,sampleInputs:inputs,collectionTitle:payload.title,standardMeasurementId:standard.payload.sources.measurement.id,standardRunId:standard.payload.sources.integration.id,summary:`Save ${samples.length} GC sample(s); ${samples.filter(s=>s.state==='ready').length} have a selected successful integration. Integration runs only with an explicit Run action.`,recordFields:[{label:'Collection',value:payload.title},{label:'Samples',value:samples.map(s=>s.label+' · '+s.state).join('\n')},{label:'Annotated standard',value:standard.record.recordId}]};
 }
 
-export async function readGcSampleCollectionView(ctx:AppContext,actor:string,ref:unknown,snapshot?:AclSnapshot){
+export async function readGcSampleCollectionView(ctx:ReadContext,actor:string,ref:unknown,snapshot?:AclSnapshot){
  const acl=snapshot??await ctx.authorizationService.buildAclSnapshot(),collection=await readGcSampleCollection(ctx,actor,ref,acl),rows=[];
  for(const member of collection.payload.samples){
   let diagnostic='';const attempts=[];

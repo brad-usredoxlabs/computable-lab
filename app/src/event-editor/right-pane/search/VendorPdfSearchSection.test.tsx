@@ -300,6 +300,18 @@ describe('VendorPdfSearchSection', () => {
     )
   })
 
+  it.each([
+    ['EXA_NOT_CONFIGURED', 'Enable Exa Web Search'],
+    ['NO_EXA_KEY', 'Enable Exa Web Search'],
+    ['Exa search failed: HTTP 401', 'Exa rejected the API key'],
+  ])('explains how to recover from %s', async (error, hint) => {
+    searchMock.mockRejectedValue(new Error(error))
+    renderSection()
+    fireEvent.change(screen.getByTestId('vendor-pdf-search-input'), { target: { value: 'manual' } })
+    fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+    expect(await screen.findByText(hint, { exact: false })).toBeTruthy()
+  })
+
   it('surfaces search errors inline', async () => {
     searchMock.mockRejectedValue(new Error('Exa is down'))
     renderSection()

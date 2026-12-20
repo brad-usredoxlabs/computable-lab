@@ -1,0 +1,11 @@
+id: genomics-design
+implemented: false
+owner: CC-11
+discovery:
+  version: 1.0.0
+  title: Genomics design
+  purpose: Preserve sequence coordinates, selected regions and specificity evidence in a composed design workflow.
+  useWhen:
+    - Preserve sequence coordinates, selected regions and specificity evidence in a composed design workflow.
+  limitations:
+    - The reserved monolithic genomics-design interaction is not installed. Continuous genomics now uses the installed dna-alignment, oligo-comparison, sequence-regions, primer-design and sequence-specificity owners with explicit contextual continuations (CC-11f).

@@ -6,26 +6,20 @@ legacyConsentComponents:
 - local-equipment-creation
 - local-record-creation
 - material-acquisition
-- oligo-comparison
 - oligo-intake
-- primer-design
 - protocol-handoff
 - protocol-workbench
 - sequence-library
 - sequence-regions
-- sequence-specificity
 legacyComponents:
 - formulation-preparation
 - labware-creation
 - local-equipment-creation
 - local-record-creation
 - material-acquisition
-- oligo-comparison
 - oligo-intake
-- primer-design
 - protocol-handoff
 - protocol-workbench
-- sequence-specificity
 legacyConsentOperations:
   gc-review:
   - attach-gc-package
@@ -57,8 +51,5 @@ legacyProvenanceComponents:
 - labware-creation
 - formulation-preparation
 - local-record-creation
-- oligo-comparison
 - oligo-intake
 - local-equipment-creation
-- primer-design
-- sequence-specificity

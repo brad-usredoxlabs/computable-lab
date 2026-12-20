@@ -1,6 +1,9 @@
-import {readFile} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
+import {readFile,readdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {parse} from 'yaml';
-import type {AppContext} from '../server.js';
+import type {ReadContext} from '../readContext.js';
 import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
 import {draftAdapters} from '../drafts/adapters.js';
 import {loadCapabilityCatalogueDir} from '../compiler/journey/capabilityCatalogue.js';
@@ -39,8 +42,79 @@ export interface InteractionRegistry {
  discovery:{title:string;guidance:string;composition:{implemented:boolean;owner:'CC-05b';maxSteps:number;minAutoPlanRequests:number;maxOutputTokens:number|null;plannerGuidance:string;origins?:Record<string,string>;sourceLinks?:Array<{contextField:string;recordPath:string}>}};
  adapters:Record<string,InteractionAdapter>;
 }
+export interface ComponentDeclaration extends InteractionAdapter {id:string}
+const COMPONENT_SCHEMA='https://computable-lab.com/schema/computable-lab/workflow/component-declaration.schema.yaml';
+const REGISTRY_SCHEMA='https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml';
+const SHARED_POLICY=new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url);
+const COMPONENTS_DIR=new URL('../../../config/agent/components/',import.meta.url);
+/** Authoring layout: exactly one validated declaration per component, plus one
+ * shared policy file. Loading is deterministic — declarations are read in sorted
+ * file order, the declared `id` must name its file, and a repeated identity or a
+ * malformed declaration fails loudly instead of shadowing another component.
+ * A `.yaml` path still loads one combined document, which is what the
+ * administrative and mutation tests supply. */
+/** The authored declaration directory. One file per component, named by ID. */
+export const componentDeclarationsDir=fileURLToPath(COMPONENTS_DIR);
+/** The one shared policy file that every declaration is read against. */
+export const sharedPolicyFile=fileURLToPath(SHARED_POLICY);
+/** Read the authored declarations without validating them. This is a view of
+ * the one authored copy per component, never a second copy: `loadInteractionAdapters`
+ * remains the validating production path, and audit/test readers that only need
+ * the declared data go through here so they cannot drift from the authored files.
+ * Files are read in sorted order, so the result is deterministic. */
+export async function readComponentDeclarationData():Promise<Record<string,InteractionAdapter>>{
+ const names=(await readdir(componentDeclarationsDir)).filter(name=>name.endsWith('.yaml')).sort();
+ const adapters:Record<string,InteractionAdapter>={};
+ for(const name of names){
+  const declaration=parse(await readFile(join(componentDeclarationsDir,name),'utf8')) as ComponentDeclaration;
+  if(declaration.id!==name.replace(/\.yaml$/,''))throw new AgentRuntimeError('A component declaration does not match its file name: '+name+' declares '+declaration.id,503);
+  if(Object.hasOwn(adapters,declaration.id))throw new AgentRuntimeError('Duplicate component identity: '+declaration.id,503);
+  const {id:_id,...spec}=declaration;void _id;adapters[declaration.id]=spec;
+ }
+ return Object.fromEntries(Object.entries(adapters).sort(([a],[b])=>a.localeCompare(b)));
+}
+/** Read the one shared policy file. */
+export async function readSharedPolicy():Promise<Pick<InteractionRegistry,'version'|'discovery'>>{
+ return parse(await readFile(SHARED_POLICY,'utf8')) as Pick<InteractionRegistry,'version'|'discovery'>;
+}
+/** Synchronous single-declaration read for callers that must stay synchronous,
+ * such as the task projection. Undefined when the component is not declared. */
+export function readComponentDeclaration(id:string):InteractionAdapter|undefined{
+ if(!/^[a-z][a-z0-9-]*$/.test(id))return undefined;
+ try{return parse(readFileSync(join(componentDeclarationsDir,id+'.yaml'),'utf8')) as InteractionAdapter|undefined;}
+ catch{return undefined;}
+}
+async function loadDeclarations(ctx:Pick<Context,'validator'>,directory:string):Promise<Record<string,InteractionAdapter>>{
+ const names=(await readdir(directory)).filter(name=>name.endsWith('.yaml')).sort();
+ if(!names.length)throw new AgentRuntimeError('No component declarations are installed.',503);
+ const adapters:Record<string,InteractionAdapter>={},owners:Record<string,string>={};
+ for(const name of names){
+  let raw:unknown;
+  try{raw=parse(await readFile(join(directory,name),'utf8'));}catch{throw new AgentRuntimeError('A component declaration is unavailable: '+name,503);}
+  const valid=ctx.validator.validate(raw,COMPONENT_SCHEMA);
+  if(!valid.valid)throw new AgentRuntimeError('The component declaration is invalid: '+name+' '+valid.errors.map(e=>e.path+' '+e.message).join('; '),503);
+  const declaration=raw as ComponentDeclaration,id=declaration.id;
+  if(id!==name.replace(/\.yaml$/,''))throw new AgentRuntimeError('A component declaration does not match its file name: '+name+' declares '+id,503);
+  if(Object.hasOwn(adapters,id))throw new AgentRuntimeError('Duplicate component identity: '+id,503);
+  // The registry key is the canonical identity; it is not part of the declaration.
+  const {id:_id,...spec}=declaration;
+  void _id;owners[id]=spec.owner;
+  adapters[id]=spec;
+ }
+ // A declaration order that depends on the filesystem would make installation
+  // nondeterministic, so the assembled registry is always identity-sorted.
+ return Object.fromEntries(Object.entries(adapters).sort(([a],[b])=>a.localeCompare(b)));}
+async function loadSharedPolicy(ctx:Pick<Context,'validator'>){
+ let raw:unknown;
+ try{raw=parse(await readFile(SHARED_POLICY,'utf8'));}catch{throw new AgentRuntimeError('The shared component policy is unavailable.',503);}
+ const valid=ctx.validator.validate(raw,REGISTRY_SCHEMA+'#/$defs/registryPolicy');
+ if(!valid.valid)throw new AgentRuntimeError('The shared component policy is invalid: '+valid.errors.map(e=>e.path+' '+e.message).join('; '),503);
+ return raw as InteractionRegistry;
+}
 
-type Context=Pick<AppContext,'validator'|'schemaDir'|'store'|'authorizationService'>;
+// Read-only interaction evidence surface: the journey projection and every
+// native binding check here read records and authorize; nothing writes.
+type Context=Pick<ReadContext,'validator'|'schemaDir'|'store'|'authorizationService'>;
 export interface InteractionAdapter {
  implemented:boolean;owner:string;capability:string;surface:string;nativeReviewAdapter:string;restoration:string;startInputSchema:string;resultType:string;selectionKinds:string[];
  discovery?:ComponentContract;
@@ -48,10 +122,13 @@ export interface InteractionAdapter {
  relations?:Array<{from:string;path:string;to:string}>;
  dependencies?:Record<string,{adapter:string;resultType:string;invalidatesReview:boolean}>;
 }
-export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path:string|URL=new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url)){
+export async function loadInteractionAdapters(ctx:Pick<Context,'validator'>,path:string|URL=COMPONENTS_DIR){
+ const target=typeof path==='string'?path:path instanceof URL?fileURLToPath(path):String(path);
+ // A directory is the authored layout; a `.yaml` path is one combined document.
+ if(!target.endsWith('.yaml'))return {...await loadSharedPolicy(ctx),adapters:await loadDeclarations(ctx,target)};
  let raw:unknown;
- try{raw=parse(await readFile(path,'utf8'));}catch{throw new AgentRuntimeError('The interaction adapter declaration is unavailable.',503);}
- const valid=ctx.validator.validate(raw,'https://computable-lab.com/schema/computable-lab/workflow/agent-interaction-adapters.schema.yaml');
+ try{raw=parse(await readFile(target,'utf8'));}catch{throw new AgentRuntimeError('The interaction adapter declaration is unavailable.',503);}
+ const valid=ctx.validator.validate(raw,REGISTRY_SCHEMA);
  if(!valid.valid)throw new AgentRuntimeError('The interaction adapter declaration is invalid: '+valid.errors.map(e=>e.path+' '+e.message).join('; '),503);
  return raw as InteractionRegistry;
 }

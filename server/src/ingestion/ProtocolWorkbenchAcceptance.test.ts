@@ -101,13 +101,25 @@ it('requires source context review and blocks stale native drafts and invisible 
   await expect(new FormDraftService(h.ctx, 'USR-OTHER').accept(approval(compiled))).rejects.toThrow(/actor/i);
   expect(await h.ctx.store.list({ kind: 'protocol' })).toEqual([]);
 });
-it('recovers a partial save through the same review and refuses attachment before it completes', async () => {
+it('rolls back an interrupted write and allows retry of the original review', async () => {
   const compiled = await compile(), original = h.ctx.store.create.bind(h.ctx.store);
   let failed = false;
   vi.spyOn(h.ctx.store, 'create').mockImplementation(async args => {
     if (!failed && args.envelope.schemaId.includes('record-revision')) { failed = true; return { success: false, error: 'Interrupted revision write' }; }
     return original(args);
   });
+  await expect(service.accept(approval(compiled))).rejects.toThrow(/incomplete/i);
+  expect((await service.get()).status).toBe('review');
+  expect(await h.ctx.store.list({ kind: 'protocol' })).toHaveLength(0);
+  expect(await h.ctx.store.list({ kind: 'record-revision' })).toHaveLength(0);
+  await expect(service.attach(approval(compiled), token((await h.ctx.store.get(runId))!)!)).rejects.toThrow(/sav/i);
+  await service.accept(approval(compiled));
+  expect((await service.get()).status).toBe('accepted');
+});
+it('recovers a partial save through the same review and refuses attachment before it completes', async () => {
+  const compiled = await compile();
+  // Only a post-write owner-policy failure commits an incomplete receipt.
+  vi.spyOn(h.ctx.authorizationService, 'ensureOwnerPolicy').mockResolvedValueOnce(false);
   await expect(service.accept(approval(compiled))).rejects.toThrow(/incomplete/i);
   expect((await service.get()).status).toBe('incomplete');
   expect(await service.hasIncompleteSave()).toBe(true);

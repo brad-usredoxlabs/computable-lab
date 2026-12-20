@@ -9,8 +9,13 @@ import {SequenceService} from '../sequences/SequenceService.js';
 import {readConservationSet} from '../sequences/ConservationWorkspace.js';
 import {executePrimerDesign,reopenPrimerDesign,readPrimerDecision} from '../sequences/PrimerDesignWorkspace.js';
 import {primerPolicy} from '../sequences/primerDesign.js';
+import {primer3EngineContract,primer3EngineLimits} from '../sequences/PrimerDesignEngineContract.js';
+import {analysisReadTools} from '../sequences/SequenceAnalysisInspection.js';
+import type {NativeReadTools} from '../ai/NativeReadTools.js';
 import {AgentTaskRuntime,AgentRuntimeError} from './AgentTaskRuntime.js';
 import {interactionAdapter,verifyInteractionReferences} from './InteractionAdapters.js';
+import {ComponentReadinessError,readContinuationSource} from './ComponentContinuation.js';
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 import {acceptedActiveTab} from './WorkspaceTaskEntry.js';
 import {projectAgentTask} from './TaskProjection.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
@@ -37,6 +42,36 @@ export class PrimerDesignTaskService{
   const refs=(task.turns?.at(-1)??task.chatTurn)?.sources??[];if(refs.some(ref=>ref.recordId===regionSetId&&ref.revision!==token(source.record)))throw new AgentRuntimeError('The saved region decision changed; review the workspace proposal again.');
   const regionSetRef=await this.service().pin({id:regionSetId},['conservation-region-set']);state=await this.command(id,{type:'request-action',taskId:task.taskId,actionId,capabilityId:spec.capability,surfaceId:spec.surface,input:{regionSetId,regionSetRef,...filing,studyId:filing.studyId??''}});state=await this.command(id,{type:'update-action',taskId:task.taskId,actionId,workingValues:{fields:{label:'Primer/probe design',assayName:'Primer/probe assay',notes:'',modifications:{}},execution:null,attemptHistory:[]}});return projectAgentTask(this.ctx,state);
  })}
+ /** Native entry readiness for the declared regionSet handoff: the saved
+  * region decision must still be readable with its pinned alignment lineage
+  * intact. A copied or stale value never qualifies. */
+ async inspectEntry(inputs:Record<string,unknown>,inspection?:{acl?:AclSnapshot;action?:RuntimeAction}){
+  const value=object(inputs.regions);
+  if(!this.ctx.validator.validate(value,'https://computable-lab.com/schema/computable-lab/sequence-analysis/conservation-region-set.schema.yaml').valid)throw new ComponentReadinessError('incompatible','Choose a reviewed saved region decision.','Save the alignment regions first.');
+  const saved=await readConservationSet(this.service(),this.ctx,String(value.id??''));
+  const record=await readContinuationSource(this.ctx,this.actor,String(saved.sourceId),undefined,inspection?.acl);
+  return {sources:[{recordId:record.recordId,revision:token(record)!}]};
+ }
+ /** Reuse authority for the declared decision handoff: the saved assay
+  * decision is re-read through its native owner, never trusted from a copy. */
+ async verifyReusableOutput(port:string,value:unknown,_receipt:ReviewReference,inspection?:{acl?:AclSnapshot}){
+  if(port!=='decision')throw new ComponentReadinessError('incompatible','This output is not owned by Primer3 primer and probe design.','Choose a declared saved output.');
+  if(!this.ctx.validator.validate(value,'https://computable-lab.com/schema/computable-lab/sequence-analysis/primer-design-decision.schema.yaml').valid)throw new ComponentReadinessError('incompatible','The saved design decision does not satisfy its declared port.','Save the reviewed assay first.');
+  const saved=await readPrimerDecision(this.service(),this.ctx,String(object(value).id??''));
+  const record=await readContinuationSource(this.ctx,this.actor,String(saved.recordId),undefined,inspection?.acl);
+  return {sources:[{recordId:record.recordId,revision:token(record)!}]};
+ }
+ /** Declared design-assay transition entry: pins the exact saved region
+  * decision and starts from reviewed-but-empty design fields. This never
+  * runs Primer3; execution stays a separate explicit native action. */
+ async prepareTransitionEntry({inputs,task}:{inputs:Record<string,unknown>;source:RuntimeAction;task:RuntimeTask;conversationId:string}){
+  await this.inspectEntry(inputs);
+  const regionSetId=String(object(inputs.regions).id??'');
+  const regions=await readConservationSet(this.service(),this.ctx,regionSetId);
+  const pins={projectIds:regions.source.projectIds,studyId:regions.source.studyId,regionSetId,regionSetRef:await this.service().pin({id:regionSetId},['conservation-region-set'])};
+  const filing=await resolveSequenceProjects(this.service(),object(task.context.editorContext),regions.source);
+  return {input:{...pins,...filing,studyId:filing.studyId??''},workingValues:{fields:{label:'Primer/probe design',assayName:'Primer/probe assay',notes:'',modifications:{}},execution:null,attemptHistory:[]}};
+ }
  private intent(action:RuntimeAction,raw?:Record<string,any>,operation='prepare_primer_design'):Record<string,any>{
   const fields=object(action.workingValues.fields);
   if(raw&&raw.operation!==operation)throw new AgentRuntimeError('Use the native '+operation+' operation for this step.');
@@ -102,10 +137,48 @@ export class PrimerDesignTaskService{
  get(id:string){return this.restoreRead(id)}
  async advance(id:string,raw:unknown){this.validate(raw,base+'agent-task-runtime.schema.yaml#/$defs/materialAdvance');return this.restoreRead(id)}
  private historical(state:AgentTaskState,actionId?:string){const action=actionId?state.tasks.flatMap(t=>t.actions).find(a=>a.actionId===actionId&&a.adapterId==='primer-design'):state.tasks.find(t=>t.taskId===state.activeTaskId)?.actions.find(a=>a.actionId===state.tasks.find(t=>t.taskId===state.activeTaskId)?.currentActionId)??state.tasks.flatMap(t=>t.actions).filter(a=>a.adapterId==='primer-design').at(-1);if(!action||action.adapterId!=='primer-design')throw new AgentRuntimeError('The native design action is unavailable.');return action}
- async source(id:string,actionId?:string){const reader=this.service().forReading();const s=await this.runtime.get(id),action=this.historical(s,actionId),saved=await readConservationSet(reader,this.ctx,String(object(action.input.regionSetRef).id)),catalog:Record<string,any[]>={endpoints:[],readouts:[]};for(const [key,kind] of [['endpoints','sequence-endpoint'],['readouts','readout-definition']] as const){const records=await this.ctx.store.list({kind,limit:primerPolicy().catalogLimit+1});if(records.length>primerPolicy().catalogLimit)throw new AgentRuntimeError('The readable design catalog exceeds its configured review limit.');for(const record of records){try{await reader.read(record.recordId)}catch{continue}const p=object(record.payload);if(key==='endpoints'&&p.engine!=='primer3')continue;catalog[key]!.push({recordId:record.recordId,...p})}}return {regionSetId:action.input.regionSetId,studyId:action.input.studyId,question:object(saved.declaration.objective).question,groups:saved.declaration.groups,members:saved.source.members,regions:saved.intervals,rows:saved.source.rows,scope:saved.payload.sourceScope,policy:primerPolicy(),...catalog}}
+ async source(id:string,actionId?:string){const reader=this.service().forReading();const s=await this.runtime.get(id),action=this.historical(s,actionId),saved=await readConservationSet(reader,this.ctx,String(object(action.input.regionSetRef).id)),catalog:Record<string,any[]>={endpoints:[],readouts:[]};for(const [key,kind] of [['endpoints','sequence-endpoint'],['readouts','readout-definition']] as const){const records=await this.ctx.store.list({kind,limit:primerPolicy().catalogLimit+1});if(records.length>primerPolicy().catalogLimit)throw new AgentRuntimeError('The readable design catalog exceeds its configured review limit.');for(const record of records){try{await reader.read(record.recordId)}catch{continue}const p=object(record.payload);if(key==='endpoints'&&p.engine!=='primer3')continue;catalog[key]!.push({recordId:record.recordId,...p})}}return {regionSetId:action.input.regionSetId,studyId:action.input.studyId,question:object(saved.declaration.objective).question,groups:saved.declaration.groups,members:saved.source.members,regions:saved.intervals,rows:saved.source.rows,scope:saved.payload.sourceScope,policy:primerPolicy(),engineContract:primer3EngineContract(),...catalog}}
  async result(id:string,actionId?:string){const state=await this.runtime.get(id),action=this.historical(state,actionId),run=object(action.workingValues.execution).runId;return run?reopenPrimerDesign(this.service(),this.ctx,String(run)):null}
  async revise(id:string,raw:unknown){const input=this.validate<Scope>(raw,schema+'#/$defs/scope');return this.locked(id,async()=>{const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===input.taskId),action=task?.actions.find(a=>a.actionId===input.actionId);if(!task||action?.adapterId!=='primer-design'||!action.boundResult)throw new AgentRuntimeError('Choose a completed native design decision.');const previous=await readPrimerDecision(this.service(),this.ctx,String(object(action.continuation?.nativeSelection).decisionId)),supersedes=await this.service().pin({id:previous.recordId},['primer-design-decision']),spec=await interactionAdapter(this.ctx,'primer-design'),next=await this.runtime.reviseNativeTask(id,task.taskId,action.actionId,input.expectedRevision,{type:'request-action',taskId:task.taskId,actionId:'primer-revision-'+contentHash([action.actionId,input.expectedRevision]).slice(0,24),capabilityId:spec.capability,surfaceId:spec.surface,input:{...action.input,supersedes,revisesActionId:action.actionId}},{fields:action.workingValues.fields,execution:action.workingValues.execution,attemptHistory:action.workingValues.attemptHistory??[]});return projectAgentTask(this.ctx,next)})}
- async chatContext(id:string){const state=await this.runtime.get(id),{action}=this.current(state);return {studyId:action.input.studyId,regionSetId:action.input.regionSetId,fields:action.workingValues.fields,execution:action.workingValues.execution}}
+ /** Native evidence snapshot per native-ai-context.schema.yaml: synchronized
+   * working fields, displayed sources at observed revisions, producing run
+   * state distinct from unsaved edits, the versioned engine-semantics contract
+   * and explicit evidence limits. Reads only — never pins, writes or executes. */
+ async chatContext(id:string){
+  const state=await this.runtime.get(id),{task,action}=this.current(state),fields=object(action.workingValues.fields),execution=object(action.workingValues.execution);
+  const displayedSources:Array<Record<string,unknown>>=[];
+  const observe=async(role:string,recordId:string)=>{const record=await this.ctx.store.get(recordId);if(!record)throw new AgentRuntimeError('A displayed design source is unavailable.',422);displayedSources.push({role,recordId,revision:token(record)??contentHash(record.payload),artifacts:[]});return record};
+  await observe('region-set',String(object(action.input.regionSetRef).id));
+  if(typeof fields.endpoint==='string'&&fields.endpoint)await observe('design-endpoint',fields.endpoint);
+  let producing:Record<string,unknown>|null=null;
+  if(execution.runId){
+   const reopened=await reopenPrimerDesign(this.service(),this.ctx,String(execution.runId));
+   await observe('design-run',reopened.recordId);
+   const artifacts:Array<Record<string,string>>=[];
+   if(reopened.status==='succeeded'&&reopened.artifactRecordId){const artifact=await this.ctx.store.get(reopened.artifactRecordId);if(artifact)artifacts.push({role:'design-result',recordId:reopened.artifactRecordId,revision:token(artifact)??contentHash(artifact.payload)});}
+   const entry=displayedSources.find(source=>source.role==='design-run');if(entry)entry.artifacts=artifacts;
+   producing={runId:reopened.recordId,runRef:{kind:'record',type:'analysis-run',id:reopened.recordId},status:reopened.status,endpoint:{recordId:String(object(reopened.endpoint).id),engine:object(reopened.endpoint).engine,version:object(reopened.endpoint).version},parameters:object(object(reopened.plan).parameters)};
+  }
+  const evidenceLimits=[...new Set([...(primerPolicy().limitations as string[]??[]),...primer3EngineLimits()])];
+  const snapshot={contextVersion:1,studyId:action.input.studyId,regionSetId:action.input.regionSetId,fields,review:action.review??null,execution:execution??null,displayedSources,evidenceLimits,producing,engineContract:primer3EngineContract(),readTool:'inspect_primer_design',proposalBasis:contentHash({taskId:task.taskId,actionId:action.actionId,fields,review:action.review??null,execution:execution??null})};
+  return {...snapshot,modelContext:{...snapshot,omissions:['per-column alignment rows and per-candidate comparison tables beyond the saved result summary'],detailRead:'inspect_primer_design'}};
+ }
+ /** Source-pinned read-only inspection for one captured snapshot: zero writes,
+   * zero engine submission; every read re-verifies the captured task, fields
+   * and displayed-source identities. */
+ async chatReadTools(id:string,snapshot?:Record<string,any>):Promise<NativeReadTools>{
+  return analysisReadTools('inspect_primer_design',snapshot??await this.chatContext(id),()=>this.chatContext(id),async args=>{
+   const state=await this.runtime.get(id),{action}=this.current(state),fields=object(action.workingValues.fields),section=String(args.section);
+   if(section==='settings'){const current=await this.chatContext(id);return {working:fields,producing:current.producing,engineContract:primer3EngineContract()};}
+   if(section==='sources')return (await this.chatContext(id)).displayedSources;
+   if(section==='design'){
+    const execution=object(action.workingValues.execution);
+    if(execution.runId){const reopened=await reopenPrimerDesign(this.service(),this.ctx,String(execution.runId));return {status:reopened.status,parameters:object(object(reopened.plan).parameters),endpoint:{recordId:String(object(reopened.endpoint).id),engine:object(reopened.endpoint).engine,version:object(reopened.endpoint).version},result:reopened.result??null};}
+    return {status:'not-run',hint:'Accept a reviewed design preparation first; running the design stays a separate explicit native action.'};
+   }
+   throw new AgentRuntimeError('Choose a primer design inspection section.',400);
+  },['settings','design','sources']);
+ }
  async select(){throw new AgentRuntimeError('Choose a candidate and readout in the native design review.',422)}
  async dependency(){throw new AgentRuntimeError('Review missing source regions before starting a design; supply authored bases in Check supplied primers.',422)}
 }

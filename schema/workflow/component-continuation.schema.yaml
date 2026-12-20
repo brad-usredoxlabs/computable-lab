@@ -22,6 +22,9 @@ $defs:
           required: [schema, acceptedPaths]
           properties:
             schema: {type: string, pattern: '^https://computable-lab.com/schema/'}
+            # Optional scientist-facing meaning of the port, surfaced as the
+            # waiting need of a journey step that binds it.
+            meaning: {type: string, minLength: 1}
             acceptedPaths:
               type: array
               minItems: 1

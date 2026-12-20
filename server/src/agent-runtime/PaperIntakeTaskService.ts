@@ -10,6 +10,7 @@ import { AgentRuntimeError, AgentTaskRuntime } from './AgentTaskRuntime.js';
 import { projectAgentTask } from './TaskProjection.js';
 import type { AgentTaskState, ConversationBinding, RuntimeCommand } from './types.js';
 import type { PaperEdit } from '../knowledge/paper/PaperClaimDraft.js';
+import { saveTargetSet, type TargetSetSaveRequest } from '../knowledge/paper/TargetSet.js';
 import type { NativeReadTools } from '../ai/NativeReadTools.js';
 
 const startSchema = 'https://computable-lab.com/schema/computable-lab/workflow/paper-intake.schema.yaml';
@@ -190,6 +191,9 @@ export class PaperIntakeTaskService {
   async workingAnalysis(id: string) {
     const { scope } = this.owner(await this.runtime.get(id));
     await this.authorizedScope(scope);
+    // The view carries the read-only targetSetTicket: the server-computed
+    // review pin for the current draft revision. Reads never save; the set
+    // exists only after the deliberate native Save (saveTargetSet).
     return this.drafts.view(this.actor, scope);
   }
   async restoreRead(id: string) {
@@ -241,6 +245,7 @@ export class PaperIntakeTaskService {
     });
   }
   async save(id: string, raw: unknown) {
+    if (object(raw).operation === 'save-target-set') return this.saveTargetSet(id, raw);
     if (!this.ctx.validator.validate(raw, startSchema + '#/$defs/saveRequest').valid)
       throw new AgentRuntimeError('Invalid reviewed paper selection.', 400);
     const { taskId, actionId, operation, ...ticket } = raw as PublicationTicket & {
@@ -294,6 +299,49 @@ export class PaperIntakeTaskService {
               workingValues: { draftId: working.draft.id, draftVersion: working.draft.version },
             });
       return { publication, working, view: projectAgentTask(this.ctx, next) };
+    });
+  }
+  /**
+   * Native target-set Save: the only writer of evidence-backed-set records
+   * from Paper Intake. Binds the actor, the conversation task and the exact
+   * reviewed paper/claim/evidence revisions; acceptance rechecks them and is
+   * idempotent per reviewed revision.
+   */
+  async saveTargetSet(id: string, raw: unknown) {
+    if (!this.ctx.validator.validate(raw, startSchema + '#/$defs/targetSetSaveRequest').valid)
+      throw new AgentRuntimeError('Invalid target set save request.', 400);
+    const request = raw as TargetSetSaveRequest;
+    return withFileLock(join(this.root, '_tasks', this.actor, id + '.paper-target-set.lock'), async () => {
+      const state = await this.runtime.get(id),
+        { scope, task, action } = this.owner(state);
+      if (request.taskId !== task.taskId || request.actionId !== action.actionId)
+        throw new AgentRuntimeError('The target set belongs to a different task.', 409);
+      await this.authorizedScope(scope);
+      const policy = await resolveOperationConsent(
+        this.ctx,
+        { component: 'paper-intake', operation: 'save-target-set' },
+        { actor: this.actor, scope: await this.operationScope(id), trigger: 'user-request' },
+      );
+      if (policy.disposition === 'blocked' || policy.commitmentRules.some((r) => r.signature))
+        throw new AgentRuntimeError('The current policy does not permit this scientific Save.', 403);
+      if (policy.additionalReview) {
+        const target = await this.ctx.store.get(scope.projectId ?? request.review.draftId);
+        if (
+          !target ||
+          !(
+            await scientificAuthority(
+              this.ctx,
+              this.actor,
+              { ...object(target.payload), recordId: target.recordId },
+              policy.authority,
+            )
+          ).authorized
+        )
+          throw new AgentRuntimeError('The required scientific Save authority is unavailable.', 403);
+      }
+      const targetSet = await saveTargetSet(this.ctx, this.actor, request);
+      const fresh = await this.runtime.get(id);
+      return { targetSet, view: projectAgentTask(this.ctx, fresh) };
     });
   }
   async chatContext(id: string) {

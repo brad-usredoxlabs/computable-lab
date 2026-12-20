@@ -1,0 +1,54 @@
+# Align a GC standard to a sample using reference peaks
+
+## Outcome in GC Analysis
+
+In **Chromatograms**, the scientist chooses **Align standard to sample**, selects one of the three samples and pairs a recognizable standard peak with its sample peak. The standard moves onto that peak. Pairing a second, well-separated peak stretches or compresses the standard's time axis around the first pair. The selected sample stays on its acquisition time axis. The scientist can inspect a third peak, toggle the original reference and undo or clear the alignment.
+
+Preview is safe to explore. A separate **Use alignment for provisional matches** action applies the reviewed two-anchor mapping to the selected sample. The scientist can then see which assignments changed and reverse that decision. Other samples can use the same standard landmarks with their own observed sample peaks. No integration, upload or shared-standard edit is part of this action.
+
+## Evidence and scope
+
+The supplied screenshot shows a dashed reviewed standard and three colored sample traces. Near 33.8 minutes the visible clusters are farther from a nearby standard peak than the cluster near 36.8 minutes. Peak identity and the mapping for the full run cannot be established from this crop. Use it for layout and interaction context. Use synthetic integrated peaks with known correspondence for tests.
+
+The existing sample menu in `app/src/run/gc/working/GcWorkingAnalyzer.tsx` supports a constant display shift. `GcOverlayPlot.tsx` applies it to traces, markers, exclusions and hover. `server/src/analysis/GcWorkingEvidence.ts` also inverts shifts for windowed reads and constructs provisional evidence. `GcComparison.ts` searches measured RT windows, rejects ambiguous reuse, and enforces manual override reasons. `GcFinalization.ts` and `GcFrozenReports.ts` carry the accepted comparison into saved decisions and exports. Trace these paths from the normal working analyzer before making changes.
+
+Agilent documents using time-reference compounds to correct expected retention times for identification. The following two-anchor interaction and edge policy are CL design choices. [Agilent OpenLab CDS Data Analysis Reference, Peak Identification](https://www.agilent.com/cs/library/usermanuals/public/CDS_v2.7_DataAnalysisReferenceGuide_en.pdf#page=86)
+
+## Pi delivery milestones
+
+Use one supervised task. Emit a short transcript message at each milestone with its ID, status, measured result and evidence path so the scientist can follow along in pi-monitor. Use the private reference screenshot at `/home/brad/opt/qwen4-fleet/reports/gc-rt-alignment/chromatograms-before.png`. Keep artifacts in that directory and use disposable, synthetic sample names and records for the reviewable preview. The source is pinned to the application checkout that serves port 5174. This task is independently runnable alongside the separate tab-continuity plan.
+
+### M1 · Define the coordinates and establish the baseline
+
+- Use two pairs of measured peak apex times in minutes. Let `r` be native standard time and `s` native sample time. With one pair, preview `f(r) = r + (s1 - r1)`. With two, compute `a = (s2 - s1) / (r2 - r1)` and `f(r) = s1 + a * (r - r1)`. The inverse is `r1 + (s - s1) / a`. Show the signed shift at each anchor and the scale in percent. Two anchors with equal shifts give a pure translation.
+- Verify from unrounded data. Use the shrink fixture `33.60 → 33.80` and `36.60 → 36.70`. The slope is `29/30` and an unused standard peak at `35.10` predicts `35.25` in the sample. Add a stretch fixture, an identity fixture, an ambiguous pair of sample peaks, and a sample missing a reference compound. Keep the native RTs, integration boundaries, areas, peak artifacts and hashes as the baseline.
+- Both anchors must be distinct peaks on each trace, usable, finite, ordered and resolvable against the pinned peak tables. Accept selecting the late pair first by sorting the pairs together. Reject crossed, repeated, effectively coincident or non-invertible pairs with actionable feedback. Use the measurement's available time precision to avoid pretending two unresolved landmarks define a scale. Defer nonlinear warping and automatic landmark identification.
+
+### M2 · Implement a reversible visual preview on the existing overlay
+
+- Put the control beside the chromatogram zoom tools. Focus the standard and selected sample during picking, preserve the other samples' visibility settings, and restore them on exit. Label the landmark, both native times and active sample. Support clicking peaks and selecting peaks from keyboard-accessible lists. Make the two picking steps visibly distinct from drag-to-zoom.
+- Anchor one translates the standard. Anchor two fixes the first and scales the axis. Allow replacement of a pair, reset, cancel and an unaligned comparison. Allow the same standard landmark IDs to be reused for the next sample, requiring a fresh sample pairing. When several aligned samples are visible, name the sample driving the single reference overlay.
+- Use one forward/inverse transform consistently for line data, markers, exclusions, hover/hit tests, clipping, zoom and evidence-window reads, including late-arriving responses. Keep the selected sample in native minutes while aligning. Suspend and restore legacy display shifts for that pair in this mode so a shift can never be counted twice. Distinguish native RT, displayed reference position and a predicted RT in labels.
+- Allow the visual preview across the trace, mark regions outside the two anchors as extrapolated, and show the two-anchor interval in the overlay. With a third independently recognized peak the scientist can compare the prediction with its measured RT and see the signed residual. The third peak is a check on the fit. It does not refit the line. A preview or cancel must produce zero changes to scientific matches or integration jobs.
+
+### M3 · Apply to provisional matches for one sample
+
+- Require two valid reviewed pairs for scientific application. Show the affected sample, interval and a before/after list or count with inspectable changes, including newly ambiguous and lost matches. One apply action records the change through the existing versioned working-analysis workflow.
+- For a supported target bracketed by the two landmarks, center the existing matching window at `f(standard RT)` in sample minutes. Keep its configured half-width in minutes. Outside the bracket retain the ordinary native-RT matching rule and label its basis. A missing, overlapped or ambiguous peak stays unresolved under existing rules. An anchor records the user's pairing for alignment. Its existence alone does not establish analyte identity.
+- Use the same expected-time calculation for suggestion, override validation in working evidence, conflict detection, matrix construction and final review. Preserve explicit manual decisions, including deliberately unresolved matches. If a previous override now conflicts, show the conflict for review and preserve its reason. Inspect consumers of the shared functions and keep existing callers and old records compatible.
+- Applying, changing or removing alignment recomputes the comparison only for affected data. Do not send Analyze, create another working integration job or modify the integration fingerprint. Raw apex RT, area, raw height, signal, area units and integration boundaries retain their measured values. Changing the selected peak can legitimately change a matrix or report cell. Expose which peak supplied the value.
+
+### M4 · Pin provenance and reproduce the saved result
+
+- Extend the working schema and types compatibly. Store applied alignment per sample with standard and sample source/result pins, peak-table revisions or equivalent fingerprints, stable peak identifiers and native apex times, algorithm/version and bracket policy. The server resolves pins, checks access and computes the authoritative transform. A caller-supplied slope or a peak label alone cannot authorize a match. Capture actor and time through the existing revision/provenance path.
+- Make the applied transform and its inputs part of evidence and decision identity while keeping transient visual state separate. Reopen the working analysis and reproduce it. Integrating a replacement sample, changing the standard, changing the referenced peak table, or losing access must invalidate that pairing before it can influence further results. A stale write must not attach to a different sample. Allow explicit clear/review and preserve unrelated samples.
+- Freeze the reviewed state with the comparison. The report and existing exports must distinguish measured RT from alignment-predicted RT, retain match basis and source references, and allow reconstruction from frozen evidence. Preserve old report readability and published values when later working alignments change. Follow the existing save/review path and permissions.
+
+### M5 · Prove it in the normal UI and package delivery
+
+- Extend the working analyzer/overlay tests and server comparison/finalization tests. Exercise inverse mapping of a zoomed window, exclusions, the two directions of scaling, legacy shifts, manual reasons, missing peaks, duplicate candidates, expired pins, reload, frozen evidence and old unaligned records.
+- Add `app/e2e/gc-rt-alignment.spec.ts`. Use the normal `/runs/RUN-RT-ALIGNMENT-QA/analysis` route in an isolated preview on port 5199. Use three independently timed samples, switch the active sample, pick two landmarks by UI, inspect the third, toggle the original, preview and cancel, then apply to one and save. Assert numerically that both anchors line up and the held-out peak has the expected residual. Ensure another sample and the shared standard are unchanged. Reopen the saved result and compare peak identifiers, native measurements and source hashes. Exercise clear/undo.
+- Record before/after screenshots, preserved measurement values, original job counts, alignment coefficients, sample-specific match outcomes and saved-report readback. Use the same signed-in fixture and application components that reviewers can exercise in the preview. Keep the preview available through independent review. No writes to the scientist's live samples are needed.
+- Supply a focused patch against the pinned isolated baseline and identify any overlap with the tab-continuity changes to the analyzer. Verify against current integration source before promotion. Report Pi verification and live `:5174` verification separately. Only mark live after promotion and a disposable smoke test through the actual GC screen.
+
+The feature passes when the scientist can align the same standard differently for three samples, see where each alignment holds, and trace any changed provisional assignment to the original measured peak without triggering another integration.

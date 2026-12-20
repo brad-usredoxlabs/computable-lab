@@ -8,6 +8,9 @@ import { WorkspaceTabStrip } from "../../shared/shell/WorkspaceTabStrip";
 import { HarnessChatPane } from "../../agent/HarnessChatPane";
 import { useAgentTask } from "../../agent/AgentTaskProvider";
 import { useSurfaceChat } from "../../agent/useSurfaceChat";
+import { useRegisterWorkspaceContext, useWorkspaceContext } from "../../shared/shell/workspaceContext/WorkspaceContextResolver";
+import { workspaceParentResolver } from "../../shared/shell/workspaceContext/workspaceParentResolver";
+import { workspaceChatIdentifiers } from "../../shared/shell/workspaceContext/workspaceChatContext";
 import { GcAnalysisHistoryBoards } from "./GcAnalysisHistory";
 import { GcRetainedAnalysis } from "./GcRetainedAnalysis";
 import type { GcSampleInput } from "./GcSampleCollection";
@@ -32,6 +35,30 @@ export function GcAnalysisPage() {
   const candidates = owner?.actions.filter(a => a.adapterId === "gc-analysis" && a.input.runId === runId);
   const selected = actionId ? candidates?.find(a => a.actionId === actionId) : candidates?.at(-1);
   const current = !!selected && state?.activeTaskId === owner?.taskId && owner?.currentActionId === selected.actionId;
+  const tabs = useOptionalOpenTabs();
+  // M1/M5 — the page publishes the identifiers IT owns for its tab (the live
+  // working-analysis owner may lead the tab's stamped copy), and the chat
+  // payload mirrors the strip's resolved context (the same resolver the host
+  // uses, including the server's authorized-parent answer).
+  const activeEntry = tabs?.state.tabs.find(e => e.tab.id === tabs.state.activeTabId);
+  const gcTabId =
+    activeEntry?.tab.kind === "gc-analysis" && activeEntry.tab.runId === runId
+      ? activeEntry.tab.id
+      : "gc-analysis:" + runId;
+  useRegisterWorkspaceContext(runId ? gcTabId : null, {
+    runId,
+    ...(state?.conversationId || owner?.taskId || selected?.actionId
+      ? {
+          analysisOwner: {
+            ...(state?.conversationId ? { conversationId: state.conversationId } : {}),
+            ...(owner?.taskId ? { taskId: owner.taskId } : {}),
+            ...(selected?.actionId ? { actionId: selected.actionId } : {}),
+          },
+        }
+      : {}),
+  });
+  const { context: workspaceContext } = useWorkspaceContext({ resolveParent: workspaceParentResolver });
+  const workspaceIdentifiers = workspaceChatIdentifiers(workspaceContext);
   useSurfaceChat(
     {
       endpoint: task?.view?.state.binding.endpoint ?? "event-editor",
@@ -39,13 +66,17 @@ export function GcAnalysisPage() {
       aiContext: {
         surface: "analysis",
         summary: "Inspect GC sample chromatograms and measured compound areas",
-        surfaceContext: { runId },
+        surfaceContext: {
+          runId,
+          ...(workspaceContext.state === "resolved" || workspaceContext.state === "inaccessible" || workspaceContext.state === "unknown-relationship"
+            ? { workspace: workspaceIdentifiers }
+            : {}),
+        },
       },
     },
     2,
   );
   const admission = useWorkflowAdmission("gc-analysis", state?.conversationId, selected);
-  const tabs = useOptionalOpenTabs();
   const requestedConversation = params.get("agentConversation");
   const sessionReady = useSessionReady();
   const savedTab = tabs?.state.tabs.find(entry => entry.tab.id === tabs.state.activeTabId)?.tab;

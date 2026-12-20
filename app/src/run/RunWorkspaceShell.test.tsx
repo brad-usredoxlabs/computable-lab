@@ -24,6 +24,34 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+describe('RunWorkspaceShell (Principle 14 primary controls)', () => {
+  it('renders primaryControls beside — never inside — the collapsed Run controls menu', () => {
+    const primary = <button type="button" data-testid="primary-door">Edit deck</button>
+    const secondary = <button type="button" data-testid="secondary-control">Role bindings</button>
+    render(
+      <RunWorkspaceShell controls={<div className="run-workspace-toolbar">{secondary}</div>} primaryControls={primary}>
+        <div>stage</div>
+      </RunWorkspaceShell>,
+    )
+    const workspaceControls = appShellProps.props.workspaceControls as ReactNode
+    expect(workspaceControls, 'workspace controls are forwarded to AppShell').toBeTruthy()
+    const { container } = render(<>{workspaceControls}</>)
+    const menu = container.querySelector('details.workspace-controls')
+    expect(menu, 'secondary controls ride in the contextual menu').toBeTruthy()
+    expect(menu?.querySelector('[data-testid="secondary-control"]'), 'the secondary control is inside the menu').toBeTruthy()
+    expect(menu?.querySelector('[data-testid="primary-door"]')).toBeNull()
+    const primaryNode = container.querySelector('[data-testid="primary-door"]')
+    expect(primaryNode, 'the primary control renders outside the menu').toBeTruthy()
+    expect(primaryNode?.closest('details'), 'the primary control is not inside any collapsed details').toBeNull()
+    expect(menu?.hasAttribute('open'), 'the contextual menu stays collapsed by default').toBe(false)
+  })
+
+  it('forwards no workspaceControls when neither controls nor primaryControls exist', () => {
+    render(<RunWorkspaceShell><div>stage</div></RunWorkspaceShell>)
+    expect(appShellProps.props.workspaceControls).toBeUndefined()
+  })
+})
+
 describe('RunWorkspaceShell (three-pane forwarding)', () => {
   it('forwards distinct navPane / leftPane / rightPane slots to AppShell', () => {
     const nav = <div data-testid="navpane" />

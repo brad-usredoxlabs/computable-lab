@@ -39,7 +39,8 @@ import {
   nudgeSplitPct,
   splitPctFromDrag,
 } from './splitGeometry'
-import BranchQuestionsPanel from './protocol-review/BranchQuestionsPanel'
+import { ProjectionTapTabEditor } from '../editor/taptab/TapTabEditor'
+import BranchQuestionsPanel, { type ResolvedReviewBranch } from './protocol-review/BranchQuestionsPanel'
 import { SemanticDraftPanel } from './protocol-review/SemanticDraftPanel'
 import { SaidFactsPane } from './protocol-review/SaidFactsPane'
 import {
@@ -114,6 +115,7 @@ export function VendorPdfReviewPage({ embedded = false }: VendorPdfReviewPagePro
   // Handbook artifacts back several trees (one per protocol section, same
   // sha256). The reviewer picks which protocol to work through; singular
   // review fields then mirror that choice.
+  const [resolvedBranch, setResolvedBranch] = useState<ResolvedReviewBranch | null>(null)
   const [reviewTreeIndex, setReviewTreeIndex] = useState(0)
   const [reviewLoading, setReviewLoading] = useState(false)
   const [reviewError, setReviewError] = useState<string | null>(null)
@@ -1075,6 +1077,8 @@ export function VendorPdfReviewPage({ embedded = false }: VendorPdfReviewPagePro
                 </p>
               ) : null}
               <SemanticDraftPanel
+                key={semanticView.xdr.recordId + ':' + semanticView.candidateIndex}
+                envelope={semanticView.xdr}
                 xdrRecordId={semanticView.xdr.recordId}
                 candidateIndex={semanticView.candidateIndex}
                 draft={semanticView.draft}
@@ -1121,7 +1125,8 @@ export function VendorPdfReviewPage({ embedded = false }: VendorPdfReviewPagePro
               />
               {recordId ? (
                 <div className="vpdf-review__questions">
-                  {reviewLoading ? (
+                  {reviewLoading && activeReview && <p role="status">Updating the selected branch…</p>}
+                  {reviewLoading && !activeReview ? (
                     <p className="vpdf-review__hint">Reading the document’s questions…</p>
                   ) : reviewError ? (
                     <p className="vpdf-review__error" role="alert">
@@ -1137,12 +1142,12 @@ export function VendorPdfReviewPage({ embedded = false }: VendorPdfReviewPagePro
                           <span>Protocol </span>
                           <select
                             value={reviewTreeIndex}
-                            onChange={(e) => setReviewTreeIndex(Number(e.target.value))}
+                            onChange={(e) => { setResolvedBranch(null); setReviewTreeIndex(Number(e.target.value)) }}
                             data-testid="vpdf-tree-select"
                           >
                             {(review.trees ?? []).map((entry, i) => (
                               <option key={entry.tree.recordId} value={i}>
-                                {entry.tree.documentId.split('__').pop() ?? entry.tree.recordId}
+                                {entry.tree.documentId.split('__').pop()?.replace(/[-_]+/g, ' ') ?? entry.tree.recordId}
                                 {' '}({entry.proposals.length} proposal{entry.proposals.length === 1 ? '' : 's'})
                               </option>
                             ))}
@@ -1150,6 +1155,8 @@ export function VendorPdfReviewPage({ embedded = false }: VendorPdfReviewPagePro
                         </label>
                       ) : null}
                       <BranchQuestionsPanel
+                        key={activeReview?.tree.recordId}
+                        onResolved={setResolvedBranch}
                         axes={activeReview?.tree.axes ?? []}
                         proposals={activeReview?.proposals ?? []}
                         gap={
@@ -1160,6 +1167,14 @@ export function VendorPdfReviewPage({ embedded = false }: VendorPdfReviewPagePro
                         onRedrafted={() => setReviewToken((n) => n + 1)}
                         {...(activeReview?.tree ? { onBuildBranch: buildBranchForChoices } : {})}
                       />
+                      {projection && resolvedBranch?.proposal?.resolvedCandidate && !reviewLoading && (
+                        <section aria-label="Selected source text">
+                          <ProjectionTapTabEditor key={resolvedBranch.proposal.recordId}
+                            blocks={projection.blocks} slots={projection.slots}
+                            data={{...resolvedBranch.proposal.resolvedCandidate}}
+                            disabled onUpdate={() => {}} />
+                        </section>
+                      )}
                       {/* VPDF-3 (D5, task (6)): the gap line now carries the
                           affordance it always told you to run — the real intake
                           runner for THIS document (no LLM, re-derives from the

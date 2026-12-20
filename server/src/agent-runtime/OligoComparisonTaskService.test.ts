@@ -12,6 +12,8 @@ import {ChatTaskService} from './ChatTaskService.js';
 import {OligoComparisonTaskService} from './OligoComparisonTaskService.js';
 import {InteractionController} from './InteractionController.js';
 import {taskRoot} from './WorkspaceTaskEntry.js';
+import {interactionAdapter} from './InteractionAdapters.js';
+import {nativeProposalContract,validateNativeProposal,NATIVE_CONTEXT_SCHEMA} from './NativeProposal.js';
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[],actor='USR-CONTRACT';
 afterEach(async()=>{vi.restoreAllMocks();await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 const common='https://computable-lab.com/schema/computable-lab/',bio='https://computable-lab.com/schema/bio/';
@@ -105,6 +107,54 @@ it('preserves a confirmed failure, refuses implicit reruns and uses an explicit 
  const count=(await f.ctx.store.list({kind:'analysis-run'})).length;await f.service.restoreRead(f.owner.conversationId);await expect(f.save()).rejects.toThrow(/failed|attempt/);expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(count);
  await expect(f.save({operation:'run-comparison',newAttempt:true})).rejects.toThrow();expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(count+1);
 },60000);
+it('enrolls the native AI evidence context with observed sources, producing settings and the semantics contract',async()=>{
+ const f=await setup();
+ const context=await f.service.chatContext(f.owner.conversationId) as Record<string,unknown>;
+ expect(context.contextVersion).toBe(1);
+ expect(f.ctx.validator.validate(context,NATIVE_CONTEXT_SCHEMA).valid,JSON.stringify(f.ctx.validator.validate(context,NATIVE_CONTEXT_SCHEMA).errors)).toBe(true);
+ const sources=context.displayedSources as Array<Record<string,unknown>>;
+ expect(sources.map(source=>source.role)).toContain('source-alignment');
+ expect(sources.some(source=>String(source.role).startsWith('oligo:'))).toBe(true);
+ for(const source of sources){expect(typeof source.revision).toBe('string');expect(await f.ctx.store.get(String(source.recordId))).toBeTruthy()}
+ const producing=context.producing as Record<string,unknown>;
+ expect(producing.sourceAlignmentId).toBe('ANR-BASE');
+ expect(object(producing.endpoint)).toMatchObject({recordId:'EP-OLIGO'});
+ const contract=context.engineContract as Record<string,any>;
+ expect(contract.known).toBe(true);expect(contract.engine.id).toBe('mafft');
+ expect(String(contract.semantics.placement)).toContain('fixed-backbone');
+ expect((context.evidenceLimits as string[]).length).toBeGreaterThan(0);
+ expect(await f.ctx.store.list({kind:'analysis-run'})).toHaveLength(1);
+},30000);
+it('inspects the displayed evidence through the read-only tool and refuses stale sources with 409',async()=>{
+ const f=await setup();
+ const identities=async()=>(await f.ctx.store.list({kind:'analysis-run'})).map(record=>record.recordId);
+ const before=await identities();
+ const tools=await f.service.chatReadTools(f.owner.conversationId);
+ expect(tools).toBeTruthy();expect(tools!.definitions.map(definition=>definition.function.name)).toEqual(['inspect_oligo_placement']);
+ const settings=await tools!.execute('inspect_oligo_placement',{section:'settings'}) as Record<string,any>;
+ expect(settings.settings.policy).toMatchObject({forbidInternalQueryGaps:true,forbidUnmappedQueryBases:true});
+ expect(settings.settings.hardConstraints).toBeTruthy();
+ const sources=await tools!.execute('inspect_oligo_placement',{section:'sources'}) as Record<string,any>;
+ expect((sources.sources as unknown[]).length).toBeGreaterThan(0);
+ const placements=await tools!.execute('inspect_oligo_placement',{section:'placements'}) as Record<string,any>;
+ expect(String(placements.diagnostic)).toMatch(/No comparison|has not run/);
+ expect(await identities()).toEqual(before);
+ const record=await f.sequences.read(String(f.oligo.recordId));
+ await f.ctx.store.update({envelope:{...record,payload:{...object(record.payload),label:'Changed elsewhere'}},message:'Source drift'});
+ await expect(tools!.verifyCurrent()).rejects.toMatchObject({status:409});
+ await expect(tools!.execute('inspect_oligo_placement',{section:'sources'})).rejects.toMatchObject({status:409});
+ expect(await identities()).toEqual(before);
+},30000);
+it('keeps the native proposal at preparation and leaves MAFFT execution an explicit native gesture',async()=>{
+ const f=await setup();
+ const spec=await interactionAdapter(f.ctx,'oligo-comparison');
+ const contract=nativeProposalContract(f.ctx,'oligo-comparison',spec)!;
+ expect(contract.operations.map(operation=>operation.id)).toEqual(['prepare_oligo_placement']);
+ expect(() => validateNativeProposal(f.ctx,spec,{operation:'run-comparison'})).toThrow(/not declared/);
+ const review=await f.compile();
+ expect(review.compiled.canAccept,JSON.stringify(review.compiled.diagnostics)).toBe(true);
+ expect((await f.ctx.store.list({kind:'analysis-run'})).map(record=>record.recordId)).toEqual(['ANR-BASE']);
+},30000);
 it.skipIf(!process.env.CL_TEST_MAFFT)('runs real MAFFT once, verifies every base/score and output ownership, returns to the original conversation and restores lost completion',async()=>{
  const f=await setup(),review=await f.compile();await f.native.accept(tuple(review.compiled));
  let c=await f.current();const runId=String(object(c.action.workingValues.execution).runId);

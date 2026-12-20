@@ -103,3 +103,38 @@ $defs:
         type: array
         uniqueItems: true
         items: {type: string, pattern: '^ARQ-[A-F0-9]{32}$'}
+  journeyCompilation:
+    type: object
+    additionalProperties: false
+    required: [actor, planId, revision, inputHash, candidateHash, origin, steps, recordedAt]
+    properties:
+      actor: {type: string, minLength: 1}
+      planId: {type: string, pattern: '^PJ-[a-f0-9]{24}$'}
+      revision: {type: integer, minimum: 1}
+      # Present only when a configured model selected the route; never invented.
+      plannerModel: {type: string, minLength: 1}
+      # Hash of the planning input (prompt + message identity + route), never the text.
+      inputHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      # Hash of the candidate route identity (route id + declared edge bindings).
+      candidateHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      origin:
+        type: object
+        additionalProperties: false
+        required: [requestId, routeId, messageId]
+        properties:
+          requestId: {type: string, minLength: 1}
+          routeId: {type: string, minLength: 1}
+          messageId: {type: string, minLength: 1}
+      steps:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, component, title, status]
+          properties:
+            id: {type: string, minLength: 1}
+            component: {type: string, minLength: 1}
+            title: {type: string, minLength: 1}
+            status: {enum: [expected, current, waiting, ready, completed, blocked]}
+      recordedAt: {type: string, minLength: 1}

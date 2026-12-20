@@ -103,3 +103,71 @@ properties:
     description: "Optional study-level attachments (charter, plan, references)."
     items:
       $ref: "./datatypes/file-ref.schema.yaml"
+
+  inquiry:
+    description: Ordered project reasoning. Earlier entries are retained when a scientist revises a hypothesis.
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, type, text, recordedAt, recordedBy]
+      properties:
+        id: { type: string, pattern: '^[A-Za-z0-9_-]{1,96}$' }
+        type: { enum: [question, hypothesis, prediction, observation, interpretation, gap, decision, intent] }
+        text: { type: string, minLength: 1, maxLength: 4000 }
+        questionId: { type: string, minLength: 1 }
+        revises: { type: string, minLength: 1 }
+        rationale: { type: string, minLength: 1, maxLength: 2000 }
+        occurredOn: { type: string, format: date }
+        recordedAt: { type: string, format: date-time }
+        recordedBy: { type: string, minLength: 1 }
+        aiReview:
+          type: object
+          description: Server-stamped origin of a scientist-reviewed AI suggestion.
+          additionalProperties: false
+          required: [model, edited, projectSha]
+          properties:
+            model: { type: string, minLength: 1 }
+            edited: { type: boolean }
+            projectSha: { type: string, minLength: 1 }
+        basis:
+          type: array
+          uniqueItems: true
+          items: { type: string, minLength: 1 }
+        assessment:
+          type: object
+          additionalProperties: false
+          required: [hypothesisId, bearing]
+          properties:
+            hypothesisId: { type: string, minLength: 1 }
+            bearing: { enum: [supports, challenges, qualifies, inconclusive] }
+        outcome:
+          type: array
+          description: Server-pinned run, experiment, design, result and any analysis lineage at observation review.
+          minItems: 4
+          maxItems: 37
+          items:
+            type: object
+            additionalProperties: false
+            required: [recordId, kind, sha, revisionId]
+            properties:
+              recordId: { type: string, minLength: 1 }
+              kind: { enum: [run, experiment, local-protocol, event-graph, analysis-output-artifact, analysis-run, data-reference] }
+              sha: { type: string, minLength: 1 }
+              revisionId: { type: string, minLength: 1 }
+        source:
+          type: object
+          description: A reference to an existing record at the reviewed content revision.
+          additionalProperties: false
+          required: [recordId, sha]
+          properties:
+            recordId: { type: string, minLength: 1, maxLength: 256 }
+            sha: { type: string, minLength: 1, maxLength: 256 }
+      if:
+        properties:
+          type: { const: question }
+      then:
+        not:
+          required: [questionId]
+      else:
+        required: [questionId]

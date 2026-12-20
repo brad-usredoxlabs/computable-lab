@@ -34,7 +34,12 @@ properties:
 
   action:
     type: string
-    enum: [ executed, reviewed, approved, verified, released, witnessed, acknowledged ]
+    # deviation_closed added by Controls & QMS Plan 5: the deviation-control
+    # lifecycle's close transition is signature-gated on this distinct action
+    # (schema/core/lifecycles/deviation-control.lifecycle.yaml). Enum extension
+    # only — the same pattern released_effective used for document-controlled
+    # -signing. No new lifecycle-engine or signature-handling concept.
+    enum: [ executed, reviewed, approved, verified, released, released_effective, witnessed, acknowledged, deviation_closed ]
 
   meaning:
     type: object
@@ -43,7 +48,7 @@ properties:
     properties:
       code:
         type: string
-        enum: [ executed, reviewed, approved, verified, released, witnessed, acknowledged ]
+        enum: [ executed, reviewed, approved, verified, released, released_effective, witnessed, acknowledged, deviation_closed ]
       statement:
         type: string
 

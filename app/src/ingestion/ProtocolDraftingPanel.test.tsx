@@ -5,7 +5,19 @@ const controller=vi.hoisted(()=>({value:null as any}))
 vi.mock('../agent/AgentTaskProvider',()=>({useAgentTask:()=>controller.value}))
 vi.mock('../shared/api/client', () => ({ apiClient: api }))
 vi.mock('./ProtocolAcceptancePanel', () => ({ ProtocolAcceptancePanel: () => <section>Save review</section> }))
-vi.mock('../editor/taptab/TapTabEditor', () => ({ ProjectionTapTabEditor: ({ data, onUpdate }: { data: { title: string; steps: unknown[] }; onUpdate: (value: unknown) => void }) => <><input aria-label="Protocol title" value={data.title} onChange={event => onUpdate({ ...data, title: event.target.value })} /><p>Editable steps: {data.steps.length}</p></> }))
+// The mock mirrors the REAL native editor's behavior: it owns an internal
+// step list captured at mount (useRef) and emits THAT list on edit — a later
+// structural omission must not be resurrected by an editor save (run-12
+// regression: the omitted step rode back into the saved local method).
+vi.mock('../editor/taptab/TapTabEditor', async () => {
+  const { useRef } = await import('react')
+  return {
+    ProjectionTapTabEditor: ({ data, onUpdate }: { data: { title: string; steps: Array<{ stepId: string }> }; onUpdate: (value: unknown) => void }) => {
+      const captured = useRef(data)
+      return <><input aria-label="Protocol title" value={data.title} onChange={event => onUpdate({ ...captured.current, title: event.target.value })} /><p>Editable steps: {captured.current.steps.length}</p></>
+    },
+  }
+})
 vi.mock('./LocalMethodFields',()=>({LocalMethodFields:({value,onChange}:any)=><><input aria-label="Local rationale" value={value.rationale} onChange={e=>onChange({...value,rationale:e.target.value})}/><input aria-label="Local origin" value={value.originId??''} onChange={e=>onChange({...value,originId:e.target.value})}/></>}))
 import { ProtocolDraftingPanel } from './ProtocolDraftingPanel'
 const base = { token: 'checkpoint-1', sourceToken: 'source-1', source: { id: 'VPDF-ONE', title: 'Manual' }, authoring: { phase: 'choosing' }, candidate: { steps: [{}, {}, {}] }, family: null, questions: [{ axisId: 'cells', question: 'Which cells?', evidence: [{ quote: 'Adherent or suspension cells', page: 2 }], conditions: [{ id: 'adherent', label: 'Adherent' }, { id: 'suspension', label: 'Suspension' }] }], choices: {}, complete: false, stale: false, preview: null }
@@ -85,6 +97,22 @@ it('restores pending unvalidated edits without automatically writing the native 
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,700))});expect(native).not.toHaveBeenCalled();expect(api.updateProtocolAuthoring).not.toHaveBeenCalled();
 });
 
+it('keeps a structural omission after a later native-editor edit saves (run-12 regression)', async () => {
+  const ready = { ...base, complete: true, choices: { cells: 'adherent' }, family: { title: 'Whole family', steps: [{}, {}] }, preview: { draft: { kind: 'protocol', recordId: 'PRT-preview', title: 'Selected draft', steps: [{ stepId: 'step-001', label: 'Treat cells' }, { stepId: 'step-005', label: 'Optional: fix cells' }] }, materials: [], equipment: [], labware: [], sourceSteps: [] } }
+  api.getProtocolAuthoring.mockResolvedValue(ready)
+  api.updateProtocolAuthoring.mockImplementation(async (_id, input) => ({ ...ready, token: 'checkpoint-3', preview: { ...ready.preview, draft: input.draft } }))
+  render(<ProtocolDraftingPanel runId="RUN-ONE" onGotoPage={vi.fn()} />)
+  await screen.findByText('Editable steps: 2')
+  fireEvent.click(screen.getByRole('button', { name: 'Omit Optional: fix cells' }))
+  // The structural list re-syncs the working draft from the server…
+  await waitFor(() => expect(api.updateProtocolAuthoring).toHaveBeenCalledWith('RUN-ONE', expect.objectContaining({ operation: 'edit', draft: expect.objectContaining({ steps: [expect.objectContaining({ stepId: 'step-001' })] }) })))
+  // …but the native editor's INTERNAL list is stale until it remounts; a save
+  // triggered from it must not resurrect the omitted step.
+  fireEvent.change(screen.getByLabelText('Protocol title'), { target: { value: 'Edited draft' } })
+  await waitFor(() => expect(api.updateProtocolAuthoring).toHaveBeenCalledWith('RUN-ONE', expect.objectContaining({ operation: 'edit', draft: expect.objectContaining({ title: 'Edited draft' }) })))
+  const last = api.updateProtocolAuthoring.mock.calls.at(-1)![1] as { draft: { steps: Array<{ stepId: string }> } }
+  expect(last.draft.steps.map(step => step.stepId)).not.toContain('step-005')
+})
 it('retains later local review fields while earlier controller saves are delayed',async()=>{
  const ready={...base,complete:true,family:{steps:[{}]},authoring:{phase:'review',edited:true},preview:{draft:{kind:'protocol',recordId:'PRT-preview',title:'Draft',steps:[{stepId:'stain',label:'Stain'}]},materials:[],equipment:[],labware:[],sourceSteps:[]}};
  api.getProtocolAuthoring.mockResolvedValue(ready);

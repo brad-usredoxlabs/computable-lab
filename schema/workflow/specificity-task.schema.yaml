@@ -12,6 +12,94 @@ properties:
   review:
     $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
 $defs:
+  # Native proposal payload for the reviewed preparation only. Running the
+  # checks (run-checks) and saving findings stay separate native gestures;
+  # acceptance only stores the reviewed scope and queued runs.
+  prepare:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - label
+    - designRef
+    - comparatorRef
+    - scopeDescription
+    - exclusions
+    - checks
+    properties:
+      operation:
+        const: prepare_specificity
+      projectIds:
+        type: array
+        items: {type: string, minLength: 1}
+      label: {type: string, minLength: 1}
+      designRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: primer-design-decision}
+          id: {type: string, minLength: 1}
+      comparatorRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: sequence-collection}
+          id: {type: string, minLength: 1}
+      scopeDescription: {type: string, minLength: 1}
+      exclusions:
+        type: object
+        additionalProperties: {type: string, minLength: 1}
+      checks:
+        $ref: https://computable-lab.com/schema/bio/specificity-parameters.schema.yaml
+  # Native proposal payload for the reviewed scientific save of already
+  # succeeded, in-scope check results. It never executes an engine.
+  save_findings:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - label
+    - scopeRef
+    - runRefs
+    properties:
+      operation:
+        const: save_specificity_findings
+      label: {type: string, minLength: 1}
+      scopeRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: specificity-scope}
+          id: {type: string, minLength: 1}
+      runRefs:
+        type: object
+        minProperties: 1
+        additionalProperties: false
+        properties:
+          blastn: &runRef
+            type: object
+            additionalProperties: false
+            required: [kind, type, id]
+            properties:
+              kind: {const: record}
+              type: {const: analysis-run}
+              id: {type: string, minLength: 1}
+          pcr: *runRef
+      notes: {type: string}
+      supersedes:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: specificity-decision}
+          id: {type: string, minLength: 1}
   scope:
     type: object
     additionalProperties: false

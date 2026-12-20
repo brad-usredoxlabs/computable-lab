@@ -7,6 +7,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { apiClient } from '../../shared/api/client'
 import { OpenTabsProvider, tabsStorageKey } from './OpenTabsContext'
 import { SurfaceIndicator } from './SurfaceIndicator'
+import { AppShell } from './AppShell'
+import { ThemeProvider } from './useTheme'
 
 const MOCK_SURFACES = {
   surfaces: [
@@ -73,6 +75,37 @@ describe('SurfaceIndicator', () => {
     expect(chip.getAttribute('title')).toBe('Project STU-1')
     // /claims is the knowledge surface — the pill used to report "project".
     expect((await screen.findByTestId('surface-indicator')).getAttribute('data-surface')).toBe('knowledge')
+  })
+
+  it('the workspace header shows the persistent strip INSTEAD of the legacy chip — no duplicate "where am I" widgets', async () => {
+    // The plan's replacement gate: the workspace topbar renders the new
+    // WorkspaceContextHost strip (settled-tab + page-owned + server-parent
+    // resolution) and NOT the legacy SurfaceIndicator chip, whose project
+    // segment used the most-recently-VISITED fallback the strip replaces.
+    // The legacy component stays available for direct-mount hosts OUTSIDE
+    // the workspace header (the unit tests above keep it pinned).
+    render(
+      <MemoryRouter>
+        <ThemeProvider>
+          <OpenTabsProvider>
+            <AppShell
+              brand="Run"
+              layout="workspace"
+              leftPane={<div data-testid="action" />}
+              rightPane={<div data-testid="chat" />}
+            />
+          </OpenTabsProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByTestId('workspace-context-strip')).toBeTruthy()
+    expect(screen.queryByTestId('surface-indicator')).toBeNull()
+    // Exactly ONE persistent "where am I" widget in the header.
+    const surfaces = document.querySelectorAll('.topbar__surface')
+    expect(surfaces).toHaveLength(1)
+    expect(
+      surfaces[0].querySelectorAll('[data-testid="workspace-context-strip"], [data-testid="surface-indicator"]'),
+    ).toHaveLength(1)
   })
 })
 

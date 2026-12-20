@@ -3,6 +3,7 @@ import type { AppContext } from '../server.js';
 import type { RecordEnvelope } from '../store/types.js';
 import { stagingStore } from '../drafts/StagingStore.js';
 import { RecordRevisionService, contentHash, controlledContent, object, withRecordLock } from '../revisions/RecordRevisionService.js';
+import { deriveWellContext, resolveSourceEventGraph, type DeriveWellContextInput } from './deriveWellContext.js';
 
 const BASE = 'https://computable-lab.com/schema/computable-lab/';
 type Ref = { kind: 'record'; id: string; type: string; label?: string; revisionRef?: { kind: 'record'; type: 'record-revision'; id: string } };
@@ -22,6 +23,12 @@ export interface RoleDesignation {
   calibration?: { standardLevel?: string; nominalValue?: number; nominalUnit?: string };
   sourceVersions?: Record<string, string>;
   supersedesRef?: Ref;
+  /** Controls Plan 3 (M2): per-field epistemic sources from the AI control
+   * translator (derived-from-event-graph / vendor-or-ontology-metadata /
+   * ai-proposed-scientist-accepted). Rides the generated CTX-* open
+   * properties map — the declared zero-schema-change carrier; the WRA
+   * payload stays schema-closed. */
+  epistemicSources?: Array<{ field: string; source: string; detail?: string }>;
 }
 export class DesignationError extends Error {
   constructor(public code: string, message: string, public status = 422) { super(message); }
@@ -56,9 +63,14 @@ export class RoleAssignmentService {
       }
       // The ordinary store uses these same source locks for edits. Lock in a
       // stable order; re-read/check inside the region immediately before save.
-      const declaredReadouts = refs(object((await this.ctx.store.get(input.measurementContextRef.id))?.payload).readout_def_refs);
+      const measurementRecord = await this.ctx.store.get(input.measurementContextRef.id);
+      const declaredReadouts = refs(object(measurementRecord?.payload).readout_def_refs);
+      // The event graph that will derive the generated context is a locked,
+      // revision-pinned source too (deterministic resolution, see write()).
+      const graphResolution = await resolveSourceEventGraph(this.ctx.store, this.derivationInput(input, measurementRecord));
       const ids = [...new Set([input.measurementContextRef.id, ...declaredReadouts.map(r => r.id), ...input.subjectRefs.filter(r => r.type !== 'well-selection').map(r => r.id),
-        ...(input.contextRoleRef ? [input.contextRoleRef.id] : []), ...(input.supersedesRef ? [input.supersedesRef.id] : [])])].sort();
+        ...(input.contextRoleRef ? [input.contextRoleRef.id] : []), ...(input.supersedesRef ? [input.supersedesRef.id] : []),
+        ...(graphResolution.graph ? [graphResolution.graph.recordId] : [])])].sort();
       const lock = async (index: number): Promise<ReturnType<RoleAssignmentService['result']>> => index === ids.length
         ? this.write(input, assignmentId, requestHash)
         : withRecordLock(this.ctx.store, `write:${ids[index]}`, () => lock(index + 1));
@@ -67,6 +79,21 @@ export class RoleAssignmentService {
 
   });
 }
+
+  /** Derivation input shared by accept()'s lock ordering and write(). */
+  private derivationInput(input: RoleDesignation, measurementRecord: RecordEnvelope | null): DeriveWellContextInput {
+    const m = object(measurementRecord?.payload);
+    const sourceId = String(object(m.source_ref).id ?? '');
+    const subjects = input.subjectRefs ?? [];
+    const wellSelections = subjects.filter(r => r.type === 'well-selection').map(r => r.id.split('#')[1]).filter((w): w is string => Boolean(w));
+    return {
+      sourceRef: { id: sourceId },
+      wellIds: [...new Set(wellSelections)].sort(),
+      ...(subjects.length === 1 && subjects[0]!.type !== 'well-selection'
+        ? { subjectRef: { id: subjects[0]!.id, type: String(subjects[0]!.type) } }
+        : {}),
+    };
+  }
 
   private result(assignment: RecordEnvelope) {
     const p = object(assignment.payload);
@@ -154,9 +181,22 @@ export class RoleAssignmentService {
       const assignments = await store.list({ kind: 'well-role-assignment' });
       if (assignments.some(a => object(object(a.payload).supersedes_ref).id === supersedes!.recordId)) throw new DesignationError('STALE_SOURCE', 'This designation has already been revised. Reload and review it.', 409);
     }
+    // Deterministic well-context derivation from the run event graph.
+    // Resolved through the ordinary store (read-only); the resolved graph is
+    // pinned through the same revision service and locked like every source.
+    // Graph resolution matches accept()'s (source id + non-plate subject id);
+    // the well set comes from the resolved group itself.
+    const derivation = await deriveWellContext(store, {
+      sourceRef: { id: String(object(m.source_ref).id ?? '') },
+      wellIds: isWellGroup ? ((object(group.payload).well_ids as string[]) ?? []) : [],
+      ...(isWellGroup ? {} : { subjectRef: { id: group.recordId, type: String(object(group.payload).kind) } }),
+    });
+    const graphEnvelope = derivation.event_graph_ref ? await store.get(derivation.event_graph_ref.id) : undefined;
     const revisions = new RecordRevisionService(stage.store);
     const pin = async (record: RecordEnvelope, type: string): Promise<Ref> => ({ ...ref(record.recordId, type),
       revisionRef: { kind: 'record', type: 'record-revision', id: (await revisions.capture(record, this.actor, 'research-use')).recordId } });
+    const graphRef = graphEnvelope ? await pin(graphEnvelope, 'event-graph') : undefined;
+    if (graphEnvelope) sourceVersions[graphEnvelope.recordId] = contentHash(graphEnvelope.payload);
     const groupRef = await pin(group, isWellGroup ? 'well-group' : String(object(group.payload).kind));
     const measurementRef = await pin(measurement, 'measurement-context');
     const readoutRef = readoutRecord ? { ...readout, revisionRef: (await pin(readoutRecord, 'readout-definition')).revisionRef! } : readout;
@@ -165,14 +205,31 @@ export class RoleAssignmentService {
     const assertionId = `ASN-${assignmentId.slice(4)}`;
     const contextRef = ref(contextId, 'context');
     const assertionRef = ref(assertionId, 'assertion');
+    const contextMissing = ['Scientific prerequisites have not been evaluated for this designation.',
+      ...readoutRecord ? [] : ['The referenced readout definition has not been recorded.'],
+      ...derivation.missing,
+      ...(input.expectedBehavior ? [] : ['Expected response not recorded for this control.'])];
     const context: RecordEnvelope = { recordId: contextId, schemaId: 'computable-lab/context', payload: {
+      // The kind discriminator lets the ordinary ACL/ownership stamping and
+      // list-by-kind paths recognise generated contexts like every other kind.
+      kind: 'context',
       id: contextId, subject_ref: groupRef,
       createdBy: this.actor,
       ...(m.timepoint ? { timepoint: m.timepoint } : {}),
+      ...(graphRef ? { event_graph_ref: graphRef } : {}),
+      ...(derivation.contents.length ? { contents: derivation.contents } : {}),
+      ...(derivation.total_volume ? { total_volume: derivation.total_volume } : {}),
       properties: { assignment_id: assignmentId, measurement_context_ref: measurementRef,
-        ...(isWellGroup ? { well_ids: object(group.payload).well_ids } : {}) },
-      completeness: 'partial', missing: ['Scientific prerequisites have not been evaluated for this designation.',
-        ...readoutRecord ? [] : ['The referenced readout definition has not been recorded.']],
+        ...(isWellGroup ? { well_ids: object(group.payload).well_ids } : {}),
+        ...(derivation.conditions.length ? { derived_conditions: derivation.conditions } : {}),
+        ...(derivation.eventIds.length ? { event_ids: derivation.eventIds } : {}),
+        ...(derivation.heterogeneous_wells.length ? { heterogeneous_wells: derivation.heterogeneous_wells } : {}),
+        ...(input.epistemicSources?.length ? { epistemic_sources: input.epistemicSources.map(entry => ({
+          field: entry.field, source: entry.source, ...(entry.detail ? { detail: entry.detail } : {}),
+        })) } : {}),
+        per_well_events: derivation.per_well_events },
+      completeness: contextMissing.length === 0 ? 'complete' : 'partial',
+      missing: contextMissing,
     } };
     await put(context);
     const label = input.roleType?.replace(/_/g, ' ');

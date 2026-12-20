@@ -1,19 +1,24 @@
 import {contentHash} from '../revisions/RecordRevisionService.js';
-import type {AppContext} from '../server.js';
+import type {JourneyReadContext} from './readOnlyContext.js';
 import {object,token} from '../revisions/RecordRevisionService.js';
 import {AgentTaskRuntime,AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 import {verifyInteractionReferences} from '../agent-runtime/InteractionAdapters.js';
-import {GenomicsContinuationService} from '../agent-runtime/GenomicsContinuationService.js';
+import {GenomicsContinuationReader} from '../agent-runtime/GenomicsContinuationService.js';
 import {gcReviewContext,gcMeasuredResult,gcHistoricalResult,readGcRunReview,readGcRecord} from '../analysis/GcWorkflow.js';
 import {readGcReview} from '../analysis/GcReview.js';
+// NOTE: PresentationRegistry.ts imports factReaders from this module, so these two
+// modules import each other. That cycle is runtime-safe only because every
+// cross-module use is deferred inside functions (ESM live bindings); do not
+// reference these bindings at module top level.
+import {assertStepConformance,mainStepOrder,type Definition} from './PresentationRegistry.js';
 import type {Execution,FactSet,FactStep,JourneyContext} from './types.js';
 import {taskFacts} from './TaskJourneyFacts.js';
 import {gcAnalysisFacts} from './GcAnalysisJourneyFacts.js';
 export const fact=(id:string,component:string):FactStep=>({id,component,verified:false,current:false,waiting:false,cancelled:false,execution:'idle',freshness:'current',pendingChanges:null,sources:[],canOpen:false});
 const phase=(value:unknown):Execution=>['queued','running','succeeded','failed','uncertain','interrupted'].includes(String(value))?value as Execution:'idle';
-export async function genomicFacts(ctx:AppContext,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
+export async function genomicFacts(ctx:JourneyReadContext,definition:Definition,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
  const state=await new AgentTaskRuntime(ctx,root,actor).get(input.conversationId!),task=state.tasks.find(t=>t.taskId===input.taskId);if(!task)throw new AgentRuntimeError('Journey task is unavailable.',404);
- const graph=await new GenomicsContinuationService(ctx,root,actor).inspect(input.conversationId!,task.taskId),order=['sequence-library','dna-alignment','oligo-comparison','sequence-regions','primer-design','sequence-specificity'],actions=task.actions.filter(a=>order.includes(a.adapterId??''));
+ const graph=await new GenomicsContinuationReader(ctx,root,actor).inspect(input.conversationId!,task.taskId),order=mainStepOrder(definition),actions=task.actions.filter(a=>order.includes(a.adapterId??''));
  if(!actions.length)throw new AgentRuntimeError('This task has no genomic decisions.',422);
  const make=async(a:typeof task.actions[number],child=false)=>{
   const f=fact((child?'action:':'genomics:')+a.actionId,a.adapterId!),done=['consumed','result-ready'].includes(a.status)&&Boolean(a.boundResult);
@@ -26,14 +31,21 @@ export async function genomicFacts(ctx:AppContext,root:string,actor:string,input
   f.canOpen=!!f.href||f.current;f.detail=a.input.revisesActionId?'Revision. Previous accepted evidence and manual work remain available.':f.verified?'Saved native evidence at its original input revisions.':f.waiting?'The later form is retained during an earlier revision.':'Unfinished decisions remain with the native owner.';return f;
  };
  const objective={...fact('objective','objective'),verified:true},steps=[objective,...await Promise.all(actions.map(a=>make(a)))],furthest=Math.max(...actions.map(a=>order.indexOf(a.adapterId!)));
- for(const component of order.slice(furthest+1))steps.push(fact('expected:'+component,component));
+ // Every declared main milestone without a native decision appears as an
+ // expected step, wherever it sits relative to the furthest decision: a gap
+ // in the middle of the journey is still a hole in the map, not a silence.
+ const covered=new Set(actions.map(a=>a.adapterId!));
+ for(const component of order)if(component!=='objective'&&!covered.has(component))steps.push(fact('expected:'+component,component));
  const lanes:FactSet['lanes']=[{id:'main',label:'Genomics journey',steps}];
  for(const parent of actions){const children=task.actions.filter(a=>a.parent?.actionId===parent.actionId);if(children.length)lanes.push({id:'children:'+parent.actionId,label:'Add missing oligos',parentStepId:'genomics:'+parent.actionId,steps:await Promise.all(children.map(a=>make(a,true)))});}
- return {id:task.taskId,title:task.prompt??'Genomics journey',completed:task.status==='completed'&&furthest===order.length-1,cancelled:task.status==='cancelled',lanes};
+ const facts={id:task.taskId,title:task.prompt??'Genomics journey',completed:task.status==='completed'&&furthest===order.length-1,cancelled:task.status==='cancelled',lanes};
+ assertStepConformance(definition,facts);
+ return facts;
 }
-export async function gcFacts(ctx:AppContext,_root:string,actor:string,input:JourneyContext):Promise<FactSet>{
- if(!input.measurementId&&!input.entryId){const run=await readGcRunReview(ctx,actor,input.runId!);const steps=['attach','integrate','identify','compare'].map(c=>fact(c,c));steps[0]!.current=true;return {id:'gc:'+run.run.recordId,title:'GC standard review',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};}
- const context=await gcReviewContext(ctx,actor,input),review=await readGcReview(ctx,actor,input),steps=['attach','integrate','identify','compare'].map(c=>fact(c,c)),[attach,integrate,identify,compare]=steps as [FactStep,FactStep,FactStep,FactStep];
+export async function gcFacts(ctx:JourneyReadContext,definition:Definition,_root:string,actor:string,input:JourneyContext):Promise<FactSet>{
+ const order=mainStepOrder(definition);
+ if(!input.measurementId&&!input.entryId){const run=await readGcRunReview(ctx,actor,input.runId!);const steps=order.map(c=>fact(c,c));steps[0]!.current=true;const facts={id:'gc:'+run.run.recordId,title:'GC standard review',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};assertStepConformance(definition,facts);return facts;}
+ const context=await gcReviewContext(ctx,actor,input),review=await readGcReview(ctx,actor,input),steps=order.map(c=>fact(c,c)),[attach,integrate,identify,compare]=steps as [FactStep,FactStep,FactStep,FactStep]; // positional assignment follows the gc-review.yaml declaration order (attach, integrate, identify, compare); a reordering of declared steps must keep semantic roles aligned
  attach.verified=true;attach.canOpen=true;attach.sources=[{recordId:context.target.recordId,revision:token(context.target)??contentHash(context.target.payload),label:'Attached acquisition'}];
  const latest=review.runs.at(-1),chosen=input.selectedRunId?review.runs.find(r=>r.recordId===input.selectedRunId):[...review.runs].reverse().find(r=>r.status==='succeeded');
  if(input.selectedRunId&&!chosen)throw new AgentRuntimeError('Selected integration does not belong to this acquisition.',422);
@@ -51,7 +63,9 @@ export async function gcFacts(ctx:AppContext,_root:string,actor:string,input:Jou
  }
  if(latest?.status==='failed')integrate.attention='The latest attempt failed. Earlier saved evidence remains available; adjust the settings and run explicitly.';
  const current=!integrate.verified?integrate:!identify.verified?identify:compare;current.current=true;
- return {id:'gc:'+context.target.recordId,title:'GC standard review',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};
+ const facts={id:'gc:'+context.target.recordId,title:'GC standard review',completed:false,cancelled:false,lanes:[{id:'main',label:'GC workflow',steps}]};
+ assertStepConformance(definition,facts);
+ return facts;
 }
 
-export const factReaders:Record<string,(ctx:AppContext,root:string,actor:string,input:JourneyContext)=>Promise<FactSet>>={'gc-review':gcFacts,'gc-analysis':gcAnalysisFacts,genomics:genomicFacts,controller:taskFacts};
+export const factReaders:Record<string,(ctx:JourneyReadContext,definition:Definition,root:string,actor:string,input:JourneyContext)=>Promise<FactSet>>={'gc-review':gcFacts,'gc-analysis':gcAnalysisFacts,genomics:genomicFacts,controller:taskFacts};

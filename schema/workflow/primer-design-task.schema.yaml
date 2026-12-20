@@ -12,6 +12,123 @@ properties:
   review:
     $ref: https://computable-lab.com/schema/computable-lab/workflow/agent-task-runtime.schema.yaml#/$defs/review
 $defs:
+  # Native proposal payload for the reviewed preparation only. Acceptance
+  # stores the reviewed settings and queues the design run; running Primer3
+  # stays a separate explicit native gesture and never happens here.
+  prepare:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - label
+    - referenceId
+    - regionId
+    - endpointRef
+    - settings
+    - regionSetRef
+    properties:
+      operation:
+        const: prepare_primer_design
+      requestId:
+        type: string
+        pattern: ^[A-Za-z0-9_-]{1,100}$
+      projectIds:
+        type: array
+        items: {type: string, minLength: 1}
+      label: {type: string, minLength: 1}
+      referenceId: {type: string, minLength: 1}
+      regionId: {type: string, minLength: 1}
+      regionSetRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: conservation-region-set}
+          id: {type: string, minLength: 1}
+      endpointRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: sequence-endpoint}
+          id: {type: string, minLength: 1}
+      settings:
+        $ref: https://computable-lab.com/schema/bio/primer-design-parameters.schema.yaml
+  # Native proposal payload for the reviewed scientific save of one chosen
+  # candidate from an already succeeded design run. It never executes an
+  # engine; the saved assay keeps the exact region, model, chemistry and
+  # comparator-scope lineage.
+  save_assay:
+    type: object
+    additionalProperties: false
+    required:
+    - operation
+    - label
+    - designRunRef
+    - candidateIndex
+    - readoutRef
+    - modifications
+    properties:
+      operation:
+        const: save_primer_design_assay
+      requestId:
+        type: string
+        pattern: ^[A-Za-z0-9_-]{1,100}$
+      projectIds:
+        type: array
+        items: {type: string, minLength: 1}
+      label: {type: string, minLength: 1}
+      designRunRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: analysis-run}
+          id: {type: string, minLength: 1}
+      candidateIndex: {type: integer, minimum: 0}
+      readoutRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: readout-definition}
+          id: {type: string, minLength: 1}
+      modifications:
+        type: object
+        additionalProperties: false
+        properties:
+          forward_primer:
+            type: array
+            items: &oligoModification
+              type: object
+              additionalProperties: false
+              properties:
+                position:
+                  type: string
+                  enum: [5-prime, 3-prime, internal]
+                label: {type: string, minLength: 1}
+                role:
+                  type: string
+                  enum: [reporter, quencher, other]
+          reverse_primer:
+            type: array
+            items: *oligoModification
+          probe:
+            type: array
+            items: *oligoModification
+      notes: {type: string}
+      supersedes:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: primer-design-decision}
+          id: {type: string, minLength: 1}
   scope:
     type: object
     additionalProperties: false

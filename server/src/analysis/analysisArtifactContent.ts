@@ -10,7 +10,7 @@
  * pinned DREF record (never a user-supplied path or query param); the route is
  * GET-only and read-only (it writes nothing to the store or storage).
  */
-import type { AppContext } from '../server.js';
+import type { ReadContext } from '../readContext.js';
 import { createHash } from 'node:crypto';
 import { AnalysisServiceError } from '../analysis/analysisService.js';
 
@@ -22,7 +22,7 @@ export interface ArtifactContentResult {
 
 /** Read the stored JSON bytes of a data-reference-backed analysis artifact. */
 export async function getAnalysisArtifactContent(
-  ctx: AppContext,
+  ctx: ReadContext,
   artifactId: string,
 ): Promise<ArtifactContentResult> {
   const env = await ctx.store.get(artifactId);

@@ -2,7 +2,7 @@ import {alignmentEvidence} from './SequenceAnalysisInspection.js';
 import {readConservationAlignment} from './ConservationWorkspace.js';
 import {conservationPolicy} from './conservationCompute.js';
 import {SequenceLibraryTaskService} from '../agent-runtime/SequenceLibraryTaskService.js';
-import {libraryCatalog,inspectLibraryRecord,libraryReuseCandidates} from './SequenceLibrary.js';
+import {libraryCatalog,inspectLibraryRecord,libraryReuseCandidates,libraryTargetSet} from './SequenceLibrary.js';
 import {GenomicsContinuationService} from '../agent-runtime/GenomicsContinuationService.js';
 import {SpecificityTaskService} from '../agent-runtime/SpecificityTaskService.js';
 import {SpecificityError} from './specificityEvidence.js';
@@ -35,6 +35,7 @@ export function registerSequenceRoutes(app:FastifyInstance,ctx:AppContext,regist
  app.post('/sequences/library/reuse',handle(async request=>libraryReuseCandidates(ctx,await actor(request),object(request.body).sequences as Array<Record<string,unknown>>,typeof object(request.body).sourceText==='string'?{text:String(object(request.body).sourceText),name:String(object(request.body).sourceName??'')}:undefined)));
  app.get('/sequences/library',handle(async request=>{const q=request.query as {project?:string;scope?:string};return libraryCatalog(ctx,await actor(request),q.scope==='all'?undefined:q.project?[q.project]:[])}));
  app.get('/sequences/library/record/:id',handle(async request=>inspectLibraryRecord(ctx,await actor(request),(request.params as {id:string}).id)));
+ app.get('/sequences/library/target-set/:id',handle(async request=>{const q=request.query as {revision?:string};return libraryTargetSet(ctx,await actor(request),(request.params as {id:string}).id,typeof q.revision==='string'&&q.revision?q.revision:undefined)}));
  app.post('/sequences/library/task/:id/fetch',handle(async request=>new SequenceLibraryTaskService(ctx,taskRoot(ctx),await actor(request)).fetch((request.params as {id:string}).id,request.body,registry)));
  app.post('/sequences/library/task/:id/search',handle(async request=>new SequenceLibraryTaskService(ctx,taskRoot(ctx),await actor(request)).searches().search((request.params as {id:string}).id,request.body,registry)));
  app.get('/sequences/library/task/:id/searches',handle(async request=>new SequenceLibraryTaskService(ctx,taskRoot(ctx),await actor(request)).searches().searchEvidence((request.params as {id:string}).id)));

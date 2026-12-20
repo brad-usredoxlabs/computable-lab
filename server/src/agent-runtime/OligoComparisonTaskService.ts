@@ -8,12 +8,18 @@ import {object,contentHash,token,RecordRevisionService} from '../revisions/Recor
 import {withFileLock} from '../repo/withFileLock.js';
 import {FormDraftService,type CompiledDraft} from '../drafts/FormDraftService.js';
 import {SequenceService} from '../sequences/SequenceService.js';
-import {placementBackbone,placementResidues,executePlacement,verifyPlacementResult} from '../sequences/OligoPlacementWorkspace.js';
+import {placementBackbone,placementResidues,executePlacement,verifyPlacementResult,reopenPlacement} from '../sequences/OligoPlacementWorkspace.js';
+import {oligoPlacementEngineContract,oligoPlacementEvidenceLimits} from '../sequences/oligoPlacementSemantics.js';
+import {evaluatePlacementConstraints,type OligoPlacementEvidence} from '../sequences/oligoPlacement.js';
+import {sequenceConfig} from '../sequences/sequenceRuntime.js';
+import type {NativeReadTools} from '../ai/NativeReadTools.js';
 import {AgentTaskRuntime,AgentRuntimeError} from './AgentTaskRuntime.js';
 import {interactionAdapter,verifyInteractionReferences} from './InteractionAdapters.js';
 import {acceptedActiveTab} from './WorkspaceTaskEntry.js';
 import {projectAgentTask} from './TaskProjection.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
+import {readContinuationSource,ComponentReadinessError} from './ComponentContinuation.js';
+import type {AclSnapshot} from '../security/AuthorizationService.js';
 import type {AgentTaskState,RuntimeTask,RuntimeAction,RuntimeCommand,ReviewReference,BoundResult} from './types.js';
 
 const BASE='https://computable-lab.com/schema/computable-lab/workflow/';
@@ -58,6 +64,16 @@ export class OligoComparisonTaskService {
   });
  }
  get(id:string){return this.restoreRead(id)}
+ /** Native entry readiness for this terminal component: the retained comparison
+  * backbone must be a readable successful saved alignment at its observed
+  * revision. No destination exists, so no handoff source is ever demanded. */
+ async inspectEntry(_inputs:Record<string,unknown>,inspection?:{acl?:AclSnapshot;action?:RuntimeAction}){
+  const action=inspection?.action;if(!action)return {sources:[]};
+  const alignmentRef=object(object(action.input).alignmentRef).id;if(typeof alignmentRef!=='string'||!alignmentRef)throw new ComponentReadinessError('missing','This comparison has no retained reference alignment.','Reopen the comparison from its saved alignment.');
+  const alignment=await readContinuationSource(this.ctx,this.actor,alignmentRef,undefined,inspection?.acl);
+  if(object(alignment.payload).kind!=='analysis-run'||object(alignment.payload).status!=='succeeded')throw new ComponentReadinessError('incompatible','The retained reference alignment is no longer a successful saved alignment.','Reopen the comparison from a successful saved alignment.');
+  return {sources:[{recordId:alignment.recordId,revision:token(alignment)!}]};
+ }
  async revise(id:string,raw:unknown){
   const input=this.validate<Scope>(raw,policy().schema+'#/$defs/revision');
   return this.locked(id,async()=>{
@@ -213,7 +229,68 @@ export class OligoComparisonTaskService {
   return projectAgentTask(this.ctx,state);
  })}
  async advance(id:string,raw:unknown){this.validate(raw,BASE+'agent-task-runtime.schema.yaml#/$defs/materialAdvance');return this.locked(id,()=>this.acceptLocked(id,false))}
- async chatContext(id:string){const state=await this.runtime.get(id),task=this.task(state),action=this.action(task);return {studyId:action.input.studyId,alignmentRunId:action.input.alignmentRunId,fields:action.workingValues.fields??{},review:action.review??null,execution:action.workingValues.execution??null}}
+ /** Observed source identities for the displayed evidence. Every entry names
+  * the record and the revision observed now; a later change invalidates reads. */
+ private async displayedSources(action:RuntimeAction){
+  const sources:Array<{role:string;recordId:string;revision:string;artifacts:Array<{role:string;recordId:string;revision:string}>}> =[];
+  const alignment=await this.sequences().read(String(object(action.input.alignmentRef).id)),alignmentRevision=token(alignment);
+  if(!alignmentRevision)throw new AgentRuntimeError('The source alignment has no observed revision.',409);
+  const artifacts:Array<{role:string;recordId:string;revision:string}> =[];
+  for(const [name,ref] of Object.entries(object(object(alignment.payload).outputManifest).artifactRefs??{})){
+   const id=object(ref).artifactRecordId;if(typeof id!=='string')continue;
+   try{const record=await this.sequences().read(id),revision=token(record);if(revision)artifacts.push({role:String(name),recordId:id,revision})}catch{/* Unavailable artifacts are explicit diagnostics, never usable evidence. */}
+  }
+  sources.push({role:'source-alignment',recordId:alignment.recordId,revision:alignmentRevision,artifacts});
+  const rawSelection=object(action.workingValues.fields).selection;
+  const selection=Array.isArray(rawSelection)?rawSelection as Array<Record<string,unknown>>:[];
+  for(const row of selection){
+   const recordId=String(object(row).recordId??'');if(!recordId)continue;
+   try{const record=await this.sequences().read(recordId),revision=token(record);if(revision)sources.push({role:'oligo:'+recordId,recordId,revision,artifacts:[]})}catch{/* Unreadable selections are reported by native save/compile, not silently displayed. */}
+  }
+  return {sources,alignmentRevision};
+ }
+ async chatContext(id:string){
+  const state=await this.runtime.get(id),task=this.task(state),action=this.action(task),fields=object(action.workingValues.fields);
+  const {sources,alignmentRevision}=await this.displayedSources(action);
+  const producing:Record<string,unknown>={engine:oligoPlacementEngineContract().engine.id,operation:'oligo-placement',sourceAlignmentId:action.input.alignmentRunId,sourceAlignmentRevision:alignmentRevision};
+  const endpointId=typeof fields.endpoint==='string'?fields.endpoint:undefined;
+  if(endpointId)try{const endpoint=await this.sequences().read(endpointId),revision=token(endpoint);producing.endpoint={recordId:endpoint.recordId,revision,label:object(endpoint.payload).label??null,version:object(endpoint.payload).version??null}}catch{producing.endpoint={recordId:endpointId,unavailable:true}}
+  return {contextVersion:1,studyId:action.input.studyId,alignmentRunId:action.input.alignmentRunId,fields,review:action.review??null,execution:action.workingValues.execution??null,proposalBasis:contentHash({fields,review:action.review??null,execution:action.workingValues.execution??null}),displayedSources:sources,producing,engineContract:oligoPlacementEngineContract(),evidenceLimits:oligoPlacementEvidenceLimits()};
+ }
+ /** Read-only inspection of the displayed evidence. Zero writes, zero runs:
+  * every section reads current records; a stale or forbidden source refuses
+  * the read with 409 instead of serving superseded evidence. */
+ async chatReadTools(id:string,snapshot?:Record<string,unknown>):Promise<NativeReadTools|null>{
+  const initial=await this.runtime.get(id),initialTask=this.task(initial),initialAction=this.action(initialTask);
+  const context=snapshot??await this.chatContext(id),basis=object(context).proposalBasis,displayed=object(context).displayedSources;
+  const definition={type:'function' as const,function:{name:'inspect_oligo_placement',description:'Read the current fixed-backbone comparison settings, displayed source revisions and saved placement evidence with post-run constraint status. No compilation, acceptance or execution occurs.',parameters:{type:'object',additionalProperties:false,required:['section'],properties:{section:{enum:['settings','sources','placements']}}}}};
+  const verifyCurrent=async()=>{
+   const fresh=await this.runtime.get(id),task=fresh.tasks.find(t=>t.taskId===fresh.activeTaskId),action=task?.actions.find(a=>a.actionId===task.currentActionId);
+   const stale=()=>new AgentRuntimeError('The displayed oligo evidence changed. Read its current state before answering.',409);
+   // Staleness is the only converted failure; a genuine read/context failure
+   // propagates as itself instead of being masked as a 409.
+   if(task?.taskId!==initialTask.taskId||action?.actionId!==initialAction.actionId)throw stale();
+   const next=await this.chatContext(id);
+   if(object(next).proposalBasis!==basis||contentHash(object(next).displayedSources)!==contentHash(displayed))throw stale();
+  };
+  return {definitions:[definition],verifyCurrent,execute:async(name,args)=>{
+   if(name!==definition.function.name||!this.ctx.validator.validateWithSchema(args,definition.function.parameters).valid)throw new AgentRuntimeError('Invalid native oligo inspection query.',400);
+   await verifyCurrent();
+   const section=String(object(args).section),state=await this.runtime.get(id),task=this.task(state),action=this.action(task),fields=object(action.workingValues.fields),execution=object(action.workingValues.execution);
+   if(section==='settings'){
+    let endpoint:Record<string,unknown>|null=null;
+    if(typeof fields.endpoint==='string')try{const record=await this.sequences().read(fields.endpoint);endpoint={recordId:record.recordId,revision:token(record),label:object(record.payload).label??null,version:object(record.payload).version??null}}catch{endpoint={recordId:fields.endpoint,unavailable:true}}
+    return {section,settings:{label:fields.label??null,endpoint,selection:Array.isArray(fields.selection)?fields.selection:[],policy:(await sequenceConfig('oligo-placement')).policy,hardConstraints:oligoPlacementEngineContract().hardConstraints},displayedSources:displayed};
+   }
+   if(section==='sources')return {section,sources:displayed,producing:object(context).producing};
+   if(!execution.runId)return {section,placements:[],diagnostic:'No comparison has run for this selection yet. Placement evidence exists only after the explicit native run succeeds.'};
+   const saved=await reopenPlacement(this.sequences(),this.ctx,String(execution.runId));
+   if(saved.status!=='succeeded')return {section,placements:[],diagnostic:'The saved comparison has status '+saved.status+'; constraint evidence exists only for a succeeded comparison.'};
+   const oligos=(object(saved.comparison).oligos??[]) as Array<OligoPlacementEvidence&{preferredOrientation?:string}>;
+   const constraints=evaluatePlacementConstraints(object(saved.comparison).policy??{},oligos);
+   return {section,placements:oligos.map((oligo,index)=>({recordId:oligo.recordId,label:oligo.label??null,role:oligo.role??null,preferredOrientation:oligo.preferredOrientation??null,constraints:constraints[index]})),constraints,displayedSources:displayed};
+  }};
+ }
  async dependency(id:string,raw:unknown){
   const input=this.validate<Scope&{slotId:string;bindingId:string;query:string}>(raw,BASE+'agent-task-runtime.schema.yaml#/$defs/dependency');
   return this.locked(id,async()=>{
@@ -262,7 +339,8 @@ export class OligoComparisonTaskService {
   }
   task=this.task(state);action=this.action(task);if(!action.boundResult)throw new AgentRuntimeError('The comparison has no verified typed result.');
   await verifyInteractionReferences(this.ctx,this.actor,action.boundResult);
-  const url=`/sequences/oligo-comparison/${encodeURIComponent(String(action.input.alignmentRunId))}?${new URLSearchParams({comparison:runId,agentConversation:id,agentTask:task.taskId,agentInspect:action.actionId})}`,summary=`Compared ${saved.review.oligos.length} pinned oligos in both orientations against the fixed alignment. [Inspect the saved comparison](${url}).`;
+  const inadmissible=((saved.constraints??[]) as Array<{status:string;recordId:string}>).filter(row=>row.status==='fail');
+  const url=`/sequences/oligo-comparison/${encodeURIComponent(String(action.input.alignmentRunId))}?${new URLSearchParams({comparison:runId,agentConversation:id,agentTask:task.taskId,agentInspect:action.actionId})}`,summary=`Compared ${saved.review.oligos.length} pinned oligos in both orientations against the fixed alignment.${inadmissible.length?` ${inadmissible.length} placement(s) violate the active hard constraints and are inadmissible; inspect the concrete evidence before relying on them.`:''} [Inspect the saved comparison](${url}).`;
   const delivery=action.continuation??{deliveryId:'oligo-result-'+action.actionId,prompt:task.prompt,result:{success:true,notes:[summary]},nativeSelection:{studyId:action.input.studyId,alignmentRunId:action.input.alignmentRunId,comparisonRunId:runId,comparisonArtifactId:saved.artifactId,url}};
   if(!action.continuation)await this.runtime.recordContinuation(id,task.taskId,action.actionId,delivery);
   await new AiThreadStore({rootDir:this.root}).append(this.actor,state.binding.endpoint,{idempotencyKey:String(delivery.deliveryId),message:{role:'assistant',content:summary,metadata:{agentTaskDelivery:delivery.deliveryId,nativeSelection:delivery.nativeSelection}}},state.binding.scope,state.binding.threadId);

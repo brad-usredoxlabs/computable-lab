@@ -1,0 +1,72 @@
+id: local-equipment-creation
+implemented: true
+owner: CC-06
+discovery:
+  version: 1.0.0
+  title: Local equipment creation
+  purpose: Review a single explicit equipment-authoring objective in the native schema form, then return the saved equipment identity to its conversation.
+  useWhen:
+    - A parked instruction needs a local formulation, mixture, cell source or prepared stock.
+  limitations:
+    - Requires a single explicit record-authoring objective.
+    - Equipment placement or execution retains its separate native review.
+    - A physical equipment record requires explicit existence attestation.
+  inputs:
+    origin:
+      schema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+      meaning: Server-owned original request and creation door.
+      required: true
+      phase: start
+    record:
+      schema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml
+      meaning: Native schema fields, server-owned identity and explicit sample attestation.
+      required: true
+      phase: review
+  operations:
+    - id: create-local-equipment
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-intent.schema.yaml#/$defs/save
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: saved
+      produces:
+        - identity
+  recovery:
+    workingValues: conversation-action
+    nativeReview: form-draft
+    retry: reuse-native-review-and-receipt
+    staleInputs: require-review
+    completionEvidence: saved-records-at-observed-revisions
+  composition:
+    requestKind: equipment
+    doorId: local-equipment
+    completionOutputs:
+      - identity
+    completionStages:
+      - saved
+  prerequisites:
+    - id: original-instruction
+      description: The request checkpoint and current sources belong to the active original instruction.
+      checkedBy: native-start
+    - id: reviewed-source
+      description: The specification, recipe and any physical attestation pass native review and current source checks.
+      checkedBy: native-save
+  directCreationKinds:
+    - equipment
+capability: journey.equipment-create
+surface: equipment-create
+nativeReviewAdapter: local-record-creation
+restoration: local-equipment-creation
+startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/local-creation-start.schema.yaml
+resultType: CommittedRecordReference
+selectionKinds: []
+dependencies: {}
+outputs:
+  identity:
+    recordKind: equipment
+    schema: https://computable-lab.com/schema/computable-lab/equipment.schema.yaml
+    required: true
+    accepted: accepted.identityId
+    selection: {}
+    meaning: Physical equipment identity after explicit scientist attestation.
+relations: []

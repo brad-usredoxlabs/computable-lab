@@ -5,8 +5,9 @@ import {RecordRevisionService,object,revisionRef,withRecordLock,contentHash} fro
 import {AnalysisRunner} from '../analysis/analysisRunner.js';
 import {sequenceConfig,oligoPlacementAdapterHash} from './sequenceRuntime.js';
 import {readSequenceArtifact} from './sequenceArtifacts.js';
-import {validateBackbone,scorePlacement,comparePlacementOrientations,type AlignmentRow,type Orientation,type PlacementPolicy} from './oligoPlacement.js';
+import {validateBackbone,scorePlacement,comparePlacementOrientations,evaluatePlacementConstraints,type AlignmentRow,type Orientation,type PlacementPolicy,type ScoredOrientationRow,type OligoPlacementEvidence} from './oligoPlacement.js';
 import {normalizeSequence,reverseComplement} from './sequenceEngine.js';
+import {oligoPlacementEngineContract} from './oligoPlacementSemantics.js';
 const common='https://computable-lab.com/schema/computable-lab/';
 const bio='https://computable-lab.com/schema/bio/';
 export class PlacementError extends Error {constructor(message:string,public status=422){super(message);}}
@@ -81,7 +82,7 @@ export async function placementOptions(service:SequenceService,ctx:AppContext,al
   if(sourceId!==backbone.sourceId)continue;
   try{await service.read(run.recordId);comparisons.push({recordId:run.recordId,title:p.title,status:p.status});}catch{/* Inaccessible runs are absent from this list. */}
  }
- return {alignmentRunId:backbone.sourceId,studyId:backbone.studyId,config,candidates,comparisons,warnings};
+ return {alignmentRunId:backbone.sourceId,studyId:backbone.studyId,config,semantics:oligoPlacementEngineContract(),candidates,comparisons,warnings};
 }
 
 /** Called by SequenceService inside the existing staged authoring adapter. Never executes a tool. */
@@ -133,7 +134,10 @@ export async function reopenPlacement(service:SequenceService,ctx:AppContext,id:
  const comparison=artifact?await readSequenceArtifact(ctx,artifact,key=>service.read(key)):null;
  const endpoint=await snapshot(service,ctx,String(object(object(method.payload.sequenceMethod).endpointRevisionRef).id));
  const filing=sequenceProjectFields(hasSequenceProjectScope(plan)?plan:source);
- return {recordId:id,status:String(p.status),alignmentRunId:source.sourceId,projectIds:filing.projectIds,studyId:filing.studyId??'',review:{alignmentRunId:source.sourceId,studyId:source.studyId,oligos,policy:parameters.policy,endpoint:{label:endpoint.payload.label,version:endpoint.payload.version}},comparison};
+ // Hard-constraint status is evaluated from the saved artifact's own base maps
+ // and gap evidence; an omitted policy field inherits the declared default.
+ const constraints=comparison?evaluatePlacementConstraints(object(parameters.policy),(object(comparison).oligos??[]) as Array<OligoPlacementEvidence>):[];
+ return {recordId:id,status:String(p.status),alignmentRunId:source.sourceId,projectIds:filing.projectIds,studyId:filing.studyId??'',review:{alignmentRunId:source.sourceId,studyId:source.studyId,oligos,policy:parameters.policy,endpoint:{label:endpoint.payload.label,version:endpoint.payload.version}},comparison,constraints};
 }
 export async function executePlacement(service:SequenceService,ctx:AppContext,actor:string,id:string) {
  return withRecordLock(ctx.store,`oligo-execution:${id}`,async()=>{
@@ -161,11 +165,14 @@ export async function verifyPlacementResult(service:SequenceService,ctx:AppConte
  if(contentHash(comparison.backbone)!==contentHash(backbone.rows)||comparison.sourceAlignmentId!==backbone.sourceId||contentHash(comparison.policy)!==contentHash(object(plan.parameters).policy))fail('The saved comparison changed its fixed backbone or scoring policy.');
  const method=(await snapshot(service,ctx,String(object(plan.frozenRevisionRef).id))).payload,endpoint=(await snapshot(service,ctx,String(object(object(method.sequenceMethod).endpointRevisionRef).id))).payload;
  if(object(method.sequenceMethod).operation!==config.operation||!object(method.sequenceMethod).adapterSha256||endpoint.engine!==config.engine||!endpoint.version||!endpoint.executableSha256)fail('The comparison has no frozen MAFFT adapter and endpoint identity.');
- const alphabet=(await sequenceConfig('alphabets'))[comparison.policy.alphabet],width=backbone.rows[0]!.aligned.length;
+ const alphabet=(await sequenceConfig('alphabets'))[comparison.policy.alphabet],width=backbone.rows[0]!.aligned.length,constraints:Array<ReturnType<typeof evaluatePlacementConstraints>[number]> =[];
  if(!Array.isArray(comparison.oligos)||comparison.oligos.length!==saved.review.oligos.length)fail('The comparison is missing reviewed oligos.');
  for(const [index,reviewed] of saved.review.oligos.entries()){
   const oligo=comparison.oligos[index];
   if(!oligo||oligo.recordId!==reviewed.recordId||oligo.revisionId!==reviewed.revisionRef.id||oligo.role!==reviewed.role||oligo.label!==reviewed.label||oligo.residues!==reviewed.residues||oligo.orientations?.length!==2)fail('The comparison disagrees with the pinned oligos or contextual roles.');
+  // Constraint evidence is per oligo: rows from one oligo's orientations must
+  // never leak into another oligo's evaluation (each oligo gets a fresh set).
+  const constraintRows:ScoredOrientationRow[] =[];
   for(const [i,orientation] of (['as-supplied','reverse-complement'] as Orientation[]).entries()){
    const row=oligo.orientations[i],query=orientation==='as-supplied'?reviewed.residues:reverseComplement(reviewed.residues,alphabet);
    if(row.orientation!==orientation||row.residues!==query||row.aligned?.length!==width||row.coordinateMap?.length!==query.length)fail('An orientation lost original query bases or fixed alignment columns.');
@@ -179,8 +186,15 @@ export async function verifyPlacementResult(service:SequenceService,ctx:AppConte
    for(let col=1;col<=width;col++)if(row.aligned[col-1]!=='-'&&!columns.has(col))fail('An orientation contains an unaccounted base.');
    const scores=backbone.rows.map(reference=>scorePlacement(reference,query,map,orientation,alphabet,comparison.policy as PlacementPolicy));
    if(contentHash(scores)!==contentHash(row.perReference)||row.score!==scores.reduce((n,score)=>n+score.score,0)||row.mappedBases!==columns.size||row.unmappedBases!==map.filter((column:number|null)=>column===null).length)fail('Saved comparison scores or base maps disagree with the frozen policy.');
+   constraintRows.push({orientation,residues:query,perReference:scores});
   }
+  // Post-run verification reads the recomputed base maps, never engine flags:
+  // an active-constraint violation is concrete evidence, not a silent relaxation.
+  // The oligo's as-given residues carry the violation base letters: the display
+  // convention reports the original oligo base at the reported position.
+  const evaluated=evaluatePlacementConstraints(comparison.policy as PlacementPolicy,[{recordId:oligo.recordId,label:oligo.label,role:oligo.role,residues:reviewed.residues,orientations:constraintRows}])[0]!;
+  constraints.push(evaluated);
   if(oligo.preferredOrientation!==comparePlacementOrientations(oligo.orientations[0],oligo.orientations[1])||contentHash(oligo.perReference)!==contentHash(backbone.rows.map((reference,i)=>({referenceId:reference.sequenceId,preferredOrientation:comparePlacementOrientations(oligo.orientations[0].perReference[i],oligo.orientations[1].perReference[i])}))))fail('Saved orientation preference is inconsistent.');
  }
- return {...saved,artifactId:artifact.recordId};
+ return {...saved,artifactId:artifact.recordId,constraints};
 }

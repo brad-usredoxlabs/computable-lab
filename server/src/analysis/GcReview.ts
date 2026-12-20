@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {FastifyInstance} from 'fastify';
 import type {AppContext} from '../server.js';
+import type {ReadContext} from '../readContext.js';
 import type {WorkingTag} from './WorkingAnalysis.js';
 import type {RecordEnvelope} from '../store/types.js';
 import {object,contentHash,revisionRef} from '../revisions/RecordRevisionService.js';
@@ -22,7 +23,7 @@ export function gcReviewPolicy(){
  const schema=parse(readFileSync(new URL('../../../schema/workflow/gc-review.schema.yaml',import.meta.url),'utf8'));
  return {recipe,schema};
 }
-async function read(ctx:AppContext,actor:string,id:unknown,kind?:string){
+async function read(ctx:ReadContext,actor:string,id:unknown,kind?:string){
  if(typeof id!=='string')throw new Error('A required GC reference is missing.');
  const record=await ctx.store.get(id);
  if(!record||kind&&object(record.payload).kind!==kind||ctx.authorizationService&&!await ctx.authorizationService.canAccess(actor,'read',record))throw new Error(`GC source ${id} is unavailable.`);
@@ -295,7 +296,7 @@ export async function stageGcStandardIdentities(ctx:AppContext,actor:string,inte
  return {methodId:method.recordId,methodRevisionId:revision.recordId,libraryId:String(intent.libraryId),assignmentCount:merged.length,summary:'Approve the quantitative calibration for its stated scope.',recordFields:[{label:'Stock',value:`${Number(concentration.value)} ${String(concentration.unit)}`},{label:'Basis',value:String(stock.fractionBasis)},{label:'Dilution factor',value:String(dilution??'none')},{label:'Lot',value:String(stock.lot??'not recorded')},{label:'Assignments',value:String(merged.length)},{label:'Working method',value:method.recordId}]};
 }
 
-export async function readGcReview(ctx:AppContext,actor:string,input:{entryId?:string;measurementId?:string}){
+export async function readGcReview(ctx:ReadContext,actor:string,input:{entryId?:string;measurementId?:string}){
  const {target:entry,method,pkg,contextKey,runList}=await gcReviewContext(ctx,actor,input),{recipe,schema}=gcReviewPolicy(),runs=[];
  for(const ref of (object(entry.payload)[runList]??[]) as Array<{id:string}>){const run=await read(ctx,actor,ref.id,'analysis-run'),revision=await read(ctx,actor,object(object(run.payload).revisionRef).id,'analysis-revision');if(object(object(object(revision.payload).gcReview)[contextKey]).id===entry.recordId)runs.push({recordId:run.recordId,status:object(run.payload).status,title:object(run.payload).title})}
  return {entry,method,package:pkg,runs,sourceContext:object(object(entry.payload).gcSourceContext),policy:{areaUnits:gcAnalysisPolicy().areaUnits,areaRejectField:gcAnalysisPolicy().areaRejectField,title:recipe.title,methodNotes:recipe.methodNotes,parameterSchema:schema.$defs.parameters,assignmentSchema:schema.$defs.assignment,identitySearch:recipe.identitySearch,outputs:recipe.outputs,peakFields:recipe.peakFields,peakColumns:recipe.peakColumns}};

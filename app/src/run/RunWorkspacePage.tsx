@@ -11,7 +11,7 @@ import {ProtocolInspectionSession} from './ProtocolInspectionSession'
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { EventEditorProvider } from '../event-editor/EventEditorContext'
 import { WorkspaceProvider } from '../event-editor/workspace/WorkspaceContext'
 import { HarnessChatPane } from '../agent/HarnessChatPane'
@@ -28,6 +28,7 @@ import { FocusModalsProvider } from '../event-editor/focus/FocusModalsProvider'
 import { ProtocolSelectionProvider } from '../event-editor/protocol/ProtocolSelectionContext'
 import { ChatFocusProvider } from '../agent/ChatFocusContext'
 import { ProtocolPreviewBridge } from '../event-editor/protocol/ProtocolPreviewBridge'
+import { AuditorPacketExport } from '../qms/DeviationAndAuditorPacket'
 import { RunNavPane } from './RunNavPane'
 import { RunProtocolStepsLoader } from './RunProtocolStepsLoader'
 import { RoleBindingProposalsPanel } from './RoleBindingProposalsPanel'
@@ -37,7 +38,8 @@ import { GcRunSheetSection } from './gc/GcRunSheetSection'
 import { RunAcquisitionSection } from './acquisition/RunAcquisitionSection'
 import { apiClient } from '../shared/api/client'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
-import { runTabId, type WorkspaceTab } from '../event-editor/workspace/types'
+import { deckTabId, runTabId, type WorkspaceTab } from '../event-editor/workspace/types'
+import { openContent } from '../shared/lib/openContent'
 import { SCRATCH_STUDY_ID } from '../event-editor/legacyRouteResolution'
 import './RunWorkspacePage.css'
 import '../event-editor/viewer/viewer.css'
@@ -244,9 +246,28 @@ export function RunWorkspacePage() {
               <RunWorkspaceShell
                 navPane={<RunNavPane title={title} runId={runId} studyId={resolvedStudyId} />}
                 rightPaneHasChat rightPane={<HarnessChatPane />}
+                primaryControls={
+                  <>
+                    <ModeToggle mode={mode} onChange={setMode} />
+                    {/* Deck editor door: the step-binding surface (Protocol tab
+                        step chips → StepInvestigationPanel) lives on the deck
+                        editor route. Without this button the ONLY way in is a
+                        URL the biologist would have to know — Principle 14
+                        hides required controls. The deck is already the run's
+                        stage; this opens it in the full editor. As a PRIMARY
+                        action it stays visible by default (Principle 14) —
+                        never inside the contextual "Run controls" menu. */}
+                    {resolvedEventGraphId ? (
+                      <DeckEditDoor runId={runId} eventGraphId={resolvedEventGraphId} />
+                    ) : null}
+                  </>
+                }
                 controls={
                   <div className="run-workspace-toolbar">
-                    <ModeToggle mode={mode} onChange={setMode} />
+                    {runKind === 'run' && <details className="run-auditor-tools">
+                      <summary>Export audit evidence</summary>
+                      <AuditorPacketExport runId={runId} />
+                    </details>}
                     {runKind==='run'&&<button type="button" aria-pressed={notesOpen} onClick={()=>{const next=new URLSearchParams(workspaceSearchParams);if(notesOpen)next.delete('section');else next.set('section','notes');setWorkspaceSearchParams(next,{replace:true})}}>Experimental notes</button>}
                     {/* u1acqdoor: the ONE toolbar entry into the run's data.
                         It REPLACES the legacy Results link (which LEFT the run
@@ -387,4 +408,39 @@ interface RunWorkspaceContentProps {
 
 function RunWorkspaceContent({ runId, mode }: RunWorkspaceContentProps) {
   return <RunExecutionSurface runId={runId} active={mode==='execute'}><DeckViewer /></RunExecutionSurface>
+}
+
+/**
+ * DeckEditDoor — the run workspace's visible door into the deck editor.
+ *
+ * The step-binding surface (Protocol tab step chips → StepInvestigationPanel)
+ * lives on the /deck/<graph>/<run> editor route. Before this door the only way
+ * a biologist could reach it was a URL they would have to know — the deck is
+ * the run's stage here, but the editor with the protocol rail is a different
+ * surface. This button opens it through the workspace tab model (openContent)
+ * so the tab strip and breadcrumb carry the biologist back.
+ */
+function DeckEditDoor({ runId, eventGraphId }: { runId: string; eventGraphId: string }) {
+  const navigate = useNavigate()
+  const openTabs = useOptionalOpenTabs()
+  return (
+    <button
+      type="button"
+      data-testid="run-edit-deck"
+      title="Open this run's deck in the step-binding editor"
+      onClick={() => {
+        const tab: WorkspaceTab = {
+          id: deckTabId(eventGraphId),
+          kind: 'deck',
+          eventGraphId,
+          ...(runId ? { runId } : {}),
+          title: 'Deck editor',
+        }
+        if (openTabs) openContent(openTabs, navigate, tab, `/deck/${encodeURIComponent(eventGraphId)}/${encodeURIComponent(runId)}`)
+        else navigate(`/deck/${encodeURIComponent(eventGraphId)}/${encodeURIComponent(runId)}`)
+      }}
+    >
+      Edit deck
+    </button>
+  )
 }

@@ -5,6 +5,8 @@ contract: specifications/protocol-lifecycle-contract.md
 plan: .hermes/plans/2026-11-20-conversation-controller-corpus-rollout.md
 status: audited
 runtime_changes: none
+# The six-stage server and Chromium checks passed on 2026-12-15.
+# PG-08 and PG-09 remain open, so the full lifecycle is still unverified.
 lifecycle_verified: false
 requirements:
 - id: P1
@@ -234,10 +236,12 @@ gaps:
   resolution: Adopt source/branch/native review into the same conversation task with typed save/attach outcomes
     and cold recovery. Verified in test-prompts/conversation-controller-cc08-20261120.md.
   sources:
-  - path: config/agent/interaction-adapters.yaml
+  - path: config/agent/components/protocol-workbench.yaml
     contains:
-    - 'protocol-workbench:'
-    - 'protocol-handoff:'
+    - 'id: protocol-workbench'
+  - path: config/agent/components/protocol-handoff.yaml
+    contains:
+    - 'id: protocol-handoff'
 - id: PG-02
   requirements:
   - P2
@@ -836,3 +840,48 @@ checks:
   - app/e2e/continuous-experiment-readback.spec.ts
   result: passed
   receipt: ~/.local/state/computable-cc09-20261121/live-readback2.log
+- id: golden-six-stage-server-lifecycle
+  scope: existing_invariants_only
+  command: npm run test:run -w server -- src/protocol/ProtocolFullLifecycle.test.ts
+    src/protocol/ProtocolLibrary.test.ts src/execution/RunExecution.test.ts --testTimeout=90000
+  suites:
+  - server/src/protocol/ProtocolFullLifecycle.test.ts
+  - server/src/protocol/ProtocolLibrary.test.ts
+  - server/src/execution/RunExecution.test.ts
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/golden-lifecycle-server.log
+- id: golden-lifecycle-server-typecheck
+  scope: existing_invariants_only
+  command: npm run typecheck -w server
+  suites: [server/tsconfig.json]
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/server-typecheck.log
+- id: golden-lifecycle-app-unit
+  scope: existing_invariants_only
+  command: npm run test:unit -w app -- src/run/RunExecutionSurface.test.tsx
+    src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  suites:
+  - app/src/run/RunExecutionSurface.test.tsx
+  - app/src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/app-unit.log
+- id: golden-six-stage-browser-lifecycle
+  scope: existing_invariants_only
+  command: PLAYWRIGHT_BASE_URL=http://127.0.0.1:5222 npm run test:e2e -w app --
+    protocol-golden-lifecycle --project=chromium --workers=1 --trace=on
+  suites:
+  - app/e2e/protocol-golden-lifecycle.spec.ts
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/golden-lifecycle-browser.log
+- id: golden-lifecycle-regression-guards
+  scope: existing_invariants_only
+  command: npm run test:run -w server -- src/api/handlers/MaterialLifecycle.search.test.ts;
+    npm run test:unit -w app -- src/run/RunProtocolStepsLoader.test.tsx src/run/RunExecutionSurface.test.tsx
+    src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  suites:
+  - server/src/api/handlers/MaterialLifecycle.search.test.ts
+  - app/src/run/RunProtocolStepsLoader.test.tsx
+  - app/src/run/RunExecutionSurface.test.tsx
+  - app/src/event-editor/protocol/ProtocolPreviewBridge.test.tsx
+  result: passed
+  receipt: ~/.local/state/computable-golden-lifecycle-20261215-r2/golden-lifecycle-regression-guards.log

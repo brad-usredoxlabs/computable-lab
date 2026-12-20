@@ -183,3 +183,72 @@ $defs:
           reviewHash: {type: string, pattern: '^[a-f0-9]{64}$'}
       sourceRevision: *id001
       items: {type: array, uniqueItems: true, minItems: 1, maxItems: 150, items: *id001}
+  # Native target-set Save request. The review pin binds the deliberate Save
+  # to the exact reviewed draft revision; members name saved findings of the
+  # bound publication with scientist-declared taxon identities (never inferred
+  # from free text). The native owner rechecks the pinned paper/claim/evidence
+  # revisions and refuses a stale review with 409.
+  targetSetSaveRequest:
+    type: object
+    additionalProperties: false
+    required: [taskId, actionId, operation, review, publicationId, members, cohort, prevalence]
+    properties:
+      taskId: *id001
+      actionId: *id001
+      operation: {const: save-target-set}
+      review:
+        type: object
+        additionalProperties: false
+        required: [draftId, revision, reviewHash]
+        properties:
+          draftId: *id001
+          revision: *id003
+          reviewHash: {type: string, pattern: '^[a-f0-9]{64}$'}
+      publicationId: *id001
+      members:
+        type: array
+        minItems: 1
+        maxItems: 150
+        items:
+          type: object
+          additionalProperties: false
+          required: [candidateId, identity]
+          properties:
+            candidateId: *id001
+            identity:
+              type: object
+              additionalProperties: false
+              required: [label]
+              properties:
+                id: *id001
+                label: *id001
+            sourceSpans:
+              type: array
+              maxItems: 150
+              items:
+                type: object
+                additionalProperties: false
+                required: [page, firstLine, startColumn]
+                properties:
+                  page: {type: integer, minimum: 1}
+                  firstLine: {type: integer, minimum: 1}
+                  startColumn: {type: integer, minimum: 0}
+                  lastLine: {type: integer, minimum: 1}
+                  endColumn: {type: integer, minimum: 0}
+                  label: *id001
+      cohort: {type: string, minLength: 1, maxLength: 2000}
+      prevalence:
+        type: object
+        additionalProperties: false
+        required: [meaning]
+        properties:
+          meaning: {type: string, minLength: 1, maxLength: 2000}
+          basis: {type: string, maxLength: 2000}
+          value: {type: number}
+      method: {type: string, maxLength: 2000}
+      limitations:
+        type: array
+        maxItems: 150
+        items: {type: string, minLength: 1, maxLength: 2000}
+      title: {type: string, minLength: 1, maxLength: 500}
+      domainProfile: *id001

@@ -12,6 +12,7 @@ import type {
   WriteResponse,
 } from '../../types/kernel'
 import type { ProtocolAuthoringRequest, ProtocolAuthoringView, ProtocolAuthoringState, ProtocolAcceptanceView, ProtocolAcceptanceRequest } from '../../types/protocolWorkbench'
+import type { DesignCatalog, DesignDraft, DesignScope } from '../../knowledge/inquiry/design'
 import type { UISpec, UISpecResponse, RecordWithUIResponse, EditorProjectionResponse } from '../../types/uiSpec'
 import type { PlatformManifest } from '../../types/platformRegistry'
 import type { LabwareDefinitionSearchHit } from '../../types/labware'
@@ -644,6 +645,49 @@ export interface WellRoleAssignmentRecord {
   notes?: string
 }
 
+/** Derived well-context preview (GET /semantics/well-context-preview). */
+export interface WellContextPreviewResponse {
+  derived: {
+    subjects: string[]
+    eventIds: string[]
+    contents: Array<{
+      event_id: string
+      provenance_layer: string
+      material_ref?: MaterialRefInput
+      name?: string
+      volume?: { value: number; unit: string }
+      concentration?: { value: number; unit: string }
+      mass?: { value: number; unit: string }
+      count?: number
+      count_estimate?: unknown
+      role?: string
+      phase?: string
+    }>
+    conditions: Array<{
+      event_id: string
+      kind: 'incubate' | 'wash' | 'read'
+      temperature?: { value: number; unit: string }
+      duration?: string
+      atmosphere?: string
+      rpm?: number
+      co2_percent?: number
+      buffer_ref?: string
+      buffer_label?: string
+      modality?: string
+      channels?: string[]
+      instrument?: string
+    }>
+    per_well_events: Record<string, string[]>
+    heterogeneous_wells: Array<{ well_id: string; differs_from: string[]; reason: string }>
+    event_graph_ref?: MaterialRefInput
+    total_volume?: { value: number; unit: string }
+    completeness: 'complete' | 'partial'
+    missing: string[]
+  }
+  eventGraphRef?: MaterialRefInput
+  versions: Record<string, string>
+}
+
 export interface WellGroupRecord {
   kind: 'well-group'
   id: string
@@ -915,6 +959,127 @@ export interface CreateMeasurementContextRequest {
   tags?: string[]
 }
 
+/** Controls Plan 2 — typed Observable union (mirrors
+ * server/src/semantics/evaluateControls.ts). */
+export interface ControlObservableRawReadout {
+  kind: 'raw-readout'
+  measurementContextRef: MaterialRefInput
+  readoutDefRef: MaterialRefInput
+  measurementRef?: MaterialRefInput
+}
+
+export interface ControlObservableAnalysisArtifact {
+  kind: 'analysis-artifact'
+  analysisRunRef: MaterialRefInput
+  artifactRef: MaterialRefInput
+  selector?: { targetRef?: MaterialRefInput; channel?: string; gateId?: string; compoundSet?: string }
+}
+
+export type ControlObservable = ControlObservableRawReadout | ControlObservableAnalysisArtifact
+
+/** Controls Plan 3 (M1) — prior accepted control pattern (GET /semantics/control-patterns). */
+export interface ControlPattern {
+  assignmentId: string
+  contextRef?: MaterialRefInput
+  roleFamily: string
+  roleType: string
+  expectedBehavior?: string
+  justification?: string
+  contextRoleRef?: MaterialRefInput
+  readoutDefRef?: MaterialRefInput
+  observable: { mode?: string; excitationNm?: number; emissionNm?: number; channelLabel?: string }
+  signature: string
+  score: number
+  declaredAt?: string
+}
+
+export interface ControlPatternLookupResponse {
+  signature: string
+  patterns: ControlPattern[]
+}
+
+/** Controls Plan 3 (M2) — compiled control proposal (POST /semantics/control-translation/propose). */
+export interface ControlTranslationProposal {
+  description: string
+  role: { roleType: string; roleFamily: 'control' }
+  targetTerm?: string
+  mechanism: Array<{ eventId: string; label: string; role?: string; provenanceLayer: string; conceptId: string }>
+  observable: {
+    binding: 'explicit' | 'spectral-match' | 'single-channel' | 'unresolved'
+    channel?: { id: string; label?: string; mode?: string; excitationNm?: number; emissionNm?: number }
+    indicator?: { name: string; excitationNm?: number; emissionNm?: number; source?: string; eventId: string }
+  }
+  expectedBehavior?: string
+  warnings: Array<{ code: string; message: string }>
+  gaps: Array<{ code: string; message: string }>
+  epistemicSources: Array<{ field: string; source: string; detail?: string }>
+  labMemory: ControlPattern[]
+  signature: string
+}
+
+export interface ControlTranslationResponse {
+  proposal: ControlTranslationProposal
+}
+
+export interface ControlEvaluationRequestBody {
+  requestId?: string
+  observable: ControlObservable
+  assignmentId?: string
+  comparatorAssignmentId?: string
+  sourceVersions?: Record<string, string>
+  evaluator?: string
+}
+
+export interface ControlStatsView {
+  n: number
+  mean: number
+  sd: number | null
+  cvPercent: number | null
+  min: number | null
+  max: number | null
+}
+
+export interface ControlComparatorView {
+  roleType: string
+  assignmentId?: string
+  channelKey: string
+  stats: ControlStatsView
+  values: Array<{ well: string; value: number }>
+}
+
+export interface ControlEvaluationView {
+  observable: ControlObservable
+  assignment?: { kind: 'record'; id: string; type: string }
+  assertionRef?: MaterialRefInput
+  roleType?: string
+  subjects: string[]
+  channelKey: string
+  evaluator: string
+  assessment: 'supports' | 'refutes' | 'inconclusive'
+  diagnostic: string
+  subject?: ControlStatsView
+  comparator?: ControlComparatorView
+  foldChange: number | null
+  delta: number | null
+  missingWells: string[]
+  coverage: number | null
+  sourcePins: MaterialRefInput[]
+  readout?: MaterialRefInput
+  contextRef?: MaterialRefInput
+}
+
+export interface ControlEvaluationPreviewResponse {
+  evaluation: ControlEvaluationView
+  versions: Record<string, string>
+}
+
+export interface ControlEvaluationPublishResponse {
+  success: true
+  evidenceId: string
+  created: boolean
+  assessment: 'supports' | 'refutes' | 'inconclusive'
+}
+
 export interface CreateWellRoleAssignmentRequest {
   requestId?: string
   measurementContextRef: MaterialRefInput
@@ -935,6 +1100,9 @@ export interface CreateWellRoleAssignmentRequest {
   justification?: string
   sourceVersions?: Record<string, string>
   supersedesRef?: MaterialRefInput
+  /** Controls Plan 3 (M2): per-field epistemic sources from the control
+   * translator; ride the generated CTX-* properties (declared carrier). */
+  epistemicSources?: Array<{ field: string; source: string; detail?: string }>
 }
 
 export interface CreateWellGroupRequest {
@@ -1412,7 +1580,8 @@ export interface VendorSearchResponse {
 
 export interface ProtocolSourceRequest {
   task?: import('../../types/protocolWorkbench').ProtocolTaskRequest
-  method: 'url' | 'upload'
+  method: 'url' | 'upload' | 'existing'
+  existingId?: string
   url?: string
   title?: string
   vendor?: string
@@ -1445,6 +1614,7 @@ export interface GraphLemurPdfSearchResult {
 }
 
 export interface GraphLemurPdfSearchResponse {
+  discovery?: { searchQuery: string; purpose: string; planned: boolean; ranked: boolean }
   items: GraphLemurPdfSearchResult[]
   configured: boolean
   query: string
@@ -2326,10 +2496,61 @@ export type NativeDraftAcceptResponse = {
     methodId?: string
   }
 
+export interface WorkspaceContextAccessCapabilities {
+  read: boolean
+  edit: boolean
+  operate: boolean
+  'quality-review': boolean
+  admin: boolean
+}
+
+export interface WorkspaceContextAccessResponse {
+  recordId: string
+  kind: string | null
+  viewer: { userId: string | null; context: 'user' | 'system' }
+  capabilities: WorkspaceContextAccessCapabilities
+  grants: Array<{ principalType: 'user' | 'group' | 'project'; principalId: string; role: string }>
+  inherited: boolean
+}
+
+/** The server's parent-scope answer for the workspace strip (GET
+ *  /workspace-context/parent). denied/unknown carry NO studyId/title — the
+ *  server never names a parent the viewer may not see. */
+export interface WorkspaceContextParentResponse {
+  recordId: string
+  parent: {
+    relationship: 'authorized' | 'denied' | 'unknown'
+    studyId?: string
+    title?: string
+  } | null
+}
+
 export const apiClient = {
   // ---- Identity / groups / sharing ----
   async getMe(): Promise<MeResponse> {
     return request<MeResponse>('/me')
+  },
+
+  /**
+   * Workspace-context Access panel: the narrow self-only, target-scoped
+   * capability read. Every capability is a real server-side AuthorizationService
+   * decision for the CURRENT viewer — never the org aggregate.
+   */
+  async getWorkspaceContextAccess(recordId: string): Promise<WorkspaceContextAccessResponse> {
+    return request<WorkspaceContextAccessResponse>(
+      `/workspace-context/access?recordId=${encodeURIComponent(recordId)}`,
+    )
+  },
+
+  /**
+   * Workspace strip's parent question: which project owns this target and may
+   * the CURRENT viewer see it. The relationship is a server decision — the
+   * strip never infers a parent from visit history.
+   */
+  async getWorkspaceContextParent(recordId: string): Promise<WorkspaceContextParentResponse> {
+    return request<WorkspaceContextParentResponse>(
+      `/workspace-context/parent?recordId=${encodeURIComponent(recordId)}`,
+    )
   },
 
   async listUsers(): Promise<UserSummary[]> {
@@ -2673,8 +2894,74 @@ export const apiClient = {
   },
 
   /**
-   * Get a specific record by ID.
+   * Read current project connections independently of inquiry history.
    */
+  async inquiryLinks(id: string, expectedSha: string) {
+    return request<{
+      records: Array<{ id: string; kind: string; sha?: string; title: string; retracted: boolean }>
+      links: Array<{ from: string; verb: string; to: string; via: string[] }>
+      sharedOrigins: string[]
+      warnings: string[]
+    }>(`/records/${encodeURIComponent(id)}/inquiry`, {
+      method: 'POST', body: JSON.stringify({ action: 'links', expectedSha }),
+    })
+  },
+
+  async inquiryOutcomes(id: string, expectedSha: string, intentId: string, artifactId: string) {
+    type Pins = NonNullable<import('../../knowledge/inquiry/history').Entry['outcome']>
+    return request<{ results: Array<{ pins: Pins; titles: string[] }> }>(`/records/${encodeURIComponent(id)}/inquiry`, {
+      method: 'POST', body: JSON.stringify({ action: 'outcomes', expectedSha, intentId, artifactId }),
+    })
+  },
+
+  async reviewDesign(scope: DesignScope, query: string, suggest: boolean) {
+    return request<DesignCatalog>(`/records/${encodeURIComponent(scope.studyId)}/inquiry`, {
+      method: 'POST', body: JSON.stringify({ action: 'design', ...scope, query, suggest }),
+    })
+  },
+
+  async saveDesign(scope: DesignScope, recordId: string, draft: DesignDraft, suggestionId?: string) {
+    return request<WriteResponse>('/records', {
+      method: 'POST',
+      body: JSON.stringify({
+        schemaId: 'https://computable-lab.com/schema/computable-lab/local-protocol.schema.yaml',
+        payload: { kind: 'local-protocol', recordId },
+        protocolDesign: { ...scope, draft, suggestionId },
+      }),
+    })
+  },
+
+  async inquiryExperiments(id: string, expectedSha: string, entryId: string) {
+    const result = await request<{ experiments: Array<{ id: string; title: string; state?: string }> }>(
+      `/records/${encodeURIComponent(id)}/inquiry`, {
+        method: 'POST', body: JSON.stringify({ action: 'experiments', expectedSha, entryId }),
+      })
+    return result.experiments
+  },
+
+  async askInquiry(id: string, expectedSha: string, questionId: string, through: string, prompt: string, focus: 'changes' | 'all') {
+    return request<{ citations: string[]; cautions: string[] }>(`/records/${encodeURIComponent(id)}/inquiry`, {
+      method: 'POST', body: JSON.stringify({ action: 'ask', expectedSha, questionId, through, prompt, focus }),
+    })
+  },
+
+  async proposeInquiry(id: string, expectedSha: string, questionId: string, target: { reviseId: string } | { gapId: string } | { observationId: string; hypothesisId: string },
+    prompt: string, previous: Array<{ prompt: string; citations: string[] }>, signal: AbortSignal) {
+    return request<import('../../knowledge/inquiry/history').Proposal>(`/records/${encodeURIComponent(id)}/inquiry`, {
+      method: 'POST', signal,
+      body: JSON.stringify({ action: 'propose', expectedSha, questionId, ...target, through: '', prompt, previous }),
+    })
+  },
+
+  async discussInquiry(id: string, expectedSha: string, questionId: string, through: string,
+    prompt: string, previous: Array<{ prompt: string; citations: string[] }>, signal: AbortSignal) {
+    return request<{ invalidAnswer?: boolean; points?: Array<{ text: string; citations: string[] }>; citations: string[]; cautions: string[] }>(
+      `/records/${encodeURIComponent(id)}/inquiry`, {
+        method: 'POST', signal,
+        body: JSON.stringify({ action: 'ask', discussion: true, expectedSha, questionId, through, prompt, previous }),
+      })
+  },
+
   async getRecord(recordId: string): Promise<RecordEnvelope> {
     const response = await request<RecordResponse>(`/records/${encodeURIComponent(recordId)}`)
     return response.record
@@ -2979,12 +3266,13 @@ export const apiClient = {
   async updateRecord(
     recordId: string,
     payload: Record<string, unknown>,
-    options?: { signatureRefs?: string[]; message?: string; expectedSha?: string }
+    options?: { signatureRefs?: string[]; message?: string; expectedSha?: string; inquiryProposalId?: string }
   ): Promise<WriteResponse> {
     return request<WriteResponse>(`/records/${encodeURIComponent(recordId)}`, {
       method: 'PUT',
       body: JSON.stringify({
         payload,
+        ...(options?.inquiryProposalId ? { inquiryProposalId: options.inquiryProposalId } : {}),
         ...(options?.signatureRefs ? { signatureRefs: options.signatureRefs } : {}),
         ...(options?.message ? { message: options.message } : {}),
         ...(options?.expectedSha ? { expectedSha: options.expectedSha } : {}),
@@ -3231,11 +3519,13 @@ export const apiClient = {
 
 
   async searchGraphLemurVendorPdfs(params: {
+    purpose?: string
     q: string
     vendors?: VendorName[]
     limit?: number
   }): Promise<GraphLemurPdfSearchResponse> {
     const qs = new URLSearchParams({ q: params.q })
+    if (params.purpose) qs.set('purpose', params.purpose)
     if (params.vendors?.length) qs.set('vendors', params.vendors.join(','))
     if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
     return request<GraphLemurPdfSearchResponse>(`/vendors/graph-lemur/pdfs?${qs.toString()}`)
@@ -3637,8 +3927,84 @@ export const apiClient = {
     return request(`/semantics/well-role-assignments?${qs.toString()}`)
   },
 
+  /**
+   * Read-only preview of the deterministic well-context derivation for a
+   * measurement context's source + selected wells (or a non-plate subject).
+   * Mirrors GET /semantics/well-context-preview — zero record writes.
+   */
+  async previewWellContext(params: {
+    measurementContextRef: string
+    wells?: string[]
+    subjectId?: string
+    subjectType?: string
+  }): Promise<WellContextPreviewResponse> {
+    const qs = new URLSearchParams({ measurementContextRef: params.measurementContextRef })
+    if (params.wells?.length) qs.set('wells', params.wells.join(','))
+    if (params.subjectId) qs.set('subjectId', params.subjectId)
+    if (params.subjectType) qs.set('subjectType', params.subjectType)
+    return request(`/semantics/well-context-preview?${qs.toString()}`)
+  },
+
   async createWellRoleAssignment(body: CreateWellRoleAssignmentRequest): Promise<{ success: true; assignmentId: string; generatedRecordIds: string[]; wellGroupRef?: MaterialRefInput }> {
     return request('/semantics/well-role-assignments', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  },
+
+  /**
+   * Controls Plan 3 (M1) — deterministic lab-memory pattern lookup for the
+   * queried wells/ingredients. Zero record writes (GET only).
+   */
+  async listControlPatterns(params: {
+    measurementContextRef: string
+    wells?: string[]
+    subjectId?: string
+    subjectType?: string
+    readoutDefRef?: string
+  }): Promise<ControlPatternLookupResponse> {
+    const qs = new URLSearchParams({ measurementContextRef: params.measurementContextRef })
+    if (params.wells?.length) qs.set('wells', params.wells.join(','))
+    if (params.subjectId) qs.set('subjectId', params.subjectId)
+    if (params.subjectType) qs.set('subjectType', params.subjectType)
+    if (params.readoutDefRef) qs.set('readoutDefRef', params.readoutDefRef)
+    return request(`/semantics/control-patterns?${qs.toString()}`)
+  },
+
+  /**
+   * Controls Plan 3 (M2) — translate a one-sentence control description
+   * through the deterministic compiler. Compile-only: zero record writes;
+   * Accept goes through createWellRoleAssignment (no second writer).
+   */
+  async proposeControlTranslation(body: {
+    measurementContextRef: string
+    wells?: string[]
+    readoutDefRef?: string
+    description: string
+  }): Promise<ControlTranslationResponse> {
+    return request('/semantics/control-translation/propose', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  },
+
+  /**
+   * Controls Plan 2 — read-only preview of the control evaluation for one
+   * observable. Zero record writes: renders the per-observable verdict.
+   */
+  async previewControlEvaluation(body: ControlEvaluationRequestBody): Promise<ControlEvaluationPreviewResponse> {
+    return request('/semantics/control-evaluation-preview', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  },
+
+  /**
+   * Controls Plan 2 — explicit save/publish of the evaluated control as a
+   * native EVD-* evidence record. Idempotent by request hash.
+   */
+  async publishControlEvaluation(body: ControlEvaluationRequestBody): Promise<ControlEvaluationPublishResponse> {
+    return request('/semantics/control-evaluation', {
       method: 'POST',
       body: JSON.stringify(body),
     })
@@ -3995,6 +4361,13 @@ export const apiClient = {
     return request<ConfigPatchResponse>('/config', {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    })
+  },
+
+  async testExaConfig(input: { apiKey?: string; baseUrl: string }) {
+    return request<{ ok: boolean; message: string }>('/config/exa/test', {
+      method: 'POST',
+      body: JSON.stringify(input),
     })
   },
 
@@ -5078,6 +5451,8 @@ export const apiClient = {
       requires?: {
         signatureRequired: boolean
         signatureAction?: string
+        /** YAML-declared human-readable signature meaning (21 CFR 11.50). */
+        meaningStatement?: string
         differentPersonThan?: string
       }
     }>
@@ -5097,6 +5472,7 @@ export const apiClient = {
           requires?: {
             signatureRequired: boolean
             signatureAction?: string
+            meaningStatement?: string
             differentPersonThan?: string
           }
         }>
@@ -5918,7 +6294,7 @@ export const apiClient = {
     events: Record<string, unknown>[]
     labwares: Record<string, unknown>[]
     equipments?: Record<string, unknown>[]
-  }): Promise<{ subGraphRef: { kind: 'record'; type: 'event-graph'; id: string }; realizationId: string }> {
+  }): Promise<{ subGraphRef: { kind: 'record'; type: 'event-graph'; id: string }; realizationId: string; localProtocolId?: string; localProtocolRevisionRef?: { kind: string; id: string } }> {
     return request(`/protocols/${encodeURIComponent(payload.protocolId)}/steps/${encodeURIComponent(payload.stepId)}/subgraph`, {
       method: 'POST',
       body: JSON.stringify({
@@ -6193,6 +6569,76 @@ export const apiClient = {
       body: JSON.stringify(input),
     })
   },
+
+  // ---------------------------------------------------------------------
+  // Controls & QMS Plan 5 — deviation drafting + auditor packet export.
+  // ---------------------------------------------------------------------
+
+  /** POST /api/semantics/deviation-draft-preview — PURE preview (zero writes).
+   *  Proposals stand on failed controls (EVD-* refutes / expired CAL-*); gaps
+   *  stay gaps. `gated` is true when the active bundle denies drafting. */
+  async previewDeviationDraft(
+    input: DeviationDraftInputApi,
+  ): Promise<DeviationDraftPreviewApi> {
+    return request("/semantics/deviation-draft-preview", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+
+  /** POST /api/semantics/deviation-drafts/accept — explicit human ACCEPT of a
+   *  previewed draft. Pass the SAME requestId the preview used so the card's
+   *  draftId is the accepted record's id. Reject has no endpoint by design. */
+  async acceptDeviationDraft(
+    input: DeviationDraftInputApi & { edits?: DeviationDraftEditsApi; sourceVersions?: Record<string, string> },
+  ): Promise<{ success: boolean; deviationId: string; created: boolean }> {
+    return request("/semantics/deviation-drafts/accept", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  },
+
+  /** GET /api/runs/:id/auditor-packet?format=yaml|markdown — read-only,
+   *  one-click export. Returns the rendered text (never JSON). */
+  async getAuditorPacket(runId: string, format: "yaml" | "markdown" = "yaml"): Promise<string> {
+    const response = await fetchApi(`/runs/${encodeURIComponent(runId)}/auditor-packet?format=${format}`)
+    if (!response.ok) throw await ApiError.fromResponse(response)
+    return response.text()
+  },
+}
+
+/** Wire types for the deviation-draft endpoints (mirror the server's
+ *  DeviationDraft* interfaces; kept loose — the store is the authority). */
+export interface DeviationDraftInputApi {
+  evidenceId?: string
+  calibrationId?: string
+  runId?: string
+  disposition?: "investigate" | "repeat-run" | "invalidate-result" | "accept-with-justification"
+  suspectedCause?: string
+  requestId?: string
+}
+
+export interface DeviationDraftEditsApi {
+  summary?: string
+  disposition?: "investigate" | "repeat-run" | "invalidate-result" | "accept-with-justification"
+  suspectedCause?: string
+  contextRef?: { kind: "record"; id: string; type: string }
+}
+
+export interface DeviationDraftProposalApi {
+  sourceRecordId: string
+  sourceKind: "evidence" | "calibration-record"
+  draftId: string
+  ready: boolean
+  gaps: string[]
+  payload: Record<string, unknown>
+  sourceVersions: Record<string, string>
+}
+
+export interface DeviationDraftPreviewApi {
+  gated: boolean
+  gateReason?: string
+  proposals: DeviationDraftProposalApi[]
 }
 
 /**

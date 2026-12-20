@@ -234,7 +234,14 @@ export function registerRunExecutionRoutes(
         // Resolved BEFORE any mutation and before the controlled-use gate —
         // an anonymous caller must not even get a gate evaluation.
         // -------------------------------------------------------------------
-        const identity = await ctx.localIdentityService.resolveRequestUser(request);
+        // Plan 4 (M1.1): under a bundle that denies header-spoofed identity
+        // (POL-REGULATED), a run start requires a verified x-cl-session; a
+        // bare x-user-id fails closed with IDENTITY_REQUIRED.
+        const startBundleId = ctx.appConfig?.lab?.policyBundleId ?? 'POL-SANDBOX';
+        const startPolicy = ctx.policyBundleService.resolveSettings(startBundleId);
+        const identity = await ctx.localIdentityService.resolveRequestUser(request, {
+          ...(startPolicy.requireVerifiedSessionIdentity === 'deny' ? { requireSessionIdentity: true } : {}),
+        });
         if (!identity.userId) {
           reply.status(401);
           return {
@@ -285,9 +292,18 @@ export function registerRunExecutionRoutes(
         const plannedRunRefId = (payload as { plannedRunRef?: { id?: string } }).plannedRunRef?.id;
         let policyBundleId = 'POL-SANDBOX';
         if (plannedRunRefId) {
+          // Live accessor, same pattern as server.ts: ctx.appConfig is
+          // reassigned at runtime, so resolve the bundle id per request.
+          // Plan 4 (M2.3): the regulated posture (requireVerifiedSessionIdentity
+          // = deny) makes empirical competency claims require an independent
+          // signature — data-driven, resolved BEFORE the report is built.
+          policyBundleId = ctx.appConfig?.lab?.policyBundleId ?? 'POL-SANDBOX';
+          const readinessPolicy = ctx.policyBundleService.resolveSettings(policyBundleId);
           let report;
           try {
-            report = await buildReadinessReport(plannedRunRefId, ctx.store);
+            report = await buildReadinessReport(plannedRunRefId, ctx.store, {
+              requireIndependentSignatures: readinessPolicy.requireVerifiedSessionIdentity === 'deny',
+            });
           } catch (err) {
         if (err instanceof RevisionError) return reply.code(err.status).send({ error: err.code, message: err.message });
             // Fail closed: a run referencing a missing planned run cannot start.
@@ -298,10 +314,7 @@ export function registerRunExecutionRoutes(
             };
           }
 
-          // Live accessor, same pattern as server.ts: ctx.appConfig is
-          // reassigned at runtime, so resolve the bundle id per request.
-          policyBundleId = ctx.appConfig?.lab?.policyBundleId ?? 'POL-SANDBOX';
-          const policy = ctx.policyBundleService.resolveSettings(policyBundleId);
+          const policy = readinessPolicy;
           const gate = evaluateRunStartGate(report, policy);
 
           if (gate.decision === 'deny') {
@@ -537,7 +550,12 @@ export function registerRunExecutionRoutes(
 
         // Session identity binding: the run_completed audit actor must be the
         // authenticated session user, never a payload/client-supplied value.
-        const identity = await ctx.localIdentityService.resolveRequestUser(request);
+        // Plan 4 (M1.1): same verified-session rule as run start.
+        const completeBundleId = ctx.appConfig?.lab?.policyBundleId ?? 'POL-SANDBOX';
+        const completePolicy = ctx.policyBundleService.resolveSettings(completeBundleId);
+        const identity = await ctx.localIdentityService.resolveRequestUser(request, {
+          ...(completePolicy.requireVerifiedSessionIdentity === 'deny' ? { requireSessionIdentity: true } : {}),
+        });
         if (!identity.userId) {
           reply.status(401);
           return {

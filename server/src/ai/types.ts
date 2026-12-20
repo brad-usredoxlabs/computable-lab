@@ -810,8 +810,10 @@ export interface AgentResult {
   componentTransition?:{transitionId:string};
   /** Server-owned marker that the fast journey lookup resolved a declared route
    * for this ordinary chat objective. ChatTaskService persists the durable plan
-   * from the registry; the marker itself authorizes no navigation or science. */
-  promptJourney?:{routeId:string;mode:'start'|'describe';entry:string;destinations:string[]};
+   * from the registry; the marker itself authorizes no navigation or science.
+   * `model` names the planner model identity when the route selection came from
+   * a configured model; it is absent on seeded or stub paths, never fabricated. */
+  promptJourney?:{routeId:string;mode:'start'|'describe';entry:string;destinations:string[];model?:string};
   /** Unaccepted proposal for the server-bound native component. The task
    * controller validates/compiles it; no client action is authorized by it. */
   nativeProposal?: Record<string,unknown>;

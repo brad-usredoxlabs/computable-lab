@@ -23,4 +23,7 @@ settings:
   allowUnqualifiedEquipment: allow
   enforceTransitionRoles: allow
   authoringGate: allow
+  requireVerifiedSessionIdentity: allow
+  # Controls & QMS Plan 5: the zero-friction sandbox proposes NO deviations.
+  deviationDrafting: deny
   approvalAuthority: none

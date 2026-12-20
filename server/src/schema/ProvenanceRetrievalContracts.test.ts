@@ -13,6 +13,7 @@ import { loadAllLintSpecs } from '../lint/LintSpecLoader.js';
 import { createLintEngine } from '../lint/LintEngine.js';
 import { createUISpecLoader } from '../ui/UISpecLoader.js';
 import { createRecordHandlers } from '../api/handlers/RecordHandlers.js';
+import { readComponentDeclarationData } from '../agent-runtime/InteractionAdapters.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const schemaDir = join(root, 'schema');
@@ -237,9 +238,10 @@ describe('declarative policy and adoption inventory', () => {
   });
   it('accounts for every installed/unimplemented controller family and recorded writer owner', async () => {
     const inventory = await yaml('specifications/provenance-retrieval-adoption.yaml'); valid(inventory, inventorySchema);
-    const adapters = await yaml('config/agent/interaction-adapters.yaml');
-    expect(inventory.adapters.map((item: any) => item.id).sort()).toEqual(Object.keys(adapters.adapters).sort());
-    for (const adapter of inventory.adapters) expect(adapter.installed).toBe(adapters.adapters[adapter.id].implemented);
+    // Component declarations are authored one per file under config/agent/components.
+    const adapters = await readComponentDeclarationData();
+    expect(inventory.adapters.map((item: any) => item.id).sort()).toEqual(Object.keys(adapters).sort());
+    for (const adapter of inventory.adapters) expect(adapter.installed).toBe((adapters[adapter.id] as { implemented: boolean }).implemented);
     const bytes = await readFile(join(root, inventory.writeInventory.path));
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(inventory.writeInventory.contentHash);
     const writers = JSON.parse(bytes.toString()).sites.filter((site: any) => inventory.writeInventory.kinds.includes(site.kind));

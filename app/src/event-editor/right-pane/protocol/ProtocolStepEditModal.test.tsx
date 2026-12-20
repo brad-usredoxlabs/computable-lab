@@ -70,7 +70,7 @@ describe('ProtocolStepEditModal', () => {
     expect(editor.commands.setContent).toHaveBeenCalledWith(richDocument)
     fireEvent.change(input, { target: { value: 'Mix on Opentrons' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save step' }))
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ stepId: 's1', ordinal: 1, label: 'Mix on Opentrons', description: 'Mix gently.' }, expect.any(Array)))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ stepId: 's1', ordinal: 1, label: 'Mix on Opentrons', description: 'Mix gently.', bound: true }, expect.any(Array)))
     expect(apiClient.updateRecord).toHaveBeenCalledWith('PRT-1', {
       ...payload, steps: [{ ...payload.steps[0], label: 'Mix on Opentrons' }, payload.steps[1]],
     }, { expectedSha: 'token-at-open' })

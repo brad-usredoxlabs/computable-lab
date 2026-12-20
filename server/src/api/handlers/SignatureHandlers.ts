@@ -26,6 +26,14 @@ export interface SignatureHandlerOptions {
   identityService: LocalIdentityService;
   auditService?: AuditEventService;
   authorizationService?: AuthorizationService;
+  /**
+   * Plan 4 (M1.1): live policy-bundle accessor. When the active bundle
+   * denies header-spoofed identity (POL-REGULATED), minting a signature
+   * requires a verified x-cl-session; a bare x-user-id fails closed with
+   * 401 IDENTITY_REQUIRED. Absent accessor → the rule stands down (the
+   * system works with the wiring ripped out).
+   */
+  getPolicySettings?: () => { requireVerifiedSessionIdentity?: import('../../policy/types.js').PolicyDisposition };
 }
 
 /** Signed-revision binding the mint always stamps into the subject (2026-10-03 contract). */
@@ -47,7 +55,7 @@ function asString(value: unknown): string | undefined {
 }
 
 export function createSignatureHandlers(options: SignatureHandlerOptions) {
-  const { store, credentialStore, identityService, auditService } = options;
+  const { store, credentialStore, identityService, auditService, getPolicySettings } = options;
 
   return {
     /**
@@ -67,9 +75,19 @@ export function createSignatureHandlers(options: SignatureHandlerOptions) {
         const action = asString(body.action);
         const password = asString(body.password);
 
-        const user = await identityService.resolveRequestUser(request);
+        // Plan 4 (M1.1): under a bundle that denies header-spoofed identity
+        // (POL-REGULATED), a signature may only be minted by a verified
+        // x-cl-session — a bare x-user-id fails closed (21 CFR 11 identity).
+        const requireSessionIdentity =
+          getPolicySettings?.().requireVerifiedSessionIdentity === 'deny';
+        const user = await identityService.resolveRequestUser(request, {
+          ...(requireSessionIdentity ? { requireSessionIdentity: true } : {}),
+        });
         if (!user.userId) {
           reply.status(401);
+          if (requireSessionIdentity && user.reason === 'IDENTITY_REQUIRED') {
+            return { error: 'IDENTITY_REQUIRED', message: 'A verified session is required to sign under the active policy bundle.' };
+          }
           return { error: 'UNAUTHENTICATED', message: 'A signed-in user is required to sign' };
         }
 

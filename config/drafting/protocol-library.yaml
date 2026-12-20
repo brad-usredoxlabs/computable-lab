@@ -9,7 +9,7 @@ graphPrefix: EVG-library-
 eventPrefix: PEV-
 instancePrefix: PMI-
 physicalKinds: [run, planned-run, execution-run, material-instance, material-lot, aliquot, labware-instance, equipment-instance, equipment, data-reference, analysis-run, analysis-output-artifact]
-provenanceFields: [origin, sourceMethod, sourceRun, supersedes]
+provenanceFields: [origin, sourceMethod, sourceRun, supersedes, vendorProtocolCandidateRef]
 forbiddenEventFields: [at, deviations, executionMeta, actual, measured, observedAt, completedAt, startedAt, resultFileRef]
 forbiddenRecipeFields: [links, runId, methodContext, editorLayout, deckLayout, templateContext, events, labwares, equipments]
 resources:

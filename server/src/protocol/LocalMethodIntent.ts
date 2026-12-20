@@ -6,7 +6,7 @@ import {stageLocalMethod} from './LocalMethodSave.js';
 import {readProtocolMethod} from './RunProtocolView.js';
 /** Native authoring of a local method from an existing source or local version.
  * This uses the same staging/review and effective view as PDF workbench saves. */
-export async function stageLocalMethodIntent(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string){
+export async function stageLocalMethodIntent(ctx:AppContext,actor:string,intent:Record<string,unknown>,now:()=>string,options?:{skipEffectiveRead?:boolean}){
  const valid=ctx.validator.validate(intent,'https://computable-lab.com/schema/computable-lab/workflow/local-method-intent.schema.yaml');if(!valid.valid)throw new Error('Local method intent: '+JSON.stringify(valid.errors));
  const read=async(id:string)=>{const record=await ctx.store.get(id);if(!record||!await ctx.authorizationService.canAccess(actor,'read',record))throw new Error('The source method is unavailable.');return record};
  const revisions=new RecordRevisionService(ctx.store,now),head=await read(String(intent.sourceId));
@@ -35,6 +35,10 @@ export async function stageLocalMethodIntent(ctx:AppContext,actor:string,intent:
  pin??=revisionRef((await revisions.capture(source,actor,'derivation')).recordId);
  let index=0;working=applyOps(working,intent.edits as ProtocolEditOp[],{mint:()=>`step-${contentHash([actor,pin,intent,index++]).slice(0,24)}`});
  const result=await stageLocalMethod(ctx,actor,{sourceId:source.recordId,sourceRevision:pin,source:baseline,working,review,runId:String(intent.runId),...(branchResolution?{branchResolution}:{})},now);
- const method=await readProtocolMethod(ctx,actor,result.localProtocolId,result.localProtocolRevisionRef);
- return {...result,procedureId:source.recordId,procedureRevisionRef:pin,procedureTitle:object(source.payload).title,runId:String(intent.runId),effective:method};
+ // In-transaction callers (e.g. the step-realization commit) read the new
+ // version's effective view in a LATER request: a just-created revision is not
+ // yet in the committed ACL snapshot, so the convenience read here would fail
+ // on access even though the write itself succeeded.
+ const method=options?.skipEffectiveRead?undefined:await readProtocolMethod(ctx,actor,result.localProtocolId,result.localProtocolRevisionRef);
+ return {...result,procedureId:source.recordId,procedureRevisionRef:pin,procedureTitle:object(source.payload).title,runId:String(intent.runId),...(method?{effective:method}:{})};
 }

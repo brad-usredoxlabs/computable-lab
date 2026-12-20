@@ -23,4 +23,8 @@ settings:
   allowUnqualifiedEquipment: deny
   enforceTransitionRoles: deny
   authoringGate: deny
+  requireVerifiedSessionIdentity: deny
+  # Controls & QMS Plan 5: the regulated posture offers evidence-pinned
+  # deviation drafts for human review (Accept is never a regulated signature).
+  deviationDrafting: allow
   approvalAuthority: qa-reviewer

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
-const api = vi.hoisted(() => ({ getRecord: vi.fn(), getProtocolSource: vi.fn(), acquireProtocolSource: vi.fn(), searchGraphLemurVendorPdfs: vi.fn(), vendorPdfBlobUrl: () => '/source.pdf' }))
+const api = vi.hoisted(() => ({ listRecordsByKind: vi.fn(), getRecord: vi.fn(), getProtocolSource: vi.fn(), acquireProtocolSource: vi.fn(), searchGraphLemurVendorPdfs: vi.fn(), vendorPdfBlobUrl: () => '/source.pdf' }))
 const openTab = vi.hoisted(() => vi.fn())
 vi.mock('../shared/api/client', () => ({ apiClient: api }))
 vi.mock('../shared/shell', () => ({ AppShell: ({ leftPane, rightPane }: { leftPane: React.ReactNode; rightPane: React.ReactNode }) => <>{leftPane}{rightPane}</> }))
@@ -15,6 +15,7 @@ import { ProtocolWorkbenchPage } from './ProtocolWorkbenchPage'
 const saved = { status: 'ready', sourceId: 'VPDF-ONE', selection: { method: 'url', url: 'https://vendor.example/manual.pdf' } }
 beforeEach(() => {
   vi.clearAllMocks()
+  api.listRecordsByKind.mockResolvedValue({records:[]})
   api.getProtocolSource.mockResolvedValue({ workbench: null })
   api.getRecord.mockImplementation(async (id: string) => ({ recordId: id, payload: id === 'RUN-ONE'
     ? { kind: 'planned-run', title: 'Original run' }
@@ -90,4 +91,42 @@ it('keeps the blocked source provenance when its browser-downloaded document is 
   fireEvent.change(screen.getByLabelText('Protocol source file'), { target: { files: [new File(['source bytes'], 'manual.pdf', { type: 'application/pdf' })] } })
   await screen.findByText('Stored source text')
   expect(api.acquireProtocolSource).toHaveBeenCalledWith('RUN-ONE', expect.objectContaining({ method: 'upload', url: saved.selection.url, fileName: 'manual.pdf' }))
+})
+it('explains and offers recovery when the run is unavailable to the current user', async () => {
+  api.getRecord.mockRejectedValue(new Error('NOT_FOUND: Run is unavailable'))
+  mount()
+  const section = await screen.findByTestId('workbench-run-unavailable')
+  expect(section.textContent).toContain('Run is unavailable')
+  expect(section.textContent).toContain('creator')
+  expect(screen.getByRole('link', { name: /return to the run workspace/i })).toBeTruthy()
+  expect(screen.queryByTestId('vendor-pdf-search-submit')).toBeNull()
+})
+it('keeps a generic load failure a bare alert without the access explanation', async () => {
+  api.getRecord.mockRejectedValue(new Error('network down'))
+  mount()
+  expect(await screen.findByText('network down')).toBeTruthy()
+  expect(screen.queryByTestId('workbench-run-unavailable')).toBeNull()
+})
+
+it('reuses a saved source through the native checkpoint without an external query', async () => {
+  api.listRecordsByKind.mockResolvedValue({records:[{recordId:'VPDF-ONE',payload:{title:'Lipid manual'}}]})
+  mount()
+  await screen.findByText('Original run')
+  fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+  fireEvent.click(await screen.findByRole('button',{name:/Lipid manual · VPDF-ONE/}))
+  await screen.findByText('Stored source text')
+  expect(api.searchGraphLemurVendorPdfs).not.toHaveBeenCalled()
+  expect(api.acquireProtocolSource).toHaveBeenCalledWith('RUN-ONE',{method:'existing',existingId:'VPDF-ONE'})
+})
+
+it('requires an explicit web choice when the saved-source check fails', async () => {
+  api.listRecordsByKind.mockRejectedValueOnce(new Error('unavailable'))
+  mount()
+  await screen.findByText('Original run')
+  fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+  await screen.findByText('Could not check saved documents.')
+  expect(api.searchGraphLemurVendorPdfs).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Search the web instead'))
+  await screen.findByText('Lipid manual')
+  expect(api.searchGraphLemurVendorPdfs).toHaveBeenCalledWith({q:'lipid',purpose:'protocol',limit:12})
 })

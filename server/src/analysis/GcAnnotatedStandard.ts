@@ -1,7 +1,8 @@
 import type {AclSnapshot} from '../security/AuthorizationService.js';
 import type {AppContext} from '../server.js';
+import type {ReadContext} from '../readContext.js';
 import type {RecordEnvelope} from '../store/types.js';
-import {contentHash,object,RecordRevisionService} from '../revisions/RecordRevisionService.js';
+import {RecordRevisionReader, contentHash, object, RecordRevisionService} from '../revisions/RecordRevisionService.js';
 import {gcHistoricalResult,gcPin,gcRef,readGcRecord,writeGcRecord,verifyGcAnalysisSources} from './GcWorkflow.js';
 import {getCompoundClassRegistry} from '../registry/CompoundClassRegistry.js';
 import {hashStream} from '../storage/acquisition.js';
@@ -48,10 +49,10 @@ export async function stageAnnotatedStandard(ctx:AppContext,actor:string,source:
 
 /** Resolve an explicit versioned handoff. Mutable method captions are never the
  * identity authority for this standard. All source reads retain ordinary ACLs. */
-export async function readAnnotatedStandardRecord(ctx:AppContext,actor:string,raw:unknown,snapshot?:AclSnapshot){
+export async function readAnnotatedStandardRecord(ctx:ReadContext,actor:string,raw:unknown,snapshot?:AclSnapshot){
  const shape=ctx.validator.validate(raw,GC_STANDARD_SCHEMA+'#/$defs/reference');
  if(!shape.valid)throw new Error('Choose a saved, revision-pinned annotated standard.');
- const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-annotated-standard',snapshot),revisions=new RecordRevisionService(ctx.store);
+ const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-annotated-standard',snapshot),revisions=new RecordRevisionReader(ctx.store);
  await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',snapshot);
  const frozen=await revisions.read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcAnnotatedStandard;
  if(!ctx.validator.validate(payload,GC_STANDARD_SCHEMA).valid||contentHash(record.payload)!==frozen.payload.contentHash)throw new Error('The annotated standard changed; select its accepted version again.');
@@ -69,7 +70,7 @@ export async function readAnnotatedStandardRecord(ctx:AppContext,actor:string,ra
  return {record,payload,ref,snapshots};
 }
 
-export async function readAnnotatedStandard(ctx:AppContext,actor:string,raw:unknown,peaksOnly=false){
+export async function readAnnotatedStandard(ctx:ReadContext,actor:string,raw:unknown,peaksOnly=false){
  const acl=await ctx.authorizationService.buildAclSnapshot();
  const {record,payload,ref,snapshots}=await readAnnotatedStandardRecord(ctx,actor,raw,acl);
  const source=await gcHistoricalResult(ctx,actor,{measurementId:payload.sources.measurement.id,analysisRunId:payload.sources.integration.id},acl,peaksOnly);

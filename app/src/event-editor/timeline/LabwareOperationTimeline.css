@@ -9,7 +9,9 @@
   font-size: 12px;
 }
 .labware-operations__header { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
-.labware-operations__header h3 { margin: 0; font-size: 13px; }
+.labware-operations__header { cursor: pointer; }
+.labware-operations__header strong::before { content: '▸ '; }
+.labware-operations details[open] summary strong::before { content: '▾ '; }
 .labware-operations__header > span, .labware-operations__ordinal { color: var(--cl-text-dim); }
 .labware-operations ol { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .labware-operations li { display: flex; gap: 10px; padding: 8px 10px; border: 1px solid var(--cl-border); border-radius: 6px; background: var(--cl-bg-elev-2); }

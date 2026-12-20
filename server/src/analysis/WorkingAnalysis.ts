@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import type { AppContext } from '../server.js';
+import type { ReadContext } from '../readContext.js';
 import type { RecordEnvelope, RecordStore } from '../store/types.js';
 import { contentHash, object, token, withRecordLock } from '../revisions/RecordRevisionService.js';
 import { retryRecordDecision } from '../transactions/recordOperation.js';
@@ -92,8 +93,11 @@ export function workingAnalysisPolicy(ctx: Pick<AppContext, 'validator'>) {
 }
 export const workingPin = (record: RecordEnvelope): WorkingPin => ({ recordId: record.recordId, revision: token(record)!, fingerprint: contentHash(record.payload) });
 /** Shared persistence only. This record never asserts scientific completion. */
-export class WorkingAnalysisStore {
-    constructor(readonly ctx: AppContext, readonly actor: string) { }
+/** Read-only view of a working analysis: session retrieval plus source
+ * verification. Mutation lives in WorkingAnalysisStore, which delegates here so
+ * there is exactly one read implementation. */
+export class WorkingAnalysisReader {
+    constructor(readonly ctx: Pick<ReadContext, 'store' | 'validator' | 'authorizationService'>, readonly actor: string) { }
     idFor(input: Pick<WorkingSession, 'component' | 'runId' | 'taskOwner'>) { return 'WKA-' + contentHash([this.actor, input]).slice(0, 32).toUpperCase(); }
     async read(id: string) {
         const record = await this.ctx.store.get(id);
@@ -114,6 +118,13 @@ export class WorkingAnalysisStore {
                 throw new AgentRuntimeError('A working-analysis source changed. Reselect its current version: ' + source.recordId, 409);
         }
     }
+}
+export class WorkingAnalysisStore {
+    readonly reader: WorkingAnalysisReader;
+    constructor(readonly ctx: AppContext, readonly actor: string) { this.reader = new WorkingAnalysisReader(ctx, actor); }
+    idFor(input: Pick<WorkingSession, 'component' | 'runId' | 'taskOwner'>) { return this.reader.idFor(input); }
+    async read(id: string) { return this.reader.read(id); }
+    async verifySources(session: WorkingSession) { return this.reader.verifySources(session); }
     async create(input: Pick<WorkingSession, 'component' | 'runId' | 'taskOwner'>) {
         const id = this.idFor(input);
         return retryRecordDecision(this.ctx.store, { actorId: this.actor, operationId: 'working-analysis/' + id + '/create', input, message: 'Retain unreleased working analysis' }, async () => {

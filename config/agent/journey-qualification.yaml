@@ -30,7 +30,7 @@ journeys:
     cases: [saved-collection-handoff, reload-resume, three-step-handoff]
     fixtures: [app/e2e/fixtures/seed-dna-alignment-task.mts, app/e2e/fixtures/seed-genomics-journey.mts]
     modelPrompt: I want to download some sequences and then perform a sequence alignment and review conserved regions.
-    scientificLimits: Benign fixtures qualify registry-driven route composition, exact-revision native handoff verification and durable journey restoration. The browser campaign is explicitly seeded (PROMPT_JOURNEY_FIXTURE) like the existing real-engine campaigns and is skipped without that disposable project and configured engine. ConservationTaskService.test.ts carries one pre-existing failure unrelated to this journey (a sequence-list content hash at HEAD d29eb4c97); the journey-specific region-step coverage is in PromptJourney.test.ts. Biological interpretation of alignments or regions requires separate validation.
+    scientificLimits: Benign fixtures qualify registry-driven route composition, exact-revision native handoff verification and durable journey restoration. The browser campaign is explicitly seeded (PROMPT_JOURNEY_FIXTURE) like the existing real-engine campaigns and is skipped without that disposable project and configured engine. ConservationTaskService.test.ts carries one pre-existing failure unrelated to this journey (a sequence-list content hash in 'defaults a new decision to the active project'); reproduced on a clean worktree of HEAD b7e7eb2b6 with and without the working-tree changes; the journey-specific region-step coverage is in PromptJourney.test.ts. Biological interpretation of alignments or regions requires separate validation.
   alignment-to-regions:
     producer: dna-alignment
     transition: review-regions
@@ -111,3 +111,31 @@ journeys:
       and exact matrix/readback qualify the workflow. Chemical identities, calibration,
       absolute quantities and instrument performance remain unvalidated. DNA coverage
       is scoped policy adoption, not MAFFT numerical certification.
+  regions-to-primer-design:
+    producer: sequence-regions
+    transition: design-assay
+    server:
+    - src/agent-runtime/Journey16sCapstone.test.ts
+    - src/agent-runtime/ConservationTaskService.test.ts
+    - src/agent-runtime/PrimerDesignTaskService.test.ts
+    app:
+    - src/sequences/ConservationPage.test.tsx
+    - src/sequences/PrimerDesignParameterAdvice.test.tsx
+    browser: e2e/journey-16s-capstone.spec.ts
+    cases: [desktop, reload-resume, lost-response]
+    modelPrompt: The regions are saved on my pinned alignment. Now design the primer and probe candidates on those exact regions.
+    scientificLimits: The fixture chain qualifies the declared region-to-design handoff, exact-revision native entry verification and durable journey restoration with controlled synthetic sequences and qualified local engines. Primer suitability, experimental binding and prevalence performance remain unvalidated.
+  primer-design-to-specificity:
+    producer: primer-design
+    transition: check-specificity
+    server:
+    - src/agent-runtime/Journey16sCapstone.test.ts
+    - src/agent-runtime/PrimerDesignTaskService.test.ts
+    - src/agent-runtime/SpecificityTaskService.test.ts
+    app:
+    - src/sequences/PrimerDesignParameterAdvice.test.tsx
+    - src/sequences/SpecificityPage.test.tsx
+    browser: e2e/journey-16s-capstone.spec.ts
+    cases: [desktop, reload-resume, lost-response]
+    modelPrompt: The assay is saved. Check its specificity against my explicit comparator collection now.
+    scientificLimits: The fixture chain qualifies the declared design-to-specificity handoff, exact-revision native entry verification and durable journey restoration with controlled synthetic sequences and qualified local engines. Bounded comparator checks are not universal specificity, experimental binding or prevalence performance.

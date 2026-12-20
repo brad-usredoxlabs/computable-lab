@@ -19,6 +19,10 @@ policy:
   version: 1
   alphabet: iupac_dna
   ambiguity: template-subset-of-query
+  # Hard post-run constraints verified against the saved base maps, never
+  # assumed from engine flags. Omitted in a frozen policy, both default true.
+  forbidInternalQueryGaps: true
+  forbidUnmappedQueryBases: true
   scores:
     exact: 2
     compatible: 0

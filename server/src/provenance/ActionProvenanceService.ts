@@ -139,6 +139,24 @@ export class ActionProvenanceService {
     });
   }
 
+  /** Actor-private planning provenance for a compiled chat-objective journey:
+   * the durable plan identity, the planner model identity when present (never
+   * invented), the planning-input and candidate-route hashes and the compiled
+   * step list. Journal-only capture; never a scientific receipt or a second
+   * plan writer. A replay of the same plan revision keeps its first capture. */
+  async recordJourneyCompilation(input:{actor:string;planId:string;revision:number;plannerModel?:string;origin:{requestId:string;routeId:string;messageId:string};steps:Array<{id:string;component:string;title:string;status:string}>;prompt:string;edges:unknown}){
+    const value={actor:input.actor,planId:input.planId,revision:input.revision,...(input.plannerModel?{plannerModel:input.plannerModel}:{}),inputHash:contentHash({prompt:input.prompt,messageId:input.origin.messageId,routeId:input.origin.routeId}),candidateHash:contentHash({routeId:input.origin.routeId,edges:input.edges}),origin:input.origin,steps:input.steps,recordedAt:new Date().toISOString()};
+    const captured=this.safe(value) as Record<string,unknown>;
+    if(Buffer.byteLength(JSON.stringify(captured))>this.policy.journal.maxCaptureBytes)throw new Error('The journey compilation capture exceeds the configured provenance budget.');
+    this.validate(captured,BASE+'workflow/action-journal.schema.yaml#/$defs/journeyCompilation');
+    const id='JPC-'+contentHash({actor:input.actor,planId:input.planId,revision:input.revision}).slice(0,32).toUpperCase();
+    await this.journal.change<Record<string,unknown>,string>(input.actor,'journey-plans',id,'journeyCompilation',async current=>{
+      if(current&&current.planId===input.planId&&current.revision===input.revision&&current.inputHash===captured.inputHash&&current.candidateHash===captured.candidateHash)return {value:current,result:id};
+      return {value:captured,result:id};
+    });
+    return id;
+  }
+
   async recordPlan(outcome:QuestionCapture){
     const frame=currentAction();if(!frame)throw new Error('Question capture requires its resolved action.');
     const value={...outcome};if('result' in value)delete value.result;

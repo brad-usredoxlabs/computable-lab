@@ -43,7 +43,7 @@ curation alone asserts neither physical material availability nor assay fitness.
 ## Native component contract
 
 `sequence-library` is enrolled under `native-ai-v1` in the component catalogue.
-Its declarations live in `config/agent/interaction-adapters.yaml`,
+Its declarations live in `config/agent/components/sequence-library.yaml`,
 `config/sequence-analysis/library.yaml` and
 `schema/sequence-analysis/sequence-library.schema.yaml`.
 

@@ -176,6 +176,7 @@ surfaces:
   - id: sequence-library
     taskAdapter: sequence-library
     label: "Sequence Library"
+    aliases: [download sequences, sequence download, sequences to download, retrieve sequences]
     path: "/sequences/library"
     objectTypes: [project, sequence, sequence-collection]
     selectableKinds: [sequence, sequence-collection]
@@ -183,6 +184,7 @@ surfaces:
   - id: sequence-alignment
     taskAdapter: dna-alignment
     label: "DNA ingestion and alignment"
+    aliases: [multiple sequence alignment, msa, sequence alignment, align sequences]
     path: "/ingestion/dna/:studyId"
     paths: ["/ingestion/dna"]
     params:

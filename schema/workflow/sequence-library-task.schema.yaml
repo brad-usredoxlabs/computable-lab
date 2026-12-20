@@ -15,5 +15,6 @@ properties:
   requestId: {type: string, minLength: 1}
   projectIds: {$ref: 'https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml#/$defs/projectIds'}
   collectionRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/ref.schema.yaml'}
+  targetSet: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/target-set-pin.schema.yaml'}
   taskOwner: {$ref: 'https://computable-lab.com/schema/computable-lab/form-draft-request.schema.yaml#/$defs/taskOwner'}
   review: {$ref: 'agent-task-runtime.schema.yaml#/$defs/review'}

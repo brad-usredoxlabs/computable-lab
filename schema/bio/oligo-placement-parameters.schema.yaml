@@ -27,6 +27,11 @@ properties:
       version: { const: 1 }
       alphabet: { const: iupac_dna }
       ambiguity: { const: template-subset-of-query }
+      # Optional hard constraints (Ajv remains the sole validation authority).
+      # Pre-existing saved parameter records without these fields stay valid;
+      # an omitted field inherits the declared default of true.
+      forbidInternalQueryGaps: { type: boolean }
+      forbidUnmappedQueryBases: { type: boolean }
       scores:
         type: object
         additionalProperties: false

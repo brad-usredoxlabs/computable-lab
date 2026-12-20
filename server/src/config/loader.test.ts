@@ -401,6 +401,7 @@ describe('config loader', () => {
       // (VPDF-3 OQ-1 ruling: 'vendor-protocol-candidate' left the defaults —
       // re-extraction UPDATES in place; merge-reconciled against main.)
       expect(config.server.appendOnlyKinds).toEqual([
+        'run-prediction', 'dataset-definition', 'dataset-export', 'analysis-decision',
         'audit-event',
         'signature',
         'attestation',
@@ -429,6 +430,7 @@ describe('config loader', () => {
       // 'audit-event' named twice appears exactly once.
       // (VPDF-3 OQ-1 ruling removed 'vendor-protocol-candidate' from defaults.)
       expect(config.server.appendOnlyKinds).toEqual([
+        'run-prediction', 'dataset-definition', 'dataset-export', 'analysis-decision',
         'audit-event',
         'signature',
         'attestation',
@@ -576,6 +578,143 @@ describe('config loader', () => {
       );
 
       await expect(loadConfig({ configPath })).rejects.toThrow(/shadowRouter\.enabled must be a boolean/);
+    });
+  });
+
+  describe('inference thinking controls', () => {
+    const baseYaml = [
+      'server:',
+      '  port: 3001',
+      '  host: 0.0.0.0',
+      '  logLevel: info',
+      '  workspaceDir: /tmp/cl-workspaces',
+      '  cors:',
+      '    enabled: true',
+      '    origins: ["*"]',
+      'schemas:',
+      '  source: bundled',
+      '  bundledDir: ./schema',
+      'repositories: []',
+    ];
+
+    it('loads enableThinking on the top-level inference block', async () => {
+      tempDir = await mkdtemp(join(tmpdir(), 'cl-config-'));
+      const configPath = join(tempDir, 'config.yaml');
+      await writeFile(
+        configPath,
+        [
+          ...baseYaml,
+          'ai:',
+          '  inference:',
+          '    baseUrl: http://computable:8082/v1',
+          '    model: qwen4-35b',
+          '    enableThinking: false',
+          '  agent: {}',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const config = await loadConfig({ configPath });
+      expect(config.ai?.inference.enableThinking).toBe(false);
+    });
+
+    it('validates enableThinking inside named profiles', async () => {
+      tempDir = await mkdtemp(join(tmpdir(), 'cl-config-'));
+      const configPath = join(tempDir, 'config.yaml');
+      await writeFile(
+        configPath,
+        [
+          ...baseYaml,
+          'ai:',
+          '  activeProfile: bad-thinking',
+          '  profiles:',
+          '    bad-thinking:',
+          '      inference:',
+          '        baseUrl: http://computable:8082/v1',
+          '        model: qwen4-35b',
+          '        enableThinking: "off"',
+          '      agent: {}',
+          '  inference:',
+          '    baseUrl: http://computable:8082/v1',
+          '    model: qwen4-35b',
+          '  agent: {}',
+        ].join('\n'),
+        'utf8',
+      );
+
+      await expect(loadConfig({ configPath })).rejects.toThrow(
+        /ai\.profiles\.bad-thinking\.inference\.enableThinking.*enableThinking must be a boolean/,
+      );
+    });
+
+    it('validates structured thinkingLevels on profiles', async () => {
+      tempDir = await mkdtemp(join(tmpdir(), 'cl-config-'));
+      const configPath = join(tempDir, 'config.yaml');
+      await writeFile(
+        configPath,
+        [
+          ...baseYaml,
+          'ai:',
+          '  activeProfile: bad-levels',
+          '  profiles:',
+          '    bad-levels:',
+          '      inference:',
+          '        baseUrl: http://computable:8082/v1',
+          '        model: qwen4-35b',
+          '        thinkingLevels:',
+          '          - off',
+          '          - on',
+          '      agent: {}',
+          '  inference:',
+          '    baseUrl: http://computable:8082/v1',
+          '    model: qwen4-35b',
+          '  agent: {}',
+        ].join('\n'),
+        'utf8',
+      );
+
+      await expect(loadConfig({ configPath })).rejects.toThrow(
+        /ai\.profiles\.bad-levels\.inference\.thinkingLevels.*thinkingLevels must be an object/,
+      );
+    });
+
+    it('loads a valid thinkingLevels map on a profile', async () => {
+      tempDir = await mkdtemp(join(tmpdir(), 'cl-config-'));
+      const configPath = join(tempDir, 'config.yaml');
+      await writeFile(
+        configPath,
+        [
+          ...baseYaml,
+          'ai:',
+          '  activeProfile: qwen4-local',
+          '  profiles:',
+          '    qwen4-local:',
+          '      inference:',
+          '        baseUrl: http://computable:8082/v1',
+          '        model: qwen4-35b',
+          '        enableThinking: false',
+          '        defaultThinkingLevel: off',
+          '        thinkingLevels:',
+          '          off:',
+          '            label: Off',
+          '            enableThinking: false',
+          '          on:',
+          '            label: On',
+          '            enableThinking: true',
+          '      agent: {}',
+          '  inference:',
+          '    baseUrl: http://computable:8082/v1',
+          '    model: qwen4-35b',
+          '  agent: {}',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const config = await loadConfig({ configPath });
+      const profile = config.ai?.profiles?.['qwen4-local'];
+      expect(profile?.inference.enableThinking).toBe(false);
+      expect(profile?.inference.defaultThinkingLevel).toBe('off');
+      expect(profile?.inference.thinkingLevels).toBeDefined();
     });
   });
 });

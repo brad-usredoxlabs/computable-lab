@@ -1,0 +1,170 @@
+id: oligo-comparison
+implemented: true
+owner: CC-11
+capability: journey.oligo-comparison
+surface: oligo-comparison
+nativeReviewAdapter: oligo-placement
+restoration: oligo-comparison
+startInputSchema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml
+resultType: OligoComparisonReference
+selectionKinds:
+  - analysis-run
+discovery:
+  provenance:
+    origin: server-owned
+    capture: shared-action-context
+    inputs: observed-native-versions
+    outputs: native-transaction-receipts
+    sourceAccess: current-source-acl
+    retrieval: authorized-sources
+  sourceRetrieval:
+    tools:
+      - lab.search
+      - lab.read_source
+      - lab.action_history
+      - lab.query
+      - lab.query_capabilities
+    scope: authorized-sources
+  version: 1.1.0
+  title: Oligo comparison
+  purpose: Compare chosen primers/probes in both orientations against an immutable saved alignment.
+  useWhen:
+    - Compare supplied or library oligos with a successful saved MAFFT alignment.
+  limitations:
+    - Computational placement and scores do not establish experimental binding or design suitability.
+    - Run comparison explicitly accepts native preparation and runs MAFFT; restoration never executes.
+  workspaceEntry:
+    reviewAdapter: workstate
+    tabKind: oligo-comparison
+    scopeField: alignmentRunId
+  prerequisites:
+    - id: native-sources
+      description: Native admission/save checks the parent, actor and immutable scientific sources.
+      checkedBy: native-start
+  inputs:
+    alignment:
+      schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+      meaning: Successful saved MAFFT alignment; native admission freezes the exact backbone.
+      required: true
+      phase: review
+    projectFiling:
+      schema: https://computable-lab.com/schema/computable-lab/sequence-analysis/project-filing.schema.yaml
+      meaning: Optional destination project filing; selected scientific sources retain their own identity and authorization.
+      required: false
+      phase: review
+  operations:
+    - id: run-comparison
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml#/$defs/run
+      effects:
+        - domain_mutation
+        - compute_submission
+      acceptance: native-run
+      completion: succeeded
+      produces:
+        - comparisonRun
+        - backboneRevision
+        - methodRevision
+        - comparisonArtifact
+      consequences:
+        - working-state
+        - exploratory-compute
+    - id: prepare_oligo_placement
+      requestSchema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml#/$defs/prepare
+      payloadSchema: https://computable-lab.com/schema/computable-lab/workflow/oligo-comparison-task.schema.yaml#/$defs/prepare
+      effects:
+        - domain_mutation
+      acceptance: native-save
+      completion: queued
+      produces:
+        - comparisonRun
+      consequences:
+        - scientific-commitment
+  recovery:
+    workingValues: conversation-action
+    nativeReview: form-draft
+    retry: reuse-native-review-and-receipt
+    staleInputs: require-review
+    completionEvidence: successful-run-and-artifacts
+  conformanceProfile: native-ai-v1
+  continuation:
+    version: 1
+    outputs: {}
+    destinations: []
+    entry:
+      requiredInputs: []
+    terminalReason: The saved comparison run and its verified artifact conclude this interaction; later analyses explicitly select their own saved sources.
+  aiContext:
+    schema: https://computable-lab.com/schema/computable-lab/workflow/native-ai-context.schema.yaml
+    selection: displayed-sources-at-observed-revisions
+    readTools:
+      - name: inspect_oligo_placement
+        effect: read-only
+        scope: displayed-sources
+  qualification:
+    experience: scientist-first-v1
+    server:
+      - src/agent-runtime/OligoComparisonTaskService.test.ts
+      - src/sequences/OligoPlacementWorkspace.test.ts
+    app:
+      - src/sequences/OligoPlacementConstraints.test.tsx
+      - src/sequences/OligoComparison.test.tsx
+  nativeProposal:
+    operations:
+      - prepare_oligo_placement
+    instruction: Inspect the displayed fixed backbone and the current selection before answering. Read settings, sources and saved placements through inspect_oligo_placement without running anything. Propose prepare_oligo_placement only with the displayed alignmentRef, an already reviewed MAFFT endpointRef and pinned oligos with explicit roles; acceptance stores a queued comparison for the explicit Run action. This is fixed-backbone fragment placement, not a de novo alignment. Never propose run-comparison, never invoke MAFFT or any engine through a proposal, and never claim experimental binding, amplification or assay suitability from placement scores. A violation of the active hard constraints (no internal query gaps, no unmapped query bases) makes a placement inadmissible; report it as inadmissible, never as completion.
+    readyMessage: Review the proposed comparison fields before saving. Running the comparison remains a separate explicit action.
+  interactionPolicy:
+    version: 1
+    mode: consequence-based
+  workflow:
+    intent: Compare supplied or library primers and probes against an immutable saved alignment in both orientations.
+    surfaces:
+      - id: oligo-comparison
+        intent: Place primers and probes on the fixed backbone
+        evidence:
+          - Pinned oligo residues, roles and revisions
+          - Fixed backbone rows, observed placements, gap and unmapped-base evidence and frozen endpoint identity
+        primaryAction: Run comparison
+        reason: One retained workspace owns the reviewed selection, the explicit execution boundary and post-run constraint verification.
+outputs:
+  comparisonRun:
+    recordKind: analysis-run
+    schema: https://computable-lab.com/schema/computable-lab/analysis-run.schema.yaml
+    meaning: Successful fixed-backbone comparison run.
+    required: true
+    accepted: accepted.recordId
+    selection:
+      analysis-run: selected.recordId
+  backboneRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Immutable original MAFFT run and its alignment artifact.
+    required: true
+    accepted: accepted.backboneRevisionId
+    selection:
+      analysis-run: selected.payload.inputs.alignment.id
+  methodRevision:
+    recordKind: record-revision
+    schema: https://computable-lab.com/schema/computable-lab/record-revision.schema.yaml
+    meaning: Frozen endpoint, MAFFT fragment adapter and scoring policy.
+    required: true
+    accepted: accepted.methodRevisionId
+    selection:
+      analysis-run: selected.payload.frozenRevisionRef.id
+  comparisonArtifact:
+    recordKind: analysis-output-artifact
+    schema: https://computable-lab.com/schema/computable-lab/analysis-output-artifact.schema.yaml
+    meaning: Both orientations, original base maps, scores and fixed backbone.
+    required: true
+    accepted: accepted.artifactId
+    selection:
+      analysis-run: selected.payload.outputManifest.artifactRefs.oligo-comparison.artifactRecordId
+relations:
+  - path: runRef.id
+    to: comparisonRun
+    from: comparisonArtifact
+dependencies:
+  oligo:
+    adapter: oligo-intake
+    resultType: OligoReference
+    invalidatesReview: true

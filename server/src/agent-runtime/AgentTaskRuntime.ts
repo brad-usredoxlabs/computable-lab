@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import type { AppContext } from '../server.js';
+import type { ReadContext } from '../readContext.js';
 import { DEFAULT_THREAD_SCOPE, isValidThreadSegment } from '../ai-threads/AiThreadStore.js';
 import { AGENT_ALLOWED_TOOLS } from '../ai/ToolBridge.js';
 import { loadCapabilityCatalogueDir } from '../compiler/journey/capabilityCatalogue.js';
@@ -50,7 +51,7 @@ export class AgentRuntimeError extends Error {
 /** Durable lifecycle only. Domain writes, dispatch, projection and inference
  * remain with their existing owners; storing a request never executes it. */
 export class AgentTaskRuntime {
-  constructor(private readonly ctx: Pick<AppContext, 'validator' | 'store' | 'authorizationService' | 'schemaDir'> & Partial<Pick<AppContext,'appConfig'>>,
+  constructor(private readonly ctx: Pick<ReadContext, 'validator' | 'store' | 'authorizationService' | 'schemaDir'> & Partial<Pick<AppContext,'appConfig'>>,
     private readonly rootDir: string, private readonly actor: string) {
     this.segment(actor);
   }

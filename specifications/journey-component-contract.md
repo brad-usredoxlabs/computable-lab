@@ -35,7 +35,7 @@ to be admitted to a journey.
 | Journey rendering | `app/src/journeys/JourneyMap.tsx`, `RoutedJourneyMap.tsx` | milestone lanes, status vocabulary, detail panel, "Open {step}", deep-link routing |
 | Journey model | `app/src/journeys/gcJourneyMap.ts` (exemplar) | steps, descriptions, `canOpen`, attention text |
 | Board anchoring | `data-journey-board="<step>"` on the native surface | the journey can open/focus the exact board |
-| Adapter registration | `config/agent/interaction-adapters.yaml` | capability, surface, native review adapter, restoration, typed outputs, operation schemas, effects, acceptance, completion |
+| Adapter registration | `config/agent/components/<component-id>.yaml` (one declaration per component) | capability, surface, native review adapter, restoration, typed outputs, operation schemas, effects, acceptance, completion |
 | Drafting registration | `config/drafting/adapters.yaml` | which operations may be staged, per adapter |
 | Compile → accept → apply | `FormDraftService` + `useWorkstateProposalFlow` | Ajv validation, policy, review card, duplicate guard, stale-identity refusal, rollback |
 | Record validation | schema / lint / UI triplet | structural validation (Ajv is the only authority), business rules as data, form rendering |
@@ -104,7 +104,7 @@ written once per capability.
 
 ### 4.6 AI evidence and inspection (native context version 1)
 
-A new scientific component declares `discovery.aiContext` in `interaction-adapters.yaml`: its snapshot schema, `displayed-sources-at-observed-revisions` selection policy, and read tool names with `effect: read-only` and `scope: displayed-sources`. The shared snapshot schema is `workflow/native-ai-context.schema.yaml`.
+A new scientific component declares `discovery.aiContext` in its own `config/agent/components/<component-id>.yaml`: its snapshot schema, `displayed-sources-at-observed-revisions` selection policy, and read tool names with `effect: read-only` and `scope: displayed-sources`. The shared snapshot schema is `workflow/native-ai-context.schema.yaml`.
 
 - `chatContext(conversationId)` returns `contextVersion`, current working `fields`, `displayedSources` (source and artifact IDs plus observed revisions), and `evidenceLimits`. Domain-specific evidence can extend the snapshot. Displayed sources must identify what the native board actually renders. Working edits and settings used to produce a saved result remain distinguishable.
 - `chatReadTools(conversationId)` supplies declared tool schemas and a server-owned read executor. The runtime discovers these through the component interface, validates the snapshot and tool arguments with Ajv, and refuses undeclared tools. Installing a component that declares this facet without its schema or handlers reports it unavailable.

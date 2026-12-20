@@ -1,4 +1,4 @@
-import type {AppContext} from '../server.js';
+import type {JourneyReadContext} from './readOnlyContext.js';
 import {AgentTaskRuntime,AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 import {loadInteractionAdapters,bindInteractionResult} from '../agent-runtime/InteractionAdapters.js';
 import {actionInComposition} from '../agent-runtime/compositionTypes.js';
@@ -7,14 +7,18 @@ import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
 import {fact} from './JourneyFacts.js';
 import type {RuntimeAction} from '../agent-runtime/types.js';
 import type {FactSet,JourneyContext} from './types.js';
+import type {Definition} from './PresentationRegistry.js';
 
-/** Read native bindings again. Never reconcile, save, capture revisions or execute. */
-export async function taskFacts(ctx:AppContext,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
+/** Read native bindings again. Never reconcile, save, capture revisions or
+ * execute. The controller skeleton is composition-driven (task state), not a
+ * fixed declaration order, so the definition is only the declared vocabulary
+ * that projectJourney enforces on emitted components. */
+export async function taskFacts(ctx:JourneyReadContext,_definition:Definition,root:string,actor:string,input:JourneyContext):Promise<FactSet>{
  const state=await new AgentTaskRuntime(ctx,root,actor).get(input.conversationId!);
  const task=state.tasks.find(item=>item.taskId===input.taskId);
  if(!task)throw new AgentRuntimeError('Journey task is unavailable.',404);
  const registry=await loadInteractionAdapters(ctx),surfaces=loadDefaultSurfacesRegistry(ctx.schemaDir);
- const records=new Map<string,Awaited<ReturnType<AppContext['store']['get']>>>();
+ const records=new Map<string,Awaited<ReturnType<JourneyReadContext['store']['get']>>>();
  async function read(id:string){
   if(!records.has(id)){
    const record=await ctx.store.get(id);
@@ -94,6 +98,41 @@ export async function taskFacts(ctx:AppContext,root:string,actor:string,input:Jo
  for(const action of roots.filter(item=>!represented.has(item.actionId)))main.push(await make(action));
  const lanes:FactSet['lanes']=[{id:'main',label:'Original request',steps:main}];
  for(const parent of task.actions){const children=task.actions.filter(action=>action.parent?.actionId===parent.actionId);if(children.length)lanes.push({id:'children:'+parent.actionId,label:'Resolve dependency',parentStepId:'action:'+parent.actionId,steps:await Promise.all(children.map(make))});}
+ // Acquisition belongs to the workbench action. Only a native checkpoint
+ // for this task, run and actor can attest to the selected document.
+ for (const lane of lanes) {
+  const expanded: typeof lane.steps = []
+  for (const review of lane.steps) {
+   const action = task.actions.find(a => review.id === 'action:' + a.actionId)
+   if (action?.adapterId === 'protocol-workbench') {
+    const intake = fact('source:' + action.actionId, 'add-source')
+    const native = object(action.workingValues.nativeState)
+    const checkpoint = typeof native.recordId === 'string' ? await read(native.recordId) : undefined
+    const payload = object(checkpoint?.payload)
+    if (payload.kind === 'protocol-source-workbench' && payload.ownerUserId === actor &&
+        payload.runId === action.input.runId && payload.status === 'ready' &&
+        typeof native.sourceId === 'string' && native.sourceId === payload.sourceId) {
+     const source = await read(native.sourceId)
+     const revision = source && token(source)
+     if (revision && object(source?.payload).kind === 'vendor-pdf') {
+      intake.verified = true
+      intake.sources = [{label:'Stored document', recordId:native.sourceId, revision}]
+     }
+    }
+    intake.cancelled = review.cancelled
+    intake.waiting = review.waiting
+    if (review.current && !intake.verified) {
+     intake.current = true
+     review.current = false
+     intake.canOpen = review.canOpen
+     if (review.href) intake.href = review.href
+    }
+    expanded.push(intake)
+   }
+   expanded.push(review)
+  }
+  lane.steps = expanded
+ }
  const steps=lanes.flatMap(lane=>lane.steps);
  return {id:task.taskId,title:task.prompt,completed:task.status==='completed'&&steps.length>0&&steps.every(step=>step.verified||step.cancelled),cancelled:task.status==='cancelled',lanes};
 }

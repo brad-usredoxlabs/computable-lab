@@ -227,7 +227,10 @@ export class FormDraftService {
       && compilation!.policy.decisions.every(d=>d.disposition==='allowed');
     const updates = stage.updates.size ? { updates: [...stage.updates.values()] } : {};
     const stable = {intent,projection,writes:[...stage.writes.values()],reads:Object.fromEntries(stage.reads),policy:compilation!.policy,result,diagnostics:compilation!.diagnostics,...updates};
-    const reviewRecord=(record:RecordEnvelope)=>{const copy=structuredClone(record);if(copy.meta)delete copy.meta.gitCommit;return copy;};
+    // Review identity excludes the git/infrastructure envelope: meta carries
+    // commit SHAs and the capture stamp re-mints per compile, so neither is a
+    // scientific review input (source content is pinned by `reads`).
+    const reviewRecord=(record:RecordEnvelope)=>{const copy=structuredClone(record);delete copy.meta;if(object(copy.payload).kind==='record-revision')delete (copy.payload as Record<string,unknown>).createdAt;return copy;};
     const reviewIdentity={...stable,writes:stable.writes.map(reviewRecord),...(stable.updates?{updates:stable.updates.map(reviewRecord)}:{})};
     return {...compilation!,draftId:draft.id,revision:draft.revision,reviewHash:contentHash(reviewIdentity),canAccept,projection,writes:stable.writes,reads:stable.reads,result,trace:pipeline.pass_statuses,...updates};
   }
@@ -266,13 +269,24 @@ export class FormDraftService {
         throw new DraftError('The save outcome is not confirmed. Retry this acceptance to recover the original operation.',503,outcome);
       if (outcome.status !== 'committed') throw new DraftError('Native acceptance must publish its accepted draft status in the outer transaction.',503);
       const saved = outcome.value ?? (await this.read(id)).draft;
+      // The transaction committed but the save did not finish (the owner-policy
+      // step failed after a scientific write landed): the landed write is
+      // durable and the draft is 'incomplete' — surface the INCOMPLETE-save
+      // contract so the scientist retries Accept to finish the same draft.
+      if (saved.status !== 'accepted')
+        throw new DraftError('Save incomplete; retry Accept and save to finish the same draft. Could not preserve access policy for a saved record.',503,outcome);
       return this.acceptedResult(saved,outcome);
     });
   }
 
   private acceptRequest(draft:DraftRecord) {
+    // A retry of an interrupted save ('incomplete') must NOT replay the partial
+    // acceptance's committed receipt: the resume has to re-run the source-drift
+    // and idempotence checks, so it gets a fresh transaction identity. The
+    // request fingerprint still binds actor+draft+revision+review.
+    const suffix = draft.status === 'incomplete' ? '/resume' : '';
     return recordOperationRequest(this.ctx,{
-      actorId:this.actor, operationId:`native-accept/${draft.id}/${draft.revision}`,
+      actorId:this.actor, operationId:`native-accept/${draft.id}/${draft.revision}${suffix}`,
       input:{draftId:draft.id, revision:draft.revision, reviewHash:draft.compiled.reviewHash},
       message:`Accept draft ${draft.id}`,
     });
@@ -282,7 +296,8 @@ export class FormDraftService {
     if (!draft.acceptance) return; // Previously completed legacy reviews have no transaction marker.
     const request = transactionRequestSchema.parse(draft.acceptance.request);
     const fingerprint = contentHash({input:{draftId:draft.id, revision:draft.revision, reviewHash:draft.compiled.reviewHash}, durability:request.durability});
-    if (request.actorId !== this.actor || request.operationId !== `native-accept/${draft.id}/${draft.revision}` || request.requestFingerprint !== fingerprint)
+    const base = `native-accept/${draft.id}/${draft.revision}`;
+    if (request.actorId !== this.actor || (request.operationId !== base && request.operationId !== `${base}/resume`) || request.requestFingerprint !== fingerprint)
       throw new DraftError('The saved acceptance identity does not match this review.',409);
     const result = await this.ctx.store.recoverTransaction!(request);
     if (result.status !== 'committed') throw new DraftError('The saved acceptance needs receipt recovery. Retry the same review.',503,result);
@@ -314,7 +329,7 @@ export class FormDraftService {
       const adapter=adapters()[draft.input.adapter];
       if(!adapter || !adapter.operations.includes(String(draft.input.intent.operation))) throw new DraftError('Draft adapter is no longer available.');
       const compiled=await this.evaluate(draft,adapter,new Set(draft.compiled.writes.filter(w=>!baselines.has(w.recordId)).map(w=>w.recordId)),baselines);
-      const semantic=(value:CompiledDraft)=>{const clean=(record:RecordEnvelope)=>{const copy=structuredClone(record);if(copy.meta)delete copy.meta.gitCommit;return copy;};return contentHash({intent:value.normalizedIntent?.payload,projection:value.projection,writes:value.writes.map(clean),reads:value.reads,policy:value.policy,result:value.result,diagnostics:value.diagnostics,...(value.updates?{updates:value.updates.map(clean)}:{})});};
+      const semantic=(value:CompiledDraft)=>{const clean=(record:RecordEnvelope)=>{const copy=structuredClone(record);delete copy.meta;if(object(copy.payload).kind==='record-revision')delete (copy.payload as Record<string,unknown>).createdAt;return copy;};return contentHash({intent:value.normalizedIntent?.payload,projection:value.projection,writes:value.writes.map(clean),reads:value.reads,policy:value.policy,result:value.result,diagnostics:value.diagnostics,...(value.updates?{updates:value.updates.map(clean)}:{})});};
       if(!compiled.canAccept || compiled.reviewHash!==body.reviewHash && !(draft.status==='incomplete'&&semantic(compiled)===semantic(draft.compiled))) throw new DraftError('Draft or policy changed. Recompile and review before accepting.',409);
       // Adapter-level accept-time composition (architect ruling MATRESRECV
       // D1/D2 option (a)): the generic loop ASKS the adapter — invoked iff
@@ -372,15 +387,28 @@ export class FormDraftService {
             if(!isAfter(prior,write)) {
               if(adapter.captureRevisionsOnUpdate)await new RecordRevisionService(this.ctx.store,this.clock).capture(prior,this.actor,'edit');
               const saved=await this.ctx.store.update({envelope:write,...(token(prior)?{expectedSha:token(prior)!}:{}),actor:this.actor,message:`Accept draft ${id}`});
-              if(!saved.success)throw new DraftError(saved.error??`Could not update ${write.recordId}`,saved.validation||saved.lint?422:503);
+              // A failed scientific write is an INCOMPLETE save, never a silent
+              // one: the scientist must retry Accept to finish the same draft
+              // (RunExecution.test.ts pins this receipt contract).
+              if(!saved.success)throw new DraftError(`Save incomplete; retry Accept and save to finish the same draft. ${saved.error??`Could not update ${write.recordId}`}`,saved.validation||saved.lint?422:503);
             }
             if(adapter.captureRevisionsOnUpdate)await new RecordRevisionService(this.ctx.store,this.clock).capture((await this.ctx.store.get(write.recordId))!,this.actor,'edit');
           } else if(prior && !isAfter(prior,write)) throw new DraftError(`Record ${write.recordId} changed during save.`,409);
           else if(!prior){
             const saved=await this.ctx.store.create({envelope:write,message:`Accept draft ${id}`});
-            if(!saved.success) throw new DraftError(saved.error??`Could not save ${write.recordId}`,saved.validation||saved.lint?422:503);
+            if(!saved.success) throw new DraftError(`Save incomplete; retry Accept and save to finish the same draft. ${saved.error??`Could not save ${write.recordId}`}`,saved.validation||saved.lint?422:503);
           }
-          if(this.ctx.authorizationService && !await this.ctx.authorizationService.ensureOwnerPolicy(write,this.actor))throw new DraftError(`Could not preserve access policy for ${write.recordId}.`,503);
+          // The scientific write landed but the owner-policy step failed: this
+          // is an INCOMPLETE save, never a silent one. COMMIT the landed write
+          // and mark the draft 'incomplete' (the scientist keeps the durable
+          // work), then let the caller surface the incomplete-save contract so
+          // Accept can be retried to finish the same draft. The retry gets a
+          // fresh transaction identity (see acceptRequest) so it re-runs the
+          // resume checks instead of replaying this partial receipt.
+          if(this.ctx.authorizationService && !await this.ctx.authorizationService.ensureOwnerPolicy(write,this.actor)){
+            await this.persist({ ...draft, status: 'incomplete' }, env);
+            return { ...draft, status: 'incomplete' };
+          }
         }
         const accepted: DraftRecord={...draft,status:'accepted',acceptance:{version:1,request}};
         await this.persist(accepted,env);

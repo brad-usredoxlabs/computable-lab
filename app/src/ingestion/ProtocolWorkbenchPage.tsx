@@ -1,3 +1,5 @@
+import { findSaved, linkInSearch, SavedMatches, SearchDetails, type SearchInfo, type SavedSource } from './sourceDiscovery'
+import { journey } from './protocolJourney'
 import {HistoryAndSources} from '../shared/provenance/HistoryAndSources';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -8,8 +10,7 @@ import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { apiClient, type GraphLemurPdfSearchResult, type ProtocolSourceCheckpoint, type ProtocolSourceRequest } from '../shared/api/client'
 import type { AiContext } from '../types/aiContext'
 import { HarnessChatPane } from '../agent/HarnessChatPane'
-import { ProtocolDraftingPanel } from './ProtocolDraftingPanel'
-import type { ProtocolAuthoringView } from '../types/protocolWorkbench'
+import { ProtocolDraftingPanel, type WorkbenchContext } from './ProtocolDraftingPanel'
 import {useAgentTask} from '../agent/AgentTaskProvider'
 import {TaskSurfaceContext} from '../agent/TaskSurfaceContext'
 import {CreationFieldsProvider} from '../collections/CreationFieldsContext'
@@ -49,13 +50,16 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
   const [error, setError] = useState<string | null>(null)
   const [checkpoint, setCheckpoint] = useState<ProtocolSourceCheckpoint | null>(null)
   const [source, setSource] = useState<SourceView | null>(null)
+  const [unavailable,setUnavailable] = useState(false)
+  const [savedMatches, setSavedMatches] = useState<SavedSource[]>([])
+  const [plan,setPlan] = useState<SearchInfo>()
   const [results, setResults] = useCreationField<GraphLemurPdfSearchResult[]>(attempt,'results',[])
   const [searched, setSearched] = useCreationField(attempt,'searched',false)
   const [searching, setSearching] = useState(false)
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useCreationField(attempt,'choosing',false)
   const [stage,setStage]=useCreationField(attempt,'stage',params.get('stage')??'')
-  const [authoring, setAuthoring] = useState<ProtocolAuthoringView | null>(null)
+  const [authoring, setAuthoring] = useState<WorkbenchContext | null>(null)
   const [authoringBusy, setAuthoringBusy] = useState(false)
   const [evidencePage, setEvidencePage] = useState<number | null>(null)
   const evidence = useRef<HTMLDetailsElement>(null)
@@ -65,6 +69,10 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
   const activeRunId = useRef(runId)
   activeRunId.current = runId
   const openTab = useOptionalOpenTabs()?.openTab
+  const reviewingLocal = !owned && params.get('section') === 'local'
+  const reviewSource = params.get('reviewSource')
+  const reviewDraft = params.get('reviewDraft')
+  const labels = journey.workbench.stages
   const displayedStage=owned?stage:params.get('stage')
   const drafting = displayedStage === 'draft' || (displayedStage !== 'source' && !!checkpoint?.authoring)
   const draftParams = new URLSearchParams(params)
@@ -83,6 +91,7 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
     setError(null)
     setBusy(false)
     setSearching(false)
+    setUnavailable(false);setSavedMatches([]);setPlan(undefined)
     if(!owned){setResults([]);setSearched(false);setChoosing(false)}
     setCheckpoint(null)
     setSource(null)
@@ -90,12 +99,17 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
       .then(([run, saved]) => {
         if (cancelled) return
         const payload = run.payload as { title?: string }
+        if (!owned && reviewDraft && (saved.workbench?.sourceId !== reviewSource ||
+            saved.workbench?.authoring?.familyDraftId !== reviewDraft)) {
+          setLoadError('The run now uses a different source or draft. Return to Ingestion and check the selected document.')
+          return
+        }
         setTitle(payload.title ?? runId)
         setCheckpoint(saved.workbench)
       })
       .catch(reason => { if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Could not open this run') })
     return () => { cancelled = true; mounted.current = false }
-  }, [runId])
+  }, [runId, reviewSource, reviewDraft, owned])
   useEffect(()=>{
     if(!owned||!nativeState?.revision||busy)return
     let active=true
@@ -134,23 +148,38 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
     summary: `Protocol source workbench for ${title ?? runId}. ${busy ? 'Source acquisition is in progress.' : checkpoint?.status === 'ready' ? 'Source saved; ready for extraction review.' : 'Choose a source by search or upload.'}`,
     surfaceContext: { runId, ...(owned&&checkpoint?{recordId:checkpoint.recordId}:{}),
       attachedProtocol: owned&&!busy&&!authoringBusy&&!authoring?.stale&&authoring?.preview ? {recordId:checkpoint?.recordId,sha:authoring.token,steps:authoring.preview.draft.steps.map((step,i)=>({stepId:step.stepId,ordinal:step.ordinal??i+1,label:step.label??step.stepId,...(step.kind?{kind:step.kind}:{})})),...((authoring.preview.draft.roles as Record<string,unknown>)??{})} : null,
+      sourceDiscovery: drafting ? undefined : { purpose:'protocol', query },
       mode: drafting ? 'protocol-drafting' : 'protocol-source-acquisition', sourceId: busy ? null : checkpoint?.sourceId ?? null, selection: busy ? null : checkpoint?.selection ?? null, status: busy ? 'acquiring' : checkpoint?.status ?? 'choose-source',
-      workstateBindings: !authoring?.stale && authoring?.acceptance?.status === 'accepted' && authoring.acceptance.compiled ? { protocolHandoff: { runId, savedReviewId: authoring.acceptance.compiled.draftId, attach: true } } : null,
-      authoring: drafting && authoring ? { phase: authoring.authoring?.phase, questions: authoring.questions, choices: authoring.choices, draft: authoring.preview?.draft, familyStepCount: authoring.family?.steps.length, stale: authoring.stale,
+      workstateBindings: !authoring?.stale && !authoring?.unsavedEdits && authoring?.acceptance?.status === 'accepted' && authoring.acceptance.compiled ? { protocolHandoff: { runId, savedReviewId: authoring.acceptance.compiled.draftId, attach: true } } : null,
+      authoring: drafting && authoring && authoring.source.id === checkpoint?.sourceId ? {
+        localMethodEnabled: authoring.localMethodEnabled, localMethodReview: authoring.localMethodReview,
+        unsavedEdits: authoring.unsavedEdits, phase: authoring.authoring?.phase, questions: authoring.questions, choices: authoring.choices, draft: authoring.preview?.draft, familyStepCount: authoring.family?.steps.length, stale: authoring.stale,
         acceptance: authoring.acceptance ? { status: authoring.acceptance.status, attached: authoring.acceptance.attached, savedReviewId: authoring.acceptance.compiled?.draftId, result: authoring.acceptance.compiled?.result } : null } : null,
       source: !busy && source ? { title: source.title, provenance: source.source, text: source.extractedText?.map(page => `[Page ${page.pageNumber}]\n${page.text}`).join('\n\n').slice(0, 12000) } : null },
-  }), [title, runId, checkpoint, source, busy, drafting, authoring,owned,authoringBusy])
+  }), [title, runId, checkpoint, source, busy, drafting, authoring,owned,authoringBusy,query])
 
-  async function search() {
+  async function search(web = false) {
     const q = query.trim()
-    if (!q) return
+    if (q.length < 2 || searching) return
+    if (linkInSearch(q)) {
+      setError('Use public search words here. To add a linked document, download it and upload the file.')
+      return
+    }
     const next = new URLSearchParams(params)
     next.set('q', q)
     setParams(next, { replace: true })
     setSearching(true)
     setError(null)
     try {
-      const response = await apiClient.searchGraphLemurVendorPdfs({ q, limit: 12 })
+      setUnavailable(false); setSavedMatches([]); setPlan(undefined); setSearched(false); setResults([])
+      if (!web) {
+        const local = await findSaved(q).catch(() => null)
+        if (!mounted.current || activeRunId.current !== runId) return
+        if (!local) { setUnavailable(true); return }
+        if (local.length) {setSavedMatches(local); return}
+      }
+      const response = await apiClient.searchGraphLemurVendorPdfs({ q, limit: 12, purpose: 'protocol' })
+      if (mounted.current && activeRunId.current === runId) setPlan(response.discovery)
       if (mounted.current && activeRunId.current === runId) { setResults(response.items); setSearched(true) }
     } catch (reason) { if (mounted.current && activeRunId.current === runId) setError(reason instanceof Error ? reason.message : 'Search failed') }
     finally { if (mounted.current && activeRunId.current === runId) setSearching(false) }
@@ -195,16 +224,25 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
               openTab?.({ id: `run:${runId}`, kind: 'run', runId, title: title ?? runId }, true)
             }
           }}>Return to run</Link>}
-          <h1>Protocol workbench</h1><HistoryAndSources includeWorkingTask={owned} target={{kind:"record",id:runId}}/>
+          <h1>{reviewingLocal ? 'Review lab method' : 'Protocol workbench'}</h1><HistoryAndSources includeWorkingTask={owned} target={{kind:"record",id:runId}}/>
           {title && <p className="protocol-workbench__run">For <strong>{title}</strong> <span>{runId}</span></p>}
-          <p>Choose a source, select its procedure, and review a protocol draft for this run.</p>
+          <p>{reviewingLocal ? 'Review what differs from the source. Changes remain local to this method.' : 'Choose a source, select its procedure, and review a protocol draft for this run.'}</p>
         </header>
         <ol className="protocol-workbench__steps" aria-label="Protocol progress">
-          <li aria-current={!drafting ? 'step' : undefined}>1. Source</li>
-          <li aria-current={drafting && !authoring?.preview ? 'step' : undefined}>2. Procedure choices</li>
-          <li aria-current={drafting && authoring?.preview ? 'step' : undefined}>3. Draft review</li>
+          <li aria-current={!drafting ? 'step' : undefined}>1. {labels.source}</li>
+          <li aria-current={drafting && !authoring?.preview ? 'step' : undefined}>2. {labels.choices}</li>
+          <li aria-current={drafting && authoring?.preview ? 'step' : undefined}>3. {reviewingLocal ? labels.local : labels.draft}</li>
         </ol>
-        {loadError ? <p role="alert">{loadError}</p> : !title ? <p role="status">Loading run and saved source…</p> : <>
+        {loadError ? (/unavailable|not found|not_found|unauthenticated|forbidden/i.test(loadError) ? (
+          // M3 independent review F3: the workbench dead-ends here for users
+          // without read access to the run. Explain whose access governs and
+          // offer the two honest recoveries instead of a bare error string.
+          <section data-testid="workbench-run-unavailable" role="alert">
+            <p>{loadError}</p>
+            <p>The protocol workbench opens only for runs the current user can read. The seeded runs belong to their creator, so workbench access follows the run's read policy.</p>
+            <p>Recovery: switch to the run's creator from the user menu in the header, or <Link to={`/runs/${encodeURIComponent(runId)}`}>return to the run workspace</Link> to continue with the bindings already attached.</p>
+          </section>
+        ) : <p role="alert">{loadError}</p>) : !title ? <p role="status">Loading run and saved source…</p> : <>
           {error && <p role="alert">{error}</p>}
           {busy && <p role="status">Saving source… You can reopen this workbench to check progress.</p>}
           {checkpoint && checkpoint.status !== 'ready' && <section className="protocol-workbench__status" aria-label="Selected source">
@@ -215,13 +253,19 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
             {checkpoint.selection.method === 'upload' && <p>Choose the same file again to resume the upload.</p>}
             {checkpoint.status === 'needs-upload' && <p>Download this document in your browser, then use Upload a document below.</p>}
           </section>}
-          {selectVisible && <section aria-label="Choose a protocol source">
-            <h2>Find a protocol document</h2>
+          {selectVisible && <section data-journey-board="add-source" tabIndex={-1} aria-label="Choose a protocol source">
+            <h2>Add a source</h2>
             <form className="protocol-workbench__search" onSubmit={event => { event.preventDefault(); void search() }}>
               <label htmlFor="protocol-source-query">Search by kit, vendor or protocol</label>
-              <div><input id="protocol-source-query" type="search" disabled={busy||authoringBusy} value={query} onChange={event => setQuery(event.target.value)} data-testid="vendor-pdf-search-input" />
-                <button type="submit" disabled={searching || busy || !query.trim()} data-testid="vendor-pdf-search-submit">{searching ? 'Searching…' : 'Search'}</button></div>
+              <div><input id="protocol-source-query" type="search" maxLength={500} disabled={busy||authoringBusy||searching} value={query} onChange={event => {
+                  setQuery(event.target.value); setUnavailable(false); setSavedMatches([]); setPlan(undefined)
+                  if (searched) { setSearched(false); setResults([]) }
+                }} data-testid="vendor-pdf-search-input" />
+                <button type="submit" disabled={searching || busy || query.trim().length < 2} data-testid="vendor-pdf-search-submit">{searching ? 'Searching…' : 'Search'}</button></div>
             </form>
+            <p>Search saved titles first. If none match, your words and protocol document type go to Exa.</p>
+            <SavedMatches unavailable={unavailable} items={savedMatches} disabled={busy||searching} web={()=>void search(true)} open={existingId=>void acquire({method:'existing',existingId})} />
+            <SearchDetails info={plan}/>
             <p>Or bring a document you already have.</p>
             <input ref={fileInput} aria-label="Protocol source file" type="file" hidden accept=".pdf,.docx,.doc,.rtf,.md,.markdown,.txt,.html,.htm,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.tif,.tiff,.webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file) }} />
             <button type="button" disabled={busy} onClick={() => fileInput.current?.click()}>Upload a document</button>
@@ -234,7 +278,7 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
               <button type="button" disabled={busy} onClick={() => acquire({ method: 'url', url: result.url, ...(result.title ? { title: result.title } : {}), ...(result.vendor ? { vendor: result.vendor } : {}), query: query.trim() })}>Use this source</button>
             </article>)}</div>
           </section>}
-          {drafting && checkpoint?.sourceId && !busy && <ProtocolDraftingPanel key={`${runId}:${checkpoint.sourceId}`} runId={runId} owned={owned} onGotoPage={gotoPage} onContext={setAuthoring} onBusy={setAuthoringBusy} />}
+          {drafting && checkpoint?.sourceId && !busy && <ProtocolDraftingPanel key={`${runId}:${checkpoint.sourceId}`} runId={runId} owned={owned} reviewingLocal={reviewingLocal} onGotoPage={gotoPage} onContext={setAuthoring} onBusy={setAuthoringBusy} />}
           {checkpoint?.status === 'ready' && !source && !error && <p role="status">Loading saved source…</p>}
           {source && checkpoint?.sourceId && <section data-testid="protocol-source-preview">
             <div className="protocol-workbench__source-heading"><div><h2>{source.title ?? 'Selected document'}</h2><p>Saved source · {source.source?.vendor ?? source.source?.originalFileName ?? source.file?.file_name ?? checkpoint.sourceId}</p></div>

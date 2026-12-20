@@ -12,7 +12,7 @@ journal:
   recoveryIntervalMs: 5000
   maxRecoveryActors: 10
   scientificOperations:
-    paper-intake: [save-paper-selection]
+    paper-intake: [save-paper-selection, save-target-set]
     gc-review: [identify-gc-standard, finish-gc-review, save-working-standard, save-working-analysis, save-gc-sample-collection, save-gc-comparison, finish-gc-comparison]
   privateOperations:
     graph-query: [query, plan]

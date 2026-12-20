@@ -141,9 +141,17 @@ export class RecordTransactions {
                     continue;
                 }
                 const source=write.operation==='delete'?await this.repo.getFile(write.path,snapshot):{content:write.content};
-                const envelope=source&&parseRecord(source.content,write.path).envelope;
+                let envelope=source&&parseRecord(source.content,write.path).envelope;
                 if(!envelope)throw new TransactionContractError('invalid-plan','Prepared output is not a validated record.');
                 const previous=await current.store.get(envelope.recordId),original=options.get(envelope.recordId);
+                // serializeRecord injects recordId into the file payload for self-description, and
+                // parseRecord only strips it back when the payload also carries `id`. Restore the
+                // caller's original payload shape so re-validation sees exactly what was staged.
+                const originalPayload=original&&'envelope' in original?(original.envelope as {payload?:unknown}).payload:undefined;
+                if(originalPayload&&typeof originalPayload==='object'&&!Array.isArray(originalPayload)&&!('recordId' in (originalPayload as object))&&'recordId' in (envelope.payload as object)){
+                    const {recordId:_injected,...restPayload}=envelope.payload as Record<string,unknown>;
+                    envelope={...envelope,payload:restPayload};
+                }
                 const flags=original&&'envelope' in original?{...(original.skipValidation?{skipValidation:true}:{}),...(original.skipLint?{skipLint:true}:{}),...(original.actor?{actor:original.actor}:{})}:{};
                 const result=write.operation==='delete'?previous?await current.store.delete({recordId:envelope.recordId,...((previous.meta?.contentSha??previous.meta?.commitSha)?{expectedSha:(previous.meta?.contentSha??previous.meta?.commitSha)!}:{})}):{success:true}
                     :previous?await current.store.update({envelope,...flags,...((previous.meta?.contentSha??previous.meta?.commitSha)?{expectedSha:(previous.meta?.contentSha??previous.meta?.commitSha)!}:{})})

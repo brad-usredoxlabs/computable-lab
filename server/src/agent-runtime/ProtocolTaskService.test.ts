@@ -69,3 +69,20 @@ it('persists an unavailable source as a recoverable failure without inventing an
  const saved=await f.service().native('RUN-PROTO',{...f.taskOwner,actionId:action.actionId,expectedActionRevision:action.revision??0},'acquire',request,()=>workbench.acquire(f.actor,'RUN-PROTO',request,download));expect(saved.status).toBe('failed');
  const restored=await f.service().get(f.taskOwner.conversationId);expect(restored.state.tasks[0]!.actions[0]!.workingValues.nativeOperation).toMatchObject({phase:'failed',error:'Publisher download unavailable'});const before=await f.ctx.store.list({});expect((await f.service().get(f.taskOwner.conversationId)).state).toEqual(restored.state);expect(await f.ctx.store.list({})).toEqual(before);expect(download).toHaveBeenCalledTimes(1);expect(await f.ctx.store.list({kind:'protocol'})).toEqual([]);
 });
+
+it('advances Add a source only after the native workbench confirms a readable document', async () => {
+ const {readJourneyView} = await import('../journeys/JourneyViewService.js')
+ const {ProtocolSourceWorkbench} = await import('../ingestion/ProtocolSourceWorkbench.js')
+ const f = await setup()
+ const result = await f.native.accept({draftId:f.compiled.draftId,revision:f.compiled.revision,reviewHash:f.compiled.reviewHash})
+ const view = result.agentTaskView as Awaited<ReturnType<ProtocolTaskService['get']>>
+ const action = view.state.tasks[0]!.actions[0]!
+ const steps = async () => (await readJourneyView(f.ctx,f.root,f.actor,'controller',f.taskOwner)).lanes[0]!.steps
+ expect(await steps()).toMatchObject([{board:'add-source',status:'current'},{board:'protocol-workbench',status:'expected'}])
+ const scope = {...f.taskOwner, actionId:action.actionId,expectedActionRevision:action.revision??0}
+ await create(f.ctx,'vendor-pdf',{kind:'vendor-pdf',recordId:'VPDF-SAVED',title:'Saved reference',state:'ingested',
+   source:{engine:'exa',url:'https://example.org/file.pdf',ingestedAt:'2026-11-18T12:00:00Z'},extractedText:[{pageNumber:1,text:'Reference'}]})
+ const input = {method:'existing' as const,existingId:'VPDF-SAVED'}
+ await f.service().native('RUN-PROTO',scope,'acquire',input,()=>new ProtocolSourceWorkbench(f.ctx.store).acquire(f.actor,'RUN-PROTO',input,vi.fn()))
+ expect(await steps()).toMatchObject([{board:'add-source',status:'completed',sources:[{recordId:'VPDF-SAVED'}]},{board:'protocol-workbench',status:'current'}])
+})

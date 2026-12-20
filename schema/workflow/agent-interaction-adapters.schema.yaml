@@ -81,6 +81,21 @@ properties:
     additionalProperties:
       $ref: '#/$defs/adapter'
 $defs:
+  registryPolicy:
+    description: >
+      The single shared policy file, config/agent/interaction-adapters.yaml.
+      Component declarations live one per file under config/agent/components
+      and are never duplicated here.
+    type: object
+    additionalProperties: false
+    required:
+    - version
+    - discovery
+    properties:
+      version:
+        const: 1
+      discovery:
+        $ref: '#/properties/discovery'
   qualificationTests:
     type: array
     minItems: 1

@@ -3,14 +3,14 @@ import {readFile} from 'node:fs/promises';
 import {parse} from 'yaml';
 import {recordHarness,BASE} from '../contracts/recordHarness.js';
 import {nativeProposalContract,nativeProfileReasons,validateNativeProposal,validateNativeProposalRequest,NATIVE_AI_PROFILE} from './NativeProposal.js';
-import {interactionInstallation,type InteractionRegistry} from './InteractionAdapters.js';
+import {interactionInstallation,loadInteractionAdapters,type InteractionRegistry} from './InteractionAdapters.js';
 import {GcTaskService} from './GcTaskService.js';
 import {nativeDialogueTool} from '../ai/nativeDialogue.js';
 import {fixtureSchema,fixtureOperation,enrollFixture,fixturePayloadSchema} from '../contracts/nativeProposalFixture.js';
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 it('builds an executable tool from a novel registered operation, and refuses wrong scope, run acts and invalid payloads',async()=>{
- const f=await recordHarness();fixtures.push(f);const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+ const f=await recordHarness();fixtures.push(f);const registry=await loadInteractionAdapters(f.ctx);
  f.ctx.validator.addSchema(fixturePayloadSchema,fixtureSchema);
  try{
   const spec=enrollFixture(registry.adapters['gc-review']),contract=nativeProposalContract(f.ctx,'fixture-new-component',spec)!;
@@ -35,7 +35,7 @@ it('builds an executable tool from a novel registered operation, and refuses wro
  }finally{f.ctx.validator.removeSchema(fixtureSchema)}
 });
 it('distinguishes allowed operations even when their registered payload schemas overlap',async()=>{
- const f=await recordHarness();fixtures.push(f);const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+ const f=await recordHarness();fixtures.push(f);const registry=await loadInteractionAdapters(f.ctx);
  const id=BASE+'fixture-overlapping-proposals.schema.yaml';f.ctx.validator.addSchema({$id:id,type:'object',additionalProperties:false,required:['operation','note'],properties:{operation:{enum:['fixture-first','fixture-second','fixture-not-offered']},note:{type:'string'}}},id);
  try{
   const spec=enrollFixture(registry.adapters['gc-review']);spec.discovery.nativeProposal.operations=['fixture-first','fixture-second'];
@@ -46,7 +46,7 @@ it('distinguishes allowed operations even when their registered payload schemas 
  }finally{f.ctx.validator.removeSchema(id)}
 });
 it('does not admit new owners through the legacy compatibility path, and requires profile declarations structurally',async()=>{
- const f=await recordHarness();fixtures.push(f);const registry:InteractionRegistry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+ const f=await recordHarness();fixtures.push(f);const registry:InteractionRegistry=await loadInteractionAdapters(f.ctx);
  registry.adapters['new-legacy-imposter']=structuredClone(registry.adapters['gc-review']!);delete registry.adapters['new-legacy-imposter']!.discovery!.conformanceProfile;
  expect((await interactionInstallation(f.ctx,registry)).components.find(c=>c.id==='new-legacy-imposter')!.reasons).toContain('New components must enroll in native-ai-v1.');
  registry.adapters['gc-review']!.discovery!.conformanceProfile=NATIVE_AI_PROFILE;delete registry.adapters['gc-review']!.discovery!.nativeProposal;

@@ -45,9 +45,26 @@ export function protocolResourceSummaries(payload: Payload): ProtocolResources {
   }
 }
 
+/** True when a step's `subGraphRef` (ref node or bare id string) names a
+ *  concrete saved realization. Shared by the rail summarizer and the run
+ *  steps loader so the status badge has ONE definition of "bound". */
+export function pinsRealization(value: unknown): boolean {
+  if (typeof value === 'string') return value.trim().length > 0
+  if (!value || typeof value !== 'object') return false
+  const id = (value as Payload).id
+  return typeof id === 'string' && id.trim().length > 0
+}
+
+/** The step's declared realization mode, when the record carries one. */
+export function realizationModeOf(step: Record<string, unknown>): string | undefined {
+  return typeof step.realizationMode === 'string' && step.realizationMode ? step.realizationMode : undefined
+}
+
 export function stepSummaries(payload: Payload): ProtocolStepSummary[] {
   return (payload.steps as Step[]).map((step, index) => ({
     stepId: step.stepId, label: String(step.label ?? ''), ordinal: Number(step.ordinal ?? index + 1),
     ...(typeof step.description === 'string' ? { description: step.description } : {}),
+    ...(realizationModeOf(step) ? { realizationMode: realizationModeOf(step) } : {}),
+    bound: pinsRealization(step.subGraphRef),
   }))
 }

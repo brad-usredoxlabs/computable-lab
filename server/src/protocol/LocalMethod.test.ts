@@ -69,11 +69,11 @@ it('rejects substitution scopes outside the method and forged physical identitie
  review.substitutions[0]!.material_ref.id=runId;delete review.substitutions[0]!.sourceStepIds;
  const forged=await f.native.compile({adapter:'protocol-workbench',intent:{operation:'save-protocol-workbench',runId,workbenchToken:f.view.token,reviewedSourceContext:true,localMethod:review}});expect(forged.canAccept).toBe(false);expect(await f.ctx.store.list({kind:'local-protocol'})).toEqual([]);
 },30000);
-it('resumes a partially saved local review without duplicating source or local records',async()=>{
+it('retries a rolled-back local review without duplicating source or local records',async()=>{
  const f=await setup(),review=await f.native.compile({adapter:'protocol-workbench',intent:{operation:'save-protocol-workbench',runId,workbenchToken:f.view.token,reviewedSourceContext:true,localMethod:{rationale:'Reviewed method with recoverable save',substitutions:[]}}});expect(review.canAccept).toBe(true);
  const createOriginal=f.ctx.store.create.bind(f.ctx.store);let fail=true;
  f.ctx.store.create=async request=>{if(request.envelope.recordId===review.result.localProtocolId&&fail){fail=false;return {success:false,error:'Injected local artifact interruption'}}return createOriginal(request)};
- await expect(f.native.accept(tuple(review))).rejects.toThrow();expect(object((await f.ctx.store.get(review.draftId))!.payload).status).toBe('incomplete');expect(object((await f.ctx.store.get(runId))!.payload).localProtocolRefs).toBeUndefined();
+ await expect(f.native.accept(tuple(review))).rejects.toThrow();expect(object((await f.ctx.store.get(review.draftId))!.payload).status).toBe('review');expect(await f.ctx.store.list({kind:'protocol'})).toHaveLength(0);expect(await f.ctx.store.list({kind:'local-protocol'})).toHaveLength(0);expect(object((await f.ctx.store.get(runId))!.payload).localProtocolRefs).toBeUndefined();
  const accepted=await f.native.accept(tuple(review));expect(accepted.localProtocolId).toBe(review.result.localProtocolId);expect(await f.native.accept(tuple(review))).toEqual(accepted);expect(await f.ctx.store.list({kind:'local-protocol'})).toHaveLength(1);expect(await f.ctx.store.list({kind:'protocol'})).toHaveLength(2);
 },30000);
 

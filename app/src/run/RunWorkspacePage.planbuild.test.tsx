@@ -43,9 +43,12 @@ vi.mock('../shared/api/client', () => ({
 // Deck/chat/nav stack is out of scope: inert stubs only. The mode toggle and
 // RunPlanGraphBuild stay REAL (the surface under test).
 vi.mock('./RunWorkspaceShell', () => ({
-  RunWorkspaceShell: ({ children, viewerToolbar, controls }: { children: React.ReactNode; viewerToolbar?: React.ReactNode; controls?: React.ReactNode }) => (
+  // The stub mirrors the shell's contract: primaryControls (Principle 14 —
+  // the always-visible primary actions, e.g. the mode toggle) render beside
+  // the contextual controls, never inside them.
+  RunWorkspaceShell: ({ children, viewerToolbar, controls, primaryControls }: { children: React.ReactNode; viewerToolbar?: React.ReactNode; controls?: React.ReactNode; primaryControls?: React.ReactNode }) => (
     <div data-testid="rwp-shell">
-      <div data-testid="rwp-toolbar">{controls}{viewerToolbar}</div>
+      <div data-testid="rwp-toolbar">{primaryControls}{controls}{viewerToolbar}</div>
       {children}
     </div>
   ),

@@ -525,7 +525,17 @@ export function createMaterialLifecycleHandlers(
           MATERIAL_SEARCH_SCHEMA_IDS.map((schemaId) => indexManager.query({ schemaId })),
         )).flat();
         const loaded = await Promise.all(
-          indexHits.map((entry) => store.getByPath(entry.path)),
+          indexHits.map(async (entry) => {
+            try {
+              const byPath = await store.getByPath(entry.path);
+              if (byPath) return byPath;
+            } catch {
+              // Seed records are merged into the index with absolute filesystem
+              // paths, which the repository path contract rejects. Fall back to
+              // a recordId lookup, which also resolves seed-backed records.
+            }
+            return store.get(entry.recordId);
+          }),
         );
         rawEnvelopes = loaded.filter((env): env is RecordEnvelope => env !== null);
       } else {

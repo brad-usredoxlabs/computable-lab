@@ -1,0 +1,17 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/datatypes/target-set-pin.schema.yaml
+title: Evidence-backed target-set revision pin
+description: >
+  A source pin to the exact immutable revision of an evidence-backed-set
+  record: record id, pinned revision ref and the observed content hash of
+  that revision. Consumers resolve the pin and refuse a stale or unreadable
+  revision; the pin never carries set content of its own.
+type: object
+additionalProperties: false
+required: [kind, type, id, revisionRef, contentHash]
+properties:
+  kind: {const: record}
+  type: {const: evidence-backed-set}
+  id: {type: string, minLength: 1}
+  revisionRef: {$ref: 'https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml'}
+  contentHash: {type: string, pattern: '^[a-f0-9]{64}$'}

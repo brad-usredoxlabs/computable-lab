@@ -50,7 +50,26 @@ export type {
   GcRetentionTransform,
 } from "../../../../../server/src/analysis/GcRetentionAlignment";
 import type { WorkingAnalysisView } from "../../../types/agentTask";
-import type { GcWorkingConfiguration } from "../../../../../server/src/analysis/GcWorkingTypes";
+import type { GcWorkingConfiguration, GcWorkingEvidence } from "../../../../../server/src/analysis/GcWorkingTypes";
+import type { GcRetentionAlignmentRecord } from "../../../../../server/src/analysis/GcRetentionAlignment";
+
+/** The effective retention-alignment source for one sample: the fit the
+ * evidence pass elected for it (`alignmentSources`), falling back to the
+ * sample's own declared fit. Mirrors the source election in
+ * server/src/analysis/GcWorkingEvidence.ts so the visual analyzer and the
+ * server agree on which alignment drives a sample's expected retention. */
+export function alignmentSource(
+  configuration: GcWorkingConfiguration,
+  evidence: GcWorkingEvidence | null | undefined,
+  sampleId: string | undefined,
+): { id: string; alignment?: GcRetentionAlignmentRecord } | undefined {
+  if (!sampleId) return undefined;
+  const sourceId = evidence?.alignmentSources?.[sampleId];
+  const source =
+    configuration.samples.find((s) => s.id === sourceId) ??
+    configuration.samples.find((s) => s.id === sampleId);
+  return source ? { id: source.id, alignment: source.alignment } : undefined;
+}
 export type WorkingGcSession = Omit<WorkingAnalysisView, "configuration"> & {
   configuration: GcWorkingConfiguration;
   domainState?: {standardDrafts?: Record<string, import("../../../../../server/src/analysis/GcWorkingTypes").GcStandardDraft>};

@@ -71,6 +71,19 @@
 }
 .protocol-nav__action:hover { color: var(--cl-accent); background: var(--cl-bg-elev-2); }
 .protocol-nav__action--delete:hover { color: var(--cl-danger); }
+/* The "Bind step graph" action is a text chip, not a 22px icon button. */
+.protocol-nav__action--bind {
+  width: auto;
+  height: auto;
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 1.2;
+  border: 1px solid var(--cl-border);
+  border-radius: 999px;
+  color: var(--cl-text-dim);
+  white-space: nowrap;
+}
+.protocol-nav__action--bind:hover { color: var(--cl-accent); border-color: var(--cl-accent); }
 .protocol-nav__actions button:disabled { opacity: 0.4; cursor: default; }
 .protocol-nav__error { color: var(--cl-danger); font-size: 12px; }
 .protocol-nav__notice { font-size: 12px; padding: 4px; }
@@ -106,7 +119,9 @@
 }
 
 .protocol-nav__step {
-  display: flex;
+  display: grid;
+  grid-template-columns: 18px minmax(0,1fr) auto auto;
+  row-gap: 4px;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -141,10 +156,50 @@
 }
 
 .protocol-nav__label {
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  font-weight: 500;
+}
+.protocol-nav__readiness {
+  grid-row: 3;
+  grid-column: 2;
+  color: var(--cl-text-dim);
+  overflow-wrap: anywhere;
+}
+.protocol-nav__step:has(.protocol-nav__readiness) .protocol-nav__step-status {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  border: 0;
+  padding: 0;
+  color: var(--cl-text-dim);
+}
+.protocol-nav__step .protocol-nav__step-status { grid-column: 2 / -1; justify-self: start; }
+
+/* M2 spine badge: the step's realization state (Executable bound/unbound,
+   Documentation-only). Compact chip; the bound state reads as "ready", the
+   unbound state as "needs a graph", documentation-only as muted. */
+.protocol-nav__step-status {
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--cl-border);
+  color: var(--cl-text-dim);
   white-space: nowrap;
+}
+.protocol-nav__step-status--bound {
+  color: var(--cl-type-run, #3fb950);
+  border-color: var(--cl-type-run, #3fb950);
+}
+.protocol-nav__step-status--unbound {
+  color: var(--cl-type-warning, #d29922);
+  border-color: var(--cl-type-warning, #d29922);
+}
+.protocol-nav__step-status--doc {
+  color: var(--cl-text-faint);
+  border-style: dashed;
 }
 
 .protocol-nav__realized {

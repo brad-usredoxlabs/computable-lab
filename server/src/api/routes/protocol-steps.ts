@@ -10,18 +10,33 @@ import { transactionRoutes } from '../../transactions/httpDecisions.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AppContext } from '../../server.js';
 import { readRunProtocolInspection } from '../../protocol/ProtocolInspection.js';
+import { readProtocolMethod } from '../../protocol/RunProtocolView.js';
+import { stageLocalMethodIntent } from '../../protocol/LocalMethodIntent.js';
 import { checkRealizationProposal } from './RealizationCompileGate.js';
 import { defaultContentLockedStates } from '../../lifecycle/contentLockDefault.js';
+import { RecordRevisionService, object, revisionRef, type RevisionRef } from '../../revisions/RecordRevisionService.js';
+
+/** Per-process monotonic suffix for minted realization ids. The timestamp alone
+ *  has millisecond resolution, so two rapid commits of the SAME step could mint
+ *  an identical `EVG-STEP-<stepId>-<ts>` id — the real store would then refuse
+ *  the second create ("Record already exists") and an in-memory store would
+ *  silently overwrite it, leaving a downstream reader resolving the WRONG
+ *  realization. The counter makes every mint unique within the process. */
+let realizationSequence = 0;
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-/** Reference to a graph-component-instance or committed event-graph realization. */
+/** Reference to a graph-component-instance or committed event-graph realization.
+ *  `revisionRef` pins the referenced graph revision: publication reads each
+ *  executable step's pinned revision and refuses an unpinned ref, so committed
+ *  realizations carry the pin captured at bind time. */
 interface SubGraphRef {
   kind: 'record';
   type: 'graph-component-instance' | 'event-graph';
   id: string;
+  revisionRef?: RevisionRef;
 }
 
 /** A setting that can be adjusted at execution time. */
@@ -801,7 +816,14 @@ export function registerProtocolStepsRoutes(
           return { error: 'PROTOCOL_NOT_FOUND', message: `Protocol '${protocolId}' not found` };
         }
         const payload = record.payload as Record<string, unknown>;
-        if (payload.kind !== 'protocol') {
+        // A run attached to a lab-local method (LPR-*) realizes its steps
+        // THROUGH the attached method: the binding is committed as a reviewed
+        // local-method fork (the native stageLocalMethodIntent path the golden
+        // lifecycle binding uses), never by patching the frozen universal
+        // parent — a post-localization parent write is invisible to the
+        // run's pinned effective view and would strand the realization.
+        const isLocal = payload.kind === 'local-protocol';
+        if (payload.kind !== 'protocol' && !isLocal) {
           reply.status(400);
           return { error: 'NOT_A_PROTOCOL', message: `Record '${protocolId}' is not a protocol` };
         }
@@ -812,10 +834,23 @@ export function registerProtocolStepsRoutes(
           return controlledLockedReply();
         }
         const steps = (payload.steps as ProtocolStep[]) ?? [];
-        const result = findStep(steps, stepId);
-        if (!result) {
+        const result = isLocal ? undefined : findStep(steps, stepId);
+        if (!isLocal && !result) {
           reply.status(404);
           return { error: 'STEP_NOT_FOUND', message: `Step '${stepId}' not found in protocol '${protocolId}'` };
+        }
+        // For an LPR the step lives in the EFFECTIVE view (parent revision +
+        // branch resolution + reviewed local edits), not on the record payload.
+        let localEffectiveStep: ProtocolStep | undefined;
+        if (isLocal) {
+          const actor = ctx.store.activeTransaction?.()?.actorId ?? ctx.store.operationActor?.() ?? ctx.store.serviceIdentity?.() ?? 'service:application';
+          const view = await readProtocolMethod(ctx, actor, protocolId);
+          const match = (object(view.protocol.payload).steps as ProtocolStep[] | undefined)?.find(step => step.stepId === stepId);
+          if (!match) {
+            reply.status(404);
+            return { error: 'STEP_NOT_FOUND', message: `Step '${stepId}' not found in the effective method of '${protocolId}'` };
+          }
+          localEffectiveStep = match;
         }
 
         // ---- Deterministic compile-before-commit gate (Phase 4A) -------------
@@ -881,13 +916,13 @@ export function registerProtocolStepsRoutes(
         // The exact event-graph payload this commit WILL persist. The gate
         // validates THIS shape (schema + lint), so "accepted" means the persisted
         // record is valid — not just the bare proposal.
-        const realizationId = `EVG-STEP-${stepId}-${Date.now().toString(36)}`;
+        const realizationId = `EVG-STEP-${stepId}-${Date.now().toString(36)}-${(++realizationSequence).toString(36)}`;
         const now = new Date().toISOString();
         const eventGraphPayload = {
           kind: 'event-graph',
           recordId: realizationId,
           id: realizationId,
-          name: `${result.step.label ?? 'Step'} realization`,
+          name: `${(result?.step.label ?? localEffectiveStep?.label) ?? 'Step'} realization`,
           events: evento.events,
           labwares: evento.labwares,
           status: 'filed',
@@ -923,10 +958,48 @@ export function registerProtocolStepsRoutes(
           return { error: 'CREATE_FAILED', message: created.error ?? 'Failed to create realization event-graph' };
         }
 
-        // Point the step at its realization.
-        const subGraphRef = { kind: 'record' as const, id: realizationId, type: 'event-graph' as const };
-        result.step = { ...result.step, subGraphRef };
-        steps[result.index] = result.step;
+        // Point the step at its realization — PINNED. The publication pin
+        // contract refuses an unpinned subGraphRef ("Each executable step
+        // needs a reviewed, pinned event graph") and the library context only
+        // surfaces graphs whose ref carries a revisionRef, so the commit
+        // captures the graph revision at bind time — the pattern
+        // RunExecutionImprovement and the reviewed local-method binding edits
+        // already use. Inside an HTTP decision the capture JOINS the active
+        // transaction (never a nested-actor mutation); the persistence actor
+        // follows the established activeTransaction → operationActor →
+        // serviceIdentity chain.
+        const graph = (await ctx.store.get(realizationId))!;
+        const actor = ctx.store.activeTransaction?.()?.actorId ?? ctx.store.operationActor?.() ?? ctx.store.serviceIdentity?.() ?? 'service:application';
+        const revision = await new RecordRevisionService(ctx.store).capture(graph, actor, 'derivation');
+        const subGraphRef = { kind: 'record' as const, id: realizationId, type: 'event-graph' as const, revisionRef: revisionRef(revision.recordId) };
+        if (isLocal) {
+          // Commit the realization to the ATTACHED local method as a reviewed
+          // local-method fork — the native stageLocalMethodIntent path (the one
+          // the golden lifecycle binding and RunExecutionImprovement use). The
+          // binding rides a step_replace edit into a NEW immutable LPR version,
+          // so the run can adopt it by re-pointing its attachment; the frozen
+          // universal parent stays byte-unchanged (its revision is exactly what
+          // the effective view pins).
+          const method = object(payload.method);
+          const originId = String(object(method.origin).id ?? '');
+          if (!originId) {
+            reply.status(409);
+            return { error: 'LOCAL_METHOD_ORIGIN_MISSING', message: `Local method '${protocolId}' carries no origin run to bind its realization to` };
+          }
+          const substitutions = (object(object(payload.overrides)).substitutions ?? []) as Record<string, unknown>[];
+          const branchResolution = Array.isArray(payload.branch_resolution) ? payload.branch_resolution as unknown[] : undefined;
+          const fork = await stageLocalMethodIntent(ctx, actor, {
+            operation: 'save-local-method',
+            runId: originId,
+            sourceId: protocolId,
+            edits: [{ op: 'step_replace', stepId, replacement: { ...localEffectiveStep, subGraphRef } }],
+            review: { rationale: `Bind the reviewed realization of step '${stepId}' to the attached local method`, substitutions },
+            ...(branchResolution ? { branchResolution } : {}),
+          }, () => new Date().toISOString(), { skipEffectiveRead: true });
+          return { subGraphRef, realizationId, localProtocolId: fork.localProtocolId, localProtocolRevisionRef: fork.localProtocolRevisionRef };
+        }
+        result!.step = { ...result!.step, subGraphRef };
+        steps[result!.index] = result!.step;
         payload.steps = steps;
         // G5: the realization-create result was already surfaced; the protocol
         // PATCH that points the step at it must surface a refusal too, not a

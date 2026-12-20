@@ -32,6 +32,53 @@ $defs:
     properties:
       operation: {const: run-comparison}
       newAttempt: {type: boolean}
+  # Native proposal payload for reviewed preparation only. Running the
+  # comparison (run-comparison) stays an explicit native-run gesture outside
+  # this schema and outside the native proposal tool.
+  prepare:
+    type: object
+    additionalProperties: false
+    required: [operation, label, alignmentRef, endpointRef, oligos]
+    properties:
+      operation: {const: prepare_oligo_placement}
+      projectIds:
+        type: array
+        items: {type: string, minLength: 1}
+      label: {type: string, minLength: 1}
+      alignmentRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: analysis-run}
+          id: {type: string, minLength: 1}
+      endpointRef:
+        type: object
+        additionalProperties: false
+        required: [kind, type, id]
+        properties:
+          kind: {const: record}
+          type: {const: sequence-endpoint}
+          id: {type: string, minLength: 1}
+      oligos:
+        type: array
+        minItems: 1
+        maxItems: 100
+        items:
+          type: object
+          additionalProperties: false
+          required: [ref, role]
+          properties:
+            ref:
+              type: object
+              additionalProperties: false
+              required: [kind, type, id]
+              properties:
+                kind: {const: record}
+                type: {enum: [sequence, oligo-spec]}
+                id: {type: string, minLength: 1}
+            role: {enum: [primer, probe]}
   intake:
     type: object
     additionalProperties: false

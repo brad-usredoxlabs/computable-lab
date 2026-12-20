@@ -845,6 +845,16 @@ cases:
       isolated scientific receipts and completed GC/genomics adoption do not certify this full lifecycle.
 corpus_complete: false
 file_inventory:
+- path: test-prompts/composable-graph-query-contracts.yaml
+  classification: acceptance_manifest
+- path: test-prompts/provenance-retrieval-contracts.yaml
+  classification: acceptance_manifest
+- path: test-prompts/corpus2.md
+  classification: shared_variations
+- path: test-prompts/frictionless-science-policy-proposal-20261114.md
+  classification: policy_proposal
+- path: test-prompts/integration-guidance-20261114.md
+  classification: policy
 - path: specifications/cc16-component-adoption-20261123.md
   classification: historic_receipt
 - path: specifications/cc16-component-adoption-audit.yaml

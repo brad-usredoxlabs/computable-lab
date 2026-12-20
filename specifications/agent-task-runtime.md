@@ -163,8 +163,8 @@ and zero catalog or event-graph changes during task transitions.
 ## CC-04: shared interaction contract
 
 The user-facing name is **Conversation Controller**. The adapter contract is
-declared in `config/agent/interaction-adapters.yaml` and validated by the ordinary
-Ajv registry. It composes the admitted capability, surface and FormDraftService
+declared, one file per component, in `config/agent/components/<component-id>.yaml`
+and validated by the ordinary Ajv registry. It composes the admitted capability, surface and FormDraftService
 adapter; it is not another tool catalogue or scientific writer. Only
 `material-acquisition` was installed by CC-04. CC-05 adds `labware-creation` below. Future adapters explicitly report their
 owning CC slice as unimplemented.
@@ -456,8 +456,9 @@ pass. That unrelated baseline expectation is retained.
 
 ## CC-05a: discoverable component contracts
 
-`config/agent/interaction-adapters.yaml` is the single component declaration,
-validated by the existing Ajv registry. Its discovery metadata names purpose,
+`config/agent/components/<component-id>.yaml` is the single declaration for each
+component, validated by the existing Ajv registry; `config/agent/interaction-adapters.yaml`
+holds only the shared discovery policy. Its discovery metadata names purpose,
 use cases, input/output schema URIs and meanings, prerequisites, effects, native
 acceptance, completion stage and recovery. Output schemas are also validated
 when binding actual saved results. Concept, product, definition, prepared stock

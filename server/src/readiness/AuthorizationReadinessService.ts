@@ -9,7 +9,15 @@ export interface TrainingGap {
   requirementId: string
   trainingMaterialId: string
   trainingMaterialLabel?: string
-  reason: 'missing' | 'expired' | 'failed'
+  reason: 'missing' | 'expired' | 'failed' | 'self_signed'
+}
+
+/** Plan 4 (M2.3): optional regulated-posture inputs for the readiness check.
+ *  Absent options => zero-friction behaviour is unchanged (POL-SANDBOX). */
+export interface AuthorizationReadinessOptions {
+  /** True when the active bundle denies header-spoofed identity (regulated).
+ *  Empirical competency claims then require an independent signature. */
+  requireIndependentSignatures?: boolean
 }
 
 export interface AuthorizationReadiness {
@@ -28,7 +36,8 @@ export interface AuthorizationReadiness {
 export async function checkAuthorization(
   personId: string,
   scope: AuthorizationScope,
-  store: { list: (opts: { kind: string }) => Promise<any[]> }
+  store: { list: (opts: { kind: string }) => Promise<any[]> },
+  options: AuthorizationReadinessOptions = {},
 ): Promise<AuthorizationReadiness> {
   const now = Date.now()
   const allAuths = await store.list({ kind: 'competency-authorization' })
@@ -69,6 +78,22 @@ export async function checkAuthorization(
   const allTrainingRecords = await store.list({ kind: 'training-record' })
   const personTraining = allTrainingRecords.filter((t) => t.payload?.personRef?.id === personId)
 
+  // Plan 4 (M2.3): under a regulated posture, an empirical competency claim
+  // (qualificationBasis method-validation / observed-execution — schema data)
+  // only counts when a SIG over the record was signed by someone OTHER than
+  // the person claiming competency. Lazy: signatures load only when needed.
+  const EMPIRICAL_BASES = new Set(['method-validation', 'observed-execution'])
+  let signatureCache: any[] | null = null
+  const hasIndependentSignature = async (trainingRecord: any): Promise<boolean> => {
+    if (signatureCache === null) signatureCache = await store.list({ kind: 'signature' })
+    const recordId = trainingRecord.recordId ?? trainingRecord.id
+    return signatureCache.some(
+      (sig: any) =>
+        sig.payload?.subject?.recordId === recordId &&
+        sig.payload?.signedBy !== personId,
+    )
+  }
+
   const relevantRequirements = allRequirements.filter((req) => {
     const reqScope = req.payload?.scope || {}
     if (scope.equipmentIds?.includes(reqScope.equipmentRef?.id)) return true
@@ -87,10 +112,18 @@ export async function checkAuthorization(
       } else {
         const status = trainingRecord.payload?.status
         const expiresAt = trainingRecord.payload?.expiresAt
+        const basis = trainingRecord.payload?.qualificationBasis
         if (status === 'failed') {
           trainingGaps.push({ requirementId: req.id, trainingMaterialId: materialId, trainingMaterialLabel, reason: 'failed' })
         } else if (expiresAt && new Date(expiresAt).getTime() < now) {
           trainingGaps.push({ requirementId: req.id, trainingMaterialId: materialId, trainingMaterialLabel, reason: 'expired' })
+        } else if (
+          options.requireIndependentSignatures === true &&
+          typeof basis === 'string' &&
+          EMPIRICAL_BASES.has(basis) &&
+          !(await hasIndependentSignature(trainingRecord))
+        ) {
+          trainingGaps.push({ requirementId: req.id, trainingMaterialId: materialId, trainingMaterialLabel, reason: 'self_signed' })
         }
       }
     }

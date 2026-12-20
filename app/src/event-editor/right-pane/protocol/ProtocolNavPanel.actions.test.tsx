@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { ProtocolSelectionProvider, useProtocolSelection } from '../../protocol/ProtocolSelectionContext'
 import { ProtocolNavPanel } from './ProtocolNavPanel'
 import { apiClient } from '../../../shared/api/client'
@@ -37,7 +38,11 @@ function mount() {
   // in this suite's render tree (ProtocolNavPanel and its unmocked children
   // consume no AiPanelContext). Provider-free is the honest test posture
   // here; nothing in the tree needs one.
-  render(<ProtocolSelectionProvider><Seed /><ProtocolNavPanel /></ProtocolSelectionProvider>)
+  render(
+    <MemoryRouter>
+      <ProtocolSelectionProvider><Seed /><ProtocolNavPanel /></ProtocolSelectionProvider>
+    </MemoryRouter>,
+  )
 }
 beforeEach(() => {
   vi.clearAllMocks()
@@ -52,7 +57,11 @@ afterEach(cleanup)
 
 describe('step actions', () => {
   it('shows pinned instructions and prevents editing a newer head from the saved rail', () => {
-    render(<ProtocolSelectionProvider><Seed pinned /><ProtocolNavPanel /></ProtocolSelectionProvider>)
+    render(
+      <MemoryRouter>
+        <ProtocolSelectionProvider><Seed pinned /><ProtocolNavPanel /></ProtocolSelectionProvider>
+      </MemoryRouter>,
+    )
     expect(screen.getByText('Saved instructions')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Saved revision' }).getAttribute('href')).toBe('/record/REV-saved')
     expect(screen.queryByRole('button', { name: 'Edit step 1' })).toBeNull()

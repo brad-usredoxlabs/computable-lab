@@ -12,7 +12,10 @@ activeStates: [running, paused]
 actorRole: run-operator
 manualMode: manual-observation
 prefixes: {attempt: EXR-, graph: EVG-actual-, event: AEV-, observation: EXO-, deviation: EXD-, improvement: EVG-improvement-}
-mutablePaths: [volume.value, volume.unit, wells, source_wells, dest_wells, duration, temperature_c, rpm, speed, cycles, remove_after, concentration.value, concentration.unit, count]
+# `temperature` (not temperature_c) is the canonical event-detail path: incubation-conditions.schema.yaml
+# declares `temperature` (number or {value,unit}); temperature_c is an equipment-schema field that never
+# exists on event details, so listing it crashed execution reconstruction (run 28).
+mutablePaths: [volume.value, volume.unit, wells, source_wells, dest_wells, duration, temperature, rpm, speed, cycles, remove_after, concentration.value, concentration.unit, count]
 backendSourcePaths: [sourceRef, eventGraphRef]
 backendSourceType: event-graph
 milestones:

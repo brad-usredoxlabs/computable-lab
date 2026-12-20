@@ -6,7 +6,7 @@ Genomics uses the existing record, revision, native review, authorization and an
 
 ## Component ports
 
-The authoritative adapter declarations remain in `config/agent/interaction-adapters.yaml`. The domain handoff schema is `schema/sequence-analysis/genomics-handoff.schema.yaml`, exposed with the project-filing schema by the existing `/sequences/contract` response. These bundles describe scientific inputs and outputs; they do not replace native receipts or complete a journey step.
+The authoritative adapter declarations remain in `config/agent/components/<component-id>.yaml` — one declaration per component — with the shared discovery policy in `config/agent/interaction-adapters.yaml`. The domain handoff schema is `schema/sequence-analysis/genomics-handoff.schema.yaml`, exposed with the project-filing schema by the existing `/sequences/contract` response. These bundles describe scientific inputs and outputs; they do not replace native receipts or complete a journey step.
 
 | Component | Inputs | Outputs | Current owner and remaining adoption |
 |---|---|---|---|

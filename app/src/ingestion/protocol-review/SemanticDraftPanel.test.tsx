@@ -12,7 +12,15 @@ import { ApiError } from '../../shared/api/errors'
 import { apiClient } from '../../shared/api/client'
 import { SemanticDraftPanel } from './SemanticDraftPanel'
 
+const { login, install } = vi.hoisted(() => ({ login: vi.fn(), install: vi.fn() }))
+vi.mock('../../shared/identity/CurrentUserProvider', () => ({
+  useOptionalCurrentUser: () => ({ currentUserId: 'user', currentUser: { username: 'reviewer' } })
+}))
+vi.mock('../../shared/api/base', async importOriginal => ({
+  ...await importOriginal<typeof import('../../shared/api/base')>(), setSessionToken: install
+}))
 vi.mock('../../shared/api/client', () => ({
+  request: login,
   apiClient: {
     getRecord: vi.fn(),
     updateRecord: vi.fn(),
@@ -261,4 +269,33 @@ describe('SemanticDraftPanel — save rides the XDR (A3)', () => {
     fireEvent.click(screen.getByTestId('taptab-edit-title'))
     expect((screen.getByTestId('semantic-draft-save') as HTMLButtonElement).disabled).toBe(false)
   })
+})
+
+it('keeps changes in the editor and offers sign-in on a governed save', async () => {
+  mockClient.getRecord.mockResolvedValue(xdrEnvelope())
+  mockClient.updateRecord.mockRejectedValue(new ApiError({ status: 401, code: 'HTTP_401', message: 'IDENTITY_REQUIRED' }))
+  renderPanel()
+  fireEvent.click(screen.getByTestId('taptab-edit-title'))
+  fireEvent.click(screen.getByTestId('semantic-draft-save'))
+  expect(await screen.findByText('Sign in to save your draft')).toBeTruthy()
+  expect(screen.queryByText(/IDENTITY_REQUIRED/)).toBeNull()
+  expect(mockClient.updateRecord).toHaveBeenCalledTimes(1)
+
+  login.mockResolvedValueOnce({ userId: 'other', token: 'wrong' })
+  const submit = () => {
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'example' } })
+    fireEvent.click(screen.getByText('Sign in and save'))
+  }
+  submit()
+  expect(await screen.findByText(/Sign in as the current user/)).toBeTruthy()
+  expect(install).not.toHaveBeenCalled()
+  expect(mockClient.updateRecord).toHaveBeenCalledTimes(1)
+
+  login.mockResolvedValueOnce({ userId: 'user', token: 'verified' })
+  mockClient.updateRecord.mockResolvedValue({ record: xdrEnvelope(), validation: { valid: true }, lint: { valid: true } })
+  submit()
+  expect(await screen.findByText(/Saved. Your source document/)).toBeTruthy()
+  expect(install).toHaveBeenCalledWith('verified')
+  expect(mockClient.updateRecord).toHaveBeenCalledTimes(2)
+  expect(mockClient.updateRecord.mock.calls[1]).toEqual(mockClient.updateRecord.mock.calls[0])
 })

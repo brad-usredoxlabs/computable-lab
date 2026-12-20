@@ -51,9 +51,15 @@ vi.mock('../shared/api/aiThreadClient', () => ({
   appendThreadMessage: vi.fn().mockResolvedValue(undefined),
 }))
 
+// The clarification picker queries both labware sources when it mounts.
+vi.mock('../shared/api/jsonLdSearchClient', () => ({
+  searchJsonLd: vi.fn().mockResolvedValue({ hits: [], total: 0 }),
+}))
+
 vi.mock('../shared/api/client', () => ({
   apiClient: {
     getRecord: vi.fn(),
+    searchLabwareDefinitions: vi.fn().mockResolvedValue({ hits: [], total: 0 }),
     getPromptTemplate: vi.fn().mockResolvedValue({ error: 'not found' }),
   },
 }))

@@ -404,7 +404,20 @@ async function listBySchema(
     // Fast path: pull paths from the index and load by path, avoiding
     // store.list's full recursive scan + parse-every-file.
     const entries = await indexManager.query({ schemaId });
-    const loaded = await Promise.all(entries.map((entry) => store.getByPath(entry.path)));
+    const loaded = await Promise.all(
+      entries.map(async (entry) => {
+        try {
+          const byPath = await store.getByPath(entry.path);
+          if (byPath) return byPath;
+        } catch {
+          // Seed records are merged into the index with absolute filesystem
+          // paths, which the repository path contract rejects. Fall back to
+          // a recordId lookup, which also resolves seed-backed records
+          // (same pattern as the material search handler).
+        }
+        return store.get(entry.recordId);
+      }),
+    );
     return loaded.filter((env): env is RecordEnvelope => env !== null);
   }
   return store.list({ schemaId, limit: 10000 });

@@ -36,6 +36,16 @@ export function controlledContent(payload: unknown): string {
   return canonical(copy);
 }
 export function revisionRef(recordId: string): RevisionRef { return { kind: 'record', type: 'record-revision', id: recordId }; }
+/**
+ * Controls & QMS Plan 5 (M1): the pure, write-free half of `capture`'s id
+ * derivation. A drafter that must PREVIEW a pinned draft (zero writes before
+ * Accept) computes the REV- id a later capture will produce with this same
+ * formula, so preview and accept agree by construction — one implementation,
+ * no duplicated hash recipe in a second service. `capture` calls this too.
+ */
+export function revisionRecordId(args: { sourceRecordId: string; contentHash: string; purpose: RevisionPayload['purpose']; version?: string | undefined; identityScope?: string | undefined }): string {
+  return `REV-${contentHash({ source: args.sourceRecordId, hash: args.contentHash, purpose: args.purpose, version: args.version, ...(args.identityScope ? { scope: args.identityScope } : {}) }).slice(0, 32).toUpperCase()}`;
+}
 export function token(record: RecordEnvelope): string | undefined { return record.meta?.contentSha ?? record.meta?.commitSha; }
 const locks = new WeakMap<RecordStore, Map<string, Promise<unknown>>>();
 /** FAME-3 W6: the record-edit onAccept hook applies its single governed
@@ -96,25 +106,41 @@ export async function withRecordLock<T>(store: RecordStore, id: string, fn: () =
   });
 }
 
-export class RecordRevisionService {
-  constructor(private store: RecordStore, private now: () => string = () => new Date().toISOString(), private identityScope?: string) {}
+/** Read-only revision inspection. Evidence paths that must never hold a
+ * writer receive this surface instead of RecordRevisionService; the service
+ * extends it, so revision verification has exactly one implementation. */
+export class RecordRevisionReader {
+  constructor(protected readonly source: Pick<RecordStore, 'get' | 'list'>) {}
   async list(sourceRecordId: string): Promise<Array<RecordEnvelope<RevisionPayload>>> {
-    const records = await this.store.list({ kind: 'record-revision' });
+    const records = await this.source.list({ kind: 'record-revision' });
     return records.filter(r => object(r.payload).sourceRecordId === sourceRecordId) as Array<RecordEnvelope<RevisionPayload>>;
   }
   async read(ref: RevisionRef | { id: string }, sourceRecordId?: string): Promise<RecordEnvelope<RevisionPayload>> {
-    const record = await this.store.get(ref.id);
+    const record = await this.source.get(ref.id);
     const p = object(record?.payload);
     if (!record || p.kind !== 'record-revision' || (sourceRecordId && p.sourceRecordId !== sourceRecordId) || contentHash(p.snapshot) !== p.contentHash) {
       throw new RevisionError('INVALID_REVISION', 'The immutable source revision is missing or does not match.', 422);
     }
     return record as RecordEnvelope<RevisionPayload>;
   }
+  async draftVersion(id: string, payload: unknown): Promise<string> {
+    const versions = (await this.list(id)).filter(r => r.payload.purpose === 'research-use').sort((a, b) => versionOrdinal(b.payload.version) - versionOrdinal(a.payload.version));
+    const latest = versions[0];
+    return !latest ? '0.1.1' : latest.payload.recipeHash === recipeHash(payload) ? latest.payload.version! : `1.${versionOrdinal(latest.payload.version) + 1}.0-draft`;
+  }
+  async resolve(ref: { id: string; revisionRef?: RevisionRef }): Promise<RecordEnvelope | null> {
+    if (!ref.revisionRef) return this.source.get(ref.id);
+    const revision = await this.read(ref.revisionRef, ref.id);
+    return { recordId: ref.id, schemaId: revision.payload.sourceSchemaId, payload: revision.payload.snapshot, meta: { ...(revision.payload.sourceToken ? { contentSha: revision.payload.sourceToken } : {}), ...(revision.payload.gitCommit ? { gitCommit: revision.payload.gitCommit } : {}) } };
+  }
+}
+export class RecordRevisionService extends RecordRevisionReader {
+  constructor(private store: RecordStore, private now: () => string = () => new Date().toISOString(), private identityScope?: string) { super(store); }
   async capture(source: RecordEnvelope, actor: string, purpose: RevisionPayload['purpose'], version?: string, visibilityLimit?: 'creator-private'): Promise<RecordEnvelope<RevisionPayload>> {
     return recordDecision(this.store,{input:{source,actor,purpose,version,...(visibilityLimit?{visibilityLimit}:{})},message:'RecordRevisionService.capture',...(!this.store.activeTransaction?.()&&actor.startsWith('USR-')?{actorId:actor}:{})},async()=>{
     const snapshot = structuredClone(object(source.payload));
     const hash = contentHash(snapshot);
-    const recordId = `REV-${contentHash({ source: source.recordId, hash, purpose, version, ...(this.identityScope ? {scope:this.identityScope} : {}) }).slice(0, 32).toUpperCase()}`;
+    const recordId = revisionRecordId({ sourceRecordId: source.recordId, contentHash: hash, purpose, version, ...(this.identityScope ? { identityScope: this.identityScope } : {}) });
     const existing = await this.store.get(recordId);
     if (existing) return this.read({ id: recordId }, source.recordId);
     const gitCommit = await this.store.getVerifiedCommit?.(source.recordId, token(source));
@@ -161,11 +187,6 @@ export class RecordRevisionService {
     });
     });
   }
-  async draftVersion(id: string, payload: unknown): Promise<string> {
-    const versions = (await this.list(id)).filter(r => r.payload.purpose === 'research-use').sort((a, b) => versionOrdinal(b.payload.version) - versionOrdinal(a.payload.version));
-    const latest = versions[0];
-    return !latest ? '0.1.1' : latest.payload.recipeHash === recipeHash(payload) ? latest.payload.version! : `1.${versionOrdinal(latest.payload.version) + 1}.0-draft`;
-  }
   async pinInheritance(envelope: RecordEnvelope, actor: string): Promise<RecordEnvelope> {
     return recordDecision(this.store,{input:{envelope,actor},message:'RecordRevisionService.pinInheritance',...(!this.store.activeTransaction?.()&&actor.startsWith('USR-')?{actorId:actor}:{})},async()=>{
     const persistenceActor=this.store.activeTransaction?.()?.actorId??this.store.operationActor?.()??this.store.serviceIdentity?.()??actor;
@@ -183,11 +204,6 @@ export class RecordRevisionService {
     }
     return pinned;
     });
-  }
-  async resolve(ref: { id: string; revisionRef?: RevisionRef }): Promise<RecordEnvelope | null> {
-    if (!ref.revisionRef) return this.store.get(ref.id);
-    const revision = await this.read(ref.revisionRef, ref.id);
-    return { recordId: ref.id, schemaId: revision.payload.sourceSchemaId, payload: revision.payload.snapshot, meta: { ...(revision.payload.sourceToken ? { contentSha: revision.payload.sourceToken } : {}), ...(revision.payload.gitCommit ? { gitCommit: revision.payload.gitCommit } : {}) } };
   }
 }
 function versionOrdinal(version: string | undefined): number { return Number(version?.split('.')[1] ?? 0); }

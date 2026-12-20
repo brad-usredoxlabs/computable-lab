@@ -15,7 +15,7 @@ import { protocolRefsOf as readRunProtocolRefs } from './runProtocolRefs'
 import { apiClient } from '../shared/api/client'
 import { useProtocolSelection } from '../event-editor/protocol/ProtocolSelectionContext'
 import type { LabwareBindingMap, ProtocolStepSummary } from '../event-editor/protocol/ProtocolSelectionContext'
-import { protocolResourceSummaries } from '../event-editor/right-pane/protocol/protocolStepEditing'
+import { pinsRealization, protocolResourceSummaries, realizationModeOf } from '../event-editor/right-pane/protocol/protocolStepEditing'
 
 export interface RunProtocolStepsLoaderProps {
   runId: string
@@ -37,6 +37,17 @@ interface ResolvedRunProtocol {
   labwareBindings: LabwareBindingMap
   pinned?: boolean
   local?: boolean
+}
+
+/** The rail's step-status inputs: the step's declared realization mode and
+ *  whether it pins a concrete realization. Both come straight from the step
+ *  record via the shared readers — no inference, no second source of truth. */
+function executionFields(step: Record<string, unknown>): Pick<ProtocolStepSummary, 'realizationMode' | 'bound'> {
+  const mode = realizationModeOf(step)
+  return {
+    ...(mode ? { realizationMode: mode } : {}),
+    bound: pinsRealization(step.subGraphRef),
+  }
 }
 
 /** Read a `core/datatypes/ref.schema.yaml` node (or bare id string) into a
@@ -140,23 +151,40 @@ export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolS
       const resolved = activeProtocolId ? null : await resolveRunProtocol(runId)
       if (cancelled) return
       const selectedProtocolId = activeProtocolId ?? (resolved?.pinned||resolved?.local ? resolved.attachedId : undefined)
-      if (selectedProtocolId) {
+      // Publish one protocol view into the shared selection context.
+      const publishView = async (protocolId: string): Promise<boolean> => {
         sel?.setProtocol(null)
         try {
-          const view = await apiClient.getRunProtocolView(runId, selectedProtocolId)
-          if (cancelled) return
+          const view = await apiClient.getRunProtocolView(runId, protocolId)
+          if (cancelled) return true
           const payload = view.protocol.payload
           const sha = view.readOnly ? undefined : view.protocol.meta?.contentSha ?? view.protocol.meta?.commitSha
-          sel?.setProtocol({ ...(view.inspection?{scopeKey:view.inspection.scopeKey,runId}:{}),recordId: view.protocolId, title: String(payload.title ?? selectedProtocolId), ...(view.revisionRef ? { revisionRef: view.revisionRef } : {}), ...(view.sourceContext ? {sourceContext:view.sourceContext} : {}), ...(view.localMethod?{localMethod:view.localMethod}:{}), ...(sha ? { sha } : {}) })
+          sel?.setProtocol({ ...(view.inspection?{scopeKey:view.inspection.scopeKey,runId}:{}),recordId: view.protocolId, title: String(payload.title ?? protocolId), ...(view.revisionRef ? { revisionRef: view.revisionRef } : {}), ...(view.sourceContext ? {sourceContext:view.sourceContext}:{}), ...(view.localMethod?{localMethod:view.localMethod}:{}), ...(sha ? { sha } : {}) })
           sel?.setLabwareBindings(labwareBindingsFromPayload({ bindings: view.bindings }))
           sel?.setResources(protocolResourceSummaries(payload))
           const steps = (Array.isArray(payload.steps) ? payload.steps : []) as Array<Record<string, unknown>>
           const summaries = steps.map((step, i) => ({ stepId: String(step.stepId), label: String(step.label ?? step.stepId), ordinal: typeof step.ordinal === 'number' ? step.ordinal : i + 1,
-            ...(typeof step.description === 'string' ? { description: step.description } : {}), ...(typeof step.kind === 'string' ? { kind: step.kind } : {}) }))
+            ...(typeof step.description === 'string' ? { description: step.description } : {}), ...(typeof step.kind === 'string' ? { kind: step.kind } : {}), ...executionFields(step) }))
           sel?.setSteps(summaries); sel?.setVisibleSteps(summaries.map(step => step.stepId))
           if(view.inspection)sel?.setInspection(view.inspection)
-        } catch (reason) { if (!cancelled) setSelectionError(reason instanceof Error ? reason.message : 'Selected protocol is unavailable') }
-        finally { if (!cancelled) sel?.setStepsPending(false) }
+          return true
+        } catch (reason) { if (!cancelled) setSelectionError(reason instanceof Error ? reason.message : 'Selected protocol is unavailable'); return false }
+      }
+      if (selectedProtocolId) {
+        const ok = await publishView(selectedProtocolId)
+        // F3/run-31 regression: a stale cross-run selection (URL ?protocol= or a
+        // tab carried over from another run) is NOT attached to this run — the
+        // probe 409s PROTOCOL_VIEW_UNAVAILABLE. Instead of re-probing the stale
+        // id on every refresh, resolve the run's ACTUAL attachment once and show
+        // it, with a visible note naming what happened.
+        if (!ok && activeProtocolId) {
+          const actual = await resolveRunProtocol(runId)
+          if (!cancelled && actual && (actual.pinned || actual.local) && actual.attachedId !== activeProtocolId) {
+            const recovered = await publishView(actual.attachedId)
+            if (!cancelled && recovered) setSelectionError('The previously selected method is not attached to this run — showing the method this run is actually attached to.')
+          }
+        }
+        if (!cancelled) sel?.setStepsPending(false)
         return
       }
       const stepsId = resolved?.stepsId ?? runId
@@ -209,6 +237,11 @@ export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolS
           }
         })()
 
+        // A run whose protocol attachment did not resolve has no steps record:
+        // /protocols/<runId>/steps would answer 400 NOT_A_PROTOCOL and log a
+        // console resource error for a request that can never succeed. The
+        // ProtocolTabPanel covers the no-attachment case.
+        if (!resolved) return
         const res = await fetch(`/api/protocols/${encodeURIComponent(stepsId)}/steps`)
         if (!res.ok) return
         const data = await res.json() as Record<string, unknown>
@@ -223,6 +256,7 @@ export function RunProtocolStepsLoader({ runId, activeProtocolId }: RunProtocolS
               ? { description: s.description as string }
               : {}),
             ...(typeof s.kind === 'string' && s.kind ? { kind: s.kind } : {}),
+            ...executionFields(s),
           }))
           .filter((s) => s)
         // Publish non-empty steps idempotently. We NEVER clear the shared

@@ -75,6 +75,12 @@ vi.mock('../../event-editor/right-pane/ai/useChatThread', () => ({
   },
 }))
 
+vi.mock('../../event-editor/right-pane/ai/ChatInput', () => ({
+  ChatInput: ({ onSend }: { onSend: (text: string) => void }) =>
+    <button onClick={() => onSend('Revise the title')}>Send</button>,
+}))
+
+import { ReviewWorkingState } from './ReviewWorkingState'
 import { ReviewAiPanel } from './ReviewAiPanel'
 
 const VPDF_ID = 'VPDF-ABCDEF012345'
@@ -177,6 +183,24 @@ describe('ReviewAiPanel (W2-9 T2)', () => {
     mocks.options = null
     mocks.resetCalls = 0
     seedRecords()
+  })
+
+  it('uses the live editor snapshot and stages accepted changes without a direct write', async () => {
+    const xdr = xdrEnvelope()
+    const draft = xdr.payload.candidates[0]!.draft
+    draft.steps[0]!.label = 'Manual revision'
+    const stage = vi.fn().mockResolvedValue(undefined)
+    const current = { view: { xdr, draft, candidateIndex: 0 }, stage }
+    render(<ReviewWorkingState.Provider value={{ current, publish: vi.fn() }}>
+      <ReviewAiPanel recordId={VPDF_ID} onDraftApplied={vi.fn()} />
+    </ReviewWorkingState.Provider>)
+    expect(JSON.stringify(mocks.options?.context)).toContain('Manual revision')
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    const ops = [{ op: 'step_update', stepId: 'step-lyse', label: 'Reviewed title' }]
+    await emit({ protocolEdit: { ops } })
+    fireEvent.click(await screen.findByTestId('changes-apply'))
+    await waitFor(() => expect(stage).toHaveBeenCalledWith(ops))
+    expect(updateRecordMock).not.toHaveBeenCalled()
   })
 
   it('sends on surface protocol-review with attachedProtocol built from the OPEN XDR (never a borrowed surface)', async () => {

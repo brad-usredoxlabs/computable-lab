@@ -26,6 +26,24 @@ it('does not apply canonical method events twice and blocks ambiguous event coll
  expect(projectProtocolReplay({scopeKey,steps,stepId:'step-0',boundary:'after',baseline:[{...events[0]!,eventId:'flattened',stepId:'step-0'}],labwares}).diagnostics.join(' ')).toContain('reviewed graph correspondence')
 })
 
+it('excludes pinned step-graph events that content-match the run plan even when the graph source is not the plan graph (run-14 regression)',()=>{
+ // Hand realizations pin the SAME event identities the deck editor persisted
+ // into the run plan; the pinned step graph's sourceId is its own record, never
+ // the plan graph. Content equality proves identity — the overlap is the same
+ // event, not an ambiguous collision (run 14 blocked the whole replay on it).
+ const pinned={...events[0]!,eventId:'PEV-1'} as unknown as Record<string,unknown>;
+ const rows=structuredClone(steps.slice(0,1));
+ Object.assign(rows[0]!.graph!,{sourceId:'EVG-STEP-1',sourceEventIds:['PEV-1'],events:[pinned]});
+ // The deck-persisted baseline event carries provenance the compiled graph
+ // event drops (details.material_source_requirement); the correspondence must
+ // cover the graph event, not demand byte equality (run 15).
+ const view=projectProtocolReplay({scopeKey,steps:rows,stepId:'step-0',boundary:'after',baseline:[{...events[0]!,eventId:'PEV-1',details:{...events[0]!.details,material_source_requirement:{kind:'record',type:'material',id:'MAT-PROV'}}} as unknown as PlateEvent],labwares,baselineGraphId:'EVG-BASE'});
+ expect(view.diagnostics).toEqual([]);
+ expect(view.afterEvents.map(event=>event.eventId)).toEqual(['PEV-1']);
+ // A content MISMATCH on the same identity stays ambiguous.
+ const mismatch=structuredClone(rows);mismatch[0]!.graph!.events=[{...events[1]!,eventId:'PEV-1'} as unknown as Record<string,unknown>];
+ expect(projectProtocolReplay({scopeKey,steps:mismatch,stepId:'step-0',boundary:'after',baseline:[{...events[0]!,eventId:'PEV-1'} as PlateEvent],labwares,baselineGraphId:'EVG-BASE'}).diagnostics.join(' ')).toMatch(/attribution|already|ambiguous/i);
+})
 it('uses native correspondence without double application or importing later methods into before-state',()=>{
  const first={...events[0]!,eventId:'PEV-first',stepId:'step-0'},later={...events[0]!,eventId:'PEV-later',stepId:'step-0',details:{...events[0]!.details,volume:{value:20,unit:'uL'}}};
  const rows=structuredClone(steps.slice(0,1));Object.assign(rows[0]!.graph!,{planGraphId:'EVG-BASE',planEventIds:[first.eventId],events:[first]});

@@ -46,3 +46,29 @@
    pane) get horizontal breathing room from the pane edges — the 85% max-width
    boxes must not sit flush against the border. */
 .harness-chat-pane .chat-log-msg { margin: 0 .5rem .4rem; }
+.harness-chat-pane__inquiry-history, .harness-chat-pane__references {
+  display: grid;
+  gap: .4rem;
+  overflow-wrap: anywhere;
+  font-size: .86rem;
+}
+.harness-chat-pane__inquiry-history { margin: .5rem 1rem; max-height: 30%; overflow: auto; }
+.harness-chat-pane__inquiry-history small { color: var(--cl-text-dim); }
+.harness-chat-pane__references { margin-top: .6rem; }
+.harness-chat-pane__citation, .harness-chat-pane__inquiry-history button, .harness-chat-pane__references button {
+  color: var(--cl-accent);
+  background: transparent;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+  padding: .25rem 0;
+  font: inherit;
+}
+.harness-chat-pane__references button { border-top: 1px solid var(--cl-border); }
+.harness-chat-pane__references span { display: block; color: var(--cl-text); }
+.harness-chat-pane__citation { padding: 0 .15rem; text-decoration: underline; }
+.harness-chat-pane__draft { margin: .5rem 1rem; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.harness-chat-pane__draft small { color: var(--cl-text-dim); }
+.harness-chat-pane__draft button { font: inherit; font-size: .85rem; color: var(--cl-accent); border: 1px solid var(--cl-border); padding: .35rem .6rem; border-radius: .4rem; background: var(--cl-bg-elev); cursor: pointer; }
+.harness-chat-pane__draft button:disabled { opacity: .55; cursor: default; }
+.harness-chat-pane__draft select { max-width: 100%; min-width: 0; padding: .3rem; background: var(--cl-bg-elev); color: var(--cl-text); border: 1px solid var(--cl-border); border-radius: .4rem; }

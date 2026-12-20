@@ -117,6 +117,65 @@ describe('POST /protocols/:id/steps/:stepId/subgraph (commit a step realization)
     expect((p.labwares as unknown[]).length).toBe(2)
   })
 
+  // Publication reads each executable step's pinned graph revision and REFUSES
+  // an unpinned subGraphRef (ProtocolLibrary.ts readLibraryPin gate: "Each
+  // executable step needs a reviewed, pinned event graph"), and the library
+  // context only surfaces graphs whose subGraphRef carries a revisionRef.
+  // The canonical binding writers pin at bind time (RunExecutionImprovement;
+  // the reviewed local-method binding edits), so the realization commit must
+  // capture the graph revision instead of emitting a ref the downstream pin
+  // contract rejects.
+  it('pins the committed realization with a captured graph revision', async () => {
+    const events = [{ eventId: 'E-pin', event_type: 'transfer', details: { source_labwareId: 'a', target_labwareId: 'b', wells: ['A1'] } }]
+    const labwares = [
+      { labwareId: 'a', labwareType: 'plate_96', name: 'Source' },
+      { labwareId: 'b', labwareType: 'plate_96', name: 'Target' },
+    ]
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/protocols/${protocolId}/steps/step-1/subgraph`,
+      payload: { events, labwares },
+    })
+    expect(res.statusCode).toBe(200)
+    const body = JSON.parse(res.payload)
+    expect(body.subGraphRef.revisionRef).toMatchObject({ kind: 'record', type: 'record-revision' })
+    expect(body.subGraphRef.revisionRef.id).toBeTruthy()
+    // The pinned revision record exists and snapshots the realization graph.
+    const revision = created.find((e) => e.recordId === body.subGraphRef.revisionRef.id)
+    expect(revision).toBeDefined()
+    const p = revision?.payload as Record<string, unknown>
+    expect(p.kind).toBe('record-revision')
+    expect(p.sourceRecordId).toBe(body.realizationId)
+    expect(p.purpose).toBe('derivation')
+  })
+
+  // The realization id is the minted event-graph record's identity. Two
+  // realizations of the SAME step must never share it: the id was
+  // `EVG-STEP-<stepId>-<Date.now().toString(36)>`, whose millisecond resolution
+  // lets two rapid commits of one step collide — the real store then refuses the
+  // second create ("Record already exists") and an in-memory store silently
+  // overwrites, so a downstream reader resolves the WRONG realization. Every
+  // consecutive realization of one step must mint a distinct id.
+  it('mints a distinct realization id for consecutive realizations of the same step', async () => {
+    const ids = new Set<string>()
+    for (let i = 0; i < 12; i++) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/protocols/${protocolId}/steps/step-1/subgraph`,
+        payload: {
+          events: [{ eventId: `E-uniq-${i}`, event_type: 'transfer', details: { source_labwareId: 'a', target_labwareId: 'b', wells: ['A1'] } }],
+          labwares: [
+            { labwareId: 'a', labwareType: 'plate_96', name: 'Source' },
+            { labwareId: 'b', labwareType: 'plate_96', name: 'Target' },
+          ],
+        },
+      })
+      expect(res.statusCode).toBe(200)
+      ids.add(String(JSON.parse(res.payload).realizationId))
+    }
+    expect(ids.size, 'each consecutive realization of step-1 mints a distinct record id').toBe(12)
+  })
+
   it('carries first-class equipment (with settings) in the minted realization', async () => {
     const res = await app.inject({
       method: 'POST',

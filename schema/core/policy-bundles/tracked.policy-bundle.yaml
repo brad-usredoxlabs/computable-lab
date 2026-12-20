@@ -23,4 +23,6 @@ settings:
   allowUnqualifiedEquipment: confirm
   enforceTransitionRoles: deny
   authoringGate: deny
+  requireVerifiedSessionIdentity: allow
+  deviationDrafting: allow
   approvalAuthority: project-owner

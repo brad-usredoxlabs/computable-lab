@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { useEffect } from 'react'
 import { ProtocolSelectionProvider, useProtocolSelection } from '../../protocol/ProtocolSelectionContext'
 import { ProtocolNavPanel } from './ProtocolNavPanel'
@@ -26,18 +27,20 @@ function renderNav(opts: {
   const seedDone = { current: false }
   const reportDone = { current: false }
   return render(
-    <ProtocolSelectionProvider>
-      <Harness
-        steps={steps}
-        graphs={graphs}
-        resources={resources}
-        bindings={bindings}
-        seedDone={seedDone}
-        reportDone={reportDone}
-        onFocusChange={onFocusChange}
-      />
-      <ProtocolNavPanel title="CellROX Run" />
-    </ProtocolSelectionProvider>,
+    <MemoryRouter>
+      <ProtocolSelectionProvider>
+        <Harness
+          steps={steps}
+          graphs={graphs}
+          resources={resources}
+          bindings={bindings}
+          seedDone={seedDone}
+          reportDone={reportDone}
+          onFocusChange={onFocusChange}
+        />
+        <ProtocolNavPanel title="CellROX Run" />
+      </ProtocolSelectionProvider>
+    </MemoryRouter>,
   )
 }
 
@@ -311,10 +314,12 @@ describe('ProtocolNavPanel (left navigation rail)', () => {
     fireEvent.click(screen.getByTestId('protocol-nav-labware-toggle'))
     expect(screen.getByTestId('protocol-nav-labware-bound-deep-well-block')).not.toBeNull()
     view.rerender(
-      <ProtocolSelectionProvider>
-        <Clearer />
-        <ProtocolNavPanel title="CellROX Run" />
-      </ProtocolSelectionProvider>,
+      <MemoryRouter>
+        <ProtocolSelectionProvider>
+          <Clearer />
+          <ProtocolNavPanel title="CellROX Run" />
+        </ProtocolSelectionProvider>
+      </MemoryRouter>,
     )
     expect(screen.queryByTestId('protocol-nav-bound-deep-well-block')).toBeNull()
   })

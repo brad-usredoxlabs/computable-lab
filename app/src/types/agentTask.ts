@@ -43,12 +43,13 @@ export interface AgentTaskView {
 }
 
 /** Durable multi-step plan compiled from an ordinary chat objective. Step
- * positions are derived server-side from verified native receipts only. */
+ * positions are derived server-side from verified native receipts only.
+ * Mirrors the server agent-task-runtime $defs/promptJourney declaration. */
 export interface TaskPromptJourney {
  id:string;revision:number;status:'planned'|'started'|'waiting'|'completed'|'partial'
- origin:{kind:'chatObjective';routeId:string;messageId:string}
+ origin:{kind:'chatObjective';requestId:string;routeId:string;edges:Array<{id:string;from:string;to:string;title:string;bindings:Record<string,string>}>;binding:{endpoint:string;threadId:string;scope?:string};messageId:string}
  prompt:string
- steps:Array<{id:string;component:string;title:string;purpose:string;status:'expected'|'current'|'waiting'|'ready'|'completed'|'blocked';needs?:{output:string;label:string};receipt?:{recordId:string;revision:string;output:string;draftId:string}}>
+ steps:Array<{id:string;component:string;title:string;purpose:string;status:'expected'|'current'|'waiting'|'ready'|'completed'|'blocked';bindings?:Record<string,{step:string;output:string}>;needs?:{output:string;label:string};receipt?:{recordId:string;revision:string;recordKind:string;output:string;draftId:string};reason?:string}>
  currentStep?:string
  partial?:{requestedStep:string;reachable:string[];reason:string}
 }

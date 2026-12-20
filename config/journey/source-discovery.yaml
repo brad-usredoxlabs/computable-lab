@@ -1,0 +1,21 @@
+board: add-source
+preferExisting: true
+budgetMs: 1900
+# The model may choose a phrase within the active purpose. Only the user's
+# explicit query and text from this list may leave CL for web search.
+purposes:
+  general:
+    label: Any document
+    phrases: [primary source document PDF, official documentation PDF]
+  protocol:
+    label: Protocol
+    phrases: [manufacturer protocol instructions for use PDF, original user guide protocol PDF, quick reference protocol PDF]
+  material:
+    label: Product details
+    phrases: [manufacturer product specification PDF, manufacturer safety data sheet PDF, manufacturer product data sheet PDF]
+  equipment:
+    label: Equipment
+    phrases: [manufacturer equipment user manual PDF, instrument technical specifications PDF]
+  paper:
+    label: Research paper
+    phrases: [original research paper full text PDF, peer reviewed literature review PDF]

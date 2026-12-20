@@ -6,6 +6,7 @@ import { v4 as uuid } from "uuid";
 import { request } from "../../../shared/api/client";
 import { ParameterForm } from "../../../analysis/ParameterForm";
 import { GcFolderPicker, type GcFolder } from "../GcFolderPicker";
+import type { GcSampleInput } from "../GcSampleCollection";
 import type { AnnotatedStandardOption } from "../GcAnnotatedStandardPicker";
 import { GcOverlayPlot, type PeakFocus } from "./GcOverlayPlot";
 import { GcBaselinePanel } from "./GcBaseline";
@@ -39,6 +40,7 @@ export interface GcCatalog {
   annotatedStandards: AnnotatedStandardOption[];
   sampleSources: Source[];
   sampleCollections?: Array<{
+    ref: { id: string; revisionRef?: { id?: string } };
     payload: {
       title: string;
       annotatedStandardRef: Record<string, unknown>;
@@ -61,9 +63,18 @@ const residualText = (residual: number) => {
 export function GcWorkingAnalyzer({
   runId,
   seedStandard,
+  seedCollection,
+  seedSamples,
 }: {
   runId: string;
   seedStandard?: Record<string, unknown>;
+  /** Pinned saved-collection revision (id + optional revision id) to
+   * restore: the catalog entry matching that exact revision supplies the
+   * standard and the original sample order. */
+  seedCollection?: { id: string; revisionRef?: { id?: string } };
+  /** Draft sample rows from the collection editor, used when no pinned
+   * collection revision was requested. */
+  seedSamples?: GcSampleInput[];
 }) {
   const model = useWorkingGc(runId),
     finalSave = useGcAnalysisSave(model),
@@ -121,13 +132,54 @@ export function GcWorkingAnalyzer({
     let live = true;
     void request<GcCatalog>(`/runs/${encodeURIComponent(runId)}/gc-analysis?view=sources`)
       .then((value) => {
-        if (live) {
-          setCatalog(value);
-          model.seed({
-            samples: [],
-            ...(seedStandard ? { standardRef: seedStandard } : {}),
-          });
+        if (!live) return;
+        setCatalog(value);
+        // A pinned collection restores exactly the requested revision: the
+        // matching catalog entry supplies the standard and the original
+        // sample order. A missing revision is named, never silently
+        // substituted with a different one or an empty selection.
+        const pinned = seedCollection
+          ? (value.sampleCollections ?? []).find(
+              (c) =>
+                c.ref.id === seedCollection.id &&
+                (!seedCollection.revisionRef ||
+                  c.ref.revisionRef?.id === seedCollection.revisionRef.id),
+            )
+          : undefined;
+        if (seedCollection && !pinned) {
+          setCatalogError("The saved sample collection revision is unavailable.");
+          return;
         }
+        if (pinned) {
+          model.seed({
+            standardRef: pinned.payload.annotatedStandardRef,
+            samples: pinned.payload.samples.map((s) => ({
+              id: s.id,
+              label: s.label,
+              source: {
+                measurementId: s.measurementRef.id,
+                ...(s.integrationRef
+                  ? { analysisRunId: s.integrationRef.id }
+                  : {}),
+              },
+            })),
+          });
+          return;
+        }
+        // Draft rows from the collection editor carry no saved collection
+        // yet; seed them as-is alongside the optional standard.
+        model.seed({
+          samples: (seedSamples ?? []).map((s, i) => ({
+            id: s.measurementId ?? `seed-sample-${i}`,
+            label: s.label ?? `Sample ${i + 1}`,
+            source: {
+              ...(s.measurementId ? { measurementId: s.measurementId } : {}),
+              ...(s.analysisRunId ? { analysisRunId: s.analysisRunId } : {}),
+              ...(s.folder ? { folder: s.folder } : {}),
+            },
+          })),
+          ...(seedStandard ? { standardRef: seedStandard } : {}),
+        });
       })
       .catch((cause) => {
         if (live) setCatalogError((cause as Error).message);
@@ -135,7 +187,7 @@ export function GcWorkingAnalyzer({
     return () => {
       live = false;
     };
-  }, [runId]);
+  }, [runId, seedCollection, seedSamples]);
   const change = (
     transform: (config: GcWorkingConfiguration) => GcWorkingConfiguration,
   ) => {

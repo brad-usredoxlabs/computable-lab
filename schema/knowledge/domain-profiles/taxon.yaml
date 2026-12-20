@@ -1,0 +1,32 @@
+# Taxon domain profile — DATA, not code.
+#
+# This file declares the domain constraints of a taxon target set. The
+# runtime (server/src/knowledge/DomainProfiles.ts) loads every profile in
+# this directory generically and applies the DECLARED constraints to the
+# members of a set whose `domainProfile` names this profile. There is no
+# organism list and no taxon branching in shared TypeScript: adding or
+# changing a domain is authoring data here, not code.
+#
+# Constraints are intentionally minimal and honest:
+#   - a taxon member must carry a CURIE-style identity (ontology CURIE or a
+#     lab-punned local term such as cf:…); a bare free-text name with no
+#     identifier is not a taxon target in this system (principles 5 and 7);
+#   - the identity pattern is a CURIE shape check only — it names no
+#     organism and decides no taxonomy.
+domainProfile: taxon
+title: Taxon target sets
+description: >-
+  A target set whose members are taxa identified by CURIE-style terms,
+  derived from scientist-reviewed Paper Intake claims with pinned evidence.
+member:
+  identity:
+    required: true
+    # CURIE shape: namespace:reference. Names no organism, decides no taxonomy.
+    curiePattern: "^[A-Za-z][A-Za-z0-9_.-]*:[A-Za-z0-9._:/-]+$"
+  label:
+    required: true
+  evidenceRefs:
+    minItems: 1
+set:
+  prevalenceMeaningRequired: true
+  sourcePinsRequired: true

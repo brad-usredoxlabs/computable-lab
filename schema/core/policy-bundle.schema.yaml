@@ -63,6 +63,23 @@ properties:
       authoringGate:
         type: string
         enum: [allow, confirm, deny]
+      # requireVerifiedSessionIdentity was declared by every shipped bundle
+      # (Plan 4 M1.1) but never added to this settings block, so the bundle
+      # settings failed Ajv (additionalProperties:false) — the pre-existing
+      # OperationConsent "active consent settings are invalid" failure. Added
+      # here so the data the bundles already ship is schema-recognized.
+      requireVerifiedSessionIdentity:
+        type: string
+        enum: [allow, confirm, deny]
+      # deviationDrafting (Controls & QMS Plan 5): 'deny' = the AI drafter
+      # proposes NO deviation from failed controls under this bundle (the
+      # POL-SANDBOX zero-friction posture); 'allow' = DeviationDrafter may
+      # compile evidence-pinned DEV-* drafts for human review. Read by
+      # server/src/semantics/DeviationDrafter.ts via the resolved bundle
+      # settings — a bundle-data gate, never a bundle-id branch in TS.
+      deviationDrafting:
+        type: string
+        enum: [allow, confirm, deny]
       approvalAuthority:
         type: string
         enum: [none, run-operator, supervisor, project-owner, lab-manager, qa-reviewer, organization-admin]

@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import type { UpdateRecordRequest } from '../api/types.js';
 import type { RecordStore, RecordEnvelope } from '../store/types.js';
+import { RecordRevisionService, revisionRef } from '../revisions/RecordRevisionService.js';
 import { AuditEventService } from './AuditEventService.js';
 import { LifecycleEngine } from '../lifecycle/LifecycleEngine.js';
 import { createRecordHandlers } from '../api/handlers/RecordHandlers.js';
@@ -136,7 +137,13 @@ describe('document-controlled-signing lifecycle yaml', () => {
     const approve = spec.transitions.find(t => t.to === 'approved' && String(t.from) === 'in_review');
     const effective = spec.transitions.find(t => t.to === 'effective');
     expect(approve?.guards?.some(g => g.type === 'requires_signature' && (g as any).signatureAction === 'approved')).toBe(true);
-    expect(effective?.guards?.some(g => g.type === 'requires_signature' && (g as any).signatureAction === 'approved')).toBe(true);
+    // Plan 4 (M1.2): the release gate declares its OWN distinct action
+    // (21 CFR 11.50) — it must NOT reuse 'approved'.
+    expect(effective?.guards?.some(g => g.type === 'requires_signature' && (g as any).signatureAction === 'released_effective')).toBe(true);
+    expect(effective?.guards?.some(g => g.type === 'requires_signature' && (g as any).signatureAction === 'approved')).toBe(false);
+    // Both gates carry a YAML-declared human-readable meaning statement.
+    expect(typeof (approve?.guards?.find(g => g.type === 'requires_signature') as any)?.meaningStatement).toBe('string');
+    expect(typeof (effective?.guards?.find(g => g.type === 'requires_signature') as any)?.meaningStatement).toBe('string');
 
     // Must be engine-loadable
     const engine = new LifecycleEngine();
@@ -326,8 +333,13 @@ describe('RecordHandlers signature-ref validation (requires_signature guard)', (
 
   it('allows the transition with a matching signature and appends a lifecycle_transition audit event', async () => {
     const auditService = { append: vi.fn().mockResolvedValue(undefined) };
+    const document = docEnvelope('in_review');
+    const revision = await new RecordRevisionService(makeStoreMock()).capture(document, 'USR-REV', 'derivation');
+    const signature = signatureEnvelope({ subject: {
+      recordId: document.recordId, revisionRef: revisionRef(revision.recordId), contentHash: revision.payload.contentHash,
+    } });
     const { store, handlers } = build({
-      records: { 'DOC-1': docEnvelope('in_review'), 'SIG-1': signatureEnvelope() },
+      records: { 'DOC-1': document, 'SIG-1': signature, [revision.recordId]: revision },
       auditService,
     });
     const reply = makeMockReply();
@@ -434,7 +446,7 @@ describe('RecordHandlers append-only kinds', () => {
     expect(store.delete).not.toHaveBeenCalled();
   });
 
-  it('allows mutations when no accessor is configured (system works with config ripped out)', async () => {
+  it('protects signatures even without configured append-only extensions', async () => {
     const store = makeGovernanceStore({ 'SIG-1': signatureEnvelope() });
     const identityService = { resolveRequestUser: async () => ({ userId: 'USR-REV', isSystem: false }) };
     const handlers = createRecordHandlers(store, undefined, undefined, undefined, undefined, undefined, {
@@ -447,7 +459,7 @@ describe('RecordHandlers append-only kinds', () => {
       reply as FastifyReply,
     );
 
-    expect((result as any).success).toBe(true);
-    expect(store.delete).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ error: 'APPEND_ONLY' });
+    expect(store.delete).not.toHaveBeenCalled();
   });
 });

@@ -655,3 +655,32 @@
 
 /* The no-draft affordance (the semantic-draft trigger). */
 .vpdf-review__affordance { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+
+.review-continuation { display: flex; flex-wrap: wrap; gap: .55rem 1rem; align-items: center; }
+.review-continuation span { width: 100%; font-size: .8rem; }
+.review-continuation a:first-of-type {
+  background: var(--cl-accent);
+  color: var(--cl-on-accent, white);
+  border-radius: .4rem;
+  padding: .55rem .8rem;
+}
+.semantic-draft__footer {
+  position: sticky;
+  bottom: -16px;
+  background: var(--cl-bg-elev);
+  padding: 12px 0;
+  border-top: 1px solid var(--cl-border);
+  z-index: 2;
+}
+.semantic-draft__save:enabled, .review-login button {
+  background: var(--cl-accent);
+  color: var(--cl-on-accent, white);
+  padding: .5rem .9rem;
+  border: none;
+  border-radius: .4rem;
+  cursor: pointer;
+}
+.review-login { display: grid; gap: .5rem; width: 100%; }
+.review-login p { margin: 0; }
+.review-login label { display: grid; gap: .25rem; }
+.review-login input { padding: .45rem; min-width: 0; }

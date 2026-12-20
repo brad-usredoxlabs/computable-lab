@@ -12,6 +12,7 @@ import {LocalMethodSummary} from '../../../shared/protocol/LocalMethodSummary'
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useProtocolSelection } from '../../protocol/ProtocolSelectionContext'
 import type { LabwareBindingMap, ProtocolRoleSummary, ProtocolStepSummary } from '../../protocol/ProtocolSelectionContext'
 import { AttachProtocolPanel } from './AttachProtocolPanel'
@@ -41,6 +42,7 @@ interface StepTip {
 }
 
 export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProps) {
+  const navigate = useNavigate()
   const sel = useProtocolSelection()
   const steps = sel?.steps ?? []
   const resources = sel?.resources ?? { labwares: [], equipment: [] }
@@ -100,6 +102,23 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
     hideTip()
     setStepError(null)
     setEditingStep({ step, mode })
+  }
+
+  /**
+   * "Bind step graph" (M2 protocol-spine seams): focus the step's realization
+   * on the deck through the EXISTING focus channel and open the step's
+   * investigation surface — the one existing picker/write path that pins the
+   * step's subGraphRef ('cl:protocol-step-bind' → ProtocolTabPanel expands it).
+   * No second writer is added here.
+   */
+  function bindStepGraph(step: ProtocolStepSummary) {
+    if (!sel) return
+    hideTip()
+    setFocusedStep(step)
+    sel.setActiveStepId(step.stepId)
+    window.dispatchEvent(new CustomEvent('cl:protocol-step-bind', {
+      detail: { runId, protocolId: sel.protocol?.recordId, stepId: step.stepId },
+    }))
   }
 
   function publishSteps(next: ProtocolStepSummary[]) {
@@ -209,6 +228,19 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
       return (
         <aside className="protocol-nav" data-testid="protocol-nav">
           {title ? <header className="protocol-nav__head">{title}</header> : null}
+          {/* The lifecycle starts here: a run with no protocol yet can IMPORT
+              one from a source (vendor PDF, …) through the protocol workbench
+              — a visible door, not a URL the biologist would have to know. */}
+          <button
+            type="button"
+            className="protocol-nav__change"
+            data-testid="protocol-nav-import"
+            style={{ marginBottom: 8, width: '100%' }}
+            onClick={() => navigate(`/runs/${encodeURIComponent(runId)}/protocol`)}
+            title="Import a protocol from a source document (PDF, …) into this run"
+          >
+            Import a protocol from a source…
+          </button>
           <AttachProtocolPanel
             runId={runId}
             studyId={studyId}
@@ -291,6 +323,11 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
           const realization=sel?.inspection?.steps.find(row=>row.stepId===step.stepId)
           const hasRealization = realization?realization.status==='reviewed':Boolean(stepGraphs[step.stepId])
           const visible = visibleSteps.has(step.stepId)
+          // M2 spine badge: the step's realization STATE, straight from the step
+          // record (declared realizationMode + pinned subGraphRef). Never inferred
+          // from inspection status — that stays the separate readiness chip.
+          const documentationOnly = step.realizationMode === 'documentation-only'
+          const stepStatus = documentationOnly ? 'Documentation-only' : step.bound ? 'Executable (bound)' : 'Executable (unbound)'
           return (
             <li key={step.stepId} className={focused ? 'protocol-nav__item protocol-nav__item--active' : 'protocol-nav__item'}>
               <button
@@ -310,17 +347,33 @@ export function ProtocolNavPanel({ title, runId, studyId }: ProtocolNavPanelProp
                   if (desc) showTip(e.currentTarget, desc)
                 }}
                 onBlur={hideTip}
-                onClick={() => handleStepClick(step)}
+                onClick={() => { hideTip(); handleStepClick(step) }}
                 title={`Focus step ${step.ordinal} on the deck`}
               >
                 <span className="protocol-nav__ordinal">{step.ordinal}</span>
                 <span className="protocol-nav__label">{step.label}</span>
+                <span
+                  className={`protocol-nav__step-status protocol-nav__step-status--${documentationOnly ? 'doc' : step.bound ? 'bound' : 'unbound'}`}
+                  data-testid={`protocol-nav-status-${step.stepId}`}
+                >
+                  {stepStatus}
+                </span>
                 {realization&&<small className="protocol-nav__readiness">{realization.status.replace(/-/g,' ')}</small>}
                 {hasRealization ? <span className="protocol-nav__realized" title="Has a committed realization">✓</span> : null}
                 {!visible ? <span className="protocol-nav__hidden" title="Hidden from deck">⊘</span> : null}
               </button>
               {sel?.protocol && !sel.protocol.revisionRef ? (
                 <div className="protocol-nav__actions">
+                {!documentationOnly && !step.bound ? (
+                  <button type="button" className="protocol-nav__action protocol-nav__action--bind"
+                    data-testid={`protocol-nav-bind-${step.stepId}`}
+                    aria-label={`Bind step graph for step ${step.ordinal}`}
+                    title="Focus this step on the deck and open its graph-binding surface"
+                    disabled={saving}
+                    onClick={() => bindStepGraph(step)}>
+                    Bind step graph
+                  </button>
+                ) : null}
                 <button type="button" className="protocol-nav__action"
                   data-testid={`protocol-nav-edit-${step.stepId}`}
                   aria-label={`Edit step ${step.ordinal}`}

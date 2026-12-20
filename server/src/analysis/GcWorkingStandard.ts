@@ -1,4 +1,4 @@
-import type { AppContext } from "../server.js";
+import type {ReadContext} from "../readContext.js";
 import { object } from "../revisions/RecordRevisionService.js";
 import {
   readAnnotatedStandard,
@@ -45,7 +45,7 @@ export const defaultGcWorkingParameters = () =>
 /** A provisional reference permits looking and matching by measured RT. It does
  * not acquire the scientific status of a reviewed annotated standard. */
 export async function readWorkingStandard(
-  ctx: AppContext,
+  ctx: ReadContext,
   actor: string,
   config: GcWorkingConfiguration,
   full = false,

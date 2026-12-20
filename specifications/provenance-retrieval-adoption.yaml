@@ -4,12 +4,12 @@ baseline: 870ae1c95254e011007ffd213833be90c782683e
 adoptionComplete: false
 writeInventory:
   path: specifications/transactions/write-inventory.json
-  contentHash: bedad4b7e53759c5872b9678c0c7d22185d7abda59f0161f6bd902cb0381e7d5
+  contentHash: 36ce0acd1ac39f335fbec40597a75f809c7308a47b5791a2d380d06223c4494d
   kinds:
     - record-write
     - repository-write
     - git-publication
-  siteCount: 421
+  siteCount: 429
 families:
   - id: chat-tasks
     liveCapture:
@@ -551,6 +551,17 @@ writerGroups:
     files:
       - server/src/knowledge/verifyPlatingEvidence.ts
     status: pending
+  - owner: paper-intake
+    boundaryFamilies:
+      - record-editors
+    siteCount: 8
+    files:
+      - server/src/knowledge/KnowledgeRecords.ts
+      - server/src/knowledge/paper/PaperClaimDraft.ts
+      - server/src/knowledge/paper/PaperPublication.ts
+      - server/src/knowledge/paper/PaperSharing.ts
+      - server/src/knowledge/paper/PaperSourceWorkbench.ts
+    status: pending
   - owner: lab-sync
     boundaryFamilies:
       - external-storage-sync
@@ -886,6 +897,12 @@ adapters:
     installed: true
     restoration: sequence-library
     nativeAdapter: sequence-library
+    dispatchEntry: server/src/agent-runtime/InteractionController.ts
+    status: pending
+  - id: paper-intake
+    installed: true
+    restoration: paper-intake
+    nativeAdapter: paper-intake
     dispatchEntry: server/src/agent-runtime/InteractionController.ts
     status: pending
 readSurfaces:

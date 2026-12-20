@@ -35,6 +35,8 @@ type Transition = {
   requires?: {
     signatureRequired: boolean
     signatureAction?: string
+    /** YAML-declared human-readable signature meaning (21 CFR 11.50). */
+    meaningStatement?: string
     differentPersonThan?: string
   }
 }
@@ -195,6 +197,7 @@ export function DocumentControlBar({ record, dirty, onStateChanged }: DocumentCo
       <SignaturePasswordModal
         open={signTarget !== null}
         action={signTarget?.requires?.signatureAction ?? signTarget?.targetState ?? ''}
+        meaningStatement={signTarget?.requires?.meaningStatement}
         targetState={signTarget?.targetState ?? ''}
         subjectRecordId={record.recordId}
         lifecycleId={lifecycleId}

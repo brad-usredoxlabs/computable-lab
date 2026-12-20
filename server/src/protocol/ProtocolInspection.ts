@@ -5,7 +5,7 @@ import {object,contentHash,token,RecordRevisionService,type RevisionRef} from '.
 import {readRunProtocolView} from './RunProtocolView.js';
 import {StepGraphCompiler} from './StepGraphCompiler.js';
 import {readPublishedMethod,readLibraryRecord,libraryPolicy} from './ProtocolLibrary.js';
-import {libraryBindingContext,bindLibraryGraph} from './ProtocolInstantiation.js';
+import {libraryBindingContext,bindLibraryGraph,placeholderRoleIds} from './ProtocolInstantiation.js';
 export interface InspectionGraph {id:string;scopeKey:string;stepId:string;sourceId:string;revisionRef:RevisionRef;sourceEventIds:string[];labwareIds:string[];events:Record<string,unknown>[];labwares:Record<string,unknown>[];planGraphId?:string;planEventIds?:string[]}
 export interface InspectionStep {stepId:string;status:string;diagnostics:string[];graph?:InspectionGraph}
 export interface ProtocolInspection {runId:string;protocolId:string;revision:string;scopeKey:string;steps:InspectionStep[];attributedPlanEventIds?:string[]}
@@ -19,14 +19,22 @@ export async function readRunProtocolInspection(ctx:AppContext,actor:string,runI
  let instance:Record<string,unknown>|undefined,runGraph:Record<string,unknown>|undefined,planGraphId:string|undefined,bindingContext:Record<string,unknown>|undefined,attributedPlanEventIds:string[]|undefined;
  const published=!!object(view.localProtocol?.payload).publication;
  if(published&&view.revisionRef){
-  await readPublishedMethod(ctx,actor,protocolId,view.revisionRef);
+  const publishedMethod=await readPublishedMethod(ctx,actor,protocolId,view.revisionRef);
   const run=await readLibraryRecord(ctx,actor,runId),id=object(run.payload).methodEventGraphId;
   if(typeof id==='string'){
    const graph=await readLibraryRecord(ctx,actor,id);runGraph=object(graph.payload);planGraphId=id;
    const instances=(runGraph.methodInstances??[]) as Record<string,unknown>[];
    instance=instances.find(item=>object(item.method).id===protocolId&&object(object(item.method).revisionRef).id===view.revisionRef!.id);
    attributedPlanEventIds=instances.flatMap(item=>(item.steps as Array<{eventIds:string[]}>).flatMap(step=>step.eventIds));
-   if(instance)bindingContext=(await libraryBindingContext(ctx,actor,protocol,runGraph,object(instance.bindings),object(instance.parameters))).context;
+   // Inspection uses the SAME binding contract instantiation used: only roles
+   // the published graphs reference as {{category.role}} placeholders need a
+   // run binding; a declared role whose events carry a pinned concrete
+   // reference is part of the method's identity (run-20), not a per-run
+   // binding. Demanding every declared role here 409'd protocol-view with
+   // UNBOUND_ROLE on a method instantiation had already accepted, leaving the
+   // run rail claiming "No protocol attached" against an attached method
+   // (independent review round 1, Principle 14).
+   if(instance)bindingContext=(await libraryBindingContext(ctx,actor,protocol,runGraph,object(instance.bindings),object(instance.parameters),false,placeholderRoleIds(publishedMethod.graphs,Object.keys(libraryPolicy().resources)))).context;
   }
  }
  const scopeKey='INS-'+contentHash([runId,protocolId,revision,protocol,view.bindings,instance??null]);

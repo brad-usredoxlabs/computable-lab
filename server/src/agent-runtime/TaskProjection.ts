@@ -18,7 +18,7 @@ import {withFileLock} from '../repo/withFileLock.js';
 import {loadDefaultSurfacesRegistry} from '../surfaces/surfaces.js';
 import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {hasNativeTaskProposal,publishChatTurn} from './ChatTaskDelivery.js';
-import {verifyInteractionReferences} from './InteractionAdapters.js';
+import {verifyInteractionReferences,readComponentDeclaration} from './InteractionAdapters.js';
 import type {AgentTaskState} from './types.js';
 import {taskJourneyDefinition} from '../journeys/TaskJourneyDefinition.js';
 const placementReferencePaths=(parse(readFileSync(new URL('../../../config/drafting/labware-operations.yaml',import.meta.url),'utf8')) as {placementReferencePaths:string[]}).placementReferencePaths;
@@ -36,9 +36,11 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  if(!action&&task.status==='completed'&&latestSaved?.adapterId&&Object.hasOwn(genomics,latestSaved.adapterId)){const savedUrl=object(latestSaved.continuation?.nativeSelection).url;if(typeof savedUrl==='string')route=savedUrl;}
  // A component may retain its registered native surface after completion.
  // The route still comes from trusted surface metadata and saved input pins.
- const declarations=!action&&latestSaved?.boundResult?object(object(parse(readFileSync(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'))).adapters):{};
- const destinations=object(object(object(declarations[String(latestSaved?.adapterId)]).discovery).continuation).destinations;
- const completionOutput=object(object(object(declarations[String(latestSaved?.adapterId)]).discovery).recovery).completedSurfaceFor;
+ // Read the one declared component, not the whole registry: the projection is
+ // synchronous and only needs this component's declared continuation.
+ const declaration=!action&&latestSaved?.boundResult?readComponentDeclaration(String(latestSaved.adapterId)):undefined;
+ const destinations=object(object(object(declaration).discovery).continuation).destinations;
+ const completionOutput=object(object(object(declaration).discovery).recovery).completedSurfaceFor;
  const retainSurface=!action&&(task.status==='completed'||task.context.componentSourceActionId===latestSaved?.actionId)&&latestSaved?.boundResult&&typeof completionOutput==='string'&&Object.hasOwn(latestSaved.boundResult.references,completionOutput);
  const componentSource=!action&&latestSaved?.boundResult&&(Array.isArray(destinations)&&destinations.length||task.context.componentSourceActionId===latestSaved.actionId||retainSurface)?latestSaved:undefined;
  const visibleAction=action&&['pending','saving'].includes(action.status)?action:retainSurface?latestSaved:undefined;

@@ -27,9 +27,10 @@ export function LabwareOperationTimeline() {
   }
 
   return <section className="labware-operations" aria-label="Plate events">
-    <div className="labware-operations__header">
-      <h3>Plate events</h3><span>{rows.length} operation{rows.length === 1 ? '' : 's'}</span>
-    </div>
+    <details open={staged.length > 0 || undefined}>
+    <summary className="labware-operations__header">
+      <strong>Plate events</strong><span>{rows.length} operation{rows.length === 1 ? '' : 's'}</span>
+    </summary>
     {rows.length ? <ol>{rows.map(({event, index, proposed}) => {
       const operation = labwareOperation(event)!
       const details = operationDetails(event)
@@ -48,5 +49,6 @@ export function LabwareOperationTimeline() {
         <span className="labware-operations__ordinal">#{index + 1}</span>
       </li>
     })}</ol> : <p>No plate operations yet.</p>}
+    </details>
   </section>
 }

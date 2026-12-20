@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { join, isAbsolute } from 'node:path';
 import { parse } from 'yaml';
 import { recordHarness } from '../contracts/recordHarness.js';
+import {readComponentDeclarationData} from '../agent-runtime/InteractionAdapters.js';
 
 const base = fileURLToPath(new URL('../../../', import.meta.url));
 const schemaId = 'https://computable-lab.com/schema/computable-lab/workflow/genomics-adoption-audit.schema.yaml';
@@ -100,7 +101,7 @@ it('distinguishes native region dispatch from remaining full design adoption', a
     expect(dispatched, operation.id).toBe(operation.state === 'native_dispatch');
   }
   expect(audit.operations.find(item => item.id === 'save_conservation_intervals')?.state).toBe('native_dispatch');
-  const adapters = parse(await read('config/agent/interaction-adapters.yaml')).adapters;
+  const adapters = await readComponentDeclarationData();
   for (const id of ['oligo-comparison', 'oligo-intake', 'sequence-regions', 'primer-design', 'sequence-specificity', 'genomics-design']) {
     expect(adapters[id].implemented, id).toBe(id !== 'genomics-design');
     expect(adapters[id].owner, id).toBe('CC-11');

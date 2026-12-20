@@ -63,7 +63,8 @@ export interface ProtocolSaveReview {
   canAccept: boolean
   diagnostics: Array<{ severity?: string; message: string }>
   result: {
-    familyId?: string; familyTitle?: string; familyStepCount?: number; familyRevisionRef?: { id: string }
+    localMethodReview?: LocalMethodReview
+    sourceId?: string; familyId?: string; familyTitle?: string; familyStepCount?: number; familyRevisionRef?: { id: string }
     procedureId?: string; procedureTitle?: string; procedureStepCount?: number; procedureRevisionRef?: { id: string }
     runId?: string; runTitle?: string
     localProtocolId?:string;localProtocolRevisionRef?:{id:string};localProtocolTitle?:string;localProtocolStepCount?:number

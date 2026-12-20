@@ -64,8 +64,14 @@ export class ProtocolWorkbenchAcceptance {
     return new FormDraftService(this.ctx, this.actor).reject(input);
   }
   async attach(input: Review, expectedRunToken: string) {
-    return recordDecision(this.ctx.store,{input:{input,expectedRunToken},message:'ProtocolWorkbenchAcceptance.attach'},async()=>{
+    // The decision must run AS the reviewing scientist: without an explicit
+    // actorId the transaction identity falls back to the service actor and the
+    // run update staged below (actor: this.actor) trips the nested-mutation
+    // guard ("A nested mutation cannot change the transaction actor.").
+    // Serialize snapshot acquisition through publication, so a second click
+    // sees the first receipt and can verify the existing revision.
     return withRecordLock(this.ctx.store, `write:${this.runId}`, async () => {
+    return recordDecision(this.ctx.store,{actorId:this.actor,input:{input,expectedRunToken},message:'ProtocolWorkbenchAcceptance.attach'},async()=>{
       const { draft, compiled } = await this.review(input.draftId);
       if (draft.status !== 'accepted') throw new DraftError('Finish saving this procedure before attaching it.', 409);
       if (draft.revision !== input.revision || compiled.reviewHash !== input.reviewHash) throw new DraftError('Save review changed.', 409);

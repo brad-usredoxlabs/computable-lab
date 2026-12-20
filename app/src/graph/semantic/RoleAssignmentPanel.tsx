@@ -43,6 +43,10 @@ const ROLE_OPTIONS: Record<RoleFamily, Array<{ value: string; label: string }>> 
   ],
 }
 
+/** Shared controlled vocabulary for control roles (also used by
+ * MarkAsControlPopover — one source of truth for the app). */
+export const CONTROL_ROLE_OPTIONS = ROLE_OPTIONS.control
+
 const EXPECTED_BEHAVIOR_OPTIONS = [
   { value: 'none', label: 'No explicit expectation' },
   { value: 'increase', label: 'Expected increase' },

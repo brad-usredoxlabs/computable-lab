@@ -11,6 +11,11 @@
  * way in both contexts. The chip row renders at the top of the body so
  * the workspace's `viewerToolbar` slot stays free for kind-specific
  * tooling (e.g. when a future protocols facet wants deck-style controls).
+ *
+ * The protocol-spine consolidation removed the legacy Authoring (IDE)
+ * facet as the default landing: `?view=` deep-links still resolve it
+ * (the page stays readable), but a bare/unknown view lands on
+ * Candidates — the canonical protocol surface.
  */
 
 import { lazy, Suspense, useMemo } from 'react'
@@ -39,7 +44,7 @@ const KNOWN_VIEWS: ProtocolsView[] = ['ide', 'foundry', 'jobs', 'candidates']
 
 export function resolveProtocolsView(raw: string | null): ProtocolsView {
   if (raw && KNOWN_VIEWS.includes(raw as ProtocolsView)) return raw as ProtocolsView
-  return 'ide'
+  return 'candidates'
 }
 
 export function ProtocolsBody() {

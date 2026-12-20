@@ -27,7 +27,7 @@ import { EventRibbon } from './events/ribbon'
 import { WellContextPanelV2, type SelectedWell } from './wellcontext/WellContextPanelV2'
 import type { SelectedTool } from './tools'
 import { VocabPackSelector } from './events/VocabPackSelector'
-import { RoleAssignmentPanel } from './semantic'
+import { ControlVerdictsPanel, MarkAsControlPopover, RoleAssignmentPanel } from './semantic'
 import { useSurfaceChat } from '../agent/useSurfaceChat'
 import { RefPicker, type Ref } from '../shared/ref'
 import { ReadoutContextPanel } from './readouts/ReadoutContextPanel'
@@ -3573,6 +3573,21 @@ function LabwareEventEditorContent({
       })
     }
 
+    // Per-channel roles: the same well may hold different roles on different
+    // acquisition channels; surface each channel-bound role explicitly.
+    for (const [wellId, byChannel] of Object.entries(biologyMode.assignmentsByWellAndChannel)) {
+      const lines: string[] = []
+      for (const channel of Object.values(byChannel).flat()) {
+        const channelLabel = channel.readoutDefRef?.label || channel.readoutDefRef?.id
+        lines.push(channelLabel ? `${channel.label} @ ${channelLabel}` : channel.label)
+      }
+      if (lines.length === 0) continue
+      const existing = entries.get(wellId as WellId)?.biology ?? []
+      const merged = [...existing]
+      for (const line of lines) if (!merged.includes(line)) merged.push(line)
+      entries.set(wellId as WellId, { ...(entries.get(wellId as WellId) || {}), biology: merged })
+    }
+
     const readoutSummaries = readoutsMode.contexts
       .filter((context) => context.source_ref?.id === sourceId)
       .map((context) => `${context.name}: ${context.readout_def_refs.map((ref) => ref.label || ref.id).join(', ')}`)
@@ -3604,6 +3619,7 @@ function LabwareEventEditorContent({
     return entries
   }, [
     biologyMode.assignmentsByWell,
+    biologyMode.assignmentsByWellAndChannel,
     readoutsMode.contexts,
     resultsMode.activeContext?.payload.source_ref?.id,
     resultsMode.activeMeasurement?.payload.labwareInstanceRef?.id,
@@ -3627,6 +3643,19 @@ function LabwareEventEditorContent({
           return summary.label
         }),
       })
+    }
+
+    for (const [wellId, byChannel] of Object.entries(biologyMode.assignmentsByWellAndChannel)) {
+      const lines: string[] = []
+      for (const channel of Object.values(byChannel).flat()) {
+        const channelLabel = channel.readoutDefRef?.label || channel.readoutDefRef?.id
+        lines.push(channelLabel ? `${channel.label} @ ${channelLabel}` : channel.label)
+      }
+      if (lines.length === 0) continue
+      const existing = entries.get(wellId as WellId)?.biology ?? []
+      const merged = [...existing]
+      for (const line of lines) if (!merged.includes(line)) merged.push(line)
+      entries.set(wellId as WellId, { ...(entries.get(wellId as WellId) || {}), biology: merged })
     }
 
     const readoutSummaries = readoutsMode.contexts
@@ -3660,6 +3689,7 @@ function LabwareEventEditorContent({
     return entries
   }, [
     biologyMode.assignmentsByWell,
+    biologyMode.assignmentsByWellAndChannel,
     readoutsMode.contexts,
     resultsMode.activeContext?.payload.source_ref?.id,
     resultsMode.activeMeasurement?.payload.labwareInstanceRef?.id,
@@ -4865,6 +4895,14 @@ function LabwareEventEditorContent({
           ]}
           selectedWellCount={biologySelectedWells.length}
           activeContextName={biologyMode.activeContext ? 'Biology layer' : null}
+          markAsControl={biologyLabwareId ? (
+            <MarkAsControlPopover
+              labwareId={biologyLabwareId}
+              selectedWells={biologySelectedWells}
+              contexts={biologyMode.contexts}
+              onSaved={() => biologyMode.refresh()}
+            />
+          ) : undefined}
           onAssignBiology={() => openBiologyDrawerTab('assign')}
           onGroupWells={() => openBiologyDrawerTab('assign')}
           onExpectedBiology={() => openBiologyDrawerTab('missing')}
@@ -4938,6 +4976,21 @@ function LabwareEventEditorContent({
             `${resultsMode.measurementContexts.length} contexts`,
             `${resultsMode.measurements.length} measurements`,
           ]}
+          controlVerdicts={(
+            <ControlVerdictsPanel
+              contexts={resultsMode.measurementContexts.map((context) => ({
+                kind: 'measurement-context',
+                id: context.payload.id,
+                name: context.payload.name,
+                source_ref: context.payload.source_ref,
+                equipment_ref: context.payload.equipment_ref,
+                ...(context.payload.assay_def_ref ? { assay_def_ref: context.payload.assay_def_ref } : {}),
+                readout_def_refs: context.payload.readout_def_refs,
+              }))}
+              assignments={resultsMode.controlAssignments.map((envelope) => envelope.payload as unknown as import('../shared/api/client').WellRoleAssignmentRecord)}
+              runId={runId ?? undefined}
+            />
+          )}
           panes={(
             <div className="labware-event-editor-v2__panes">
               <DualLabwarePane

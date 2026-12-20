@@ -7,6 +7,7 @@ import { getCurrentUserId } from '../../shared/api/base'
 import { getThreadTabId, newThreadTabId } from '../../shared/api/threadTabIds'
 import { useOptionalCurrentUser } from '../../shared/identity/CurrentUserProvider'
 import { useOptionalOpenTabs } from '../../shared/shell/OpenTabsContext'
+import { useRegisterWorkspaceContext } from '../../shared/shell/workspaceContext/WorkspaceContextResolver'
 import { viewRetention } from '../../shared/shell/viewRetention/viewRetention'
 import { getRouteGeneration } from '../../shared/session/routeGeneration'
 import type { AgentTaskView } from '../../types/agentTask'
@@ -18,6 +19,7 @@ import type {
 } from '../../../../server/src/knowledge/paper/claimTypes'
 import { PaperShare } from './PaperKnowledge'
 import PaperReader from './PaperReader'
+import TargetSetReview from './TargetSetReview'
 import { OntologySearchResults } from '../../editor/material/OntologySearchResults'
 
 type Snapshot = PaperDraftView
@@ -74,6 +76,8 @@ function Intake() {
   const [source, setSource] = useState<{ id: string; revision?: string; count: number } | null>(null)
   const [linkProject, setLinkProject] = useState(false)
   const [items, setItems] = useState<string[]>([])
+  // The target-set review is local state only: opening it saves nothing.
+  const [targetSetFor, setTargetSetFor] = useState<string | null>(null)
   const controllerVersion = controller?.interaction?.workingValues.draftVersion
   const restoredSource = useRef('')
   const adoptedSource = useRef('')
@@ -125,6 +129,27 @@ function Intake() {
     );
     // Dep on the stable openTab callback, not the context value.
   }, [reviewParam, revisionParam, conversation, taskId, actionId, onOwnRoute, tabs?.openTab])
+  // M1 — the page publishes the identifiers IT owns for the paper tab: the
+  // paper (review) + the pinned revision (the live source may lead the URL
+  // param until navigation lands) + the draft's project link when one is
+  // set. The strip/chat read these through the resolver — one description.
+  const publishedPaperId = reviewParam ?? source?.id
+  const publishedRevision = revisionParam ?? source?.revision
+  const studyIdParam = params.get('studyId')
+  useRegisterWorkspaceContext(onOwnRoute ? 'paper-intake' : null, {
+    ...(publishedPaperId ? { paperId: publishedPaperId } : {}),
+    ...(publishedRevision ? { pinnedRevision: publishedRevision } : {}),
+    ...(studyIdParam ? { studyId: studyIdParam } : {}),
+    ...(conversation || taskId || actionId
+      ? {
+          analysisOwner: {
+            ...(conversation ? { conversationId: conversation } : {}),
+            ...(taskId ? { taskId: taskId } : {}),
+            ...(actionId ? { actionId: actionId } : {}),
+          },
+        }
+      : {}),
+  })
   // ── Workspace tab continuity: draft retention ──────────────────────────
   // Key tracks the URL (paper/paperVersion) so a tab return reads the same
   // draft at the same revision; deep links to a different paper produce a
@@ -642,13 +667,33 @@ function Intake() {
           )}
         </>
       )}
-      {snapshot?.publications?.map((p) => (
+      {snapshot?.publications?.map((p) => {
+        const reviewTask = view ? active(view) : null
+        return (
         <section className="paper-card" key={p.id} aria-label="Saved paper selection">
           <h3>Saved paper selection</h3>
           <Link to="/find?q=My%20knowledge">My knowledge</Link>
           <p>
             Draft revision {p.draftVersion} · <a href={'/record/' + p.id}>Publication receipt</a>
           </p>
+          {snapshot.targetSetTicket && reviewTask?.currentActionId && (
+            <button
+              disabled={busy}
+              onClick={() => setTargetSetFor(targetSetFor === p.id ? null : p.id)}
+            >
+              {targetSetFor === p.id ? 'Close target set review' : 'Create target set'}
+            </button>
+          )}
+          {targetSetFor === p.id && view && reviewTask?.currentActionId && (
+            <TargetSetReview
+              snapshot={snapshot}
+              publication={p}
+              conversationId={view.state.conversationId}
+              taskId={reviewTask.taskId}
+              actionId={reviewTask.currentActionId}
+              onClose={() => setTargetSetFor(null)}
+            />
+          )}
           {p.findings.map((f) => (
             <div key={f.candidateId}><p>
               <a href={'/record/' + f.assertion.id}>Scoped assertion</a> ·{' '}
@@ -671,7 +716,8 @@ function Intake() {
             </div>
           ))}
         </section>
-      ))}
+        )
+      })}
     </div>
   )
   return (

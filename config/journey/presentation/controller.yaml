@@ -219,6 +219,23 @@ steps:
         - physical existence attestation
       owner: local-equipment-creation
       annotationReuse: false
+  add-source:
+    label: Add a source
+    description: Choose a saved document, search the web or bring your own file.
+    board: add-source
+    adapter: protocol-workbench
+    operations: [review-source]
+    completion: {op: equals, path: verified, value: true}
+    claims: [The selected document is available to the current reviewer.]
+    recovery: [Return to the workbench and select a source you can open.]
+    faults:
+      applicable: [reload, lost-receipt, duplicate, stale-source, forbidden-source, competing-edit, reattach]
+      inapplicable:
+        engine-interruption: Acquisition can resume from its checkpoint.
+    revision:
+      consumes: [original run, stored source]
+      owner: protocol-workbench
+      annotationReuse: false
   protocol-workbench:
     label: Protocol source review
     description: Review the actual source and local method through the native workbench.

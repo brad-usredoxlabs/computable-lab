@@ -1,0 +1,58 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://computable-lab.com/schema/computable-lab/workflow/component-declaration.schema.yaml
+title: One Conversation Controller component declaration
+description: >
+  A single authored component declaration, one per file under
+  config/agent/components. The file name is the canonical component ID and the
+  declared `id` must name it, so a duplicate or mis-filed declaration fails
+  validation instead of silently shadowing another component. Shared policy
+  (the registry title, guidance and composition budget) lives in exactly one
+  place, config/agent/interaction-adapters.yaml, and is never duplicated here.
+type: object
+additionalProperties: false
+required:
+- id
+- implemented
+- owner
+properties:
+  id:
+    type: string
+    pattern: ^[a-z][a-z0-9-]*$
+  implemented:
+    type: boolean
+  owner:
+    type: string
+    minLength: 1
+  discovery:
+    $ref: agent-interaction-adapters.schema.yaml#/$defs/component
+  capability:
+    type: string
+    minLength: 1
+  surface:
+    type: string
+    minLength: 1
+  nativeReviewAdapter:
+    type: string
+    minLength: 1
+  restoration:
+    type: string
+    minLength: 1
+  startInputSchema:
+    type: string
+    pattern: ^https://computable-lab.com/schema/
+  resultType:
+    type: string
+    minLength: 1
+  selectionKinds:
+    type: array
+    minItems: 0
+    uniqueItems: true
+    items:
+      type: string
+      minLength: 1
+  outputs:
+    $ref: agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/outputs
+  relations:
+    $ref: agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/relations
+  dependencies:
+    $ref: agent-interaction-adapters.schema.yaml#/$defs/adapter/properties/dependencies

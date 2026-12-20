@@ -17,8 +17,13 @@ export function ProtocolAcceptancePanel({ runId, workbenchToken, blocked, localM
   const openTab = useOptionalOpenTabs()?.openTab
   const navigate = useNavigate()
   const openProcedure = (plan: NonNullable<ProtocolAcceptanceView['compiled']>['result']) => {
-    if (!plan.procedureId) return
+    // Navigate to whichever record the save produced. A lab-local save yields a
+    // local-protocol id with no procedureId, so gating on procedureId alone
+    // silently dropped the post-attach navigation for the local-method flow —
+    // mirror the `localProtocolId ?? procedureId` selection used by the attach
+    // and attached-state checks instead.
     const selectedId=plan.localProtocolId??plan.procedureId
+    if (!selectedId) return
     openTab?.({ id: `run:${runId}`, kind: 'run', runId, title: plan.runTitle ?? runId, activeProtocolId: selectedId }, true)
     navigate(`/runs/${encodeURIComponent(runId)}?protocol=${encodeURIComponent(selectedId)}`)
   }

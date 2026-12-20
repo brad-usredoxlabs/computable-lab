@@ -99,6 +99,14 @@ export interface PaperEdit {
   extract?: boolean;
 }
 
+/** Server-computed review pin for a target-set Save of this draft revision
+ * (mirrors server/src/knowledge/paper/TargetSet.ts TargetSetTicket). Read-only;
+ * reads never save. */
+export interface TargetSetTicketView {
+  review: { draftId: string; revision: number; reviewHash: string };
+  sourceRevision: string;
+  publicationIds: string[];
+}
 export interface PaperDraftView {
   draft: {
     id: string;
@@ -119,6 +127,7 @@ export interface PaperDraftView {
     figure?: { label: string; page: number };
   }[];
   ticket?: PublicationTicket | undefined;
+  targetSetTicket?: TargetSetTicketView | null;
   publications?: PublicationSummary[];
   predicates?: { id: string; label: string }[];
   sourceTitle?: string | undefined;

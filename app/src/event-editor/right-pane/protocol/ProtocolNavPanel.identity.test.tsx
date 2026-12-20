@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { useEffect, useRef } from 'react'
 import { ProtocolSelectionProvider, useProtocolSelection } from '../../protocol/ProtocolSelectionContext'
 import { ProtocolNavPanel } from './ProtocolNavPanel'
@@ -39,21 +40,27 @@ function Seed({ withProtocol = true }: { withProtocol?: boolean }) {
   useEffect(() => {
     if (done.current || !sel) return
     done.current = true
+    // Identity FIRST, steps second: setProtocol() clears the previous identity's
+    // steps (a run may only carry one protocol's concepts), so seeding steps
+    // before the protocol ref would wipe them — the loaders publish in this
+    // order for the same reason.
+    if (withProtocol) sel.setProtocol({ recordId: 'PRT-4iaey2', title: 'ref label' })
     sel.setSteps([
       { stepId: 'step-1', label: 'Set 2 water baths', ordinal: 1 },
       { stepId: 'step-2', label: 'Cut the mouse tail', ordinal: 2 },
     ])
-    if (withProtocol) sel.setProtocol({ recordId: 'PRT-4iaey2', title: 'ref label' })
   }, [sel, withProtocol])
   return null
 }
 
 function renderRail(withProtocol = true) {
   return render(
-    <ProtocolSelectionProvider>
-      <Seed withProtocol={withProtocol} />
-      <ProtocolNavPanel title="2026-09-19 Run" />
-    </ProtocolSelectionProvider>,
+    <MemoryRouter>
+      <ProtocolSelectionProvider>
+        <Seed withProtocol={withProtocol} />
+        <ProtocolNavPanel title="2026-09-19 Run" />
+      </ProtocolSelectionProvider>
+    </MemoryRouter>,
   )
 }
 

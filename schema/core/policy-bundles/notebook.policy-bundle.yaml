@@ -23,4 +23,6 @@ settings:
   allowUnqualifiedEquipment: allow
   enforceTransitionRoles: allow
   authoringGate: allow
+  requireVerifiedSessionIdentity: allow
+  deviationDrafting: allow
   approvalAuthority: run-operator

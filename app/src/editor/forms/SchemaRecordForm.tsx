@@ -1,4 +1,6 @@
 import Form from '@rjsf/core'
+import type { FormProps } from '@rjsf/core'
+import type { ComponentType } from 'react'
 import validator from '@rjsf/validator-ajv8'
 import type { RJSFSchema, UiSchema } from '@rjsf/utils'
 import type { JsonSchema } from '../../types/kernel'
@@ -17,6 +19,12 @@ interface SchemaRecordFormProps {
   compact?: boolean
   errors?: Map<string, string[]>
 }
+
+// @rjsf/core@6 declares a generic static getDerivedStateFromProps that
+// React 18.3's ComponentClass type rejects, so the exported Form is not
+// assignable to ComponentType directly. The runtime component is valid;
+// re-type it through its own props interface at this single call site.
+const RjsfForm = Form as unknown as ComponentType<FormProps>
 
 /** Convert legacy UISpec into RJSF UiSchema for fallback mode. */
 function buildRjsfUiSchema(uiSpec?: UISpec | null): UiSchema {
@@ -74,7 +82,7 @@ export function SchemaRecordForm({
 
   return (
     <div className="schema-record-form">
-      <Form
+      <RjsfForm
         schema={schema as unknown as RJSFSchema}
         uiSchema={uiSchema}
         formData={formData}
@@ -88,7 +96,7 @@ export function SchemaRecordForm({
         }}
       >
         <></>
-      </Form>
+      </RjsfForm>
     </div>
   )
 }

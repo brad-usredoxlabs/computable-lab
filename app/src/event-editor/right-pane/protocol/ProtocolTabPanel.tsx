@@ -33,6 +33,8 @@ import { ProtocolIdentity } from './ProtocolIdentity'
 import { ProtocolLocalizationThread } from './ProtocolLocalizationThread'
 import { SetupSectionWidget } from '../../../editor/taptab/widgets/LocalProtocolSetupWidgets'
 import { BranchPicker } from '../../protocol/BranchPicker'
+import { protocolRefsOf } from '../../../run/runProtocolRefs'
+import { repointRunAttachment } from './repointRunAttachment'
 import './protocolTabPanel.css'
 
 /* ------------------------------------------------------------------ */
@@ -966,6 +968,28 @@ function RunHeader({
 /* Inner panel (uses ExecutionProvider)                                 */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The run rail's "Bind step graph" contract (M2 protocol-spine seams): the
+ * rail focuses the step and dispatches 'cl:protocol-step-bind'; whoever owns
+ * the pinning surface listens and opens it for the named step. Events naming
+ * ANOTHER run (or carrying no stepId) are ignored — the listener never binds
+ * a step it was not asked to.
+ */
+export function useProtocolStepBindEvent(runId: string | undefined, onBind: (stepId: string) => void) {
+  const callback = useRef(onBind)
+  callback.current = onBind
+  useEffect(() => {
+    const onEvent = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { runId?: string; protocolId?: string; stepId?: string } | undefined
+      if (!detail?.stepId) return
+      if (detail.runId && detail.runId !== runId) return
+      callback.current(detail.stepId)
+    }
+    window.addEventListener('cl:protocol-step-bind', onEvent)
+    return () => window.removeEventListener('cl:protocol-step-bind', onEvent)
+  }, [runId])
+}
+
 function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
   // No run context — can't fetch protocol steps or attach a protocol.
   // Show a helpful message directing the user to open a run first.
@@ -1035,6 +1059,14 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
   const [universalRoleIds, setUniversalRoleIds] = useState<{ labwares: string[]; equipment: string[]; materials: string[] } | null>(null)
 
 
+  // D–E requirement (run-10 residual): a failed save / re-point / attach must be
+  // VISIBLE and offer recovery — never swallowed into console.warn while the UI
+  // reports success. `saveFailure` carries the message + a retry closure.
+  const [saveFailure, setSaveFailure] = useState<{ message: string; retry: () => void } | null>(null)
+  const reportSaveFailure = useCallback((message: string, retry: () => void) => {
+    setSaveFailure({ message, retry })
+  }, [])
+
   // Step settings keyed by stepId (fetched on demand when a step is selected)
   const [stepSettings, setStepSettings] = useState<Record<string, Setting[]>>({})
 
@@ -1076,6 +1108,15 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
     },
     [setActiveStepId, setExpandedStepId],
   )
+
+  // The run rail's "Bind step graph" action dispatches 'cl:protocol-step-bind'
+  // (ProtocolNavPanel): expand this step's investigation surface — the ONE
+  // existing picker/write path that pins the step's subGraphRef — so the
+  // scientist can bind from the rail without a second writer.
+  useProtocolStepBindEvent(runId, (stepId) => {
+    setActiveStepId(stepId)
+    setExpandedStepId(stepId)
+  })
 
   // Run metadata state
   const [runName, setRunName] = useState('')
@@ -1124,13 +1165,26 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
       try {
         const runEnv = await apiClient.getRecord(runId)
         const rp = (runEnv?.payload ?? runEnv) as Record<string, unknown> | null
-        const plr = rp?.plannedRunRef as { id?: string } | undefined
-        if (plr?.id) {
-          const plrEnv = await apiClient.getRecord(plr.id)
-          const pp = (plrEnv?.payload ?? plrEnv) as Record<string, unknown> | null
-          const protoRef = (pp?.protocolRef ?? pp?.sourceRef) as { id?: string; label?: string } | undefined
-          if (typeof protoRef?.id === 'string') protocolId = protoRef.id
-          if (typeof protoRef?.label === 'string') protocolRefLabel = protoRef.label
+        // The canonical attachment (workbench attach, runProtocolList.ts) writes
+        // `localProtocolRefs` on the run itself. Read it with the SAME precedence
+        // as the run rail (runProtocolRefs.protocolRefsOf) BEFORE the legacy
+        // planned-run chain, so a workbench-attached local protocol resolves here
+        // too — otherwise this tab reported "No protocol is attached" for the very
+        // attachment the rail was showing (PROTO-SPINE: tab/rail ref divergence).
+        const direct = protocolRefsOf(rp)[0]
+        if (direct) {
+          protocolId = direct.id
+          if (direct.label) protocolRefLabel = direct.label
+        }
+        if (!protocolId) {
+          const plr = rp?.plannedRunRef as { id?: string } | undefined
+          if (plr?.id) {
+            const plrEnv = await apiClient.getRecord(plr.id)
+            const pp = (plrEnv?.payload ?? plrEnv) as Record<string, unknown> | null
+            const protoRef = (pp?.protocolRef ?? pp?.sourceRef) as { id?: string; label?: string } | undefined
+            if (typeof protoRef?.id === 'string') protocolId = protoRef.id
+            if (typeof protoRef?.label === 'string') protocolRefLabel = protoRef.label
+          }
         }
       } catch {
         // resolution failed — fall back to the run id below
@@ -1196,7 +1250,12 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
           setLocalSetup(resolvedSetup)
           setSetupIsPreview(resolvedIsPreview)
         } else {
-          setLocalProtocolId(null)
+          // The run's ATTACHMENT is the canonical method identity even when the
+          // LPR carries no plate-setting rows (setup rows are a UI-preview
+          // concern): a step realization must commit to the attached local
+          // method — the universal parent's frozen revision is exactly what the
+          // run's effective view pins, so a parent write could never be seen.
+          setLocalProtocolId(resolvedIsPreview ? null : resolvedProtocolKind === 'local-protocol' ? attachedId : null)
           setLocalSetup(null)
           setSetupIsPreview(false)
         }
@@ -1374,7 +1433,10 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
           await apiClient.updateRecord(plrId, plrPayload)
         }
       } catch (err) {
-        console.warn('Failed to re-point planned-run at the new local protocol:', err)
+        reportSaveFailure(
+          `The planned run could not be re-pointed at the new local method (${String((err as Error)?.message ?? err)}). Nothing was attached — retry to try again.`,
+          () => void ensureLocalProtocolDraft({ id: universal.id, ...(universal.title ? { title: universal.title } : {}) }),
+        )
         return
       }
 
@@ -1387,13 +1449,16 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
           updatedAt: new Date().toISOString(),
         })
       } catch (err) {
-        console.warn('Failed to attach local protocol to run:', err)
+        reportSaveFailure(
+          `The local method could not be attached to the run (${String((err as Error)?.message ?? err)}). The method exists but this run is not bound to it — retry to try again.`,
+          () => void ensureLocalProtocolDraft({ id: universal.id, ...(universal.title ? { title: universal.title } : {}) }),
+        )
         return
       }
       window.dispatchEvent(new CustomEvent('cl:records-changed'))
       setRefetchTrigger((t) => t + 1)
     },
-    [runId],
+    [runId, reportSaveFailure],
   )
 
   /**
@@ -1415,9 +1480,12 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
       // Let any TapTab form (or other record subscriber) resync the record.
       window.dispatchEvent(new CustomEvent('cl:records-changed'))
     } catch (err) {
-      console.warn('Failed to save plate setup section:', err)
+      reportSaveFailure(
+        `The plate setup change could not be saved (${String((err as Error)?.message ?? err)}). Your edit is kept on screen — retry to save it again.`,
+        () => void patchSetup(key, rows),
+      )
     }
-  }, [localProtocolId, universalProtocolId, universalProtocolTitle, ensureLocalProtocolDraft])
+  }, [localProtocolId, universalProtocolId, universalProtocolTitle, ensureLocalProtocolDraft, reportSaveFailure])
 
   // Reading a source is not acceptance of a local adaptation. Legacy manual
   // setup edits may request a draft explicitly; mount/restoration never do.
@@ -1723,6 +1791,18 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
 
   return (
     <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', height: '100%' }}>
+      {/* D–E (run-10 residual): a failed save / re-point / attach is a VISIBLE
+          error state with a retry — never a silent console.warn while the UI
+          implies success. */}
+      {saveFailure ? (
+        <div role="alert" data-testid="protocol-save-failure" style={{ border: '1px solid var(--cl-danger, #c0392b)', borderRadius: 6, padding: '8px 10px', display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: 12 }}>
+          <span style={{ flex: 1 }}>{saveFailure.message}</span>
+          <button type="button" data-testid="protocol-save-retry" style={{ padding: '4px 10px', cursor: 'pointer' }}
+            onClick={() => { const retry = saveFailure.retry; setSaveFailure(null); retry() }}>Retry</button>
+          <button type="button" aria-label="Dismiss save failure" style={{ padding: '4px 8px', cursor: 'pointer' }}
+            onClick={() => setSaveFailure(null)}>Dismiss</button>
+        </div>
+      ) : null}
       {/* WHICH protocol this is — the record's name, with its provenance (ID,
           parent artifact, created…) on hover. Leads the tab so the step list
           below is never read against the wrong protocol. */}
@@ -1916,15 +1996,52 @@ function ProtocolTabPanelInner({ runId, studyId }: ProtocolTabPanelProps) {
                       // Returns the promise so the panel only flips to "accepted" on
                       // durable success; on a 422 gate failure the ApiError propagates
                       // and the draft is kept (plan §6).
-                      if (!stepsProtocolId || !step.stepId) return
+                      //
+                      // When the run is attached to a lab-local method (LPR-*), the
+                      // realization commits to the ATTACHED method: the server forks
+                      // the local method through the native stageLocalMethodIntent
+                      // path with a pinned binding edit (the golden-lifecycle
+                      // binding mechanism), and the run re-points its attachment at
+                      // the new version below. The universal parent is never
+                      // patched — its frozen revision is exactly what the run's
+                      // effective view pins, so a parent write could never be seen.
+                      const targetProtocolId = localProtocolId ?? stepsProtocolId
+                      if (!targetProtocolId || !step.stepId) return
                       const labwareList = Object.values(labwares) as Record<string, unknown>[]
                       return apiClient
-                        .patchStepSubgraph({ protocolId: stepsProtocolId, stepId: step.stepId, events, labwares: labwareList })
-                        .then((r) => {
+                        .patchStepSubgraph({ protocolId: targetProtocolId, stepId: step.stepId, events, labwares: labwareList })
+                        .then(async (r) => {
                           // Reflect the committed realization: refresh this step's graph.
                           void fetchStepGraph(step.stepId)
+                          if (r.localProtocolId && localProtocolId) {
+                            // Re-point the run's attachment at the forked bound version
+                            // (same in-place re-point pattern as ensureLocalProtocolDraft)
+                            // so the rail badges, library source and publication all
+                            // resolve the bound effective view. The helper self-heals a
+                            // transient head conflict — the realization's own deck/fork
+                            // commits land inside the re-point window (the check-2-2
+                            // race) — by re-reading the run and retrying; a persisting
+                            // failure is surfaced visibly, and the banner's Retry
+                            // re-issues THIS re-point, not a mere refetch.
+                            const forked = { id: r.localProtocolId, ...(r.localProtocolRevisionRef ? { revisionRef: r.localProtocolRevisionRef } : {}) }
+                            const repoint = async (): Promise<void> => {
+                              try {
+                                await repointRunAttachment(apiClient, runId, localProtocolId, forked)
+                              } catch (err) {
+                                // D–E (run-10 residual): the realization COMMITTED but
+                                // the run's attachment pin did not move — say so
+                                // visibly and offer a retry that re-issues the
+                                // re-point instead of swallowing into console.warn.
+                                reportSaveFailure(
+                                  `The step was saved, but the run's attachment could not be re-pointed at the bound method (${String((err as Error)?.message ?? err)}). Retry to re-point the run.`,
+                                  () => { void repoint() },
+                                )
+                              }
+                            }
+                            await repoint()
+                          }
                           window.dispatchEvent(new CustomEvent('cl:records-changed'))
-                          void r
+                          setRefetchTrigger((t) => t + 1)
                         })
                     }}
                   />

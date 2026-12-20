@@ -24,7 +24,7 @@ form:
       widget: "textarea"
       label: "Reason for local changes"
     - path: "$.method.edits"
-      widget: "collection"
+      widget: "array"
       label: "Reviewed step changes"
     - path: "$.method.origin"
       widget: "ref"

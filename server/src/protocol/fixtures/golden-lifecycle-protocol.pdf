@@ -1,0 +1,55 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 654 >>
+stream
+BT
+/F1 10 Tf
+12 TL
+50 740 Td
+(Golden Lifecycle Protocol) Tj T*
+() Tj T*
+(Objective) Tj T*
+(Adapt the vendor induction recipe for this laboratory.) Tj T*
+() Tj T*
+(Materials) Tj T*
+(Vendor test compound, DMSO stock, assay medium) Tj T*
+() Tj T*
+(Equipment) Tj T*
+(Microplate incubator, plate reader) Tj T*
+() Tj T*
+(Procedure) Tj T*
+(1. Add 100 uL of test compound to wells A1 and A2.) Tj T*
+(2. Incubate the plate for 10 minutes at 37 C.) Tj T*
+(3. Record lot numbers and operator initials on the worksheet.) Tj T*
+(4. File the completed worksheet in the study binder.) Tj T*
+() Tj T*
+(Notes) Tj T*
+(Keep a spare aliquot of the compound frozen.) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000946 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1016
+%%EOF

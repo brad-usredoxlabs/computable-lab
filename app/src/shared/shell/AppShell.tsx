@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
+import { type ImperativePanelHandle, Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { useTheme } from './useTheme'
 import { useViewport } from './useViewport'
 import { BrandMenu } from './BrandMenu'
 import { GlobalNavbar } from './GlobalNavbar'
 import { WorkspaceTabStrip } from './WorkspaceTabStrip'
-import { SurfaceIndicator } from './SurfaceIndicator'
+import { WorkspaceContextHost } from './workspaceContext/WorkspaceContextHost'
 import { HarnessChatPane } from '../../agent/HarnessChatPane'
 import { useSurfaceChatSession } from '../../agent/SurfaceChatSessionContext'
 import { useAgentTask } from '../../agent/AgentTaskProvider'
@@ -157,9 +157,17 @@ export function AppShell({
         <header className="topbar topbar--workspace">
           <GlobalNavbar {...(workspaceControls ? { controls: workspaceControls } : {})} />
           <div className="topbar__tabs">{topbarTabs ?? <WorkspaceTabStrip />}</div>
-          {/* Persistent "where am I" surface chip, visible on every workspace route. */}
+          {/* Persistent "where am I" strip (project/library › surface/analysis ›
+              identity) with the collapsible Project/Access panel, visible on
+              every workspace route. The strip REPLACES the legacy
+              SurfaceIndicator chip here: the chip derived its project from the
+              most-recently-VISITED tab fallback (activeProjectFromTabs), which
+              must never establish workspace context; the strip resolves from
+              the settled active tab + page-owned ids + the server's
+              authorized-parent answer. SurfaceIndicator remains available for
+              hosts that mount it directly outside the workspace header. */}
           <div className="topbar__surface">
-            <SurfaceIndicator />
+            <WorkspaceContextHost />
           </div>
         </header>
       ) : (
@@ -217,9 +225,12 @@ function WorkspaceMain({
   mainPaneDefaultSize = 60,
 }: WorkspaceMainProps) {
   const hasRight = rightPane !== undefined && rightPane !== null
+  const chatPanel = useRef<ImperativePanelHandle>(null)
+  const [chatClosed, setChatClosed] = useState(false)
   const hasNav = navPane !== undefined && navPane !== null
   const { isMobile } = useViewport()
   const location = useLocation()
+  const runDesign = /^\/runs\/[^/]+\/?$/.test(location.pathname) && !isMobile && hasNav
   const entryParams = new URLSearchParams(location.search)
   const materialReturn = entryParams.get('materialReturn')
   const task = useAgentTask()?.view
@@ -244,6 +255,10 @@ function WorkspaceMain({
     }
     if (isMobile && reply) setDrawerOpen(true)
   }, [isMobile, reply, entryAction])
+
+  useEffect(() => {
+    if (runDesign && reply) chatPanel.current?.expand()
+  }, [reply, runDesign])
 
   const topBar = viewerToolbar ? (
     <div className="cl-workspace__toolbar">{viewerToolbar}</div>
@@ -316,7 +331,7 @@ function WorkspaceMain({
           {...(panelAutoSaveId ? { autoSaveId: panelAutoSaveId } : {})}
         >
           <Panel
-            defaultSize={18}
+            defaultSize={runDesign ? 22 : 18}
             minSize={12}
             collapsible
             collapsedSize={0}
@@ -326,17 +341,25 @@ function WorkspaceMain({
           </Panel>
           <PanelResizeHandle className="cl-workspace__handle" />
           <Panel
-            defaultSize={52}
+            defaultSize={runDesign ? (reply ? 48 : 78) : 52}
             minSize={24}
             collapsible
             collapsedSize={0}
             className="cl-workspace__pane cl-workspace__pane--action"
           >
+            {runDesign && <button type="button" className="run-chat-toggle"
+              aria-expanded={!chatClosed}
+              onClick={() => chatPanel.current?.isCollapsed() ? chatPanel.current.expand() : chatPanel.current?.collapse()}>
+              {chatClosed ? 'Ask AI' : 'Hide chat'}
+            </button>}
             {leftPane}
           </Panel>
           <PanelResizeHandle className="cl-workspace__handle" />
           <Panel
-            defaultSize={30}
+            ref={chatPanel}
+            onCollapse={() => setChatClosed(true)}
+            onExpand={() => setChatClosed(false)}
+            defaultSize={runDesign && !reply ? 0 : 30}
             minSize={16}
             collapsible
             collapsedSize={0}

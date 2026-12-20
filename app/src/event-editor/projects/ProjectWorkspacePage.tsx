@@ -38,6 +38,8 @@ import { DocumentStateProvider } from '../viewer/document/DocumentEditorContext'
 import { Viewer } from '../viewer/Viewer'
 import { ViewerToolbar } from '../viewer/ViewerToolbar'
 import { WorkspaceTabStrip } from '../../shared/shell/WorkspaceTabStrip'
+import { InquiryConversationProvider } from '../../knowledge/inquiry/InquiryConversationContext'
+import { ProjectInquiry } from '../../knowledge/inquiry/ProjectInquiry'
 import { FindTabPanel } from '../right-pane/find/FindTabPanel'
 import { RecordCreatePanel } from '../create/RecordCreatePanel'
 import { RecordEditPanel } from '../create/RecordEditPanel'
@@ -53,7 +55,7 @@ import { ProtocolSelectionProvider } from '../protocol/ProtocolSelectionContext'
 import { ProtocolPreviewBridge } from '../protocol/ProtocolPreviewBridge'
 import { apiClient } from '../../shared/api/client'
 import type { WorkspaceTab } from '../workspace/types'
-import { projectDetailsTabId, projectTabId } from '../workspace/types'
+import { projectDetailsTabId, projectTabId, recordEditTabId } from '../workspace/types'
 import '../viewer/viewer.css'
 import '../styles/eventEditor.css'
 import './ProjectWorkspacePage.css'
@@ -85,10 +87,9 @@ export function ProjectWorkspacePage() {
       {/* L2-CHAT-UI-1 LEG C4 (CHATHOST-CONSOLIDATE-1): the ONE registrar
           (host="project-deck-tab"), page-level — renders nothing. */}
       <ProjectWorkspaceDoor studyId={studyId} />
-      <WorkspaceShellHost
-        studyId={studyId}
-        autoOpenEventGraphId={eventGraphId ?? null}
-      />
+      <InquiryConversationProvider key={studyId}>
+        <WorkspaceShellHost studyId={studyId} autoOpenEventGraphId={eventGraphId ?? null} />
+      </InquiryConversationProvider>
     </WorkspaceProvider>
   )
 }
@@ -396,6 +397,12 @@ function LeftPane({ activeTab, studyId }: LeftPaneProps) {
   if (activeTab.kind === 'project-details') {
     return (
       <div className="project-home" data-testid="project-home">
+        <ProjectInquiry key={`inquiry-${studyId}`} studyId={studyId} openExperiment={(recordId, title) => {
+          ws.openTab({ id: recordEditTabId(recordId), kind: 'record-edit', recordId, recordKind: 'experiment', title }, true)
+        }} openChat={() => {
+          ws.setRightPaneMode('ai')
+          ws.setRightPaneCollapsed(false)
+        }} />
         <ExperimentalNotesSection key={studyId} recordId={studyId}/><p><a href={"/sequences/library?project="+encodeURIComponent(studyId)}>Sequence Library</a></p>
         <FindTabPanel />
       </div>
@@ -420,6 +427,9 @@ function LeftPane({ activeTab, studyId }: LeftPaneProps) {
         recordId={activeTab.recordId}
         title={activeTab.title}
         recordKind={activeTab.recordKind}
+        onOpenDesign={(recordId, title) => ws.openTab({
+          id: recordEditTabId(recordId), kind: 'record-edit', recordId, recordKind: 'local-protocol', title,
+        }, true)}
         onClose={() => ws.closeTab(activeTab.id)}
       />
     )

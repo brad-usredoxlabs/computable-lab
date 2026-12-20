@@ -48,6 +48,9 @@ boards:
 - id: local-equipment-creation
   surface: equipment-create
   adapter: local-equipment-creation
+- id: add-source
+  surface: protocol-workbench
+  adapter: protocol-workbench
 - id: protocol-workbench
   surface: protocol-workbench
   adapter: protocol-workbench

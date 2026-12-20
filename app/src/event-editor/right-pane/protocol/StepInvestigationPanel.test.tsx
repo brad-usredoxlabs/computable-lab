@@ -25,6 +25,12 @@ const mocks = vi.hoisted(() => ({
   useChatThread: vi.fn(),
   setFocusStepId: vi.fn(),
   commitStepRef: vi.fn(),
+  // Mutable deck state for the whole-deck-capture regressions (F1/run-34):
+  // tests swap in a deck that already carries earlier steps' events.
+  editorState: null as null | {
+    events: Array<{ eventId: string; event_type: string; details?: Record<string, unknown> }>
+    previewEvents: Array<{ eventId: string; event_type: string; details?: Record<string, unknown> }>
+  },
 }))
 
 vi.mock('../../workspace/WorkspaceContext', () => ({
@@ -32,31 +38,34 @@ vi.mock('../../workspace/WorkspaceContext', () => ({
 }))
 
 vi.mock('../../EventEditorContext', () => ({
-  useOptionalEventEditor: () => ({
-    state: {
-      platforms: [],
-      platformId: 'p1',
-      variantId: 'v1',
-      placements: [],
-      focusPlacementId: null,
-      runId: 'RUN-000001',
-      labwares: {},
-      events: [],
-      vocabPackId: 'pack',
-      selection: null,
-      eventGraphId: 'EVG-000002',
-      preview: {
-        previewEvents: [{ eventId: 'N1', verb: 'transfer' }],
-        previewPlacements: [],
-        previewLabwares: {},
+  useOptionalEventEditor: () => {
+    const custom = mocks.editorState
+    return {
+      state: {
+        platforms: [],
+        platformId: 'p1',
+        variantId: 'v1',
+        placements: [],
+        focusPlacementId: null,
+        runId: 'RUN-000001',
+        labwares: {},
+        events: custom ? custom.events : [],
+        vocabPackId: 'pack',
+        selection: null,
+        eventGraphId: 'EVG-000002',
+        preview: {
+          previewEvents: custom ? custom.previewEvents : [{ eventId: 'N1', verb: 'transfer' }],
+          previewPlacements: [],
+          previewLabwares: {},
+        },
       },
-    },
-    actions: {
-      commitPreview: mocks.commitPreview,
-      clearPreview: mocks.clearPreview,
-      setPreview: vi.fn(),
-    },
-  }),
+      actions: {
+        commitPreview: mocks.commitPreview,
+        clearPreview: mocks.clearPreview,
+        setPreview: vi.fn(),
+      },
+    }
+  },
 }))
 
 vi.mock('../ai/useChatThread', () => ({
@@ -103,6 +112,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.send.mockReset()
   mocks.setFocusStepId.mockReset()
+  mocks.editorState = null
 })
 
 afterEach(() => cleanup())
@@ -213,6 +223,58 @@ describe('StepInvestigationPanel reference-a-protocol', () => {
     expect(screen.getByText('Cell Culture')).not.toBeNull()
     fireEvent.click(screen.getByText('Cell Culture'))
     expect(mocks.commitStepRef).toHaveBeenCalledWith({ kind: 'record', type: 'protocol', id: 'PRT-cell-culture' })
+  })
+})
+
+describe('StepInvestigationPanel step-scoped realization (F1/run-34 regression)', () => {
+  // The deck's editor state is CUMULATIVE: it carries every event already on
+  // the run deck, including events earlier steps committed. The observed Run 2
+  // defect (triple probe, duplicate incubation) came from committing that whole
+  // list into each step graph. The realization must commit ONLY what the
+  // biologist composed for THIS step.
+
+  it('manual save commits only the events added since manual mode opened, not the whole deck', async () => {
+    const save = vi.fn()
+    mocks.editorState = {
+      // EV-EARLIER belongs to an earlier step / the run baseline.
+      events: [
+        { eventId: 'EV-EARLIER', event_type: 'add_material', details: { material: 'Rotenone 10 µM' } },
+        { eventId: 'EV-PROBE', event_type: 'add_material', details: { material: 'CellROX 5 µM' } },
+      ],
+      previewEvents: [],
+    }
+    renderPanel({ onSaveRealization: save })
+    // Enter manual mode with the cumulative deck already loaded: the baseline
+    // snapshot captures both existing events.
+    fireEvent.click(screen.getByTestId('step-investigate-edit-hand'))
+    // The biologist composes THIS step's event on the deck.
+    mocks.editorState!.events.push({ eventId: 'EV-THIS-STEP', event_type: 'incubate', details: { duration: '30' } })
+    fireEvent.click(screen.getByTestId('step-investigate-manual-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const committed = save.mock.calls[0]![0] as Array<Record<string, unknown>>
+    expect(committed.map(e => e.eventId)).toEqual(['EV-THIS-STEP'])
+    // Deliberate repetitions composed in this session are preserved.
+    mocks.editorState!.events.push({ eventId: 'EV-THIS-STEP-2', event_type: 'wash', details: { cycles: 2 } })
+    fireEvent.click(screen.getByTestId('step-investigate-manual-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    const second = save.mock.calls[1]![0] as Array<Record<string, unknown>>
+    expect(second.map(e => e.eventId)).toEqual(['EV-THIS-STEP', 'EV-THIS-STEP-2'])
+  })
+
+  it('AI accept commits only the draft preview events, not the whole deck', async () => {
+    const save = vi.fn(async (..._args: unknown[]) => {})
+    mocks.editorState = {
+      events: [
+        { eventId: 'EV-EARLIER', event_type: 'add_material', details: { material: 'Rotenone 10 µM' } },
+        { eventId: 'EV-PROBE', event_type: 'add_material', details: { material: 'CellROX 5 µM' } },
+      ],
+      previewEvents: [{ eventId: 'EV-INCUBATE', event_type: 'incubate', details: { duration: '30' } }],
+    }
+    renderPanel({ onSaveRealization: save })
+    fireEvent.click(screen.getByTestId('step-investigate-accept'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const committed = save.mock.calls[0]![0] as Array<Record<string, unknown>>
+    expect(committed.map(e => e.eventId)).toEqual(['EV-INCUBATE'])
   })
 })
 

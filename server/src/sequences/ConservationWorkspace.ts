@@ -146,7 +146,7 @@ export async function saveConservationRegions(service:SequenceService,ctx:AppCon
   }
  }
  const saved=await service.save({kind:'conservation-region-set',id:recordId,label:req.label??'Selected alignment regions',...filing,alignmentRunRef:pins.producingRunRef,artifactRef:pins.artifactRef,...(pins.dataRef?{dataRef:pins.dataRef}:{}),artifactContentHash:source.artifactContentHash,declarationRef,regions,searchRefs,searchDecisions:decisions,sourceScope,scienceHash,...(req.supersedes?{supersedes:req.supersedes}:{}),...(dependencyReviewRef?{dependencyReviewRef}:{}),...(req.notes?{notes:req.notes}:{})},base+'conservation-region-set.schema.yaml');
- return {recordId:saved.recordId,revisionRef:await service.pin({id:saved.recordId},['conservation-region-set']),declarationRef,artifactRef:pins.artifactRef,intervalIds:records.map(r=>r.id),regions,...(dependencyReviewRef?{dependencyReviewRef}:{}),preview:results.map(r=>r.intervals[0])};
+ return {recordId:saved.recordId,revisionRef:await service.pin({id:saved.recordId},['conservation-region-set']),declarationRef,artifactRef:pins.artifactRef,intervalIds:records.map(r=>r.id),regions,regionSet:object(saved.payload),...(dependencyReviewRef?{dependencyReviewRef}:{}),preview:results.map(r=>r.intervals[0])};
 }
 export async function readConservationSet(service:SequenceService,ctx:AppContext,id:string){
  service=service.forReading();

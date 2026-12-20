@@ -1,0 +1,167 @@
+/* WorkspaceContextPanel — the collapsible left panel (M2/M3/M4). */
+.workspace-context-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 300px;
+  max-width: 85vw;
+  background: #ffffff;
+  border-right: 1px solid #dee2e6;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.08);
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+}
+
+.workspace-context-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid #e9ecef;
+}
+
+.workspace-context-panel__tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.workspace-context-panel__tab {
+  font: inherit;
+  border: 1px solid transparent;
+  background: none;
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #495057;
+}
+
+.workspace-context-panel__tab--active {
+  background: #e7f5ff;
+  border-color: #a5d8ff;
+  color: #1c7ed6;
+  font-weight: 600;
+}
+
+.workspace-context-panel__tab:focus-visible {
+  outline: 2px solid #4263eb;
+}
+
+.workspace-context-panel__close {
+  font: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #868e96;
+  padding: 0.2rem 0.4rem;
+}
+
+.workspace-context-panel__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.6rem;
+}
+
+.workspace-context-panel__section-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #868e96;
+  margin: 0.6rem 0 0.3rem;
+}
+
+.workspace-context-panel__project-list,
+.workspace-context-panel__body ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.workspace-context-panel__project,
+.workspace-context-panel__asset {
+  font: inherit;
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 0.3rem 0.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #343a40;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-context-panel__project:hover,
+.workspace-context-panel__asset:hover {
+  background: #f1f3f5;
+}
+
+.workspace-context-panel__project--active {
+  background: #e7f5ff;
+  color: #1c7ed6;
+  font-weight: 600;
+}
+
+.workspace-context-panel__project:focus-visible,
+.workspace-context-panel__asset:focus-visible {
+  outline: 2px solid #4263eb;
+}
+
+.workspace-context-panel__asset:disabled {
+  color: #adb5bd;
+  cursor: default;
+}
+
+.workspace-context-panel__group-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #495057;
+  margin: 0.4rem 0 0.2rem;
+}
+
+.workspace-context-panel__loading,
+.workspace-context-panel__empty,
+.workspace-context-panel__error {
+  color: #868e96;
+  padding: 0.3rem 0.5rem;
+  font-style: italic;
+}
+
+.workspace-context-panel__error {
+  color: #e03131;
+}
+
+.workspace-context-panel__capabilities {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.workspace-context-panel__capabilities li {
+  padding: 0.15rem 0.5rem;
+  font-family: monospace;
+  font-size: 0.72rem;
+}
+
+.workspace-context-panel__note {
+  color: #1c7ed6;
+  font-size: 0.72rem;
+  margin-top: 0.3rem;
+}
+
+.workspace-context-panel__grants {
+  margin-top: 0.4rem;
+  font-size: 0.72rem;
+  color: #495057;
+}
+
+@media (max-width: 720px) {
+  .workspace-context-panel {
+    width: 85vw;
+  }
+}

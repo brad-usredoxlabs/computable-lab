@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFile} from 'node:fs/promises';
 import {parse} from 'yaml';
-import {parsePlacementMap, scorePlacement, comparePlacementOrientations} from './oligoPlacement.js';
+import {parsePlacementMap, scorePlacement, comparePlacementOrientations, evaluateOrientationConstraints, evaluatePlacementConstraints} from './oligoPlacement.js';
 const config=parse(await readFile(new URL('../../../config/sequence-analysis/oligo-placement.yaml',import.meta.url),'utf8'));
 const alphabet=parse(await readFile(new URL('../../../config/sequence-analysis/alphabets.yaml',import.meta.url),'utf8')).iupac_dna;
 describe('fixed-backbone placement scoring and coordinates',()=>{
@@ -30,5 +30,28 @@ describe('fixed-backbone placement scoring and coordinates',()=>{
   expect(comparePlacementOrientations({score:4,mappedBases:4},{score:8,mappedBases:4})).toBe('reverse-complement');
   expect(comparePlacementOrientations({score:8,mappedBases:4},{score:8,mappedBases:4})).toBe('tie');
   expect(comparePlacementOrientations({score:-16,mappedBases:0},{score:-16,mappedBases:0})).toBe('unplaced');
+ });
+ it('verifies the active hard constraints against the scored base maps with concrete evidence',()=>{
+  const ref={sequenceId:'r',revisionId:'v',aligned:'ACGTT',coordinateMap:[1,2,3,4,5]};
+  const exact=scorePlacement(ref,'ACGT',[1,2,3,4],'as-supplied',alphabet,config.policy);
+  const gapped=scorePlacement(ref,'ACGT',[1,2,3,5],'as-supplied',alphabet,config.policy);
+  const unmapped=scorePlacement(ref,'ACGT',[null,2,3,4],'as-supplied',alphabet,config.policy);
+  expect(gapped.queryGapColumns).toEqual([4]);expect(unmapped.unmappedBases).toBe(1);expect(unmapped.queryGapColumns).toEqual([]);
+  const row=(scored:ReturnType<typeof scorePlacement>)=>({orientation:'as-supplied' as const,residues:'ACGT',perReference:[scored]});
+  // Exact ungapped placement satisfies both active constraints.
+  expect(evaluateOrientationConstraints(config.policy,row(exact))).toMatchObject({status:'pass',violations:[]});
+  // An internal query gap fails with the concrete unused columns.
+  expect(evaluateOrientationConstraints(config.policy,row(gapped))).toMatchObject({status:'fail',violations:[{constraint:'internal-query-gap',columns:[4]}]});
+  // An unmapped original base fails with the concrete oligo positions and bases.
+  expect(evaluateOrientationConstraints(config.policy,row(unmapped))).toMatchObject({status:'fail',violations:[{constraint:'unmapped-base',positions:[{oligoPosition:1,base:'A'}]}]});
+  // An omitted policy field inherits the declared default of true; an explicit
+  // false relaxes only that constraint. There is no silent relaxation path.
+  expect(evaluateOrientationConstraints({},row(gapped)).status).toBe('fail');
+  expect(evaluateOrientationConstraints({forbidInternalQueryGaps:false},row(gapped))).toMatchObject({status:'pass',violations:[]});
+  expect(evaluateOrientationConstraints({forbidUnmappedQueryBases:false},row(unmapped))).toMatchObject({status:'pass',violations:[]});
+  // Per-oligo aggregation and the unknown state when no scored evidence exists.
+  const oligos=[{recordId:'OLIGO-a',label:'Probe',role:'probe',orientations:[row(exact),row(exact)]},{recordId:'OLIGO-b',label:'Primer',role:'primer',orientations:[row(gapped),row(unmapped)]},{recordId:'OLIGO-c',orientations:[]}];
+  expect(evaluatePlacementConstraints(config.policy,oligos).map(entry=>entry.status)).toEqual(['pass','fail','unknown']);
+  expect(evaluatePlacementConstraints(config.policy,[{recordId:'OLIGO-b',orientations:[row(gapped)]}])[0]!.orientations[0]!.violations[0]).toMatchObject({constraint:'internal-query-gap'});
  });
 });

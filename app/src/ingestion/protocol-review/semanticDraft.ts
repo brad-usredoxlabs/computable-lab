@@ -182,6 +182,7 @@ function isStaleShaConflict(error: unknown): boolean {
 }
 
 export interface SaveSemanticDraftOutcome {
+  sha?: string
   wrote: boolean
   payload: Record<string, unknown>
 }
@@ -196,6 +197,7 @@ export async function saveSemanticDraftEdit(
   xdrRecordId: string,
   candidateIndex: number,
   nextDraft: Record<string, unknown>,
+  baseline?: { draft: Record<string, unknown>; sha?: string },
 ): Promise<SaveSemanticDraftOutcome> {
   const record = await apiClient.getRecord(xdrRecordId)
   const payload = asRecord(record?.payload)
@@ -206,13 +208,23 @@ export async function saveSemanticDraftEdit(
   const expectedSha = meta?.contentSha ?? meta?.commitSha
   if (!expectedSha) throw new Error('This draft has no save token. Reload it before editing.')
 
+  if (baseline) {
+    const candidates = Array.isArray(payload.candidates) ? payload.candidates : []
+    const current = asRecord(candidates[candidateIndex])
+    if ((baseline.sha && baseline.sha !== expectedSha) || payload.status === 'promoted' ||
+        current?.status === 'rejected' || !deepEqual(current?.draft, baseline.draft)) {
+      throw new Error(STALE_PROTOCOL_WRITE_MESSAGE)
+    }
+  }
   const updated = replaceDraftBody(payload, candidateIndex, nextDraft)
   if (deepEqual(payload, updated)) return { wrote: false, payload: updated }
 
   try {
     const result = await apiClient.updateRecord(xdrRecordId, updated, { expectedSha })
     if (!result.record) throw new Error('The semantic draft could not be saved.')
-    return { wrote: true, payload: updated }
+    const meta = result.record.meta as { contentSha?: string; commitSha?: string } | undefined
+    const sha = meta?.contentSha ?? meta?.commitSha
+    return { wrote: true, payload: updated, ...(sha ? { sha } : {}) }
   } catch (error) {
     if (isStaleShaConflict(error)) throw new Error(STALE_PROTOCOL_WRITE_MESSAGE)
     throw error

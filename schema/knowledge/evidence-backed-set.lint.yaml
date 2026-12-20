@@ -1,0 +1,95 @@
+# Lint rules for Evidence-backed Set records.
+#
+# HONEST BOUNDARIES (same ruling as acquisition-package.lint.yaml — the v1
+# lint DSL cannot open the record store): ref TARGET EXISTENCE (does the
+# pinned revision of each evidenceRef/sourceRevision still resolve?) is
+# resolution-time — the native TargetSet save owner (server/src/knowledge/
+# paper/TargetSet.ts) resolves every ref against the record store and
+# refuses a stale or missing pin with 409/422. What lint CAN and DOES do is
+# intra-record shape discipline, so a set can never be *constructed* without:
+#   R1 every member carrying at least one evidence reference, and every
+#      reference pinned to a record id + revision id (a member with no
+#      evidence reference is unsupported and is refused here);
+#   R2 the prevalence statement carrying its required `meaning` (a bare
+#      prevalence figure is meaningless without a declared meaning);
+#   R3 the set carrying at least one source revision pin, each pin shaped as
+#      record id + revision id (a set without a source pin is unsupported).
+lintVersion: 1
+schemaId: "https://computable-lab.com/schema/computable-lab/evidence-backed-set.schema.yaml"
+rules:
+  # R1 — every member is evidence-backed and every ref is pinned.
+  - id: "ebs-member-evidence-refs"
+    title: "Every member must carry pinned evidence references"
+    description: >-
+      Each members item must carry a non-empty evidenceRefs array and every
+      reference must name a record id and a revision id. The schema's minItems
+      makes an empty array structurally illegal at AJV validation; this rule
+      is the lint belt that names the unsupported-member case for ops, and
+      the everyItem arm disciplines each ref's pin shape. Target existence is
+      resolution-time (the native save owner), not lint's job.
+    severity: "error"
+    scope: "record"
+    assert:
+      op: "everyItem"
+      collectionPath: "members"
+      assert:
+        op: "all"
+        predicates:
+          - op: "nonEmpty"
+            path: "evidenceRefs"
+          - op: "everyItem"
+            collectionPath: "evidenceRefs"
+            assert:
+              op: "all"
+              predicates:
+                - op: "nonEmpty"
+                  path: "recordId"
+                - op: "nonEmpty"
+                  path: "revisionId"
+    message:
+      template: "Evidence-backed set '{{$.id}}' has a member without pinned evidence references — every member must cite at least one record id + revision id"
+      paths: ["$.id", "$.members"]
+  # R2 — the prevalence statement must declare its meaning.
+  - id: "ebs-prevalence-meaning"
+    title: "The prevalence statement must declare its meaning"
+    description: >-
+      prevalence.meaning is required and non-empty: a prevalence figure or
+      statement without a declared meaning is meaningless. Record-scope only.
+    severity: "error"
+    scope: "record"
+    assert:
+      op: "all"
+      predicates:
+        - op: "exists"
+          path: "$.prevalence.meaning"
+        - op: "nonEmpty"
+          path: "$.prevalence.meaning"
+    message:
+      template: "Evidence-backed set '{{$.id}}' declares prevalence without a meaning — state what the prevalence statement means"
+      paths: ["$.id", "$.prevalence.meaning"]
+  # R3 — the set must carry at least one source revision pin, each shaped.
+  - id: "ebs-source-revision-pins"
+    title: "The set must pin at least one source revision"
+    description: >-
+      sourceRevisions is non-empty and every pin names a record id and a
+      revision id. A set without a source pin is unsupported. Target existence
+      is resolution-time (the native save owner), not lint's job.
+    severity: "error"
+    scope: "record"
+    assert:
+      op: "all"
+      predicates:
+        - op: "nonEmpty"
+          path: "$.sourceRevisions"
+        - op: "everyItem"
+          collectionPath: "sourceRevisions"
+          assert:
+            op: "all"
+            predicates:
+              - op: "nonEmpty"
+                path: "recordId"
+              - op: "nonEmpty"
+                path: "revisionId"
+    message:
+      template: "Evidence-backed set '{{$.id}}' has no pinned source revision — pin the paper/claim/evidence revisions this set was derived from"
+      paths: ["$.id", "$.sourceRevisions"]

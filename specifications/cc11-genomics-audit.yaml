@@ -140,9 +140,9 @@ components:
   - path: app/src/sequences/OligoComparison.tsx
     contains:
     - sessionStorage
-  - path: config/agent/interaction-adapters.yaml
+  - path: config/agent/components/oligo-comparison.yaml
     contains:
-    - '  oligo-comparison:'
+    - 'id: oligo-comparison'
   - path: server/src/agent-runtime/OligoComparisonTaskService.ts
     contains:
     - class OligoComparisonTaskService
@@ -386,9 +386,9 @@ gaps:
   resolution: Adopt native comparison review/viewer; retain roles/selections/parameters and return missing-oligo
     child results to the same task and dirty parent.
   sources:
-  - path: config/agent/interaction-adapters.yaml
+  - path: config/agent/components/oligo-comparison.yaml
     contains:
-    - '  oligo-comparison:'
+    - 'id: oligo-comparison'
   - path: app/src/sequences/OligoComparison.tsx
     contains:
     - sessionStorage
@@ -582,9 +582,9 @@ gaps:
   - path: specifications/journey-map.md
     contains:
     - revision
-  - path: config/agent/interaction-adapters.yaml
+  - path: config/agent/components/genomics-design.yaml
     contains:
-    - '  genomics-design:'
+    - 'id: genomics-design'
   - path: server/src/agent-runtime/GenomicsContinuationService.ts
     contains:
     - class GenomicsContinuationService

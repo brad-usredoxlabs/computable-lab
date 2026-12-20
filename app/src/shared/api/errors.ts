@@ -113,6 +113,9 @@ export function describeApiError(err: unknown): string {
     if (err.status === 403) {
       return "You don't have edit access here — this project belongs to another user. Switch user (top-right) or ask the owner to share it with you."
     }
+    if (err.status === 401 && (err.code === 'IDENTITY_REQUIRED' || err.message.startsWith('IDENTITY_REQUIRED'))) {
+      return 'A verified login is required. Open the user menu at the top right and choose Log in. Copy any unsaved text first because logging in reloads the page.'
+    }
     if (err.status === 401) {
       return 'Your user could not be identified. Pick a user from the switcher (top-right) and try again.'
     }

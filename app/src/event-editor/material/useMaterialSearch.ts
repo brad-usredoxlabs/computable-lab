@@ -124,20 +124,24 @@ export function useMaterialSearch(): UseMaterialSearchResult {
     setLoadingLocal(true)
     setError(null)
     const handle = window.setTimeout(async () => {
-      try {
-        const [materialResponse, formulationsResponse] = await Promise.all([
-          apiClient.searchMaterials({ q: trimmed, limit: SEARCH_LIMIT }),
-          apiClient.getFormulationsSummary({ q: trimmed, limit: SEARCH_LIMIT }),
-        ])
-        if (latestQueryRef.current !== query) return
-        setLocalResults(materialResponse.items ?? [])
-        setFormulations(formulationsResponse ?? [])
-      } catch (err) {
-        if (latestQueryRef.current !== query) return
-        setError(err instanceof Error ? err.message : 'Material search failed')
-      } finally {
-        if (latestQueryRef.current === query) setLoadingLocal(false)
-      }
+      // The two lookups are independent; do not couple their failures. A
+      // formulations-summary error must not suppress the local material
+      // results (and vice versa). A single Promise.all here meant one
+      // rejection cleared both result sets and surfaced a blocking error,
+      // hiding otherwise-addable materials.
+      const [materials, formulations] = await Promise.allSettled([
+        apiClient.searchMaterials({ q: trimmed, limit: SEARCH_LIMIT }),
+        apiClient.getFormulationsSummary({ q: trimmed, limit: SEARCH_LIMIT }),
+      ])
+      if (latestQueryRef.current !== query) return
+      setLocalResults(materials.status === 'fulfilled' ? (materials.value.items ?? []) : [])
+      setFormulations(formulations.status === 'fulfilled' ? (formulations.value ?? []) : [])
+      setError(
+        materials.status === 'rejected'
+          ? (materials.reason instanceof Error ? materials.reason.message : 'Material search failed')
+          : null,
+      )
+      if (latestQueryRef.current === query) setLoadingLocal(false)
     }, LOCAL_DEBOUNCE_MS)
     return () => window.clearTimeout(handle)
   }, [query])

@@ -4,4 +4,6 @@
 
 export { MeasurementSetupPanel } from './MeasurementSetupPanel'
 export { MeasurementContextList } from './MeasurementContextList'
-export { RoleAssignmentPanel } from './RoleAssignmentPanel'
+export { RoleAssignmentPanel, CONTROL_ROLE_OPTIONS } from './RoleAssignmentPanel'
+export { MarkAsControlPopover } from './MarkAsControlPopover'
+export { ControlVerdictsPanel } from './ControlVerdictsPanel'

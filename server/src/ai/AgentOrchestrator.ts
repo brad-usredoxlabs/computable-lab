@@ -1649,7 +1649,11 @@ export function createAgentOrchestrator(
         });
         if (journey) {
           const {route, mode} = journey;
-          const path = route.from + ' → ' + route.next + '. ' + route.purpose + ' ' + route.step + '.';
+          // A multi-hop receipt names the whole declared chain; a single hop
+          // keeps its exact original wording.
+          const path = route.edges.length > 1
+            ? route.titles.join(' → ') + '. ' + route.purpose + ' ' + route.edges.map(edge => edge.title).join(' ') + '.'
+            : route.from + ' → ' + route.next + '. ' + route.purpose + ' ' + route.step + '.';
           if (mode === 'start' && context.journeyThread) {
             const compiler = workspaceCompilerDeps(request);
             if (!compiler) return {success:false,error:'Workspace navigation is unavailable.'};
@@ -1659,7 +1663,11 @@ export function createAgentOrchestrator(
           }
           remember({revision:discovery.revision,ids:[route.entry,route.destination],unresolved:false});
           console.info('[journey-lookup]', route.id, mode, Date.now()-started, 'ms', journey.tokens ?? 'unknown', 'prompt tokens');
-          return {success:true,notes:[path],proseDeliverable:true};
+          // Server-owned marker: ChatTaskService compiles the durable plan from
+          // the registry declarations. The marker authorizes no navigation. The
+          // planner model identity is retained when the configured model selected
+          // the route; it is never invented for seeded or stub paths.
+          return {success:true,notes:[path],proseDeliverable:true,promptJourney:{routeId:route.id,mode,entry:route.entry,destinations:route.components.slice(1),...(inferenceConfig.model?{model:inferenceConfig.model}:{})}};
         }
       }
       const runPreflight = nativeDialogue||surface === 'sequences' ? false : deterministicOnly
@@ -2232,12 +2240,8 @@ export function createAgentOrchestrator(
       const ctxLabwares = Array.isArray(context?.labwares) ? context.labwares : undefined;
       const skipCompilerPreflight = !runPreflight;
       if (skipCompilerPreflight) {
-        // SEQ2FIX2 D5 (gate 2026-10-15_1420): on the sequences surface the
-        // forced tool is agent_intent (buildToolDefs returns the intent tool
-        // and tool_choice pins it) — the narration must name the ACTUAL tool,
-        // not the compile-draft tool other forced flows use. Other surfaces'
-        // narration is byte-unchanged (pinned by AgentOrchestrator.test.ts).
-        onEvent?.({ type: 'status', message: nativeDialogue?'Reviewing current context…':`Skipping compiler preflight; asking AI to call ${surface === 'sequences' ? AGENT_INTENT_TOOL_NAME : COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME} directly…` });
+        // The selected tool can return an answer. No compiler action has happened yet.
+        onEvent?.({ type: 'status', message: 'Reviewing current context…' });
         console.log(`[agent ${tid}] skipping compiler preflight for ${nativeDialogue?'native dialogue':'forced draft tool mode'}`);
       }
       if (!skipCompilerPreflight) {
@@ -2575,7 +2579,7 @@ export function createAgentOrchestrator(
         const extraSubmissionNotes: string[] = [];
         const promptSize = messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
         console.log(`[agent ${tid}] turn ${turn + 1} starting, promptChars=${promptSize}, docDiscussion=${isDocDiscussionTurn}`);
-        onEvent?.({ type: 'status', message: isDocDiscussionTurn ? `Generating summary… (${Math.round(promptSize / 1024)} KB context)` : nativeDialogue?'Preparing response…':`Turn ${turn + 1}...` });
+        onEvent?.({ type: 'status', message: isDocDiscussionTurn ? 'Preparing summary…' : 'Preparing response…' });
 
         let response: import('./types.js').CompletionResponse;
         try {
@@ -2615,25 +2619,24 @@ export function createAgentOrchestrator(
           let lastToolProgressAt = 0;
           onEvent?.({
             type: 'status',
-            // SEQ2FIX2 D5: the sequences forced tool is agent_intent — name it.
-            message: nativeDialogue?'Preparing response…':`AI request sent to ${endpointLabel}; waiting for ${forceDraftTool ? (surface === 'sequences' ? AGENT_INTENT_TOOL_NAME : COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME) : 'model output'}…`,
+            message: 'Preparing response…',
           });
           const streamIterator = inferenceClient.completeStream(completionReq)[Symbol.asyncIterator]();
           while (true) {
             const next = await nextWithHeartbeat(streamIterator, 3000, () => {
               modelHeartbeatCount += 1;
               const elapsedSec = Math.round((Date.now() - modelStart) / 1000);
-              const waitingFor = sawModelChunk ? 'next model chunk' : 'first model chunk';
+              const phase = sawModelChunk ? 'Receiving response' : 'Waiting for response';
               onEvent?.({
                 type: 'status',
-                message: nativeDialogue?`Working on your request… ${elapsedSec}s`:`AI drafting on ${endpointLabel}… ${elapsedSec}s elapsed, waiting for ${waitingFor}.`,
+                message: `${phase}… ${elapsedSec}s`,
               });
             });
             if (next.done) break;
             const chunk = next.value;
             sawModelChunk = true;
             if (modelHeartbeatCount > 0) {
-              onEvent?.({ type: 'status', message: `AI stream resumed from ${endpointLabel}.` });
+              onEvent?.({ type: 'status', message: 'Receiving response…' });
               modelHeartbeatCount = 0;
             }
             if (chunk.id) lastId = chunk.id;
@@ -2701,7 +2704,7 @@ export function createAgentOrchestrator(
                   type: 'status',
                   message: nativeDialogue?'Preparing response…':n > 0
                     ? `Drafting on ${endpointLabel}… ${n} event${n === 1 ? '' : 's'} so far.`
-                    : `Drafting on ${endpointLabel}…`,
+                    : 'Preparing response…',
                 });
               }
             }

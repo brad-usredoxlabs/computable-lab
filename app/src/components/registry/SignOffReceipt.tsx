@@ -37,6 +37,11 @@ interface ReceiptRow {
   signatureId: string
   signedBy: string
   action: string
+  /** Human-readable meaning stamped into the SIG record at mint time from the
+   *  lifecycle YAML `meaningStatement` (21 CFR 11.50). Absent on legacy
+   *  signatures — the raw action code is shown instead; never a TS label map. */
+  meaningStatement?: string
+  signedAt?: string
   targetState?: string
   revisionId?: string
   contentHash?: string
@@ -91,6 +96,11 @@ export function SignOffReceipt({ recordId, refreshKey = 0 }: SignOffReceiptProps
           signatureId: sig.recordId,
           signedBy: typeof p.signedBy === 'string' ? p.signedBy : 'unknown',
           action: typeof p.action === 'string' ? p.action : 'unknown',
+          meaningStatement:
+            typeof (p.meaning as { statement?: unknown } | undefined)?.statement === 'string'
+              ? ((p.meaning as { statement: string }).statement)
+              : undefined,
+          signedAt: typeof p.signedAt === 'string' ? p.signedAt : undefined,
           targetState: typeof subject.targetState === 'string' ? subject.targetState : undefined,
           revisionId: typeof revisionRef.id === 'string' ? revisionRef.id : undefined,
           contentHash: typeof subject.contentHash === 'string' ? subject.contentHash : undefined,
@@ -162,9 +172,14 @@ export function SignOffReceipt({ recordId, refreshKey = 0 }: SignOffReceiptProps
               {r.status === 'applied' ? `Applied → ${r.viaEvent ?? 'effective'}` : 'Orphan (minted, not an approval)'}
             </span>
             <span className="ml-2 text-gray-500">
-              {r.signatureId} · {r.signedBy} · action {r.action}
+              {r.signatureId} · {r.signedBy} · {r.meaningStatement ?? r.action}
               {r.targetState ? ` · → ${r.targetState}` : ''}
             </span>
+            {r.signedAt && (
+              <div className="mt-1 text-gray-400">
+                {new Date(r.signedAt).toLocaleString()}
+              </div>
+            )}
             {r.revisionId || r.contentHash ? (
               <span className="ml-2 text-gray-400" title="Snapshot bound at signing">
                 {r.revisionId ? `snapshot ${r.revisionId}` : ''}

@@ -6,7 +6,8 @@ import { token } from '../revisions/RecordRevisionService.js';
 export const WORKBENCH_SCHEMA = 'https://computable-lab.com/schema/computable-lab/protocol-source-workbench.schema.yaml';
 export interface SourceRequest {
   task?: import('../agent-runtime/ProtocolTaskService.js').ProtocolTaskRequest;
-  method: 'url' | 'upload';
+  method: 'url' | 'upload' | 'existing'
+  existingId?: string;
   url?: string;
   title?: string;
   vendor?: string;
@@ -77,7 +78,6 @@ export class ProtocolSourceWorkbench {
   }
 
   async acquire(actor: string, runId: string, request: SourceRequest, acquire: () => Promise<AcquisitionResult>): Promise<SourceWorkbench> {
-    if(this.store.transactionRequest&&!this.store.activeTransaction?.()&&!this.store.preparingRecords?.())return prepareRecordDecision(this.store,{input:{actor,runId,request,acquire},message:'ProtocolSourceWorkbench.acquire',actorId:actor},()=>this.acquire(actor,runId,request,acquire));
 
     const { contentBase64, ...fields } = request;
     const selection: SourceSelection = {
@@ -85,14 +85,19 @@ export class ProtocolSourceWorkbench {
       ...(contentBase64 ? { sha256: hash(Buffer.from(contentBase64, 'base64')) } : {}),
     };
     // Query/title spelling does not change source identity.
-    const fingerprint = hash(JSON.stringify([selection.method, selection.url ?? '', selection.sha256 ?? '']));
+    const fingerprint = hash(JSON.stringify([selection.method, selection.existingId ?? selection.url ?? '', selection.sha256 ?? '']));
     const recordId = this.id(actor, runId);
     const active = this.pending.get(recordId);
     if (active) {
       if (active.fingerprint !== fingerprint) throw new Error('Source acquisition is already in progress');
       return active.result;
     }
-    const result = this.perform(actor, runId, recordId, fingerprint, selection, acquire);
+    // Coalesce before opening a transaction so duplicate requests share the
+    // same publication, including the commit acknowledgement.
+    const perform = () => this.perform(actor, runId, recordId, fingerprint, selection, acquire);
+    const result = this.store.transactionRequest && !this.store.activeTransaction?.() && !this.store.preparingRecords?.()
+      ? prepareRecordDecision(this.store, { input: {actor,runId,request,acquire}, message:'ProtocolSourceWorkbench.acquire', actorId:actor }, perform)
+      : perform();
     this.pending.set(recordId, { fingerprint, result });
     try { return await result; }
     finally { this.pending.delete(recordId); }
@@ -111,6 +116,13 @@ export class ProtocolSourceWorkbench {
   private async perform(actor: string, runId: string, recordId: string, fingerprint: string, selection: SourceSelection, acquire: () => Promise<AcquisitionResult>) {
     const prior = await this.get(actor, runId);
     if (prior?.fingerprint === fingerprint && prior.status === 'ready') return prior;
+    if (selection.method === 'existing') {
+      const source = selection.existingId && await this.store.get(selection.existingId);
+      if (!source || (source.payload as {kind?:string}).kind !== 'vendor-pdf' || !await this.visible(actor, source))
+        throw new Error('Selected source is unavailable. Choose another source.');
+      return this.save({ kind: 'protocol-source-workbench', recordId, runId, ownerUserId: actor,
+        selection, fingerprint, status: 'ready', sourceId: source.recordId });
+    }
     const checkpoint: SourceWorkbench = { kind: 'protocol-source-workbench', recordId, runId, ownerUserId: actor, selection, fingerprint, status: 'acquiring' };
     await this.save(checkpoint);
     let completed: SourceWorkbench;

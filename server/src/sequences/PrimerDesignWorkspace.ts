@@ -101,7 +101,7 @@ export async function savePrimerAssay(service:SequenceService,ctx:AppContext,req
   }
  }
  const decision=await service.save({kind:'primer-design-decision',id:'PDD-'+hash.slice(0,24),label:req.label,...sequenceProjectFields(source),candidateRef,assayRef,collectionRef:collection.revisionRef,regionSetRef:inputs.regions,analysisRunRef:runRef,oligoRefs,...(dependencyReviewRef?{dependencyReviewRef}:{}),...(req.notes?{notes:req.notes}:{}),...(req.supersedes?{supersedes:req.supersedes}:{})},common+'sequence-analysis/primer-design-decision.schema.yaml');
- return {recordId:decision.recordId,assayId:assay.recordId,candidateId:p.recordId,revisionRef:await service.pin({id:decision.recordId},['primer-design-decision']),assayRef,candidateRef,analysisRunRef:runRef,artifactRef,regionSetRef:inputs.regions,specificityInputs:{references:collection.revisionRef,...oligoRefs},status:'saved'};
+ return {recordId:decision.recordId,assayId:assay.recordId,candidateId:p.recordId,revisionRef:await service.pin({id:decision.recordId},['primer-design-decision']),assayRef,candidateRef,analysisRunRef:runRef,artifactRef,regionSetRef:inputs.regions,specificityInputs:{references:collection.revisionRef,...oligoRefs},decision:object(decision.payload),status:'saved'};
 }
 export async function readPrimerDecision(service:SequenceService,ctx:AppContext,id:string){
  service=service.forReading();

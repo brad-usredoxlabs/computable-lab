@@ -6,7 +6,7 @@ import Fastify from 'fastify';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {recordHarness,BASE} from '../contracts/recordHarness.js';
 import {discoverComponents} from './ComponentCatalogue.js';
-import {bindInteractionResult} from './InteractionAdapters.js';
+import {bindInteractionResult,loadInteractionAdapters} from './InteractionAdapters.js';
 import {interactionHandlers} from './InteractionHandlers.js';
 import {registerComponentDiscoveryRoutes} from '../api/routes/component-discovery.js';
 import {registerComponentCatalogueTool} from '../mcp/tools/componentCatalogueTool.js';
@@ -18,7 +18,7 @@ import {createToolBridge} from '../ai/ToolBridge.js';
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{vi.restoreAllMocks();await Promise.all(fixtures.splice(0).map(f=>f.close()));});
 async function setup(){const f=await recordHarness();fixtures.push(f);return f;}
-async function declaration(){return parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));}
+async function declaration(ctx){return loadInteractionAdapters(ctx);}
 
 it('discovers native components without reading or writing scientific records; generic write availability stays distinct',async()=>{
  const {ctx}=await setup();const effects=[...(['list','get','create','update','delete'] as const).map(method=>vi.spyOn(ctx.store,method)),...Object.keys(interactionHandlers).map(id=>vi.spyOn(interactionHandlers,id))];
@@ -56,14 +56,14 @@ it('keeps existing composition contract hashes stable when admission metadata is
  expect(catalogue.components.find(c=>c.id==='image-analysis')!.conformance).toEqual({profile:'unenrolled',qualification:'not-evaluated'});
 });
 it('publishes and checks the universal native evidence and read-only inspection contract without reading scientific records',async()=>{
- const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(),reads=vi.spyOn(ctx.store,'get');
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(ctx),reads=vi.spyOn(ctx.store,'get');
  const component=(await discoverComponents(ctx,{componentId:'gc-review'})).components[0]!;
  expect(component.contract?.aiContext).toMatchObject({schema:BASE+'workflow/native-ai-context.schema.yaml',selection:'displayed-sources-at-observed-revisions',readTools:['inspect_working_gc','inspect_gc_graph','explain_gc_peaks','inspect_gc_trace','inspect_gc_context'].map(name=>({name,effect:'read-only',scope:'displayed-sources'}))});expect(reads).not.toHaveBeenCalled();
  const catalogue=await discoverComponents(ctx,{}),withoutInspection=structuredClone(component);delete withoutInspection.contract!.aiContext;expect(componentContractHash(ctx,catalogue,component)).toBe(componentContractHash(ctx,catalogue,withoutInspection));
  doc.adapters['gc-review'].discovery.aiContext.schema='https://computable-lab.com/schema/not-installed.yaml';await writeFile(path,stringify(doc));expect((await discoverComponents(ctx,{componentId:'gc-review'},{registryPath:path})).components[0]!.availability).toMatchObject({installed:false,reasons:expect.arrayContaining(['Native AI context schema is not registered.'])});
 });
 it.each(['output','schema','binding','destination','entry','duplicate','owner'] as const)('rejects a broken continuation %s declaration at installation',async field=>{
- const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(),producer=doc.adapters['gc-review'],consumer=doc.adapters['gc-analysis'];
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(ctx),producer=doc.adapters['gc-review'],consumer=doc.adapters['gc-analysis'];
  if(field==='output')producer.discovery.continuation.outputs.invented=producer.discovery.continuation.outputs.annotatedStandard;
  if(field==='schema')producer.discovery.continuation.outputs.annotatedStandard.schema=BASE+'not-installed.schema.yaml';
  if(field==='binding')producer.discovery.continuation.destinations[0].bindings.annotatedStandard='invented';
@@ -76,7 +76,7 @@ it.each(['output','schema','binding','destination','entry','duplicate','owner'] 
  expect(catalogue.components.find(c=>c.id==='labware-creation')?.availability.installed).toBe(true);
 });
 it('re-reads declarations; a future component needs its own handler, and removing implementation immediately removes availability',async()=>{
- const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration();
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(ctx);
  doc.adapters['qpcr-analysis']={implemented:false,owner:'future',discovery:{version:'0.1',title:'qPCR analysis',purpose:'Analyze reviewed qPCR inputs.',useWhen:['qPCR requested'],limitations:['No native engine installed.']}};
  await writeFile(path,stringify(doc));
  expect((await discoverComponents(ctx,{query:'qPCR'},{registryPath:path})).components[0]?.availability.installed).toBe(false);
@@ -86,7 +86,7 @@ it('re-reads declarations; a future component needs its own handler, and removin
  expect((await discoverComponents(ctx,{componentId:'qpcr-analysis'},{registryPath:path})).components[0]?.availability).toMatchObject({installed:false});
 });
 it.each(['capability','surface','nativeReviewAdapter','restoration','inheritedHandler','startInputSchema','output','outputKind','operation','operationOutput','completionSurface','inheritedOutput'] as const)('refuses a broken %s registration while retaining healthy components',async field=>{
- const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(),spec=doc.adapters['material-acquisition'];
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(ctx),spec=doc.adapters['material-acquisition'];
  if(field==='completionSurface')spec.discovery.recovery.completedSurfaceFor='invented-output';
  else if(field==='operationOutput')spec.outputs.material.requiredFor=['invented-operation'];
  else if(field==='output')spec.outputs.material.schema=BASE+'unregistered.schema.yaml';
@@ -108,7 +108,7 @@ it('validates a purported saved output against its declared schema rather than t
  await expect(bindInteractionResult(ctx,'USR-CONTRACT','material-acquisition',{kind:'selection',records:[{recordId:'MAT-BROKEN',revision:'observed-revision'}]})).rejects.toThrow(/schema/i);
 });
 it('reports an invalid registry as unavailable instead of silently reporting no components',async()=>{
- const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration();delete doc.adapters['material-acquisition'].discovery;
+ const {ctx,root}=await setup(),path=join(root,'adapters.yaml'),doc=await declaration(ctx);delete doc.adapters['material-acquisition'].discovery;
  await writeFile(path,stringify(doc));await expect(discoverComponents(ctx,{}, {registryPath:path})).rejects.toThrow(/declaration.*invalid/i);
 });
 it('serves the same read-only catalogue over HTTP and the AI/MCP tool; unknown detail is 404',async()=>{

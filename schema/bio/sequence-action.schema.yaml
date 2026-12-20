@@ -414,6 +414,8 @@ oneOf:
       uniqueItems: true
       items:
         $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
+    targetSetRef:
+      $ref: https://computable-lab.com/schema/computable-lab/datatypes/revision-ref.schema.yaml
     searchDecisions:
       type: object
       additionalProperties: true

@@ -4,6 +4,11 @@ resultBytes: 8000
 readRounds: 2
 historyDecisions: 2
 historyTokens: 512
+# When a declared section is larger than resultBytes the read narrows instead of
+# truncating: first each oversized field becomes a bounded summary, then the ID
+# batch is paged. A read that still cannot fit is refused with a narrower request.
+narrowing:
+  summaryBytes: 1024
 instructions: >-
   Resolve navigation and journey targets against the surface registry before proposing an action.
   An exact registered destination satisfies lookup. Use lookup_surfaces for keywords, roles or a choice of destinations.
@@ -18,22 +23,39 @@ sections:
   inputs: [id, availability, startInputSchema, nativeInputSchema, contract.inputs, contract.prerequisites, contract.continuation.entry, dependencies]
   outputs: [id, availability, outputs, resultType, contract.continuation.outputs]
   transitions: [id, availability, contract.continuation.destinations, journeys]
+  operations: [id, availability, contract.operations, contract.composition]
+# Sections a journey-planner model request may carry for server-selected
+# candidates, plus the compact index entry every registered component keeps.
+# Compiler validation still runs against the authoritative registry.
+planning:
+  sections: [inputs, outputs, transitions]
+  indexFields: [id, contract.title, contract.version, availability]
+# Fields the active-component dialogue keeps for the component it is discussing.
+# Everything else stays server-side; deeper inspection uses bounded section reads.
+grounding:
+  fields: [id, owner, availability, surface, contract.title, contract.version, contract.purpose, contract.useWhen, contract.limitations, contract.inputs, contract.prerequisites, contract.continuation.entry, contract.continuation.destinations, contract.composition, outputs, resultType]
 navigationPrefixes: [take me to, navigate to, go to, open, switch to]
 scopeSuffixes: [for this run, for the current run]
 
 
 journeyLookup:
-  origins: [/splash, /]
+  # A '*' matches exactly one path segment, so '/runs/*/gc' admits the
+  # GC-scoped run threads (GC standard review lives at /runs/:runId/gc)
+  # without hardcoding any surface or route in the routing code.
+  origins: [/splash, /, /runs/*/gc]
   connectors: [then, and, followed by, before, after, next]
   maxPromptChars: 512
   maxRequestBytes: 8192
   timeoutMs: 8000
   maxTokens: 64
+  maxRouteSteps: 6
   instruction: >-
-    Match the scientist's complete request to an installed two-step workflow in the supplied list.
-    The first component must serve their starting need and its saved output must serve their second need.
-    Return its route ID only if both stages fit in that order. For a request to begin a workflow choose start.
+    Match the scientist's complete request to an installed declared workflow in the supplied list.
+    A route chains two or more stages through individually declared handoffs; every stage must fit
+    the request in the listed order. The first component must serve their starting need and each
+    saved output must serve the next stage. Return a route ID only if every stage fits in that
+    order. For a request to begin a workflow choose start.
     For a question about the path or an explicit request for a plan only choose describe.
     Return none for a negated stage, an instruction to skip review, a request about particular records
     or supplied scientific data requiring operations now, an unrelated question, or an uncertain match.
-    Choosing a route opens only the first workspace; it never imports, saves or executes the second stage.
+    Choosing a route opens only the first workspace; it never imports, saves or executes a later stage.

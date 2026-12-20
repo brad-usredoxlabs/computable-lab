@@ -80,12 +80,20 @@ export async function stageProtocolPublication(ctx:AppContext,actor:string,inten
  if(new Set(assignments.map(a=>a.category+'\0'+a.sourceId)).size!==assignments.length)throw new Error('A source resource has more than one role assignment.');
  for(const a of assignments){const field=config.resources[a.category]!.roleField,entries=(roles[field]??[]) as Record<string,unknown>[];if(!entries.some(entry=>entry.roleId===a.roleId))roles[field]=[...entries,{roleId:a.roleId,...(a.description?{description:a.description}:{})}]}
  working.roles=roles;working.title=intent.title;
+ // Declared publication option (protocol-library.schema.yaml #/$defs/publish):
+ // a step without a pinned realization graph auto-classifies as
+ // documentation-only instead of blocking publication. The auto-classified
+ // steps are listed in the review recordFields; the strict default is unchanged.
+ const autoDoc=intent.defaultUnrealizedToDocumentationOnly===true,autoClassified:string[]=[];
+ const executableStep=(step:Record<string,unknown>)=>step.realizationMode!=='documentation-only'&&(!autoDoc||Boolean(object(step.subGraphRef).id));
  const declaredBindings=intent.parameterBindings as Record<string,unknown>[]|undefined;
- if(declaredBindings){const keys=declaredBindings.map(b=>[b.stepId,b.eventId,b.path].join('\0'));if(new Set(keys).size!==keys.length)throw new Error('A scientific input has more than one parameter mapping.');if(declaredBindings.some(b=>!(working.steps as Record<string,unknown>[]).some(step=>step.stepId===b.stepId&&step.realizationMode!=='documentation-only')))throw new Error('A parameter mapping names an unknown executable step.')}
+ if(declaredBindings){const keys=declaredBindings.map(b=>[b.stepId,b.eventId,b.path].join('\0'));if(new Set(keys).size!==keys.length)throw new Error('A scientific input has more than one parameter mapping.');if(declaredBindings.some(b=>!(working.steps as Record<string,unknown>[]).some(step=>step.stepId===b.stepId&&executableStep(step))))throw new Error('A parameter mapping names an unknown executable step.')}
  const manifest=[];let executable=0;const usedAssignments=new Set<string>();
  for(const step of working.steps as Record<string,unknown>[]){
   const stepId=String(step.stepId);if(step.realizationMode==='documentation-only'){if(object(step.subGraphRef).id)throw new Error('Documentation-only steps cannot contain a graph.');manifest.push({stepId,mode:'documentation-only'});continue}
-  const ref=object(step.subGraphRef);if(!ref.id||!object(ref.revisionRef).id||ref.type!=='event-graph')throw new Error('Each executable step needs a reviewed, pinned event graph: '+stepId);
+  const ref=object(step.subGraphRef);
+  if(autoDoc&&!ref.id){autoClassified.push(stepId);manifest.push({stepId,mode:'documentation-only'});continue}
+  if(!ref.id||!object(ref.revisionRef).id||ref.type!=='event-graph')throw new Error('Each executable step needs a reviewed, pinned event graph: '+stepId);
   const original=await readLibraryPin(ctx,actor,ref as unknown as LibraryRef,true),gp=object(original.payload);assertShape(ctx,gp,config.graphSchema);
   const events=structuredClone(gp.events as Record<string,unknown>[]);if(!events.length)throw new Error('An executable step cannot publish an empty graph: '+stepId);assertNoActuals(events,config);
   for(const event of events){
@@ -116,7 +124,7 @@ export async function stageProtocolPublication(ctx:AppContext,actor:string,inten
  const request=String(intent.requestId),separator=request.lastIndexOf('-'),reviewId=request.slice(0,separator),reviewRevision=Number(request.slice(separator+1));
  const publication={version:1,reviewId,reviewRevision,sourceMethod:sourceRef,sourceRun:originRef,steps:manifest,dependencies:[...dependencies.values()].sort((a,b)=>a.id.localeCompare(b.id))};
  const result=await stageLocalMethod(ctx,actor,{sourceId:source.recordId,sourceRevision:parent.revisionRef as RevisionRef,source:baseline,working,review:{rationale:intent.rationale,substitutions:object(lp.overrides).substitutions??[],supersedesId:local.recordId},runId:run.recordId,...(lp.branch_resolution?{branchResolution:lp.branch_resolution as unknown[]}:{}),publication},now);
- return {...result,protocolMethodSaved:true,operation:intent.operation,procedureId:source.recordId,procedureRevisionRef:parent.revisionRef,runId:run.recordId,summary:'Publish '+String(intent.title)+' with '+manifest.length+' pinned steps.',publication:object((await ctx.store.get(result.localProtocolId))!.payload).publication,recordFields:[{label:'Research-use method',value:String(intent.title)},{label:'Step graphs and source dependencies',value:publication.dependencies.map(ref=>ref.id+' @ '+ref.revisionRef.id).join('\n')},{label:'Role assignments',value:assignments.map(a=>a.sourceId+' → '+a.roleId).join('\n')},{label:'Parameters and constraints',value:JSON.stringify(working.parameters??[])}]};
+ return {...result,protocolMethodSaved:true,operation:intent.operation,procedureId:source.recordId,procedureRevisionRef:parent.revisionRef,runId:run.recordId,summary:'Publish '+String(intent.title)+' with '+manifest.length+' pinned steps.',publication:object((await ctx.store.get(result.localProtocolId))!.payload).publication,recordFields:[{label:'Research-use method',value:String(intent.title)},{label:'Step graphs and source dependencies',value:publication.dependencies.map(ref=>ref.id+' @ '+ref.revisionRef.id).join('\n')},{label:'Role assignments',value:assignments.map(a=>a.sourceId+' → '+a.roleId).join('\n')},{label:'Parameters and constraints',value:JSON.stringify(working.parameters??[])},...(autoDoc&&autoClassified.length?[{label:'Auto-classified documentation-only steps',value:autoClassified.join('\n')}]:[])]};
 }
 
 /** Authorized native surface context: source candidates, reusable inputs and

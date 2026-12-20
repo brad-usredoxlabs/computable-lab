@@ -47,12 +47,26 @@ export interface BiologyAssignmentSummary {
   biologicalIntent?: string
 }
 
+/** Per-channel projection: the same wells can hold different roles on
+ * different acquisition channels of the same plate (controls are bound to
+ * (Context, Channel), never to well coordinates alone). */
+export interface ChannelAssignmentSummary {
+  contextId: string
+  readoutDefRef?: { id: string; label?: string }
+  roleType: string
+  label: string
+  assignmentId: string
+}
+
 export interface UseBiologyModeResult {
+  contexts: MeasurementContextRecord[]
   activeContext: MeasurementContextRecord | null
   assignments: WellRoleAssignmentRecord[]
   allAssignments: WellRoleAssignmentRecord[]
   assignmentsByContext: Record<string, WellRoleAssignmentRecord[]>
   assignmentsByWell: Record<string, BiologyAssignmentSummary[]>
+  /** wellId -> readoutDefRef id -> role summaries (channel-bound roles). */
+  assignmentsByWellAndChannel: Record<string, Record<string, ChannelAssignmentSummary[]>>
   assignmentCounts: Record<string, Record<string, number>>
   totalAssignmentCount: number
   wellGroups: WellGroupRecord[]
@@ -179,6 +193,30 @@ export function useBiologyMode(args: {
     return entries
   }, [assignments])
 
+  const assignmentsByWellAndChannel = useMemo(() => {
+    const entries: Record<string, Record<string, ChannelAssignmentSummary[]>> = {}
+    for (const [contextId, contextAssignments] of Object.entries(assignmentsByContext)) {
+      for (const assignment of contextAssignments) {
+        const readoutKey = assignment.readout_def_ref?.id ?? '__unbound__'
+        for (const subject of assignment.subject_refs || []) {
+          const parsed = toWellKey(subject.id)
+          if (!parsed) continue
+          const byChannel = entries[parsed.wellId] ?? (entries[parsed.wellId] = {})
+          const list = byChannel[readoutKey] ?? (byChannel[readoutKey] = [])
+          if (list.some(item => item.assignmentId === assignment.id)) continue
+          list.push({
+            contextId,
+            ...(assignment.readout_def_ref ? { readoutDefRef: { id: assignment.readout_def_ref.id, ...(assignment.readout_def_ref.label ? { label: assignment.readout_def_ref.label } : {}) } } : {}),
+            roleType: assignment.role_type,
+            label: assignment.role_type.replace(/_/g, ' '),
+            assignmentId: assignment.id,
+          })
+        }
+      }
+    }
+    return entries
+  }, [assignmentsByContext])
+
   const buildOverlayEntries = (labwareId: string | undefined): BiologyOverlayEntry[] => {
     if (!labwareId) return []
     const deduped = new Map<string, BiologyOverlayEntry>()
@@ -199,11 +237,13 @@ export function useBiologyMode(args: {
   }
 
   return {
+    contexts,
     activeContext,
     assignments,
     allAssignments,
     assignmentsByContext,
     assignmentsByWell,
+    assignmentsByWellAndChannel,
     assignmentCounts,
     totalAssignmentCount: allAssignments.reduce((sum, assignment) => sum + assignment.subject_refs.length, 0),
     wellGroups,

@@ -1,5 +1,7 @@
 # SOUL.md
 
+Start with [What is computable-lab?](specifications/what-is-computable-lab.md) and the [foundational principles](specifications/computable-lab-principles.md). When working on a journey, follow the scientist’s original request through any detour and back to the experiment. Ground a completion claim in the saved record or result the scientist can reopen.
+
 ## Agent Modes
 
 **Default mode: Analyze, converse, and submit specs.** The primary workflow is to understand the codebase, discuss approaches, and drop spec `.md` files into `~/.hermes/specs/inbox/` for the kanban pipeline (architect → coder → reviewer → browser-reviewer) to process asynchronously.

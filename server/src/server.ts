@@ -206,6 +206,7 @@ import { LabSyncWorker, isLabSyncConfigured } from './lab-sync/LabSyncWorker.js'
 import { createLabSyncHandlers } from './api/handlers/LabSyncHandlers.js';
 import { createOwnershipPolicyHandlers } from './api/handlers/OwnershipPolicyHandlers.js';
 import { createPermissionsHandlers } from './api/handlers/PermissionsHandlers.js';
+import { createWorkspaceContextAccessHandlers } from './api/handlers/WorkspaceContextAccessHandlers.js';
 
 /**
  * Null extractor that returns empty results with a diagnostic.
@@ -857,6 +858,7 @@ export async function createServer(
   // pattern as requestRunWarm / setWriteHook). Direct store.update writers
   // that flip a managed record's state without the API gate get audited.
   ctx.store.setLifecycleBypassAudit({ engine: ctx.lifecycleEngine, audit: auditService });
+  let inquiryModel: import('./knowledge/InquiryRead.js').InquiryModel | undefined;
   const recordHandlers = createRecordHandlers(
     ctx.store,
     ctx.indexManager,
@@ -870,6 +872,7 @@ export async function createServer(
       actionProvenance:()=>ctx.actionProvenance,
       authorizationService: ctx.authorizationService,
       ownershipPolicyService: ctx.ownershipPolicyService,
+      inquiryModel: () => inquiryModel,
       roleResolver,
       auditService,
       // Declarative authoring gates (*.lint.yaml `authoring:` blocks).
@@ -1067,12 +1070,25 @@ export async function createServer(
     bundleService: ctx.policyBundleService,
     resolveRequestUser: async (request) => ctx.localIdentityService?.resolveRequestUser(request) ?? null,
   });
+  // Workspace-context Access panel: narrow self-only, target-scoped capability
+  // read — every capability is a real AuthorizationService.canAccess decision
+  // for the resolved viewer (never the org aggregate).
+  const workspaceContextAccessHandlers = createWorkspaceContextAccessHandlers({
+    store: ctx.store,
+    identityService: ctx.localIdentityService,
+    authorizationService: ctx.authorizationService,
+  });
   const signatureHandlers = createSignatureHandlers({
     store: ctx.store,
     credentialStore: ctx.credentialStore,
     identityService: ctx.localIdentityService,
     authorizationService: ctx.authorizationService,
     auditService,
+    // Plan 4 (M1.1): live bundle accessor — POL-REGULATED denies header-only
+    // identity on signature minting (same live pattern as RecordHandlers).
+    getPolicySettings: () => ctx.policyBundleService.resolveSettings(
+      ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_APP_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'
+    ),
   });
   const uiHandlers = createUIHandlers(ctx.uiSpecLoader, ctx.store, ctx.schemaRegistry, ctx.localIdentityService);
 
@@ -1297,6 +1313,7 @@ export async function createServer(
     aiIngestionHandlersImpl = createAiIngestionHandlers(undefined, undefined, ctx.store);
     aiRecordDraftHandlersImpl = undefined;
     currentOrchestrator = undefined;
+    inquiryModel = undefined;
     currentWarmup = undefined;
     chatWarm?.close();chatWarm=undefined;
     protocolIdeAiDeps.current = undefined;
@@ -1459,6 +1476,7 @@ export async function createServer(
         },
       );
       currentOrchestrator = orchestrator;
+      inquiryModel = { client: inferenceClient, model: inferenceConfig.model };
       // Wire the orchestrator into the protocol-builder handlers (for draft endpoint).
       pbOrchestratorRef.current = orchestrator;
       currentWarmup = createPromptWarmupManager({
@@ -1830,6 +1848,7 @@ export async function createServer(
       permissionsHandlers,
       lifecycleHandlers,
       signatureHandlers,
+      workspaceContextAccessHandlers,
       metaHandlers,
       protocolHandlers,
       protocolIdeHandlers,

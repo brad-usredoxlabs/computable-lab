@@ -3,7 +3,8 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {AppContext} from '../server.js';
 import type {RecordEnvelope} from '../store/types.js';
-import {contentHash,object,token,RecordRevisionService} from '../revisions/RecordRevisionService.js';
+import type {ReadContext} from '../readContext.js';
+import {contentHash, object, token, RecordRevisionReader} from '../revisions/RecordRevisionService.js';
 import {retryRecordDecision} from '../transactions/recordOperation.js';
 import {AgentTaskRuntime,AgentRuntimeError} from '../agent-runtime/AgentTaskRuntime.js';
 import {taskRoot} from '../agent-runtime/WorkspaceTaskEntry.js';
@@ -18,7 +19,7 @@ import type {GcAnalysisDecision,GcDecisionSnapshot,GcDecisionSource,GcDecisionVi
 import type {GcStandardPin} from './GcAnnotatedStandard.js';
 export const GC_FINALIZATION='https://computable-lab.com/schema/computable-lab/workflow/gc-finalization.schema.yaml';
 export const ANALYSIS_DECISION='https://computable-lab.com/schema/computable-lab/analysis-decision.schema.yaml';
-export function gcFinalizationPolicy(ctx:Pick<AppContext,'validator'>){
+export function gcFinalizationPolicy(ctx:{validator:ReadContext['validator']}){
  const value=parse(readFileSync(new URL('../../../config/analysis/gc-finalization.yaml',import.meta.url),'utf8'));
  if(!ctx.validator.validate(value,GC_FINALIZATION).valid)throw new AgentRuntimeError('The GC final Save contract is invalid.',503);
  return value as {component:string;freezeOperation:string;saveOperation:string;decisionSchema:string;snapshotSchema:string;defaultTitle:string;includeStandard:boolean;minimumSuccessfulSamples:number;minimumIncludedPeaks:number;interpretation:string;outputs:Record<'collection'|'comparison'|'report',{schema:string;kind:string;prefix:string}>};
@@ -29,13 +30,20 @@ async function activeOwner(ctx:AppContext,actor:string,owner:WorkingSession['tas
  if(task?.taskId!==owner.taskId||action?.actionId!==owner.actionId||action.adapterId!==component||action.input.runId!==runId||!['pending','saving'].includes(action.status))throw new AgentRuntimeError('This Save belongs to a different active scientific task.',409);
 }
 
-export async function readAnalysisDecision(ctx:AppContext,actor:string,raw:unknown,options:{currentInput?:boolean;verifyEvidence?:boolean}={}){
+/** Read the frozen decision, validate its identity and re-verify current read
+ * access for every original source. No task-state or working-session guards:
+ * those live in readAnalysisDecision, which writers use before a Save. */
+export async function readAnalysisDecisionCore(ctx:ReadContext,actor:string,raw:unknown){
  if(!ctx.validator.validate(raw,ANALYSIS_DECISION+'#/$defs/reference').valid)throw new AgentRuntimeError('Choose an exact frozen analysis decision.',400);
- const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'analysis-decision'),revision=await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision'),frozen=await new RecordRevisionService(ctx.store).read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcAnalysisDecision,policy=gcFinalizationPolicy(ctx);
+ const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'analysis-decision'),revision=await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision'),frozen=await new RecordRevisionReader(ctx.store).read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcAnalysisDecision,policy=gcFinalizationPolicy(ctx);
  if(!ctx.validator.validate(payload,policy.decisionSchema).valid||!ctx.validator.validate(payload.snapshot,policy.snapshotSchema).valid||payload.snapshotSchema!==policy.snapshotSchema||payload.component!==policy.component||contentHash(record.payload)!==frozen.payload.contentHash||decisionIdentity(payload)!==payload.decisionHash)throw new AgentRuntimeError('The frozen analysis decision changed or is invalid.',409);
  // Signatures and reports retain immutable snapshots; current read access is
  // still required for every original source, even on historical exports.
  for(const source of payload.sources)await readGcRecord(ctx,actor,source.recordId);
+ return {record,revision,payload,ref};
+}
+export async function readAnalysisDecision(ctx:AppContext,actor:string,raw:unknown,options:{currentInput?:boolean;verifyEvidence?:boolean}={}){
+ const {record,revision,payload,ref}=await readAnalysisDecisionCore(ctx,actor,raw);
  if(options.currentInput){
   if(payload.owner!==actor)throw new AgentRuntimeError('This decision belongs to another scientist.',403);
   await activeOwner(ctx,actor,payload.taskOwner,payload.component,payload.runId);
@@ -43,7 +51,7 @@ export async function readAnalysisDecision(ctx:AppContext,actor:string,raw:unkno
   if(p.owner!==actor||p.sessionId!==payload.sessionId||p.version!==payload.workingVersion||p.configurationHash!==payload.configurationHash)throw new AgentRuntimeError('Analysis inputs changed. Return to the viewer and review its current values; your working data are retained.',409);
  }
  if(options.verifyEvidence){
-  const savedSession=await new RecordRevisionService(ctx.store).read(payload.workingRevisionRef.revisionRef,payload.sessionId),session=object(savedSession.payload.snapshot) as unknown as WorkingSession;
+  const savedSession=await new RecordRevisionReader(ctx.store).read(payload.workingRevisionRef.revisionRef,payload.sessionId),session=object(savedSession.payload.snapshot) as unknown as WorkingSession;
   if(session.owner!==actor||session.id!==payload.sessionId||session.component!==payload.component||session.runId!==payload.runId||contentHash(session.taskOwner)!==contentHash(payload.taskOwner)||session.version!==payload.workingVersion||contentHash(session.configuration)!==payload.configurationHash)throw new AgentRuntimeError('The frozen working version is inconsistent.',409);
   const reconstructed=await frozenSnapshot(ctx,actor,session);
   if(reconstructed.evidence.evidenceHash!==payload.evidenceHash||contentHash(reconstructed.snapshot)!==contentHash(payload.snapshot)||contentHash([...reconstructed.pins.values()].sort((a,b)=>a.recordId.localeCompare(b.recordId)))!==contentHash(payload.sources))throw new AgentRuntimeError('A frozen source or calculation changed. Review the current evidence without reselecting your samples.',409);

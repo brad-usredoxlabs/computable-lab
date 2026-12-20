@@ -9,6 +9,8 @@ import { CompoundClassPanel, type CompoundClass } from './CompoundClassPanel';
 import { RelatedRecordsCard } from '../components/registry/RelatedRecordsCard';
 import { RecordProvenanceCard } from '../components/registry/RecordProvenanceCard';
 import { DocumentControlBar } from '../components/registry/DocumentControlBar';
+import { EmpiricalCompetency } from '../qms/EmpiricalCompetency';
+import { DeviationDraftPanel } from '../qms/DeviationAndAuditorPacket';
 import { DocumentShell, DocumentShellHeader } from '../editor/taptab/DocumentShell';
 import { deriveSchemaNode } from '../browser/SchemaTree';
 import type { SchemaNode } from '../browser/SchemaTree';
@@ -1038,6 +1040,19 @@ export default function RecordRegistryPage() {
                 dirty={dirty}
                 onStateChanged={refreshSelectedRecord}
               />
+            )}
+            {/* Plan 4 (M2/M3): evidence-backed competency readout for
+                training-record details — qualification basis + linked EVD-*
+                provenance, resolved through the ordinary record API. */}
+            {(selectedRecord.payload as { kind?: string } | undefined)?.kind === 'training-record' && (
+              <EmpiricalCompetency recordId={selectedRecord.recordId} />
+            )}
+            {/* Controls & QMS Plan 5: evidence-pinned DEV-* draft review card
+                for a failed control (assessment: refutes). Preview is pure;
+                Accept is an explicit human action. */}
+            {(selectedRecord.payload as { kind?: string; assessment?: string } | undefined)?.kind === 'evidence'
+              && (selectedRecord.payload as { assessment?: string } | undefined)?.assessment === 'refutes' && (
+              <DeviationDraftPanel evidenceId={selectedRecord.recordId} />
             )}
             {hasProjection ? (
               <ProjectionTapTabEditor

@@ -158,7 +158,10 @@ export function GcBaselinePanel({
   onUndo,
   matchedAreas,
 }: GcBaselinePanelProps) {
-  const fetcher = fetchRegistry ?? (() => api.gcBaselineMethods() as Promise<GcBaselineMethodRegistry>);
+  // The endpoint returns the declared method registry ({version, library,
+  // methods}); the shared client types its responses loosely as generic
+  // records, so the registry shape is asserted here at the single call site.
+  const fetcher = fetchRegistry ?? (() => api.gcBaselineMethods() as unknown as Promise<GcBaselineMethodRegistry>);
   const runner =
     runPreview ??
     ((async (input: {

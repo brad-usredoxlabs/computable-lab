@@ -15,6 +15,7 @@ import {GcTaskService} from './GcTaskService.js';
 import {taskRoot} from './WorkspaceTaskEntry.js';
 import {contentHash} from '../revisions/RecordRevisionService.js';
 import * as adapters from './InteractionAdapters.js';
+import {loadInteractionAdapters} from './InteractionAdapters.js';
 const actor='USR-CONTRACT',fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{vi.restoreAllMocks();await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 const tuple=(d:{draftId:string;revision:number;reviewHash:string})=>({draftId:d.draftId,revision:d.revision,reviewHash:d.reviewHash});
@@ -136,7 +137,7 @@ it('carries a novel schema-defined proposal through the shared AI path and real 
  const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
  f.ctx.validator.addSchema(fixturePayloadSchema,fixtureSchema);
  try{
-  const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+  const registry=await loadInteractionAdapters(f.ctx);
   const contract=nativeProposalContract(f.ctx,'gc-review',enrollFixture(registry.adapters['gc-review']))!;
   const installed=adapters.interactionAdapter;
   vi.spyOn(adapters,'interactionAdapter').mockImplementation(async(ctx,id)=>id==='gc-review'?registry.adapters['gc-review']:installed(ctx,id));
@@ -165,7 +166,7 @@ it('refuses an invalid generic payload before native compilation and does not tr
  const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!;
  f.ctx.validator.addSchema(fixturePayloadSchema,fixtureSchema);
  try{
-  const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+  const registry=await loadInteractionAdapters(f.ctx);
   const contract=nativeProposalContract(f.ctx,'gc-review',enrollFixture(registry.adapters['gc-review']))!;
   vi.spyOn(InteractionController.prototype,'nativeProposalContract').mockResolvedValue(contract);
   const compile=vi.spyOn(GcTaskService.prototype,'compileReview');
@@ -182,7 +183,7 @@ it('withholds generic answer text when native fields change during inference',as
  const f=await setup(),view=await f.service.get(f.owner.conversationId),task=view.state.tasks[0]!,action=task.actions[0]!,events:any[]=[];
  f.ctx.validator.addSchema(fixturePayloadSchema,fixtureSchema);
  try{
-  const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+  const registry=await loadInteractionAdapters(f.ctx);
   vi.spyOn(InteractionController.prototype,'nativeProposalContract').mockResolvedValue(nativeProposalContract(f.ctx,'gc-review',enrollFixture(registry.adapters['gc-review']))!);
   await expect(new ChatTaskService(f.ctx,taskRoot(f.ctx)).run(actor,'Explain the current fields','analysis',{runId:'RUN-GC-TASK',labwares:[],availableVerbs:[],eventSummary:'',agentTaskTurn:{...f.owner,actionId:action.actionId,expectedRevision:view.state.revision,purpose:'continue'},journeyThread:{endpoint:'event-editor',scope:'RUN-GC-TASK',threadId:'gc-contract',messageId:'generic-stale-prose',originRoute:'/runs/RUN-GC-TASK/gc'}},async(forward)=>{
    forward!({type:'text_delta',delta:'Outdated answer which must not be published.'});

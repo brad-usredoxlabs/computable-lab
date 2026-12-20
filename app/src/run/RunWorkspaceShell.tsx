@@ -15,9 +15,19 @@ export interface RunWorkspaceShellProps {
   rightPane?: ReactNode
   rightPaneHasChat?: boolean
   controls?: ReactNode
+  /** Principle 14: the run workspace's PRIMARY actions (mode switch, deck
+   *  editor door) stay visible by default. They render beside — never inside
+   *  — the contextual "Run controls" menu, which holds secondary controls. */
+  primaryControls?: ReactNode
 }
 
-export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasChat, controls }: RunWorkspaceShellProps) {
+export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasChat, controls, primaryControls }: RunWorkspaceShellProps) {
+  const workspaceControls = primaryControls || controls ? (
+    <>
+      {primaryControls ? <div className="run-workspace-primary-controls">{primaryControls}</div> : null}
+      {controls ? <WorkspaceControlsMenu label="Run controls">{controls}</WorkspaceControlsMenu> : null}
+    </>
+  ) : undefined
   return (
     <AppShell
       brand="Run Workspace"
@@ -27,7 +37,7 @@ export function RunWorkspaceShell({ children, navPane, rightPane, rightPaneHasCh
       {...(rightPaneHasChat ? { rightPaneHasChat } : {})}
       {...(navPane ? { navPane } : {})}
       {...(rightPane ? { rightPane } : {})}
-      {...(controls ? { workspaceControls: <WorkspaceControlsMenu label="Run controls">{controls}</WorkspaceControlsMenu> } : {})}
+      {...(workspaceControls ? { workspaceControls } : {})}
     />
   )
 }

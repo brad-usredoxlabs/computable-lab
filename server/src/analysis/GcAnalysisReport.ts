@@ -2,8 +2,9 @@ import type {GcDecisionSnapshot} from './GcDecisionTypes.js';
 import {readFrozenGcResult,frozenGcReportJson,asFrozenReport} from './GcFrozenReports.js';
 import type {FastifyInstance} from 'fastify';
 import type {AppContext} from '../server.js';
+import type {ReadContext} from '../readContext.js';
 import type {AclSnapshot} from '../security/AuthorizationService.js';
-import {contentHash,object,RecordRevisionService} from '../revisions/RecordRevisionService.js';
+import {RecordRevisionReader, contentHash, object, RecordRevisionService} from '../revisions/RecordRevisionService.js';
 import {readGcRecord,writeGcRecord,gcPin} from './GcWorkflow.js';
 import {readGcComparison,verifyGcComparisonSources} from './GcComparison.js';
 import {computeGcSampleSummary,type GcSampleSummary} from './GcSampleSummary.js';
@@ -56,11 +57,11 @@ export async function stageGcReport(ctx:AppContext,actor:string,intent:Record<st
 }
 
 /** A report is admitted by its exact native receipt and source comparison, never by a browser flag. */
-export async function readGcReport(ctx:AppContext,actor:string,raw:unknown,full=false,snapshot?:AclSnapshot){
+export async function readGcReport(ctx:ReadContext,actor:string,raw:unknown,full=false,snapshot?:AclSnapshot){
  const acl=snapshot??await ctx.authorizationService.buildAclSnapshot();
  if(!ctx.validator.validate(raw,GC_REPORT_SCHEMA+'#/$defs/reference').valid)throw new Error('Choose an accepted, revision-pinned GC report.');
  const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-analysis-report',acl);
- await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',acl);const frozen=await new RecordRevisionService(ctx.store).read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcReport;
+ await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',acl);const frozen=await new RecordRevisionReader(ctx.store).read(ref.revisionRef,ref.id),payload=frozen.payload.snapshot as unknown as GcReport;
  if(!ctx.validator.validate(payload,GC_REPORT_SCHEMA).valid||contentHash(record.payload)!==frozen.payload.contentHash)throw new Error('The accepted GC report changed.');
  if(payload.schemaVersion===2){const saved=await readFrozenGcResult(ctx,actor,raw,'report');return {...saved,payload:asFrozenReport(saved.payload),sources:null};}
  const receipt=object((await readGcRecord(ctx,actor,payload.review.draftId,'form-draft',acl)).payload),compiled=object(receipt.compiled),writes=compiled.writes;

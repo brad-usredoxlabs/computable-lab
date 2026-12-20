@@ -68,7 +68,7 @@ function stubRouteOptions(store: RecordStore) {
   const noop = async () => ({})
   return {
     recordHandlers: {
-      listRecords: noop, listRevisions: noop, draftCopy: noop, acceptGraph: noop,
+      listDanglingReferences: noop, listRecords: noop, readInquiry: noop, listRevisions: noop, draftCopy: noop, acceptGraph: noop,
       getRecord: noop, createRecord: noop, updateRecord: noop, deleteRecord: noop,
       listClaims: noop, checkClaimDuplicates: noop,
     } as never,

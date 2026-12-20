@@ -326,7 +326,7 @@ describe('AgentOrchestrator — sequences workspace_action turns (ONE emit path)
     const declared = ['Alpha', 'Beta'];
     const { requests } = await runSequencesTurn(
       { intent: 'workspace_action', action: { action: 'open-surface', surface: 'sequences', target: { kind: 'sequence-tab', tab: 'Analysis' } } },
-      { store: mutationTripwire(), surfaces: { get: () => ({ tabs: [...declared] }), list: () => [{ id: 'sequences' }] } },
+      { store: mutationTripwire(), surfaces: { get: () => ({ tabs: [...declared] }), list: () => [{ id: 'sequences', label: 'Sequences' }] } },
     );
     const system = requests[0]?.messages.find((m) => m.role === 'system')?.content ?? '';
     expect(system).toContain('intent=workspace_action');
@@ -346,7 +346,7 @@ describe('AgentOrchestrator — sequences workspace_action turns (ONE emit path)
   it('GUIDANCE (B4): with NO declared tabs the navigation bullet is absent (no invented vocabulary)', async () => {
     const { requests } = await runSequencesTurn(
       { intent: 'workspace_action', action: { action: 'open-surface', surface: 'sequences', target: { kind: 'sequence-tab', tab: 'Analysis' } } },
-      { store: mutationTripwire(), surfaces: { get: () => null, list: () => [{ id: 'sequences' }] } },
+      { store: mutationTripwire(), surfaces: { get: () => null, list: () => [{ id: 'sequences', label: 'Sequences' }] } },
     );
     const system = requests[0]?.messages.find((m) => m.role === 'system')?.content ?? '';
     expect(system).not.toContain('sequence-tab');
@@ -451,7 +451,7 @@ describe('SEQ2FIX2 — routing rule, repair nudge, narration (gate D1/D2/D3/D5)'
   it('T2 flip (B-2): the negative examples ride the registry tabs list — swap the data, the guidance follows', async () => {
     const { requests } = await runSequencesTurn(tabActionArgs, {
       store: mutationTripwire(),
-      surfaces: { get: () => ({ tabs: ['Alpha', 'Beta'] }), list: () => [{ id: 'sequences' }] },
+      surfaces: { get: () => ({ tabs: ['Alpha', 'Beta'] }), list: () => [{ id: 'sequences', label: 'Sequences' }] },
     });
     const system = requests[0]?.messages.find((m) => m.role === 'system')?.content ?? '';
     expect(system).toContain('"switch to the Alpha tab"');
@@ -498,16 +498,11 @@ describe('SEQ2FIX2 — routing rule, repair nudge, narration (gate D1/D2/D3/D5)'
     expect(result.sequenceProposal).toMatchObject({ operation: 'save_sequence' });
   });
 
-  it('T3 (D5): sequences status narration names the ACTUAL forced tool (agent_intent), never compile_event_graph_draft', async () => {
+  it('does not announce a compiler call before receiving a model decision', async () => {
     const { events } = await runSequencesTurn(tabActionArgs, { store: mutationTripwire() });
-    const statuses = events.filter((e) => e.type === 'status').map((e) => String(e.message ?? ''));
-    const skip = statuses.find((m) => /Skipping compiler preflight/.test(m));
-    expect(skip, 'the sequences turn emits the skip-preflight status').toBeDefined();
-    expect(skip).toContain(AGENT_INTENT_TOOL_NAME);
-    expect(skip).not.toContain(COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME);
-    const sent = statuses.find((m) => /AI request sent/.test(m));
-    expect(sent, 'the sequences turn emits the request-sent status').toBeDefined();
-    expect(sent).toContain(AGENT_INTENT_TOOL_NAME);
-    expect(sent).not.toContain(COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME);
+    const statuses = events.filter(e => e.type === 'status').map(e => String(e.message));
+    expect(statuses).toContain('Reviewing current context…');
+    expect(statuses).toContain('Preparing response…');
+    expect(statuses.join(' ')).not.toContain(COMPILE_EVENT_GRAPH_DRAFT_TOOL_NAME);
   });
 });

@@ -13,6 +13,7 @@ import type {MaterialTaskCompile} from './MaterialTaskService.js';
 import {COMPOSITION_SCHEMA,actionInComposition,type CompositionRequest,type CompositionProposal,type CompositionProposer} from './compositionTypes.js';
 import type {AgentTaskState,RuntimeTask} from './types.js';
 import type {EditorContext} from '../ai/types.js';
+import {projectCatalogueForPlanning} from '../ai/surfaceDiscovery.js';
 import {CompositionProposalError} from './CompositionProposer.js';
 import type {CompilerDiagnostic} from '../compiler/types.js';
 
@@ -37,7 +38,10 @@ export class CompositionService {
     if(!input.instruction)throw new AgentRuntimeError('A journey proposal or explicit revision instruction is required.',400);
     if(!this.proposer)throw new AgentRuntimeError('The journey planner is temporarily unavailable.',503);
     const catalogue=await discoverComponents(this.ctx),candidates=await compositionCandidates(this.ctx,this.root,this.actor,state,task,catalogue);
-    try{proposal=await this.proposer({prompt:String(task.context.intentPrompt??task.prompt),instruction:input.instruction,components:catalogue,candidates,...(task.composition?{previous:{proposal:task.composition.proposal,steps:task.composition.steps.map(s=>({id:s.id,component:s.component,requestId:s.requestId,status:s.status})),currentStep:task.composition.currentStep}}:{})});}
+    // The model plans from declared sections of the selected candidates only. The
+    // authoritative catalogue stays server-side for compiler validation below.
+    const planning=projectCatalogueForPlanning(catalogue,candidates.map(candidate=>candidate.component));
+    try{proposal=await this.proposer({prompt:String(task.context.intentPrompt??task.prompt),instruction:input.instruction,components:planning,candidates,...(task.composition?{previous:{proposal:task.composition.proposal,steps:task.composition.steps.map(s=>({id:s.id,component:s.component,requestId:s.requestId,status:s.status})),currentStep:task.composition.currentStep}}:{})});}
     catch(error){
      proposal={};
      const detail=error instanceof CompositionProposalError?error.message:'The journey planner did not return a valid proposal.';

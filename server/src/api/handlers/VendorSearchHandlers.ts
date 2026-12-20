@@ -1,3 +1,4 @@
+import { discovery } from '../../ingestion/SourceDiscovery.js';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
@@ -81,6 +82,7 @@ export interface GraphLemurPdfSearchItem {
 }
 
 export interface GraphLemurPdfSearchResponse {
+  discovery?: { searchQuery: string; purpose: string; planned: boolean; ranked: boolean }
   items: GraphLemurPdfSearchItem[];
   configured: boolean;
   query: string;
@@ -950,6 +952,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
     async searchGraphLemurPdfs(
       request: FastifyRequest<{
         Querystring: {
+          purpose?: string;
           q?: string;
           vendors?: string;
           limit?: string;
@@ -981,8 +984,10 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       const includeDomains = includeDomainsForVendors(vendors);
 
       try {
+        const plan = request.query.purpose && q.length <= 500
+          ? await discovery(getAppConfig(), q, request.query.purpose) : undefined;
         const response = await exaSearch(resolvedConfig, {
-          query: graphLemurQuery(q),
+          query: plan?.searchQuery ?? graphLemurQuery(q),
           searchType: 'auto',
           numResults: Math.min(limit * 2, 25),
           ...(includeDomains?.length ? { includeDomains } : {}),
@@ -995,16 +1000,21 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
           .map((entry, index) => shapeGraphLemurPdfResult(entry, index))
           .filter((entry): entry is GraphLemurPdfSearchItem => Boolean(entry))
           .filter((entry) => {
-            const key = entry.url.toLowerCase();
+            let parsed: URL;
+            try { parsed = new URL(entry.url); } catch { return false; }
+            if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) return false;
+            parsed.hash = '';
+            const key = parsed.href;
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
           })
           .slice(0, limit);
+        const ranked = plan ? await plan.rank(items) : { items };
         return {
           configured: true,
           query: q,
-          items,
+          ...ranked,
           vendors: vendors.map((vendor) => ({ vendor, success: true })),
         };
       } catch (err) {

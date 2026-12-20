@@ -18,6 +18,7 @@ import {loadAllSchemas} from '../schema/SchemaLoader.js';
 import {createSchemaRegistry} from '../schema/SchemaRegistry.js';
 import {createValidator} from '../validation/AjvValidator.js';
 import { getCompoundClassRegistry } from '../registry/CompoundClassRegistry.js';
+import {readComponentDeclarationData} from '../agent-runtime/InteractionAdapters.js';
 
 const ROOT = resolve(__dirname, '../../..');
 
@@ -243,14 +244,10 @@ describe('GC standard review — calibration approval', () => {
 });
 
 describe('GC adapter declarations expose the new operations', () => {
-  it('registers identify-gc-standard and approve-gc-calibration with resolvable request schemas', () => {
-    const manifest = parse(readFileSync(resolve(ROOT, 'config/agent/interaction-adapters.yaml'), 'utf8')) as {
-      adapters?: Record<
-        string,
-        { discovery?: { operations?: Array<{ id: string; requestSchema?: string }> } }
-      >;
-    };
-    const operations = Object.values(manifest.adapters ?? {}).flatMap(
+  it('registers identify-gc-standard and approve-gc-calibration with resolvable request schemas', async () => {
+    // Component declarations are authored one per file under config/agent/components.
+    const manifest = await readComponentDeclarationData();
+    const operations = Object.values(manifest).flatMap(
       (entry) => entry.discovery?.operations ?? [],
     );
     for (const id of ['identify-gc-standard', 'approve-gc-calibration']) {

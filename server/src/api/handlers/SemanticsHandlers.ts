@@ -6,6 +6,12 @@ import { getInstrumentRegistry, type InstrumentDefinition } from '../../registry
 import { getReadoutDefinitionRegistry, type ReadoutDefinition } from '../../registry/ReadoutDefinitionRegistry.js';
 import { getAssayDefinitionRegistry, type AssayDefinition } from '../../registry/AssayDefinitionRegistry.js';
 import { RoleAssignmentService, DesignationError, type RoleDesignation } from '../../semantics/RoleAssignmentService.js';
+import { ControlEvidenceService, ControlEvaluationError, type ControlEvaluationRequest } from '../../semantics/ControlEvidenceService.js';
+import { DeviationDrafter, DeviationDrafterError, type DeviationDraftInput, type DeviationAcceptInput } from '../../semantics/DeviationDrafter.js';
+import { DEFAULT_CONFIG } from '../../config/types.js';
+import { ControlLabMemory } from '../../semantics/ControlLabMemory.js';
+import { ControlTranslator } from '../../semantics/ControlTranslator.js';
+import { deriveWellContext } from '../../semantics/deriveWellContext.js';
 import { contentHash } from '../../revisions/RecordRevisionService.js';
 
 type RefShape = {
@@ -376,6 +382,126 @@ export function createSemanticsHandlers(ctx: AppContext) {
       return { items, versions: Object.fromEntries(items.map(item => [String(item.id), contentHash(item)])) };
     },
 
+    /**
+     * Read-only preview of the deterministic well-context derivation for a
+     * measurement context's source + selected wells (or a non-plate subject).
+     * Zero writes: opens the popover without committing any record.
+     */
+    async previewWellContext(
+      request: FastifyRequest<{ Querystring: { measurementContextRef?: string; wells?: string; subjectId?: string; subjectType?: string } }>,
+      reply: FastifyReply,
+    ): Promise<{ derived: unknown; eventGraphRef?: unknown; versions: Record<string, string> } | ApiError> {
+      const measurementContextRef = stringValue(request.query.measurementContextRef);
+      if (!measurementContextRef) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'measurementContextRef is required' };
+      }
+      const record = await ctx.store.get(measurementContextRef);
+      const payload = payloadOf(record);
+      if (!record || !payload || payload.kind !== 'measurement-context') {
+        reply.status(404);
+        return { error: 'NOT_FOUND', message: `The measurement context is missing: ${measurementContextRef}.` };
+      }
+      const wells = (stringValue(request.query.wells) ?? '')
+        .split(',').map((entry) => entry.trim()).filter(Boolean);
+      const subjectId = stringValue(request.query.subjectId);
+      const subjectType = stringValue(request.query.subjectType);
+      if (wells.length === 0 && !subjectId) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'Select wells (wells) or a non-plate subject (subjectId) to preview.' };
+      }
+      const sourceRef = refValue(payload.source_ref);
+      const derived = await deriveWellContext(ctx.store, {
+        sourceRef: { id: sourceRef?.id ?? measurementContextRef },
+        wellIds: wells,
+        ...(subjectId ? { subjectRef: { id: subjectId, type: subjectType ?? 'sample' } } : {}),
+      });
+      return {
+        derived,
+        ...(derived.event_graph_ref ? { eventGraphRef: derived.event_graph_ref } : {}),
+        versions: { [measurementContextRef]: contentHash(payload) },
+      };
+    },
+
+    /**
+     * Controls Plan 3 (M1) — deterministic lab-memory pattern lookup.
+     * Read-only: computes the well-free context signature for the queried
+     * wells and returns prior accepted control patterns (ACL-filtered).
+     * Zero writes, same friction law as the well-context preview.
+     */
+    async listControlPatterns(
+      request: FastifyRequest<{ Querystring: { measurementContextRef?: string; wells?: string; subjectId?: string; subjectType?: string; readoutDefRef?: string } }>,
+      reply: FastifyReply,
+    ) {
+      const measurementContextRef = stringValue(request.query.measurementContextRef);
+      if (!measurementContextRef) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'measurementContextRef is required' };
+      }
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      const actor = user?.userId ?? 'USR-system';
+      const wells = (stringValue(request.query.wells) ?? '')
+        .split(',').map((entry) => entry.trim()).filter(Boolean);
+      const subjectId = stringValue(request.query.subjectId);
+      if (wells.length === 0 && !subjectId) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'Select wells (wells) or a non-plate subject (subjectId) to look up lab patterns.' };
+      }
+      try {
+        const memory = new ControlLabMemory(ctx, actor);
+        const subjectType = stringValue(request.query.subjectType);
+        const readoutDefRef = stringValue(request.query.readoutDefRef);
+        const result = await memory.matchingPatterns(actor, {
+          measurementContextRef,
+          wells,
+          ...(subjectId ? { subjectRef: { id: subjectId, ...(subjectType ? { type: subjectType } : {}) } } : {}),
+          ...(readoutDefRef ? { readoutDefRef } : {}),
+        });
+        return result;
+      } catch (error) {
+        reply.status(500);
+        return { error: 'PATTERN_LOOKUP_FAILED', message: error instanceof Error ? error.message : 'Unable to look up lab patterns.' };
+      }
+    },
+
+    /**
+     * Controls Plan 3 (M2) — AI control translation through the
+     * deterministic compiler. Compile-only: zero record writes; Accept goes
+     * through the ordinary well-role-assignments POST (no second writer).
+     */
+    async proposeControlTranslation(
+      request: FastifyRequest<{ Body: { measurementContextRef?: string; wells?: string[]; subjectRef?: { id: string; type?: string }; readoutDefRef?: string; description?: string } }>,
+      reply: FastifyReply,
+    ) {
+      const body = isObject(request.body) ? request.body : {};
+      const measurementContextRef = stringValue(body.measurementContextRef);
+      const description = stringValue(body.description);
+      if (!measurementContextRef || !description) {
+        reply.status(400);
+        return { error: 'BAD_REQUEST', message: 'measurementContextRef and description are required' };
+      }
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      const actor = user?.userId ?? 'USR-system';
+      const subject = isObject(body.subjectRef) ? body.subjectRef : undefined;
+      const subjectId = stringValue(subject?.id);
+      const subjectType = stringValue(subject?.type);
+      const readoutDefRef = stringValue(body.readoutDefRef);
+      try {
+        const translator = new ControlTranslator(ctx, actor);
+        const result = await translator.compile({
+          measurementContextRef,
+          description,
+          ...(Array.isArray(body.wells) ? { wells: body.wells.filter((well): well is string => typeof well === 'string') } : {}),
+          ...(subjectId ? { subjectRef: { id: subjectId, ...(subjectType ? { type: subjectType } : {}) } } : {}),
+          ...(readoutDefRef ? { readoutDefRef } : {}),
+        });
+        return result;
+      } catch (error) {
+        reply.status(500);
+        return { error: 'TRANSLATION_FAILED', message: error instanceof Error ? error.message : 'Unable to translate the control description.' };
+      }
+    },
+
     async createWellRoleAssignment(
       request: FastifyRequest<{ Body: WellRoleAssignmentBody }>, reply: FastifyReply,
     ) {
@@ -392,6 +518,110 @@ export function createSemanticsHandlers(ctx: AppContext) {
         const known = error instanceof DesignationError;
         reply.status(known ? error.status : 500);
         return { error: known ? error.code : 'SAVE_FAILED', message: error instanceof Error ? error.message : 'Unable to record meaning.' };
+      }
+    },
+
+    /**
+     * Read-only preview of the control evaluation for one observable
+     * (Controls Plan 2, M2.1). Zero writes: renders the per-observable
+     * verdict without committing any record.
+     */
+    async previewControlEvaluation(
+      request: FastifyRequest<{ Body: ControlEvaluationRequest }>,
+      reply: FastifyReply,
+    ) {
+      try {
+        const service = new ControlEvidenceService(ctx, 'USR-system');
+        const result = await service.preview(request.body ?? { observable: undefined as never });
+        return result;
+      } catch (error) {
+        const known = error instanceof ControlEvaluationError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'EVALUATION_FAILED', message: error instanceof Error ? error.message : 'Unable to evaluate the control.' };
+      }
+    },
+
+    /**
+     * Explicit save/publish of the evaluated control as native EVD-*
+     * evidence (Controls Plan 2, M2.2). Idempotent by request hash;
+     * refuses stale sources with 409; enforces actor ACL.
+     */
+    async publishControlEvaluation(
+      request: FastifyRequest<{ Body: ControlEvaluationRequest }>,
+      reply: FastifyReply,
+    ) {
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      if (ctx.localIdentityService && !user?.userId) {
+        reply.status(401);
+        return { error: 'UNAUTHENTICATED', message: 'Sign in to publish control evidence.' };
+      }
+      try {
+        const service = new ControlEvidenceService(ctx, user?.userId ?? 'USR-system');
+        const result = await service.publish(request.body ?? { observable: undefined as never });
+        reply.status(result.created ? 201 : 200);
+        return { success: result.success, evidenceId: result.evidenceId, created: result.created, assessment: result.assessment };
+      } catch (error) {
+        const known = error instanceof ControlEvaluationError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'SAVE_FAILED', message: error instanceof Error ? error.message : 'Unable to publish control evidence.' };
+      }
+    },
+
+    /**
+     * Controls & QMS Plan 5 (M1): PURE preview of evidence-pinned deviation
+     * drafts from failed control evidence (EVD-* refutes) or expired
+     * calibration findings (CAL-*). Zero writes. The bundle-data gate
+     * (`deviationDrafting`) decides whether proposals are offered at all —
+     * POL-SANDBOX (deny) returns gated with zero proposals.
+     */
+    async previewDeviationDraft(
+      request: FastifyRequest<{ Body: DeviationDraftInput }>,
+      reply: FastifyReply,
+    ) {
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      try {
+        const service = new DeviationDrafter(ctx, user?.userId ?? 'USR-system', {
+          getPolicySettings: () => ctx.policyBundleService.resolveSettings(
+            ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'
+          ),
+        });
+        return await service.preview(request.body ?? {});
+      } catch (error) {
+        const known = error instanceof DeviationDrafterError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'DRAFT_PREVIEW_FAILED', message: error instanceof Error ? error.message : 'Unable to compile the deviation draft.' };
+      }
+    },
+
+    /**
+     * Controls & QMS Plan 5 (M1): explicit human ACCEPT of a compiled
+     * deviation draft. Writes the DEV-* through the ordinary governed
+     * store/lifecycle path with exact REV- pins. Accept alone is never a
+     * regulated signature — closure stays signature-gated (deviation-control
+     * lifecycle). Reject has no endpoint by design: Reject writes nothing.
+     */
+    async acceptDeviationDraft(
+      request: FastifyRequest<{ Body: DeviationAcceptInput }>,
+      reply: FastifyReply,
+    ) {
+      const user = await ctx.localIdentityService?.resolveRequestUser(request);
+      if (ctx.localIdentityService && !user?.userId) {
+        reply.status(401);
+        return { error: 'UNAUTHENTICATED', message: 'Sign in to accept a deviation draft.' };
+      }
+      try {
+        const service = new DeviationDrafter(ctx, user?.userId ?? 'USR-system', {
+          getPolicySettings: () => ctx.policyBundleService.resolveSettings(
+            ctx.appConfig?.lab?.policyBundleId ?? DEFAULT_CONFIG.lab?.policyBundleId ?? 'POL-SANDBOX'
+          ),
+        });
+        const result = await service.accept(request.body ?? {} as DeviationAcceptInput);
+        reply.status(result.created ? 201 : 200);
+        return { success: result.success, deviationId: result.deviationId, created: result.created };
+      } catch (error) {
+        const known = error instanceof DeviationDrafterError;
+        reply.status(known ? error.status : 500);
+        return { error: known ? error.code : 'SAVE_FAILED', message: error instanceof Error ? error.message : 'Unable to accept the deviation draft.' };
       }
     },
   };

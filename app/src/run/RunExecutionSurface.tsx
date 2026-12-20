@@ -12,6 +12,23 @@ import {computeLabwareStates,getWellState} from '../graph/lib/eventGraph'
 import './RunExecutionSurface.css'
 const obj=(value:unknown):Record<string,any>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,any>:{}
 const format=(value:unknown)=>typeof value==='object'?JSON.stringify(value,null,2):String(value??'')
+/** ISO instant → the value shape a datetime-local input accepts (browser-local wall time). */
+const toLocalInput=(iso:string):string=>{const date=new Date(iso);if(Number.isNaN(date.getTime()))return '';const pad=(n:number)=>String(n).padStart(2,'0');return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`}
+/** datetime-local wall time → ISO instant; '' when the value is not a valid date. */
+const fromLocalInput=(local:string):string=>{if(!local)return '';const date=new Date(local);if(Number.isNaN(date.getTime()))return '';return date.toISOString()}
+const LABELS:Record<string,string>={duration:'Duration',temperature:'Temperature',rpm:'Speed (rpm)',speed:'Speed',cycles:'Cycles',count:'Count',volume:'Volume',concentration:'Concentration'}
+/** One labeled, unit-aware actuals field for a planned scientific value. Scalars
+ *  render a single numeric input; {value,unit} objects render value + unit so the
+ *  biologist never hand-writes JSON or a bare number without its unit. */
+function ActualField({path,value,onChange}:{path:string;value:unknown;onChange:(next:unknown)=>void}){
+ const label=LABELS[path]??path
+ if(value!==null&&typeof value==='object'&&!Array.isArray(value)){
+  const field=obj(value)
+  return <><label>Actual {label}<input aria-label={`Actual ${label}`} type="number" step="any" value={field.value===''?'':String(field.value??'')} onChange={change=>onChange({...field,value:change.target.value===''?'':Number(change.target.value)})}/></label>
+   <label>{label} unit<input aria-label={`${label} unit`} value={String(field.unit??'')} onChange={change=>onChange({...field,unit:change.target.value})}/></label></>
+ }
+ return <label>Actual {label}<input aria-label={`Actual ${label}`} type="number" step="any" value={value===''||value==null?'':String(value)} onChange={change=>onChange(change.target.value===''?'':Number(change.target.value))}/></label>
+}
 /** The conversation and native fields share exactly one review/Accept flow.
  * Selecting a mode, cursor or replay boundary never performs execution. */
 export function RunExecutionSurface({runId,active,children}:{runId:string;active:boolean;children:ReactNode}){
@@ -56,9 +73,15 @@ export function RunExecutionSurface({runId,active,children}:{runId:string;active
     {event&&<div className="execution-operation"><h3>{getEventSummary(event)}</h3><p data-testid="execution-outcome">{outcomes[event.eventId]?outcomes[event.eventId].planOutcome.state+' · '+outcomes[event.eventId].planOutcome.observedAt+' · '+outcomes[event.eventId].actor.actorId:'No actual outcome recorded'}</p>
      {outcomes[event.eventId]?.planOutcome.reason&&<p>Reason: {outcomes[event.eventId].planOutcome.reason}</p>}
      {attempt.state==='running'&&!terminal&&<>
-      <label>Observed at (ISO time)<input aria-label="Observed at" value={observedAt} onChange={change=>editOutcome({observedAt:change.target.value})}/></label>
-      {obj(details.volume).unit&&<label>Actual volume ({String(obj(details.volume).unit)})<input aria-label="Actual volume" type="number" value={obj(details.volume).value??''} onChange={change=>editOutcome({actualDetails:{...details,volume:{...obj(details.volume),value:change.target.value===''?'':Number(change.target.value)}}})}/></label>}
-      <details><summary>Actual scientific values</summary><textarea aria-label="Actual scientific values" value={isOutcome&&typeof working.actualDetails==='string'?working.actualDetails:format(details)} onChange={change=>{let value:unknown=change.target.value;try{value=JSON.parse(change.target.value)}catch{}editOutcome({actualDetails:value})}}/></details>
+      <label>Observed at<input aria-label="Observed at" type="datetime-local" step={60} value={toLocalInput(observedAt)} onChange={change=>{const iso=fromLocalInput(change.target.value);if(iso)editOutcome({observedAt:iso});else if(change.target.value==='')editOutcome({observedAt:stamp})}}/>
+       <span data-testid="observed-timezone">Timezone: {Intl.DateTimeFormat().resolvedOptions().timeZone} · stored as UTC</span></label>
+      {/* Labeled, unit-aware actuals fields — the biologist records what was
+       observed in the units the plan declares, never by hand-writing JSON or a
+       bare ISO timestamp (criterion 5). The raw payload stays available behind
+       an OPTIONAL technical detail for instrument exports. */}
+      {Object.entries(obj(event?.details)).filter(([path])=>['duration','temperature','rpm','speed','cycles','count','volume','concentration'].includes(path)).map(([path,value])=>
+       <ActualField key={path} path={path} value={value} onChange={next=>editOutcome({actualDetails:{...details,[path]:next}})}/>)}
+      <details><summary>Technical detail (raw values — optional)</summary><textarea aria-label="Actual scientific values" value={isOutcome&&typeof working.actualDetails==='string'?working.actualDetails:format(details)} onChange={change=>{let value:unknown=change.target.value;try{value=JSON.parse(change.target.value)}catch{}editOutcome({actualDetails:value})}}/></details>
       <label>Deviation relevance<select aria-label="Deviation relevance" value={String(working.severity??'')} onChange={change=>editOutcome({severity:change.target.value})}><option value="">Choose when values differ</option><option value="minor">Minor · within declared tolerance</option><option value="significant">Significant · analyzable change</option><option value="major">Major · interpretation affected</option></select></label>
       <div className="execution-actions"><button type="button" disabled={locked||!flow} onClick={()=>void review('record-outcome',{eventId:event.eventId,state:'completed',actualDetails:isOutcome?working.actualDetails??details:details,...(working.severity?{severity:working.severity}:{})})}>Review completed outcome</button><button type="button" disabled={locked||!flow} onClick={()=>void review('record-outcome',{eventId:event.eventId,state:'skipped'})}>Review skip</button></div>
      </>}

@@ -1,4 +1,4 @@
-import type { AppContext } from "../server.js";
+import type {ReadContext} from "../readContext.js";
 import {
   contentHash,
   object,
@@ -126,7 +126,7 @@ export function workingTraceEnvelope(
   };
 }
 async function resultTrace(
-  ctx: AppContext,
+  ctx: ReadContext,
   actor: string,
   result: Record<string, unknown>,
   id: string,
@@ -176,7 +176,7 @@ async function resultTrace(
   };
 }
 async function rawTrace(
-  ctx: AppContext,
+  ctx: ReadContext,
   actor: string,
   sample: WorkingSample,
   role: "standard" | "sample",
@@ -215,7 +215,7 @@ async function rawTrace(
 /** Read-only visual projection of the retained session, actual manifests and
  * original acquisitions. No drafts, collection saves or engine execution. */
 export async function readWorkingGcEvidence(
-  ctx: AppContext,
+  ctx: ReadContext,
   actor: string,
   session: WorkingSession,
   window: {
@@ -229,7 +229,7 @@ export async function readWorkingGcEvidence(
 }
 
 export async function inspectWorkingGcEvidence(
-  ctx: AppContext,
+  ctx: ReadContext,
   actor: string,
   session: WorkingSession,
   window: {

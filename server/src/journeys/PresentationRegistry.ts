@@ -10,6 +10,22 @@ export const presentationSchema='https://computable-lab.com/schema/computable-la
 export interface Definition {version:1;id:string;required:boolean;factReader:string;factSchema:string;contextSchema:string;title:string;steps:Record<string,{label:string;description:string;board:string;adapter:string;operations:string[];completion:Predicate;claims:string[];recovery:string[];faults:{applicable:string[];inapplicable:Record<string,string>};revision:{consumes:string[];owner:string;annotationReuse:boolean}}>}
 export const definitions=():Definition[]=>readdirSync(new URL('../../../config/journey/presentation/',import.meta.url)).filter(n=>n.endsWith('.yaml')).sort().map(n=>parse(readFileSync(new URL('../../../config/journey/presentation/'+n,import.meta.url),'utf8')));
 export const boardManifest=()=>parse(readFileSync(new URL('../../../config/journey/boards.yaml',import.meta.url),'utf8')) as {version:1;boards:Array<{id:string;surface:string;adapter:string}>};
+/** A step whose declared revision consumes a parent action is a child-role
+ * step: it is emitted only in child lanes (parentStepId), never in the main
+ * skeleton. This is declaration data, not a hard-coded component list. */
+export const isChildRoleStep=(step:Definition['steps'][string]):boolean=>step.revision.consumes.some(c=>c.startsWith('parent.'));
+/** The main-lane step skeleton, in declared order: every declared step except
+ * child-role steps. Fact readers derive their step order from this, never from
+ * a hard-coded array. */
+export const mainStepOrder=(definition:Definition):string[]=>Object.keys(definition.steps).filter(id=>!isChildRoleStep(definition.steps[id]!));
+/** Conformance check, the inverse of the undeclared-milestone throw: every
+ * declared main step must be emitted by the fact reader. A declared step the
+ * reader silently drops is a journey map hole, not a projection. */
+export function assertStepConformance(definition:Definition,facts:FactSet):void{
+ const emitted=new Set(facts.lanes.flatMap(l=>l.steps).map(s=>s.component));
+ const missing=mainStepOrder(definition).filter(id=>!emitted.has(id));
+ if(missing.length)throw new Error('Journey fact reader did not emit declared milestones: '+missing.join(', '));
+}
 /** Only presentation consumes these predicates. They grant no admission or execution. */
 export function projectJourney(definition:Definition,facts:FactSet):JourneyView {
  const lanes=facts.lanes.map(lane=>({...lane,steps:lane.steps.map(f=>{

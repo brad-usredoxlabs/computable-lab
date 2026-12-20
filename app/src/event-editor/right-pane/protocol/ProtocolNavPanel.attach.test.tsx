@@ -8,8 +8,8 @@
  * the three-pane harness no longer renders.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { ProtocolSelectionProvider } from '../../protocol/ProtocolSelectionContext'
 import { ProtocolNavPanel } from './ProtocolNavPanel'
 
@@ -26,11 +26,20 @@ vi.mock('../../../shared/api/client', () => ({
 afterEach(() => {
   cleanup()
   getProtocolContext.mockReset()
+  nav.current = ''
 })
+
+/** The router's current pathname, so door navigation is asserted in-memory. */
+const nav = { current: '' }
+function PathnameProbe() {
+  nav.current = useLocation().pathname
+  return null
+}
 
 function renderEmpty(opts: { runId?: string; studyId?: string }) {
   return render(
     <MemoryRouter>
+      <PathnameProbe />
       <ProtocolSelectionProvider>
         <ProtocolNavPanel
           title="CellROX Run"
@@ -69,5 +78,19 @@ describe('ProtocolNavPanel — no protocol attached', () => {
     renderEmpty({})
     expect(screen.getByText(/Attach a protocol to see its steps/i)).toBeTruthy()
     expect(screen.queryByTestId('attach-protocol')).toBeNull()
+  })
+
+  it('offers the import door (M2-12a) and routes it to the protocol workbench', () => {
+    getProtocolContext.mockResolvedValue({ projectTemplates: [], availableProtocols: [], ingestedPdfs: [] })
+    renderEmpty({ runId: 'RUN-1', studyId: 'STU-1' })
+    const door = screen.getByTestId('protocol-nav-import')
+    expect(door.textContent).toContain('Import a protocol from a source')
+    fireEvent.click(door)
+    expect(nav.current).toBe('/runs/RUN-1/protocol')
+  })
+
+  it('hides the import door on the standalone rail (no run context)', () => {
+    renderEmpty({})
+    expect(screen.queryByTestId('protocol-nav-import')).toBeNull()
   })
 })

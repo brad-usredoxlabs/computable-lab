@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {parse} from 'yaml';
 import {fixtureSchema,enrollFixture,fixturePayloadSchema} from '../contracts/nativeProposalFixture.js';
 import {componentContractFingerprint,journeyQualificationPlan,checkJourneyEvidence,journeyFixturePath} from './JourneyQualification.js';
+import {loadInteractionAdapters} from './InteractionAdapters.js';
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[];
 afterEach(async()=>{await Promise.all(fixtures.splice(0).map(f=>f.close()))});
 it('requires literal existing workspace test files and refuses missing, escaping and option-shaped paths',async()=>{
@@ -13,7 +14,7 @@ it('requires literal existing workspace test files and refuses missing, escaping
 });
 it('invalidates producer qualification when a consumer or transition contract changes',async()=>{
  const f=await recordHarness();fixtures.push(f);
- const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+ const registry=await loadInteractionAdapters(f.ctx);
  const before=componentContractFingerprint(f.ctx,'gc-review',registry);
  registry.adapters['gc-analysis'].discovery.version='9.9.9';
  expect(componentContractFingerprint(f.ctx,'gc-review',registry)).not.toBe(before);
@@ -23,7 +24,7 @@ it('invalidates producer qualification when a consumer or transition contract ch
 });
 it.each(['gc-evidence-first','gc-standard-to-analysis','sequence-library-to-alignment','sequence-library-msa-to-regions','alignment-to-regions'])('requires retained browser proof separately from installed %s contracts',async id=>{
  const f=await recordHarness();fixtures.push(f);
- const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+ const registry=await loadInteractionAdapters(f.ctx);
  if(id==='gc-standard-to-analysis')for(const component of ['gc-review','gc-analysis'])registry.adapters[component].discovery.qualification.journeys.push(id);
  const plan=await journeyQualificationPlan(f.ctx,id,registry);
  expect(plan.components).toHaveLength(2);expect(checkJourneyEvidence(plan,null).status).toBe('missing-or-failed');
@@ -36,7 +37,7 @@ it.each(['gc-evidence-first','gc-standard-to-analysis','sequence-library-to-alig
 });
 it('qualifies every declared journey destination of the sequence chain components',async()=>{
  const f=await recordHarness();fixtures.push(f);
- const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));
+ const registry=await loadInteractionAdapters(f.ctx);
  // Every declared continuation destination of these components is enrolled in a
  // matching campaign; an unenrolled destination would fail admission here.
  for(const component of ['sequence-library','dna-alignment','sequence-regions']){
@@ -53,7 +54,7 @@ it('does not qualify a legacy or nonexistent component merely because discovery 
 it('plans the shared and declared suites for an admitted profile without claiming scientific qualification',async()=>{
  const f=await recordHarness();fixtures.push(f);f.ctx.validator.addSchema(fixturePayloadSchema,fixtureSchema);
  try{
-  const registry=parse(await readFile(new URL('../../../config/agent/interaction-adapters.yaml',import.meta.url),'utf8'));enrollFixture(registry.adapters['gc-review']);registry.adapters['gc-review'].discovery.qualification.journeys=['gc-evidence-first'];registry.adapters['gc-review'].discovery.qualification.experience='scientist-first-v1';
+  const registry=await loadInteractionAdapters(f.ctx);enrollFixture(registry.adapters['gc-review']);registry.adapters['gc-review'].discovery.qualification.journeys=['gc-evidence-first'];registry.adapters['gc-review'].discovery.qualification.experience='scientist-first-v1';
   const plan=await componentQualificationPlan(f.ctx,'gc-review',registry);
   expect(plan.profile).toBe('native-ai-v1');expect(plan.tests.server).toContain('src/agent-runtime/NativeProposal.test.ts');expect(plan.tests.server).toContain('src/agent-runtime/ComponentTransition.test.ts');expect(plan.tests.app).toContain('src/agent/AgentTaskProvider.test.tsx');expect(plan.limits).toContain('does not certify');expect(plan).not.toHaveProperty('qualified');
  }finally{f.ctx.validator.removeSchema(fixtureSchema)}

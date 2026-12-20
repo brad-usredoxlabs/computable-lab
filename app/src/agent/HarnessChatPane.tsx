@@ -28,6 +28,8 @@ import {ContextualGraphQuery} from '../graph-search/ContextualGraphQuery'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOptionalAiPanel } from '../shared/context/AiPanelContext'
 import { getThreadTabId } from '../shared/api/threadTabIds'
+import { InquiryConversation } from '../knowledge/inquiry/InquiryConversation'
+import { useInquiryConversation } from '../knowledge/inquiry/InquiryConversationContext'
 import { ChatLog } from './ChatLog'
 import { ChatSessionExport } from './ChatSessionExport'
 import { ChatNotice } from './ChatNotice'
@@ -199,6 +201,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   // crash (browser-gate criterion, spec §8). useOptionalAiPanel subscribes to
   // the same registration store (no-op without a provider), so the D3 direct
   // subscription is preserved.
+  const history = useInquiryConversation()
   const panel = useOptionalAiPanel()
   const chat = panel?.chat ?? null
   const proposalFlow = panel?.proposalFlow ?? null
@@ -272,9 +275,22 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
     )
   }
 
+  const selection = history?.selection
+  if (selection && history.attached) {
+    return <div className="harness-chat-pane" data-testid="harness-chat-pane">
+      <SurfaceFocusHeader />
+      <InquiryConversation
+        key={JSON.stringify([selection.studyId, selection.sha, selection.view.question?.id, selection.through, chat.threadId])}
+        selection={selection} detach={() => history.attach(false)} />
+    </div>
+  }
+
   return (
     <div className="harness-chat-pane" data-testid="harness-chat-pane">
       <SurfaceFocusHeader />
+      {selection && <button type="button" disabled={chat.isStreaming} onClick={() => history.attach(true)}>
+        Use project history{selection.through ? ' · Earlier view' : ''}
+      </button>}
       <ChatLog
         promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>

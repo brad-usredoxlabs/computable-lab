@@ -2,8 +2,9 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'yaml';
 import type {FastifyInstance} from 'fastify';
 import type {AppContext} from '../server.js';
+import type {ReadContext} from '../readContext.js';
 import type {AclSnapshot} from '../security/AuthorizationService.js';
-import {contentHash,object,RecordRevisionService} from '../revisions/RecordRevisionService.js';
+import {RecordRevisionReader, contentHash, object} from '../revisions/RecordRevisionService.js';
 import {gcPin,readGcRecord,writeGcRecord} from './GcWorkflow.js';
 import {readAnnotatedStandard,readAnnotatedStandardRecord,type GcStandardPin} from './GcAnnotatedStandard.js';
 import {readGcSampleCollection,verifyGcCollectionMember} from './GcSampleCollection.js';
@@ -26,7 +27,7 @@ interface Sample {id:string;label:string;state:string;rows:Peak[];diagnostic:str
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 const area=(row:Peak|undefined)=>row&&!row.saturated&&finite(row.area_pa_min)&&row.area_pa_min>=0?row.area_pa_min:null;
 
-async function peakTable(ctx:AppContext,actor:string,pin:GcStandardPin,runId:string,acl:AclSnapshot){
+async function peakTable(ctx:ReadContext,actor:string,pin:GcStandardPin,runId:string,acl:AclSnapshot){
  const record=await readGcRecord(ctx,actor,pin.id,'analysis-output-artifact',acl),payload=object(record.payload);
  if(object(payload.runRef).id!==runId||payload.name!=='peak_table')throw new Error('A GC comparison peak table belongs to another integration.');
  if(payload.dataReferenceRef)await readGcRecord(ctx,actor,object(payload.dataReferenceRef).id,'data-reference',acl);
@@ -36,7 +37,7 @@ async function peakTable(ctx:AppContext,actor:string,pin:GcStandardPin,runId:str
 }
 
 /** Loads accepted tables only. Never captures revisions, acquires folders or runs an engine. */
-async function comparisonContext(ctx:AppContext,actor:string,ref:unknown,full=false,snapshot?:AclSnapshot){
+async function comparisonContext(ctx:ReadContext,actor:string,ref:unknown,full=false,snapshot?:AclSnapshot){
  const acl=snapshot??await ctx.authorizationService.buildAclSnapshot(),collection=await readGcSampleCollection(ctx,actor,ref,acl);
  const standard=await readAnnotatedStandardRecord(ctx,actor,collection.payload.annotatedStandardRef,acl);
  if(full)await readAnnotatedStandard(ctx,actor,collection.payload.annotatedStandardRef);
@@ -127,12 +128,12 @@ export function buildGcComparisonMatrix(context:Pick<Context,'targets'|'samples'
 }
 
 /** Accepted result verification; no source data are returned without current source access. */
-export async function readGcComparison(ctx:AppContext,actor:string,raw:unknown,acl?:AclSnapshot,verifySources=true){
+export async function readGcComparison(ctx:ReadContext,actor:string,raw:unknown,acl?:AclSnapshot,verifySources=true){
  acl??=await ctx.authorizationService.buildAclSnapshot();
  if(!ctx.validator.validate(raw,GC_COMPARISON_SCHEMA+'#/$defs/reference').valid)throw new Error('Choose a revision-pinned GC comparison.');
  const ref=raw as GcStandardPin,record=await readGcRecord(ctx,actor,ref.id,'gc-comparison',acl);
  await readGcRecord(ctx,actor,ref.revisionRef.id,'record-revision',acl);
- const frozen=await new RecordRevisionService(ctx.store).read(ref.revisionRef,ref.id),payload=object(frozen.payload.snapshot);
+ const frozen=await new RecordRevisionReader(ctx.store).read(ref.revisionRef,ref.id),payload=object(frozen.payload.snapshot);
  if(payload.schemaVersion===2)return (await import('./GcFrozenReports.js')).readFrozenGcResult(ctx,actor,raw,'comparison');
  if(!ctx.validator.validate(payload,GC_COMPARISON_SCHEMA).valid||contentHash(record.payload)!==frozen.payload.contentHash)throw new Error('The saved GC comparison changed.');
  const receipt=object((await readGcRecord(ctx,actor,object(payload.review).draftId,'form-draft',acl)).payload),writes=object(receipt.compiled).writes;
@@ -161,7 +162,7 @@ export async function inspectGcComparison(ctx:AppContext,actor:string,runId:stri
 }
 
 /** Verify the saved calculation's observed evidence without recomputing values. */
-export async function verifyGcComparisonSources(ctx:AppContext,actor:string,ref:unknown,full=false,snapshot?:AclSnapshot){
+export async function verifyGcComparisonSources(ctx:ReadContext,actor:string,ref:unknown,full=false,snapshot?:AclSnapshot){
  const comparison=await readGcComparison(ctx,actor,ref,snapshot);if(comparison.payload.schemaVersion===2)throw new Error('Refine the saved analysis in the visual analyzer to create a new version.');const context=await comparisonContext(ctx,actor,comparison.payload.collectionRef,full,snapshot);
  if(comparison.payload.evidenceHash!==context.evidenceHash)throw new Error('The saved comparison evidence changed. Review a new comparison before reporting.');
  return {comparison,collection:context.collection,standard:context.standard};

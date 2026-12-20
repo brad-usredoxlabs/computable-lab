@@ -146,6 +146,18 @@ function applySetting(
       settings.allowUnqualifiedEquipment = value;
       break;
     }
+    case 'requireVerifiedSessionIdentity': {
+      const value = profile.settings.requireVerifiedSessionIdentity;
+      if (value === undefined) return;
+      settings.requireVerifiedSessionIdentity = value;
+      break;
+    }
+    case 'deviationDrafting': {
+      const value = profile.settings.deviationDrafting;
+      if (value === undefined) return;
+      settings.deviationDrafting = value;
+      break;
+    }
     case 'approvalAuthority': {
       const value = profile.settings.approvalAuthority;
       if (value === undefined) return;
@@ -199,6 +211,8 @@ export class PolicyProfileService {
       allowUnqualifiedEquipment: defaultOrigin,
       enforceTransitionRoles: defaultOrigin,
       authoringGate: defaultOrigin,
+      requireVerifiedSessionIdentity: defaultOrigin,
+      deviationDrafting: defaultOrigin,
       approvalAuthority: defaultOrigin,
     };
     const trace: PolicyResolutionTraceEntry[] = [];

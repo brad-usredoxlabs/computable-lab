@@ -229,4 +229,64 @@ describe('AiModelSection', () => {
     )
     expect(saveMock).not.toHaveBeenCalled()
   })
+
+  it('shows the configured thinking state in the profile details', async () => {
+    listMock.mockResolvedValue({
+      activeProfile: 'local-box',
+      profiles: [
+        {
+          name: 'local-box',
+          provider: 'openai-compatible',
+          baseUrl: 'http://computable:8082/v1',
+          model: 'qwen4-35b-a3b-ud-q2_k_xl',
+          active: true,
+          inference: { enableThinking: false },
+        },
+      ],
+    })
+    render(<AiModelSection />)
+
+    await waitFor(() => expect(screen.getByTestId('settings-ai-details')).toBeTruthy())
+    expect(screen.getByTestId('settings-ai-details').textContent).toContain('Thinking')
+    expect(screen.getByTestId('settings-ai-details').textContent).toContain('off')
+  })
+
+  it('lets the user turn thinking off and persists it on save', async () => {
+    listMock.mockResolvedValue(PROFILES_WITH_INFERENCE)
+    saveMock.mockResolvedValue({ success: true })
+    render(<AiModelSection />)
+
+    await waitFor(() => expect(screen.getByTestId('settings-ai-profile')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('settings-ai-edit-profile'))
+
+    const thinkingSelect = screen.getByRole('combobox', { name: 'Thinking' }) as HTMLSelectElement
+    thinkingSelect.value = 'false'
+    fireEvent.change(thinkingSelect)
+    fireEvent.click(screen.getByTestId('settings-ai-save-profile'))
+
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1))
+    const [, body] = saveMock.mock.calls[0]!
+    expect((body as { inference: Record<string, unknown> }).inference.enableThinking).toBe(false)
+    // Other round-tripped fields survive too.
+    expect((body as { inference: Record<string, unknown> }).inference.timeoutMs).toBe(60000)
+  })
+
+  it('leaves thinking unchanged when the editor keeps the default option', async () => {
+    listMock.mockResolvedValue(PROFILES_WITH_INFERENCE)
+    saveMock.mockResolvedValue({ success: true })
+    render(<AiModelSection />)
+
+    await waitFor(() => expect(screen.getByTestId('settings-ai-profile')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('settings-ai-edit-profile'))
+
+    // The default option is selected and we change only the model.
+    fireEvent.change(screen.getByPlaceholderText('openai/gpt-4o-mini'), {
+      target: { value: 'anthropic/claude-sonnet-4.5' },
+    })
+    fireEvent.click(screen.getByTestId('settings-ai-save-profile'))
+
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1))
+    const [, body] = saveMock.mock.calls[0]!
+    expect('enableThinking' in (body as { inference: Record<string, unknown> }).inference).toBe(false)
+  })
 })

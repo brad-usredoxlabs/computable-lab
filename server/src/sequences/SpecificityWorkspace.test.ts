@@ -4,9 +4,71 @@ import {specificityFixture} from './specificityNativeFixture.js';
 import {closeRegionFixtures} from './conservationNativeFixture.js';
 import {executeSpecificityRun,reopenSpecificityRun,readSpecificityDecision,readSpecificityScope} from './SpecificityWorkspace.js';
 import {readPrimerDecision} from './PrimerDesignWorkspace.js';
+import {enginelessSpecificityFixture} from './specificityEnginelessFixture.js';
+import {summarizeSpecificity} from './specificityEvidence.js';
+import {validateSpecificityEngineSemantics,specificityEngineContract,executedSpecificityOperations} from './SpecificityEngineContract.js';
 import {contentHash,object,RecordRevisionService} from '../revisions/RecordRevisionService.js';
 const tuple=(c:any)=>({draftId:c.draftId,revision:c.revision,reviewHash:c.reviewHash});
 afterEach(async()=>{vi.restoreAllMocks();await closeRegionFixtures()});
+// Ungated: engine-semantics contract, engineless lineage guards and pure
+// limit-surfacing. The gated describes below remain the real-engine proofs.
+describe('specificity engine-semantics contract',()=>{
+ it('validates the versioned contract against exactly the executed operations and parameters',()=>{
+  expect(specificityEngineContract()).toMatchObject({version:1});
+  expect(Object.keys(object(specificityEngineContract().operations)).sort()).toEqual(Object.keys(executedSpecificityOperations()).sort());
+  expect(executedSpecificityOperations().blastn).toEqual(['dust','evalue','maxHits','task']);
+  expect(executedSpecificityOperations()['virtual-pcr']).toEqual(['exactThreePrime','maxLength','maxMismatches','maxProducts','minLength']);
+ });
+ it('refuses a missing parameter description, an unknown operation and a parameter outside the executed set',()=>{
+  const raw=specificityEngineContract() as Record<string,any>;
+  const missingDescription=structuredClone(raw);delete missingDescription.operations.blastn.parameters.evalue.meaning;
+  expect(()=>validateSpecificityEngineSemantics(missingDescription)).toThrow(/missing a parameter description/);
+  const unknownOperation=structuredClone(raw);unknownOperation.operations.megablast=structuredClone(raw.operations.blastn);delete unknownOperation.operations.blastn;
+  expect(()=>validateSpecificityEngineSemantics(unknownOperation)).toThrow(/do not match the executed set/);
+  const unknownParameter=structuredClone(raw);unknownParameter.operations.blastn.parameters.wordSize={unit:'count',meaning:'Not executed here.'};
+  expect(()=>validateSpecificityEngineSemantics(unknownParameter)).toThrow(/do not match the executed set/);
+  const wrongVersion=structuredClone(raw);wrongVersion.version=2;
+  expect(()=>validateSpecificityEngineSemantics(wrongVersion)).toThrow(/version: 1/);
+ });
+});
+describe('engineless specificity lineage guards',()=>{
+ it('prepares a native scope without executing an engine and refuses frozen-parameter and scope drift',async()=>{
+  const f=await enginelessSpecificityFixture();
+  const prepared=await f.service.apply({...f.specificityIntent,requestId:'engineless-prepare'});
+  const scope=await readSpecificityScope(f.service,f.ctx,String(prepared.recordId));
+  expect(scope.payload.checks.blastn.parameters).toEqual(f.checks.blastn.parameters);
+  expect(scope.payload.coverage.externalDatabases).toBe('not-searched');
+  const runId=String((prepared.runs as any).blastn.recordId);
+  expect((await reopenSpecificityRun(f.service,f.ctx,runId)).status).toBe('queued');
+  const run=await f.ctx.store.get(runId);
+  expect((await f.ctx.store.update({envelope:{...run!,payload:{...object(run!.payload),parameters:{task:'blastn',evalue:1,maxHits:5,dust:true}}}})).success).toBe(true);
+  await expect(reopenSpecificityRun(f.service,f.ctx,runId)).rejects.toThrow(/frozen specificity input changed/);
+  // Scope drift: the run no longer belongs to its reviewed comparator scope.
+  const pcrRunId=String((prepared.runs as any).pcr.recordId),pcrRun=await f.ctx.store.get(pcrRunId),scopeRef={kind:'record',type:'specificity-scope',id:'SPSC-ELSEWHERE'};
+  expect((await f.ctx.store.update({envelope:{...pcrRun!,payload:{...object(pcrRun!.payload),inputs:{...object(object(pcrRun!.payload).inputs),scope:scopeRef}}}})).success).toBe(true);
+  await expect(reopenSpecificityRun(f.service,f.ctx,pcrRunId)).rejects.toThrow(/frozen specificity input changed/);
+  // The reviewed scope itself stays verifiable while its sources are intact.
+  expect((await readSpecificityScope(f.service,f.ctx,String(prepared.recordId))).payload.contentHash).toBe(scope.payload.contentHash);
+ },60000);
+ it('surfaces reached subject-reporting limits, ambiguous references and unsearched members explicitly without an engine',()=>{
+  const scope={id:'SPSC-TEST',contentHash:'hash',members:[
+   {sequenceId:'S1',revisionRef:{id:'R1'},label:'clean',group:'target',included:true,ambiguousBases:0},
+   {sequenceId:'S2',revisionRef:{id:'R2'},label:'ambiguous',group:'target',included:true,ambiguousBases:3},
+   {sequenceId:'S3',revisionRef:{id:'R3'},label:'excluded',group:'background',included:false,reason:'outside the reviewed scope',ambiguousBases:0}],
+   coverage:{description:'selected revisions only',missingObjectiveMembers:[{sequenceId:'S4',revisionId:'R4',group:'target'}]}};
+  const queries=[{role:'forward_primer',id:'Q1',revisionId:'QR1'}];
+  const capped=summarizeSpecificity(scope,'blastn',{queries:[{queryId:'Q1',queryRevisionId:'QR1',limitMayHaveBeenReached:true}],hits:[]},queries);
+  expect(capped.rows.find((r:any)=>r.sequenceId==='S1').status).toBe('unresolved-hit-limit');
+  expect(capped.rows.find((r:any)=>r.sequenceId==='S3').status).toBe('unsearched-excluded');
+  expect(capped.rows.find((r:any)=>r.sequenceId==='S4').status).toBe('unsearched-missing-from-comparators');
+  const open=summarizeSpecificity(scope,'blastn',{queries:[{queryId:'Q1',queryRevisionId:'QR1',limitMayHaveBeenReached:false}],hits:[]},queries);
+  expect(open.rows.find((r:any)=>r.sequenceId==='S2').status).toBe('unresolved-ambiguous-reference');
+  expect(open.rows.find((r:any)=>r.sequenceId==='S1').status).toBe('no-hit-reported-under-settings');
+  expect(open.negativeInterpretation).toMatch(/not universal specificity/);
+  const pcr=summarizeSpecificity(scope,'pcr',[],queries);
+  expect(pcr.rows.find((r:any)=>r.sequenceId==='S2').status).toBe('unresolved-ambiguous-reference');
+ });
+});
 describe.skipIf(!process.env.CL_TEST_BLAST||!process.env.CL_TEST_PRIMER3)('actual native bounded specificity',()=>{
  it('stages without execution, runs actual BLAST/PCR, retains exact scope/chemistry and saves immutable findings',async()=>{
   const f=await specificityFixture(),compiled=await f.native.compile({adapter:'sequence-specificity',intent:f.specificityIntent});expect(compiled.canAccept,JSON.stringify(compiled.diagnostics)).toBe(true);

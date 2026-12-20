@@ -16,9 +16,12 @@ import type {AppContext} from '../server.js';
 import {FormDraftService} from '../drafts/FormDraftService.js';
 import {SequenceService} from './SequenceService.js';
 import {binaryHash} from './sequenceRuntime.js';
-import {placementOptions,reopenPlacement,executePlacement} from './OligoPlacementWorkspace.js';
-import {object,contentHash} from '../revisions/RecordRevisionService.js';
+import {placementOptions,reopenPlacement,executePlacement,verifyPlacementResult} from './OligoPlacementWorkspace.js';
+import {object,contentHash,RecordRevisionService,revisionRef} from '../revisions/RecordRevisionService.js';
 import {reopenAlignment} from './AlignmentWorkspace.js';
+import {sequenceConfig,oligoPlacementAdapterHash} from './sequenceRuntime.js';
+import {scorePlacement,comparePlacementOrientations} from './oligoPlacement.js';
+import {reverseComplement} from './sequenceEngine.js';
 let ctx:AppContext;let root:string;let service:SequenceService;let baseline:any;let oligo:any;let primer:any;
 const common='https://computable-lab.com/schema/computable-lab/';const bio='https://computable-lab.com/schema/bio/';
 const ref=(id:string,type='sequence')=>({kind:'record',type,id});
@@ -88,6 +91,110 @@ describe('reviewed oligo placement',()=>{
   const changed=(await ctx.store.get(String(saved.recordId)))!;await ctx.store.update({envelope:{...changed,payload:{...object(changed.payload),parameters:{sourceAlignmentId:'invented-live-edit'}}}});
   expect((await reopenPlacement(service,ctx,String(saved.recordId))).review).toEqual(result.review);
  },30000);
+ it('verifies hard constraints against the actual base maps of a succeeded comparison without any engine',async()=>{
+  const config=await sequenceConfig('oligo-placement');const alphabets=await sequenceConfig('alphabets');const alphabet=alphabets.iupac_dna;
+  const rows=object(object(baseline.payload).outputManifest).artifacts[0].value as Array<{sequenceId:string;revisionId:string;aligned:string;coordinateMap:Array<number|null>}>,width=rows[0]!.aligned.length;
+  const exactQuery=bases.substring(10,31),gapQuery=bases.substring(10,20)+bases.substring(21,31),unmappedQuery=bases.substring(11,32);
+  // Fixture maps are built from the query residues so every mapped base still
+  // agrees with the fixed backbone byte; the gap fixture skips column 21 and
+  // the unmapped fixture leaves oligo position 1 without a column.
+  const buildMap=(residues:string,startColumn:number,unused:(column:number)=>boolean,mute:(oligoPosition:number)=>boolean):Array<number|null>=>{
+   const map:Array<number|null>=[];let column=startColumn;
+   for(let j=0;j<residues.length;j++){
+    if(mute(j+1)){map.push(null);continue}
+    while(unused(column))column++;
+    if(residues[j]!==bases[column-1]!.toUpperCase())throw new Error('fixture map disagrees with the backbone');
+    map.push(column);column++;
+   }
+   return map;
+  };
+  const maps={exact:buildMap(exactQuery,11,()=>false,()=>false),gap:buildMap(gapQuery,11,column=>column===21,()=>false),unmapped:buildMap(unmappedQuery,13,()=>false,column=>column===1)};
+  for(const [name,residues] of [['exact',exactQuery],['gap',gapQuery],['unmapped',unmappedQuery]] as const){
+   const sequence=await service.apply({operation:'save_sequence',requestId:'fixture-'+name,sequence:{label:'Constraint fixture '+name,residues,alphabet:'iupac_dna',topology:'linear',links:{studyId:'STU-placement'}}});
+   const oligoRef=await service.pin({id:sequence.recordId},['sequence','oligo-spec']);
+   const runId=`ANR-constraint-${name}`;
+   const orientations=(['as-supplied','reverse-complement'] as const).map(orientation=>{
+    const query=orientation==='as-supplied'?residues:reverseComplement(residues,alphabet);
+    const map=maps[name]!;
+    const alignedChars=Array.from({length:width},()=> '-');map.forEach((column,j)=>{if(column!==null)alignedChars[column-1]=query[j]!});const aligned=alignedChars.join('');
+    const perReference=rows.map(reference=>scorePlacement(reference,query,map,orientation,alphabet,config.policy));
+    return {orientation,residues:query,aligned,coordinateMap:map.map((column,index)=>({oligoPosition:orientation==='as-supplied'?index+1:map.length-index,alignmentColumn:column})),perReference,score:perReference.reduce((total,row)=>total+row.score,0),mappedBases:map.filter(column=>column!==null).length,unmappedBases:map.filter(column=>column===null).length};
+   });
+   const oligo={recordId:sequence.recordId,revisionId:oligoRef.id,label:'Constraint fixture '+name,role:name==='gap'?'primer':'probe',residues,orientations,preferredOrientation:comparePlacementOrientations(orientations[0]!,orientations[1]!),perReference:rows.map((reference,index)=>({referenceId:reference.sequenceId,preferredOrientation:comparePlacementOrientations(orientations[0]!.perReference[index]!,orientations[1]!.perReference[index]!)}))};
+   const comparison={sourceAlignmentId:baseline.recordId,policy:config.policy,backbone:rows,oligos:[oligo]};
+   const artifact=await service.save({kind:'analysis-output-artifact',id:`AOUT-constraint-${name}`,title:'Constraint fixture artifact',name:config.artifactName,dataKind:'sequence-hits',runRef:{kind:'record',type:'analysis-run',id:runId},inlineValue:comparison},common+'analysis-output-artifact.schema.yaml');
+   const method=await service.save({kind:'analysis-revision',id:`ANREV-constraint-${name}`,title:'Synthetic constraint comparison',entryScript:'# fixture',sdkVersion:'0.1.0',sequenceMethod:{operation:config.operation,endpointRevisionRef:await service.pin({id:'EP-placement'}),adapterSha256:await oligoPlacementAdapterHash()}},common+'analysis-revision.schema.yaml');
+   const alignmentRef=await service.pin({id:baseline.recordId},['analysis-run']);
+   const inputs:Record<string,{kind:'record';type:'record-revision';id:string}>={alignment:alignmentRef,oligo_0:oligoRef};
+   const parameters={sourceAlignmentId:baseline.recordId,selection:[{input:'oligo_0',recordId:sequence.recordId,label:'Constraint fixture '+name,role:name==='gap'?'primer':'probe'}],policy:config.policy};
+   const at=new Date().toISOString();
+   const payload={kind:'analysis-run',projectIds:[],id:runId,title:'Constraint fixture '+name,status:'succeeded',revisionRef:{kind:'record',id:method.recordId,type:'analysis-revision'},frozenRevisionRef:await service.pin({id:method.recordId},['analysis-revision']),inputs,parameters,outputManifest:{version:1,artifacts:[{name:config.artifactName,dataKind:'sequence-hits',value:comparison}],logs:[],views:[],metrics:[],artifactRefs:{[config.artifactName]:{artifactRecordId:artifact.recordId}}},initiator:'USR-TEST',createdAt:at,updatedAt:at,createdBy:'USR-TEST'};
+   const frozen=await new RecordRevisionService(ctx.store).capture({recordId:runId,schemaId:common+'analysis-run.schema.yaml',payload},'USR-TEST','research-use');
+   await service.save({...payload,frozenExecutionRef:revisionRef(frozen.recordId)},common+'analysis-run.schema.yaml');
+   const checked=await verifyPlacementResult(service,ctx,runId,alignmentRef.id);
+   expect(checked.constraints).toHaveLength(1);
+   const [status]=checked.constraints;
+   if(name==='exact')expect(status).toMatchObject({recordId:sequence.recordId,status:'pass'});
+   if(name==='gap')expect(status).toMatchObject({recordId:sequence.recordId,status:'fail',orientations:[{status:'fail',violations:[{constraint:'internal-query-gap',columns:[21]}]},{status:'fail',violations:[{constraint:'internal-query-gap',columns:[21]}]}]});
+   // Base letters always come from the as-given residues at the reported (as-given)
+  // position, never from the orientation-local reverse-complement string.
+  if(name==='unmapped'){expect(status).toMatchObject({recordId:sequence.recordId,status:'fail',orientations:[{status:'fail',violations:[{constraint:'unmapped-base',positions:[{oligoPosition:1,base:residues[0]}]}]},{status:'fail',violations:[{constraint:'unmapped-base',positions:[{oligoPosition:residues.length,base:residues[residues.length-1]}]}]}]})}
+   // The read surface exposes the same server-evaluated evidence.
+   const reopened=await reopenPlacement(service,ctx,runId);expect(reopened.constraints).toEqual(checked.constraints);
+  }
+ },60000);
+ it('rejects non-boolean hard constraint values at the Ajv boundary',async()=>{
+  const config=await sequenceConfig('oligo-placement');
+  const base={sourceAlignmentId:baseline.recordId,selection:[{input:'oligo_0',recordId:'OLIGO-placement',label:'Probe',role:'probe'}],policy:{...config.policy}};
+  for(const [field,value] of [['forbidInternalQueryGaps','yes'],['forbidUnmappedQueryBases',1],['forbidInternalQueryGaps',null]] as const){
+   const result=ctx.validator.validate({...base,policy:{...base.policy,[field]:value}},bio+'oligo-placement-parameters.schema.yaml');
+   expect(result.valid,`${field}=${JSON.stringify(value)}`).toBe(false);
+  }
+  // Omitted fields stay valid and inherit the declared default of true.
+  expect(ctx.validator.validate(base,bio+'oligo-placement-parameters.schema.yaml').valid).toBe(true);
+  expect(ctx.validator.validate({...base,policy:{...base.policy,forbidInternalQueryGaps:false}},bio+'oligo-placement-parameters.schema.yaml').valid).toBe(true);
+ });
+ it('attributes constraint evidence per oligo in a multi-oligo comparison, never inheriting another oligo violation',async()=>{
+  const config=await sequenceConfig('oligo-placement');const alphabets=await sequenceConfig('alphabets');const alphabet=alphabets.iupac_dna;
+  const rows=object(object(baseline.payload).outputManifest).artifacts[0].value as Array<{sequenceId:string;revisionId:string;aligned:string;coordinateMap:Array<number|null>}>,width=rows[0]!.aligned.length;
+  // First oligo violates internal-query-gap; second is exact. Under a leaked
+  // accumulator the clean second oligo would inherit the first one's violation.
+  const gapQuery=bases.substring(10,20)+bases.substring(21,31),exactQuery=bases.substring(10,31);
+  const buildMap=(residues:string,startColumn:number,unused:(column:number)=>boolean):Array<number|null>=>{
+   const map:Array<number|null>=[];let column=startColumn;
+   for(let j=0;j<residues.length;j++){while(unused(column))column++;if(residues[j]!==bases[column-1]!.toUpperCase())throw new Error('fixture map disagrees with the backbone');map.push(column);column++;}
+   return map;
+  };
+  const buildOligo=async(name:string,residues:string,map:Array<number|null>,role:string)=>{
+   const sequence=await service.apply({operation:'save_sequence',requestId:'fixture-multi-'+name,sequence:{label:'Multi fixture '+name,residues,alphabet:'iupac_dna',topology:'linear',links:{studyId:'STU-placement'}}});
+   const oligoRef=await service.pin({id:sequence.recordId},['sequence','oligo-spec']);
+   const orientations=(['as-supplied','reverse-complement'] as const).map(orientation=>{
+    const query=orientation==='as-supplied'?residues:reverseComplement(residues,alphabet);
+    const alignedChars=Array.from({length:width},()=> '-');map.forEach((column,j)=>{if(column!==null)alignedChars[column-1]=query[j]!});const aligned=alignedChars.join('');
+    const perReference=rows.map(reference=>scorePlacement(reference,query,map,orientation,alphabet,config.policy));
+    return {orientation,residues:query,aligned,coordinateMap:map.map((column,index)=>({oligoPosition:orientation==='as-supplied'?index+1:map.length-index,alignmentColumn:column})),perReference,score:perReference.reduce((total,row)=>total+row.score,0),mappedBases:map.filter(column=>column!==null).length,unmappedBases:0};
+   });
+   return {sequence,oligoRef,entry:{recordId:sequence.recordId,revisionId:oligoRef.id,label:'Multi fixture '+name,role,residues,orientations,preferredOrientation:comparePlacementOrientations(orientations[0]!,orientations[1]!),perReference:rows.map((reference,index)=>({referenceId:reference.sequenceId,preferredOrientation:comparePlacementOrientations(orientations[0]!.perReference[index]!,orientations[1]!.perReference[index]!)}))}};
+  };
+  const gap=await buildOligo('gap',gapQuery,buildMap(gapQuery,11,column=>column===21),'primer');
+  const exact=await buildOligo('exact',exactQuery,buildMap(exactQuery,11,()=>false),'probe');
+  const runId='ANR-constraint-multi';
+  const comparison={sourceAlignmentId:baseline.recordId,policy:config.policy,backbone:rows,oligos:[gap.entry,exact.entry]};
+  const artifact=await service.save({kind:'analysis-output-artifact',id:'AOUT-constraint-multi',title:'Multi oligo constraint fixture',name:config.artifactName,dataKind:'sequence-hits',runRef:{kind:'record',type:'analysis-run',id:runId},inlineValue:comparison},common+'analysis-output-artifact.schema.yaml');
+  const method=await service.save({kind:'analysis-revision',id:'ANREV-constraint-multi',title:'Synthetic multi oligo comparison',entryScript:'# fixture',sdkVersion:'0.1.0',sequenceMethod:{operation:config.operation,endpointRevisionRef:await service.pin({id:'EP-placement'}),adapterSha256:await oligoPlacementAdapterHash()}},common+'analysis-revision.schema.yaml');
+  const alignmentRef=await service.pin({id:baseline.recordId},['analysis-run']);
+  const inputs:Record<string,{kind:'record';type:'record-revision';id:string}>={alignment:alignmentRef,oligo_0:gap.oligoRef,oligo_1:exact.oligoRef};
+  const parameters={sourceAlignmentId:baseline.recordId,selection:[{input:'oligo_0',recordId:gap.sequence.recordId,label:'Multi fixture gap',role:'primer'},{input:'oligo_1',recordId:exact.sequence.recordId,label:'Multi fixture exact',role:'probe'}],policy:config.policy};
+  const at=new Date().toISOString();
+  const payload={kind:'analysis-run',projectIds:[],id:runId,title:'Multi oligo constraint comparison',status:'succeeded',revisionRef:{kind:'record',id:method.recordId,type:'analysis-revision'},frozenRevisionRef:await service.pin({id:method.recordId},['analysis-revision']),inputs,parameters,outputManifest:{version:1,artifacts:[{name:config.artifactName,dataKind:'sequence-hits',value:comparison}],logs:[],views:[],metrics:[],artifactRefs:{[config.artifactName]:{artifactRecordId:artifact.recordId}}},initiator:'USR-TEST',createdAt:at,updatedAt:at,createdBy:'USR-TEST'};
+  const frozen=await new RecordRevisionService(ctx.store).capture({recordId:runId,schemaId:common+'analysis-run.schema.yaml',payload},'USR-TEST','research-use');
+  await service.save({...payload,frozenExecutionRef:revisionRef(frozen.recordId)},common+'analysis-run.schema.yaml');
+  const checked=await verifyPlacementResult(service,ctx,runId,alignmentRef.id);
+  expect(checked.constraints.map(c=>[c.recordId,c.status])).toEqual([[gap.sequence.recordId,'fail'],[exact.sequence.recordId,'pass']]);
+  expect(checked.constraints[0]!.orientations[0]!.violations).toEqual([{constraint:'internal-query-gap',orientation:'as-supplied',referenceId:null,columns:[21],positions:[]}]);
+  // The read surface exposes the same per-oligo evidence.
+  const reopened=await reopenPlacement(service,ctx,runId);expect(reopened.constraints).toEqual(checked.constraints);
+ },60000);
  it('hydrates storage-backed alignment artifacts, pins their metadata and refuses changed bytes',async()=>{
   const bytes=Buffer.from(JSON.stringify(object(object(baseline.payload).outputManifest).artifacts[0].value));
   await mkdir(join(root,'artifacts'),{recursive:true});await writeFile(join(root,'artifacts','backbone.json'),bytes);

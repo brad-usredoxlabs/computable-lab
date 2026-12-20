@@ -13,6 +13,8 @@ import type {AppContext} from '../server.js';
 import {CreationJourneyCheckpoint} from '../ai-threads/CreationJourneyCheckpoint.js';
 import {holdShorthandIntent,parseShorthandForChat,factRequestId,clearHeldShorthandIntent,peekHeldShorthandIntent,foldAnswersIntoShorthand,compileShorthandDeterministically,shorthandResultFromCompile,composeLabwareHintLookupWithDeck} from '../ai/shorthandChat.js';
 import {deriveContextCacheKey} from '../ai/systemPrompt.js';
+import {discoverComponents} from './ComponentCatalogue.js';
+import type {CompositionProposer} from './compositionTypes.js';
 import type {AgentResult,EditorContext} from '../ai/types.js';
 
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[],keys:string[]=[];
@@ -141,6 +143,35 @@ it('resumes proposal generation after the chat reply was persisted and never rep
  await chats.run(f.actor,f.prompt,'run-workspace',f.context,execute,vi.fn());
  const state=await f.runtime.get(f.id);expect(state.tasks[0]!.composition!.status).toBe('proposed');expect(propose).toHaveBeenCalledTimes(1);expect(execute).not.toHaveBeenCalled();
  await chats.run(f.actor,f.prompt,'run-workspace',f.context,execute,vi.fn());expect(propose).toHaveBeenCalledTimes(1);expect(await f.ctx.store.list({})).toEqual(before);
+});
+it('plans from the declared candidate sections only, never a full component contract',async()=>{
+ const f=await setup(),received:unknown[]=[];
+ const propose=vi.fn(async(input:Parameters<CompositionProposer>[0])=>{received.push(input);return f.proposal;});
+ const view=await new CompositionService(f.ctx,f.root,f.actor,f.compile,propose).compile(f.id,{taskId:f.taskId,expectedRevision:(await f.runtime.get(f.id)).revision,commandId:'bounded-planning',instruction:f.prompt});
+ expect(propose).toHaveBeenCalledTimes(1);
+ expect(view.state.tasks[0]!.composition!.status).toBe('proposed');
+ const catalogue=await discoverComponents(f.ctx),wire=JSON.stringify(received[0]);
+ // The planner keeps the shared composition policy and the candidates' declared
+ // planning sections; every other component is reduced to its compact index entry.
+ const planning=JSON.parse(wire).components;
+ const selectedIds=[...new Set((received[0] as {candidates:Array<{component:string}>}).candidates.map(c=>c.component))];
+ expect(selectedIds).toContain('material-acquisition');
+ expect(planning.composition).toEqual(catalogue.composition);
+ const selected=planning.components.find((c:{id:string})=>c.id==='material-acquisition');
+ expect(selected['contract.inputs']).toBeDefined();
+ expect(selected).not.toHaveProperty('contract.purpose');
+ expect(selected).not.toHaveProperty('contract.useWhen');
+ expect(selected).not.toHaveProperty('contract.limitations');
+ // Every component the planner did not select keeps only its compact index entry.
+ for(const component of planning.components.filter((c:{id:string})=>!selectedIds.includes(c.id)))
+  expect(Object.keys(component).sort()).toEqual(['availability','contract.title','contract.version','id']);
+ // No full contract body of any unselected component reaches the planner request.
+ expect(wire).not.toContain('Collect GC samples against an exact annotated-standard version');
+ expect(wire).not.toContain('Download a scientific paper, summarize its scoped findings');
+ expect(wire).not.toContain('"nativeReview"');
+ expect(wire.length).toBeLessThan(JSON.stringify(catalogue).length);
+ expect(view.state.tasks[0]!.composition!.steps.map(s=>s.component)).toEqual(['material-acquisition','material-acquisition']);
+ expect(view.state.tasks[0]!.actions).toEqual([]);
 });
 it('keeps a failed model proposal as compiler diagnostics without starting any interaction',async()=>{
  const f=await setup(),make=()=>new CompositionService(f.ctx,f.root,f.actor,f.compile,async()=>({saved:true,steps:[]}));

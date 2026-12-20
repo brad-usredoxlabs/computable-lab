@@ -51,6 +51,22 @@ properties:
     items: { type: string }
     uniqueItems: true
 
+  inquiryIntent:
+    type: object
+    description: Original scientific purpose of a draft experiment. Entry IDs refer to the append-only inquiry in the parent study.
+    additionalProperties: false
+    required: [studySha, questionId, gapId, intentId, decisionImpact]
+    properties:
+      studySha: { type: string, minLength: 1 }
+      questionId: { type: string, minLength: 1 }
+      gapId: { type: string, minLength: 1 }
+      intentId: { type: string, minLength: 1 }
+      decisionImpact:
+        type: string
+        minLength: 1
+        maxLength: 2000
+        description: Which future decision this investigation could inform.
+
   # Intent anchors: references only (claims hold meaning + evidence)
   claimIds:
     type: array

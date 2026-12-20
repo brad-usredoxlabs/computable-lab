@@ -2,7 +2,7 @@
 adapters:
   paper-intake:
     domain: records
-    operations: [save-paper-selection]
+    operations: [save-paper-selection, save-target-set]
     reviewedSelection: true
   sequence-library:
     domain: sequences

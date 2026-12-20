@@ -99,6 +99,9 @@ export function WellGrid({
   const pxPerMm = size / Math.max(layout.width, layout.height)
   const widthPx = layout.width * pxPerMm
   const heightPx = layout.height * pxPerMm
+  const grid = labware.addressing.type === 'grid' ? labware.addressing : null
+  const rowLabels = orientation === 'portrait' ? grid?.columnLabels : grid?.rowLabels
+  const columnLabels = orientation === 'portrait' ? grid?.rowLabels : grid?.columnLabels
 
   const isTipRack = isTipRackType(labware.labwareType)
 
@@ -245,6 +248,13 @@ export function WellGrid({
         rx={4}
         className="well-grid__frame"
       />
+      {onWellInspect && rowLabels && columnLabels && pxPerMm >= 3 && (
+        <g pointerEvents="none" aria-hidden="true" fill="var(--cl-text)" fontSize={2.35}
+          textAnchor="middle" dominantBaseline="middle">
+          {columnLabels.map((label, i) => <text key={'col-' + i} x={layout.wells[i]?.cx} y={2.1}>{label}</text>)}
+          {rowLabels.map((label, i) => <text key={'row-' + i} x={2.1} y={layout.wells[i * columnLabels.length]?.cy}>{label}</text>)}
+        </g>
+      )}
       {layout.wells.map((well) => {
         const hovered = well.wellId === hoveredWellId
         const selected = selectedWellIds.has(well.wellId)

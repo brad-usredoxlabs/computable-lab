@@ -41,6 +41,14 @@ export interface ProtocolStepSummary {
   /** Step kind (base ProtocolStep kinds). Published by the loaders that read
    *  the real protocol steps so the AI's attached-protocol block can cite it. */
   kind?: string
+  /** The step's declared realization mode from the protocol record
+   *  (e.g. 'documentation-only'). Optional — legacy records omit it and the
+   *  step counts as executable. */
+  realizationMode?: string
+  /** True when the step pins a concrete realization (its `subGraphRef` names
+   *  a saved step graph or protocol). Drives the rail's Executable
+   *  (bound) / Executable (unbound) / Documentation-only status badge. */
+  bound?: boolean
 }
 
 /**

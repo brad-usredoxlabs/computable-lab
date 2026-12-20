@@ -1,7 +1,7 @@
 import type {AlphabetSpec} from './sequenceEngine.js';
 export interface AlignmentRow {sequenceId:string;revisionId:string;aligned:string;coordinateMap:Array<number|null>}
 export type Orientation='as-supplied'|'reverse-complement';
-export interface PlacementPolicy {version:number;alphabet:string;ambiguity:string;scores:{exact:number;compatible:number;mismatch:number;referenceGap:number;queryGap:number;unmapped:number}}
+export interface PlacementPolicy {version:number;alphabet:string;ambiguity:string;scores:{exact:number;compatible:number;mismatch:number;referenceGap:number;queryGap:number;unmapped:number};forbidInternalQueryGaps?:boolean;forbidUnmappedQueryBases?:boolean}
 
 /** MAFFT mapout retains one entry per original query base, even deleted insertions. */
 export function parsePlacementMap(text:string,expected:Map<string,string>):Map<string,Array<number|null>> {
@@ -56,6 +56,43 @@ export function scorePlacement(reference:AlignmentRow,query:string,map:Array<num
 export function comparePlacementOrientations(a:{score:number;mappedBases:number},b:{score:number;mappedBases:number}):Orientation|'tie'|'unplaced' {
  if(a.mappedBases===0&&b.mappedBases===0)return 'unplaced';
  return a.score===b.score?'tie':a.score>b.score?'as-supplied':'reverse-complement';
+}
+
+/** Hard post-run constraints, evaluated from the saved base maps. Ajv stays the
+ * sole structural authority; this evaluator is a pure read of the scored rows.
+ * An omitted constraint field inherits the declared default of true. */
+export interface PlacementConstraintPolicy{forbidInternalQueryGaps?:boolean;forbidUnmappedQueryBases?:boolean}
+export interface ConstraintViolation{constraint:'internal-query-gap'|'unmapped-base';orientation:Orientation;referenceId:string|null;columns:number[];positions:Array<{oligoPosition:number;base:string|null}>}
+export interface OrientationConstraintStatus{orientation:Orientation;status:'pass'|'fail'|'unknown';violations:ConstraintViolation[]}
+export interface OligoConstraintStatus{recordId:string;label:string|null;role:string|null;status:'pass'|'fail'|'unknown';orientations:OrientationConstraintStatus[]}
+export interface ScoredOrientationRow{orientation:Orientation;residues?:string;perReference?:Array<{referenceId:string;queryGapColumns?:number[];baseMap?:Array<{oligoPosition:number;alignmentColumn:number|null;state:string}>}>}
+export interface OligoPlacementEvidence{recordId:string;label?:string;role?:string;residues?:string;orientations?:ScoredOrientationRow[]}
+export function evaluateOrientationConstraints(policy:PlacementConstraintPolicy,row:ScoredOrientationRow,originalResidues?:string):OrientationConstraintStatus{
+ const violations:ConstraintViolation[]=[];const references=row.perReference??[];
+ if(!references.length)return {orientation:row.orientation,status:'unknown',violations};
+ if(policy.forbidInternalQueryGaps!==false){
+  // One concrete violation per orientation: the union of unused reference-bearing
+  // columns between the fragment's first and last mapped columns, across references.
+  const columns=[...new Set(references.flatMap(reference=>reference.queryGapColumns??[]))].sort((a,b)=>a-b);
+  if(columns.length)violations.push({constraint:'internal-query-gap',orientation:row.orientation,referenceId:null,columns,positions:[]});
+ }
+ if(policy.forbidUnmappedQueryBases!==false){
+  // Unmapped bases are orientation-independent; one scored reference row fixes the
+  // positions. baseMap.oligoPosition is as-given numbering, so the reported base
+  // letter must come from the as-given residues (the display convention), never
+  // from an orientation-local (reverse-complement) query string.
+  const source=originalResidues??row.residues;
+  const positions=(references[0]?.baseMap??[]).filter(entry=>entry.state==='unmapped').map(entry=>({oligoPosition:entry.oligoPosition,base:source?source[entry.oligoPosition-1]??null:null}));
+  if(positions.length)violations.push({constraint:'unmapped-base',orientation:row.orientation,referenceId:references[0]?.referenceId??null,columns:[],positions});
+ }
+ return {orientation:row.orientation,status:violations.length?'fail':'pass',violations};
+}
+export function evaluatePlacementConstraints(policy:PlacementConstraintPolicy,oligos:Array<OligoPlacementEvidence>):OligoConstraintStatus[]{
+ return oligos.map(oligo=>{
+  const orientations=(oligo.orientations??[]).map(row=>evaluateOrientationConstraints(policy,row,oligo.residues));
+  const status=orientations.some(row=>row.status==='fail')?'fail' as const:orientations.some(row=>row.status==='pass')?'pass' as const:'unknown' as const;
+  return {recordId:oligo.recordId,label:oligo.label??null,role:oligo.role??null,status,orientations};
+ });
 }
 
 export function validateBackbone(rows:AlignmentRow[]):void {

@@ -1,0 +1,77 @@
+.inq {
+  max-width: 960px;
+  padding: 0 0 18px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--cl-border);
+  color: var(--cl-text);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.inq h3, .inq h4, .inq small { color: var(--cl-text-dim); font-size: 13px; margin: 0; }
+.inq h3, .inq h4 { font-weight: 600; }
+.inq h3 { margin-right: auto; text-transform: uppercase; letter-spacing: .07em; }
+.inq h2 { font-size: clamp(18px, 2.2vw, 25px); line-height: 1.25; margin: 16px 0; }
+.inq small, .inq label { display: block; }
+.inq label { font-size: 13px; font-weight: 500; margin: 10px 0; }
+.inq button, .inq select, .inq input, .inq textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+  background-color: var(--cl-bg-elev);
+  border: 1px solid var(--cl-border-strong);
+  color: inherit;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.inq select, .inq input:not([type=checkbox]), .inq textarea { display: block; margin-top: 4px; width: 100%; }
+.inq select { text-overflow: ellipsis; }
+.inq textarea { resize: vertical; }
+.inq button, .inq summary { cursor: pointer; }
+.inq button:disabled { opacity: .55; cursor: default; }
+.inq button:hover { border-color: var(--cl-accent); }
+.inq .inq-primary { color: var(--cl-bg); background: var(--cl-accent); font-weight: 600; border-color: transparent; }
+.inq .inq-link {
+  display: block;
+  color: var(--cl-text);
+  background: none;
+  border: none;
+  padding: 3px 0;
+  white-space: pre-wrap;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--cl-border-strong);
+  text-underline-offset: 3px;
+}
+.inq .inq-link:hover { color: var(--cl-accent); }
+.inq-row, .inq-hypothesis, .inq .inq-choice { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.inq .inq-choice { align-items: baseline; flex-wrap: nowrap; }
+.inq-block { margin: 16px 0; }
+.inq-detail, .inq fieldset {
+  background: var(--cl-bg-elev);
+  margin: 16px 0;
+  border: 0;
+  border-left: 3px solid var(--cl-accent);
+  padding: 12px 18px;
+  min-width: 0;
+}
+.inq-detail .inq-row { justify-content: space-between; }
+.inq-detail h4 { margin-top: 12px; text-transform: capitalize; }
+.inq-detail p { white-space: pre-wrap; }
+.inq summary { color: var(--cl-accent); }
+.inq details, .inq fieldset small, .inq [role=alert] { margin: 12px 0; }
+.inq [role=alert] { color: var(--cl-warn); }
+.inq-list { padding-left: 22px; border-left: 1px solid var(--cl-border); list-style: none; }
+.inq-list li { margin: 12px 0; position: relative; }
+.inq-list li::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: -26px;
+  width: 7px;
+  height: 7px;
+  background: var(--cl-accent);
+  border-radius: 50%;
+}
+.inq-detail:focus { outline: 1px solid var(--cl-border-strong); outline-offset: 2px; }

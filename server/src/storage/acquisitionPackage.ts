@@ -25,6 +25,7 @@ import { lstat, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import { acquireDataReference, hashStream } from './acquisition.js';
 import { classifyAcquisitionPackageStatus } from './acquisitionPackageStatus.js';
+import type { ReadContext } from '../readContext.js';
 import type { AppContext } from '../server.js';
 import { assertSafeRelativePath, StorageError } from './types.js';
 import type { StorageDeviceConfig, StorageEntry } from './types.js';
@@ -161,7 +162,7 @@ interface ManifestMembers {
   sizeBytes: number;
 }
 
-async function loadFileDref(ctx: AppContext, recordId: string): Promise<ManifestMembers & { relativePath: string }> {
+async function loadFileDref(ctx: ReadContext, recordId: string): Promise<ManifestMembers & { relativePath: string }> {
   const env = await ctx.store.get(recordId);
   if (!env) {
     throw new AcquisitionPackageError(
@@ -578,7 +579,7 @@ export async function registerAcquisitionPackage(
  * naming the file.
  */
 export async function verifyAcquisitionPackage(
-  ctx: AppContext,
+  ctx: ReadContext,
   packageRecordId: string,
 ): Promise<void> {
   const env = await ctx.store.get(packageRecordId);

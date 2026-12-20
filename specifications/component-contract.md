@@ -93,7 +93,7 @@ The package MUST reuse the existing compiler, permission, writer and runner auth
 
 ## 3. Registration and discovery
 
-The authoritative entry is in [interaction-adapters.yaml](../config/agent/interaction-adapters.yaml), validated by [the adapter schema](../schema/workflow/agent-interaction-adapters.schema.yaml). A package MUST declare:
+Each component has exactly one authoritative declaration, [config/agent/components/&lt;component-id&gt;.yaml](../config/agent/components/), validated by [the declaration schema](../schema/workflow/component-declaration.schema.yaml). The shared discovery policy stays in [interaction-adapters.yaml](../config/agent/interaction-adapters.yaml) and is never a second copy of a component contract. A package MUST declare:
 
 - A stable adapter ID, owner, capability, surface, native review adapter, restoration owner and start-input schema.
 - Purpose, use cases, limitations, prerequisites and request readiness checks.

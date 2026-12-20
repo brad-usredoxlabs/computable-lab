@@ -95,6 +95,28 @@ export class ChatTaskService {
      if(usedCitations.some(ref=>!availableCitations.has(ref.citationId)))throw new AgentRuntimeError('A retrieved source is no longer available. Read the current sources before continuing.',409);
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
+     // Persist the durable chat-objective plan BEFORE any navigation. The plan
+     // is compiled only from the resolved registry route and its individual
+     // handoff declarations; the marker itself authorizes no navigation or
+     // science. Persistence is best-effort: a failed compile never fails the
+     // delivered receipt note and never fabricates a plan.
+     if(result.success&&!result.refusal&&result.promptJourney){
+      try{
+       const {PromptJourneyService}=await import('./PromptJourney.js');
+       const journey=result.promptJourney;
+       const fresh=await runtime.get(state.conversationId);
+       const journeyPlan=await new PromptJourneyService(this.ctx,this.root,actor).plan({routeId:journey.routeId,mode:journey.mode,entry:journey.entry,destinations:journey.destinations,prompt,origin:{requestId,binding:{endpoint:thread.endpoint,threadId:thread.threadId,...(thread.scope?{scope:thread.scope}:{})},messageId:thread.messageId}});
+       await runtime.storePromptJourney(state.conversationId,task.taskId,fresh.revision,journeyPlan,{key:'journey-'+contentHash(thread.messageId),payload:{routeId:journey.routeId,mode:journey.mode,entry:journey.entry,destinations:journey.destinations,prompt,messageId:thread.messageId}});
+       state=await runtime.get(state.conversationId);
+       // Lightweight planning provenance: actor-private journal capture of the
+       // compiled plan (plan identity, planner model when present, input and
+       // candidate hashes, step list). Best-effort like the plan itself: a failed
+       // capture never fails the delivered turn and never fabricates provenance.
+       try{
+        await this.ctx.actionProvenance?.recordJourneyCompilation?.({actor,planId:journeyPlan.id,revision:journeyPlan.revision,...(typeof journey.model==='string'&&journey.model?{plannerModel:journey.model}:{}),origin:{requestId,routeId:journey.routeId,messageId:thread.messageId},steps:journeyPlan.steps.map(step=>({id:step.id,component:step.component,title:step.title,status:step.status})),prompt,edges:journeyPlan.origin.edges});
+       }catch(error){console.warn('[prompt-journey] planning provenance not captured:',(error as Error).message)}
+      }catch(error){console.warn('[prompt-journey] plan not persisted:',(error as Error).message)}
+     }
      if(result.success&&!result.refusal&&navigations.length){
       const registry=await loadInteractionAdapters(this.ctx);
       for(const event of navigations){

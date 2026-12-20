@@ -196,6 +196,51 @@ function makeWorld(bundleId: 'POL-SANDBOX' | 'POL-REGULATED'): World {
   return { fake, handlers };
 }
 
+// ---------------------------------------------------------------------------
+// Plan 4 (M1.1) world: wires the FULL bundle settings (including
+// requireVerifiedSessionIdentity) exactly like server.ts, plus a stub
+// SessionStore so the x-cl-session success path is exercisable.
+// ---------------------------------------------------------------------------
+
+const SESSION_TOKENS: Record<string, string> = {
+  'tok-analyst': 'USR-ANALYST',
+  'tok-reviewer': 'USR-REVIEWER',
+};
+
+function makeSessionWorld(bundleId: 'POL-SANDBOX' | 'POL-REGULATED'): World {
+  const fake = makeFakeStore();
+  seedActiveUsers(fake);
+  const sessionStore = {
+    resolve: async (token: string) => SESSION_TOKENS[token] ?? null,
+  } as unknown as ConstructorParameters<typeof LocalIdentityService>[1];
+  const identityService = new LocalIdentityService(fake.store, sessionStore);
+  const roleResolver = new RoleResolver(fake.store);
+  const auditService = new AuditEventService(fake.store);
+  const policy = loadPolicyService();
+  const handlers = createRecordHandlers(
+    fake.store,
+    undefined,
+    undefined,
+    undefined,
+    loadEngine(),
+    undefined,
+    {
+      identityService,
+      roleResolver,
+      auditService,
+      getPolicySettings: () => {
+        const settings = policy.resolveSettings(bundleId);
+        return {
+          enforceTransitionRoles: settings.enforceTransitionRoles,
+          requireVerifiedSessionIdentity: settings.requireVerifiedSessionIdentity,
+        };
+      },
+      getAppendOnlyKinds: () => ['audit-event', 'signature'],
+    },
+  );
+  return { fake, handlers };
+}
+
 function makeReply() {
   let statusValue = 200;
   const reply = {
@@ -211,6 +256,8 @@ interface UpdateCall {
   payload: Record<string, unknown>;
   userId: string;
   signatureRefs?: string[];
+  /** Plan 4 (M1.1): present a verified x-cl-session token. */
+  sessionToken?: string;
 }
 
 async function callUpdate(world: World, call: UpdateCall) {
@@ -221,7 +268,10 @@ async function callUpdate(world: World, call: UpdateCall) {
       // exactOptionalPropertyTypes: only include when presented.
       ...(call.signatureRefs !== undefined ? { signatureRefs: call.signatureRefs } : {}),
     },
-    headers: { 'x-user-id': call.userId },
+    headers: {
+      'x-user-id': call.userId,
+      ...(call.sessionToken !== undefined ? { 'x-cl-session': call.sessionToken } : {}),
+    },
   } as unknown as FastifyRequest<{ Params: { id: string }; Body: { payload: Record<string, unknown>; signatureRefs?: string[] } }>;
   const reply = makeReply();
   const result = await world.handlers.updateRecord(request, reply);
@@ -378,5 +428,88 @@ describe('governance strictness is policy-bundle dependent (§15)', () => {
     });
     expect(mutateSig.status).toBe(405);
     expect(mutateSig.result.error).toBe('APPEND_ONLY');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Plan 4 (M1.1) — identity boundary: under POL-REGULATED a governed WRITE
+// with x-user-id alone fails closed (401 IDENTITY_REQUIRED); a verified
+// x-cl-session succeeds even when the header claims a different user;
+// POL-SANDBOX stays zero-friction; READS stay open under both bundles.
+// ---------------------------------------------------------------------------
+
+describe('Plan 4 M1.1 — governed write identity boundary is policy-bundle dependent', () => {
+  it('POL-REGULATED: a header-only (x-user-id) governed write fails closed with 401 IDENTITY_REQUIRED', async () => {
+    const world = makeSessionWorld('POL-REGULATED');
+    world.fake.seed(envelope('DOC-1', docPayload('document-control', 'in_review')));
+
+    const refused = await callUpdate(world, {
+      id: 'DOC-1',
+      payload: docPayload('document-control', 'approved'),
+      userId: 'USR-ANALYST',
+    });
+
+    expect(refused.status).toBe(401);
+    expect(refused.result.error).toBe('IDENTITY_REQUIRED');
+    // Fail closed: the record did not move.
+    expect((world.fake.records.get('DOC-1')!.payload as Record<string, unknown>).state).toBe('in_review');
+  });
+
+  it('POL-REGULATED: a verified x-cl-session succeeds even when x-user-id claims a different user', async () => {
+    const world = makeSessionWorld('POL-REGULATED');
+    world.fake.seed(envelope('DOC-1', docPayload('document-control', 'in_review')));
+    seedReviewerGrant(world.fake, 'document-control', 'GRANT-M11');
+
+    const ok = await callUpdate(world, {
+      id: 'DOC-1',
+      payload: docPayload('document-control', 'approved'),
+      // Spoofed header — the session must win.
+      userId: 'USR-ANALYST',
+      sessionToken: 'tok-reviewer',
+    });
+
+    expect(ok.status).toBe(200);
+    expect(ok.result.success).toBe(true);
+    const payload = world.fake.records.get('DOC-1')!.payload as Record<string, unknown>;
+    expect(payload.state).toBe('approved');
+    // The transition was attributed to the SESSION user, not the header.
+    const audit = [...world.fake.records.values()].find(r => {
+      const p = r.payload as Record<string, unknown>;
+      return p.kind === 'audit-event' && p.action === 'lifecycle_transition' && p.subjectId === 'DOC-1';
+    });
+    expect(audit).toBeDefined();
+    expect((audit!.payload as Record<string, unknown>).actor).toBe('USR-REVIEWER');
+  });
+
+  it('POL-SANDBOX: header-only governed writes stay zero-friction', async () => {
+    const world = makeSessionWorld('POL-SANDBOX');
+    world.fake.seed(envelope('DOC-1', docPayload('document-control', 'draft')));
+
+    const ok = await callUpdate(world, {
+      id: 'DOC-1',
+      payload: docPayload('document-control', 'in_review'),
+      userId: 'USR-ANALYST',
+    });
+
+    expect(ok.status).toBe(200);
+    expect(ok.result.success).toBe(true);
+    expect((world.fake.records.get('DOC-1')!.payload as Record<string, unknown>).state).toBe('in_review');
+  });
+
+  it('POL-REGULATED: READS stay open with x-user-id alone (plan: do not enforce on read routes)', async () => {
+    const world = makeSessionWorld('POL-REGULATED');
+    world.fake.seed(envelope('DOC-1', docPayload('document-control', 'in_review')));
+
+    const request = {
+      method: 'GET',
+      query: {},
+      headers: { 'x-user-id': 'USR-ANALYST' },
+    } as unknown as FastifyRequest<{ Querystring: Record<string, unknown> }>;
+    const reply = makeReply();
+
+    const result = await world.handlers.listRecords(request, reply);
+
+    expect(reply.statusValue).not.toBe(401);
+    expect((result as { records?: unknown[] }).records).toBeDefined();
   });
 });
