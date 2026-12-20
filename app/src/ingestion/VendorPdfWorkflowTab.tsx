@@ -4,7 +4,7 @@ import { request } from '../shared/api/client'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
 import { openProtocolReview } from '../shared/lib/openContent'
 import { JourneyBoard } from '../journeys/JourneyBoard'
-import { discovery } from './sourceDiscovery'
+import { discovery, type LibraryJob } from './sourceDiscovery'
 import { useSearchParams } from 'react-router-dom'
 import { VendorPdfSearchSection } from '../event-editor/right-pane/search/VendorPdfSearchSection'
 import { DocumentReader } from './DocumentReader'
@@ -18,26 +18,19 @@ const labels = {
   failed: 'Indexing failed',
 }
 type VendorPdfRecord = { recordId: string; title: string; state: keyof typeof labels; issue?: string }
-type Job = {
-  id: string
-  name: string
-  state: 'failed' | 'waiting' | 'reading' | 'saved'
-  issue?: string
-  recordId?: string
-}
 export function VendorPdfWorkflowTab() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const transfers = useTransfers()
   const [recent, setRecent] = useState<VendorPdfRecord[]>([])
-  const [jobs, setJobs] = useState<Job[]>([])
+  const [jobs, setJobs] = useState<LibraryJob[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const generation = useRef(0)
   const loadRecent = useCallback(async () => {
     const ticket = ++generation.current
     try {
-      const result = await request<{ records: VendorPdfRecord[]; jobs: Job[] }>('/documents/library')
+      const result = await request<{ records: VendorPdfRecord[]; jobs: LibraryJob[] }>('/documents/library')
       if (ticket === generation.current) {
         setRecent(result.records)
         setJobs(result.jobs)
@@ -102,6 +95,8 @@ export function VendorPdfWorkflowTab() {
           context={{
             studyId: params.get('studyId') || undefined,
             questionId: params.get('questionId') || undefined,
+            jobs,
+            refresh: loadRecent,
             recent,
             loading,
             unavailable: !!error,
@@ -111,9 +106,6 @@ export function VendorPdfWorkflowTab() {
           }}
           onIngested={() => {
             void loadRecent()
-          }}
-          onBuildProtocol={(artifactId) => {
-            openDocument(artifactId)
           }}
         />
       </JourneyBoard>
@@ -125,11 +117,22 @@ export function VendorPdfWorkflowTab() {
             <div key={j.id}>
               <span>{j.name}</span>
               <span>
-                {j.state === 'waiting' ? 'Queued' : j.state === 'reading' ? 'Reading text…' : 'Failed'}
+                {j.state === 'waiting'
+                  ? 'Queued'
+                  : j.state === 'reading'
+                    ? j.url
+                      ? 'Downloading and reading…'
+                      : 'Reading text…'
+                    : 'Failed'}
               </span>
               {j.issue && <small>{j.issue}</small>}
               {j.state === 'failed' && (
                 <>
+                  {j.url && (
+                    <a href={j.url} target="_blank" rel="noreferrer">
+                      Open original
+                    </a>
+                  )}
                   <button onClick={() => void updateJob(j.id)}>Retry</button>
                   <button onClick={() => void updateJob(j.id, true)}>Discard failed upload</button>
                 </>

@@ -8,7 +8,7 @@ type Source = {
   file?: { media_type: string; stored_path?: string; page_count?: number }
   source?: { url?: string; pageCount?: number }
   extractedText?: { pageNumber: number; text: string }[]
-  extractionDiagnostics?: { message: string; severity: string }[]
+  extractionDiagnostics?: { code?: string; message: string; severity: string }[]
 }
 export function DocumentReader({ id, close, draft }: { id: string; close: () => void; draft: () => void }) {
   const [record, setRecord] = useState<Source>()
@@ -38,6 +38,7 @@ export function DocumentReader({ id, close, draft }: { id: string; close: () => 
   const needle = query.trim().toLowerCase()
   const matches = needle ? pages.filter((p) => p.text.toLowerCase().includes(needle)) : []
   const url = record?.file?.stored_path ? apiClient.vendorPdfBlobUrl(id) : undefined
+  const excerptOnly = record?.extractionDiagnostics?.some((d) => d.code === 'EXA_TEXT_FALLBACK')
   const pdf = url && record?.file?.media_type === 'application/pdf'
   return (
     <article className="document-reader">
@@ -105,11 +106,12 @@ export function DocumentReader({ id, close, draft }: { id: string; close: () => 
             <SourcePdfPage url={url} title={record.title} onPageCount={setOriginalPages} page={page} />
           ) : url ? (
             <a href={url} target="_blank" rel="noreferrer">
-              Open original file
+              {excerptOnly ? 'Open saved excerpt' : 'Open original file'}
             </a>
-          ) : record.source?.url && /^https?:\/\//i.test(record.source.url) ? (
+          ) : null}
+          {record.source?.url && /^https?:\/\//i.test(record.source.url) ? (
             <a href={record.source.url} target="_blank" rel="noreferrer">
-              Open source
+              Visit publisher
             </a>
           ) : null}
           {text?.trim() ? (

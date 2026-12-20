@@ -13,7 +13,17 @@ export const discovery = parse(raw) as {
 }
 export type SavedSource = { recordId: string; title: string; vendor?: string }
 export type SearchInfo = GraphLemurPdfSearchResponse['discovery']
+export type LibraryJob = {
+  id: string
+  name: string
+  state: 'failed' | 'waiting' | 'reading' | 'saved'
+  url?: string
+  issue?: string
+  recordId?: string
+}
 export type SearchContext = {
+  jobs: LibraryJob[]
+  refresh: () => void
   studyId?: string
   questionId?: string
   recent: SavedSource[]

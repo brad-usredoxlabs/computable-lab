@@ -7,12 +7,20 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import Database from 'better-sqlite3'
 import type { AppContext } from '../../server.js'
-import type { VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js'
+import type { LibraryResult, VendorSearchHandlers } from '../handlers/VendorSearchHandlers.js'
 import { documentFormatFor } from '../../extract/decodeAttachment.js'
 import { isActiveUser } from '../../security/LocalIdentityService.js'
 
 const maxBytes = 128 * 1024 * 1024
-type Job = { id: string; actor: string; name: string; path: string; recordId: string; sha: string }
+type Job = {
+  id: string
+  actor: string
+  name: string
+  path: string
+  recordId: string
+  sha: string
+  web: string | null
+}
 const fail = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode })
 
 export async function registerDocumentLibrary(
@@ -28,6 +36,8 @@ export async function registerDocumentLibrary(
     actor TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,path TEXT NOT NULL,
     sha TEXT NOT NULL,recordId TEXT NOT NULL,state TEXT NOT NULL,issue TEXT,started INTEGER,
     PRIMARY KEY(actor,id))`)
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('jobs') WHERE name='web'").get())
+    db.exec('ALTER TABLE jobs ADD COLUMN web TEXT')
   // Only reclaim work from a process that has gone away.
   for (const { started } of db.prepare("SELECT DISTINCT started FROM jobs WHERE state='reading'").all() as {
     started: number
@@ -50,8 +60,28 @@ export async function registerDocumentLibrary(
       const job = take.get(process.pid) as Job | undefined
       if (!job) return
       const path = join(root, job.path)
+      let downloading = false
       try {
         if (!isActiveUser(await ctx.store.get(job.actor))) throw Error('Inactive uploader')
+        const source: LibraryResult | undefined = job.web ? JSON.parse(job.web) : undefined
+        let fetched: Awaited<ReturnType<VendorSearchHandlers['fetchLibraryResult']>> | undefined
+        if (source) {
+          downloading = true
+          try {
+            fetched = await documents.fetchLibraryResult(source, path, maxBytes)
+          } finally {
+            await rm(path, { force: true, recursive: true })
+          }
+          downloading = false
+          job.sha = createHash('sha256').update(fetched.data).digest('hex')
+          job.recordId = 'VPDF-' + job.sha.slice(0, 12).toUpperCase()
+          db.prepare('UPDATE jobs SET sha=?,recordId=? WHERE actor=? AND id=?').run(
+            job.sha,
+            job.recordId,
+            job.actor,
+            job.id,
+          )
+        }
         const existing = await ctx.store.get(job.recordId)
         let issue: string | undefined
         if (existing) {
@@ -62,15 +92,26 @@ export async function registerDocumentLibrary(
           )
             throw Error('Source unavailable')
         } else {
-          const format = await documentFormatFor(job.name)
+          const fileName = fetched?.fileName ?? job.name
+          const format = await documentFormatFor(fileName)
           if (!format) throw Error('Format unavailable')
-          const data = await readFile(path)
-          if (createHash('sha256').update(data).digest('hex') !== job.sha) throw Error('Staged file changed')
+          const data = fetched?.data ?? (await readFile(path))
+          if (!fetched && createHash('sha256').update(data).digest('hex') !== job.sha)
+            throw Error('Staged file changed')
           const result = await documents.saveDocumentBytes({
             data,
-            fileName: job.name,
+            fileName,
             format,
-            acquisitionEngine: 'upload',
+            acquisitionEngine: source ? 'exa' : 'upload',
+            ...(source
+              ? {
+                  url: source.url,
+                  title: source.title,
+                  vendor: source.vendor,
+                  ingestQuery: source.query,
+                  textOnly: !!fetched?.textOnly,
+                }
+              : {}),
             background: true,
             log: app.log,
             owner: async (record) => {
@@ -89,7 +130,14 @@ export async function registerDocumentLibrary(
         await rm(path, { force: true }).catch(() => app.log.warn('Could not remove staged document'))
       } catch (err) {
         app.log.warn({ err, jobId: job.id }, 'Background document intake failed')
-        finish.run('failed', 'Unable to save this document. Check access and retry.', job.actor, job.id)
+        finish.run(
+          'failed',
+          downloading
+            ? 'Download failed. Retry or open the original and upload the file.'
+            : 'Unable to save this document. Check access and retry.',
+          job.actor,
+          job.id,
+        )
       }
     }
   }
@@ -116,6 +164,17 @@ export async function registerDocumentLibrary(
     if (!actor.userId) throw fail(401, 'Log in to use the document library.')
     return actor.userId
   }
+  app.post<{ Params: { id: string } }>('/documents/search-results/:id', async (request, reply) => {
+    const actor = await user(request)
+    const { id } = request.params
+    const source = documents.libraryResult(id)
+    if (!source) throw fail(410, 'Search result expired. Run the search again.')
+    db.prepare(
+      "INSERT OR IGNORE INTO jobs(actor,id,name,path,sha,recordId,state,web) VALUES(?,?,?,?,'','','waiting',?)",
+    ).run(actor, id, source.title, randomUUID(), JSON.stringify(source))
+    setImmediate(start)
+    return reply.code(202).send({ id })
+  })
   app.addContentTypeParser('application/octet-stream', (_, stream, done) => done(null, stream))
   app.post<{ Body: Readable }>('/documents/uploads', { bodyLimit: maxBytes }, async (request, reply) => {
     const actor = await user(request)
@@ -215,7 +274,9 @@ export async function registerDocumentLibrary(
       })
       .sort((a, b) => b.updated.localeCompare(a.updated))
     const jobs = db
-      .prepare("SELECT id,name,state,issue FROM jobs WHERE actor=? AND state!='saved' ORDER BY rowid DESC")
+      .prepare(
+        "SELECT id,name,state,issue,json_extract(web,'$.url') AS url FROM jobs WHERE actor=? AND state!='saved' ORDER BY rowid DESC",
+      )
       .all(actor)
     const recent = db
       .prepare(

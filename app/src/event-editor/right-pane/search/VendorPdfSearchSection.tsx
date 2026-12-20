@@ -22,7 +22,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
-import { apiClient } from '../../../shared/api/client'
+import { apiClient, request } from '../../../shared/api/client'
 import { discovery, linkInSearch, matches, SourceChat, SavedMatches, SearchDetails, type SearchInfo, type SearchContext, type SavedSource } from '../../../ingestion/sourceDiscovery'
 import { ContextSearch, type DocumentHit } from '../../../ingestion/ContextSearch'
 import { DocumentUpload } from '../../../ingestion/DocumentUpload'
@@ -150,7 +150,6 @@ export function VendorPdfSearchSection({
       setIngestNotice(null)
       try {
         const response = await apiClient.ingestGraphLemurVendorPdf({
-          ...(context && !studyId ? {sourceOnly:true} : {}),
           url: result.url,
           ...(result.title ? { title: result.title } : {}),
           ...(result.vendor ? { vendor: result.vendor } : {}),
@@ -415,7 +414,7 @@ export function VendorPdfSearchSection({
               {r.relevance && <div className="source-preview"><strong>AI suggestion · </strong>{r.relevance}</div>}
               {r.publicQuery && <details className="source-preview"><summary>Search terms</summary>{r.publicQuery}</details>}
               {context && <div className="source-preview">{i===0 && info?.ranked && <strong>AI suggestion · </strong>}<a href={r.url} target="_blank" rel="noreferrer">Preview original</a></div>}
-              <div className="vendor-pdf-search__result-row">
+              {context ? <LibrarySearchHit hit={r} context={context}/> : <div className="vendor-pdf-search__result-row">
                 <button
                   type="button"
                   className="vendor-pdf-search__result"
@@ -438,7 +437,7 @@ export function VendorPdfSearchSection({
                     </span>
                   ) : null}
                   <span className="vendor-pdf-search__result-cta">
-                    {ingestingUrl === r.url ? 'Ingesting…' : context ? 'Save document' : 'Ingest as artifact'}
+                    {ingestingUrl === r.url ? 'Ingesting…' : 'Ingest as artifact'}
                   </span>
                 </button>
                 <button
@@ -446,11 +445,11 @@ export function VendorPdfSearchSection({
                   className="vendor-pdf-search__result-build"
                   disabled={ingestingUrl !== null}
                   onClick={() => void runIngest(r, true)}
-                  title={context ? 'Save and open this source' : 'Open PDF viewer and start building a protocol'}
+                  title="Open PDF viewer and start building a protocol"
                 >
-                  {context ? 'Save and review' : 'Build Protocol'}
+                  Build Protocol
                 </button>
-              </div>
+              </div>}
               {blockedUrl === r.url ? (
                 <div className="vendor-pdf-search__blocked" data-testid={`blocked-${hashKey(r.url)}`}>
                   <p className="vendor-pdf-search__blocked-text">
@@ -532,4 +531,35 @@ async function fileToBase64(file: File): Promise<string> {
     binary += String.fromCharCode(...bytes.slice(i, i + 0x8000))
   }
   return btoa(binary)
+}
+
+
+// Library results never start the study artifact or protocol intake workflow.
+function LibrarySearchHit({hit,context}:{hit:DocumentHit;context:SearchContext}) {
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const job=context.jobs.find(item=>item.id===hit.libraryKey)
+  const saved=job?.state==='saved' ? job.recordId : undefined
+  async function save() {
+    if (saved) return context.open(saved)
+    if (!hit.libraryKey) return setError('Run the search again to refresh this result.')
+    setBusy(true)
+    setError('')
+    try {
+      await request('/documents/search-results/'+encodeURIComponent(hit.libraryKey),{method:'POST'})
+      await context.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not queue this document. Please try again.')
+    } finally { setBusy(false) }
+  }
+  return <>
+    <button type="button" className="vendor-pdf-search__result" onClick={()=>void save()}
+      data-testid={`vendor-pdf-result-${hashKey(hit.url)}`} disabled={busy || (!!job && !saved)}>
+      <span className="vendor-pdf-search__result-title">{hit.title || hit.url}</span>
+      <span className="vendor-pdf-search__result-meta">{[hit.vendor,baseUrlOf(hit.url),hit.documentType].filter(Boolean).join(' · ')}</span>
+      {hit.snippet && <span className="vendor-pdf-search__result-snippet">{hit.snippet}</span>}
+      <span className="vendor-pdf-search__result-cta">{saved?'Open saved document':job?.state==='failed'?'Download failed · See queue':busy||job?'Saving in background…':'Save document'}</span>
+    </button>
+    {error&&<p role="alert">{error}</p>}
+  </>
 }

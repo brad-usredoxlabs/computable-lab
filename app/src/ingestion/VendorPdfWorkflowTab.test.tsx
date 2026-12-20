@@ -6,6 +6,8 @@ const listKindMock = vi.fn()
 const searchMock = vi.fn()
 const ingestMock = vi.fn()
 const uploadMock = vi.fn()
+const queueMock = vi.fn()
+let jobs: unknown[]=[]
 const planMock = vi.fn()
 const projectMock = vi.fn()
 const threadMock = vi.fn()
@@ -15,9 +17,10 @@ vi.mock('../shared/api/aiThreadClient', async importOriginal => ({
 }))
 vi.mock('../shared/api/client', () => ({
   request:async(path:string,...args:unknown[])=>{
+ if(path.startsWith('/documents/search-results/')) return queueMock(path,...args)
  if(path==='/documents/library'){
  const {records}=await listKindMock(path)
- return {records:records.map((r:{recordId:string;payload:{title:string}})=>({recordId:r.recordId,title:r.payload.title,state:'ready'})),jobs:[]}
+ return {records:records.map((r:{recordId:string;payload:{title:string}})=>({recordId:r.recordId,title:r.payload.title,state:'ready'})),jobs}
  }
  return path==='/documents/uploads'?uploadMock(...args):planMock(path,...args)
  },
@@ -37,6 +40,8 @@ import { VendorPdfWorkflowTab } from './VendorPdfWorkflowTab'
 beforeEach(() => {
   listKindMock.mockReset()
   searchMock.mockReset()
+  jobs=[]
+  queueMock.mockReset()
   ingestMock.mockReset()
 })
 
@@ -162,15 +167,34 @@ it('reviews private project searches locally, deduplicates results and saves the
   fireEvent.change(screen.getByLabelText('Public query 1'),{target:{value:'edited'}})
   fireEvent.change(screen.getByLabelText('Public query 2'),{target:{value:''}})
   const a = {title:'Manual',url:'https://example.org/a.pdf'}
-  const b = {title:'Study',url:'https://example.org/b.pdf'}
+  const b = {libraryKey:'hit-2',title:'Study',url:'https://example.org/b.pdf'}
   searchMock.mockResolvedValueOnce({items:[a]}).mockResolvedValueOnce({items:[b,a]})
   fireEvent.click(screen.getByText('Search Exa (2)'))
   await screen.findByText(/Closer match/)
   expect(searchMock.mock.calls.map(([body])=>body)).toEqual(['edited','last'].map(q=>({q,reviewed:true,limit:8})))
   expect(screen.getAllByText('Save document')).toHaveLength(2)
   expect(ingestMock).not.toHaveBeenCalled()
-  ingestMock.mockResolvedValue({recordedArtifact:{recordId:'VPDF-b'}})
+  queueMock.mockImplementation(async()=>{jobs=[{id:'hit-2',state:'saved',recordId:'VPDF-b'}]})
   fireEvent.click(screen.getAllByText('Save document')[0]!)
   await screen.findByText('Open saved document')
-  expect(ingestMock).toHaveBeenCalledWith({...b,query:'last',sourceOnly:true})
+  expect(queueMock).toHaveBeenCalledWith('/documents/search-results/hit-2',{method:'POST'})
+  expect(ingestMock).not.toHaveBeenCalled()
+  projectMock.mockResolvedValueOnce(sampleRecord)
+  fireEvent.click(screen.getByText('Open saved document'))
+  await screen.findByText(/Step 1/)
+  expect(screen.queryByTestId('review-surface')).toBeNull()
+})
+
+it('queues quick web results without opening protocol intake',async()=>{
+  renderTab([])
+  await screen.findByText('No saved documents yet.')
+  searchMock.mockResolvedValue({items:[{title:'Ferry guide',url:'https://example.org/ferry.pdf',libraryKey:'hit-1'}]})
+  queueMock.mockImplementation(async()=>{jobs=[{id:'hit-1',name:'Ferry guide',state:'waiting'}]})
+  fireEvent.change(screen.getByLabelText('Find a source'),{target:{value:'Ferry guide'}})
+  fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
+  fireEvent.click(await screen.findByText('Save document'))
+  await screen.findByText('Queued')
+  expect(queueMock).toHaveBeenCalledWith('/documents/search-results/hit-1',{method:'POST'})
+  expect(ingestMock).not.toHaveBeenCalled()
+  expect(screen.queryByText('Save and review')).toBeNull()
 })

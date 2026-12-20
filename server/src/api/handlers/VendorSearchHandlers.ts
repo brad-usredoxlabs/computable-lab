@@ -1,5 +1,5 @@
 import { contextualDiscovery, discovery } from '../../ingestion/SourceDiscovery.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -67,7 +67,10 @@ export interface ProtocolIdeDocumentSearchResponse {
 }
 
 
+export type LibraryResult = { url: string; title: string; vendor?: string; query: string };
+
 export interface GraphLemurPdfSearchItem {
+  libraryKey?: string;
   id: string;
   title: string;
   url: string;
@@ -871,7 +874,36 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
   const getAppConfig = options.getAppConfig ?? (() => options.appConfig);
   const workspaceRoot = options.workspaceRoot;
   const store = options.store;
+  // Opaque handles keep the queue restricted to actual public search results.
+  // Once selected, the complete source metadata travels with the durable job.
+  const hits = new Map<string, { expires: number; source: LibraryResult }>();
   return {
+    libraryResult(key: string) {
+      const hit = hits.get(key);
+      return hit && hit.expires > Date.now() ? hit.source : undefined;
+    },
+    async fetchLibraryResult(source: LibraryResult, stagingRoot: string, maxBytes: number) {
+      const download = (url: string) => downloadVendorPdf({
+        url, workspaceRoot: stagingRoot, outputName: 'source.pdf', maxBytes,
+      });
+      let result;
+      try {
+        result = await download(source.url).catch(async error => {
+          if (looksLikePdfUrl(source.url)) throw error;
+          return download((await resolveGraphLemurPdfUrl(source.url)).pdfUrl);
+        });
+      } catch (error) {
+        const config = resolveExaConfig(getAppConfig());
+        if (!config) throw error;
+        const response = await exaGetContents(config, {
+          urls: [source.url], contentMode: 'text', maxCharacters: 12000,
+        });
+        const text = stringValue(exaResults(response)[0]?.text);
+        if (!text) throw error;
+        return { data: Buffer.from(text), fileName: 'source.txt', textOnly: true };
+      }
+      return { data: await readFile(join(stagingRoot, result.relativePath)), fileName: 'source.pdf', textOnly: false };
+    },
     /** Source acquisition without protocol-candidate extraction. Uses the
      * same download, format decoding and durable document writer as intake. */
     async acquireGraphLemurPdfSource(
@@ -1026,6 +1058,15 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
           configured: true,
           query: q,
           ...ranked,
+          items: ranked.items.map(item => {
+            const libraryKey = randomUUID();
+            if (hits.size >= 2048) hits.delete(hits.keys().next().value!);
+            hits.set(libraryKey, { expires: Date.now() + 3600000, source: {
+              url: item.url, title: item.title || item.url, ...(item.vendor ? { vendor: item.vendor } : {}),
+              query: reviewed ? q : plan?.searchQuery ?? graphLemurQuery(q),
+            } });
+            return { ...item, libraryKey };
+          }),
           vendors: vendors.map((vendor) => ({ vendor, success: true })),
         };
       } catch (err) {
@@ -1585,10 +1626,10 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       return this.saveDocumentBytes({ data, fileName, format, acquisitionEngine, url, title, vendor, requestedStudyId, ingestQuery, log:request.log });
     },
 
-    async saveDocumentBytes({data,fileName,format,acquisitionEngine,url,title,vendor,requestedStudyId,ingestQuery,log,background,owner}: {
+    async saveDocumentBytes({data,fileName,format,acquisitionEngine,url,title,vendor,requestedStudyId,ingestQuery,log,background,owner,textOnly}: {
       data:Buffer; fileName:string; format:NonNullable<Awaited<ReturnType<typeof documentFormatFor>>>;
       acquisitionEngine:'upload'|'exa'; url?:string|undefined; title?:string|undefined; vendor?:string|undefined; requestedStudyId?:string|undefined; ingestQuery?:string|undefined;
-      log?:FastifyRequest['log']; background?:boolean;
+      log?:FastifyRequest['log']; background?:boolean; textOnly?:boolean;
       owner?:(record:import('../../types/RecordEnvelope.js').RecordEnvelope)=>Promise<void>;
     }):Promise<GraphLemurPdfIngestResponse> {
       if (!workspaceRoot) throw Error('Document workspace unavailable');
@@ -1611,6 +1652,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       }
       const extractedTextPages = extraction?.layoutText?.pages ?? [];
       const warnings = extraction?.plainText?.diagnostics ?? extraction?.diagnostics ?? [];
+      if (textOnly) warnings.push({code:'EXA_TEXT_FALLBACK',severity:'warning',message:'Only a text excerpt was available from Exa. Upload the original for complete coverage.'});
       if (extractionError) warnings.push({code:'DOCUMENT_EXTRACTION_FAILED',severity:'error',message:'Text extraction failed. The original document is preserved.'});
       const pageCount = extractedTextPages.length > 0
         ? extractedTextPages.length

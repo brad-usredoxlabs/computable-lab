@@ -1,5 +1,6 @@
 import { it, expect, vi } from 'vitest'
 import { syntheticPdf } from '../../benchmark/syntheticManual.js'
+import type { FastifyReply } from 'fastify'
 import Fastify from 'fastify'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -90,7 +91,60 @@ it('accepts large binary files before extraction, scopes jobs, retries and reuse
     expect((await upload(Buffer.from('changed'))).statusCode).toBe(409)
     expect(store.create).toHaveBeenCalledOnce()
     expect([...records.values()][0].payload.extractedText[1].text).toContain('08:45')
+    vi.stubEnv('EXA_API_KEY', 'test-only')
+    const url = 'https://example.org/manual.pdf'
+    const fetchMock = vi.fn(async (input: string) =>
+      input === url
+        ? new Response(new Uint8Array(pdf), { headers: { 'content-type': 'application/pdf' } })
+        : Response.json({ results: [{ url, title: 'Ferry manual' }] }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const search = await docs.searchGraphLemurPdfs(
+      { query: { q: 'public ferry', reviewed: '1' } } as Parameters<typeof docs.searchGraphLemurPdfs>[0],
+      {} as FastifyReply,
+    )
+    if (!('items' in search)) throw Error(JSON.stringify(search))
+    const key = search.items[0]!.libraryKey!
+    const enqueue = (id: string) =>
+      app.inject({ method: 'POST', url: '/documents/search-results/' + id, headers: { actor: 'USR-a' } })
+    expect((await enqueue('not-a-result')).statusCode).toBe(410)
+    expect((await enqueue(key)).statusCode).toBe(202)
+    expect((await enqueue(key)).statusCode).toBe(202)
+    await vi.waitFor(
+      async () => expect((await jobs()).find((job: { id: string }) => job.id === key).state).toBe('saved'),
+      { timeout: 8000 },
+    )
+    expect(fetchMock.mock.calls.filter(([u]) => u === url)).toHaveLength(1)
+    const web = [...records.values()].find((r) => r.payload.title === 'Ferry manual')
+    expect(web.payload.source).toMatchObject({ engine: 'exa', url, query: 'public ferry' })
+    expect(web.payload.extractedText[1].text).toContain('08:45')
+    const blocked = 'https://example.org/closed.pdf'
+    fetchMock.mockImplementation(async (input) => {
+      if (input === blocked) return new Response('', { status: 403 })
+      return Response.json({ results: [{ url: blocked, title: 'Blocked manual', text: 'Timetable excerpt' }] })
+    })
+    const fallback = await docs.searchGraphLemurPdfs(
+      { query: { q: 'blocked', reviewed: '1' } } as Parameters<typeof docs.searchGraphLemurPdfs>[0],
+      {} as FastifyReply,
+    )
+    if (!('items' in fallback)) throw Error('No results')
+    const fallbackId = fallback.items[0]!.libraryKey!
+    expect((await enqueue(fallbackId)).statusCode).toBe(202)
+    await vi.waitFor(
+      async () =>
+        expect((await jobs()).find((job: { id: string }) => job.id === fallbackId)).toMatchObject({
+          state: 'saved',
+          issue: expect.stringContaining('excerpt'),
+        }),
+      { timeout: 8000 },
+    )
+    const excerpt = [...records.values()].find((r) => r.payload.title === 'Blocked manual')
+    expect(excerpt.payload.file.media_type).toBe('text/plain')
+    expect(excerpt.payload.source.url).toBe(blocked)
+    expect(await jobs('USR-b')).toEqual([])
   } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
     release()
     await app.close()
     await rm(workspaceRoot, { recursive: true, force: true })
