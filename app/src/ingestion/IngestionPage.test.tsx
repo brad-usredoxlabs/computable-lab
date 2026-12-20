@@ -11,6 +11,12 @@ const listKindMock = vi.fn()
 const searchMock = vi.fn()
 const ingestMock = vi.fn()
 vi.mock('../shared/api/client', () => ({
+  request:async(path:string,...args:unknown[])=>{
+ if(path==='/documents/library'){
+ const {records}=await listKindMock(path)
+ return {records:records.map((r:{recordId:string;payload:{title:string}})=>({recordId:r.recordId,title:r.payload.title,state:'ready'})),jobs:[]}
+ }
+ throw Error('Unexpected '+path+args.length)},
   apiClient: {
     listRecordsByKind: (...args: unknown[]) => listKindMock(...args),
     searchGraphLemurVendorPdfs: (...args: unknown[]) => searchMock(...args),

@@ -70,12 +70,12 @@ export function IngestionPage() {
       topbarTabs={<WorkspaceTabStrip />}
       leftPane={
         <div className="ingestion-page" data-testid="ingestion-page">
-          <header className="ingestion-page__header">
+          {!(active==='vendor-pdf' && searchParams.has('document')) && <header className="ingestion-page__header">
             <h1 className="ingestion-page__title">{active === 'vendor-pdf' ? 'Add documents' : 'Ingestion'}</h1>
             <p className="ingestion-page__subtitle">
-              {active === 'vendor-pdf' ? 'Upload files or search for a source. Saving a document leaves protocol drafting for later.' : 'Choose a source for your work. You can review it before making changes.'}
+              {active === 'vendor-pdf' ? 'Upload files or search for a source. Documents are indexed in the background.' : 'Choose a source for your work. You can review it before making changes.'}
             </p>
-          </header>
+          </header>}
 
           {candidate.length > 0 ? (
             <p className="ingestion-page__candidate" data-testid="ingestion-candidate">

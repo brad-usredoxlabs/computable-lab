@@ -18,7 +18,7 @@ function headerString(value: string | string[] | undefined): string | undefined 
   return value;
 }
 
-function isActiveUser(envelope: RecordEnvelope | null): envelope is RecordEnvelope {
+export function isActiveUser(envelope: RecordEnvelope | null): envelope is RecordEnvelope {
   if (!envelope) return false;
   const payload = envelope.payload as Record<string, unknown>;
   return payload.kind === 'user' && payload.status === 'active';

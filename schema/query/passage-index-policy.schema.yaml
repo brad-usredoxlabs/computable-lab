@@ -132,6 +132,7 @@ properties:
         messagePath:
           type: string
           minLength: 1
+        maxSourceBytes: { type: integer, minimum: 1, maximum: 8388608 }
         diagnosticsPath:
           type: string
           minLength: 1

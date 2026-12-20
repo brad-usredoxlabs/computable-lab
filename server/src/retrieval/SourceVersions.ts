@@ -37,7 +37,9 @@ export class SourceVersions {
     }
     async committed(version: CommittedRecord): Promise<Record<string, unknown>> {
         const header=await this.verifiedHeader(version),snapshot={repositoryId:version.repositoryId,commit:version.commit};
-        if (header.size > this.policy.maxSourceBytes)
+        const adapter = this.adapter(version.schemaId);
+        const limit = adapter && this.policy.adapters[adapter]?.maxSourceBytes;
+        if (header.size > (limit || this.policy.maxSourceBytes))
             throw new SourceUnavailable('budget-exceeded');
         const file = await this.repo.getFile(version.path, snapshot);
         if (!file || file.blobSha !== version.blobHash)

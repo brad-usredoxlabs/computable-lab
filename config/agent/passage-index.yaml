@@ -57,6 +57,8 @@ adapters:
     sourceClass: controlled-document
     meaning: document
   extracted-documents:
+    # Serialized page text and metadata. Original files remain separate.
+    maxSourceBytes: 8388608
     sourceClass: extracted-document
     meaning: document
     diagnosticsPath: extractionDiagnostics

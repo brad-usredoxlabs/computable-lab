@@ -1,3 +1,5 @@
+import { useEffect } from "react"
+import { resumeTransfers } from "./ingestion/documentTransfers"
 /**
  * App.tsx — root router.
  *
@@ -132,6 +134,7 @@ function RunWorkspaceRedirect() {
 }
 
 export function App() {
+  useEffect(resumeTransfers, [])
   return (
     <ErrorBoundary>
       <ThemeProvider>

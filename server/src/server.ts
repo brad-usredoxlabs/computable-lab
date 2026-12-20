@@ -1983,6 +1983,8 @@ export async function createServer(
       registerSurfacesRoutes(instance, ctx);
       const { registerProtocolSourceWorkbenchRoutes } = await import('./api/routes/protocol-source-workbench.js');
       const { extractSourceFamily } = await import('./ingestion/SourceFamilyExtractor.js');
+      const {registerDocumentLibrary} = await import('./api/routes/document-library.js');
+      await instance.register(async child=>{await registerDocumentLibrary(child,ctx,vendorSearchHandlers)});
       registerProtocolSourceWorkbenchRoutes(instance, ctx, vendorSearchHandlers, {
         extractionVersion: loadExtractionPrompt('protocol-source-family').metadata.version,
         extract: async source => {

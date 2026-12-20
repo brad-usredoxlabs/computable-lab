@@ -1,11 +1,3 @@
-/**
- * Tests for VendorPdfWorkflowTab — the standalone vendor-PDF ingestion
- * workflow surface. Verifies it renders the shared search section AND the
- * recent-ingests list, and that every per-row action (Review / View / the
- * search section's Build Protocol) opens the single review surface at
- * /ingestion/vendor-pdf/:recordId.
- */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
@@ -22,7 +14,13 @@ vi.mock('../shared/api/aiThreadClient', async importOriginal => ({
   getThread:(...args:unknown[])=>threadMock(...args),
 }))
 vi.mock('../shared/api/client', () => ({
-  request:(...args:unknown[])=>planMock(...args),
+  request:async(path:string,...args:unknown[])=>{
+ if(path==='/documents/library'){
+ const {records}=await listKindMock(path)
+ return {records:records.map((r:{recordId:string;payload:{title:string}})=>({recordId:r.recordId,title:r.payload.title,state:'ready'})),jobs:[]}
+ }
+ return path==='/documents/uploads'?uploadMock(...args):planMock(path,...args)
+ },
   apiClient: {
     getRecord:(...args:unknown[])=>projectMock(...args),
     uploadGraphLemurVendorPdf: (...args: unknown[]) => uploadMock(...args),
@@ -95,15 +93,19 @@ describe('VendorPdfWorkflowTab', () => {
     expect(screen.getByText('NEBNext Ultra II')).toBeTruthy()
   })
 
-  it('lists known vendor-pdf kind when loading recent ingests', async () => {
+  it('loads compact library metadata', async () => {
     renderTab()
-    await waitFor(() => expect(listKindMock).toHaveBeenCalledWith('vendor-pdf', 100))
+    await waitFor(() => expect(listKindMock).toHaveBeenCalledWith('/documents/library'))
   })
 
-  it('navigates to the single review surface on Review', async () => {
+  it('reads without running intake and offers protocol drafting separately', async () => {
     renderTab()
     await waitFor(() => expect(screen.getByTestId('recent-vendor-pdf-VPDF-ABC123')).toBeDefined())
+    projectMock.mockResolvedValueOnce(sampleRecord)
     fireEvent.click(screen.getByTestId('recent-extract-VPDF-ABC123'))
+    expect(await screen.findByText(/Step 1/)).toBeTruthy()
+    expect(screen.queryByTestId('review-surface')).toBeNull()
+    fireEvent.click(screen.getByText('Draft protocol'))
     expect(screen.getByTestId('review-surface')).toBeDefined()
   })
 
@@ -114,19 +116,23 @@ describe('VendorPdfWorkflowTab', () => {
     )
   })
 })
-it('saves selected files independently, without sending an unrelated web query or dropping later documents', async () => {
+it('continues a binary batch after navigation and retains failures for retry',async()=>{
+  const tab=renderTab([])
+  let reject!:(err:Error)=>void
+  uploadMock.mockImplementationOnce(()=>new Promise((_,fail)=>{reject=fail})).mockResolvedValue({})
+  const files=['one.pdf','two.pdf'].map(name=>new File(['A'],name))
+  Object.defineProperty(files[1],'size',{value:26*1024*1024})
+  fireEvent.change(screen.getByTestId('vendor-pdf-upload-input'),{target:{files}})
+  await screen.findByText('Uploading')
+  tab.unmount()
+  reject(Error('Storage unavailable'))
+  await waitFor(()=>expect(uploadMock).toHaveBeenCalledTimes(2))
+  expect(uploadMock.mock.calls[1]?.[0].body).toBe(files[1])
   renderTab([])
-  uploadMock.mockResolvedValueOnce({recordWriteError:'Storage unavailable'})
-    .mockResolvedValueOnce({recordedArtifact:{recordId:'VPDF-two',extractedTextPageCount:0}})
-  fireEvent.change(screen.getByLabelText('Find a source'), {target:{value:'unrelated search'}})
-  const input = screen.getByTestId('vendor-pdf-upload-input') as HTMLInputElement
-  expect(input.multiple).toBe(true)
-  const files = ['one.pdf','two.pdf'].map(name => ({ name, size:1, arrayBuffer:async()=>new Uint8Array([65]).buffer }))
-  fireEvent.change(input,{target:{files}})
-  expect(await screen.findByText('1 of 2 saved')).toBeTruthy()
-  expect(screen.getByText('Storage unavailable')).toBeTruthy()
-  expect(screen.getByText(/No text was extracted/)).toBeTruthy()
-  expect(uploadMock.mock.calls.map(([body])=>body)).toEqual(files.map(file=>({fileName:file.name,contentBase64:'QQ=='})))
+  await screen.findByText('Storage unavailable')
+  fireEvent.click(screen.getByText('Retry'))
+  await waitFor(()=>expect(screen.queryByText('Storage unavailable')).toBeNull())
+  expect(uploadMock.mock.calls[2]?.[0].headers['x-upload-id']).toBe(uploadMock.mock.calls[0]?.[0].headers['x-upload-id'])
   expect(searchMock).not.toHaveBeenCalled()
 })
 
@@ -165,6 +171,6 @@ it('reviews private project searches locally, deduplicates results and saves the
   expect(ingestMock).not.toHaveBeenCalled()
   ingestMock.mockResolvedValue({recordedArtifact:{recordId:'VPDF-b'}})
   fireEvent.click(screen.getAllByText('Save document')[0]!)
-  await screen.findByText('Review saved document')
+  await screen.findByText('Open saved document')
   expect(ingestMock).toHaveBeenCalledWith({...b,query:'last',sourceOnly:true})
 })

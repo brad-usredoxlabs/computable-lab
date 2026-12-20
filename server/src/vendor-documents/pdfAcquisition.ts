@@ -48,6 +48,7 @@ export interface VendorPdfDownloadResult {
 }
 
 export interface VendorPdfExtractionInput {
+  buffer?: Buffer;
   workspaceRoot: string;
   artifactPath?: string;
   contentBase64?: string;
@@ -407,6 +408,7 @@ async function fallbackLayoutExtraction(buffer: Buffer): Promise<LayoutPdfExtrac
 }
 
 async function loadPdfBuffer(input: VendorPdfExtractionInput): Promise<{ buffer: Buffer; fileName: string; artifactPath?: string }> {
+  if (input.buffer) return { buffer:input.buffer, fileName:input.fileName ?? "document.pdf" };
   if (input.contentBase64) {
     return {
       buffer: Buffer.from(input.contentBase64, 'base64'),

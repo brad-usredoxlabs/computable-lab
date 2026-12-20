@@ -293,7 +293,7 @@ export function VendorPdfSearchSection({
   return (
     <section className="vendor-pdf-search" data-testid="vendor-pdf-search">
       {context && <SourceChat purpose={purpose} query={searched || saved.length ? query : ''} info={info} titles={results.map(r=>r.title)}/>}
-      {context && !studyId && <DocumentUpload accept={DOCUMENT_ACCEPT} encode={fileToBase64} saved={onIngested} open={context.open}/>}
+      {context && !studyId && <DocumentUpload accept={DOCUMENT_ACCEPT}/>}
       <h4 className="right-panel__heading">{context ? 'Find a document' : 'Vendor PDF search (Exa)'}</h4>
       {context && <div className="source-modes">
         {['Quick search','Contextual AI search'].map((label,i)=><button type="button" key={label} aria-pressed={guided===!!i}
@@ -402,7 +402,7 @@ export function VendorPdfSearchSection({
           className="vendor-pdf-search__success"
           data-testid="vendor-pdf-ingest-success"
         >
-          {context ? <button type="button" onClick={()=>context.open(lastIngested)}>Review saved document</button> : <>Wrote artifact {lastIngested}</>}
+          {context ? <button type="button" onClick={()=>context.open(lastIngested)}>Open saved document</button> : <>Wrote artifact {lastIngested}</>}
         </p>
       ) : null}
       {searched && !searching && results.length === 0 && query.trim() && !searchError ? (

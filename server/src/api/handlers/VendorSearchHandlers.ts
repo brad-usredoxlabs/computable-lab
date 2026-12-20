@@ -1582,6 +1582,16 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         };
       }
 
+      return this.saveDocumentBytes({ data, fileName, format, acquisitionEngine, url, title, vendor, requestedStudyId, ingestQuery, log:request.log });
+    },
+
+    async saveDocumentBytes({data,fileName,format,acquisitionEngine,url,title,vendor,requestedStudyId,ingestQuery,log,background,owner}: {
+      data:Buffer; fileName:string; format:NonNullable<Awaited<ReturnType<typeof documentFormatFor>>>;
+      acquisitionEngine:'upload'|'exa'; url?:string|undefined; title?:string|undefined; vendor?:string|undefined; requestedStudyId?:string|undefined; ingestQuery?:string|undefined;
+      log?:FastifyRequest['log']; background?:boolean;
+      owner?:(record:import('../../types/RecordEnvelope.js').RecordEnvelope)=>Promise<void>;
+    }):Promise<GraphLemurPdfIngestResponse> {
+      if (!workspaceRoot) throw Error('Document workspace unavailable');
       // A4/A5: the upload now runs REAL extraction through the ONE
       // acquisition path (format-dispatched) instead of stamping an empty
       // extractedText. A non-PDF arrives as one pseudo-page; the candidate
@@ -1591,15 +1601,17 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       try {
         extraction = await extractVendorPdfText({
           workspaceRoot,
-          contentBase64,
+          buffer: data,
           fileName,
-          mode: 'both',
+          mode: background && format.mediaKind === 'pdf' ? 'layout' : 'both',
         });
       } catch (err) {
         extractionError = err instanceof Error ? err.message : String(err);
-        request.log?.warn?.({ err }, 'GraphLemur document upload: extraction failed');
+        log?.warn?.({ err }, 'GraphLemur document upload: extraction failed');
       }
       const extractedTextPages = extraction?.layoutText?.pages ?? [];
+      const warnings = extraction?.plainText?.diagnostics ?? extraction?.diagnostics ?? [];
+      if (extractionError) warnings.push({code:'DOCUMENT_EXTRACTION_FAILED',severity:'error',message:'Text extraction failed. The original document is preserved.'});
       const pageCount = extractedTextPages.length > 0
         ? extractedTextPages.length
         : extraction?.plainText?.pageCount ?? 0;
@@ -1626,7 +1638,8 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         await mkdir(dirname(artifactPath), { recursive: true });
         await writeFile(artifactPath, data);
       } catch (err) {
-        request.log?.warn?.({ err }, 'GraphLemur document upload: writing artifact bytes failed');
+        log?.warn?.({ err }, 'GraphLemur document upload: writing artifact bytes failed');
+        if (background) throw err;
       }
 
       let recordedArtifact: GraphLemurPdfIngestResponse['recordedArtifact'];
@@ -1672,7 +1685,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
           // is still stored — and it carries WHY, so the review pane shows the
           // diagnostic instead of a blank successful-looking text pane.
           ...(() => {
-            const diagnostics = (extraction?.plainText?.diagnostics as
+            const diagnostics = (warnings as
               | Array<{ severity: 'info' | 'warning' | 'error'; code: string; message: string }>
               | undefined) ?? []
             return diagnostics.length > 0 ? { extractionDiagnostics: diagnostics } : {}
@@ -1697,6 +1710,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
               message: `GraphLemur PDF upload: ${artifactTitle}`,
             });
             if (result.success) {
+              if (owner) await owner(envelope);
               recordedArtifact = {
                 recordId,
                 ...(requestedStudyId ? { studyId: requestedStudyId } : {}),
@@ -1707,7 +1721,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
               // Surface the failure in the response instead of letting a 200
               // imply a content-addressed success that never landed.
               recordWriteError = result.error ?? 'vendor-pdf record create failed';
-              request.log?.warn?.(
+              log?.warn?.(
                 { error: result.error },
                 'GraphLemur PDF upload: vendor-pdf record create failed',
               );
@@ -1754,18 +1768,11 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
           sectionCount: 0,
           tableCount: 0,
           diagnostics: [
-            ...(extraction?.plainText?.diagnostics as Array<{
+            ...(warnings as Array<{
               code: string;
               severity: 'info' | 'warning' | 'error';
               message: string;
             }> ?? []),
-            ...(extractionError
-              ? [{
-                  code: 'DOCUMENT_EXTRACTION_FAILED',
-                  severity: 'warning' as const,
-                  message: `Text extraction failed for ${fileName}: ${extractionError}. The document was stored; run extraction from its review page after fixing the cause.`,
-                }]
-              : []),
           ],
         },
         ...(recordedArtifact ? { recordedArtifact } : {}),

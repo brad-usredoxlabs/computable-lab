@@ -1,0 +1,90 @@
+import { withReadActor } from '../security/SourceReadService.js'
+import { it, expect, vi } from 'vitest'
+import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { syntheticPdf } from '../benchmark/syntheticManual.js'
+import { LOCAL_ADMIN_USER_ID } from '../security/LocalIdentityService.js'
+
+it('indexes a manually uploaded PDF in an isolated library without running protocol intake', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'cl-source-startup-'))
+  let app: any, ctx: any
+  try {
+    await mkdir(join(root, 'records'))
+    await symlink(fileURLToPath(new URL('../../../schema', import.meta.url)), join(root, 'schema'))
+    await writeFile(
+      join(root, 'config.yaml'),
+      JSON.stringify({
+        server: { dataDir: join(root, 'data'), workspaceDir: join(root, 'workspaces') },
+        repositories: [
+          {
+            id: 'main',
+            mode: 'embedded-git',
+            default: true,
+            git: { url: '', branch: 'main', auth: { type: 'none' } },
+          },
+        ],
+        provenanceRetrieval: { stage: 'workflow-read-only', featureVersion: 'sources-v1' },
+        graphQueries: { stage: 'gc-read-only', featureVersion: 'graph-queries-v2' },
+      }),
+    )
+    vi.stubEnv('CONFIG_PATH', join(root, 'config.yaml'))
+    vi.stubEnv('AI_THREADS_ROOT', join(root, 'threads'))
+    vi.stubEnv('JSONLD_INDEX_PATH', join(root, 'jsonld.sqlite'))
+    vi.stubEnv('GRAPH_INDEX_PATH', join(root, 'graph.sqlite'))
+    const { initializeApp, createServer } = await import('../server.js')
+    ctx = await initializeApp(root)
+    expect(ctx.actionProvenance).toBeDefined()
+    expect(ctx.sourceRetrieval.historical).toBeDefined()
+    expect(ctx.dataDir.startsWith(root)).toBe(true)
+    app = await createServer(ctx, { logLevel: 'silent', host: '127.0.0.1', port: 0 })
+    await app.ready()
+    const health = await app.inject('/api/health')
+    expect(health.statusCode, health.body).toBe(200)
+    const actor = LOCAL_ADMIN_USER_ID
+    expect(await ctx.store.get(actor)).toBeTruthy()
+    const headers = { 'x-user-id': actor }
+    const upload = await app.inject({
+      method: 'POST',
+      url: '/api/documents/uploads',
+      headers: {
+        ...headers,
+        'content-type': 'application/octet-stream',
+        'x-upload-id': 'test-abcdefghijklmnop',
+        'x-file-name': 'ferry.pdf',
+      },
+      payload: syntheticPdf(),
+    })
+    expect(upload.statusCode, upload.body).toBe(202)
+    await vi.waitFor(
+      async () => {
+        const response = await app.inject({ url: '/api/documents/library', headers })
+        expect(response.statusCode, response.body).toBe(200)
+        const library = response.json()
+        expect(library.jobs[0]).toMatchObject({ state: 'saved' })
+        expect(library.records).toContainEqual(
+          expect.objectContaining({ recordId: library.jobs[0].recordId, title: 'ferry.pdf', state: 'ready' }),
+        )
+      },
+      { timeout: 20000, interval: 500 },
+    )
+    const result = await withReadActor({ userId: actor }, async () =>
+      ctx.sourceRetrieval.search({ query: 'Vehicles' }),
+    )
+    expect(result.hits).toContainEqual(
+      expect.objectContaining({
+        citation: expect.objectContaining({
+          excerpt: expect.stringContaining('08:45'),
+          locator: expect.objectContaining({
+            anchor: expect.objectContaining({ kind: 'page', pageNumber: 2 }),
+          }),
+        }),
+      }),
+    )
+  } finally {
+    await app?.close()
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 90000)

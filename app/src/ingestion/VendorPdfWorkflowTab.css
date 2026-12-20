@@ -120,3 +120,11 @@
 .document-queue > div > span:first-child { flex: 1 1 12rem; overflow-wrap: anywhere; }
 .vendor-pdf-workflow .vendor-pdf-search__results { max-height: 45vh; overflow: auto; }
 .vendor-pdf-workflow .vendor-pdf-search__result-wrap { flex-shrink: 0; }
+
+.document-reader { overflow-wrap: anywhere; }
+.document-reader__controls { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; margin-bottom:1rem; }
+.document-reader__controls button:last-child { margin-left:auto; }
+.document-reader canvas { display:block; max-width:100%; height:auto; margin:1rem auto; }
+.document-reader pre { white-space:pre-wrap; font:inherit; }
+.document-reader button, .document-queue button { border:1px solid var(--cl-border,#ddd); border-radius:6px; color:inherit; background:transparent; padding:.4rem .7rem; cursor:pointer; }
+.document-reader button:disabled { opacity:.5; cursor:default; }
