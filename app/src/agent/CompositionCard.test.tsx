@@ -21,3 +21,10 @@ it('lets a failed planner retry the original instruction without asking for a sc
  expect(revise).toHaveBeenCalledWith('Resolve the original mixture')
  expect(screen.queryByRole('button',{name:'Continue journey'})).toBeNull()
 })
+it('explains an unavailable origin without suggesting a revision could enable it',()=>{
+ render(<CompositionCard plan={{id:'p',revision:1,reviewHash:'h',status:'blocked',steps:[{id:'one',title:'Review',query:'Item',status:'pending'}],compilation:{diagnostics:[{code:'COMPOSITION_ORIGIN_UNAVAILABLE',severity:'error',message:'internal diagnostic'}]}}} busy={false} onStart={vi.fn()} onReject={vi.fn()} onRevise={vi.fn()}/>)
+ expect(screen.getByText('Blocked · 0 of 1 resolved')).toBeTruthy()
+ expect(screen.getByRole('link',{name:'Open Runs in a new tab'}).getAttribute('href')).toBe('/runs')
+ expect(screen.queryByRole('button',{name:'Revise journey'})).toBeNull()
+ expect(screen.queryByRole('button',{name:'Continue journey'})).toBeNull()
+})

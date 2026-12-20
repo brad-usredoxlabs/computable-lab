@@ -46,7 +46,7 @@ function MilestoneTooltip({step,anchor,host}:{step:JourneyStep;anchor:DOMRect;ho
  * The default footprint is a compact strip: title + one current-position cue,
  * the milestone rail as the visual centerpiece, and secondary detail disclosed
  * on demand (Details control or milestone click), never expanded by default. */
-export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:JourneyMapModel;viewedStepId?:string|null;onView?:(stepId:string|null)=>void;onOpenStep?:(step:JourneyStep)=>void}){
+export function JourneyMap({model,viewedStepId,onView,onOpenStep,guidance}:{guidance?:{label:string;message:string}|undefined;model:JourneyMapModel;viewedStepId?:string|null;onView?:(stepId:string|null)=>void;onOpenStep?:(step:JourneyStep)=>void}){
   const uid=useId(),[localView,setLocalView]=useState<string|null>(null),[expanded,setExpanded]=useState<Set<string>>(new Set())
   const [detailsOpen,setDetailsOpen]=useState(false)
   const [tipStepId,setTipStepId]=useState<string|null>(null)
@@ -54,9 +54,9 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:Journey
   const [tipHost,setTipHost]=useState<Element|null>(null)
   const [focusHeadingOnOpen,setFocusHeadingOnOpen]=useState(false)
   const toggleRef=useRef<HTMLButtonElement>(null),headingRef=useRef<HTMLHeadingElement>(null),currentButtonRef=useRef<HTMLButtonElement>(null)
-  const steps=model.lanes.flatMap(lane=>lane.steps),current=steps.find(step=>step.id===model.currentStepId)
+  const steps=model.lanes.flatMap(lane=>lane.steps),current=guidance ? undefined : steps.find(step=>step.id===model.currentStepId)
   const requested=viewedStepId===undefined?localView:viewedStepId
-  const selected=steps.find(step=>step.id===requested)??current??[...steps].reverse().find(step=>step.status==='completed'&&step.canOpen)??steps.at(-1)
+  const selected=steps.find(step=>step.id===requested)??current??(guidance ? steps.find(step=>step.status==='expected') : undefined)??[...steps].reverse().find(step=>step.status==='completed'&&step.canOpen)??steps.at(-1)
   const inspecting=!!selected&&selected.id!==current?.id
   const select=(id:string|null)=>{if(onView)onView(id);else setLocalView(id)}
   const attention=steps.filter(step=>step.attention||step.status==='attention')
@@ -82,9 +82,10 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:Journey
   return <section className="journey-map" aria-label="Journey Map" data-testid="journey-map" onKeyDown={event=>{if(event.key==='Escape'&&detailsOpen){event.stopPropagation();closeDetails()}}}>
     <header className="journey-map__header">
       <h2 className="journey-map__title">{model.title}</h2>
-      <span className="journey-map__position">{position}</span>
+      <span className="journey-map__position">{guidance?.label??position}</span>
       <button ref={toggleRef} type="button" className="journey-map__details-toggle" aria-expanded={detailsOpen} aria-controls={`${uid}-detail`} onClick={()=>detailsOpen?closeDetails():openDetails()}>Details</button>
     </header>
+    {guidance&&<p role="status" style={{margin:"0.35rem 0",fontSize:"0.875rem"}}>{guidance.message}</p>}
     <nav aria-label="Journey steps">
       {model.lanes.map(lane=>{
         const active=lane.steps.some(step=>step.id===current?.id||step.id===selected?.id||step.attention||step.status==='attention')
@@ -94,7 +95,7 @@ export function JourneyMap({model,viewedStepId,onView,onOpenStep}:{model:Journey
         return <div key={lane.id} className={`journey-map__lane${lane.parentStepId?' journey-map__lane--branch':''}`} style={{'--journey-indent':`${anchor(lane)}%`,'--journey-steps':lane.steps.length} as CSSProperties} data-parent-step={lane.parentStepId}>
           {lane.parentStepId&&<div className="journey-map__branch-label"><span>{lane.label} · from {parent?.label??'earlier step'}</span>{collapsible&&<button type="button" aria-expanded={!collapsed} onClick={()=>setExpanded(previous=>{const next=new Set(previous);if(next.has(lane.id))next.delete(lane.id);else next.add(lane.id);return next})}>{collapsed?'Show completed steps':'Collapse steps'}</button>}</div>}
           {!collapsed&&<ol className="journey-map__steps" aria-label={lane.label}>{lane.steps.map(step=><li key={step.id} data-status={step.status}>
-            <button ref={step.id===current?.id?currentButtonRef:undefined} type="button" data-step-id={step.id} aria-label={`${step.label} ${statusLabels[step.status]}`} aria-current={step.id===current?.id?'step':undefined} aria-pressed={step.id===selected?.id}
+            <button ref={step.id===current?.id?currentButtonRef:undefined} type="button" data-step-id={step.id} aria-label={`${step.label} ${statusLabels[step.status]}`} aria-current={step.id===current?.id?'step':undefined} aria-pressed={(!guidance||detailsOpen)&&step.id===selected?.id}
               onMouseEnter={showTip} onMouseLeave={hideTip}
               onFocus={showTip} onBlur={hideTip}
               onClick={()=>{select(step.id);openDetails()}}>

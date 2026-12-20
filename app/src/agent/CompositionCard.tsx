@@ -1,3 +1,4 @@
+import {compositionGuidance} from './compositionGuidance'
 import {useState} from 'react'
 import type {TaskComposition} from '../types/agentTask'
 
@@ -7,17 +8,19 @@ export function CompositionCard({plan,busy,onStart,onReject,onRevise}:{plan:Task
  const [instruction,setInstruction]=useState('')
  if(['rejected','cancelled'].includes(plan.status))return null
  const finished=plan.steps.filter(step=>step.status==='completed').length
+ const guidance=compositionGuidance(plan)
  const plannerFailed=plan.compilation.diagnostics.some(d=>d.code==='COMPOSITION_PLANNER_UNAVAILABLE')
  return <details className="chat-log-msg" data-testid="composition-review" open={plan.status==='proposed'||plan.status==='blocked'}>
-  <summary>{plan.status==='completed'?'Detours complete — review the original instruction':plannerFailed?'Journey planning needs attention':`Journey · ${finished}/${plan.steps.length} resolved`}</summary>
+  <summary>{plan.status==='completed'?'Detours complete — review the original instruction':plannerFailed?'Journey planning needs attention':guidance?.label??`Journey · ${finished}/${plan.steps.length} resolved`}</summary>
   <div style={{maxHeight:'14rem',overflowY:'auto'}}>
-   <ol>{plan.steps.map(step=><li key={step.id} aria-current={step.id===plan.currentStep?'step':undefined}>{step.status==='completed'?'✓ ':''}{step.query} — {step.title}</li>)}</ol>
-   {plan.compilation.diagnostics.filter(d=>d.severity==='error'&&!(plannerFailed&&d.code==='COMPOSITION_INVALID')).map((d,i)=><p role="alert" key={i}>{d.message}</p>)}
-   {plan.status==='blocked'&&plannerFailed&&plan.instruction&&<button type="button" disabled={busy} onClick={()=>onRevise(plan.instruction!)}>Retry planning</button>}
-   {plan.status!=='completed'&&<p>Each item opens its native review. Scientific changes still use the native Save or Apply.</p>}
+   {guidance?.unavailable&&<p role="alert">{guidance.message} <a href="/runs" target="_blank" rel="noreferrer">Open Runs in a new tab</a></p>}
    {plan.status==='proposed'&&<button type="button" disabled={busy} onClick={onStart}>Continue journey</button>}
+   <ol>{plan.steps.map(step=><li key={step.id} aria-current={step.id===plan.currentStep?'step':undefined}>{step.status==='completed'?'✓ ':''}{step.query} — {step.title}</li>)}</ol>
+   {plan.compilation.diagnostics.filter(d=>d.severity==='error'&&!(guidance?.unavailable&&d.code==='COMPOSITION_ORIGIN_UNAVAILABLE')&&!(plannerFailed&&d.code==='COMPOSITION_INVALID')).map((d,i)=><p role="alert" key={i}>{d.message}</p>)}
+   {plan.status==='blocked'&&plannerFailed&&plan.instruction&&<button type="button" disabled={busy} onClick={()=>onRevise(plan.instruction!)}>Retry planning</button>}
+   {['running','proposed'].includes(plan.status)&&<p>Each step opens for review. You choose when to save or apply changes.</p>}
    {['proposed','blocked'].includes(plan.status)&&<button type="button" disabled={busy} onClick={onReject}>Discard journey</button>}
-   {['proposed','blocked','running'].includes(plan.status)&&<form onSubmit={event=>{event.preventDefault();if(instruction.trim())onRevise(instruction.trim())}}>
+   {!guidance?.unavailable&&['proposed','blocked','running'].includes(plan.status)&&<form onSubmit={event=>{event.preventDefault();if(instruction.trim())onRevise(instruction.trim())}}>
     <label>Revise journey<input aria-label="Revise journey" value={instruction} onChange={e=>setInstruction(e.target.value)} style={{color:'var(--text-primary, #111)',background:'var(--bg-primary, #fff)',width:'100%'}}/></label>
     <button type="submit" disabled={busy||!instruction.trim()}>Revise journey</button>
    </form>}

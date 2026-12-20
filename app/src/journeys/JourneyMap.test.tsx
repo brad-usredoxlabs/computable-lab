@@ -116,3 +116,12 @@ it('shows dependent attention without moving the current marker or inventing com
  expect(screen.getByRole('button',{name:/Acquire solvent/})).toHaveAttribute('aria-current','step')
  expect(within(screen.getByRole('navigation',{name:'Journey steps'})).getByRole('button',{name:/Apply addition Expected/})).toBeVisible()
 })
+it('shows an unstarted plan without selecting the last stop and previews the first on Details',()=>{
+ const steps=['First','Last'].map(label=>({id:label,label,description:label+' preview',status:'expected' as const}))
+ render(<JourneyMap guidance={{label:'Blocked',message:'Check chat'}} model={{id:'p',title:'Review',status:'active',lanes:[{id:'main',label:'Review steps',steps}]}}/>)
+ expect(screen.getByText('Blocked')).toBeVisible()
+ expect(screen.queryByRole('button',{pressed:true})).toBeNull()
+ fireEvent.click(screen.getByRole('button',{name:'Details'}))
+ expect(screen.getByText('First preview')).toBeVisible()
+ expect(document.querySelector('[aria-current=step]')).toBeNull()
+})
