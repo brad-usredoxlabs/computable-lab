@@ -24,3 +24,4 @@ stages:
       sequence-regions: [1.0.0, 1.1.0]
       sequence-library: [1.0.0, 1.1.0]
       add-source: [1.0.0]
+      project-details: [1.0.0]

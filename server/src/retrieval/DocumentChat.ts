@@ -6,7 +6,6 @@ import { retrievalAdmission } from './SourceRollout.js'
 import { executeSourceTool } from './SourceTools.js'
 import { token } from '../revisions/RecordRevisionService.js'
 
-const scope = { transport: 'native', component: 'add-source', componentVersion: '1.0.0' } as const
 const words = (s: string): string[] =>
   s
     .normalize('NFKC')
@@ -28,7 +27,9 @@ export async function documentChat(
   prompt: string,
   openId: string | null,
   previous?: string,
+  component: 'add-source' | 'project-details' = 'add-source',
 ) {
+  const scope = { transport: 'native', component, componentVersion: '1.0.0' } as const
   const pins: { recordId: string; revision: string }[] = []
   const evidence: DocumentEvidence = { status: 'unavailable', documents: [] }
   if (!ctx.sourceReads || !ctx.sourceRetrieval || !retrievalAdmission(ctx, scope).indexEnabled)

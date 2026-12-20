@@ -68,11 +68,17 @@ export class ChatTaskService {
   origin.searchParams.delete('agentConversation');origin.searchParams.delete('agentTask');
   origin.searchParams.delete('agentAction');
   let library:DocumentEvidence|undefined;
-  if(surface==='ingestion'&&thread.scope==='add-source'&&!followup){
+  const projectChat=surface==='analysis' && object(context).activeTabKind==='project-details'
+    && !!thread.scope && thread.scope===object(context).studyId && thread.scope===object(context).recordId;
+  const documentChatSurface=surface==='ingestion'&&thread.scope==='add-source';
+  if(!followup&&(projectChat||documentChatSurface)){
     emit({type:'status',message:'Searching saved documents…'});
     const prior=state.tasks.find(t=>t.taskId===state.activeTaskId)?.chatTurn?.sources.filter(s=>s.recordId.startsWith('VPDF-'));
     try{
-      const found=await documentChat(this.ctx,actor,prompt,origin.searchParams.get('document'),prior?.length===1?prior[0]?.recordId:undefined);
+      const found=await documentChat(this.ctx,actor,prompt,
+        projectChat?null:origin.searchParams.get('document'),
+        prior?.length===1?prior[0]?.recordId:undefined,
+        projectChat?'project-details':'add-source');
       library=found.evidence;
       for(const pin of found.pins)if(!sources.some(s=>s.recordId===pin.recordId))sources.push(pin);
     }catch{library={status:'unavailable',documents:[]};}
@@ -212,7 +218,7 @@ export class ChatTaskService {
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>key==='componentTransition'||effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      delete result.sourceCitations;
      const supplied=library && new Set(library.documents.flatMap(d=>d.passages.map(p=>p.citationId)));
-     const sourceCitations=(await readableCitationReferences(this.ctx)).filter(c=>!supplied||supplied.has(c.citationId));
+     const sourceCitations=(await readableCitationReferences(this.ctx)).filter(c=>!supplied||supplied.has(c.citationId)||(projectChat&&!knownCitations.has(c.citationId)));
      if(sourceCitations.length)result={...result,sourceCitations};
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
      if(result.success&&result.workstateProposal){

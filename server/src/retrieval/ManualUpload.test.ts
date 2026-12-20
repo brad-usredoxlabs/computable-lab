@@ -149,6 +149,75 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
     expect(messages[2]).not.toContain('ferry.pdf')
     expect(messages).toHaveLength(4)
     expect(messages[3]).toContain('"documents":[]')
+    const { create } = await import('../contracts/recordHarness.js')
+    const studyId = 'STU-archive'
+    const study = await create(ctx, 'study', {
+      kind: 'study',
+      recordId: studyId,
+      shortSlug: 'archive',
+      title: 'Archive',
+      inquiry: [
+        {
+          id: 'q',
+          type: 'question',
+          text: 'Why do the clocks differ?',
+          recordedAt: '2026-12-20T10:00:00Z',
+          recordedBy: actor,
+        },
+      ],
+    })
+    await ctx.authorizationService.ensureOwnerPolicy(study, actor)
+    const project = { ...binding, scope: studyId, threadId: 'project-library-test' }
+    const projectMessages: string[] = []
+    for (const [i, prompt] of [
+      'Can you see the ferry manual?',
+      'What does it say about vehicles?',
+      'Tell me about aerial photography',
+      'How many documents are in the library?',
+      'What is our research question?',
+    ].entries()) {
+      const result = await service.run(
+        actor,
+        prompt,
+        'analysis',
+        {
+          labwares: [],
+          availableVerbs: [],
+          eventSummary: '',
+          studyId,
+          recordId: studyId,
+          activeTabKind: 'project-details',
+          journeyThread: {
+            ...project,
+            messageId: 'msg-archive-test-' + i,
+            originRoute: '/project/' + studyId,
+            messageMetadata: {},
+          },
+        },
+        async (_emit, _instruction, effective) => {
+          projectMessages.push(buildVolatileContextMessage(effective!) ?? '')
+          return { success: true, notes: ['Project discussion'] }
+        },
+        () => {},
+      )
+      expect(result.success).toBe(true)
+      if (i === 3) expect(result.notes?.[0]).toContain('2 saved documents')
+      if (i >= 3) expect(result.sourceCitations ?? []).toHaveLength(0)
+      if (i === 1) expect(result.sourceCitations?.some((c) => c.locator.anchor.pageNumber === 2)).toBe(true)
+      if (i === 2) {
+        const snapshot = await service.attach(actor, project)
+        const pins = snapshot?.state.tasks.at(-1)?.chatTurn?.sources.map((s) => s.recordId)
+        expect(pins).toHaveLength(2)
+        expect(pins).toContain(studyId)
+        expect(pins).toContainEqual(expect.stringMatching(/^VPDF-/))
+      }
+    }
+    expect(projectMessages).toHaveLength(4)
+    for (const message of projectMessages) expect(message).toContain('Why do the clocks differ?')
+    expect(projectMessages[1]).toContain('08:45')
+    expect(projectMessages[2]).toContain('mountain landscapes')
+    expect(projectMessages[2]).not.toContain('ferry.pdf')
+    expect(projectMessages[3]).toContain('"documents":[]')
   } finally {
     await app?.close()
     vi.unstubAllEnvs()
