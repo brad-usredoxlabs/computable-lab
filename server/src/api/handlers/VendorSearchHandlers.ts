@@ -1,4 +1,4 @@
-import { discovery } from '../../ingestion/SourceDiscovery.js';
+import { contextualDiscovery, discovery } from '../../ingestion/SourceDiscovery.js';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
@@ -949,9 +949,19 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       };
     },
 
+    async planDocumentSearch(request: FastifyRequest, reply: FastifyReply) {
+      try {
+        const result = await contextualDiscovery(getAppConfig(), request.body);
+        if (result) return result;
+      } catch { /* Avoid logging private search context. */ }
+      reply.status(503);
+      return { error:'LOCAL_SEARCH_UNAVAILABLE', message:'Local AI could not complete this step. Retry or use quick search with public terms.' };
+    },
+
     async searchGraphLemurPdfs(
       request: FastifyRequest<{
         Querystring: {
+          reviewed?: string;
           purpose?: string;
           q?: string;
           vendors?: string;
@@ -984,10 +994,11 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       const includeDomains = includeDomainsForVendors(vendors);
 
       try {
-        const plan = request.query.purpose && q.length <= 500
+        const reviewed = request.query.reviewed === '1';
+        const plan = !reviewed && request.query.purpose && q.length <= 500
           ? await discovery(getAppConfig(), q, request.query.purpose) : undefined;
         const response = await exaSearch(resolvedConfig, {
-          query: plan?.searchQuery ?? graphLemurQuery(q),
+          query: reviewed ? q : plan?.searchQuery ?? graphLemurQuery(q),
           searchType: 'auto',
           numResults: Math.min(limit * 2, 25),
           ...(includeDomains?.length ? { includeDomains } : {}),
@@ -1030,6 +1041,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
     async ingestGraphLemurPdf(
       request: FastifyRequest<{
         Body: {
+          sourceOnly?: boolean;
           url?: string;
           title?: string;
           vendor?: string;
@@ -1260,6 +1272,16 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
             },
             ...(recordedArtifact ? { recordedArtifact } : {}),
           };
+        }
+        // Standalone Documents saves source bytes and text. Protocol extraction
+        // belongs to the later authoring action, including for search results.
+        if (body.sourceOnly === true && !requestedStudyId) {
+          const bytes = await readFile(join(workspaceRoot, download.relativePath));
+          const uploaded = Object.assign(Object.create(request), { body: {
+            url, title, vendor, query: ingestQuery, fileName: basename(download.relativePath),
+            contentBase64: bytes.toString('base64'),
+          } });
+          return this.ingestGraphLemurPdfUpload(uploaded, reply, 'exa');
         }
         const extraction = await extractVendorProtocolCandidateFromInput({
           workspaceRoot,

@@ -81,7 +81,7 @@ export function VendorPdfWorkflowTab() {
       <JourneyBoard id={discovery.board}>
       <VendorPdfSearchSection
         key={params.toString()}
-        context={{ recent, loading, unavailable:!!error, open:openReview, purpose:params.get('purpose') ?? 'general', query:params.get('q') ?? '' }}
+        context={{ studyId: params.get("studyId") || undefined, questionId: params.get("questionId") || undefined, recent, loading, unavailable:!!error, open:openReview, purpose:params.get('purpose') ?? 'general', query:params.get('q') ?? '' }}
         onIngested={() => {
           void loadRecent()
         }}

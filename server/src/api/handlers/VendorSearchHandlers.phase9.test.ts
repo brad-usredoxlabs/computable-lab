@@ -762,3 +762,28 @@ function createVendorPdfIdFromBytes(base64: string): string {
   const bytes = Buffer.from(base64, 'base64');
   return `VPDF-${createHash('sha256').update(bytes).digest('hex').slice(0, 12).toUpperCase()}`;
 }
+
+it('passes only reviewed search terms through without protocol or vendor expansion',async()=>{
+  const {exaSearch} = await import('../../integrations/exa.js')
+  vi.mocked(exaSearch).mockResolvedValueOnce({results:[]} as Awaited<ReturnType<typeof exaSearch>>)
+  const handler = createVendorSearchHandlers()
+  await handler.searchGraphLemurPdfs({query:{q:'instrument agreement',reviewed:'1'}} as Parameters<typeof handler.searchGraphLemurPdfs>[0],{} as FastifyReply)
+  expect(exaSearch).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({query:'instrument agreement',highlightQuery:'instrument agreement'}))
+})
+
+it('stores a reviewed web document with its query without extracting a protocol',async()=>{
+  const {mkdtemp,writeFile,rm}=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const workspaceRoot=await mkdtemp(join(tmpdir(),'source-only-'))
+  try {
+    const {store,upserted}=makeStubStore()
+    const handlers=createVendorSearchHandlers({workspaceRoot,store})
+    const file={...downloadResult(),relativePath:'manual.pdf'}
+    await writeFile(join(workspaceRoot,file.relativePath),'synthetic document')
+    mockDownloadVendorPdf.mockResolvedValueOnce(file)
+    await handlers.ingestGraphLemurPdf(ingestRequest({url:file.url,title:'Manual',query:'reviewed terms',sourceOnly:true}),makeReply().reply)
+    expect(mockExtractCandidate).not.toHaveBeenCalled()
+    expect(upserted).toHaveLength(1)
+    expect(upserted[0]?.payload).toMatchObject({kind:'vendor-pdf',source:{engine:'exa',url:file.url,query:'reviewed terms'}})
+  } finally {await rm(workspaceRoot,{recursive:true,force:true})}
+})

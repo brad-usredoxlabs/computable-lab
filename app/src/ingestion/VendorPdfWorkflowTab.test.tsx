@@ -14,8 +14,17 @@ const listKindMock = vi.fn()
 const searchMock = vi.fn()
 const ingestMock = vi.fn()
 const uploadMock = vi.fn()
+const planMock = vi.fn()
+const projectMock = vi.fn()
+const threadMock = vi.fn()
+vi.mock('../shared/api/aiThreadClient', async importOriginal => ({
+  ...await importOriginal<typeof import('../shared/api/aiThreadClient')>(),
+  getThread:(...args:unknown[])=>threadMock(...args),
+}))
 vi.mock('../shared/api/client', () => ({
+  request:(...args:unknown[])=>planMock(...args),
   apiClient: {
+    getRecord:(...args:unknown[])=>projectMock(...args),
     uploadGraphLemurVendorPdf: (...args: unknown[]) => uploadMock(...args),
     listRecordsByKind: (...args: unknown[]) => listKindMock(...args),
     searchGraphLemurVendorPdfs: (...args: unknown[]) => searchMock(...args),
@@ -119,4 +128,43 @@ it('saves selected files independently, without sending an unrelated web query o
   expect(screen.getByText(/No text was extracted/)).toBeTruthy()
   expect(uploadMock.mock.calls.map(([body])=>body)).toEqual(files.map(file=>({fileName:file.name,contentBase64:'QQ=='})))
   expect(searchMock).not.toHaveBeenCalled()
+})
+
+it('reviews private project searches locally, deduplicates results and saves the matching public query',async()=>{
+  renderTab([])
+  await screen.findByText('No saved documents yet.')
+  const study = {recordId:'STU-a',payload:{kind:'study',title:'Agreement',inquiry:[
+    {id:'q',type:'question',text:'Why do measurements differ?'},
+    {id:'h',type:'hypothesis',questionId:'q',text:'Private hypothesis'},
+  ]}}
+  listKindMock.mockResolvedValue({records:[study]})
+  projectMock.mockResolvedValue(study)
+  threadMock.mockResolvedValue({messages:[{role:'user',content:'Private request'}]})
+  planMock.mockResolvedValueOnce({queries:['first','delete this','last']})
+    .mockResolvedValueOnce({matches:[{index:1,why:'Closer match'}]})
+  fireEvent.click(screen.getByText('Contextual AI search'))
+  await screen.findByText('Agreement')
+  fireEvent.change(screen.getByLabelText('Project'),{target:{value:'STU-a'}})
+  await screen.findByText('Why do measurements differ?')
+  fireEvent.click(screen.getByLabelText(/Include my last four/))
+  fireEvent.click(screen.getByText('Draft searches locally'))
+  await screen.findByDisplayValue('first')
+  expect(threadMock).toHaveBeenCalledWith('browser',{scope:'STU-a'})
+  expect(planMock.mock.calls[0]![1].body).toContain('Private hypothesis')
+  expect(planMock.mock.calls[0]![1].body).toContain('Private request')
+  expect(searchMock).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Public query 1'),{target:{value:'edited'}})
+  fireEvent.change(screen.getByLabelText('Public query 2'),{target:{value:''}})
+  const a = {title:'Manual',url:'https://example.org/a.pdf'}
+  const b = {title:'Study',url:'https://example.org/b.pdf'}
+  searchMock.mockResolvedValueOnce({items:[a]}).mockResolvedValueOnce({items:[b,a]})
+  fireEvent.click(screen.getByText('Search Exa (2)'))
+  await screen.findByText(/Closer match/)
+  expect(searchMock.mock.calls.map(([body])=>body)).toEqual(['edited','last'].map(q=>({q,reviewed:true,limit:8})))
+  expect(screen.getAllByText('Save document')).toHaveLength(2)
+  expect(ingestMock).not.toHaveBeenCalled()
+  ingestMock.mockResolvedValue({recordedArtifact:{recordId:'VPDF-b'}})
+  fireEvent.click(screen.getAllByText('Save document')[0]!)
+  await screen.findByText('Review saved document')
+  expect(ingestMock).toHaveBeenCalledWith({...b,query:'last',sourceOnly:true})
 })

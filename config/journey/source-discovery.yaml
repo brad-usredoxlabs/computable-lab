@@ -1,6 +1,9 @@
 board: add-source
 preferExisting: true
 budgetMs: 1900
+contextBudgetMs: 30000
+# Contextual searches require explicit review of each public query.
+# For quick search the following rule applies.
 # The model may choose a phrase within the active purpose. Only the user's
 # explicit query and text from this list may leave CL for web search.
 purposes:

@@ -759,6 +759,7 @@ export function registerRoutes(
   if (vendorSearchHandlers) {
     fastify.get('/vendors/search', vendorSearchHandlers.searchVendors.bind(vendorSearchHandlers));
     fastify.get('/vendors/protocol-ide/documents', vendorSearchHandlers.searchProtocolIdeDocuments.bind(vendorSearchHandlers));
+    fastify.post('/vendors/graph-lemur/pdfs/plan', {bodyLimit: 96 * 1024}, vendorSearchHandlers.planDocumentSearch.bind(vendorSearchHandlers));
     fastify.get('/vendors/graph-lemur/pdfs', vendorSearchHandlers.searchGraphLemurPdfs.bind(vendorSearchHandlers));
     fastify.post('/vendors/graph-lemur/pdfs/ingest', vendorSearchHandlers.ingestGraphLemurPdf.bind(vendorSearchHandlers));
     // Allow a 25 MiB document plus base64 expansion and JSON metadata.

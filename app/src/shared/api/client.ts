@@ -3520,12 +3520,14 @@ export const apiClient = {
 
 
   async searchGraphLemurVendorPdfs(params: {
+    reviewed?: boolean
     purpose?: string
     q: string
     vendors?: VendorName[]
     limit?: number
   }): Promise<GraphLemurPdfSearchResponse> {
     const qs = new URLSearchParams({ q: params.q })
+    if (params.reviewed) qs.set('reviewed','1')
     if (params.purpose) qs.set('purpose', params.purpose)
     if (params.vendors?.length) qs.set('vendors', params.vendors.join(','))
     if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
@@ -3567,6 +3569,7 @@ export const apiClient = {
   },
 
   async ingestGraphLemurVendorPdf(params: {
+    sourceOnly?: boolean
     url: string
     title?: string
     vendor?: string

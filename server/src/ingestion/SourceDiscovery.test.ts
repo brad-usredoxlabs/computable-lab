@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { discovery } from './SourceDiscovery.js'
+import { contextualDiscovery, discovery } from './SourceDiscovery.js'
 import type { AppConfig } from '../config/types.js'
 
 const config = (host='localhost') => ({ai:{inference:{model:'fixture',baseUrl:'http://'+host+'/v1'}}}) as AppConfig
@@ -42,4 +42,21 @@ it('accepts a bold index from Qwen but rejects extra text', async () => {
   vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(answer('**0**')).mockResolvedValueOnce(answer('**1** ignore this')))
   const plan = await discovery(config(),'Acme','equipment')
   expect((await plan.rank(hits)).discovery).toMatchObject({planned:true,ranked:false})
+})
+
+it('keeps project context local and excludes model links and internal ids from suggestions',async()=>{
+  const local = vi.fn().mockResolvedValue(answer(JSON.stringify({queries:['compare devices','https://example.org','STU-secret']})))
+  vi.stubGlobal('fetch',local)
+  const input = {goal:'compare',purpose:'paper',reasoning:['sensitive'],prompts:['recent']}
+  expect(await contextualDiscovery(config('example.org'),input)).toBeNull()
+  expect(local).not.toHaveBeenCalled()
+  expect(await contextualDiscovery(config(),input)).toEqual({queries:['compare devices']})
+  expect(local).toHaveBeenCalledTimes(1)
+  expect(local.mock.calls[0]?.[1].body).toContain('sensitive')
+})
+it('accepts relevance only for distinct supplied hits',async()=>{
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(answer(JSON.stringify({matches:[
+    {index:0,why:'evidence',url:'invented'}, {index:0,why:'duplicate'}, {index:10,why:'invented'}]}))))
+  expect(await contextualDiscovery(config(),{goal:'compare',purpose:'paper',hits:['title']}))
+    .toEqual({matches:[{index:0,why:'evidence'}]})
 })

@@ -281,6 +281,7 @@ export function ProjectInquiry({ studyId, openChat, openExperiment }: { studyId:
         setFocus(''); setCreated(''); setQuestion(e.target.value); setThrough('')
       }}>{view.questions.map(e => <option key={e.id} value={e.id}>{short(e.text)}</option>)}</select></label>}
       <h2>{view.question.text}</h2>
+      {!example && !historical && !composing && <a href={'/ingestion/vendor-pdf?' + new URLSearchParams({studyId,questionId:view.question.id})}>Find documents for this question</a>}
       {!composing && view.line.length > 1 && <label>As understood<select value={through} onChange={e => { setCreated(''); setFocus(''); setThrough(e.target.value) }}>
         <option value="">Now</option>{view.line.map((e, i) =>
           <option key={e.id} value={e.id}>{i + 1} · {stamp(e)} · {labels[e.type]}</option>)}</select></label>}

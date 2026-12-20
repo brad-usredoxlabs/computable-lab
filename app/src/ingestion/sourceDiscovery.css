@@ -2,3 +2,20 @@
 .source-matches button { justify-self: start; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
 .source-plan { font-size: .85rem; overflow-wrap: anywhere; }
 .source-plan summary { cursor: pointer; }
+
+.source-modes { display: flex; gap: .4rem; flex-wrap: wrap; }
+.source-modes button, .context-search button:not(.vendor-pdf-search__submit) {
+  background: var(--cl-bg); color: var(--cl-text); border: 1px solid var(--cl-border);
+  border-radius: .4rem; padding: .45rem .7rem; cursor: pointer;
+}
+.source-modes [aria-pressed=true] { border-color: var(--cl-accent); color: var(--cl-accent); font-weight: 600; }
+.context-search { display: grid; gap: .6rem; padding: 0; margin: 0; border: 0; min-width: 0; }
+.context-search label, .context-search > div { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.context-search select { max-width: 100%; min-width: 0; }
+.context-search textarea, .context-search > input {
+  width: 100%; box-sizing: border-box; border-radius: .4rem; border: 1px solid var(--cl-border);
+  background: var(--cl-bg); color: inherit; padding: .65rem; font: inherit;
+}
+.context-search button { justify-self: start; }
+.context-search summary { cursor: pointer; }
+.context-search small { overflow-wrap: anywhere; }
