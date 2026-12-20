@@ -18,13 +18,20 @@ import type {AgentTaskState,RuntimeTask} from './types.js';
 import {AgentRuntimeError} from './AgentTaskRuntime.js';
 import type {AgentResult} from '../ai/types.js';
 
-export function componentContractHash(ctx:Pick<AppContext,'validator'>,catalogue:ComponentCatalogue,component:ComponentCatalogue['components'][number]){
+export function componentContractHash(ctx:Pick<AppContext,'validator'>,catalogue:ComponentCatalogue,component:ComponentCatalogue['components'][number],origin?:string){
  const refs=[component.startInputSchema,component.nativeInputSchema,...Object.values(component.contract?.inputs??{}).map(p=>p.schema),...Object.values(component.outputs??{}).map(p=>p.schema),...(component.contract?.operations??[]).flatMap(p=>[p.requestSchema,p.payloadSchema])].filter((id):id is string=>typeof id==='string');
  // Read-only AI inspection is a separately versioned facet. Adding it does not
  // change an existing scientific write/review contract or invalidate its plan.
  const {aiContext:_inspection,nativeProposal:_proposal,conformanceProfile:_profile,qualification:_qualification,continuation:_continuation,...writeContract}=component.contract??{};
  const {conformance:_admission,...identity}=component;
- return contentHash({component:{...identity,contract:component.contract?writeContract:null},composition:catalogue.composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
+ // Keep existing editor and run reviews valid when installing project chat.
+ // The actual origin owner is also checked on each transition.
+ const composition={...catalogue.composition};
+ if(origin && origin!=='project-details' && composition.origins){
+   composition.origins={...composition.origins};
+   delete composition.origins['project-details'];
+ }
+ return contentHash({component:{...identity,contract:component.contract?writeContract:null},composition,schemas:Object.fromEntries([...new Set(refs)].sort().map(id=>[id,ctx.validator.getSchema(id)?.schema]))});
 }
 /** Only server-owned clarifications/checkpoints enter the model's candidate set.
  * No client-provided task context, checkpoint, route or result is trusted. */
@@ -38,7 +45,7 @@ export async function compositionCandidates(ctx:AppContext,root:string,actor:str
   if(!choices.length)continue;
   if(ref.endpoint!==state.binding.endpoint||ref.threadId!==state.binding.threadId||(ref.scope??'')!==(state.binding.scope??''))throw new AgentRuntimeError('The composition request belongs to another conversation.');
   const parked=await new PendingIntentStore({rootDir:root,userId:actor,endpoint:ref.endpoint,threadId:ref.threadId,...(ref.scope?{scope:ref.scope}:{})}).load(ref.checkpointId);
-  if(!parked||parked.request_anchor.verbatim_text!==(task.context.intentPrompt??task.prompt)||!(parked.restoration_state.request_ids as string[]).includes(request.id))throw new AgentRuntimeError('The composition request has no matching original checkpoint.');
+  if(!parked||parked.origin.surface!==task.context.surface||parked.request_anchor.verbatim_text!==(task.context.intentPrompt??task.prompt)||!(parked.restoration_state.request_ids as string[]).includes(request.id))throw new AgentRuntimeError('The composition request has no matching original checkpoint.');
   const restore=await restoreCheckpoint(parked,ctx.store);if(!restore.restorable)throw new AgentRuntimeError(restore.message);
   for(const source of parked.origin.record_revisions){const record=await ctx.store.get(source.record_id);if(!record||!await ctx.authorizationService.canAccess(actor,'read',record))throw new AgentRuntimeError('Composition source access denied.',403);}
   for(const component of choices){
@@ -54,10 +61,22 @@ export async function compositionCandidates(ctx:AppContext,root:string,actor:str
  return candidates;
 }
 
+// Analysis also hosts unrelated tools. Admit only a pinned project home
+// whose record, route and server-owned conversation binding agree.
+function compositionOrigin(state:AgentTaskState,task:RuntimeTask){
+ const surface=String(task.context.surface??'');
+ if(surface!=='analysis')return surface==='project-details'?'':surface;
+ const editor=object(task.context.editorContext),id=state.binding.scope;
+ if(!id||editor.activeTabKind!=='project-details'||editor.studyId!==id||editor.recordId!==id||
+    editor.runId||editor.eventGraphId||!task.chatTurn?.sources.some(s=>s.recordId===id))return '';
+ const route=new URL(String(task.context.originRoute),'http://task.invalid');
+ return route.pathname==='/project/'+encodeURIComponent(id)?'project-details':'';
+}
+
 export async function compileComposition(ctx:AppContext,root:string,actor:string,state:AgentTaskState,task:RuntimeTask,raw:unknown,preflightDiagnostics:CompilerDiagnostic[]=[]):Promise<CompositionState>{
  const catalogue=await discoverComponents(ctx),candidates=await compositionCandidates(ctx,root,actor,state,task,catalogue);
  const diagnostics:CompilerDiagnostic[]=[...preflightDiagnostics],steps:CompositionStep[]=[],sources:Array<{recordId:string;revision:string}>=[];
- const origins=catalogue.composition.origins??{},surface=String(task.context.surface??''),resumeOwner=Object.hasOwn(origins,surface)?origins[surface]:undefined;
+ const origins=catalogue.composition.origins??{},surface=compositionOrigin(state,task),resumeOwner=Object.hasOwn(origins,surface)?origins[surface]:undefined;
  const normalized=structuredClone(raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}) as CompositionProposal;
  const fail=(code:string,message:string)=>diagnostics.push({code,stage:'bind',severity:'error',outcome:'needs-missing-fact',message});
  const registry=new PassRegistry();
@@ -66,6 +85,9 @@ export async function compileComposition(ctx:AppContext,root:string,actor:string
   const valid=ctx.validator.validate(raw,COMPOSITION_SCHEMA);
   if(!valid.valid){fail('COMPOSITION_INVALID','Invalid composition proposal: '+valid.errors.map(e=>`${e.path}: ${e.message}`).join('; '));return {ok:true,output:{}};}
   if(!resumeOwner||!Object.hasOwn(compositionResumeOwners,resumeOwner))fail('COMPOSITION_ORIGIN_UNAVAILABLE','The original surface has no installed native composition resume owner.');
+  if(surface==='project-details' && task.turns?.some(turn=>turn.mode!=='dialogue' && !turn.sources.some(s=>s.recordId===state.binding.scope))){
+    fail('COMPOSITION_ORIGIN_INVALID','A clarification belongs to a different project. Return to the original project.');
+  }
   const proposal=raw as CompositionProposal;
   if(proposal.steps.length>catalogue.composition.maxSteps)fail('COMPOSITION_LIMIT','The declared composition step limit was exceeded.');
   const prior=new Map<string,CompositionStep>();const used=new Set<string>();
@@ -96,11 +118,15 @@ export async function compileComposition(ctx:AppContext,root:string,actor:string
    }
    for(const [port,input] of Object.entries(component.contract.inputs??{}))if(input.phase==='start'&&input.required&&port!=='origin'&&!Object.hasOwn(step.inputs??{},port))fail('COMPOSITION_INPUT_MISSING',`Missing required start input: ${port}.`);
    if(!ctx.validator.validate(candidate.origin,component.startInputSchema!).valid)fail('COMPOSITION_INPUT_TYPE','The origin does not satisfy the native start schema.');
-   const resolved:CompositionStep={id:step.id,component:step.component,requestId:step.requestId,title:component.contract.title,query:candidate.query,origin:candidate.origin,contractHash:componentContractHash(ctx,catalogue,component),status:'pending',...(candidate.coversRequestIds?{coversRequestIds:candidate.coversRequestIds}:{})};
+   const resolved:CompositionStep={id:step.id,component:step.component,requestId:step.requestId,title:component.contract.title,query:candidate.query,origin:candidate.origin,contractHash:componentContractHash(ctx,catalogue,component,surface),status:'pending',...(candidate.coversRequestIds?{coversRequestIds:candidate.coversRequestIds}:{})};
    prior.set(step.id,resolved);steps.push(resolved);
   }
   for(const candidate of candidates)if(!used.has(candidate.requestId))fail('COMPOSITION_INCOMPLETE','The composition omitted an unresolved installed-component request.');
   const expected=new Map([...(task.chatTurn?.sources??[]).map(s=>[s.recordId,s.revision] as const),...steps.flatMap(s=>(s.origin.checkpoint.originRecordRevisions??[]).map(r=>[r.record_id,r.revision] as const))]);
+  if(surface==='project-details'){
+   const project=await ctx.store.get(state.binding.scope!);
+   if(!project||object(project.payload).kind!=='study')fail('COMPOSITION_ORIGIN_INVALID','The project is unavailable.');
+  }
   const original=object(task.context.editorContext);
   for(const link of catalogue.composition.sourceLinks??[]){
    const id=original[link.contextField];if(typeof id!=='string')continue;
@@ -136,10 +162,10 @@ export async function compileComposition(ctx:AppContext,root:string,actor:string
 export async function verifyComposition(ctx:AppContext,state:AgentTaskState,task:RuntimeTask,options:{completed?:boolean;checkSources?:boolean}={}){
  const plan=task.composition;if(!plan||!['proposed','running',...(options.completed?['completed']:[])].includes(plan.status))throw new AgentRuntimeError('This composition is not ready for native invocation.');
  const catalogue=await discoverComponents(ctx);
- if(!plan.resumeOwner||!Object.hasOwn(compositionResumeOwners,plan.resumeOwner))throw new AgentRuntimeError('The original native resume owner is unavailable.',503);
+ if(!plan.resumeOwner||catalogue.composition.origins?.[compositionOrigin(state,task)]!==plan.resumeOwner||!Object.hasOwn(compositionResumeOwners,plan.resumeOwner))throw new AgentRuntimeError('The original native resume owner is unavailable.',503);
  for(const step of plan.steps){
   const component=catalogue.components.find(c=>c.id===step.component);
-  if(!component?.availability.installed||componentContractHash(ctx,catalogue,component)!==step.contractHash)throw new AgentRuntimeError('A component contract changed. Explicitly revise and review this journey.');
+  if(!component?.availability.installed||componentContractHash(ctx,catalogue,component,compositionOrigin(state,task))!==step.contractHash)throw new AgentRuntimeError('A component contract changed. Explicitly revise and review this journey.');
   for(const [port,ref] of Object.entries(step.result?.references??{})){
    const record=await ctx.store.get(ref.recordId),output=component.outputs?.[port],schema=output?.schema;
    if(!record||token(record)!==ref.revision||!schema||output?.recordKind!==ref.recordKind||!ctx.validator.validate(record.payload,schema).valid)throw new AgentRuntimeError('A completed composition result changed. Review its saved sources again.');

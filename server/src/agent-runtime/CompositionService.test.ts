@@ -1,6 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
+import {createAgentOrchestrator} from '../ai/AgentOrchestrator.js';
 import {ChatTaskService} from './ChatTaskService.js';
 import {AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {CompositionService} from './CompositionService.js';
@@ -19,7 +20,7 @@ import type {AgentResult,EditorContext} from '../ai/types.js';
 
 const fixtures:Array<Awaited<ReturnType<typeof recordHarness>>>=[],keys:string[]=[];
 afterEach(async()=>{vi.restoreAllMocks();keys.splice(0).forEach(clearHeldShorthandIntent);await Promise.all(fixtures.splice(0).map(f=>f.close()));});
-async function setup(mixed=false,cold=false){
+async function setup(mixed=false,cold=false,project=false){
  const f=await recordHarness();fixtures.push(f);const actor='USR-CONTRACT',root=join(f.root,'var/ai-threads');
  await create(f.ctx,'event-graph',{kind:'event-graph',id:'EVG-COMPOSITION',name:'Original',events:[],labwares:[]});
  await create(f.ctx,'run',{kind:'run',recordId:'RUN-COMPOSITION',title:'Original',status:'planned',methodEventGraphId:'EVG-COMPOSITION',createdBy:actor});
@@ -28,11 +29,24 @@ async function setup(mixed=false,cold=false){
  const yaml=mixed?'intentId: mixed-composition\nactions:\n  - action: create_container\n    labware: Imaging plate fixture\n  - action: add_material\n    labware: plate1\n    material: first ingredient\n    volumeUl: 1\n    targetWells: [E4, F5]\n':'intentId: ad-hoc-composition\nactions:\n  - action: add_material\n    labware: plate1\n    material: first ingredient\n    volumeUl: 1\n    targetWells: [E4, F5]\n  - action: add_material\n    labware: plate1\n    material: second ingredient\n    volumeUl: 2\n    targetWells: [E4, F5]\n';
  const materialFacts=['first ingredient','second ingredient'].map((label,actionIndex)=>({label,reason:'unknown-noun',actionLocation:{actionIndex,action:'add_material' as const,argument:'material'}}));
  const facts=mixed?[{...materialFacts[0]!,actionLocation:{...materialFacts[0]!.actionLocation,actionIndex:1}},{label:'Imaging plate fixture',reason:'unknown-noun',actionLocation:{actionIndex:0,action:'create_container' as const,argument:'labware'}}]:materialFacts;
- const key=deriveContextCacheKey('run-workspace',context);keys.push(key);holdShorthandIntent(key,{yaml,doc:parseShorthandForChat(yaml),clarifications:facts});
+ const surface=project?'analysis':'run-workspace';
+ if(project){
+   await create(f.ctx,'study',{kind:'study',recordId:'STU-ARCHIVE',shortSlug:'archive',title:'Archive'});
+   delete context.runId;delete context.eventGraphId;
+   Object.assign(context,{recordId:'STU-ARCHIVE',studyId:'STU-ARCHIVE',activeTabKind:'project-details'});
+   Object.assign(context.journeyThread!,{endpoint:'browser',scope:'STU-ARCHIVE',originRoute:'/project/STU-ARCHIVE'});
+ }
+ const key=deriveContextCacheKey(surface,context);keys.push(key);holdShorthandIntent(key,{yaml,doc:parseShorthandForChat(yaml),clarifications:facts});
  const result:AgentResult={success:true,events:[],notes:[],clarificationRequests:facts.map(fact=>({id:factRequestId(fact),kind:mixed&&fact.actionLocation.argument==='labware'?'labware':'material',prompt:'Clarify '+fact.label,query:fact.label,options:[],absence:{mention:fact.label,reason:'Missing'}}))};
- await new ChatTaskService(f.ctx,root).run(actor,prompt,'run-workspace',context,async()=>{await new CreationJourneyCheckpoint(root,f.ctx.store).capture(actor,prompt,'run-workspace',context,result);return result;},vi.fn());
- const runtime=new AgentTaskRuntime(f.ctx,root,actor),state=await runtime.attach({binding:{endpoint:'event-editor',threadId:'composition',scope:'RUN-COMPOSITION'}}),id=state.conversationId,taskId=state.activeTaskId!;
- const compile=vi.fn(async(_prompt,restored,answers)=>{const folded=foldAnswersIntoShorthand(peekHeldShorthandIntent(key)!,answers)!;const output=await compileShorthandDeterministically(folded.doc,{store:f.ctx.store,answeredSlots:folded.bindings.map(b=>({label:b.label,recordId:b.ref.replace(/^local:/,''),recordLabel:b.label})),searchLabwareByHint:composeLabwareHintLookupWithDeck(restored.labwares,undefined)});expect(output?.outcome,JSON.stringify(output)).toBe('complete');return shorthandResultFromCompile(output!,folded.yaml,'Original preview',restored.labwares);});
+ await new ChatTaskService(f.ctx,root).run(actor,prompt,surface,context,async()=>{await new CreationJourneyCheckpoint(root,f.ctx.store).capture(actor,prompt,surface,context,result);return result;},vi.fn());
+ const runtime=new AgentTaskRuntime(f.ctx,root,actor),state=await runtime.attach({binding:{endpoint:context.journeyThread!.endpoint,threadId:'composition',scope:context.journeyThread!.scope!}}),id=state.conversationId,taskId=state.activeTaskId!;
+ const compile=vi.fn(async(_prompt,restored,answers)=>{
+   if(project){
+     const orchestrator=createAgentOrchestrator({} as never,{getToolDefinitions:()=>[],executeTool:vi.fn()},
+       {baseUrl:'http://test.invalid',model:'',temperature:0,maxTokens:512},{maxTurns:1},{store:f.ctx.store});
+     return orchestrator.run({prompt:_prompt,context:restored,clarificationAnswers:answers,surface,ledgerActor:actor});
+   }
+   const folded=foldAnswersIntoShorthand(peekHeldShorthandIntent(key)!,answers)!;const output=await compileShorthandDeterministically(folded.doc,{store:f.ctx.store,answeredSlots:folded.bindings.map(b=>({label:b.label,recordId:b.ref.replace(/^local:/,''),recordLabel:b.label})),searchLabwareByHint:composeLabwareHintLookupWithDeck(restored.labwares,undefined)});expect(output?.outcome,JSON.stringify(output)).toBe('complete');return shorthandResultFromCompile(output!,folded.yaml,'Original preview',restored.labwares);});
  const make=()=>new CompositionService(f.ctx,root,actor,compile),controller=()=>new InteractionController(f.ctx,root,actor,compile);
  const proposal={steps:facts.map((fact,i)=>({id:'step-'+(i+1),component:mixed&&i===1?'labware-creation':'material-acquisition',requestId:factRequestId(fact),...(i?{after:['step-1']}:{})}))};
  const propose=async(body:unknown=proposal)=>make().compile(id,{taskId,expectedRevision:(await runtime.get(id)).revision,commandId:crypto.randomUUID(),proposal:body});
@@ -55,8 +69,8 @@ it('normalizes an exact echo of a supplied origin but refuses a fabricated check
  const forged=structuredClone(proposal);forged.steps[0]!.inputs.origin.value.checkpoint.threadId='different-thread';
  expect((await f.propose(forged)).state.tasks[0]!.composition!.status).toBe('blocked');
 });
-it('advances from real selections through one objective and compiles only after both steps, including a lost acknowledgement and restart',async()=>{
- const f=await setup();let view=await f.start();const taskId=f.taskId;
+it.each([false,true])('advances from real selections through one objective and compiles only after both steps, including a lost acknowledgement and restart (project=%s)',async project=>{
+ const f=await setup(false,false,project);let view=await f.start();const taskId=f.taskId;
  expect(view.state.activeTaskId).toBe(taskId);expect(view.projection.route).toContain('/ingestion/materials');
  await create(f.ctx,'material',{kind:'material',id:'MAT-PLAN-FIRST',name:'first ingredient',domain:'chemical'});
  await create(f.ctx,'material',{kind:'material',id:'MAT-PLAN-SECOND',name:'second ingredient',domain:'chemical'});
@@ -68,7 +82,7 @@ it('advances from real selections through one objective and compiles only after 
  clearHeldShorthandIntent(f.key);
  view=await f.make().get(f.id);const action=view.state.tasks[0]!.actions.at(-1)!;
  view=await f.controller().dispatch(f.id,'select',{taskId,actionId:action.actionId,expectedRevision:view.state.revision,recordId:'MAT-PLAN-SECOND'}) as typeof view;
- expect(view.state.tasks[0]!.composition!.status).toBe('completed');expect(view.state.activeTaskId).toBe(taskId);expect(view.projection.route).toContain('/runs/RUN-COMPOSITION');
+ expect(view.state.tasks[0]!.composition!.status).toBe('completed');expect(view.state.activeTaskId).toBe(taskId);expect(view.projection.route).toContain(project?'/project/STU-ARCHIVE':'/runs/RUN-COMPOSITION');
  expect((view.projection.delivery!.payload.result as AgentResult).events).toHaveLength(4);expect(f.compile).toHaveBeenCalledTimes(1);
  expect((await f.make().get(f.id)).state).toEqual(view.state);expect(f.compile).toHaveBeenCalledTimes(1);
  expect((await f.ctx.store.get('EVG-COMPOSITION'))!.payload.events).toEqual([]);
@@ -231,4 +245,20 @@ it('lets an explicit native door replace an unstarted blocked planner proposal u
  const f=await setup(),before=await f.ctx.store.list({}),blocked=await new CompositionService(f.ctx,f.root,f.actor,f.compile,async()=>({steps:[]})).compile(f.id,{taskId:f.taskId,expectedRevision:(await f.runtime.get(f.id)).revision,commandId:'invalid-planner-output',instruction:f.prompt});expect(blocked.state.tasks[0]!.composition!.status).toBe('blocked');
  const question=f.result.clarificationRequests![0]!,opened=await f.controller().start({adapterId:'material-acquisition',input:{checkpoint:question.pendingCheckpoint,requestId:question.id,doorId:'add-from-vendor-or-ontology'}}) as any;
  expect(opened.state.activeTaskId).toBe(f.taskId);expect(opened.state.tasks[0].composition.status).toBe('rejected');expect(opened.state.tasks[0].actions[0].adapterId).toBe('material-acquisition');expect(await f.ctx.store.list({})).toEqual(before);expect(f.compile).not.toHaveBeenCalled();
+});
+
+it('rechecks an old blocked project plan without starting it or asking a model to replace it',async()=>{
+ const f=await setup(false,false,true),actual=catalogueModule.discoverComponents;
+ const spy=vi.spyOn(catalogueModule,'discoverComponents').mockImplementation(async(...args)=>{
+   const result=structuredClone(await actual(...args));
+   delete result.composition.origins?.['project-details'];
+   return result;
+ });
+ const old=await f.propose();
+ expect(old.state.tasks[0]!.composition?.status).toBe('blocked');
+ spy.mockRestore();
+ const fresh=await f.make().compile(f.id,{taskId:f.taskId,expectedRevision:old.state.revision,commandId:'recheck'});
+ expect(fresh.state.tasks[0]!.composition?.status).toBe('proposed');
+ expect(fresh.state.tasks[0]!.actions).toEqual([]);
+ expect(f.compile).not.toHaveBeenCalled();
 });

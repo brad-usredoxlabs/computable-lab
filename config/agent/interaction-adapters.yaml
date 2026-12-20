@@ -17,3 +17,4 @@ discovery:
     origins:
       run-workspace: creation-checkpoint
       event-editor: creation-checkpoint
+      project-details: creation-checkpoint

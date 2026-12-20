@@ -1,3 +1,4 @@
+import { projectJourneyResume } from '../ai/ProjectJourney.js';
 import type {AppContext} from '../server.js';
 import type {AgentResult,EditorContext,AgentClarificationAnswer} from '../ai/types.js';
 import {CreationJourneyCheckpoint} from '../ai-threads/CreationJourneyCheckpoint.js';
@@ -12,6 +13,9 @@ export const compositionResumeOwners:Readonly<Record<string,(input:ResumeInput)=
  'creation-checkpoint':async({ctx,root,actor,task,prompt,context,answers,compiler})=>{
   if(!compiler)throw new AgentRuntimeError('The original compiler is temporarily unavailable; accepted native results are preserved.',503);
   const surface=task.context.surface as Parameters<MaterialTaskCompile>[3];
-  return new CreationJourneyCheckpoint(root,ctx.store).run(actor,prompt,surface,context,(restored,scoped)=>compiler(prompt,restored,scoped??answers,surface,actor),answers);
+  return new CreationJourneyCheckpoint(root,ctx.store).run(actor,prompt,surface,context,(restored,scoped)=>{
+    if(surface==='analysis')projectJourneyResume.add(restored);
+    return compiler(prompt,restored,scoped??answers,surface,actor);
+  },answers);
  },
 };

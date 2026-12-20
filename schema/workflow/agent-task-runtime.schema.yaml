@@ -827,6 +827,16 @@ $defs:
     properties:
       messageId:
         $ref: '#/$defs/identifier'
+      answers:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [requestId, question, value]
+          properties:
+            requestId: {type: string}
+            question: {type: string}
+            value: {type: string}
       discoveryScope:
         type: string
         description: Server fingerprint of the workspace, source records and native action for lookup replay.

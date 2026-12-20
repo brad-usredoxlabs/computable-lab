@@ -16,7 +16,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {parse} from 'yaml';
 import type {AppContext} from '../server.js';
-import type {AgentEvent,AgentResult,EditorContext,JourneyCheckpointRef} from '../ai/types.js';
+import type {AgentClarificationAnswer,AgentEvent,AgentResult,EditorContext,JourneyCheckpointRef} from '../ai/types.js';
 import type {AiSurface} from '../ai/systemPrompt.js';
 import {PendingIntentStore} from '../ai-threads/PendingIntentStore.js';
 import {contentHash,object,token} from '../revisions/RecordRevisionService.js';
@@ -35,13 +35,13 @@ export class ChatTaskService {
   if(state.tasks.find(t=>t.taskId===state.activeTaskId)?.composition?.status==='running')return new CompositionService(this.ctx,this.root,actor,this.compiler).get(state.conversationId);
   return state.activeTaskId?readAgentTask(this.ctx,this.root,actor,state.conversationId):null;
  }
- async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
+ async run(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void,submitted?:AgentClarificationAnswer[]):Promise<AgentResult>{
   const provenance=this.ctx.actionProvenance,thread=context.journeyThread,reference=context.agentTaskTurn;
-  const work=()=>withReadActor({userId:actor},()=>this.runCaptured(actor,prompt,surface,context,execute,emit));
+  const work=()=>withReadActor({userId:actor},()=>this.runCaptured(actor,prompt,surface,context,execute,emit,submitted));
   if(!provenance?.admits('chat-task')||!thread||context.materialReturn||context.journeyReturn)return work();
   return provenance.withRequest(actor,{key:thread.messageId,origin:{kind:'chat',endpoint:thread.endpoint,threadId:thread.threadId,messageId:thread.messageId,route:thread.originRoute,...(reference?{conversationId:reference.conversationId,taskId:reference.taskId}:{})},text:prompt,...(reference&&reference.purpose!=='new-task'?{binding:'task/'+reference.conversationId+'/'+reference.taskId,relation:reference.purpose==='revise'?'supersedes' as const:'continues' as const}:{})},work);
  }
- private async runCaptured(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void):Promise<AgentResult>{
+ private async runCaptured(actor:string,prompt:string,surface:AiSurface,context:EditorContext,execute:(forward?:(event:AgentEvent)=>void,discussionInstruction?:string,effectiveContext?:EditorContext,nativeReadTool?:NativeReadTools['execute'])=>Promise<AgentResult>,emit:(event:AgentEvent)=>void,submitted?:AgentClarificationAnswer[]):Promise<AgentResult>{
   const thread=context.journeyThread;
   // Older callers retain their existing contract; the native return controller
   // already owns legacy receipt delivery and must not be replaced by a new turn.
@@ -86,10 +86,20 @@ export class ChatTaskService {
       for(const pin of found.pins)if(!sources.some(s=>s.recordId===pin.recordId))sources.push(pin);
     }catch{library={status:'unavailable',documents:[]};}
   }
+  // Preserve only answers paired to this task's last delivered questions.
+  // The transcript never becomes a binding, an approval, or a native receipt.
+  const parent=state.tasks.find(t=>t.taskId===reference?.taskId);
+  const previous=parent?.turns?.at(-1)??parent?.chatTurn;
+  const answers=projectChat&&reference?.purpose==='revise'&&!reference.actionId&&Array.isArray(submitted)
+    ? (previous?.delivery?.result.clarificationRequests??[]).flatMap(q=>{
+        const picked=submitted.filter(a=>a?.requestId===q.id);
+        const value=picked[0]?.value??picked[0]?.label??picked[0]?.optionId;
+        return picked.length===1&&typeof value==='string'?[{requestId:q.id,question:q.prompt,value}]:[];
+      }):[];
   const requestId=`chat-${contentHash(thread.messageId)}`;
   const discoveryScope=contentHash({surface,path:origin.pathname,project:object(context).projectId,
     action:followup?reference?.actionId:null,sources:sources.map(s=>[s.recordId,s.revision])});
-  const turn:ChatTurn={discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
+  const turn:ChatTurn={...(answers.length?{answers}:{}),discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context,...(projectChat&&submitted?.length?{submitted}:{})}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
   const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn,...(reference?{reference}:{})});
   state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),begin);
   emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
@@ -335,10 +345,11 @@ export class ChatTaskService {
       const answer =
         result.error ||
         result.clarificationNeeded ||
+        result.clarificationRequests?.map(q=>q.id+' — '+q.prompt).join('\n') ||
         result.notes?.join('\n') ||
         'The request is ready for review.';
       history.push(
-        { role: 'user', content: delivery.prompt.trim().slice(0, 8000) },
+        { role: 'user', content: (turn.answers?.length ? JSON.stringify(turn.answers) : delivery.prompt.trim()).slice(0, 8000) },
         { role: 'assistant', content: answer.trim().slice(0, 8000) },
       );
     }

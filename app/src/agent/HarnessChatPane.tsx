@@ -300,7 +300,10 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           {reasoning && task?.view?.state.binding.scope === reasoning.studyId &&
             task.view.state.binding.threadId === chat.threadId && !selection?.through &&
             <ReasoningCard key={reasoning.draft.id} proposal={reasoning} />}
-          {composition&&task&&<CompositionCard key={composition.id} plan={composition} busy={chat.isStreaming||task.loading} onStart={()=>void task.compose('start').catch(()=>{})} onReject={()=>void task.compose('reject').catch(()=>{})} onRevise={instruction=>void task.compose('compile',instruction).catch(()=>{})}/>}
+          {composition&&task&&<CompositionCard key={composition.id} plan={composition}
+            answers={activeTask?.turns?.flatMap(turn=>turn.answers??[])??[]}
+            {...(activeTask?.context?.surface==='analysis' && (activeTask.context.editorContext as {activeTabKind?:string}|undefined)?.activeTabKind==='project-details'?{onRecheck:()=>void task.compose('compile').catch(()=>{})}:{})}
+            busy={chat.isStreaming||task.loading} onStart={()=>void task.compose('start').catch(()=>{})} onReject={()=>void task.compose('reject').catch(()=>{})} onRevise={instruction=>void task.compose('compile',instruction).catch(()=>{})}/>}
           {task?.view?.projection.creationRequests?.map(request=><p key={request.creationIndex} className="chat-log-msg"><button type="button" disabled={task.loading||chat.isStreaming} onClick={()=>void task.launchCreation(request.adapterId,request.creationIndex).catch(()=>{})}>Review {request.name}</button></p>)}
           {!chat.isStreaming && pendingTurn?.phase === 'compiling' && <p role="status" className="chat-log-msg">The saved request is still pending. If it was interrupted, you can resend it.</p>}
           {/* L2-CHAT-1 §3: the universal honest-failure wall — a success that

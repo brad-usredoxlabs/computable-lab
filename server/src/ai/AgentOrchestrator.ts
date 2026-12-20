@@ -1,3 +1,4 @@
+import { projectJourneyResume } from './ProjectJourney.js';
 import { reasoningScope, reasoningTool, reasoningGuidance } from '../knowledge/InquiryIntent.js';
 import {sourceRetrievalGuidance} from '../retrieval/SourceTools.js';
 import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext,componentTransitionIds} from './nativeDialogue.js';
@@ -1696,7 +1697,8 @@ export function createAgentOrchestrator(
        * then an honest failure — never a silent repair). Membership of the
        * shorthand surfaces is DATA (config/drafting/shorthand-drafting.yaml).
        */
-      const shorthandSurface = !nativeDialogue&&surfaceDraftsShorthand(surfaceName);
+      const projectReturn = surfaceName==='analysis' && projectJourneyResume.has(context);
+      const shorthandSurface = !nativeDialogue&&(surfaceDraftsShorthand(surfaceName)||projectReturn);
       // SH-QC-1S R1: the forced-tool compliance policy DATA is loaded PER
       // call (the shorthand-drafting.yaml convention, never process-cached) —
       // the compliance arm and the coerce anti-echo clause both read it.
@@ -2100,6 +2102,9 @@ export function createAgentOrchestrator(
             console.log(`[agent ${tid}] shorthand answers have no 1:1 mapping onto the held intent — falling back to one extraction-only re-ask (the held intentId is carried onto the answer turn's result; the answered labels ride the recompile so the answered prompt is not re-offered)`);
           }
         }
+      }
+      if (projectReturn) {
+        return {success:false,events:[],notes:[],error:'The saved answers could not be matched to this draft. Review the original request before continuing.'};
       }
       if (shorthandSurface && !deterministicOnly && !inferenceConfig.model) {
         console.warn(`[agent ${tid}] no model configured — cannot draft shorthand on ${surfaceName}`);

@@ -33,6 +33,12 @@ export class CompositionService {
    const state=await this.runtime.get(id),task=this.task(state,input.taskId);
    if(state.revision!==input.expectedRevision)throw new AgentRuntimeError('Another device changed this journey. Reload its current review.');
    let proposal=input.proposal;
+   // Recheck a previously blocked review from durable state. No model or
+   // client-supplied step list can replace it on this path.
+   if(proposal===undefined&&!input.instruction&&task.composition?.status==='blocked'&&
+      task.composition.compilation.diagnostics.some(d=>d.code==='COMPOSITION_ORIGIN_UNAVAILABLE')){
+     proposal=task.composition.proposal;
+   }
    const plannerDiagnostics:CompilerDiagnostic[]=[];
    if(proposal===undefined){
     if(!input.instruction)throw new AgentRuntimeError('A journey proposal or explicit revision instruction is required.',400);
@@ -41,7 +47,7 @@ export class CompositionService {
     // The model plans from declared sections of the selected candidates only. The
     // authoritative catalogue stays server-side for compiler validation below.
     const planning=projectCatalogueForPlanning(catalogue,candidates.map(candidate=>candidate.component));
-    try{proposal=await this.proposer({prompt:String(task.context.intentPrompt??task.prompt),instruction:input.instruction,components:planning,candidates,...(task.composition?{previous:{proposal:task.composition.proposal,steps:task.composition.steps.map(s=>({id:s.id,component:s.component,requestId:s.requestId,status:s.status})),currentStep:task.composition.currentStep}}:{})});}
+    try{proposal=await this.proposer({prompt:task.context.surface==='analysis'?task.prompt:String(task.context.intentPrompt??task.prompt),instruction:input.instruction,components:planning,candidates,...(task.composition?{previous:{proposal:task.composition.proposal,steps:task.composition.steps.map(s=>({id:s.id,component:s.component,requestId:s.requestId,status:s.status})),currentStep:task.composition.currentStep}}:{})});}
     catch(error){
      proposal={};
      const detail=error instanceof CompositionProposalError?error.message:'The journey planner did not return a valid proposal.';
@@ -57,7 +63,8 @@ export class CompositionService {
   const state=await this.runtime.get(id),task=this.task(state);if(task.composition||task.currentActionId||!this.proposer)return state;
   const catalogue=await discoverComponents(this.ctx),candidates=await compositionCandidates(this.ctx,this.root,this.actor,state,task,catalogue);
   if(new Set(candidates.map(c=>c.requestId)).size<catalogue.composition.minAutoPlanRequests)return state;
-  return (await this.compile(id,{taskId:task.taskId,expectedRevision:state.revision,commandId:'automatic-'+task.requestId,instruction:String(task.context.intentPrompt??task.prompt)})).state;
+  const answers=task.turns?.flatMap(turn=>turn.answers??[]);
+  return (await this.compile(id,{taskId:task.taskId,expectedRevision:state.revision,commandId:'automatic-'+task.requestId,instruction:answers?.length?JSON.stringify(answers):String(task.context.intentPrompt??task.prompt)})).state;
  }
  async start(id:string,raw:unknown){
   const input=this.request(raw);
@@ -146,7 +153,7 @@ export class CompositionService {
    for(const turn of [...(task.chatTurn?[task.chatTurn]:[]),...(task.turns??[])].filter(turn=>turn.mode!=='dialogue'))for(const source of turn.sources){
     if(source.placementSnapshot&&sources.get(source.recordId)?.revision===source.revision)sources.set(source.recordId,{record_id:source.recordId,revision:source.revision,placementSnapshot:source.placementSnapshot});
    }
-   const delivery={deliveryId:`delivery-${plan.id}-${plan.revision}`,prompt,result,...Object.assign({},...returned.map(r=>r.delivery??{})),originRecordRevisions:[...sources.values()]};
+   const delivery={deliveryId:`delivery-${plan.id}-${plan.revision}`,prompt:task.context.surface==='analysis'?task.prompt:prompt,result,...Object.assign({},...returned.map(r=>r.delivery??{})),originRecordRevisions:[...sources.values()]};
    state=await this.runtime.recordContinuation(id,task.taskId,actionId,delivery);task=this.task(state);
   }
   const delivery=task.actions.find(a=>a.actionId===actionId)!.continuation!,result=object(delivery.result);

@@ -681,6 +681,10 @@ export function deriveContextCacheKey(
   surface: AiSurface | undefined,
   context: EditorContext,
 ): string {
+  const thread=context.journeyThread;
+  if(surface==='analysis'&&thread?.scope&&thread.threadId){
+    return 'analysis:'+JSON.stringify([thread.endpoint,thread.scope,thread.threadId]);
+  }
   const scope = context.activeDeckScope;
   const scopeSuffix = scope ? `:${scope.platformId}:${scope.variantId}` : '';
   if (surface?.startsWith('run-workspace') && context.runId) {

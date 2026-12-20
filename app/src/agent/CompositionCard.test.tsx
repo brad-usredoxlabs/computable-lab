@@ -28,3 +28,13 @@ it('explains an unavailable origin without suggesting a revision could enable it
  expect(screen.queryByRole('button',{name:'Revise journey'})).toBeNull()
  expect(screen.queryByRole('button',{name:'Continue journey'})).toBeNull()
 })
+it('rechecks a parked project plan separately from starting it and shows paired answers',()=>{
+ const check=vi.fn(),start=vi.fn()
+ render(<CompositionCard plan={{id:'saved',revision:1,reviewHash:'hash',status:'blocked',steps:[],compilation:{diagnostics:[{code:'COMPOSITION_ORIGIN_UNAVAILABLE',severity:'error',message:'old'}]}}} busy={false} onStart={start} onReject={vi.fn()} onRevise={vi.fn()} onRecheck={check} answers={[{question:'Width?',value:'32'}]}/>)
+ fireEvent.click(screen.getByRole('button',{name:'Recheck journey'}))
+ expect(check).toHaveBeenCalledOnce()
+ expect(start).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByText('Your answers (1)'))
+ expect(screen.getByText('Width?')).toBeVisible()
+ expect(screen.getByText('32')).toBeVisible()
+})

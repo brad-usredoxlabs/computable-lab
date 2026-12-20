@@ -410,7 +410,7 @@ export function createAIHandlers(
         const execute = async (forward=sendEvent,discussion?:string,effectiveContext=context,readTool?:NativeReadTools['execute']) => {forwardEvent=forward;discussionInstruction=discussion;nativeReadTool=readTool;return actor && journeyCheckpoints&&!discussion
           ? await journeyCheckpoints.run(actor, prompt, surface ?? 'event-editor', effectiveContext, compile, clarificationAnswers)
           : await compile(effectiveContext)};
-        const result = actor && chatTasks ? await chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent) : await execute();
+        const result = actor && chatTasks ? await chatTasks.run(actor,prompt,surface??'event-editor',context,execute,sendEvent,clarificationAnswers) : await execute();
 
         sendEvent({ type: 'done', result });
       } catch (err) {
@@ -603,7 +603,7 @@ export function createAIHandlers(
             ? await journeyCheckpoints.run(ledgerActor, prompt, surface as AiSurface, effectiveContext, compile, clarificationAnswers)
             : await compile(effectiveContext);
         };
-        const result = ledgerActor && chatTasks ? await chatTasks.run(ledgerActor,prompt,surface as AiSurface,editorContext,execute,sendEvent) : await execute();
+        const result = ledgerActor && chatTasks ? await chatTasks.run(ledgerActor,prompt,surface as AiSurface,editorContext,execute,sendEvent,clarificationAnswers) : await execute();
 
         sendEvent({ type: 'done', result });
       } catch (err) {
