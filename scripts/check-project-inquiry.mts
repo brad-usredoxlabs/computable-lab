@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { createRecordHandlers } from '../server/src/api/handlers/RecordHandlers.ts'
 import { LocalIdentityService } from '../server/src/security/LocalIdentityService.ts'
 import { MemoryRecordStore } from '../server/src/test-support/MemoryRecordStore.ts'
+import { proposalsFor } from '../server/src/knowledge/InquiryProposal.ts'
 import { twoSites } from '../app/src/knowledge/inquiry/example.ts'
 
 const app = createRequire(resolve('app/package.json'))
@@ -19,6 +20,7 @@ const { outputFiles } = await build({
     import {DesignProvenance,ExperimentPurpose} from './src/knowledge/inquiry/ExperimentalIntent'
     import {ProjectInquiry} from './src/knowledge/inquiry/ProjectInquiry'
     import {InquiryConversationProvider, useInquiryConversation} from './src/knowledge/inquiry/InquiryConversationContext'
+    import {ReasoningCard} from './src/knowledge/inquiry/ReasoningCard'
     import {InquiryConversation} from './src/knowledge/inquiry/InquiryConversation'
     import './src/agent/HarnessChatPane.css'
     function Discussion() {
@@ -38,7 +40,8 @@ const { outputFiles } = await build({
         {design && <DesignProvenance basis={design.payload.designBasis} />}
       </InquiryConversationProvider>
     }
-    createRoot(document.querySelector('main')).render(location.search === '?review'
+    createRoot(document.querySelector('main')).render(window.chatSuggestion
+      ? <ReasoningCard proposal={window.chatSuggestion}/> : location.search === '?review'
       ? <Review />
       : <ProjectInquiry studyId="STU-sites" />)
   `, resolveDir: resolve('app'), loader: 'tsx' },
@@ -230,6 +233,34 @@ try {
   await page.getByRole('button',{name:'Only three reports had verified origins.'}).click()
   await page.getByText('Outcome provenance').waitFor()
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  const study = store.records.get('STU-sites')!
+  const prior = study.payload.inquiry.length
+  const propose = () => proposalsFor(store).compileChat(study,'USR-reviewer','test',{
+    operation:'propose_interpretation',questionId:'sites',hypothesisId:study.payload.inquiry.at(-1).id,
+    observationIds:['a'],bearing:'inconclusive',text:'The pooled comparison fits several explanations.',
+    limitations:['Only pooled results were reviewed.'],uncertainty:'Do reporting systems differ?',
+  }, id=>store.get(id))
+  await page.addInitScript(draft=>{window.chatSuggestion=JSON.parse(sessionStorage.getItem('nextProposal') || 'null') ?? draft},await propose())
+  await page.reload()
+  await page.getByRole('button',{name:'Reject',exact:true}).click()
+  await page.getByText('Suggestion rejected.').waitFor()
+  await page.reload()
+  await page.getByText('Suggestion rejected.').waitFor()
+  assert.equal(store.records.get('STU-sites')!.payload.inquiry.length,prior)
+  await page.evaluate(draft=>sessionStorage.setItem('nextProposal',JSON.stringify(draft)),await propose())
+  await page.reload()
+  await page.getByText('Only pooled results were reviewed.').waitFor()
+  assert.equal(study.payload.inquiry.length,prior)
+  await page.getByRole('button',{name:'Edit',exact:true}).click()
+  await page.getByLabel('Statement').fill('The pooled result alone is inconclusive.')
+  await page.getByRole('button',{name:'Accept and save'}).click()
+  await page.getByText('Saved in Project reasoning.').waitFor()
+  const acceptedChat = store.records.get('STU-sites')!.payload.inquiry.at(-1)
+  assert.equal(acceptedChat.aiReview.edited,true)
+  assert.deepEqual(acceptedChat.basis,['a',study.payload.inquiry[prior-1].id])
+  assert.equal(acceptedChat.uncertainty,'Do reporting systems differ?')
+  await page.reload()
+  await page.getByText('Saved in Project reasoning.').waitFor()
   assert.deepEqual(errors,[])
   console.log('Two-site history, AI citations, earlier abstention, narrow layout, pinned source, rejection, edited acceptance, gap to experiment, design review, drift, outcome review, interpretation, revision and reload passed.')
 } finally { await browser.close() }

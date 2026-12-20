@@ -6,6 +6,8 @@
  * state: an honest empty state, no placeholder messages, disabled composer.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import * as taskProvider from './AgentTaskProvider'
+import { apiClient } from '../shared/api/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AiPanelProvider, useRegisterAiChat } from '../shared/context/AiPanelContext'
 import type { UseAiChatReturn } from '../shared/hooks/useAiChat'
@@ -74,6 +76,36 @@ function Registrant({
 }
 
 describe('HarnessChatPane', () => {
+  it('mounts project reasoning for review only on the matching project thread', async () => {
+    const binding = { scope:'STU-a', threadId:'thread-a' }
+    const inquiryProposal = { studyId:'STU-a', sha:'v1', model:'test',
+      draft:{id:'d', type:'question', text:'Do these readings agree?'} }
+    const task = { taskId:'t', context:{}, chatTurn:{ phase:'responded', delivery:{result:{success:true, inquiryProposal}} } }
+    const controller = vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
+      view:{state:{binding, tasks:[task], activeTaskId:'t'}, projection:{}},
+    } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
+    const read = vi.spyOn(apiClient,'getRecord').mockResolvedValue({
+      recordId:'STU-a', payload:{}, meta:{contentSha:'v1'},
+    } as Awaited<ReturnType<typeof apiClient.getRecord>>)
+    try {
+      const chat = stubChat({threadId:'thread-a', messages:[message('answer','assistant')]})
+      const pane = () => <AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>
+      const {rerender} = render(pane())
+      await waitFor(() => expect(screen.getByRole('button',{name:'Accept and save'})).toBeEnabled())
+      expect(screen.getByText('Do these readings agree?')).toBeVisible()
+      binding.scope = 'STU-b'
+      rerender(pane())
+      expect(screen.queryByText('Do these readings agree?')).toBeNull()
+      binding.scope = 'STU-a'
+      binding.threadId = 'thread-b'
+      rerender(pane())
+      expect(screen.queryByText('Do these readings agree?')).toBeNull()
+    } finally {
+      controller.mockRestore()
+      read.mockRestore()
+    }
+  })
+
   it('dismisses chat diagnostics without changing the staged preview or disabling Apply and Discard', () => {
     const chat = stubChat({
       honestWall: 'The draft needs attention.',

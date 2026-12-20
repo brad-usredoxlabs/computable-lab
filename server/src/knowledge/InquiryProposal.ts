@@ -1,3 +1,4 @@
+import { operations } from './InquiryIntent.js';
 import { currentOutcome } from './InquiryOutcome.js';
 import { randomUUID } from 'node:crypto';
 import { contentHash, object, RevisionError, token } from '../revisions/RecordRevisionService.js';
@@ -7,7 +8,7 @@ import { prepareInquiry } from './ProjectInquiry.js';
 
 type Row = Record<string, unknown>;
 type Read = (id: string) => Promise<RecordEnvelope | null>;
-type Receipt = { actor: string; project: string; sha: string; questionId: string; type: string;
+type Receipt = { chat?: { basis:string[]; revision:boolean }; actor: string; project: string; sha: string; questionId: string; type: string;
   model: string; hash: string; issued: number; gapId: string; observationId: string; hypothesisId: string };
 const kinds = ['hypothesis', 'interpretation', 'decision', 'gap', 'intent'];
 const bearings = ['supports', 'challenges', 'qualifies', 'inconclusive'];
@@ -58,10 +59,102 @@ async function verifyBasis(draft: Row, line: Row[], read: Read) {
   }
 }
 
-// Only metadata and a digest survive the request. No conversation, model output
-// or rejected wording goes into durable storage.
+export type ChatProposal = { studyId:string; sha:string; model:string; draft:Row };
+
+function validateChat(draft: Row, line: Row[]) {
+  if (!text(draft.text) || text(draft.text).length > 4000) invalid('Provide a concise reasoning statement.');
+  if (draft.type !== 'interpretation' && (draft.assessment !== undefined || draft.limitations !== undefined || draft.uncertainty !== undefined)) {
+    invalid('Only interpretations can assess evidence.');
+  }
+  if (draft.rationale !== undefined && (draft.type !== 'hypothesis' || !text(draft.rationale) || text(draft.rationale).length > 2000)) {
+    invalid('Give a concise hypothesis rationale.');
+  }
+  const basis = draft.basis ?? [];
+  if (!Array.isArray(basis) || basis.some(id => !line.some(e => e.id === id))) invalid('Choose saved evidence from the same question.');
+  if (draft.type === 'interpretation') {
+    if (!draft.assessment || !line.some(e => e.type === 'observation' && basis.includes(e.id))) invalid('An interpretation needs a recorded observation and a current hypothesis.');
+    if (!Array.isArray(draft.limitations) || !draft.limitations.length || draft.limitations.length > 8 ||
+        draft.limitations.some(s => !text(s) || text(s).length > 500) ||
+        !text(draft.uncertainty) || text(draft.uncertainty).length > 1000) invalid('Include limitations and the remaining uncertainty.');
+  }
+  if (draft.type === 'interpretation' || draft.revises !== undefined) validateDraft(draft, line);
+}
+
+const byStore = new WeakMap<object, InquiryProposals>();
+export function proposalsFor(store: object) {
+  let service = byStore.get(store);
+  if (!service) { service = new InquiryProposals(); byStore.set(store, service); }
+  return service;
+}
+
+// Review receipts retain metadata and a digest in memory. A chat preview can
+// also appear in its original thread, independently of the study history.
 export class InquiryProposals {
   private receipts = new Map<string, Receipt>();
+
+  async compileChat(study: RecordEnvelope, actor: string, model: string, input: unknown, read: Read): Promise<ChatProposal> {
+    const sha = token(study);
+    const p = object(input);
+    const operation = text(p.operation);
+    if (!sha || !model || !Object.hasOwn(operations, operation)) invalid('Choose one project reasoning operation.');
+    const type = operations[operation as keyof typeof operations];
+    const allowed = ['operation','text','questionId','basis','observationIds','hypothesisId','bearing','limitations','uncertainty','rationale'];
+    if (Object.keys(p).some(k => !allowed.includes(k))) invalid('The proposal contains unsupported fields. Request one reasoning entry.');
+    const history = object(study.payload).inquiry;
+    const entries = Array.isArray(history) ? history.map(object) : [];
+    function resolve(value: unknown) {
+      const key = text(value);
+      const entry = entries.find(e => e.id === key) ?? (/^E[1-9]\d*$/.test(key) ? entries[Number(key.slice(1))-1] : undefined);
+      if (!entry) invalid('An entry could not be identified. Choose a saved entry in Project reasoning.');
+      return text(entry.id);
+    }
+    const questions = entries.filter(e => e.type === 'question');
+    const questionId = type === 'question' ? '' : text(p.questionId) ? resolve(p.questionId)
+      : questions.length === 1 ? text(questions[0]!.id) : '';
+    if (type !== 'question' && !questions.some(e => e.id === questionId)) invalid('Choose a research question first.');
+    const line = entries.filter(e => e.questionId === questionId);
+    const references = (value: unknown) => {
+      if (value === undefined) return [];
+      if (!Array.isArray(value) || value.length > 20) invalid('Use up to 20 saved entries as evidence.');
+      return value.map(resolve);
+    };
+    const observations = references(p.observationIds);
+    const basis = new Set([...references(p.basis), ...observations]);
+    if ([...basis].some(id => !line.some(e => e.id === id))) invalid('All evidence must belong to this research question.');
+    const hypothesisId = text(p.hypothesisId) ? resolve(p.hypothesisId) : '';
+    const revision = operation === 'revise_hypothesis';
+    const interpretation = type === 'interpretation';
+    if (!interpretation && (text(p.bearing) || p.limitations !== undefined || text(p.uncertainty))) invalid('Only interpretations can assess evidence.');
+    if (type !== 'hypothesis' && text(p.rationale)) invalid('Use a hypothesis to explain the rationale.');
+    if (text(p.rationale).length > 2000) invalid('Shorten the rationale.');
+    if (hypothesisId && !line.some(e => e.id === hypothesisId && e.type === 'hypothesis')) invalid('Choose a hypothesis from this question.');
+    if (hypothesisId) basis.add(hypothesisId);
+    if (observations.some(id => !line.some(e => e.type === 'observation' && e.id === id))) invalid('Choose a recorded observation.');
+    const linked = line.filter(e => basis.has(text(e.id)));
+    if (linked.length !== basis.size) invalid('Use entries from this question.');
+    if (type === 'question' && (basis.size || text(p.questionId))) invalid('A new question must stand alone.');
+    const draft: Row = { id: randomUUID(), type, text: text(p.text),
+      ...(questionId ? { questionId } : {}),
+      ...(basis.size ? { basis: linked.map(e => e.id) } : {}),
+      ...(revision ? { revises: hypothesisId } : {}),
+      ...(text(p.rationale) ? { rationale:text(p.rationale) } : {}),
+      ...(interpretation ? { assessment: { hypothesisId, bearing:text(p.bearing) },
+        limitations:p.limitations, uncertainty:text(p.uncertainty) } : {}) };
+    validateChat(draft, line);
+    await verifyBasis(draft, line, read);
+    await prepareInquiry(study, { inquiry:[...entries,draft] }, sha, actor, read);
+    const now = Date.now();
+    this.remember(text(draft.id), { actor, project:study.recordId, sha, model, type, questionId,
+      hash:contentHash(draft), issued:now, gapId:'', observationId:'', hypothesisId,
+      chat: { basis: linked.map(e => text(e.id)), revision } });
+    return { studyId:study.recordId, sha, model, draft };
+  }
+
+  private remember(id: string, receipt: Receipt) {
+    for (const [key, value] of this.receipts) if (Date.now() - value.issued > 3600000) this.receipts.delete(key);
+    if (this.receipts.size >= 512) this.receipts.delete(this.receipts.keys().next().value!);
+    this.receipts.set(id, receipt);
+  }
 
   async propose(study: RecordEnvelope, input: Row, actor: string, read: Read, ai?: InquiryModel) {
     const sha = token(study);
@@ -91,7 +184,7 @@ export class InquiryProposals {
       const turn = object(item);
       const citations = turn.citations;
       if (!Array.isArray(citations) || citations.length > 12 ||
-          citations.some(id => !line.some(e => e.id === id && e.type !== 'question'))) invalid('Restart this discussion.');
+          citations.some(id => !line.some(e => e.id === id))) invalid('Restart this discussion.');
       return { prompt: text(turn.prompt).slice(0, 1000), citations };
     }) : [];
     // Only project-authored text may be used to compose shared wording.
@@ -147,10 +240,16 @@ export class InquiryProposals {
     // Use the same append validator as a direct edit, on an isolated copy.
     await prepareInquiry(study, { inquiry: [...entries, draft] }, sha, actor, read);
     const now = Date.now();
-    for (const [key, value] of this.receipts) if (now - value.issued > 3600000) this.receipts.delete(key);
-    if (this.receipts.size >= 512) this.receipts.delete(this.receipts.keys().next().value!);
-    this.receipts.set(id, { actor, gapId, observationId, hypothesisId, project: study.recordId, sha, questionId, type, model: ai.model, hash: contentHash(draft), issued: now });
+    this.remember(id, { actor, gapId, observationId, hypothesisId, project: study.recordId, sha, questionId, type, model: ai.model, hash: contentHash(draft), issued: now });
     return { draft, model: ai.model, sha };
+  }
+
+  reject(id: string, study: RecordEnvelope, actor: string) {
+    const receipt = this.receipts.get(id);
+    if (receipt && receipt.actor === actor && receipt.project === study.recordId && receipt.sha === token(study)) {
+      this.receipts.delete(id);
+    }
+    return { rejected:true };
   }
 
   async review(id: string, study: RecordEnvelope, payload: Row, actor: string | null, read: Read) {
@@ -158,12 +257,19 @@ export class InquiryProposals {
     const next = payload.inquiry;
     const draft = object(Array.isArray(next) ? next.at(-1) : null);
     if (!receipt || Date.now() - receipt.issued > 3600000 || receipt.actor !== actor || receipt.project !== study.recordId ||
-        receipt.sha !== token(study) || draft.id !== id || draft.type !== receipt.type || draft.questionId !== receipt.questionId) {
+        receipt.sha !== token(study) || draft.id !== id || draft.type !== receipt.type || (draft.questionId ?? '') !== receipt.questionId) {
       throw new RevisionError('STALE_PROPOSAL', 'This proposal is stale or unavailable. Reload and request a new draft.');
     }
     const history = object(study.payload).inquiry;
     const line = (Array.isArray(history) ? history.map(object) : []).filter(e => e.questionId === receipt.questionId);
-    validateDraft(draft, line);
+    if (receipt.chat) {
+      validateChat(draft, line);
+      if (contentHash(draft.basis ?? []) !== contentHash(receipt.chat.basis) ||
+          (receipt.chat.revision ? draft.revises !== receipt.hypothesisId : draft.revises !== undefined) ||
+          (receipt.type === 'interpretation' && object(draft.assessment).hypothesisId !== receipt.hypothesisId)) {
+        invalid('Keep the original evidence and hypothesis linked or request a new proposal.');
+      }
+    } else validateDraft(draft, line);
     if (receipt.observationId && (object(draft.assessment).hypothesisId !== receipt.hypothesisId ||
         !(draft.basis as string[]).includes(receipt.observationId))) invalid('Keep the reviewed observation and hypothesis linked.');
     if (receipt.gapId && !(draft.basis as string[]).includes(receipt.gapId)) invalid('Keep the selected gap linked to this investigation.');

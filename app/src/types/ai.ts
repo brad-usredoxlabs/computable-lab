@@ -629,6 +629,7 @@ export interface DraftOntologyBinding {
 }
 
 export interface AiAgentResult {
+  inquiryProposal?: import('../knowledge/inquiry/history').Proposal & { studyId: string }
   sourceCitations?: import('../../../server/src/retrieval/types').ResolvedCitationReference[]
   componentTransition?:{transitionId:string}
   workstateProposal?:Record<string,unknown>

@@ -150,10 +150,10 @@ export async function askInquiry(study: RecordEnvelope, input: Row, read: Read, 
   }
   const abstain = { citations: [] as string[], cautions: [] as string[] };
   const reason = (e: Row) => !!(e.revises && e.rationale) || (e.type === 'decision' && ids(e.basis).length > 0);
-  if (entries.length < 2 || (changeQuestion && !entries.some(reason))) return abstain;
-  if (!ai) throw new RevisionError('AI_UNAVAILABLE', 'AI is unavailable. You can still inspect the history.', 503);
   const discussion = input.discussion === true;
-  const visible = new Map(line.slice(1, end + 1).map(e => [str(e.id), e]));
+  if ((!discussion && entries.length < 2) || (changeQuestion && !entries.some(reason))) return abstain;
+  if (!ai) throw new RevisionError('AI_UNAVAILABLE', 'AI is unavailable. You can still inspect the history.', 503);
+  const visible = new Map(line.slice(discussion ? 0 : 1, end + 1).map(e => [str(e.id), e]));
   // Reconstruct prior references against this request's authorized scope. Never
   // replay previous model prose, source labels or the ordinary project thread.
   const previous = discussion ? rows(input.previous).slice(-6).map(turn => {
@@ -166,7 +166,7 @@ export async function askInquiry(study: RecordEnvelope, input: Row, read: Read, 
   }) : [];
   const content = JSON.stringify({ question, through, entries, previous, prompt, requireRecordedChange: changeQuestion });
   const instructions = discussion
-    ? 'Answer the latest prompt as a read-only project historian. Resolve follow-ups using previous questions and cited IDs as conversational context only. Ground every statement in the supplied entries. Preserve qualifiers verbatim. Never add comparative strength, certainty, equivalence, ranking or causality beyond the explicit wording. Distinguish recorded decisions from interpretations, plans from results, and identify disagreements. Never quote source labels or infer facts from missing sources. Return only JSON {"points":[{"text":"one short sentence","citations":["entry-id"]}]} with 1-3 concise points. Give 1-3 exact entry IDs per point. If unsupported return {"points":[]}.'
+    ? 'Answer the latest prompt as a read-only project historian. Resolve follow-ups using previous questions and cited IDs as conversational context only. Ground every statement in the supplied entries. For the research question cite the question entry itself. Preserve qualifiers verbatim. Never add comparative strength, certainty, equivalence, ranking or causality beyond the explicit wording. Distinguish recorded decisions from interpretations, plans from results, and identify disagreements. Never quote source labels or infer facts from missing sources. Return only JSON {"points":[{"text":"one short sentence","citations":["entry-id"]}]} with 1-3 concise points. Give 1-3 exact entry IDs per point. If unsupported return {"points":[]}.'
     : 'Find the recorded passages that directly answer the reader prompt. Return only JSON {"citations":["entry-id"]} with up to six exact entry IDs. Return {"citations":[]} if unanswered.';
   if (content.length > 48000) throw new RevisionError('INQUIRY_TOO_LONG', 'Choose an earlier cutoff for AI review.', 422);
   let result;

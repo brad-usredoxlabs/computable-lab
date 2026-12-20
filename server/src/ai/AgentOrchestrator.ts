@@ -1,3 +1,4 @@
+import { reasoningScope, reasoningTool, reasoningGuidance } from '../knowledge/InquiryIntent.js';
 import {sourceRetrievalGuidance} from '../retrieval/SourceTools.js';
 import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext,componentTransitionIds} from './nativeDialogue.js';
 import { committedChat, type ChatWarmup } from './warm/ChatWarmup.js';
@@ -1551,6 +1552,10 @@ export function createAgentOrchestrator(
       : [];
 
     const tools = buildToolDefs(forceDraftTool, args.toolFilter, undefined, args.surface);
+    if (forceDraftTool && reasoningScope(args.context) && tools[0]) {
+      tools[0] = reasoningTool(tools[0]);
+      systemSections.push(reasoningGuidance);
+    }
     return {
       messages: [
         { role: 'system', content: systemSections.join('\n\n---\n\n') },
@@ -3555,6 +3560,12 @@ export function createAgentOrchestrator(
             const agentIntent = parseAgentIntentArgs(submitArgs);
             if (navigation && agentIntent.intent !== 'workspace_action') {
               return {success:false,error:'The model did not produce a navigation action for the resolved destination.'};
+            }
+            if (submitArgs.intent === 'propose_reasoning') {
+              if (!reasoningScope(context) || !context[committedChat]) {
+                return { success:false, error:'Open the project details to draft a reasoning entry.' };
+              }
+              return { success:true, reasoningIntent: { fields:submitArgs.reasoning, model } };
             }
             if (agentIntent.intent === 'sequence_action') {
               const sequenceAction=decodeSequenceAction(submitArgs.sequenceAction);

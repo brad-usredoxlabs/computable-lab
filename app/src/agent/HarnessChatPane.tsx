@@ -28,6 +28,7 @@ import {ContextualGraphQuery} from '../graph-search/ContextualGraphQuery'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOptionalAiPanel } from '../shared/context/AiPanelContext'
 import { getThreadTabId } from '../shared/api/threadTabIds'
+import { ReasoningCard } from '../knowledge/inquiry/ReasoningCard'
 import { InquiryConversation } from '../knowledge/inquiry/InquiryConversation'
 import { useInquiryConversation } from '../knowledge/inquiry/InquiryConversationContext'
 import { ChatLog } from './ChatLog'
@@ -215,6 +216,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const settledTurn=displayedTask?.turns?.at(-1)??displayedTask?.chatTurn
   const warm=useNextChatWarm(task?.view?.state, chat?.threadId, !!chat?.thinkingMode,
     !!chat && !chat.isStreaming && !chat.isThreadLoading && !chat.isAccepting && settledTurn?.phase==='responded')
+  const reasoning = settledTurn?.delivery?.result.inquiryProposal
   const ownsCreation=Array.isArray(displayedTask?.context.nativeCreationRequests)&&displayedTask.context.nativeCreationRequests.length>0
   const [localPrompt, setLocalPrompt] = useState('')
   const prompt = session?.prompt ?? localPrompt
@@ -295,6 +297,9 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         promptActions={message => <ChatSessionExport key={message.id} chat={chat} controller={task?.view} controllerError={task?.error} promptMessageId={message.id} />}
         trailingContent={<>
           <div className="harness-chat-pane__task-notices" ref={task?.setNoticeContainer} />
+          {reasoning && task?.view?.state.binding.scope === reasoning.studyId &&
+            task.view.state.binding.threadId === chat.threadId && !selection?.through &&
+            <ReasoningCard key={reasoning.draft.id} proposal={reasoning} />}
           {composition&&task&&<CompositionCard key={composition.id} plan={composition} busy={chat.isStreaming||task.loading} onStart={()=>void task.compose('start').catch(()=>{})} onReject={()=>void task.compose('reject').catch(()=>{})} onRevise={instruction=>void task.compose('compile',instruction).catch(()=>{})}/>}
           {task?.view?.projection.creationRequests?.map(request=><p key={request.creationIndex} className="chat-log-msg"><button type="button" disabled={task.loading||chat.isStreaming} onClick={()=>void task.launchCreation(request.adapterId,request.creationIndex).catch(()=>{})}>Review {request.name}</button></p>)}
           {!chat.isStreaming && pendingTurn?.phase === 'compiling' && <p role="status" className="chat-log-msg">The saved request is still pending. If it was interrupted, you can resend it.</p>}

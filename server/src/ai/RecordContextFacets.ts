@@ -10,8 +10,34 @@ interface FacetDefinition {
   path: string;
   schema: string;
   meaning: string;
-  editOperation: string;
+  editOperation?: string;
+  projection?: 'inquiry';
   deferredEvents: AgentEvent['type'][];
+}
+
+// Include only saved statements. Linked records, source snapshots and outcome
+// details require separate authorization. Keep questions and recent updates first.
+function reasoningHistory(value: unknown) {
+  const entries = Array.isArray(value) ? value.map(object) : [];
+  const revised = new Set(entries.map(e => e.revises).filter(Boolean));
+  const selected = new Map<number, Record<string, unknown>>();
+  let remaining = 12000;
+  for (const questions of [true, false]) {
+    for (let i = entries.length - 1; i >= 0 && selected.size < 60; i--) {
+      const e = entries[i]!;
+      if ((e.type === 'question') !== questions) continue;
+      const { id, type, text, questionId, revises, rationale, occurredOn, limitations, uncertainty, assessment } = e;
+      const item = { ref: 'E' + (i + 1), id, type, text, questionId, revises, rationale, occurredOn, limitations, uncertainty,
+        ...(type === 'hypothesis' ? { superseded: revised.has(id) } : {}),
+        ...(assessment ? { bearing: object(assessment).bearing, hypothesisId: object(assessment).hypothesisId } : {}) };
+      const size = JSON.stringify(item).length + 1;
+      if (size > remaining) continue;
+      remaining -= size;
+      selected.set(i, item);
+    }
+  }
+  return { partial: selected.size !== entries.length,
+    entries: [...selected.keys()].sort((a,b) => a-b).map(i => selected.get(i)!) };
 }
 
 /** Optional record facets add evidence to any surface; they confer no write authority. */
@@ -37,10 +63,17 @@ export async function recordContextFacets(ctx: AppContext, actor: string, contex
       if (ctx.authorizationService && !await ctx.authorizationService.canAccess(actor, 'read', record)) throw new Error('Record facet access denied.');
       const payload = object(record.payload);
       const value = definition.path.split('.').reduce<unknown>((v, key) => object(v)[key], payload);
+      if (definition.projection === 'inquiry') {
+        if ((!Array.isArray(value) || !value.length) && object(context).activeTabKind !== 'project-details') continue;
+        observed.set(sourceId, { revision: token(record), hash: contentHash(payload) });
+        facets.push({ facet: id, recordId: sourceId, kind: payload.kind, revision: token(record) ?? contentHash(payload),
+          meaning: definition.meaning, ...reasoningHistory(value) });
+        continue;
+      }
       const fields = Object.fromEntries(Object.keys(object(entry.schema.properties))
         .map(key => [key, typeof object(value)[key] === 'string' ? object(value)[key] : '']));
       observed.set(sourceId, { revision: token(record), hash: contentHash(payload) });
-      const editable = sourceId === activeSource;
+      const editable = !!definition.editOperation && sourceId === activeSource;
       if(editable && token(record))editTarget={recordId:sourceId,expectedSha:token(record)!};
       facets.push({
         facet: id, recordId: sourceId, kind: payload.kind, revision: token(record) ?? contentHash(payload), fields,

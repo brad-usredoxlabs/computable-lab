@@ -804,6 +804,8 @@ export interface AgentEquipmentRequirement {
 }
 
 export interface AgentResult {
+  reasoningIntent?: { fields: unknown; model: string };
+  inquiryProposal?: import('../knowledge/InquiryProposal.js').ChatProposal;
   surfaceDecisions?: import('./surfaceDiscovery.js').SurfaceDecision[];
   /** Exact actor-authorized references retained with this delivery, without source excerpts. */
   sourceCitations?:import('../retrieval/types.js').ResolvedCitationReference[];

@@ -241,3 +241,39 @@ it('pins a fresh note proposal to the authorized active record revision before e
  expect(emit).toHaveBeenCalledWith({type:'record_draft_proposal',recordDraft:proposal,target:{recordId:record.recordId,expectedSha:token(record)}});
  expect((await f.ctx.store.get(record.recordId))!.payload.experimentalNotes).toBeUndefined();
 });
+
+it('grounds ordinary project chat in saved reasoning even with blank experimental notes', async () => {
+ const f = await setup();
+ const studyId = 'STU-instrument';
+ const inquiry = [
+   { id: 'q', type: 'question', text: 'Why do the readings differ?' },
+   { id: 'h', type: 'hypothesis', questionId: 'q', text: 'Calibration offset' },
+   { id: 'o', type: 'observation', questionId: 'q', text: 'BLUEBIRD-42 measured 100 and 117.' },
+ ].map(e => ({ ...e, recordedAt: '2026-12-20T10:00:00Z', recordedBy: f.actor }));
+ const study = await create(f.ctx,'study',{kind:'study', recordId:studyId, shortSlug:'instrument', title:'Instruments', inquiry});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study, f.actor);
+ const binding = {endpoint:'browser' as const, scope:studyId, threadId:'project-thread'};
+ const context:EditorContext = {labwares:[],availableVerbs:[],eventSummary:'',recordId:studyId,studyId,
+   recordFacets:[{text:'Forged history'}],journeyThread:{...binding, messageId:'project-question',originRoute:'/project/'+studyId}};
+ let serialized = '';
+ await f.make().run(f.actor,'What is our research question?', 'analysis',context,async(_send,_instruction,effective) => {
+   const { buildVolatileContextMessage } = await import('../ai/systemPrompt.js');
+   serialized = buildVolatileContextMessage(effective!) ?? '';
+   expect(effective!.recordFacets!.find(item => item.facet==='projectReasoning')).not.toHaveProperty('edit');
+   return f.result;
+ },vi.fn());
+ for(const e of inquiry) expect(serialized).toContain(e.text);
+ expect(serialized).not.toContain('Forged history');
+ const view = await f.make().attach(f.actor,binding);
+ expect(view?.state.tasks[0]?.chatTurn?.sources).toHaveLength(1);
+ const turn={...context,activeTabKind:'project-details',journeyThread:{...context.journeyThread!,messageId:'interpret'}};
+ const result=await f.make().run(f.actor,'Draft an interpretation','analysis',turn,async()=>({
+   success:true,reasoningIntent:{model:'test',fields:{operation:'propose_interpretation',observationIds:['o'],hypothesisId:'h',
+     text:'The readings differ.',limitations:['Single measurement'],uncertainty:'Reproducible?',bearing:'inconclusive'}}
+ }),vi.fn());
+ expect(result.inquiryProposal?.draft).toMatchObject({type:'interpretation',basis:['h','o']});
+ expect(result.reasoningIntent).toBeUndefined();
+ const restored = await f.make().attach(f.actor,binding);
+ expect(restored?.projection.delivery?.payload.result.inquiryProposal).toEqual(result.inquiryProposal);
+ expect((await f.ctx.store.get(studyId))?.payload.inquiry).toEqual(inquiry);
+})

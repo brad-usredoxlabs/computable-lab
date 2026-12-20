@@ -71,6 +71,8 @@ function Story({ save, view, scope, openChat, review, reviewing, initialEntry, p
       <p>{entry.text}</p>
       <small>Recorded by {entry.recordedBy} · {stamp(entry)}{entry.occurredOn && ' · Occurred ' + entry.occurredOn}</small>
       {entry.aiReview && <small>AI suggestion · {entry.aiReview.model} · {entry.aiReview.edited ? 'Edited before acceptance' : 'Accepted as drafted'}</small>}
+      {entry.limitations?.length ? <><h4>Limitations</h4><ul>{entry.limitations.map((text,i) => <li key={i}>{text}</li>)}</ul></> : null}
+      {entry.uncertainty && <><h4>Remaining uncertainty</h4><p>{entry.uncertainty}</p></>}
       {entry.rationale && <p>{entry.rationale}</p>}
       {entry.revises && <div><h4>Revises</h4>{link(view.byId.get(entry.revises)!)}</div>}
       {entry.assessment && <div><h4>{entry.assessment.bearing === 'inconclusive' ? 'Inconclusive for' : entry.assessment.bearing}</h4>
@@ -222,6 +224,19 @@ export function ProjectInquiry({ studyId, openChat, openExperiment }: { studyId:
     setError('')
   }
   useEffect(() => { void load().catch(err => setError(describeApiError(err))) }, [studyId])
+  useEffect(() => {
+    function accepted(event: Event) {
+      const { updated, draft } = (event as CustomEvent<{ updated: RecordEnvelope; draft: Statement }>).detail
+      if (updated.recordId !== studyId) return
+      setRecord(updated)
+      if (!composing && !through && !example) {
+        setQuestion(draft.questionId ?? draft.id)
+        setFocus(draft.id)
+      }
+    }
+    window.addEventListener('cl:reasoning-accepted', accepted)
+    return () => window.removeEventListener('cl:reasoning-accepted', accepted)
+  }, [studyId, composing, through, example])
   const entries = useMemo(() => (record?.payload.inquiry ?? []) as Entry[], [record])
   const view = useMemo(() => projectHistory(example ? twoSites : entries, question, through), [example, entries, question, through])
   const sha = record && revision(record)
