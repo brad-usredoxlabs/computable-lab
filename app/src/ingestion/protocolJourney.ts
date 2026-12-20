@@ -30,3 +30,9 @@ export function protocolDestination(runId: string, source: string, draft: string
     inspect: attached ? handoff.runRoute.replace(':runId', run) + '?protocol=' + encodeURIComponent(method) : null,
   }
 }
+
+export const sourceJourney = {
+  title: boards['add-source'].label as string,
+  canDraft: boards['add-source'].operations.includes('review-source') &&
+    boards[journey.workbench.board].operations.includes('draft-source'),
+}

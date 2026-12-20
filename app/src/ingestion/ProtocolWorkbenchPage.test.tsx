@@ -130,3 +130,33 @@ it('requires an explicit web choice when the saved-source check fails', async ()
   await screen.findByText('Lipid manual')
   expect(api.searchGraphLemurVendorPdfs).toHaveBeenCalledWith({q:'lipid',purpose:'protocol',limit:12})
 })
+
+it('opens exact PDF evidence with an explicit partial-coverage warning', async () => {
+  api.getProtocolSource.mockResolvedValue({workbench:saved})
+  api.getRecord.mockImplementation(async (id:string)=>({payload:id==='RUN-ONE'?{title:'Trip'}:{
+    title:'Guide',file:{media_type:'application/pdf'},extractedText:[{pageNumber:3,text:'North pier ferry'}]
+  }}))
+  mount()
+  const input = await screen.findByLabelText('Find in source text')
+  fireEvent.change(input,{target:{value:'pier'}})
+  expect(screen.getByText(/Partial text available/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:/Page 3 North pier/}))
+  expect(screen.getByTitle('Saved source document').getAttribute('href')).toBe('/source.pdf#page=3')
+  expect(api.acquireProtocolSource).not.toHaveBeenCalled()
+})
+
+it('keeps a newer edit after a cancelled search resolves', async () => {
+  let finish!: (result:unknown)=>void
+  api.searchGraphLemurVendorPdfs.mockReturnValueOnce(new Promise(resolve=>{finish=resolve}))
+  mount()
+  fireEvent.click(await screen.findByTestId('vendor-pdf-search-submit'))
+  const cancel = await screen.findByText('Cancel search')
+  await vi.waitFor(()=>expect(api.searchGraphLemurVendorPdfs).toHaveBeenCalled())
+  fireEvent.click(cancel)
+  const field = screen.getByTestId('vendor-pdf-search-input') as HTMLInputElement
+  fireEvent.change(field,{target:{value:'Harbour'}})
+  finish({items:[{title:'Late result',url:'https://example.test/old.pdf'}]})
+  await new Promise(resolve=>setTimeout(resolve,0))
+  expect(field.value).toBe('Harbour')
+  expect(screen.queryByText('Late result')).toBeNull()
+})

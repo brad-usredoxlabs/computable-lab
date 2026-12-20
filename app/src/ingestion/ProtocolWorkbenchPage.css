@@ -60,3 +60,9 @@
 
 .lab-review-links { display: flex; flex-wrap: wrap; gap: 1rem; padding: .75rem 0; }
 .protocol-drafting summary { cursor: pointer; }
+.protocol-workbench__matches { margin: 16px 0; padding: 16px; background: var(--surface, #7771); border-radius: 8px; }
+.protocol-workbench__matches input { margin-left: 8px; width: min(420px, 90%); }
+.protocol-workbench__matches button { display: block; text-align: left; margin-top: 6px; overflow-wrap: anywhere; }
+.protocol-workbench__matches strong { margin-right: 10px; }
+.protocol-workbench__sheet { max-height: 58vh; overflow: auto; background: #e6ebee; padding: 14px; margin: 12px 0; }
+.protocol-workbench__sheet canvas { display: block; width: min(100%, 840px); margin: auto; box-shadow: 0 2px 6px #0002; }

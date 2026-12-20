@@ -1,5 +1,5 @@
 import { findSaved, linkInSearch, SavedMatches, SearchDetails, type SearchInfo, type SavedSource } from './sourceDiscovery'
-import { journey } from './protocolJourney'
+import { journey, sourceJourney } from './protocolJourney'
 import {HistoryAndSources} from '../shared/provenance/HistoryAndSources';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -16,6 +16,7 @@ import {TaskSurfaceContext} from '../agent/TaskSurfaceContext'
 import {CreationFieldsProvider} from '../collections/CreationFieldsContext'
 import {useCreationField} from '../collections/useCreationField'
 import './ProtocolWorkbenchPage.css'
+import {SourcePdfPage} from './SourcePdfPage'
 
 interface SourceView {
   title?: string
@@ -56,6 +57,10 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
   const [results, setResults] = useCreationField<GraphLemurPdfSearchResult[]>(attempt,'results',[])
   const [searched, setSearched] = useCreationField(attempt,'searched',false)
   const [searching, setSearching] = useState(false)
+  const operation = useRef(0)
+  const saving = useRef(false)
+  const [preview, setPreview] = useState<string>()
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useCreationField(attempt,'choosing',false)
   const [stage,setStage]=useCreationField(attempt,'stage',params.get('stage')??'')
@@ -79,12 +84,15 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
   draftParams.set('stage', 'draft')
   const gotoPage = useCallback((page: number) => {
     setEvidencePage(page)
-    if (evidence.current) { evidence.current.open = true; evidence.current.scrollIntoView({ block: 'start', behavior: 'smooth' }) }
+    if (evidence.current) { evidence.current.open = true; evidence.current.scrollIntoView?.({ block: 'start', behavior: 'smooth' }) }
   }, [])
   useEffect(() => { setAuthoring(null); setEvidencePage(null) }, [checkpoint?.sourceId])
 
   useEffect(() => {
     mounted.current = true
+    operation.current++
+    saving.current = false
+    setPreview(undefined)
     let cancelled = false
     setTitle(null)
     setLoadError(null)
@@ -108,7 +116,7 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
         setCheckpoint(saved.workbench)
       })
       .catch(reason => { if (!cancelled) setLoadError(reason instanceof Error ? reason.message : 'Could not open this run') })
-    return () => { cancelled = true; mounted.current = false }
+    return () => { cancelled = true; mounted.current = false; operation.current++ }
   }, [runId, reviewSource, reviewDraft, owned])
   useEffect(()=>{
     if(!owned||!nativeState?.revision||busy)return
@@ -123,12 +131,28 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
 
   useEffect(() => {
     setSource(null)
-    if (!checkpoint?.sourceId) return
-    let cancelled = false
-    apiClient.getRecord(checkpoint.sourceId)
-      .then(record => { if (!cancelled) setSource(record.payload as SourceView) })
-      .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load the saved source') })
-    return () => { cancelled = true }
+    const id = checkpoint?.sourceId
+    if (!id) return
+    let version = 0
+    const refresh = () => {
+      const request = ++version
+      apiClient.getRecord(id).then(record => {
+        if (version === request) setSource(record.payload as SourceView)
+      }).catch(reason => {
+        if (version !== request) return
+        operation.current++
+        saving.current = false
+        setBusy(false)
+        setSearching(false)
+        setPreview(undefined)
+        setSource(null)
+        setEvidencePage(null)
+        setLoadError(reason instanceof Error ? reason.message : 'Could not load the saved source')
+      })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => { version++; window.removeEventListener('focus', refresh) }
   }, [checkpoint?.sourceId])
 
   // Reload observes an in-flight acquisition; it never starts one. An explicit
@@ -160,11 +184,12 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
 
   async function search(web = false) {
     const q = query.trim()
-    if (q.length < 2 || searching) return
+    if (q.length < 2 || searching || saving.current) return
     if (linkInSearch(q)) {
       setError('Use public search words here. To add a linked document, download it and upload the file.')
       return
     }
+    const requestId = ++operation.current
     const next = new URLSearchParams(params)
     next.set('q', q)
     setParams(next, { replace: true })
@@ -174,43 +199,58 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
       setUnavailable(false); setSavedMatches([]); setPlan(undefined); setSearched(false); setResults([])
       if (!web) {
         const local = await findSaved(q).catch(() => null)
-        if (!mounted.current || activeRunId.current !== runId) return
+        if (operation.current !== requestId || !mounted.current || activeRunId.current !== runId) return
         if (!local) { setUnavailable(true); return }
         if (local.length) {setSavedMatches(local); return}
       }
       const response = await apiClient.searchGraphLemurVendorPdfs({ q, limit: 12, purpose: 'protocol' })
-      if (mounted.current && activeRunId.current === runId) setPlan(response.discovery)
-      if (mounted.current && activeRunId.current === runId) { setResults(response.items); setSearched(true) }
-    } catch (reason) { if (mounted.current && activeRunId.current === runId) setError(reason instanceof Error ? reason.message : 'Search failed') }
-    finally { if (mounted.current && activeRunId.current === runId) setSearching(false) }
+      if (operation.current === requestId && mounted.current && activeRunId.current === runId) setPlan(response.discovery)
+      if (operation.current === requestId && mounted.current && activeRunId.current === runId) { setResults(response.items); setSearched(true) }
+    } catch (reason) { if (operation.current === requestId && mounted.current && activeRunId.current === runId) setError(reason instanceof Error ? reason.message : 'Search failed') }
+    finally { if (operation.current === requestId && mounted.current && activeRunId.current === runId) setSearching(false) }
   }
 
-  async function acquire(request: ProtocolSourceRequest) {
-    if (busy) return
+  function stopWaiting() {
+    operation.current++
+    saving.current = false
+    setBusy(false)
+    setSearching(false)
+    setPreview(undefined)
+    setError(busy ? 'Stopped waiting. A submitted upload may still finish. Reload to check its status.' : null)
+  }
+
+  async function acquire(input: ProtocolSourceRequest | File) {
+    if (saving.current || searching) return
+    saving.current = true
+    const requestId = ++operation.current
+    const current = () => mounted.current && activeRunId.current === runId && operation.current === requestId
     setBusy(true)
     setError(null)
     try {
-      const saved = owned&&task ? await task.native(scope=>apiClient.acquireProtocolSource(runId,{...request,task:scope})) : await apiClient.acquireProtocolSource(runId, request)
-      if (mounted.current && activeRunId.current === runId) { setCheckpoint(saved.workbench); setChoosing(false) }
-    } catch (reason) { if (mounted.current && activeRunId.current === runId) setError(reason instanceof Error ? reason.message : 'Source acquisition failed') }
-    finally { if (mounted.current && activeRunId.current === runId) setBusy(false) }
-  }
-
-  async function upload(file: File) {
-    if (busy) return
-    setBusy(true)
-    try {
-      // The URL belongs to this document only on the blocked-source recovery
-      // path. A fresh local upload never inherits a previous source's URL.
-      const prior = checkpoint && checkpoint.status !== 'ready'
-        && (checkpoint.status === 'needs-upload' || checkpoint.selection.method === 'upload') ? checkpoint.selection : null
-      await acquire({ method: 'upload', fileName: file.name, contentBase64: await readFile(file),
-        ...(query.trim() ? { query: query.trim() } : {}),
-        ...(prior?.url ? { url: prior.url } : {}),
-        ...(prior?.title ? { title: prior.title } : {}),
-        ...(prior?.vendor ? { vendor: prior.vendor } : {}),
-      })
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not read document'); setBusy(false) }
+      let request: ProtocolSourceRequest
+      if (input instanceof File) {
+        if (input.type === 'application/pdf' && typeof URL.createObjectURL === 'function') {
+          setPreview(URL.createObjectURL(input))
+        }
+        const prior = checkpoint && checkpoint.status !== 'ready'
+          && (checkpoint.status === 'needs-upload' || checkpoint.selection.method === 'upload') ? checkpoint.selection : null
+        const contentBase64 = await readFile(input)
+        if (!current()) return
+        request = { method:'upload', fileName:input.name, contentBase64,
+          ...(query.trim() ? {query:query.trim()} : {}),
+          ...(prior?.url ? {url:prior.url} : {}),
+          ...(prior?.title ? {title:prior.title} : {}),
+          ...(prior?.vendor ? {vendor:prior.vendor} : {}) }
+      } else request = input
+      const saved = owned && task
+        ? await task.native(scope => apiClient.acquireProtocolSource(runId, {...request,task:scope}))
+        : await apiClient.acquireProtocolSource(runId, request)
+      if (current()) { setCheckpoint(saved.workbench); setChoosing(false) }
+    } catch (reason) {
+      if (current()) setError(reason instanceof Error ? reason.message : 'Source acquisition failed')
+    } finally {
+      if (current()) { saving.current = false; setBusy(false); setPreview(undefined) }
+    }
   }
 
   const selectVisible = !checkpoint || checkpoint.status !== 'ready' || choosing
@@ -245,6 +285,8 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
         ) : <p role="alert">{loadError}</p>) : !title ? <p role="status">Loading run and saved source…</p> : <>
           {error && <p role="alert">{error}</p>}
           {busy && <p role="status">Saving source… You can reopen this workbench to check progress.</p>}
+          {(busy || searching) && <button type="button" onClick={stopWaiting}>{busy ? 'Stop waiting' : 'Cancel search'}</button>}
+          {preview && <SourcePdfPage key={preview} title="Local PDF preview" url={preview} page={1} />}
           {checkpoint && checkpoint.status !== 'ready' && <section className="protocol-workbench__status" aria-label="Selected source">
             <h2>{checkpoint.selection.title ?? checkpoint.selection.fileName ?? 'Selected source'}</h2>
             {checkpoint.selection.url && <a href={checkpoint.selection.url} target="_blank" rel="noreferrer">Open source in browser</a>}
@@ -254,7 +296,7 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
             {checkpoint.status === 'needs-upload' && <p>Download this document in your browser, then use Upload a document below.</p>}
           </section>}
           {selectVisible && <section data-journey-board="add-source" tabIndex={-1} aria-label="Choose a protocol source">
-            <h2>Add a source</h2>
+            <h2>{sourceJourney.title}</h2>
             <form className="protocol-workbench__search" onSubmit={event => { event.preventDefault(); void search() }}>
               <label htmlFor="protocol-source-query">Search by kit, vendor or protocol</label>
               <div><input id="protocol-source-query" type="search" maxLength={500} disabled={busy||authoringBusy||searching} value={query} onChange={event => {
@@ -267,8 +309,8 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
             <SavedMatches unavailable={unavailable} items={savedMatches} disabled={busy||searching} web={()=>void search(true)} open={existingId=>void acquire({method:'existing',existingId})} />
             <SearchDetails info={plan}/>
             <p>Or bring a document you already have.</p>
-            <input ref={fileInput} aria-label="Protocol source file" type="file" hidden accept=".pdf,.docx,.doc,.rtf,.md,.markdown,.txt,.html,.htm,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.tif,.tiff,.webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file) }} />
-            <button type="button" disabled={busy} onClick={() => fileInput.current?.click()}>Upload a document</button>
+            <input ref={fileInput} aria-label="Protocol source file" type="file" hidden accept=".pdf,.docx,.doc,.rtf,.md,.markdown,.txt,.html,.htm,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.tif,.tiff,.webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void acquire(file) }} />
+            <button type="button" disabled={busy || searching} onClick={() => fileInput.current?.click()}>Upload a document</button>
             {searched && !results.length && <p>No sources found. Try another search or upload a document.</p>}
             <div className="protocol-workbench__results">{results.map(result => <article key={result.url}>
               <h3>{result.title || result.url}</h3>
@@ -283,12 +325,18 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
           {source && checkpoint?.sourceId && <section data-testid="protocol-source-preview">
             <div className="protocol-workbench__source-heading"><div><h2>{source.title ?? 'Selected document'}</h2><p>Saved source · {source.source?.vendor ?? source.source?.originalFileName ?? source.file?.file_name ?? checkpoint.sourceId}</p></div>
               <div className="protocol-workbench__source-actions">
-                {!busy && !drafting && <Link className="protocol-workbench__continue" onClick={()=>{if(owned)setStage('draft')}} to={`/runs/${encodeURIComponent(runId)}/protocol?${draftParams}`}>Continue to extraction</Link>}
+                {sourceJourney.canDraft && !busy && !drafting && !choosing && <Link className="protocol-workbench__continue" onClick={()=>{if(owned)setStage('draft')}} to={journey.workbench.route.replace(':runId', encodeURIComponent(runId)) + '?' + draftParams}>Continue to extraction</Link>}
                 <button type="button" disabled={busy || authoringBusy} onClick={() => { setChoosing(value => !value); if(owned)setStage('source'); const next = new URLSearchParams(params); next.set('stage', 'source'); setParams(next) }}>{choosing ? 'Keep this source' : 'Choose another source'}</button>
               </div></div>
             {source.source?.url && <a href={source.source.url} target="_blank" rel="noreferrer">View original source</a>}
+            {!!source.extractedText?.length && <SourceMatches key={checkpoint.sourceId} pages={source.extractedText}
+              partial={!!source.extractionDiagnostics?.length} open={gotoPage} />}
             <details ref={evidence} open={!drafting || evidencePage !== null} className="protocol-workbench__source-evidence"><summary>Source document and text</summary>
-            {source.file?.media_type === 'application/pdf' && <iframe className="protocol-workbench__document" title="Saved source document" src={`${apiClient.vendorPdfBlobUrl(checkpoint.sourceId)}${evidencePage ? `#page=${evidencePage}` : ''}`} />}
+            {evidencePage !== null && <section aria-label="Selected evidence" aria-live="polite">
+              <h3>Page {evidencePage}</h3>
+              <pre>{source.extractedText?.find(page => page.pageNumber === evidencePage)?.text || 'Check this page in the original document.'}</pre>
+            </section>}
+            {source.file?.media_type === 'application/pdf' && <SourcePdfPage key={checkpoint.sourceId+':'+(evidencePage ?? 1)} title="Saved source document" url={apiClient.vendorPdfBlobUrl(checkpoint.sourceId)} page={evidencePage ?? 1} />}
             {source.file?.media_type?.startsWith('image/') && <img className="protocol-workbench__document" alt="Saved source document" src={apiClient.vendorPdfBlobUrl(checkpoint.sourceId)} />}
             <h3>Source text</h3>
             {source.extractedText?.some(page => page.text.trim()) ? source.extractedText.map(page => <section key={page.pageNumber}><h4>Page {page.pageNumber}</h4><pre>{page.text}</pre></section>) : <p>No readable text was found. Review the stored document or choose another source.</p>}
@@ -300,4 +348,33 @@ function ProtocolWorkbenchContent({owned=false}:{owned?:boolean}) {
       </main>
     } />
   </>
+}
+
+function SourceMatches({pages, partial, open}: {
+  pages: NonNullable<SourceView['extractedText']>
+  partial: boolean
+  open: (page: number) => void
+}) {
+  const [term, setTerm] = useState('')
+  const query = term.trim().toLowerCase()
+  const incomplete = partial || pages.some((page,i) => !page.text.trim() || page.pageNumber !== i+1)
+  const matches = useMemo(() => {
+    const results = []
+    if (query) for (const page of pages) {
+      const at = page.text.toLowerCase().indexOf(query)
+      if (at < 0) continue
+      results.push({page:page.pageNumber, excerpt:page.text.slice(Math.max(0,at-45),at+query.length+65)})
+      if (results.length === 21) break
+    }
+    return results
+  }, [pages, query])
+  return <section className="protocol-workbench__matches" aria-label="Find evidence">
+    <label>Find in source text <input type="search" maxLength={200} value={term} onChange={event=>setTerm(event.target.value)} /></label>
+    <p role="status">{incomplete && 'Partial text available. Check the original for missing pages. '}
+      {query && (!matches.length ? 'No matches in the available text.' : matches.length > 20 ? 'Showing the first 20 matching pages.' : matches.length === 1 ? '1 matching page.' : matches.length+' matching pages.')}
+    </p>
+    {matches.slice(0,20).map(match => <button type="button" key={match.page} onClick={()=>open(match.page)}>
+      <strong>Page {match.page}</strong> {match.excerpt}
+    </button>)}
+  </section>
 }
