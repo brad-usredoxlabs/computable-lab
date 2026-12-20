@@ -423,3 +423,50 @@ describe('D2 scorer-equivalent document structure fixtures', () => {
         }
     });
 });
+
+it('finds literal middle evidence outside both candidate windows on a reopened index', () => {
+    const root = mkdtempSync(join(tmpdir(), 'literal-search-'));
+    const path = join(root, 'index.sqlite');
+    const local = loadPassagePolicy();
+    local.budgets.maxIndexBatchRows = 37;
+    let index = new PassageIndex(path, local);
+    const phrases = ['north ridge', 'upper harbour', 'evening ferry', 'winter crossing'];
+    const times: number[] = [];
+    let top1 = 0, top3 = 0, pageHits = 0, partial = 0, negatives = 0;
+    try {
+        const keys = Array.from({length:9}, (_,i) => 'guide-'+i);
+        const start = performance.now();
+        for (const key of keys) {
+            const pages = Array.from({length:33}, (_,i) => {
+                const page = i+1;
+                const excerpt = phrases.map((p,j) => key === keys[4] && page === 11+j ? p : p.replace(' ', ', ')).join(' / ');
+                const row = citation(key+'-'+page, excerpt);
+                if (row.locator.kind !== 'record-commit') throw Error('expected record locator');
+                row.locator.recordId = key;
+                row.locator.anchor = {...row.locator.anchor,kind:'page',pageNumber:page};
+                return row;
+            });
+            index.put(manifest(key), pages, true);
+        }
+        const indexMs = performance.now()-start;
+        index.close();
+        index = new PassageIndex(path, local);
+        const counts = ['passages','passage_fts','literal_fts'].map(table =>
+            (index.db.prepare('SELECT COUNT(*) AS n FROM '+table).get() as {n:number}).n);
+        expect(counts).toEqual([297,297,297]);
+        for (let round=0; round<10; round++) for (const [j, phrase] of phrases.entries()) {
+            const t = performance.now();
+            const rows = index.search(keys, '"'+phrase+'"', 37);
+            times.push(performance.now()-t);
+            const distinct = [...new Set(rows.map(r => r.manifestKey))];
+            top1 += Number(distinct[0] === keys[4]);
+            top3 += Number(distinct.slice(0,3).includes(keys[4]!));
+            pageHits += Number(rows.slice(0,3).some(r => r.manifestKey===keys[4] &&
+                r.citation.locator.anchor.kind==='page' && r.citation.locator.anchor.pageNumber===11+j));
+            partial += Number(index.lastSearchTruncated);
+            negatives += Number(!index.search(keys, phrase+' absentterm', 37).length && !index.lastSearchTruncated);
+        }
+        console.log('REOPEN', {indexMs,counts,peakKiB:process.resourceUsage().maxRSS,top1,top3,pageHits,partial,negatives,p95:times.sort((a,b)=>a-b)[37]});
+        expect([top1,top3,pageHits,partial,negatives]).toEqual([40,40,40,40,40]);
+    } finally { index.close(); rmSync(root,{recursive:true,force:true}); }
+});
