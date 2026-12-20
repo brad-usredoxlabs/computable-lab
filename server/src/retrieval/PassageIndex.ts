@@ -57,6 +57,7 @@ const searchableText = (value: string) => value.replace(/(?<![\p{L}\p{N}])[._-]+
 export const stagedBytes = (citations: Citation[]) => citations.reduce((total, citation) => total + Buffer.byteLength(JSON.stringify(citation), 'utf8'), 0);
 export class PassageIndex {
     readonly db: Database.Database;
+    private readonly writer = process.pid + ':' + randomUUID() + ':';
     lastSearchTruncated = false;
     constructor(path: string, readonly policy: PassagePolicy) {
         if (path !== ':memory:')
@@ -114,10 +115,32 @@ export class PassageIndex {
             this.db.exec('DELETE FROM current_sources;DELETE FROM jobs;');
             this.setState('policy', fingerprint);
         }
-        // Startup cleanup removes only abandoned work: no projection survives a process
-        // restart, so every staged row and every attempt registration is abandoned and
-        // is discarded. Live history, manifests and citations are never touched here.
-        this.db.exec('DELETE FROM staging_passages; DELETE FROM index_attempts;');
+        // This local SQLite store can have multiple connections. Reclaim
+        // legacy attempts and dead processes only. A reused PID delays cleanup
+        // until the next beginAttempt for the same immutable key.
+        this.cleanupAttempts(false);
+    }
+    private cleanupAttempts(closing: boolean) {
+        const owners = this.db.prepare('SELECT key,attempt FROM index_attempts').all() as Array<{key:string;attempt:string}>;
+        for (const {key,attempt} of owners) {
+            if (closing) {
+                if (attempt.startsWith(this.writer)) this.discard(key, attempt);
+                continue;
+            }
+            const pid = Number(attempt.split(':',1)[0]);
+            if (Number.isSafeInteger(pid) && pid > 0 && pid <= 2147483647) {
+                try {
+                    process.kill(pid, 0);
+                    continue;
+                } catch (error) {
+                    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') continue;
+                }
+            }
+            this.discard(key, attempt);
+        }
+        this.db.prepare(`DELETE FROM staging_passages WHERE NOT EXISTS (
+            SELECT 1 FROM index_attempts a WHERE a.key=staging_passages.manifest_key
+            AND a.attempt=staging_passages.attempt)`).run();
     }
     /** Regenerate the derived FTS content under the active tokenizer from live
      * passages, in bounded keyset pages. Manifests, passages and citation IDs are
@@ -194,7 +217,7 @@ export class PassageIndex {
      * so a retry replaces abandoned staging instead of duplicating or appending to
      * it. Runs in one short synchronous transaction; never called across an await. */
     beginAttempt(key: string, recordId: string): string {
-        const attempt = randomUUID();
+        const attempt = this.writer + randomUUID();
         this.db.transaction(() => {
             this.db.prepare('DELETE FROM staging_passages WHERE manifest_key=?').run(key);
             this.db.prepare('INSERT OR REPLACE INTO index_attempts VALUES (?,?,?)').run(key, attempt, recordId);
@@ -392,5 +415,8 @@ export class PassageIndex {
         if (result.length >= limit)
             break;
     } return result; }
-    close() { this.db.close(); }
+    close() {
+        if (!this.db.open) return;
+        try { this.cleanupAttempts(true); } finally { this.db.close(); }
+    }
 }
