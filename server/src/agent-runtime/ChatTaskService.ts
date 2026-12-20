@@ -107,7 +107,10 @@ export class ChatTaskService {
      }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     result=await execute(event=>{if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(library||nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     if(library?.inventoryAnswer){
+       streamedAnswer=library.inventoryAnswer;
+       result={success:true,notes:[streamedAnswer]};
+     }else result=await execute(event=>{if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(library||nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
      const availableCitations=new Set((await readableCitationReferences(this.ctx)).map(ref=>ref.citationId));
      const usedCitations=[...priorCitations,...(currentAction()?.retrievals?.()??[]).filter(ref=>!knownCitations.has(ref.citationId))];
      if(usedCitations.some(ref=>!availableCitations.has(ref.citationId)))throw new AgentRuntimeError('A retrieved source is no longer available. Read the current sources before continuing.',409);
@@ -208,7 +211,9 @@ export class ChatTaskService {
      }
      if(currentTurn.mode==='dialogue')result=Object.fromEntries(Object.entries(result).filter(([key])=>key==='componentTransition'||effectivePolicy.dialogueResultFields.includes(key))) as unknown as AgentResult;
      delete result.sourceCitations;
-     const sourceCitations=await readableCitationReferences(this.ctx);if(sourceCitations.length)result={...result,sourceCitations};
+     const supplied=library && new Set(library.documents.flatMap(d=>d.passages.map(p=>p.citationId)));
+     const sourceCitations=(await readableCitationReferences(this.ctx)).filter(c=>!supplied||supplied.has(c.citationId));
+     if(sourceCitations.length)result={...result,sourceCitations};
      if(hasNativeTaskProposal(result)||result.protocolEdit)await this.checkSources(actor,current,currentTurn);
      if(result.success&&result.workstateProposal){
       workspaceProjection=await projectWorkspaceTask(this.ctx,this.root,actor,{conversationId:state.conversationId,taskId:current.taskId},result.workstateProposal,interaction?.actionId);

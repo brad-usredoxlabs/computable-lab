@@ -1,3 +1,4 @@
+import { documentInventory } from '../../retrieval/DocumentInventory.js'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
@@ -256,23 +257,7 @@ export async function registerDocumentLibrary(
     reply.header('Cache-Control', 'no-store')
     if (!ctx.sourceReads) throw fail(503, 'Document permissions unavailable.')
     const view = await ctx.sourceReads.view({ userId: actor })
-    const index = ctx.sourceRetrieval?.index
-    const pointers = new Map(index?.current().map((p) => [p.record_id, p]))
-    const records = [...view.entries.values()]
-      .filter((e) => e.kind === 'vendor-pdf' && view.ids.has(e.recordId))
-      .map((e) => {
-        const pointer = pointers.get(e.recordId)
-        const entry =
-          pointer && pointer.header_hash === e.hash ? index?.manifest(pointer.manifest_key) : undefined
-        return {
-          recordId: e.recordId,
-          title: e.title || e.recordId,
-          updated: e.updatedAt ?? e.createdAt ?? '',
-          state: !index ? 'unavailable' : (entry?.state ?? 'indexing'),
-          issue: entry?.diagnostic?.code,
-        }
-      })
-      .sort((a, b) => b.updated.localeCompare(a.updated))
+    const records = documentInventory(ctx, view)
     const jobs = db
       .prepare(
         "SELECT id,name,state,issue,json_extract(web,'$.url') AS url FROM jobs WHERE actor=? AND state!='saved' ORDER BY rowid DESC",

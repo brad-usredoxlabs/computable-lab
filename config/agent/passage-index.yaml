@@ -58,7 +58,8 @@ adapters:
     meaning: document
   extracted-documents:
     # Serialized page text and metadata. Original files remain separate.
-    maxSourceBytes: 8388608
+    maxSourceBytes: 16777216
+    maxIndexSourceBytes: 16777216
     sourceClass: extracted-document
     meaning: document
     diagnosticsPath: extractionDiagnostics

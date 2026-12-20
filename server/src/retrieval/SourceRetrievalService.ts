@@ -79,7 +79,7 @@ export class SourceRetrievalService {
             outcome = await forEachPassage(payload, adapterId, this.policy, passage => {
                 rows += 1;
                 bytes += Buffer.byteLength(passage.text, 'utf8');
-                if (rows > this.policy.maxIndexSourceRows || bytes > this.policy.maxIndexSourceBytes) {
+                if (rows > this.policy.maxIndexSourceRows || bytes > (metadata.maxIndexSourceBytes ?? this.policy.maxIndexSourceBytes)) {
                     failed = { ...base, state: 'failed', diagnostic: { code: 'budget-exceeded', message: 'Source text exceeds the bounded per-source indexing ceiling.' }, permanent: { headerHash, policy: this.index.state('policy')! } };
                     throw ceiling;
                 }

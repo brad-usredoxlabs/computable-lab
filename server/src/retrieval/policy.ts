@@ -38,6 +38,7 @@ export interface PassagePolicy {
         messagePath?: string;
         sectionIdPaths?: string[];
         maxSourceBytes?: number;
+        maxIndexSourceBytes?: number;
         diagnosticsPath?: string;
         pagePath?: string;
         attachments?: Array<{

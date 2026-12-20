@@ -1,3 +1,4 @@
+import { documentInventory } from './DocumentInventory.js'
 import type { AppContext } from '../server.js'
 import type { DocumentEvidence } from '../ai/DocumentEvidence.js'
 import type { SearchResult } from './types.js'
@@ -12,9 +13,13 @@ const words = (s: string): string[] =>
     .toLowerCase()
     .match(/[\p{L}\p{N}]+/gu) ?? []
 const filler = new Set(
-  'a an the do does have has we i you can could would please see show me my us our in about find what how why is was are there any it this that its from on of for to and tell say says read list library saved uploaded document documents file files pdf manual manuals'.split(
+  'a an the do does have has we i you can could would please see show me my us our in about find what how why is was are there any it this that its from on of for to and tell say says read list library saved uploaded document documents file files pdf pdfs manual manuals which mention mentions contain contains describe describes explain across search all available'.split(
     ' ',
   ),
+)
+
+const inventoryWords = new Set(
+  'many count total number corpus currently now upload did give your ve been'.split(' '),
 )
 
 export async function documentChat(
@@ -30,6 +35,22 @@ export async function documentChat(
     return { pins, evidence }
   const view = await ctx.sourceReads.view({ userId: actor })
   const docs = [...view.entries.values()].filter((e) => e.kind === 'vendor-pdf' && view.ids.has(e.recordId))
+  evidence.total = docs.length
+  evidence.status = 'available'
+  const normalized = words(prompt).join(' ')
+  const inventory = /\b(documents|files|pdfs|library|corpus)\b/.test(normalized)
+  const count = /\b(how many|count|number of)\b/.test(normalized)
+  const inventoryOnly =
+    (inventory || (count && /\b(document|file|pdf)\b/.test(normalized))) &&
+    words(prompt).every((w) => filler.has(w) || inventoryWords.has(w))
+  if (inventoryOnly && count) {
+    const records = documentInventory(ctx, view)
+    const ready = records.filter((r) => r.state === 'ready').length
+    const failed = records.filter((r) => r.state === 'failed').length
+    const pending = records.length - ready - failed
+    evidence.inventoryAnswer = `Your library contains ${records.length} saved document${records.length === 1 ? '' : 's'}. ${ready} searchable, ${failed} failed, ${pending} pending.`
+    return { pins, evidence }
+  }
   const terms = [...new Set(words(prompt).filter((w) => !filler.has(w)))].slice(0, 20)
   const ranked = docs
     .map((d) => {
@@ -40,19 +61,31 @@ export async function documentChat(
     .sort((a, b) => b.score - a.score)
   const best = ranked[0]?.score ?? 0
   const named = best ? ranked.filter((r) => r.score === best).map((r) => r.d) : []
-  const focused = docs.find((d) => d.recordId === openId) ?? docs.find((d) => d.recordId === previous)
-  const inventory = /\b(list|which|what|all)\b.*\b(documents|files|manuals|pdfs|library)\b/i.test(prompt)
-  const matches = named.length ? named : focused && !inventory ? [focused] : []
-  const remaining = terms.filter((w) => !matches.some((d) => words(d.title ?? '').includes(w)))
+  // An incidental workspace ID or previous hit is not a library filter.
+  const refersBack = /\b(it|its|this|that|the above|previous)\b/.test(normalized)
+  const focused =
+    docs.find((d) => d.recordId === openId) ??
+    (refersBack ? docs.find((d) => d.recordId === previous) : undefined)
+  const titleLookup =
+    best === 100 || (best > 0 && /\b(manual|pdf|document|file)\b/.test(normalized) && !refersBack)
+  const matches = inventoryOnly
+    ? docs
+    : titleLookup
+      ? named
+      : focused && !inventory && !(best && best === terms.length && !refersBack)
+        ? [focused]
+        : []
+  const remaining = titleLookup
+    ? terms.filter((w) => !named.some((d) => words(d.title ?? '').includes(w)))
+    : terms
   const passages = new Map<string, DocumentEvidence['documents'][number]['passages']>()
-  evidence.status = 'available'
-  evidence.total = docs.length
-  async function search(query: string, ids: string[]) {
+  async function search(query: string, ids: string[], mode: 'lexical' | 'related' = 'lexical') {
     const result = (await executeSourceTool(
       ctx,
       'lab.search',
       { query, scope: ids.length ? { recordIds: ids } : { adapterIds: ['extracted-documents'] }, limit: 5 },
       scope,
+      mode,
     )) as SearchResult
     if (result.completeness === 'partial') evidence.status = 'partial'
     for (const { citation: c } of result.hits) {
@@ -75,17 +108,17 @@ export async function documentChat(
   }
   const ids = matches.slice(0, 5).map((d) => d.recordId)
   try {
-    if (docs.length && remaining.length) await search(remaining.slice(0, 6).join(' '), ids)
-    if (ids[0] && !passages.size) await search(ids[0], [ids[0]])
+    if (!inventoryOnly && docs.length) {
+      if (remaining.length) await search(remaining.slice(0, 6).join(' '), ids)
+      else if (ids[0]) await search(ids[0], [ids[0]], 'related')
+    }
   } catch {
     evidence.status = 'partial'
   }
   // A title is evidence of availability even when passage extraction is incomplete.
   const candidates = matches.length
     ? matches
-    : passages.size
-      ? docs.filter((d) => passages.has(d.recordId))
-      : docs
+    : docs.filter((d) => passages.has(d.recordId) || (best === terms.length && named.includes(d)))
   if (candidates.length > 8) evidence.status = 'partial'
   for (const d of candidates.slice(0, 8)) {
     const record = await ctx.store.get(d.recordId)

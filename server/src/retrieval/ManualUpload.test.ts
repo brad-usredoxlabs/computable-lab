@@ -82,12 +82,37 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
         }),
       }),
     )
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/documents/uploads',
+      headers: {
+        ...headers,
+        'content-type': 'application/octet-stream',
+        'x-upload-id': 'another-unique-12345',
+        'x-file-name': 'guide.txt',
+      },
+      payload: Buffer.from('Aerial photography and mountain landscapes.'),
+    })
+    expect(second.statusCode, second.body).toBe(202)
+    await vi.waitFor(
+      async () => {
+        const library = (await app.inject({ url: '/api/documents/library', headers })).json()
+        expect(library.records.filter((r: any) => r.state === 'ready')).toHaveLength(2)
+      },
+      { timeout: 20000, interval: 500 },
+    )
     const { ChatTaskService } = await import('../agent-runtime/ChatTaskService.js')
     const { buildVolatileContextMessage } = await import('../ai/systemPrompt.js')
     const service = new ChatTaskService(ctx, join(root, 'threads'))
     const messages: string[] = []
     const binding = { endpoint: 'browser' as const, threadId: 'library-test-1', scope: 'add-source' }
-    for (const [i, prompt] of ['Can you see the ferry manual?', 'What does it say about vehicles?'].entries()) {
+    for (const [i, prompt] of [
+      'Can you see the ferry manual?',
+      'What does it say about vehicles?',
+      'Can  you see how to do aerial photography?',
+      'How many documents are in the library?',
+      'Find zeppelins',
+    ].entries()) {
       const context = {
         labwares: [],
         eventSummary: '',
@@ -112,10 +137,18 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
         () => {},
       )
       expect(answer.success).toBe(true)
+      if (i === 3) expect(answer.notes?.[0]).toContain('2 saved documents. 2 searchable')
+      if (i >= 3) expect(answer.sourceCitations ?? []).toHaveLength(0)
+      if (i === 2) expect(answer.sourceCitations?.length).toBeGreaterThan(0)
     }
     expect(messages[0]).toContain('ferry.pdf')
     expect(messages[1]).toContain('08:45')
     expect(messages[1]).toContain('"page":2')
+    expect(messages[2]).toContain('guide.txt')
+    expect(messages[2]).toContain('mountain landscapes')
+    expect(messages[2]).not.toContain('ferry.pdf')
+    expect(messages).toHaveLength(4)
+    expect(messages[3]).toContain('"documents":[]')
   } finally {
     await app?.close()
     vi.unstubAllEnvs()

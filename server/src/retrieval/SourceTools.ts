@@ -54,7 +54,7 @@ export function sourceToolDefinitions(ctx: Pick<AppContext, 'validator'> & Parti
     });
 }
 /** One handler for MCP, the in-process bridge and native discussions. Actor is server-owned. */
-export async function executeSourceTool(ctx: AppContext, name: string, args: Record<string, unknown>,scope:RetrievalScope={transport:'mcp'}): Promise<unknown> {
+export async function executeSourceTool(ctx: AppContext, name: string, args: Record<string, unknown>,scope:RetrievalScope={transport:'mcp'}, searchMode: 'related' | 'lexical' = 'related'): Promise<unknown> {
     assertActionActor(currentReadActor()?.userId);
     const tool = sourceToolPolicy.tools.find(t => t.name === name || t.agentName === name);
     if (!ctx.sourceRetrieval || !tool || !sourceAgentToolNames.includes(tool.agentName)||!['query','queryCapabilities'].includes(tool.operation)&&!retrievalAdmission(ctx,scope).allowed)
@@ -72,7 +72,8 @@ export async function executeSourceTool(ctx: AppContext, name: string, args: Rec
         }
     }
     else if (tool.operation === 'search') {
-        const result = await ctx.sourceRetrieval.search(args as unknown as SearchRequest);
+        const request = args as unknown as SearchRequest;
+        const result = searchMode === 'lexical' ? await ctx.sourceRetrieval.lexicalSeeds(request) : await ctx.sourceRetrieval.search(request);
         value = result;
         citations = result.hits.map(hit => hit.citation);
     }
