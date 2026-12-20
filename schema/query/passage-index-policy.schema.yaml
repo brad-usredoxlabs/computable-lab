@@ -8,6 +8,8 @@ required:
 - chunkChars
 - overlapChars
 - maxSourceBytes
+- maxIndexSourceRows
+- maxIndexSourceBytes
 - workerIntervalMs
 - graphSeedLimit
 - tokenizer
@@ -27,6 +29,16 @@ properties:
     type: integer
     minimum: 1
   maxSourceBytes:
+    type: integer
+    minimum: 1
+  # Finite per-source projected-index safety ceilings (D1). Rows count projected
+  # passages; bytes count UTF-8 bytes of projected passage excerpts. Both must be
+  # positive and at least one write batch / one excerpt budget respectively
+  # (enforced in policy.ts). They never bound search, jobs or history limits.
+  maxIndexSourceRows:
+    type: integer
+    minimum: 1
+  maxIndexSourceBytes:
     type: integer
     minimum: 1
   workerIntervalMs:

@@ -13,8 +13,8 @@ import type { AppContext } from '../server.js';
 import type { IndexEntry } from '../index/types.js';
 import type { RecordWriteBatch } from '../store/transactionTypes.js';
 import type { SourcePin } from '../provenance/ActionContext.js';
-import { projectPassages } from './PassageAdapters.js';
-import { PassageIndex, type Manifest, type IndexedPassage } from './PassageIndex.js';
+import { forEachPassage, projectPassages, type ProjectionOutcome } from './PassageAdapters.js';
+import { PassageIndex, SupersededAttempt, TransientIndexFailure, type Manifest, type IndexedPassage } from './PassageIndex.js';
 import { loadPassagePolicy, pathValue, type PassagePolicy } from './policy.js';
 import { SourceVersions } from './SourceVersions.js';
 import { SourceUnavailable, type Locator, type SourceVersion, type Citation, type Diagnostic, type Connection, type Gap, type SearchRequest, type SearchResult } from './types.js';
@@ -42,33 +42,204 @@ export class SourceRetrievalService {
     private validate(value: unknown, definition: string) { const result = this.ctx.validator.validate(value, SCHEMA + '#/$defs/' + definition); if (!result.valid)
         throw Object.assign(new Error('Invalid source retrieval ' + definition + '.'), { status: 400 }); }
     private state(payload: unknown): string { return this.policy.lifecycle.values[String(pathValue(payload, this.policy.lifecycle.path))] ?? 'current'; }
+    /** The immutable manifest key for one source version under the active policy.
+     * Success and failure publications of the same version share this ONE canonical
+     * identity, so reconciliation always finds the diagnosis for a source version
+     * under the key the projection itself used. */
+    private keyFor(version: SourceVersion, adapterId: string): string {
+        return contentHash({ version, adapter: adapterId, policy: this.index.state('policy') });
+    }
+
     private async project(version: SourceVersion, payload: Record<string, unknown>, adapterId: string, headerHash = '', current = false): Promise<Manifest> {
-        const recordId = version.kind === 'record' ? version.ref.id : version.recordId, sourceHash = contentHash(payload), key = contentHash({ version, adapter: adapterId, policy: this.index.state('policy') });
+        const recordId = version.kind === 'record' ? version.ref.id : version.recordId, sourceHash = contentHash(payload), key = this.keyFor(version, adapterId);
         const existing = this.index.manifest(key);
         if (existing && !current)
             return existing;
-        const projected = await projectPassages(payload, adapterId, this.policy), metadata = this.policy.adapters[adapterId]!;
-        if (projected.passages.length > this.policy.budgets.maxIndexBatchRows) {
-            projected.passages = [];
-            projected.state = 'failed';
-            projected.diagnostic = { code: 'budget-exceeded', message: 'Source text exceeds the bounded passage indexing budget.' };
+        const metadata = this.policy.adapters[adapterId]!;
+        // D1 bounded indexing: passages are emitted one at a time and staged in batches
+        // bounded by maxIndexBatchRows AND maxIndexBatchBytes. The per-source ceilings
+        // are safety limits, not write-budget rejections: a source within them is always
+        // indexed completely. Exceeding a ceiling fails the manifest with budget-exceeded
+        // (partial coverage, never an absence claim) and abandons the staged work.
+        // Staging and publication are attempt-owned: a superseded projection can never
+        // append to, publish over, or re-point the generation of newer work.
+        const base: Manifest = { key, recordId, adapterId, adapterVersion: this.policy.version, extractorVersion: this.policy.extractorVersion, sourceHash, headerHash, version, state: 'ready', sourceState: this.state(payload) };
+        let attempt: string;
+        try {
+            attempt = this.index.beginAttempt(key, recordId);
+        } catch (error) {
+            throw new TransientIndexFailure(key, error);
         }
-        const manifest: Manifest = { key, recordId, adapterId, adapterVersion: this.policy.version, extractorVersion: this.policy.extractorVersion, sourceHash, headerHash, version, state: projected.state, sourceState: this.state(payload), ...(projected.diagnostic ? { diagnostic: projected.diagnostic } : {}) };
-        const citations: Citation[] = projected.passages.map(p => ({ id: contentHash({ key, path: p.fieldPath, anchor: p.anchor }), sourceClass: metadata.sourceClass, meaning: metadata.meaning, sourceState: manifest.sourceState, excerpt: p.text, locator: { ...version, ...(version.kind === 'record-commit' ? { contentHash: sourceHash } : {}), fieldPath: p.fieldPath, adapter: { id: adapterId, version: this.policy.version }, anchor: p.anchor, textHash: p.textHash } }));
-        this.index.put(manifest, citations, current);
-        return manifest;
+        let rows = 0, bytes = 0, batch: Citation[] = [], batchBytes = 0, written = 0, failed: Manifest | undefined, largest = 0, largestBytes = 0, superseded = false;
+        // Throwing from the emitter aborts projection at the ceiling instead of walking
+        // the remainder of an oversized source; the catch below keeps the failed manifest.
+        const ceiling = new Error('per-source indexing ceiling');
+        let outcome: ProjectionOutcome | undefined;
+        try {
+            outcome = await forEachPassage(payload, adapterId, this.policy, passage => {
+                rows += 1;
+                bytes += Buffer.byteLength(passage.text, 'utf8');
+                if (rows > this.policy.maxIndexSourceRows || bytes > this.policy.maxIndexSourceBytes) {
+                    failed = { ...base, state: 'failed', diagnostic: { code: 'budget-exceeded', message: 'Source text exceeds the bounded per-source indexing ceiling.' }, permanent: { headerHash, policy: this.index.state('policy')! } };
+                    throw ceiling;
+                }
+                const citation: Citation = { id: contentHash({ key, path: passage.fieldPath, anchor: passage.anchor }), sourceClass: metadata.sourceClass, meaning: metadata.meaning, sourceState: base.sourceState, excerpt: passage.text, locator: { ...version, ...(version.kind === 'record-commit' ? { contentHash: sourceHash } : {}), fieldPath: passage.fieldPath, adapter: { id: adapterId, version: this.policy.version }, anchor: passage.anchor, textHash: passage.textHash } };
+                const citationBytes = Buffer.byteLength(JSON.stringify(citation), 'utf8');
+                // A single citation larger than the write byte bound can never fit
+                // any batch: fail the manifest with an honest partial budget-exceeded
+                // diagnosis instead of writing an oversized batch. This is a
+                // deterministic property of the source version under the policy.
+                if (citationBytes > this.policy.budgets.maxIndexBatchBytes) {
+                    failed = { ...base, state: 'failed', diagnostic: { code: 'budget-exceeded', message: 'A projected passage exceeds the bounded write batch.' }, permanent: { headerHash, policy: this.index.state('policy')! } };
+                    throw ceiling;
+                }
+                // Flush BEFORE appending a citation that would push the batch past the
+                // configured write-byte bound (or the row bound), so no staged batch
+                // ever exceeds either bound.
+                if (batch.length && (batch.length >= this.policy.budgets.maxIndexBatchRows || batchBytes + citationBytes > this.policy.budgets.maxIndexBatchBytes)) {
+                    largest = Math.max(largest, batch.length);
+                    largestBytes = Math.max(largestBytes, batchBytes);
+                    this.index.stage(key, attempt, recordId, batch);
+                    written += batchBytes;
+                    batch = [];
+                    batchBytes = 0;
+                }
+                batch.push(citation);
+                batchBytes += citationBytes;
+            });
+        }
+        catch (error) {
+            if (error === ceiling) {
+                // Deterministic ceiling/oversized failure handled below.
+            }
+            else if (error instanceof SupersededAttempt) {
+                superseded = true;
+            }
+            else {
+                // Transient staging/write failure: clean only the owned attempt,
+                // preserve the prior visible generation (nothing is published), and
+                // surface a NON-terminal error. The job stays queued so the worker
+                // and an explicit rebuild retry it without manual enqueue.
+                this.index.discard(key, attempt);
+                throw error instanceof TransientIndexFailure ? error : new TransientIndexFailure(key, error);
+            }
+        }
+        // A superseded attempt writes nothing further: no publication, no pointer change,
+        // no generation bump. Return whatever the owning attempt left for this key.
+        if (superseded)
+            return this.index.manifest(key) ?? { ...base, state: 'failed', diagnostic: { code: 'version-unavailable', message: 'Projection superseded by a newer attempt.' } };
+        if (outcome?.state === 'failed' || failed) {
+            // The failed-projection cleanup write uses the SAME transient-error
+            // protection as staging and publication: an unexpected abandon error
+            // discards only the owned attempt (rows AND registration), preserves
+            // the prior visible generation and pointer, and rethrows as a
+            // TransientIndexFailure so drain() leaves the job queued for the
+            // next automatic worker retry instead of falling through to a
+            // terminal diagnostic and acknowledging the work.
+            try {
+                this.index.abandon(key, attempt);
+            }
+            catch (error) {
+                this.index.discard(key, attempt);
+                throw error instanceof TransientIndexFailure ? error : new TransientIndexFailure(key, error);
+            }
+            const manifest = failed ?? { ...base, state: 'failed' as const, ...(outcome?.diagnostic ? { diagnostic: outcome.diagnostic } : {}) };
+            // The failed-manifest publication uses the SAME transient-error
+            // protection as every other write: an unexpected publication error
+            // discards only the owned attempt (rows AND registration), preserves
+            // the prior visible generation and pointer, and rethrows as a
+            // TransientIndexFailure so drain() leaves the job queued for the
+            // next automatic worker retry instead of falling through to a
+            // terminal diagnostic and acknowledging the work.
+            try {
+                this.index.publish(manifest, attempt, { rows: 0, bytes: 0 }, current);
+            }
+            catch (error) {
+                this.index.discard(key, attempt);
+                throw error instanceof TransientIndexFailure ? error : new TransientIndexFailure(key, error);
+            }
+            return manifest;
+        }
+        if (batch.length) {
+            largest = Math.max(largest, batch.length);
+            largestBytes = Math.max(largestBytes, batchBytes);
+            // The FINAL flush uses the SAME transient-error protection as the
+            // intermediate flushes above: an unexpected staging/write error
+            // discards only the owned attempt (staged rows AND registration),
+            // preserves the prior visible generation, and rethrows as a
+            // TransientIndexFailure so drain() leaves the job queued for the
+            // next automatic worker retry instead of publishing a terminal
+            // failed manifest and acknowledging the work.
+            try {
+                this.index.stage(key, attempt, recordId, batch);
+            }
+            catch (error) {
+                // A newer attempt may have superseded this one across the header
+                // recheck await above: same contract as the superseded path —
+                // write nothing further, never publish or re-point.
+                if (error instanceof SupersededAttempt)
+                    return this.index.manifest(key) ?? { ...base, state: 'failed', diagnostic: { code: 'version-unavailable', message: 'Projection superseded by a newer attempt.' } };
+                this.index.discard(key, attempt);
+                throw error instanceof TransientIndexFailure ? error : new TransientIndexFailure(key, error);
+            }
+            written += batchBytes;
+        }
+        // Recheck the committed header immediately before publication so a projection
+        // staged while an edit was in flight can never point current_sources at stale text.
+        if (current) {
+            const now = (await this.ctx.indexManager.query({})).find(h => h.recordId === recordId);
+            current = Boolean(now && headerHash && now.hash === headerHash);
+        }
+        // Publication verifies staged row/byte completeness and attempt ownership; a
+        // superseded or incomplete attempt writes nothing and returns false. An
+        // unexpected publication error is transient: clean the owned attempt and
+        // rethrow so the queued work retries.
+        let published: boolean;
+        try {
+            published = this.index.publish(base, attempt, { rows, bytes: written }, current);
+        }
+        catch (error) {
+            this.index.discard(key, attempt);
+            throw error instanceof TransientIndexFailure ? error : new TransientIndexFailure(key, error);
+        }
+        if (published)
+            this.lastIndexBatch = { key, recordId, rows, bytes, largestBatch: largest, largestBatchBytes: largestBytes };
+        return published ? base : this.index.manifest(key) ?? base;
     }
+    /** Diagnostics for the evidence packet: the most recent successful projection. */
+    lastIndexBatch?: { key: string; recordId: string; rows: number; bytes: number; largestBatch: number; largestBatchBytes: number };
     /** Called after the canonical commit. Only tiny durable queue writes happen on Save. */
     enqueueBatch(batch: RecordWriteBatch) { this.enqueue([...batch.upserts.map(r => r.recordId), ...batch.deletes]); }
     enqueue(ids: string[]) { if (!this.closed&&this.admission().indexEnabled)
         this.index.enqueue(ids); }
-    private async reconcile() {
+    /** Reconcile the current pointers with the committed headers. Automatic
+     * reconciliation (the worker timer) never requeues failed manifests: an unchanged
+     * failed source keeps its honest diagnosis instead of looping forever. Only an
+     * explicit `rebuild` passes `retryFailed`, and even then deterministic budget
+     * failures are retried solely when the source header or the indexing policy has
+     * changed since the failure. */
+    private async reconcile(retryFailed = false) {
         const headers = await this.ctx.indexManager.query({}), eligible = new Map(headers.filter(h => this.versions.adapter(h.schemaId)).map(h => [h.recordId, h]));
         const current = new Map(this.index.current().map(c => [c.record_id, c]));
+        const policyFingerprint = this.index.state('policy') ?? '';
         const ids: string[] = [];
-        for (const [id, h] of eligible)
-            if (current.get(id)?.header_hash !== h.hash)
+        for (const [id, h] of eligible) {
+            const row = current.get(id);
+            if (!row || row.header_hash !== h.hash) {
                 ids.push(id);
+                continue;
+            }
+            if (!retryFailed)
+                continue;
+            const manifest = row && this.index.manifest(row.manifest_key);
+            // Explicit one-shot recovery: legacy unmarked budget failures (e.g. from
+            // before bounded indexing) are retried once through the normal job queue
+            // without deleting or resetting the store. Marked deterministic failures
+            // and other failed diagnostics are only retried when the source or policy
+            // has changed; the header comparison above already covers source changes.
+            if (manifest?.state === 'failed' && manifest.diagnostic?.code === 'budget-exceeded' && (manifest.permanent === undefined || manifest.permanent.policy !== policyFingerprint))
+                ids.push(id);
+        }
         for (const id of current.keys())
             if (!eligible.has(id))
                 this.index.removeCurrent(id);
@@ -99,15 +270,26 @@ export class SourceRetrievalService {
                 await this.project(version, payload, adapterId, entry.hash ?? '', now?.hash === entry.hash);
             }
             catch (error) {
-                const manifest: Manifest = { key: contentHash({ id: entry.recordId, hash: entry.hash, policy: this.index.state('policy') }), recordId: entry.recordId, adapterId, adapterVersion: this.policy.version, extractorVersion: this.policy.extractorVersion, sourceHash: '', headerHash: entry.hash ?? '', state: 'failed', sourceState: 'unknown', diagnostic: { code: error instanceof SourceUnavailable ? error.code : 'version-unavailable', message: 'Source version unavailable.' } };
-                // Failed sources have no citation or invented version identity.
+                // Transient staging/write failures are NOT terminal: the owned attempt
+                // was already cleaned inside project(), the prior visible generation
+                // is preserved, and the job stays queued so the worker (and an
+                // explicit rebuild) retries it without any manual enqueue.
+                if (error instanceof TransientIndexFailure)
+                    throw error;
+                const code = error instanceof SourceUnavailable ? error.code : 'version-unavailable';
+                // Deterministic source failure: ONE canonical identity for the failure,
+                // the same keyFor() identity project() would use once a version exists.
+                // Failed sources have no citation or invented version identity. A
+                // canonical maxSourceBytes rejection is a deterministic failure for
+                // this exact source version: mark it so rebuild does not retry it.
+                const manifest: Manifest = { key: contentHash({ id: entry.recordId, hash: entry.hash, policy: this.index.state('policy') }), recordId: entry.recordId, adapterId, adapterVersion: this.policy.version, extractorVersion: this.policy.extractorVersion, sourceHash: '', headerHash: entry.hash ?? '', state: 'failed', sourceState: 'unknown', diagnostic: { code, message: 'Source version unavailable.' }, ...(code === 'budget-exceeded' ? { permanent: { headerHash: entry.hash ?? '', policy: this.index.state('policy')! } } : {}) };
                 this.index.put(manifest, [], true);
             }
             this.index.acknowledge(job.record_id, job.sequence);
             await setImmediate();
         }
     }
-    async rebuild() { if(!this.admission().indexEnabled)throw new SourceUnavailable('index-not-current');await this.reconcile(); while (this.index.jobs(1).length) {
+    async rebuild() { if(!this.admission().indexEnabled)throw new SourceUnavailable('index-not-current');await this.reconcile(true); while (this.index.jobs(1).length) {
         if(!this.admission().indexEnabled)throw new SourceUnavailable('index-not-current');
         await this.run(false);
         if (this.failure)

@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { contentHash } from '../revisions/RecordRevisionService.js';
@@ -16,13 +17,44 @@ export interface Manifest {
     state: 'ready' | 'failed';
     sourceState: string;
     diagnostic?: Diagnostic;
+    /** Internal recovery marker for a deterministic budget failure (genuine
+     * per-source ceiling violation or canonical maxSourceBytes rejection). A
+     * rebuild retries it only when the source header or the indexing policy has
+     * changed since the failure, so unchanged failures never loop. */
+    permanent?: { headerHash: string; policy: string };
 }
 export interface IndexedPassage {
     manifestKey: string;
     citation: Citation;
 }
+/** Thrown when a projection tries to stage or abandon work for a manifest key it no
+ * longer owns. A superseded attempt must never append to, publish over, or point
+ * the generation at another attempt's work. */
+export class SupersededAttempt extends Error {
+    constructor(key: string) { super('Staging attempt superseded for ' + key); }
+}
+/** Thrown when a single staged citation cannot fit inside the configured write
+ * byte bound. No oversized write is ever performed: the whole staging call is
+ * refused before anything is written, so callers can surface an honest partial
+ * `budget-exceeded` result instead of writing an oversized batch. */
+export class StagedBudgetExceeded extends Error {
+    constructor(key: string) { super('Staged citation exceeds the write byte bound for ' + key); }
+}
+/** An unexpected staging/publication/write failure. Unlike a deterministic source
+ * failure this is NOT terminal: the caller must clean only the owned attempt,
+ * preserve the prior visible generation, and leave the work queued for retry. */
+export class TransientIndexFailure extends Error {
+    constructor(key: string, cause: unknown) { super('Transient indexing failure for ' + key + ': ' + (cause instanceof Error ? cause.message : String(cause))); this.cause = cause; }
+}
+/** Staged-work accounting used to verify completeness before publication. */
+export interface StagedExpectation {
+    rows: number;
+    bytes: number;
+}
 /** Rebuildable private appliance cache. Source bytes and current ACLs remain authoritative. */
 const searchableText = (value: string) => value.replace(/(?<![\p{L}\p{N}])[._-]+|[._-]+(?![\p{L}\p{N}])/gu, ' ');
+/** Serialized write size of staged citations, matching the per-row `bytes` column. */
+export const stagedBytes = (citations: Citation[]) => citations.reduce((total, citation) => total + Buffer.byteLength(JSON.stringify(citation), 'utf8'), 0);
 export class PassageIndex {
     readonly db: Database.Database;
     lastSearchTruncated = false;
@@ -41,14 +73,70 @@ export class PassageIndex {
    CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,value TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS passages(id INTEGER PRIMARY KEY,manifest_key TEXT NOT NULL,citation TEXT NOT NULL);
    CREATE INDEX IF NOT EXISTS passage_manifest ON passages(manifest_key);
+   CREATE TABLE IF NOT EXISTS staging_passages(id INTEGER PRIMARY KEY,attempt TEXT NOT NULL,manifest_key TEXT NOT NULL,record_id TEXT NOT NULL,citation TEXT NOT NULL,bytes INTEGER NOT NULL);
+   CREATE INDEX IF NOT EXISTS staging_manifest ON staging_passages(manifest_key);
+   CREATE TABLE IF NOT EXISTS index_attempts(key TEXT PRIMARY KEY,attempt TEXT NOT NULL,record_id TEXT NOT NULL);
    CREATE VIRTUAL TABLE IF NOT EXISTS passage_fts USING fts5(text, tokenize="${policy.tokenizer}");`);
+        // Migration: a staging table from before attempt ownership carries no attempt
+        // identity, so every row in it is abandoned work by definition. Replace it.
+        const stagingColumns = this.db.prepare('PRAGMA table_info(staging_passages)').all() as Array<{ name: string }>;
+        if (stagingColumns.length && !stagingColumns.some(column => column.name === 'attempt')) {
+            this.db.exec('DROP TABLE staging_passages;');
+            this.db.exec('CREATE TABLE staging_passages(id INTEGER PRIMARY KEY,attempt TEXT NOT NULL,manifest_key TEXT NOT NULL,record_id TEXT NOT NULL,citation TEXT NOT NULL,bytes INTEGER NOT NULL);');
+            this.db.exec('CREATE INDEX IF NOT EXISTS staging_manifest ON staging_passages(manifest_key);');
+        }
         // Creating and querying the actual virtual table qualifies FTS5, rather than guessing compile flags.
         this.db.prepare('SELECT rowid FROM passage_fts WHERE passage_fts MATCH ? LIMIT 1').all('"fts5-probe"');
+        // An FTS5 table's tokenizer is fixed at CREATE time and cannot be changed in
+        // place: `CREATE VIRTUAL TABLE IF NOT EXISTS` leaves an existing table on
+        // its original tokenizer. When the active tokenizer differs from the one
+        // recorded at build time, DROP and recreate the virtual table under the
+        // active tokenizer and rebuild its CONTENT from live passages. Historical
+        // manifests, passages, citations and stable citation IDs are all retained;
+        // only the derived search index is regenerated. The recorded tokenizer is
+        // updated only after the rebuild completes, so a crash mid-rebuild simply
+        // repeats the (idempotent) rebuild on next open.
+        const recordedTokenizer = this.state('fts_tokenizer');
+        if (recordedTokenizer !== undefined && recordedTokenizer !== policy.tokenizer) {
+            this.db.exec('DROP TABLE passage_fts;');
+            this.db.exec(`CREATE VIRTUAL TABLE passage_fts USING fts5(text, tokenize="${policy.tokenizer}");`);
+            this.rebuildFtsContent();
+        }
+        this.setState('fts_tokenizer', policy.tokenizer);
         const fingerprint = contentHash(policy);
         if (this.state('policy') !== fingerprint) {
-            this.db.exec('DELETE FROM passage_fts;DELETE FROM passages;DELETE FROM manifests;DELETE FROM current_sources;DELETE FROM jobs;');
+            // A policy change invalidates the CURRENT generation only: historical
+            // manifests and citations are retained so earlier generations remain
+            // resolvable, and the next reconciliation re-projects every eligible
+            // source under the new policy through the normal job queue.
+            this.db.exec('DELETE FROM current_sources;DELETE FROM jobs;');
             this.setState('policy', fingerprint);
         }
+        // Startup cleanup removes only abandoned work: no projection survives a process
+        // restart, so every staged row and every attempt registration is abandoned and
+        // is discarded. Live history, manifests and citations are never touched here.
+        this.db.exec('DELETE FROM staging_passages; DELETE FROM index_attempts;');
+    }
+    /** Regenerate the derived FTS content under the active tokenizer from live
+     * passages, in bounded keyset pages. Manifests, passages and citation IDs are
+     * never modified: only the derived search index is rebuilt. Idempotent. */
+    private rebuildFtsContent() {
+        const pageSize = this.policy.budgets.maxIndexBatchRows;
+        this.db.transaction(() => {
+            this.db.prepare('DELETE FROM passage_fts').run();
+            const selectPage = this.db.prepare('SELECT id,citation FROM passages WHERE id>? ORDER BY id LIMIT ?');
+            const insert = this.db.prepare('INSERT INTO passage_fts(rowid,text) VALUES (?,?)');
+            let cursor = 0;
+            for (;;) {
+                const page = selectPage.all(cursor, pageSize) as Array<{ id: number; citation: string }>;
+                if (!page.length)
+                    break;
+                for (const row of page) {
+                    insert.run(row.id, searchableText(JSON.parse(row.citation).excerpt));
+                    cursor = row.id;
+                }
+            }
+        })();
     }
     state(key: string): string | undefined { return (this.db.prepare('SELECT value FROM state WHERE key=?').get(key) as {
         value: string;
@@ -71,21 +159,175 @@ export class PassageIndex {
         json: string;
     } | undefined; return row ? JSON.parse(row.json) : undefined; }
     put(manifest: Manifest, citations: Citation[], current = false) {
+        const attempt = this.beginAttempt(manifest.key, manifest.recordId);
+        try {
+            this.stage(manifest.key, attempt, manifest.recordId, citations);
+        }
+        catch (error) {
+            // A refused or failed staging writes nothing durable: discard this
+            // attempt's rows AND registration so no orphan work survives. Only our
+            // own attempt is ever removed.
+            this.discard(manifest.key, attempt);
+            throw error;
+        }
+        // Publication failure after staging is transient for the caller: discard
+        // this attempt's rows AND registration so no orphan staging or attempt
+        // row survives, keep the prior visible generation and pointer untouched,
+        // and rethrow so the queued work retries. Only our own attempt is removed.
+        try {
+            this.publish(manifest, attempt, { rows: citations.length, bytes: stagedBytes(citations) }, current);
+        }
+        catch (error) {
+            this.discard(manifest.key, attempt);
+            throw error;
+        }
+    }
+    /** Register a new projection attempt for a manifest key and return its identity.
+     * Only the registered attempt may stage or publish for that key. A newer attempt
+     * supersedes earlier ones for the same key; their staged rows are abandoned work
+     * (same key means the same immutable version and policy) and are discarded here,
+     * so a retry replaces abandoned staging instead of duplicating or appending to
+     * it. Runs in one short synchronous transaction; never called across an await. */
+    beginAttempt(key: string, recordId: string): string {
+        const attempt = randomUUID();
         this.db.transaction(() => {
-            for (const row of this.db.prepare('SELECT id FROM passages WHERE manifest_key=?').all(manifest.key) as Array<{
-                id: number;
-            }>)
-                this.db.prepare('DELETE FROM passage_fts WHERE rowid=?').run(row.id);
+            this.db.prepare('DELETE FROM staging_passages WHERE manifest_key=?').run(key);
+            this.db.prepare('INSERT OR REPLACE INTO index_attempts VALUES (?,?,?)').run(key, attempt, recordId);
+        })();
+        return attempt;
+    }
+    private ownedAttempt(key: string, attempt: string) {
+        const owner = this.db.prepare('SELECT attempt FROM index_attempts WHERE key=?').get(key) as { attempt: string } | undefined;
+        if (!owner || owner.attempt !== attempt)
+            throw new SupersededAttempt(key);
+    }
+    /** Append citations for an owned attempt in write batches bounded by BOTH
+     * `maxIndexBatchRows` and `maxIndexBatchBytes`: a batch is flushed before a
+     * citation would push it past either bound, so no staged batch ever exceeds
+     * them. A single citation larger than the byte bound throws
+     * `StagedBudgetExceeded` and is refused before anything is written. Staged
+     * rows are invisible to search and to readers: they only become live in
+     * `publish`. A superseded attempt throws `SupersededAttempt` and writes
+     * nothing. Each bounded batch commits in its own short synchronous
+     * transaction; never called from async context. */
+    stage(key: string, attempt: string, recordId: string, citations: Citation[]) {
+        // Serialize once: the same serialized value and byte size feed the per-row
+        // `bytes` column, the per-batch bound and the publication completeness
+        // check, so the documented byte accounting stays consistent everywhere.
+        const rows = citations.map(citation => { const value = JSON.stringify(citation); return { value, bytes: Buffer.byteLength(value, 'utf8') }; });
+        // A single citation larger than the byte bound can never fit any batch:
+        // refuse the whole call before anything is written, so callers surface an
+        // honest partial `budget-exceeded` result instead of an oversized write.
+        if (rows.some(row => row.bytes > this.policy.budgets.maxIndexBatchBytes))
+            throw new StagedBudgetExceeded(key);
+        // Also check under each batch lock in case another connection takes over.
+        this.ownedAttempt(key, attempt);
+        const insert = this.db.prepare('INSERT INTO staging_passages(attempt,manifest_key,record_id,citation,bytes) VALUES (?,?,?,?,?)');
+        let batch: typeof rows = [], batchBytes = 0;
+        const flush = () => {
+            if (!batch.length)
+                return;
+            const toWrite = batch;
+            batch = [];
+            batchBytes = 0;
+            // Every write batch commits in its own transaction bounded by BOTH
+            // maxIndexBatchRows and maxIndexBatchBytes: no single staging write
+            // ever exceeds either bound, however large the input array is.
+            this.db.transaction(() => {
+                this.ownedAttempt(key, attempt);
+                for (const row of toWrite)
+                    insert.run(attempt, key, recordId, row.value, row.bytes);
+            }).immediate();
+        };
+        for (const row of rows) {
+            if (batch.length && (batch.length >= this.policy.budgets.maxIndexBatchRows || batchBytes + row.bytes > this.policy.budgets.maxIndexBatchBytes))
+                flush();
+            batch.push(row);
+            batchBytes += row.bytes;
+        }
+        flush();
+    }
+    /** Abandon one attempt's staged rows without touching live history, other
+     * attempts, or the attempt registration (so the attempt can still publish an
+     * empty failed manifest). A superseded attempt is already cleaned up and is a
+     * no-op. */
+    abandon(key: string, attempt: string) {
+        this.db.prepare('DELETE FROM staging_passages WHERE manifest_key=? AND attempt=?').run(key, attempt);
+    }
+    /** Discard one attempt completely — staged rows AND registration. Used when a
+     * transient failure means the attempt will never publish: the owned attempt is
+     * cleaned, the prior visible generation is untouched, and no orphan staging or
+     * attempt rows survive. A superseded attempt is already cleaned up and this is
+     * a no-op. */
+    discard(key: string, attempt: string) {
+        this.db.transaction(() => {
+            this.db.prepare('DELETE FROM staging_passages WHERE manifest_key=? AND attempt=?').run(key, attempt);
+            this.db.prepare('DELETE FROM index_attempts WHERE key=? AND attempt=?').run(key, attempt);
+        })();
+    }
+    /** Conditional atomic publication. One transaction verifies that `attempt` is
+     * still the registered owner of the manifest key and that the staged rows match
+     * the expected row/byte completeness, then moves the staged rows into live
+     * passages + FTS, replaces the manifest, optionally points `current_sources` at
+     * this manifest and bumps the generation. A superseded attempt writes nothing,
+     * moves no pointer and bumps no generation, and returns false. Staged rows are
+     * iterated, never collected, so publication allocation stays bounded. Failed
+     * manifests publish with zero staged rows. */
+    publish(manifest: Manifest, attempt: string, expected: StagedExpectation, current = false): boolean {
+        return this.db.transaction(() => {
+            const owner = this.db.prepare('SELECT attempt FROM index_attempts WHERE key=?').get(manifest.key) as { attempt: string } | undefined;
+            if (!owner || owner.attempt !== attempt)
+                return false;
+            const staged = this.db.prepare('SELECT COUNT(*) AS rows, COALESCE(SUM(bytes),0) AS bytes FROM staging_passages WHERE manifest_key=? AND attempt=?').get(manifest.key, attempt) as { rows: number; bytes: number };
+            if (staged.rows !== expected.rows || staged.bytes !== expected.bytes)
+                throw new Error('Incomplete staging attempt for ' + manifest.key);
+            const priorState = this.manifest(manifest.key)?.state;
+            this.db.prepare('DELETE FROM passage_fts WHERE rowid IN (SELECT id FROM passages WHERE manifest_key=?)').run(manifest.key);
             this.db.prepare('DELETE FROM passages WHERE manifest_key=?').run(manifest.key);
             this.db.prepare('INSERT OR REPLACE INTO manifests VALUES (?,?,?)').run(manifest.key, manifest.recordId, JSON.stringify(manifest));
-            for (const citation of citations) {
-                const row = this.db.prepare('INSERT INTO passages(manifest_key,citation) VALUES (?,?)').run(manifest.key, JSON.stringify(citation));
-                this.db.prepare('INSERT INTO passage_fts(rowid,text) VALUES (?,?)').run(row.lastInsertRowid, searchableText(citation.excerpt));
+            const insert = this.db.prepare('INSERT INTO passages(manifest_key,citation) VALUES (?,?)');
+            const fts = this.db.prepare('INSERT INTO passage_fts(rowid,text) VALUES (?,?)');
+            const selectPage = this.db.prepare('SELECT id,citation FROM staging_passages WHERE manifest_key=? AND attempt=? AND id>? ORDER BY id LIMIT ?');
+            // Staged rows move in keyset-paged batches: allocation stays bounded by the
+            // write batch size instead of collecting the whole source. The pages are
+            // read with fully-consumed statements rather than `.iterate()`, because
+            // better-sqlite3 forbids executing write statements on the same connection
+            // while an iterator from another statement is active (SQLITE_BUSY).
+            // Pages respect BOTH write bounds: the row bound caps the page size, and
+            // the byte bound shrinks it further using the LARGEST staged row size,
+            // so every page — and the write batch it moves — stays within
+            // maxIndexBatchBytes for ANY mix of row sizes. A single row larger than
+            // the bound cannot exist under a consistent policy (stage() refuses
+            // oversized citations); the max(1, …) floor keeps progress possible.
+            const maxRowBytes = Math.max(1, (this.db.prepare('SELECT COALESCE(MAX(bytes),1) AS n FROM staging_passages WHERE manifest_key=? AND attempt=?').get(manifest.key, attempt) as { n: number }).n);
+            const pageSize = Math.max(1, Math.min(this.policy.budgets.maxIndexBatchRows, Math.floor(this.policy.budgets.maxIndexBatchBytes / maxRowBytes)));
+            let cursor = 0;
+            for (;;) {
+                const page = selectPage.all(manifest.key, attempt, cursor, pageSize) as Array<{ id: number; citation: string }>;
+                if (!page.length)
+                    break;
+                for (const row of page) {
+                    const inserted = insert.run(manifest.key, row.citation);
+                    fts.run(inserted.lastInsertRowid, searchableText(JSON.parse(row.citation).excerpt));
+                    cursor = row.id;
+                }
             }
-            if (current)
+            // Only this attempt's rows may be published; any other rows left under
+            // the key belong to superseded attempts and are abandoned work.
+            this.db.prepare('DELETE FROM staging_passages WHERE manifest_key=?').run(manifest.key);
+            this.db.prepare('DELETE FROM index_attempts WHERE key=?').run(manifest.key);
+            // The generation moves ONLY when the visible current generation changes:
+            // non-current publications, failed manifests that do not take the
+            // pointer, superseded attempts and re-publication of the manifest a
+            // record already points at all leave search cursors valid.
+            if (current) {
+                const previous = this.db.prepare('SELECT manifest_key FROM current_sources WHERE record_id=?').get(manifest.recordId) as { manifest_key: string } | undefined;
                 this.db.prepare('INSERT OR REPLACE INTO current_sources VALUES (?,?,?)').run(manifest.recordId, manifest.key, manifest.headerHash);
-            this.setState('generation', String(Number(this.state('generation') ?? 0) + 1));
-        })();
+                if (!previous || previous.manifest_key !== manifest.key || priorState !== manifest.state)
+                    this.setState('generation', String(Number(this.state('generation') ?? 0) + 1));
+            }
+            return true;
+        }).immediate();
     }
     /** Permission/version candidates are fixed before scoring. No global BM25/document frequencies. */
     search(keys: string[], query: string, limit: number): Array<IndexedPassage & {

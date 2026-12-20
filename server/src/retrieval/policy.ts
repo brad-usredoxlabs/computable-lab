@@ -9,6 +9,11 @@ export interface PassagePolicy {
     chunkChars: number;
     overlapChars: number;
     maxSourceBytes: number;
+    /** D1 finite per-source ceilings on the projected index: rows count projected
+     * passages, bytes count UTF-8 bytes of projected passage excerpts. Distinct from
+     * the per-batch/search knobs in `budgets`, which never reject a whole source. */
+    maxIndexSourceRows: number;
+    maxIndexSourceBytes: number;
     workerIntervalMs: number;
     graphSeedLimit: number;
     tokenizer: string;
@@ -77,6 +82,21 @@ export function loadPassagePolicy(validator?: Validator): PassagePolicy {
         throw new Error('Invalid passage indexing policy.');
     if (raw.chunkChars + raw.overlapChars > base.budgets.maxExcerptChars)
         throw new Error('Passages exceed the configured excerpt budget.');
+    // D1 ceiling validation: finite positive integers, each at least large enough for
+    // one bounded write batch / one maximal passage, so per-source ceilings can never
+    // be smaller than the units they are written in.
+    for (const key of ['maxIndexSourceRows', 'maxIndexSourceBytes'] as const) {
+        const value = raw[key];
+        if (!Number.isSafeInteger(value) || value < 1)
+            throw new Error('The passage index per-source ceiling ' + key + ' must be a positive integer.');
+    }
+    if (raw.maxIndexSourceRows < base.budgets.maxIndexBatchRows)
+        throw new Error('maxIndexSourceRows must be at least one indexing batch.');
+    // The byte ceiling must fit at least one maximal passage excerpt including
+    // overlap: a chunk can span maxCharsPerChunk + overlapChars UTF-16 units and
+    // each unit costs at most four UTF-8 bytes.
+    if (raw.maxIndexSourceBytes < 4 * (raw.chunkChars + raw.overlapChars))
+        throw new Error('maxIndexSourceBytes must fit at least one maximal passage excerpt including overlap.');
     for (const [id, adapter] of Object.entries(base.sourceAdapters) as Array<[string, {enabled:boolean;sourceKind:string}]>)
         if (adapter.enabled && (adapter.sourceKind !== 'record' || !raw.adapters[id])) throw new Error('An enabled source adapter lacks a qualified projection.');
     return { ...raw, sourceAdapters: base.sourceAdapters, redaction: base.redaction, budgets: base.budgets };

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { extractHtmlText } from '../extract/HtmlTextAdapter.js';
-import { chunkText } from '../extract/TextChunker.js';
+import { chunkTextIterator } from '../extract/TextChunker.js';
 import { pathValue, type PassagePolicy } from './policy.js';
 import type { Anchor, Diagnostic } from './types.js';
 export const textHash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -22,6 +22,10 @@ export function selectedPaperCitations(passages:Passage[],path:string,version:im
 export interface Projection {
     state: 'ready' | 'failed';
     passages: Passage[];
+    diagnostic?: Diagnostic;
+}
+export interface ProjectionOutcome {
+    state: 'ready' | 'failed';
     diagnostic?: Diagnostic;
 }
 /** A scalar field selector. Wildcards visit only the declared array, never arbitrary subtrees. */
@@ -69,21 +73,29 @@ function redact(text: string, policy: PassagePolicy): string {
     }
     return value + text.slice(cursor);
 }
-export async function projectPassages(payload: Record<string, unknown>, adapterId: string, policy: PassagePolicy): Promise<Projection> {
+/** Streaming projection: emits each passage chunk through `emit` in source order so
+ * indexing can stage bounded batches instead of collecting the whole projection.
+ * Locator, redaction, sanitization, UTF-16 span and page-anchor semantics are
+ * identical to `projectPassages`; only the accumulation strategy differs. The
+ * canonical payload is still fully loaded before projection (disclosed eager cost). */
+export async function forEachPassage(payload: Record<string, unknown>, adapterId: string, policy: PassagePolicy, emit: (passage: Passage) => void): Promise<ProjectionOutcome> {
     const adapter = policy.sourceAdapters[adapterId], metadata = policy.adapters[adapterId];
     if (!adapter?.enabled || !metadata)
-        return { state: 'failed', passages: [], diagnostic: { code: 'version-unavailable', message: 'Source adapter unavailable.' } };
-    const passages: Passage[] = [];
-    const emit = (text: string, fieldPath: string, anchor: Anchor, representation: 'source-text' | 'extracted-text', base = 0, full = text) => {
-        for (const chunk of chunkText(text, { maxCharsPerChunk: policy.chunkChars, overlapChars: policy.overlapChars })) {
+        return { state: 'failed', diagnostic: { code: 'version-unavailable', message: 'Source adapter unavailable.' } };
+    let count = 0;
+    const emitChunk = (text: string, fieldPath: string, anchor: Anchor, representation: 'source-text' | 'extracted-text', base = 0, full = text) => {
+        // Lazy chunk iteration: a single long field never materializes all of its
+        // chunks at once, so indexing memory stays bounded by the write batch.
+        for (const chunk of chunkTextIterator(text, { maxCharsPerChunk: policy.chunkChars, overlapChars: policy.overlapChars })) {
             const start = base + chunk.byte_start, end = base + chunk.byte_end;
-            passages.push({ text: chunk.text, fieldPath, start, end, textHash: textHash(full), anchor: { ...anchor, span: { start, end, offsetUnit: 'utf16-code-units', representation } } });
+            emit({ text: chunk.text, fieldPath, start, end, textHash: textHash(full), anchor: { ...anchor, span: { start, end, offsetUnit: 'utf16-code-units', representation } } });
+            count += 1;
         }
     };
     if (adapter.format === 'pdf-pages') {
         const diagnostics = pathValue(payload, metadata.diagnosticsPath ?? '');
         if (Array.isArray(diagnostics) && diagnostics.some(d => d?.severity === 'error'))
-            return { state: 'failed', passages: [], diagnostic: { code: 'extraction-unavailable', message: 'Source text extraction is unavailable.' } };
+            return { state: 'failed', diagnostic: { code: 'extraction-unavailable', message: 'Source text extraction is unavailable.' } };
     }
     for (const field of adapter.fields)
         for (const { value, fieldPath, parent } of select(payload, field)) {
@@ -123,19 +135,29 @@ export async function projectPassages(payload: Record<string, unknown>, adapterI
                     section = h[2];
                 }
                 segments.push({ raw: safe.slice(cursor), ...(section ? { id: section } : {}) });
-                const readable = await Promise.all(segments.map(async (segment) => ({ ...segment, text: redact((await extractHtmlText(segment.raw)).text, policy) })));
+                // Bounded extraction: convert at most a few segments concurrently so a
+                // document with many headings cannot fan out an unbounded Promise.all.
+                const readable: Array<{ raw: string; id?: string; text: string }> = [];
+                for (let segmentStart = 0; segmentStart < segments.length; segmentStart += 8)
+                    readable.push(...await Promise.all(segments.slice(segmentStart, segmentStart + 8).map(async (segment) => ({ ...segment, text: redact((await extractHtmlText(segment.raw)).text, policy) }))));
                 text = readable.map(segment => segment.text).join('\n');
                 let offset = 0;
                 for (const segment of readable) {
                     if (segment.text)
-                        emit(segment.text, fieldPath, segment.id ? { kind: 'section', quality: 'observed', sectionId: segment.id } : anchor, 'extracted-text', offset, text);
+                        emitChunk(segment.text, fieldPath, segment.id ? { kind: 'section', quality: 'observed', sectionId: segment.id } : anchor, 'extracted-text', offset, text);
                     offset += segment.text.length + 1;
                 }
             }
             else
-                emit(text, fieldPath, anchor, adapter.format === 'pdf-pages' ? 'extracted-text' : 'source-text');
+                emitChunk(text, fieldPath, anchor, adapter.format === 'pdf-pages' ? 'extracted-text' : 'source-text');
         }
-    if (!passages.length && adapter.format === 'pdf-pages')
-        return { state: 'failed', passages: [], diagnostic: { code: 'extraction-unavailable', message: 'Source text extraction is unavailable.' } };
-    return { state: 'ready', passages };
+    if (!count && adapter.format === 'pdf-pages')
+        return { state: 'failed', diagnostic: { code: 'extraction-unavailable', message: 'Source text extraction is unavailable.' } };
+    return { state: 'ready' };
+}
+/** Collecting wrapper preserved for read-path and paper-evidence callers. */
+export async function projectPassages(payload: Record<string, unknown>, adapterId: string, policy: PassagePolicy): Promise<Projection> {
+    const passages: Passage[] = [];
+    const outcome = await forEachPassage(payload, adapterId, policy, passage => passages.push(passage));
+    return { state: outcome.state, passages: outcome.state === 'ready' ? passages : [], ...(outcome.diagnostic ? { diagnostic: outcome.diagnostic } : {}) };
 }

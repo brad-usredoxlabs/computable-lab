@@ -2,6 +2,17 @@ version: '1'
 chunkChars: 1800
 overlapChars: 128
 maxSourceBytes: 1048576
+# D1 per-source projected-index safety ceilings, distinct from the write/search batch
+# knobs in provenance-retrieval.yaml (maxIndexBatchRows/Bytes bound one write batch or
+# one search, never a whole source). A source whose projection stays within these finite
+# ceilings is indexed completely across bounded batches; exceeding either ceiling yields
+# a failed manifest with a budget-exceeded diagnostic and partial coverage, never a
+# complete absence result. Byte accounting is the sum of UTF-8 bytes of the projected
+# passage excerpts that would be stored in passages/passage_fts. The row ceiling must be
+# at least one write batch and the byte ceiling at least one excerpt budget so a single
+# maximal passage always fits.
+maxIndexSourceRows: 25000
+maxIndexSourceBytes: 4194304
 workerIntervalMs: 1000
 graphSeedLimit: 8
 tokenizer: unicode61 remove_diacritics 2 tokenchars '._-'
