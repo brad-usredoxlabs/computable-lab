@@ -76,6 +76,7 @@ export class PassageIndex {
    CREATE TABLE IF NOT EXISTS staging_passages(id INTEGER PRIMARY KEY,attempt TEXT NOT NULL,manifest_key TEXT NOT NULL,record_id TEXT NOT NULL,citation TEXT NOT NULL,bytes INTEGER NOT NULL);
    CREATE INDEX IF NOT EXISTS staging_manifest ON staging_passages(manifest_key);
    CREATE TABLE IF NOT EXISTS index_attempts(key TEXT PRIMARY KEY,attempt TEXT NOT NULL,record_id TEXT NOT NULL);
+   CREATE VIRTUAL TABLE IF NOT EXISTS literal_fts USING fts5(text, tokenize="trigram case_sensitive 1");
    CREATE VIRTUAL TABLE IF NOT EXISTS passage_fts USING fts5(text, tokenize="${policy.tokenizer}");`);
         // Migration: a staging table from before attempt ownership carries no attempt
         // identity, so every row in it is abandoned work by definition. Replace it.
@@ -97,10 +98,11 @@ export class PassageIndex {
         // updated only after the rebuild completes, so a crash mid-rebuild simply
         // repeats the (idempotent) rebuild on next open.
         const recordedTokenizer = this.state('fts_tokenizer');
-        if (recordedTokenizer !== undefined && recordedTokenizer !== policy.tokenizer) {
+        if (recordedTokenizer !== policy.tokenizer || !this.state('literal_v1')) {
             this.db.exec('DROP TABLE passage_fts;');
             this.db.exec(`CREATE VIRTUAL TABLE passage_fts USING fts5(text, tokenize="${policy.tokenizer}");`);
             this.rebuildFtsContent();
+            this.setState('literal_v1', '1');
         }
         this.setState('fts_tokenizer', policy.tokenizer);
         const fingerprint = contentHash(policy);
@@ -123,7 +125,8 @@ export class PassageIndex {
     private rebuildFtsContent() {
         const pageSize = this.policy.budgets.maxIndexBatchRows;
         this.db.transaction(() => {
-            this.db.prepare('DELETE FROM passage_fts').run();
+            const literal = this.db.prepare('INSERT INTO literal_fts(rowid,text) VALUES (?,?)');
+            this.db.exec('DELETE FROM passage_fts; DELETE FROM literal_fts;');
             const selectPage = this.db.prepare('SELECT id,citation FROM passages WHERE id>? ORDER BY id LIMIT ?');
             const insert = this.db.prepare('INSERT INTO passage_fts(rowid,text) VALUES (?,?)');
             let cursor = 0;
@@ -132,7 +135,9 @@ export class PassageIndex {
                 if (!page.length)
                     break;
                 for (const row of page) {
-                    insert.run(row.id, searchableText(JSON.parse(row.citation).excerpt));
+                    const excerpt = JSON.parse(row.citation).excerpt;
+                    insert.run(row.id, searchableText(excerpt));
+                    literal.run(row.id, excerpt.toLowerCase());
                     cursor = row.id;
                 }
             }
@@ -282,7 +287,9 @@ export class PassageIndex {
             if (staged.rows !== expected.rows || staged.bytes !== expected.bytes)
                 throw new Error('Incomplete staging attempt for ' + manifest.key);
             const priorState = this.manifest(manifest.key)?.state;
+            const literal = this.db.prepare('INSERT INTO literal_fts(rowid,text) VALUES (?,?)');
             this.db.prepare('DELETE FROM passage_fts WHERE rowid IN (SELECT id FROM passages WHERE manifest_key=?)').run(manifest.key);
+            this.db.prepare('DELETE FROM literal_fts WHERE rowid IN (SELECT id FROM passages WHERE manifest_key=?)').run(manifest.key);
             this.db.prepare('DELETE FROM passages WHERE manifest_key=?').run(manifest.key);
             this.db.prepare('INSERT OR REPLACE INTO manifests VALUES (?,?,?)').run(manifest.key, manifest.recordId, JSON.stringify(manifest));
             const insert = this.db.prepare('INSERT INTO passages(manifest_key,citation) VALUES (?,?)');
@@ -308,7 +315,9 @@ export class PassageIndex {
                     break;
                 for (const row of page) {
                     const inserted = insert.run(manifest.key, row.citation);
-                    fts.run(inserted.lastInsertRowid, searchableText(JSON.parse(row.citation).excerpt));
+                    const excerpt = JSON.parse(row.citation).excerpt;
+                    fts.run(inserted.lastInsertRowid, searchableText(excerpt));
+                    literal.run(inserted.lastInsertRowid, excerpt.toLowerCase());
                     cursor = row.id;
                 }
             }
@@ -344,12 +353,36 @@ export class PassageIndex {
         this.db.exec('CREATE TEMP TABLE IF NOT EXISTS allowed_manifests(key TEXT PRIMARY KEY);DELETE FROM allowed_manifests;');
         const allow = this.db.prepare('INSERT OR IGNORE INTO allowed_manifests VALUES (?)');
         this.db.transaction(() => keys.forEach(k => allow.run(k)))();
-        const rows = this.db.prepare(`SELECT p.manifest_key,p.citation FROM passage_fts f JOIN passages p ON p.id=f.rowid JOIN allowed_manifests a ON a.key=p.manifest_key WHERE passage_fts MATCH ? LIMIT ?`).all(expression, this.policy.budgets.maxIndexBatchRows + 1) as Array<{
-            manifest_key: string;
-            citation: string;
-        }>;
-        this.lastSearchTruncated = rows.length > this.policy.budgets.maxIndexBatchRows;
-        return rows.slice(0, this.policy.budgets.maxIndexBatchRows).map(row => { const citation: Citation = JSON.parse(row.citation), text = citation.excerpt.toLowerCase(); return { manifestKey: row.manifest_key, citation, score: tokens.reduce((n, t) => n + (text.includes(t.toLowerCase()) ? this.policy.ranking.token : 0), 0) + phrases.reduce((n, p) => n + (text.includes(p.toLowerCase()) ? this.policy.ranking.phrase : 0), 0) }; }).sort((a, b) => b.score - a.score || a.citation.id.localeCompare(b.citation.id)).slice(0, limit);
+        const budget = this.policy.budgets.maxIndexBatchRows;
+        type Row = { rowid: number; manifest_key: string; citation: string };
+        // Bound materialization to three windows. Always intersect literal matches
+        // with the original FTS expression and the reader's authorized manifests.
+        const read = (reverse: boolean, literal?: string) => this.db.prepare(`
+            SELECT f.rowid,p.manifest_key,p.citation
+            FROM ${literal ? 'literal_fts l CROSS JOIN passage_fts f ON f.rowid=l.rowid' : 'passage_fts f'}
+            JOIN passages p ON p.id=f.rowid
+            JOIN allowed_manifests a ON a.key=p.manifest_key
+            WHERE passage_fts MATCH ? ${literal ? 'AND literal_fts MATCH ?' : ''}
+            ORDER BY ${literal ? 'l' : 'f'}.rowid ${reverse ? 'DESC' : 'ASC'} LIMIT ?`)
+            .all(expression, ...(literal ? [literal] : []), budget + 1) as Row[];
+        const first = read(false);
+        this.lastSearchTruncated = first.length > budget;
+        const rows = new Map(first.map(row => [row.rowid, row]));
+        if (this.lastSearchTruncated) {
+            for (const row of read(true)) rows.set(row.rowid, row);
+            const literal = phrases.map(p => p.toLowerCase()).filter(p => [...p].length >= 3)
+                .map(p => '"' + p.replace(/"/g, '""') + '"').join(' AND ');
+            if (literal) for (const row of read(false, literal)) rows.set(row.rowid, row);
+        }
+        const weights = [...tokens.map(t => [t.toLowerCase(), this.policy.ranking.token] as const),
+            ...phrases.map(p => [p.toLowerCase(), this.policy.ranking.phrase] as const)];
+        return [...rows.values()].map(row => {
+            const citation: Citation = JSON.parse(row.citation);
+            const text = citation.excerpt.toLowerCase();
+            const score = weights.reduce((sum, [term, weight]) => sum + (text.includes(term) ? weight : 0), 0);
+            return { manifestKey: row.manifest_key, citation, score };
+        }).sort((a, b) => b.score - a.score || a.citation.id.localeCompare(b.citation.id)
+            || a.manifestKey.localeCompare(b.manifestKey)).slice(0, Math.min(budget, limit));
     }
     passages(keys: string[], limit: number): IndexedPassage[] { const result: IndexedPassage[] = []; for (const key of keys) {
         for (const row of this.db.prepare('SELECT citation FROM passages WHERE manifest_key=? ORDER BY id LIMIT ?').all(key, limit - result.length) as Array<{
