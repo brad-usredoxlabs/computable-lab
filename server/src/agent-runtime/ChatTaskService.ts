@@ -71,7 +71,10 @@ export class ChatTaskService {
   const projectChat=surface==='analysis' && object(context).activeTabKind==='project-details'
     && !!thread.scope && thread.scope===object(context).studyId && thread.scope===object(context).recordId;
   const documentChatSurface=surface==='ingestion'&&thread.scope==='add-source';
-  if(!followup&&(projectChat||documentChatSurface)){
+  // Direct recall has a definitive project source. A generic heading like
+  // "research question" can otherwise attach unrelated textbook citations.
+  const projectRecall=projectChat && /^(?:what(?: is| are|['’]s)|show(?: me)?|list|remind me of) (?:our|my|the|this project['’]s) (?:project(?:['’]s)? )?(?:(?:saved|current|working|active|recorded|main) )?(?:research questions?|hypothes[ie]s|observations?|predictions?|interpretations?|decisions?|open questions?)(?: (?:in|for) this (?:project|study))?[?.!]*$/i.test(prompt.trim().replace(/\s+/g,' '));
+  if(!followup&&!projectRecall&&(projectChat||documentChatSurface)){
     emit({type:'status',message:'Searching saved documents…'});
     const prior=state.tasks.find(t=>t.taskId===state.activeTaskId)?.chatTurn?.sources.filter(s=>s.recordId.startsWith('VPDF-'));
     try{

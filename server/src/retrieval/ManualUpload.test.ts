@@ -91,7 +91,7 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
         'x-upload-id': 'another-unique-12345',
         'x-file-name': 'guide.txt',
       },
-      payload: Buffer.from('Aerial photography and mountain landscapes.'),
+      payload: Buffer.from('Aerial photography and mountain landscapes. Research question.'),
     })
     expect(second.statusCode, second.body).toBe(202)
     await vi.waitFor(
@@ -217,7 +217,7 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
     expect(projectMessages[1]).toContain('08:45')
     expect(projectMessages[2]).toContain('mountain landscapes')
     expect(projectMessages[2]).not.toContain('ferry.pdf')
-    expect(projectMessages[3]).toContain('"documents":[]')
+    expect(projectMessages[3]).not.toContain('SAVED DOCUMENT LIBRARY')
   } finally {
     await app?.close()
     vi.unstubAllEnvs()
