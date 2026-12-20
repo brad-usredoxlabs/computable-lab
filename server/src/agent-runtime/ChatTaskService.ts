@@ -1,3 +1,5 @@
+import {documentEvidence,type DocumentEvidence} from '../ai/DocumentEvidence.js';
+import {documentChat} from '../retrieval/DocumentChat.js';
 import { proposalsFor } from '../knowledge/InquiryProposal.js';
 import { reasoningScope } from '../knowledge/InquiryIntent.js';
 import { committedChat, type WarmRef } from '../ai/warm/ChatWarmup.js';
@@ -65,6 +67,16 @@ export class ChatTaskService {
   if(!thread.originRoute.startsWith('/')||thread.originRoute.startsWith('//'))throw new AgentRuntimeError('The original working surface is unavailable.');
   origin.searchParams.delete('agentConversation');origin.searchParams.delete('agentTask');
   origin.searchParams.delete('agentAction');
+  let library:DocumentEvidence|undefined;
+  if(surface==='ingestion'&&thread.scope==='add-source'&&!followup){
+    emit({type:'status',message:'Searching saved documents…'});
+    const prior=state.tasks.find(t=>t.taskId===state.activeTaskId)?.chatTurn?.sources.filter(s=>s.recordId.startsWith('VPDF-'));
+    try{
+      const found=await documentChat(this.ctx,actor,prompt,origin.searchParams.get('document'),prior?.length===1?prior[0]?.recordId:undefined);
+      library=found.evidence;
+      for(const pin of found.pins)if(!sources.some(s=>s.recordId===pin.recordId))sources.push(pin);
+    }catch{library={status:'unavailable',documents:[]};}
+  }
   const requestId=`chat-${contentHash(thread.messageId)}`;
   const discoveryScope=contentHash({surface,path:origin.pathname,project:object(context).projectId,
     action:followup?reference?.actionId:null,sources:sources.map(s=>[s.recordId,s.revision])});
@@ -89,9 +101,13 @@ export class ChatTaskService {
 
     try{
      const {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract}=await this.prepareContext(actor,state,current,currentTurn,context,policy);
+     if(library){
+       await this.checkSources(actor,current,currentTurn);
+       effectiveContext[documentEvidence]=library;
+     }
      const navigations:Extract<AgentEvent,{type:'agent_action'}>[]=[];
      let streamedAnswer='';
-     result=await execute(event=>{if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     result=await execute(event=>{if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(library||nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
      const availableCitations=new Set((await readableCitationReferences(this.ctx)).map(ref=>ref.citationId));
      const usedCitations=[...priorCitations,...(currentAction()?.retrievals?.()??[]).filter(ref=>!knownCitations.has(ref.citationId))];
      if(usedCitations.some(ref=>!availableCitations.has(ref.citationId)))throw new AgentRuntimeError('A retrieved source is no longer available. Read the current sources before continuing.',409);
@@ -107,6 +123,7 @@ export class ChatTaskService {
        const proposal = await proposalsFor(this.ctx.store).compileChat(study,actor,result.reasoningIntent.model,result.reasoningIntent.fields,read);
        result = {success:true, inquiryProposal:proposal, notes:['Review the proposed reasoning entry below. Nothing has been saved.']};
      }
+     if(library)await this.checkSources(actor,current,currentTurn);
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
      // Persist the durable chat-objective plan BEFORE any navigation. The plan
@@ -198,7 +215,7 @@ export class ChatTaskService {
       if(workspaceProjection){const {workstateProposal:_projection,...rest}=result;result={...rest,notes:['Opened the requested workspace. Your current work is retained.']};state=await runtime.get(state.conversationId);}
      }
 
-     if(result.success){for(const event of deferredEvents.filter(event=>event.type!=='workstate_proposal'||!workspaceProjection&&result.workstateProposal&&contentHash(event.workstate)===contentHash(result.workstateProposal)))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
+     if(result.success){for(const event of deferredEvents.filter(event=>event.type!=='workstate_proposal'||!workspaceProjection&&result.workstateProposal&&contentHash(event.workstate)===contentHash(result.workstateProposal)))emit(event.type==='record_draft_proposal'&&event.recordDraft.operation==='edit-record-fields'&&facets.editTarget?{...event,target:facets.editTarget}:event);if((library||nativeContract||facets.facets.length)&&streamedAnswer.trim())emit({type:'text_delta',delta:streamedAnswer});}
     }catch(error){failure=error;result={success:false,events:[],notes:[],error:(error as Error).message}}
     const checkpoint=result.clarificationRequests?.find(request=>request.pendingCheckpoint)?.pendingCheckpoint;
     const parked=checkpoint?await this.parked(actor,checkpoint):null;

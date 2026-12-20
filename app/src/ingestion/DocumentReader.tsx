@@ -1,3 +1,4 @@
+import { SourceChat } from './sourceDiscovery'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../shared/api/client'
 import { SourcePdfPage } from './SourcePdfPage'
@@ -40,6 +41,7 @@ export function DocumentReader({ id, close, draft }: { id: string; close: () => 
   const pdf = url && record?.file?.media_type === 'application/pdf'
   return (
     <article className="document-reader">
+      <SourceChat purpose="general" query="" info={undefined} titles={[]} />
       <button type="button" onClick={close}>
         ← Saved documents
       </button>

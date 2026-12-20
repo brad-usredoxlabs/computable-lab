@@ -1,3 +1,4 @@
+import type { documentEvidence, DocumentEvidence } from './DocumentEvidence.js';
 /**
  * Types for the AI agent orchestrator.
  *
@@ -400,6 +401,7 @@ export interface MaterialJourneyReturn {
 }
 
 export interface EditorContext {
+  [documentEvidence]?: DocumentEvidence;
   [committedChat]?: ChatScope;
   /** Registry decisions from prior delivered turns in this actor's conversation. */
   [decisionHistoryKey]?: import('./surfaceDiscovery.js').SurfaceDecision[];

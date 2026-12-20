@@ -82,6 +82,40 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
         }),
       }),
     )
+    const { ChatTaskService } = await import('../agent-runtime/ChatTaskService.js')
+    const { buildVolatileContextMessage } = await import('../ai/systemPrompt.js')
+    const service = new ChatTaskService(ctx, join(root, 'threads'))
+    const messages: string[] = []
+    const binding = { endpoint: 'browser' as const, threadId: 'library-test-1', scope: 'add-source' }
+    for (const [i, prompt] of ['Can you see the ferry manual?', 'What does it say about vehicles?'].entries()) {
+      const context = {
+        labwares: [],
+        eventSummary: '',
+        vocabPackId: 'general',
+        availableVerbs: [],
+        journeyThread: {
+          ...binding,
+          messageId: 'msg-0000000000-' + i,
+          originRoute: '/ingestion/vendor-pdf',
+          messageMetadata: {},
+        },
+      }
+      const answer = await service.run(
+        actor,
+        prompt,
+        'ingestion',
+        context,
+        async (_emit, _instruction, effective) => {
+          messages.push(buildVolatileContextMessage(effective!) ?? '')
+          return { success: true, notes: ['Read saved document'] }
+        },
+        () => {},
+      )
+      expect(answer.success).toBe(true)
+    }
+    expect(messages[0]).toContain('ferry.pdf')
+    expect(messages[1]).toContain('08:45')
+    expect(messages[1]).toContain('"page":2')
   } finally {
     await app?.close()
     vi.unstubAllEnvs()
