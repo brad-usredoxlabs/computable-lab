@@ -103,6 +103,11 @@ export async function comprehension(root: string, s: Suite, configPath: string) 
           };
           const answer = JSON.parse(reply.choices[0]!.message.content);
           const score = grade(c, answer, passage);
+          const referencePresent = !c.evidence || normalize(passage).includes(normalize(c.evidence));
+          const literalSupport = answer.quote === null
+            ? c.evidence === null
+            : normalize(passage).includes(normalize(answer.quote));
+          const abstained = answer.answer === null;
           rows.push({
             id: c.id,
             ms: Math.round(performance.now() - start),
@@ -110,7 +115,16 @@ export async function comprehension(root: string, s: Suite, configPath: string) 
             answer,
             inputTokens: reply.usage?.prompt_tokens,
             outputTokens: reply.usage?.completion_tokens,
-            referencePresent: !c.evidence || normalize(passage).includes(normalize(c.evidence)),
+            referencePresent,
+            suppliedPage: {
+              version: 1,
+              correctPage: referencePresent,
+              literalSupport,
+              answerSupported: score.correct,
+              abstention: abstained || c.answers === null
+                ? (abstained && c.answers === null ? 'correct' : 'incorrect')
+                : 'not-applicable',
+            },
             pageHash: hash(passage),
           });
         } catch {
