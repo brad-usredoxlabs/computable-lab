@@ -118,6 +118,11 @@ properties:
         questionId: { type: string, minLength: 1 }
         revises: { type: string, minLength: 1 }
         rationale: { type: string, minLength: 1, maxLength: 2000 }
+        limitations:
+          type: array
+          maxItems: 8
+          items: { type: string, minLength: 1, maxLength: 500 }
+        uncertainty: { type: string, minLength: 1, maxLength: 1000 }
         occurredOn: { type: string, format: date }
         recordedAt: { type: string, format: date-time }
         recordedBy: { type: string, minLength: 1 }

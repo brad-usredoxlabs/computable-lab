@@ -2370,7 +2370,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
             const recordDraftStaged =
               (result.recordCreations?.length ?? 0) > 0 &&
               onProposalDraftedRef.current !== undefined
-            if (recordDraftStaged) handledProposalFrame = true
+            if (recordDraftStaged || result.inquiryProposal) handledProposalFrame = true
             // SEQ-ANSWER-CONTRACT-1 D4: derive whether the turn streamed
             // answer text (visible to the user) from accumulated text_delta
             // frames. A whitespace-only delta is NOT an answer — trim before
@@ -2546,7 +2546,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
               // RefPicker mint row offers; the wall points at it, never
               // creates a term). recordCreationsDelivered stays a delivery the
               // first gate names — untouched.
-              const noChannelDelivered =
+              const noChannelDelivered = !result.inquiryProposal &&
                 !askedQuestion &&
                 !surfacedError &&
                 !answerDelivered &&

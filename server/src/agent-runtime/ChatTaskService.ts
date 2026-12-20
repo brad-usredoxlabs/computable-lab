@@ -1,3 +1,5 @@
+import { proposalsFor } from '../knowledge/InquiryProposal.js';
+import { reasoningScope } from '../knowledge/InquiryIntent.js';
 import { committedChat, type WarmRef } from '../ai/warm/ChatWarmup.js';
 import { decisionHistoryKey, recentDecisions } from '../ai/surfaceDiscovery.js';
 import {loadInteractionAdapters} from './InteractionAdapters.js';
@@ -93,6 +95,18 @@ export class ChatTaskService {
      const availableCitations=new Set((await readableCitationReferences(this.ctx)).map(ref=>ref.citationId));
      const usedCitations=[...priorCitations,...(currentAction()?.retrievals?.()??[]).filter(ref=>!knownCitations.has(ref.citationId))];
      if(usedCitations.some(ref=>!availableCitations.has(ref.citationId)))throw new AgentRuntimeError('A retrieved source is no longer available. Read the current sources before continuing.',409);
+     if (result.success && result.reasoningIntent) {
+       const scope = reasoningScope(effectiveContext);
+       if (!thread.scope || !scope || scope.recordId !== thread.scope || currentTurn.mode === 'dialogue') throw new AgentRuntimeError('Open the current project before drafting.');
+       const read = async (id:string) => {
+         const record = await this.ctx.store.get(id);
+         return record && await this.ctx.authorizationService.canAccess(actor,'read',record) ? record : null;
+       };
+       const study = await read(thread.scope);
+       if (!study || token(study) !== scope.revision || object(study.payload).kind !== 'study') throw new AgentRuntimeError('The project changed. Reload before drafting.');
+       const proposal = await proposalsFor(this.ctx.store).compileChat(study,actor,result.reasoningIntent.model,result.reasoningIntent.fields,read);
+       result = {success:true, inquiryProposal:proposal, notes:['Review the proposed reasoning entry below. Nothing has been saved.']};
+     }
      await facets.verifyCurrent();
      if(nativeReads)await nativeReads.verifyCurrent();
      // Persist the durable chat-objective plan BEFORE any navigation. The plan

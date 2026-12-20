@@ -75,3 +75,8 @@
   border-radius: 50%;
 }
 .inq-detail:focus { outline: 1px solid var(--cl-border-strong); outline-offset: 2px; }
+.inq.inq-chat-review { margin: .75rem; padding: 1rem; border: 1px solid var(--cl-border); border-radius: 8px; }
+.inq-chat-review p, .inq-chat-review ul { margin: .4rem 0 .8rem; }
+.inq-chat-review ul { padding-left: 1.25rem; }
+.inq-chat-review fieldset { min-width: 0; padding: 0; border: 0; }
+.inq-chat-review .inq-row { margin-top: .75rem; flex-wrap: wrap; }

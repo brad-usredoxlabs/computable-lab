@@ -19,6 +19,8 @@ export interface Statement {
   basis?: string[]
   revises?: string
   rationale?: string
+  limitations?: string[]
+  uncertainty?: string
   occurredOn?: string
   assessment?: { hypothesisId: string; bearing: typeof bearings[number] }
   outcome?: Array<{ recordId: string; kind: string; sha: string; revisionId?: string }>

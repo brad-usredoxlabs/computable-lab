@@ -26,8 +26,8 @@ function reasoningHistory(value: unknown) {
     for (let i = entries.length - 1; i >= 0 && selected.size < 60; i--) {
       const e = entries[i]!;
       if ((e.type === 'question') !== questions) continue;
-      const { id, type, text, questionId, revises, rationale, occurredOn, assessment } = e;
-      const item = { id, type, text, questionId, revises, rationale, occurredOn,
+      const { id, type, text, questionId, revises, rationale, occurredOn, limitations, uncertainty, assessment } = e;
+      const item = { ref: 'E' + (i + 1), id, type, text, questionId, revises, rationale, occurredOn, limitations, uncertainty,
         ...(type === 'hypothesis' ? { superseded: revised.has(id) } : {}),
         ...(assessment ? { bearing: object(assessment).bearing, hypothesisId: object(assessment).hypothesisId } : {}) };
       const size = JSON.stringify(item).length + 1;
@@ -64,7 +64,7 @@ export async function recordContextFacets(ctx: AppContext, actor: string, contex
       const payload = object(record.payload);
       const value = definition.path.split('.').reduce<unknown>((v, key) => object(v)[key], payload);
       if (definition.projection === 'inquiry') {
-        if (!Array.isArray(value) || !value.length) continue;
+        if ((!Array.isArray(value) || !value.length) && object(context).activeTabKind !== 'project-details') continue;
         observed.set(sourceId, { revision: token(record), hash: contentHash(payload) });
         facets.push({ facet: id, recordId: sourceId, kind: payload.kind, revision: token(record) ?? contentHash(payload),
           meaning: definition.meaning, ...reasoningHistory(value) });

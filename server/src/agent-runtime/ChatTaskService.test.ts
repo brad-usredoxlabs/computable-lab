@@ -266,4 +266,14 @@ it('grounds ordinary project chat in saved reasoning even with blank experimenta
  expect(serialized).not.toContain('Forged history');
  const view = await f.make().attach(f.actor,binding);
  expect(view?.state.tasks[0]?.chatTurn?.sources).toHaveLength(1);
+ const turn={...context,activeTabKind:'project-details',journeyThread:{...context.journeyThread!,messageId:'interpret'}};
+ const result=await f.make().run(f.actor,'Draft an interpretation','analysis',turn,async()=>({
+   success:true,reasoningIntent:{model:'test',fields:{operation:'propose_interpretation',observationIds:['o'],hypothesisId:'h',
+     text:'The readings differ.',limitations:['Single measurement'],uncertainty:'Reproducible?',bearing:'inconclusive'}}
+ }),vi.fn());
+ expect(result.inquiryProposal?.draft).toMatchObject({type:'interpretation',basis:['h','o']});
+ expect(result.reasoningIntent).toBeUndefined();
+ const restored = await f.make().attach(f.actor,binding);
+ expect(restored?.projection.delivery?.payload.result.inquiryProposal).toEqual(result.inquiryProposal);
+ expect((await f.ctx.store.get(studyId))?.payload.inquiry).toEqual(inquiry);
 })

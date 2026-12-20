@@ -28,7 +28,7 @@ import { MaterialUsagePolicyError, normalizeEventGraphMaterialUsage } from '../.
 import { withPlacementInputs } from '../../run-workspace/placementInputs.js';
 import { askInquiry, projectLinks, type InquiryModel } from '../../knowledge/InquiryRead.js';
 import { LOCAL_SCHEMA, ProtocolDesign } from '../../knowledge/ProtocolDesign.js';
-import { InquiryProposals } from '../../knowledge/InquiryProposal.js';
+import { proposalsFor } from '../../knowledge/InquiryProposal.js';
 import { findOutcomes } from '../../knowledge/InquiryOutcome.js';
 import { checkExperimentIntent, prepareInquiry } from '../../knowledge/ProjectInquiry.js';
 import { randomUUID } from 'node:crypto';
@@ -350,7 +350,7 @@ export function createRecordHandlers(
   security?: RecordHandlerSecurityOptions,
   createClock: () => string = () => new Date().toISOString(),
 ) {
-  const inquiryProposals = new InquiryProposals();
+  const inquiryProposals = proposalsFor(store);
   const protocolDesign = new ProtocolDesign(store);
   const resolveRequestUser = async (request: FastifyRequest, reply: FastifyReply): Promise<ResolvedRequestUser | null> => {
     if (!security?.identityService) return { userId: null, isSystem: true };
@@ -494,6 +494,7 @@ export function createRecordHandlers(
           return { experiments };
         }
         if (body.action === 'links') return await projectLinks(study, store, read);
+        if (body.action === 'reject') return inquiryProposals.reject(String(body.proposalId), study, user.userId);
         if (body.action === 'propose') {
           return await inquiryProposals.propose(study, body, user.userId, read, security?.inquiryModel?.());
         }
