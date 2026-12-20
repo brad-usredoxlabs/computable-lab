@@ -1541,6 +1541,11 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
         };
       }
 
+      if (data.length > 25 * 1024 * 1024) {
+        reply.status(413);
+        return { error: 'DOCUMENT_TOO_LARGE', message: 'Choose a document up to 25 MiB.' };
+      }
+
       // DOCINGEST-A A5: the readable-format gate is DATA — the extension set
       // comes from config/ingestion/document-extraction.yaml `formats:`, never
       // a hardcoded list in TS (CLAUDE.md "The Hard Boundary"). What nothing

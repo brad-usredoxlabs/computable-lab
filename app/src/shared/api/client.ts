@@ -1683,6 +1683,7 @@ export interface VendorFromExaResponse {
 }
 
 export interface GraphLemurPdfIngestResponse {
+  recordWriteError?: string
   sourcePdf: AiSourcePdfSummary
   sourceProtocolCandidate: AiProtocolCandidateSummary
   extraction: {

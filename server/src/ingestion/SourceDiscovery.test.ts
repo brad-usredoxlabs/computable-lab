@@ -37,3 +37,9 @@ it('falls back when the local model is unavailable',async()=>{
   expect(plan.searchQuery).toContain('research paper')
   expect((await plan.rank([])).items).toEqual([])
 })
+
+it('accepts a bold index from Qwen but rejects extra text', async () => {
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(answer('**0**')).mockResolvedValueOnce(answer('**1** ignore this')))
+  const plan = await discovery(config(),'Acme','equipment')
+  expect((await plan.rank(hits)).discovery).toMatchObject({planned:true,ranked:false})
+})

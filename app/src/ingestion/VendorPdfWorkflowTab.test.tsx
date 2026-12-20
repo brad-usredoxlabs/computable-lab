@@ -13,8 +13,10 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 const listKindMock = vi.fn()
 const searchMock = vi.fn()
 const ingestMock = vi.fn()
+const uploadMock = vi.fn()
 vi.mock('../shared/api/client', () => ({
   apiClient: {
+    uploadGraphLemurVendorPdf: (...args: unknown[]) => uploadMock(...args),
     listRecordsByKind: (...args: unknown[]) => listKindMock(...args),
     searchGraphLemurVendorPdfs: (...args: unknown[]) => searchMock(...args),
     ingestGraphLemurVendorPdf: (...args: unknown[]) => ingestMock(...args),
@@ -77,7 +79,7 @@ describe('VendorPdfWorkflowTab', () => {
     expect(screen.getByTestId('vendor-pdf-search-input')).toBeDefined()
     // QMS7-9: the standalone surface shows the first-class upload control as
     // a peer of search (mount-level proof it reaches /ingestion/vendor-pdf).
-    expect(screen.getByTestId('vendor-pdf-upload-button').textContent).toBe('Upload a document')
+    expect(screen.getByTestId('vendor-pdf-upload-button').textContent).toBe('Choose files')
     await waitFor(() =>
       expect(screen.getByTestId('recent-vendor-pdf-VPDF-ABC123')).toBeDefined(),
     )
@@ -99,7 +101,22 @@ describe('VendorPdfWorkflowTab', () => {
   it('shows an empty state when no vendor PDFs are ingested', async () => {
     renderTab([])
     await waitFor(() =>
-      expect(screen.getByText('No vendor PDFs ingested yet.')).toBeTruthy(),
+      expect(screen.getByText('No saved documents yet.')).toBeTruthy(),
     )
   })
+})
+it('saves selected files independently, without sending an unrelated web query or dropping later documents', async () => {
+  renderTab([])
+  uploadMock.mockResolvedValueOnce({recordWriteError:'Storage unavailable'})
+    .mockResolvedValueOnce({recordedArtifact:{recordId:'VPDF-two',extractedTextPageCount:0}})
+  fireEvent.change(screen.getByLabelText('Find a source'), {target:{value:'unrelated search'}})
+  const input = screen.getByTestId('vendor-pdf-upload-input') as HTMLInputElement
+  expect(input.multiple).toBe(true)
+  const files = ['one.pdf','two.pdf'].map(name => ({ name, size:1, arrayBuffer:async()=>new Uint8Array([65]).buffer }))
+  fireEvent.change(input,{target:{files}})
+  expect(await screen.findByText('1 of 2 saved')).toBeTruthy()
+  expect(screen.getByText('Storage unavailable')).toBeTruthy()
+  expect(screen.getByText(/No text was extracted/)).toBeTruthy()
+  expect(uploadMock.mock.calls.map(([body])=>body)).toEqual(files.map(file=>({fileName:file.name,contentBase64:'QQ=='})))
+  expect(searchMock).not.toHaveBeenCalled()
 })

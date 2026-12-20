@@ -171,7 +171,7 @@ it('checks saved documents before using an explicit contextual web search', asyn
 it('does not send a pasted document link to search',async()=>{
   searchMock.mockClear()
   renderAt('/ingestion/vendor-pdf')
-  await screen.findByText('No vendor PDFs ingested yet.')
+  await screen.findByText('No saved documents yet.')
   fireEvent.change(screen.getByLabelText('Find a source'),{target:{value:'https://example.org/download?private=1'}})
   fireEvent.click(screen.getByTestId('vendor-pdf-search-submit'))
   expect(await screen.findByText(/Use public search words/)).toBeTruthy()

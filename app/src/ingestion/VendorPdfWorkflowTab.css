@@ -105,3 +105,18 @@
 .vendor-pdf-workflow .vendor-pdf-search__result-build { align-self: center; padding: .6rem .8rem; }
 .vendor-pdf-workflow .vendor-pdf-search h4 { color: var(--cl-text); letter-spacing: normal; }
 .vendor-pdf-workflow .source-preview a { text-decoration: underline; color: var(--cl-accent); }
+.document-upload .vendor-pdf-search__upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  padding: 1.4rem 1rem;
+  background: var(--cl-surface-muted);
+}
+.document-upload small { flex-basis: 100%; color: var(--cl-text-muted); }
+.document-queue { margin-top: .75rem; max-height: 14rem; overflow: auto; font-size: .9rem; }
+.document-queue > div { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .5rem 0; border-top: 1px solid var(--cl-border); }
+.document-queue > div > span:first-child { flex: 1 1 12rem; overflow-wrap: anywhere; }
+.vendor-pdf-workflow .vendor-pdf-search__results { max-height: 45vh; overflow: auto; }
+.vendor-pdf-workflow .vendor-pdf-search__result-wrap { flex-shrink: 0; }

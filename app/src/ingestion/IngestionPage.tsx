@@ -71,9 +71,9 @@ export function IngestionPage() {
       leftPane={
         <div className="ingestion-page" data-testid="ingestion-page">
           <header className="ingestion-page__header">
-            <h1 className="ingestion-page__title">Ingestion</h1>
+            <h1 className="ingestion-page__title">{active === 'vendor-pdf' ? 'Add documents' : 'Ingestion'}</h1>
             <p className="ingestion-page__subtitle">
-              Choose a source for your work. You can review it before making changes.
+              {active === 'vendor-pdf' ? 'Upload files or search for a source. Saving a document leaves protocol drafting for later.' : 'Choose a source for your work. You can review it before making changes.'}
             </p>
           </header>
 

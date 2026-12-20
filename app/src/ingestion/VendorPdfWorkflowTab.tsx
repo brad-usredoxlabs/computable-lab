@@ -11,7 +11,7 @@
  * the right — there is no separate builder routing anymore.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../shared/api/client'
 import { useOptionalOpenTabs } from '../shared/shell/OpenTabsContext'
@@ -48,16 +48,18 @@ export function VendorPdfWorkflowTab() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const generation = useRef(0)
   const loadRecent = useCallback(async () => {
+    const request = ++generation.current
     setLoading(true)
     setError(null)
     try {
       const result = await apiClient.listRecordsByKind('vendor-pdf', 100)
-      setRecent(result.records.map(toVendorPdfRecord))
+      if (request === generation.current) setRecent(result.records.map(toVendorPdfRecord))
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (request === generation.current) setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(false)
+      if (request === generation.current) setLoading(false)
     }
   }, [])
 
@@ -90,7 +92,7 @@ export function VendorPdfWorkflowTab() {
       </JourneyBoard>
 
       <section className="vendor-pdf-workflow__recent" data-testid="vendor-pdf-recent">
-        <h3 className="vendor-pdf-workflow__heading">Recent ingests</h3>
+        <h3 className="vendor-pdf-workflow__heading">Saved documents</h3>
         {error ? (
           <p className="vendor-pdf-workflow__error" data-testid="vendor-pdf-recent-error">
             {error}
@@ -98,7 +100,7 @@ export function VendorPdfWorkflowTab() {
         ) : loading ? (
           <p className="vendor-pdf-workflow__hint">Loading…</p>
         ) : recent.length === 0 ? (
-          <p className="vendor-pdf-workflow__hint">No vendor PDFs ingested yet.</p>
+          <p className="vendor-pdf-workflow__hint">No saved documents yet.</p>
         ) : (
           <div className="vendor-pdf-workflow__list">
             {recent.map((r) => (

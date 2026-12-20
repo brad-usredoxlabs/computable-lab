@@ -25,6 +25,7 @@ import { useCallback, useRef, useState } from 'react'
 import { apiClient } from '../../../shared/api/client'
 import type { GraphLemurPdfSearchResult } from '../../../shared/api/client'
 import { discovery, linkInSearch, matches, SourceChat, SavedMatches, SearchDetails, type SearchInfo, type SearchContext, type SavedSource } from '../../../ingestion/sourceDiscovery'
+import { DocumentUpload } from '../../../ingestion/DocumentUpload'
 import './search.css'
 
 type VendorPdfResult = GraphLemurPdfSearchResult
@@ -142,6 +143,7 @@ export function VendorPdfSearchSection({
 
   const runIngest = useCallback(
     async (result: VendorPdfResult, buildProtocol: boolean = false) => {
+      setLastIngested(null)
       setIngestingUrl(result.url)
       setIngestError(null)
       setIngestNotice(null)
@@ -185,7 +187,7 @@ export function VendorPdfSearchSection({
           // isn't configured (no store). Surface so the user knows the PDF
           // wasn't persisted as a durable first-class record.
           setIngestError(
-            'Ingested but no durable record was written — check that the server workspace is configured.',
+            response.recordWriteError || 'Ingested but no durable record was written — check that the server workspace is configured.',
           )
         }
       } catch (err) {
@@ -284,9 +286,10 @@ export function VendorPdfSearchSection({
   return (
     <section className="vendor-pdf-search" data-testid="vendor-pdf-search">
       {context && <SourceChat purpose={purpose} query={searched || saved.length ? query : ''} info={info} titles={results.map(r=>r.title)}/>}
-      <h4 className="right-panel__heading">{context ? 'Add a source' : 'Vendor PDF search (Exa)'}</h4>
+      {context && !studyId && <DocumentUpload accept={DOCUMENT_ACCEPT} encode={fileToBase64} saved={onIngested} open={context.open}/>}
+      <h4 className="right-panel__heading">{context ? 'Find a document' : 'Vendor PDF search (Exa)'}</h4>
       <p className="vendor-pdf-search__doc-hint" data-testid="vendor-pdf-search-doc-hint">
-        {context ? 'Search saved titles first. If none match, your search words and document type go to Exa.' : 'Add a protocol document (PDF, Word, Markdown, text, or spreadsheet).'}
+        {context ? 'Search saved titles first. If none match, Exa receives your search words and a document type.' : 'Add a protocol document (PDF, Word, Markdown, text, or spreadsheet).'}
       </p>
       <form
         className="vendor-pdf-search__form"
@@ -315,12 +318,12 @@ export function VendorPdfSearchSection({
           disabled={query.trim().length < 2 || searching || context?.loading}
           data-testid="vendor-pdf-search-submit"
         >
-          {searching ? '…' : 'Search'}
+          {searching ? 'Searching…' : 'Search'}
         </button>
       </form>
       {context && <SavedMatches unavailable={unavailable} items={saved} open={context.open} web={()=>void runSearch(true)} disabled={searching}/>}
       <SearchDetails info={info}/>
-      {studyId ? null : (
+      {studyId || context ? null : (
         // STANDALONE ingestion surface: upload is a PEER of search, not a
         // buried fallback. The button opens the file picker; the picker is
         // the control of record (same accept const as bring-back).
