@@ -4136,6 +4136,16 @@ export function createAgentOrchestrator(
             }
 
             if (agentIntent.intent === 'deck_layout') {
+              // Questions take precedence over a layout switch, including on
+              // workspace pages that have no deck to receive the variant.
+              const questions = parseClarificationRequests(submitArgs.clarificationRequests)
+                .map(request => ({ ...request, origin: 'model' as const }));
+              if (questions.length) {
+                const clarification = legacyClarificationFromRequests(questions);
+                onEvent?.({ type: 'tool_result', toolName: submitCall.function.name, success: true, durationMs: 0 });
+                return { success: true, events: [], clarificationRequests: questions,
+                  ...(clarification ? { clarification } : {}) };
+              }
               const variantId = agentIntent.variantId;
               const platformId = agentIntent.platformId ?? context.activeDeckScope?.platformId ?? 'manual';
               const registry = deps.platformRegistry;

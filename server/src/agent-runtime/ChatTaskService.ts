@@ -72,17 +72,31 @@ export class ChatTaskService {
   const projectChat=surface==='analysis' && object(context).activeTabKind==='project-details'
     && !!thread.scope && thread.scope===object(context).studyId && thread.scope===object(context).recordId;
   const documentChatSurface=surface==='ingestion'&&thread.scope==='add-source';
+  // A fresh workspace thread can retain the project scope while the user is
+  // looking at a journey page. Authorize its study independently of the URL.
+  // This enables read-only retrieval without making this page a project editor.
+  let workspaceChat = false;
+  if (!followup && surface === 'analysis' && !object(context).activeTabKind &&
+      object(context).route === origin.pathname && thread.scope && !context.runId && !context.eventGraphId) {
+    const study = await this.ctx.store.get(thread.scope);
+    const revision = study && token(study);
+    if (study && revision && object(study.payload).kind === 'study' &&
+        await this.ctx.authorizationService.canAccess(actor,'read',study)) {
+      workspaceChat = true;
+      if (!sources.some(s => s.recordId === study.recordId)) sources.push({recordId:study.recordId,revision});
+    }
+  }
   // Direct recall has a definitive project source. A generic heading like
   // "research question" can otherwise attach unrelated textbook citations.
   const projectRecall=projectChat && /^(?:what(?: is| are|['’]s)|show(?: me)?|list|remind me of) (?:our|my|the|this project['’]s) (?:project(?:['’]s)? )?(?:(?:saved|current|working|active|recorded|main) )?(?:research questions?|hypothes[ie]s|observations?|predictions?|interpretations?|decisions?|open questions?)(?: (?:in|for) this (?:project|study))?[?.!]*$/i.test(prompt.trim().replace(/\s+/g,' '));
-  if(!followup&&!projectRecall&&(projectChat||documentChatSurface)){
+  if(!followup&&!projectRecall&&(projectChat||workspaceChat||documentChatSurface)){
     emit({type:'status',message:'Searching saved documents…'});
     const prior=state.tasks.find(t=>t.taskId===state.activeTaskId)?.chatTurn?.sources.filter(s=>s.recordId.startsWith('VPDF-'));
     try{
       const found=await documentChat(this.ctx,actor,prompt,
-        projectChat?null:origin.searchParams.get('document'),
+        documentChatSurface?origin.searchParams.get('document'):null,
         prior?.length===1?prior[0]?.recordId:undefined,
-        projectChat?'project-details':'add-source');
+        workspaceChat?'project-workspace-chat':projectChat?'project-details':'add-source');
       library=found.evidence;
       for(const pin of found.pins)if(!sources.some(s=>s.recordId===pin.recordId))sources.push(pin);
     }catch{library={status:'unavailable',documents:[]};}

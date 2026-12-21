@@ -27,7 +27,7 @@ export async function documentChat(
   prompt: string,
   openId: string | null,
   previous?: string,
-  component: 'add-source' | 'project-details' = 'add-source',
+  component: 'add-source' | 'project-details' | 'project-workspace-chat' = 'add-source',
 ) {
   const scope = { transport: 'native', component, componentVersion: '1.0.0' } as const
   const pins: { recordId: string; revision: string }[] = []
@@ -67,8 +67,9 @@ export async function documentChat(
   const focused =
     docs.find((d) => d.recordId === openId) ??
     (refersBack ? docs.find((d) => d.recordId === previous) : undefined)
-  const titleLookup =
-    best === 100 || (best > 0 && /\b(manual|pdf|document|file)\b/.test(normalized) && !refersBack)
+  // A manual workspace is not a request to restrict search to a named manual.
+  const documentMention = /\b(manual(?! bench\b)|pdf|document|file)\b/.test(normalized)
+  const titleLookup = best === 100 || (best > 0 && documentMention && !refersBack)
   const matches = inventoryOnly
     ? docs
     : titleLookup
@@ -110,8 +111,24 @@ export async function documentChat(
   const ids = matches.slice(0, 5).map((d) => d.recordId)
   try {
     if (!inventoryOnly && docs.length) {
-      if (remaining.length) await search(remaining.slice(0, 6).join(' '), ids)
-      else if (ids[0]) await search(ids[0], [ids[0]], 'related')
+      if (remaining.length) {
+        const query = remaining.slice(0, 6).join(' ')
+        await search(query, ids)
+        // Lexical search ANDs every word. Navigation and background details
+        // can drown out the subject of a compound question. Retry at most
+        // twice, with the same source restrictions, never on a single word.
+        if (!passages.size && !titleLookup) {
+          const question = words(prompt.split(/[?!\n]/, 1)[0] ?? '').filter(w => !filler.has(w))
+          if (question.length > 2) {
+            const last = question.at(-1)!
+            const pairs = new Set([question.at(-2)! + ' ' + last, question[0]! + ' ' + last])
+            for (const pair of pairs) {
+              if (passages.size) break
+              if (pair !== query) await search(pair, ids)
+            }
+          }
+        }
+      } else if (ids[0]) await search(ids[0], [ids[0]], 'related')
     }
   } catch {
     evidence.status = 'partial'

@@ -79,7 +79,11 @@ function isInventoryDepthRequest(request: AgentClarificationRequest): boolean {
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
-  if (!/(aliquot|inventory|vial|source)/.test(text)) return false;
+  // "Source column" is an address question, independent of inventory selection.
+  const inventoryText = request.kind === 'well-selection'
+    ? text.replace(/\bsource\s+(?=(?:column|row|well|position)s?\b)/g, '')
+    : text;
+  if (!/(aliquot|inventory|vial|source)/.test(inventoryText)) return false;
   return /(which|should|search|available|look for|use)/.test(text);
 }
 

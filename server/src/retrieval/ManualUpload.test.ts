@@ -168,6 +168,53 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
     })
     await ctx.authorizationService.ensureOwnerPolicy(study, actor)
     const project = { ...binding, scope: studyId, threadId: 'project-library-test' }
+    const fresh = { ...project, threadId: 'fresh-workspace-chat' }
+    const route = '/lab/labware/new'
+    const workspace = {
+      labwares: [],
+      availableVerbs: [],
+      eventSummary: '',
+      route,
+      candidate: 'Unrelated product',
+      journeyThread: { ...fresh, messageId: 'fresh-first', originRoute: route + '?journeyMap=older-task' },
+    }
+    const emit = vi.fn()
+    const first = await service.run(
+      actor,
+      'What is the departure time for vehicles?',
+      'analysis',
+      workspace,
+      async (_emit, _instruction, effective) => {
+        expect(buildVolatileContextMessage(effective!)).toContain('08:45')
+        return { success: true, notes: ['Workspace discussion'] }
+      },
+      emit,
+    )
+    expect(emit).toHaveBeenCalledWith({ type: 'status', message: 'Searching saved documents…' })
+    expect(first.sourceCitations?.some((c) => c.locator.anchor.pageNumber === 2)).toBe(true)
+    const pins = (await service.attach(actor, fresh))?.state.tasks[0]?.chatTurn?.sources
+    expect(pins?.map((s) => s.recordId)).toEqual([studyId, expect.stringMatching(/^VPDF-/)])
+    const compound = await service.run(
+      actor,
+      'Can you navigate to the route view and show North Pier? Here are the assumptions: manual bench and photography.',
+      'analysis',
+      {
+        ...workspace,
+        journeyThread: {
+          ...workspace.journeyThread,
+          threadId: 'another-fresh-thread',
+          messageId: 'next-first',
+        },
+      },
+      async (_emit, _instruction, effective) => {
+        const message = buildVolatileContextMessage(effective!) ?? ''
+        expect(message).toContain('North Pier')
+        expect(message).not.toContain('mountain landscapes')
+        return { success: true, notes: ['Route discussion'] }
+      },
+      vi.fn(),
+    )
+    expect(compound.sourceCitations?.length).toBeGreaterThan(0)
     const projectMessages: string[] = []
     for (const [i, prompt] of [
       'Can you see the ferry manual?',
