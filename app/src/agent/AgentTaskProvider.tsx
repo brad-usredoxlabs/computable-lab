@@ -43,7 +43,7 @@ interface TaskController {
   registerWorkingFlush:(flush:()=>Promise<void>)=>()=>void
   flushWorkingEdits:()=>Promise<void>
   prepareTurn:(binding:AgentTaskView['state']['binding'],purpose?:TaskTurn['purpose'])=>Promise<TaskTurn|undefined>
-  compose:(operation:'start'|'compile'|'reject',instruction?:string)=>Promise<void>
+  compose:(operation:'start'|'compile'|'reject'|'defer',instruction?:string)=>Promise<void>
   draftTransport:NativeDraftTransport
   dependency:(bindingId:string,query:string,slotId?:string)=>Promise<void>
   launchCreation:(adapterId:string,creationIndex:number)=>Promise<void>
@@ -327,13 +327,15 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
       return next
     }catch(cause){if(ownership===observed.current){await refresh().catch(()=>{});setError((cause as Error).message)}throw cause}
   },[adopt,refresh])
-  const compose=useCallback(async(operation:'start'|'compile'|'reject',instruction?:string)=>{
+  const compose=useCallback(async(operation:'start'|'compile'|'reject'|'defer',instruction?:string)=>{
     await writes.current
     const state=current.current,task=state&&taskOf(state),plan=task?.composition
     if(!state||!task||!plan)throw new Error('The compiled journey is unavailable.')
     const owner=observed.current
-    setLoading(true);setError('')
-    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:uuidv4(),...(operation==='start'?{reviewHash:plan.reviewHash}:{}),...(instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start')}
+    if(operation==='defer'&&(!instruction||task.currentActionId!==instruction))return
+    if(operation!=='defer')setLoading(true)
+    setError('')
+    try{const next=await agentTaskApi.composition(state.state.conversationId,operation,{taskId:task.taskId,expectedRevision:state.state.revision,commandId:uuidv4(),...(operation==='start'?{reviewHash:plan.reviewHash}:{}),...(operation==='defer'&&instruction?{actionId:instruction}:instruction?{instruction}:{})});if(owner===observed.current)adopt(next,operation==='start'||operation==='defer')}
     catch(cause){if(owner===observed.current)setError((cause as Error).message);throw cause}
     finally{if(owner===observed.current)setLoading(false)}
   },[adopt])

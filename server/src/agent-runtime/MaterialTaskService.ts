@@ -128,7 +128,12 @@ export class MaterialTaskService {
   }
   async linkReview(id: string, taskId: string, actionId: string, review: ReviewReference, values: Record<string,unknown>) {
     return this.locked(id, async () => {
-      const state = await this.runtime.get(id), task = this.task(state,taskId), action = this.action(task,actionId);
+      const state = await this.runtime.get(id), task = this.task(state,taskId);
+      const held=task.actions.find(a=>a.actionId===actionId);
+      if(held?.status==='suspended'&&held.intakeDeferred){
+        return this.runtime.linkParkedReview(id,taskId,actionId,{draftId:review.draftId,revision:review.revision,reviewHash:review.reviewHash},values);
+      }
+      const action=this.action(task,actionId);
       if (action.status !== 'pending') throw new AgentRuntimeError('This intake is already being saved.');
       // A download that finishes after the scientist switched to pasted
       // specifications must not replace that newer source choice.
@@ -141,8 +146,11 @@ export class MaterialTaskService {
   }
   async acquire<T>(id:string,taskId:string,actionId:string,reuse:boolean,work:()=>Promise<T>):Promise<T|Awaited<ReturnType<MaterialTaskService['review']>>>{
     await this.runtime.get(id);
-    return withFileLock(join(this.root,'_tasks',this.actor,`${id}.extract.lock`),async()=>{
-      const state=await this.runtime.get(id),task=this.task(state,taskId),action=this.action(task,actionId);
+    return withFileLock(join(this.root,'_tasks',this.actor,`${id}.${contentHash(actionId)}.extract.lock`),async()=>{
+      const state=await this.runtime.get(id),task=this.task(state,taskId);
+      const held=task.actions.find(a=>a.actionId===actionId);
+      if(held?.intakeDeferred&&held.status==='suspended')return work();
+      const action=this.action(task,actionId);
       if(reuse&&(action.review||action.workingValues.nativeReview)){const restored=await this.review(id);if(restored)return restored}
       if(action.status!=='pending')throw new AgentRuntimeError('This intake is already being saved.');
       return work();

@@ -1,4 +1,4 @@
-import {jobKey,pendingProductJob,productNotices,subscribeJobs} from '../../shared/api/productJobs'
+import {dismissJob,jobKey,pendingProductJob,productNotices,subscribeJobs} from '../../shared/api/productJobs'
 import { useSyncExternalStore, useEffect, useId, useRef, useState } from 'react'
 import type { VendorExaHit } from '../../shared/api/client'
 import { vendorProductApi } from '../../shared/api/vendorProductClient'
@@ -17,6 +17,11 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
   const taskLink=interaction?{conversationId:interaction.conversationId,taskId:interaction.taskId,actionId:interaction.actionId}:undefined
   const target={url:candidate.url,...(taskLink?{task:taskLink}:{})}
   const progress=useSyncExternalStore(subscribeJobs,productNotices).find(n=>n.key===jobKey(target))
+  const owner=task?.view?.state.tasks.find(t=>t.taskId===interaction?.taskId)
+  const action=owner?.actions.find(a=>a.actionId===interaction?.actionId)
+  const next=task?.view?.projection.nextAfterIntake
+  const canMove=Boolean(next&&action&&interaction?.workingValues.vendorCandidate&&!action.intakeDeferred)
+  const advancing=useRef(false)
   const pendingPaste=interaction?.workingValues.pastedSource as {text?:string;url?:string}|null|undefined
   const [policy,setPolicy]=useState<ProductIntakePolicy|null>(null), [data,setData]=useState<ProductExtraction|null>(null)
   const [mappings,setMappings]=useState<ProductReview['mappings']>([]), [ontologyLinks,setOntologyLinks]=useState<ProductReview['ontologyLinks']>([])
@@ -32,7 +37,19 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
   const initialRequest=useRef<Promise<ProductExtraction>|null>(null)
   const acceptRequest=useRef<{hash:string;promise:Promise<ProductAccepted>}|null>(null)
   const acceptedCallback=useRef(onAccepted), mayAutoComplete=useRef(autoComplete)
-  acceptedCallback.current=onAccepted;mayAutoComplete.current=autoComplete&&!paused
+  acceptedCallback.current=onAccepted;mayAutoComplete.current=autoComplete&&!paused&&!action?.intakeDeferred&&!canMove
+  function moveOn(){
+    if(!task||!action||!canMove||advancing.current)return
+    advancing.current=true
+    void task.compose('defer',action.actionId).catch(cause=>{
+      if(mounted.current)setError((cause as Error).message)
+    })
+  }
+  // Only leave once the server acknowledges the job. Restored reviews,
+  // edits and manually supplied sources stay open for the user.
+  useEffect(()=>{
+    if(progress&&!progress.done&&canMove&&!paused&&!data&&!requestGeneration.current&&!action?.review)moveOn()
+  },[progress,canMove,paused,data,action?.review])
   function displayExtraction(result:ProductExtraction,preserveReviewedFields=false){
     const suggested=result.suggestedMappings??result.candidate.facts.map(fact=>({factId:fact.id,field:fact.field,value:fact.value}))
     const proposed=preserveReviewedFields&&data?retainProductMappings(suggested,mappings,data.candidate.facts):suggested
@@ -67,7 +84,22 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
     if(pendingPaste&&!pendingProductJob(target)){setBusy('');return()=>{current=false;mounted.current=false}}
     if(!initialRequest.current){
       controller.current=new AbortController()
-      initialRequest.current=pendingProductJob(target)?vendorProductApi.extract({...target,title:candidate.title},controller.current.signal):taskLink?agentTaskApi.review(taskLink.conversationId).then(restored=>restored??vendorProductApi.extract({url:candidate.url,title:candidate.title,...(candidate.snippet?{snippet:candidate.snippet}:{}),task:taskLink},controller.current!.signal)):vendorProductApi.extract({url:candidate.url,title:candidate.title,...(candidate.snippet?{snippet:candidate.snippet}:{})},controller.current.signal)
+      const signal=controller.current.signal
+      const extract=()=>vendorProductApi.extract({...target,title:candidate.title,...(candidate.snippet?{snippet:candidate.snippet}:{})},signal)
+      // A linked draft outlives the transient job that produced it.
+      const restore=async()=>{
+        if(!taskLink)return extract()
+        const pending=pendingProductJob(target)
+        if(pending&&!(action?.intakeDeferred&&action.review))return extract()
+        const saved=await agentTaskApi.review(taskLink.conversationId)
+        if(!saved)return extract()
+        if(pending&&pendingProductJob(target)===pending){
+          sessionStorage.removeItem(jobKey(target))
+          dismissJob(jobKey(target))
+        }
+        return saved
+      }
+      initialRequest.current=restore()
     }
     void initialRequest.current.then(async result=>{
       if(!current||!mounted.current||generation!==requestGeneration.current)return
@@ -149,6 +181,8 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
     <TaskSurfaceContext summary={`Review ${candidate.title}`} fields={{productUrl:candidate.url,extractionId:data?.extractionId,mappings,ontologyLinks,diagnostics:compiled?.diagnostics}}/>
     <div className="material-acquisition__content">
       <button type="button" disabled={busy.startsWith('Saving')} onClick={onBack}>Back to search</button>
+      {canMove&&<p><button className="material-acquisition__confirm" type="button" onClick={()=>{advancing.current=false;moveOn()}}>Review later and continue to {next}</button></p>}
+      {action?.intakeDeferred&&<p role="status">You’re back at the product review. Check the draft before saving to finish this step.</p>}
       <h2>Review recovered material</h2><p>{candidate.title}</p><p><a href={candidate.url} target="_blank" rel="noreferrer">Source page</a></p>
       <p>If downloads are blocked or the specifications are in a page table, paste the copied text.</p>
       <button type="button" disabled={completed||busy.startsWith('Saving')||busy.startsWith('Extracting pasted')} onClick={openPaste}>Paste specifications</button>
@@ -169,7 +203,7 @@ export function VendorProductReview({candidate,onBack,onAccepted,autoComplete=fa
       {busy&&<p role="status">{progress?.message??busy}</p>}
       {busy&&taskLink&&!busy.startsWith('Saving')&&<p>Intake continues in the background. You can leave this page and return to the journey for review.</p>}
       {data&&<>
-        {data.requiresReview&&<p>Product details from the selected result, URL, or an earlier review are filled in. Review them before saving.</p>}
+        {data.requiresReview&&<p>Check the proposed fields and source warnings before saving.</p>}
         {materialOnly&&<p role="status">The material concept can be saved with the recovered facts. Vendor and catalog number are needed only to create a linked product. All scraped details and source evidence are retained.</p>}
         <p>Missing details can be added later. Product name, molecular weight, solubility, package size, grade, storage, and ontology links are optional.</p>
         {policy&&<ProductFieldChoices data={data} policy={policy} mappings={mappings} onChange={edit} disabled={!!busy}/>}

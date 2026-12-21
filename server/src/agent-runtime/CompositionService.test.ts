@@ -1,3 +1,5 @@
+import {vendorReview} from './vendorReviewFixture.js';
+import {MaterialTaskService} from './MaterialTaskService.js';
 import {afterEach,expect,it,vi} from 'vitest';
 import {join} from 'node:path';
 import {recordHarness,create} from '../contracts/recordHarness.js';
@@ -262,3 +264,49 @@ it('rechecks an old blocked project plan without starting it or asking a model t
  expect(fresh.state.tasks[0]!.actions).toEqual([]);
  expect(f.compile).not.toHaveBeenCalled();
 });
+
+it.each([true,false])('parks intake only for independent steps and resumes before final compilation (dependent=%s)',async dependent=>{
+ const f=await setup(false,false,true);
+ if(!dependent)delete f.proposal.steps[1]!.after;
+ const {taskId}=f;
+ let view=await f.start();
+ const actionId=view.state.tasks[0]!.currentActionId!;
+ expect(Boolean(view.projection.nextAfterIntake)).toBe(!dependent);
+ view=await f.controller().dispatch(f.id,'update',{taskId,actionId,workingValues:{vendorCandidate:{url:'https://vendor.example/item'}},expectedRevision:view.state.revision}) as typeof view;
+ const request={taskId,actionId,expectedRevision:view.state.revision,commandId:'park'};
+ if(dependent){await expect(f.make().defer(f.id,request)).rejects.toThrow(/remaining steps/);return}
+ view=await f.make().defer(f.id,request);
+ expect(view.state.tasks[0]!.actions[0]).toMatchObject({status:'suspended',intakeDeferred:true});
+ expect(view.state.tasks[0]!.composition!.steps[0]!.result).toBeUndefined();
+ const second=view.state.tasks[0]!.currentActionId!;
+ expect(second).not.toBe(actionId);
+ expect((await f.make().defer(f.id,request)).state.tasks[0]!.currentActionId).toBe(second);
+ await create(f.ctx,'material',{kind:'material',id:'MAT-PLAN-SECOND',name:'second ingredient',domain:'chemical'});
+ await create(f.ctx,'material',{kind:'material',id:'MAT-PLAN-FIRST',name:'first ingredient',domain:'chemical'});
+ view=await f.controller().dispatch(f.id,'select',{taskId,actionId:second,expectedRevision:view.state.revision,recordId:'MAT-PLAN-SECOND'}) as typeof view;
+ view=await f.make().get(f.id);
+ expect(view.state.tasks[0]!.currentActionId).toBe(actionId);
+ expect(f.compile).not.toHaveBeenCalled();
+ view=await f.controller().dispatch(f.id,'select',{taskId,actionId,expectedRevision:view.state.revision,recordId:'MAT-PLAN-FIRST'}) as typeof view;
+ expect(view.state.tasks[0]!.composition!.status).toBe('completed');
+ expect(f.compile).toHaveBeenCalledTimes(1);
+})
+
+it('attaches a finished background draft without moving the active project form',async()=>{
+ const f=await setup(true,false,true);
+ delete f.proposal.steps[1]!.after;
+ const {taskId}=f;
+ let view=await f.start();
+ const actionId=view.state.tasks[0]!.currentActionId!;
+ const vendorCandidate={url:'https://vendor.example/reagent'};
+ view=await f.controller().dispatch(f.id,'update',{taskId,actionId,workingValues:{vendorCandidate},expectedRevision:view.state.revision}) as typeof view;
+ view=await f.make().defer(f.id,{taskId,actionId,expectedRevision:view.state.revision,commandId:'park'});
+ const active=view.state.tasks[0]!.currentActionId!;
+ expect(active).not.toBe(actionId);
+ const review=await vendorReview(f);
+ await new MaterialTaskService(f.ctx,f.root,f.actor,f.compile).linkReview(f.id,taskId,actionId,review,{vendorCandidate,extractionId:'XDR-TASK'});
+ const restored=await f.make().get(f.id);
+ expect(restored.state.tasks[0]!.currentActionId).toBe(active);
+ expect(restored.state.tasks[0]!.actions.find(a=>a.actionId===actionId)).toMatchObject({review,status:'suspended'});
+ expect(f.compile).not.toHaveBeenCalled();
+})

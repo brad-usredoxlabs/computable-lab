@@ -22,8 +22,8 @@ export function suggestedProductMappings(candidate: ProductCandidate, policy: Pr
     value: typeof fact.value === 'number' && fact.unit ? fact.value * (policy.fields[fact.field]?.sourceUnitScales?.[fact.unit] ?? 1) : fact.value,
   }));
 }
-export function validateProductEvidence(candidate: ProductCandidate, sources: ProductSource[]): string[] {
-  const errors: string[] = [], ids = new Set<string>(), policy = productIntakePolicy();
+export function validateProductEvidence(candidate: ProductCandidate, sources: ProductSource[], policy=productIntakePolicy()): string[] {
+  const errors: string[] = [], ids = new Set<string>();
   for (const fact of candidate.facts) {
     if (ids.has(fact.id)) errors.push(`Duplicate fact id: ${fact.id}`);
     ids.add(fact.id);
@@ -47,6 +47,26 @@ export function validateProductEvidence(candidate: ProductCandidate, sources: Pr
   }
   return errors;
 }
+// Never persist unsupported values as facts. Ambiguous IDs cannot safely
+// identify either fact, so exclude every occurrence of a duplicate.
+export function supportedProductFacts(candidate:ProductCandidate,sources:ProductSource[]){
+  const ids=new Set<string>(),duplicates=new Set<string>();
+  for(const fact of candidate.facts){
+    if(ids.has(fact.id))duplicates.add(fact.id);
+    ids.add(fact.id);
+  }
+  const omitted=new Set<string>(),policy=productIntakePolicy();
+  const facts=candidate.facts.filter(fact=>{
+    if(!duplicates.has(fact.id)&&!validateProductEvidence({facts:[fact],warnings:[]},sources,policy).length)return true;
+    omitted.add(fact.field);
+    return false;
+  });
+  if(omitted.size){
+    candidate.facts=facts;
+    candidate.warnings.push('Review required. Omitted fields with unverified evidence or duplicate IDs — '+[...omitted].join(', ')+'. Check the original documents before saving.');
+  }
+  return omitted.size>0;
+}
 export async function extractProductCandidate(ctx: AppContext, actor: string, input: { url: string; title: string }, sources: ProductSource[], ai: { client: InferenceClient; inference: InferenceConfig }, previousReview?: { mappings: ProductReview['mappings']; facts: ProductFact[] }):Promise<{extractionId:string;candidate:ProductCandidate;sources:ProductSource[];policy:ProductIntakePolicy;ontologyLinks:ProductReview['ontologyLinks'];suggestedMappings:ProductReview['mappings'];requiresReview?:boolean}> {
   if(ctx.store.transactionRequest&&!ctx.store.activeTransaction?.()&&!ctx.store.preparingRecords?.())return prepareRecordDecision(ctx.store,{input:{actor,input,sources,previousReview},message:'extractProductCandidate',actorId:actor},()=>extractProductCandidate(ctx,actor,input,sources,ai,previousReview));
 
@@ -61,6 +81,9 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
     return { ...page, text };
   }) }));
   const request = {
+    // Match protocol extraction on compatible servers unless the lab explicitly
+    // configured a thinking profile for this model.
+    ...(ai.inference.provider==='openai-compatible'&&!thinking.resolved.level&&ai.inference.enableThinking===undefined?{enableThinking:false}:{}),
     ...thinking.resolved.params, model: ai.inference.model,
     response_format: { type: 'json_object' as const },
     ...(ai.inference.maxTokens !== undefined ? { max_tokens: ai.inference.maxTokens } : {}),
@@ -79,6 +102,7 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       const candidate = JSON.parse(json) as ProductCandidate;
       const valid = ctx.validator.validate(candidate, INTAKE_SCHEMA);
       if (!valid.valid) throw new Error(`Product candidate schema: ${JSON.stringify(valid.errors)}`);
+      const omitted = supportedProductFacts(candidate,supplied);
       const errors = validateProductEvidence(candidate, supplied);
       if (errors.length) throw new Error(errors.join('; '));
       if (remaining <= 0) candidate.warnings.push('The extraction input reached its text limit. Review source coverage against the stored originals.');
@@ -103,7 +127,7 @@ export async function extractProductCandidate(ctx: AppContext, actor: string, in
       const suggestedMappings = retainProductMappings(withOptions, previousReview?.mappings ?? [], previousReview?.facts);
       const hasSearchEvidence = candidate.facts.some(fact => sources.find(source => source.id === fact.evidence.sourceId)?.retrievalMethod === 'search-result');
       const packageSizes = new Set(suggestedMappings.filter(row => row.field === 'package_size' && row.value !== '').map(row => row.value));
-      const requiresReview = hasSearchEvidence || packageSizes.size > 1 || defaults.length > 0 || JSON.stringify(suggestedMappings) !== JSON.stringify(extractedMappings);
+      const requiresReview = omitted || hasSearchEvidence || packageSizes.size > 1 || defaults.length > 0 || JSON.stringify(suggestedMappings) !== JSON.stringify(extractedMappings);
       const declared=Object.fromEntries(policy.identity.fields.map(field=>{
         const values=[...new Set(suggestedMappings.filter(mapping=>mapping.field===field&&mapping.value!=='').map(mapping=>String(mapping.value)))];
         return [field,values.length===1?values[0]:undefined];

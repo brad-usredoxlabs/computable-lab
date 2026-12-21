@@ -22,7 +22,7 @@ export interface TaskAction {
   workflow?:import("../../../server/src/agent-runtime/WorkflowAdmissionTypes").WorkflowBinding
   workspaceSourceActionId?:string
   componentTransition?:{sourceActionId:string;transitionId:string;inputs:Record<string,unknown>}
-  surfaceId?:string;compositionStep?:string;compositionId?:string
+  surfaceId?:string;intakeDeferred?:boolean;compositionStep?:string;compositionId?:string
   boundResult?:{type:string;references:Record<string,{recordId:string;recordKind:string;revision:string}>}
   parent?:{actionId:string;slotId:string;bindingId:string}
   revisionReturnTo?:string
@@ -39,7 +39,7 @@ export interface ComponentContext {
 }
 export interface AgentTaskView {
   state:{conversationId:string;revision:number;activeTaskId:string|null;binding:{endpoint:ApplianceEndpoint;threadId:string;scope?:string};tasks:Array<{taskId:string;prompt?:string;status:string;context:Record<string,unknown>;currentActionId?:string;actions:TaskAction[];composition?:TaskComposition;promptJourney?:TaskPromptJourney;chatTurn?:TaskChatTurn;turns?:TaskChatTurn[]}>}
-  projection:{workspaceProjection?:{key:string;sessionDocument:import('../shared/session/sessionYaml').SessionDocument};componentSourceActionId?:string;journeyDefinition?:string;journey?:import('../../../server/src/journeys/types').JourneyView;creationRequests?:Array<{adapterId:string;creationIndex:number;name:string}>;route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
+  projection:{nextAfterIntake?:string;workspaceProjection?:{key:string;sessionDocument:import('../shared/session/sessionYaml').SessionDocument};componentSourceActionId?:string;journeyDefinition?:string;journey?:import('../../../server/src/journeys/types').JourneyView;creationRequests?:Array<{adapterId:string;creationIndex:number;name:string}>;route:string;originRoute:string;binding:AgentTaskView['state']['binding'];taskId:string;turnPurpose?:TaskTurn['purpose'];delivery?:{payload:TaskDelivery;mode:'dialogue'|'preview'};proposal?:TaskDelivery}
 }
 
 /** Durable multi-step plan compiled from an ordinary chat objective. Step

@@ -1,3 +1,5 @@
+import * as productJobs from '../../shared/api/productJobs'
+import {agentTaskApi} from '../../shared/api/agentTaskClient'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { VendorProductReview } from './VendorProductReview'
@@ -264,4 +266,20 @@ it.each([false,true])('restores manual fields without blanking supplied values (
  await waitFor(()=>expect(vendorProductApi.compile).toHaveBeenCalled())
  const mappings=vi.mocked(vendorProductApi.compile).mock.calls[0]![0].mappings
  expect(new Set(mappings.map(row=>row.factId)).size).toBe(mappings.length)
+})
+
+it('moves on at job acknowledgement without accepting the product',async()=>{
+ const task={conversationId:'CNV',taskId:'TASK',actionId:'ACTION'}
+ const compose=vi.fn().mockResolvedValue(undefined)
+ const owner={taskId:'TASK',actions:[{actionId:'ACTION'}]}
+ controllerState.current={compose,interaction:{...task,workingValues:{vendorCandidate:candidate}},
+   view:{state:{tasks:[owner]},projection:{nextAfterIntake:'Another choice'}}}
+ const review=vi.spyOn(agentTaskApi,'review').mockResolvedValue(null)
+ const notices=vi.spyOn(productJobs,'productNotices').mockReturnValue([{key:productJobs.jobKey({task,url:candidate.url}),user:null,route:'/',message:'Intake queued',done:false}])
+ try{
+   vi.mocked(vendorProductApi.extract).mockReturnValue(new Promise(()=>{}))
+   render(<VendorProductReview candidate={candidate} autoComplete onBack={vi.fn()} onAccepted={vi.fn()}/>)
+   await waitFor(()=>expect(compose).toHaveBeenCalledWith('defer','ACTION'))
+   expect(vendorProductApi.accept).not.toHaveBeenCalled()
+ }finally{review.mockRestore();notices.mockRestore()}
 })

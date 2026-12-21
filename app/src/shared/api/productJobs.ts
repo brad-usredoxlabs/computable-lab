@@ -45,6 +45,7 @@ export async function backgroundIntake(body:Target & {title:string;documentUrl?:
     notices=[...notices.filter(n=>n.key!==key),{key,user,route,message,done}]
     listeners.forEach(fn=>fn())
   }
+  notify('Intake queued')
   try{
     for(;;){
       if(getCurrentUserId()!==user)throw new Error('Reopen the review as the original user.')

@@ -47,7 +47,7 @@ export async function taskFacts(ctx:JourneyReadContext,_definition:Definition,ro
  async function make(action:RuntimeAction){
   const step=fact('action:'+action.actionId,action.adapterId??'unregistered');
   step.current=task!.currentActionId===action.actionId;step.waiting=action.status==='suspended';step.cancelled=action.status==='cancelled';
-  step.detail=action.status==='saving'?'The accepted review is saving. Inspect the existing operation before retrying.':step.waiting?'The parent form and unfinished values are retained while its dependency is resolved.':action.review?'A native review is ready. Opening this board does not accept it.':'Unfinished values remain with the native tool.';
+  step.detail=step.waiting&&action.intakeDeferred?'Product review deferred. The journey will return to this draft before completion.':action.status==='saving'?'The accepted review is saving. Inspect the existing operation before retrying.':step.waiting?'The parent form and unfinished values are retained while its dependency is resolved.':action.review?'A native review is ready. Opening this board does not accept it.':'Unfinished values remain with the native tool.';
   if(['consumed','result-ready'].includes(action.status)){
    if(action.boundResult){
     step.verified=await evidence(action);

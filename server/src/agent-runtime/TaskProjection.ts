@@ -1,3 +1,4 @@
+import {independentAfterIntake} from './compositionTypes.js';
 import {createHash} from 'node:crypto';
 // RFC 9562 UUID v5, URL namespace; matches the browser's uuid.v5 placement key.
 export function placementUuid(value:string){
@@ -79,7 +80,8 @@ export function projectAgentTask(ctx:Pick<AppContext,'schemaDir'>,state:AgentTas
  const delivery=decorate(selectedDelivery),projectedProposal=decorate(proposal),journeyDefinition=taskJourneyDefinition(task);
  const awaiting=proposal&&(hasNativeTaskProposal(proposal.result as AgentResult)||Boolean((proposal.result as AgentResult).clarificationRequests?.length||(proposal.result as AgentResult).sequenceProposal));
  const turnPurpose=action||componentSource||latestTurn?.phase==='compiling'||task.chatTurn?.phase==='compiling'?'continue':awaiting?'revise':'new-task';
- return {state,projection:{route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(workspace.sessionDocument?{workspaceProjection:workspace}:{}),...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
+ const nextIntake=independentAfterIntake(task.composition,task.actions,action);
+ return {state,projection:{...(nextIntake?{nextAfterIntake:nextIntake.query}:{}),route:url.pathname+url.search+url.hash,originRoute:String(task.context.originRoute),binding:state.binding,taskId:task.taskId,turnPurpose,...(workspace.sessionDocument?{workspaceProjection:workspace}:{}),...(componentSource?{componentSourceActionId:componentSource.actionId}:{}),...(journeyDefinition?{journeyDefinition}:{}),...(!action&&Array.isArray(task.context.nativeCreationRequests)&&task.status!=='completed'?{creationRequests:task.context.nativeCreationRequests as Array<{adapterId:string;creationIndex:number;name:string}>}:{}),...(delivery?{delivery:{payload:delivery,mode}}:{}),...(!action&&mode==='dialogue'&&projectedProposal&&!((task.context.nativeCreationRequests as unknown[])?.length)?{proposal:projectedProposal}:{})}};
 }
 
 /** Shared restoration for chat and surface adapters. This reconciles metadata

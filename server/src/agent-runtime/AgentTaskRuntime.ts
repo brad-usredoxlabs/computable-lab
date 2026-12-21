@@ -1,5 +1,5 @@
 import {resolveWorkflow} from "./WorkflowAdmission.js";
-import type {CompositionState,CompositionReturn} from './compositionTypes.js';
+import {independentAfterIntake,readyForReview,actionInComposition,type CompositionState,type CompositionReturn} from './compositionTypes.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -93,7 +93,12 @@ export class AgentTaskRuntime {
           (plan.status==='running'&&!plan.steps.some(step=>step.id===plan.currentStep))||
           plan.steps.some(step=>step.status==='completed'&&!step.result)||
           task.actions.some(action=>action.compositionStep&&![...(task.compositionHistory??[]),plan].some(owner=>(!action.compositionId||owner.id===action.compositionId)&&owner.steps.some(step=>step.id===action.compositionStep))))throw new AgentRuntimeError('The saved composition identities or result references are inconsistent.',503);
-        let pending=false;for(const step of plan.steps){if(step.status==='pending')pending=true;else if(pending)throw new AgentRuntimeError('The saved composition result order is inconsistent.',503);}
+        let pending=false;
+        for(const step of plan.steps){
+          const parked=task.actions.some(a=>a.intakeDeferred&&a.compositionStep===step.id&&actionInComposition(a,plan));
+          if(step.status==='pending'){if(!parked)pending=true}
+          else if(pending||!readyForReview(plan,step.id))throw new AgentRuntimeError('The saved composition result order is inconsistent.',503);
+        }
       }
       for(const action of task.actions){
         if(action.componentTransition&&(!actions.has(action.componentTransition.sourceActionId)||action.componentTransition.sourceActionId===action.actionId))throw new AgentRuntimeError('The saved component source is inconsistent.',503);
@@ -101,7 +106,9 @@ export class AgentTaskRuntime {
         while(source){if(componentSeen.has(source))throw new AgentRuntimeError('The saved component source chain is inconsistent.',503);componentSeen.add(source);source=actions.get(source)?.componentTransition?.sourceActionId}
         const seen=new Set([action.actionId]);let parent=action.parent;
         while(parent){const next=actions.get(parent.actionId);if(!next||seen.has(next.actionId))throw new AgentRuntimeError('The saved interaction dependency chain is inconsistent.',503);seen.add(next.actionId);parent=next.parent}
-        if(action.status==='suspended'&&!task.actions.some(child=>(child.parent?.actionId===action.actionId||child.revisionReturnTo===action.actionId)&&['pending','suspended','saving','result-ready'].includes(child.status))&&!((task.currentActionId??task.context.componentSourceActionId)&&componentActionsConnected(task,action.actionId,String(task.currentActionId??task.context.componentSourceActionId))))throw new AgentRuntimeError('A suspended interaction has no pending dependency or retained component.',503);
+        const parked=action.intakeDeferred&&plan?.status==='running'&&actionInComposition(action,plan)&&
+          plan.steps.some(s=>s.id===action.compositionStep&&s.component==='material-acquisition'&&s.status==='pending');
+        if(action.status==='suspended'&&!parked&&!task.actions.some(child=>(child.parent?.actionId===action.actionId||child.revisionReturnTo===action.actionId)&&['pending','suspended','saving','result-ready'].includes(child.status))&&!((task.currentActionId??task.context.componentSourceActionId)&&componentActionsConnected(task,action.actionId,String(task.currentActionId??task.context.componentSourceActionId))))throw new AgentRuntimeError('A suspended interaction has no pending dependency or retained component.',503);
       }
     }
     return stored;
@@ -549,8 +556,9 @@ export class AgentTaskRuntime {
       if(task.actions.some(action=>action.status==='saving'))throw new AgentRuntimeError('Finish the in-progress native save before revising the journey.');
       if(old?.status==='completed')throw new AgentRuntimeError('The detours are complete. Review the original proposal or start a new objective.');
       if(old?.status==='running'){
-        const frozen=old.steps.filter(step=>step.status==='completed'||step.id===old.currentStep);
-        for(const [index,step] of frozen.entries()){
+        if(task.actions.some(a=>a.intakeDeferred&&a.status==='suspended'&&actionInComposition(a,old)))throw new AgentRuntimeError('Finish the outstanding product reviews before revising this journey.');
+        for(const [index,step] of old.steps.entries()){
+          if(step.status!=='completed'&&step.id!==old.currentStep)continue;
           const next=plan.steps[index];
           const before=object((old.proposal as {steps:unknown[]}).steps[index]),after=object((plan.proposal as {steps:unknown[]}).steps?.[index]);
           if(!next||next.id!==step.id||next.component!==step.component||next.requestId!==step.requestId||contentHash(before.inputs??{})!==contentHash(after.inputs??{}))throw new AgentRuntimeError('A revision must preserve completed steps and the current pending interaction.');
@@ -571,6 +579,31 @@ export class AgentTaskRuntime {
       plan.status='running';plan.currentStep=plan.steps[0]!.id;
     },receipt);
   }
+  async deferIntake(id:string,taskId:string,actionId:string,revision:number,receipt:{key:string;payload:unknown}){
+    return this.changeComposition(id,taskId,revision,async task=>{
+      const plan=task.composition,action=task.actions.find(a=>a.actionId===actionId);
+      if(!plan||!action||action.actionId!==task.currentActionId||!object(action.workingValues.vendorCandidate).url)
+        throw new AgentRuntimeError('This product cannot be deferred.');
+      const next=independentAfterIntake(plan,task.actions,action);
+      if(!next)throw new AgentRuntimeError('The remaining steps need this review. You can leave and return while intake runs.');
+      action.intakeDeferred=true;
+      action.status='suspended';action.updatedAt=new Date().toISOString();action.revision=(action.revision??0)+1;
+      delete task.currentActionId;task.status='active';plan.currentStep=next.id;
+    },receipt);
+  }
+
+  async linkParkedReview(id:string,taskId:string,actionId:string,review:ReviewReference,values:Record<string,unknown>){
+    return this.changeComposition(id,taskId,undefined,async task=>{
+      const action=task.actions.find(a=>a.actionId===actionId);
+      if(!action?.intakeDeferred||action.status!=='suspended'||task.composition?.status!=='running'||
+         !actionInComposition(action,task.composition)||object(values.vendorCandidate).url!==object(action.workingValues.vendorCandidate).url)
+        throw new AgentRuntimeError('This background review no longer belongs to the selected product.');
+      await this.checkActionReview(action,review);
+      action.review=review;action.workingValues={...action.workingValues,...values,nativeReview:review};
+      action.updatedAt=new Date().toISOString();action.revision=(action.revision??0)+1;
+    });
+  }
+
   async rejectComposition(id:string,taskId:string,expectedRevision:number,receipt:{key:string;payload:unknown}){
     return this.changeComposition(id,taskId,expectedRevision,async task=>{if(!task.composition||!['proposed','blocked'].includes(task.composition.status)||task.currentActionId)throw new AgentRuntimeError('This journey is already in native review.');task.composition.status='rejected';},receipt);
   }
@@ -584,7 +617,18 @@ export class AgentTaskRuntime {
       const plan=task.composition!,action=task.actions.find(a=>a.actionId===actionId),index=plan.steps.findIndex(s=>s.id===action?.compositionStep),step=plan.steps[index];
       if(plan.status!=='running'||!step||!action?.boundResult||!action.compositionReturn||action.status!=='result-ready')throw new AgentRuntimeError('The composition step has no verified native completion.');
       step.status='completed';step.result=structuredClone(action.boundResult);step.inputRevisions=inputRevisions;
-      const next=plan.steps[index+1];if(next){await this.apply(state,{type:'consume-result',taskId,actionId},await this.lifecycle());plan.currentStep=next.id;}
+      const available=plan.steps.filter(s=>s.status==='pending'&&readyForReview(plan,s.id));
+      const parked=(id:string)=>task.actions.find(a=>a.compositionStep===id&&a.intakeDeferred&&a.status==='suspended'&&actionInComposition(a,plan));
+      const next=available.find(s=>!parked(s.id))??available.find(s=>parked(s.id)?.review)??available[0];
+      if(next){
+        await this.apply(state,{type:'consume-result',taskId,actionId},await this.lifecycle());
+        plan.currentStep=next.id;
+        const resume=parked(next.id);
+        if(resume){
+          resume.status='pending';resume.updatedAt=new Date().toISOString();resume.revision=(resume.revision??0)+1;
+          task.currentActionId=resume.actionId;task.status='waiting';
+        }
+      }
     });
   }
   async finishComposition(id:string,taskId:string,actionId:string){

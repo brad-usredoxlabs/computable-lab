@@ -4,7 +4,7 @@ import { recordHarness } from '../contracts/recordHarness.js';
 import { StorageService } from '../storage/StorageService.js';
 import type { AppConfig } from '../config/types.js';
 import { acquireProductSources, captureProductSelection, discoverProductDocuments } from './ProductSources.js';
-import { validateProductEvidence, suggestedProductMappings } from './ProductExtraction.js';
+import { supportedProductFacts, validateProductEvidence, suggestedProductMappings } from './ProductExtraction.js';
 vi.mock('../vendor-documents/pdfAcquisition.js', () => ({ extractVendorPdfText: vi.fn(async () => ({ plainText: { text: 'Product identity. CAS 637-07-0.', pageCount: 1, diagnostics: [] }, layoutText: { pages: [{ pageNumber: 1, text: 'Product identity. CAS 637-07-0.' }], pageCount: 1 } })) }));
 let h: Awaited<ReturnType<typeof recordHarness>>;
 beforeAll(async () => { h = await recordHarness(); h.ctx.storageService = new StorageService([{ id: 'test-bucket', kind: 'local-mount', label: 'Test bucket', default: true, mountPath: join(h.root, 'bucket') }]); }, 30000);
@@ -120,3 +120,16 @@ it('explains missing storage before contacting the vendor',async()=>{
     {url:'https://vendor.example/item',title:'Example'})).rejects.toThrow(/Storage Devices.*No vendor download/);
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it('keeps cited facts and excludes unsupported values from the draft',()=>{
+ const evidence={sourceId:'source',page:1,quote:'Item 100'}
+ const candidate={warnings:[],facts:[
+   {id:'first',field:'product_name',value:'Item 100',evidence},
+   {id:'second',field:'vendor',value:'Invented',evidence}
+ ]}
+ const sources=[{id:'source',title:'Label',documentKind:'product_sheet',mediaType:'text/plain',sha256:null,pages:[{pageNumber:1,text:evidence.quote}]}]
+ expect(supportedProductFacts(candidate,sources)).toBe(true)
+ expect(candidate.facts.map(f=>f.id)).toEqual(['first'])
+ expect(candidate.warnings[0]).toContain('vendor')
+ expect(validateProductEvidence(candidate,sources)).toEqual([])
+})

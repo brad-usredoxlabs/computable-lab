@@ -66,6 +66,9 @@ $defs:
       taskId:
         type: string
         minLength: 1
+      actionId:
+        type: string
+        minLength: 1
       expectedRevision:
         type: integer
         minimum: 0

@@ -15,6 +15,8 @@ import {parse} from 'yaml'
 import geometryFieldsYaml from '../../../config/agent/labware-geometry-fields.yaml?raw'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { labwareCreationIds, labwareOriginRoute, labwareReturnHref, readLabwareCreation } from '../agent/labwareCreation'
+import { PLATE_CONFIGS } from '../types/plate'
+import { PlateCanvas } from '../shared/plate/PlateCanvas'
 import { VendorProductCreateModal } from './VendorProductCreateModal'
 import type { RecordEnvelope } from '../types/kernel'
 import { useCreationField } from './useCreationField'
@@ -462,6 +464,8 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
   // One last-writer-wins loop downstream: extracted rows first, manual rows
   // after — a field the person typed keeps their value; nothing is deleted.
   const allProposals: SpecSheetProposal[] = [...extractedRows, ...manualRows]
+  const geometry=Object.fromEntries(allProposals.map(row=>[row.targetField,row.value]))
+  const layout=Object.values(PLATE_CONFIGS).find(p=>p.rows===Number(geometry['topology.rows'])&&p.columns===Number(geometry['topology.columns']))
   const mergedSaveReady: boolean = allProposals.length > 0
 
   const handleExtract = async () => {
@@ -566,6 +570,23 @@ function LabwareDefinitionForm({ recordId, onCheckSaved,onSave }: { recordId?: s
     <AppShell brand="Add a labware definition">
       <div style={{ padding: '1rem' }} data-testid="lab-labware-new-page" data-journey-board="labware-creation" tabIndex={-1}>
         <h2>Add a labware definition</h2>
+        {onSave&&<section className="labware-layout" aria-label="Plate layout">
+          <strong>Plate layout</strong>
+          <p>Choose a grid to fill in rows and columns, or enter custom dimensions below.</p>
+          {Object.values(PLATE_CONFIGS).map(grid=><button type="button" key={grid.format} aria-pressed={grid===layout}
+            onClick={()=>setManualGeometry(current=>({...current,'topology.rows':String(grid.rows),'topology.columns':String(grid.columns)}))}>
+            {grid.format} wells · {grid.rows} × {grid.columns}
+          </button>)}
+          {layout&&<div role="img" aria-label={layout.format+'-well layout preview'} style={{maxWidth:420,pointerEvents:'none'}}>
+            <PlateCanvas key={layout.format} format={layout.format}/>
+          </div>}
+          <style>{`
+            .labware-layout { padding:12px; border:1px solid var(--cl-border); border-radius:8px; margin:12px 0; }
+            .labware-layout button { padding:8px 12px; margin:8px 8px 0 0; border:1px solid var(--cl-border); border-radius:6px; cursor:pointer; }
+            .labware-layout button[aria-pressed=true] { color:var(--cl-accent); background:var(--cl-accent-soft); border-color:currentColor; }
+            .labware-layout svg { width:100%; height:auto; }
+          `}</style>
+        </section>}
         <p>
           Enter a name and a spec-sheet URL, then propose fields from the sheet. Without a sheet,
           declare the geometry you know below — only fields you fill in are saved; blank fields

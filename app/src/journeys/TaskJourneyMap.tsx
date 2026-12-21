@@ -17,7 +17,17 @@ import {useSearchParams} from 'react-router-dom'
  * the group element so integration tests can see the request was applied. */
 export function TaskJourneyMap({compactSingleStep=false}:{compactSingleStep?:boolean}){
   const controller=useAgentTask()
-  return controller?.view?.projection?<ConnectedMap view={controller.view} compactSingleStep={compactSingleStep}/>:null
+  const view=controller?.view
+  if(!view?.projection)return null
+  const task=view.state.tasks.find(t=>t.taskId===view.projection.taskId)
+  const pending=task?.actions.filter(a=>a.intakeDeferred&&a.status==='suspended')??[]
+  return <>
+    <ConnectedMap view={view} compactSingleStep={compactSingleStep}/>
+    {!!pending.length&&<div role="status" style={{padding:'6px 12px',background:'var(--cl-accent-soft)'}}>
+      Review later · {pending.map(a=>String((a.workingValues.vendorCandidate as {title?:string})?.title??a.input?.query??'Product')).join(', ')}.
+      The journey will return here before finishing.
+    </div>}
+  </>
 }
 function ConnectedMap({view,compactSingleStep}:{view:AgentTaskView;compactSingleStep:boolean}){
   const surfaces=useSurfaceRegistry(),position=useJourneyPosition(view.projection.taskId),open=useJourneyBoardNavigation(),[params]=useSearchParams()

@@ -59,7 +59,7 @@ export function IngestionPage() {
     const returnTo = labwareOriginRoute(searchParams.get('returnTo') ?? '')
     return <AppShell brand="Choose a material" focusMode layout="workspace"
       topbarRight={<button type="button" onClick={() => task?.view?task.defer():navigate(returnTo ?? '/ingestion')}>{task?.view||returnTo ? 'Back to conversation' : 'Back to ingestion'}</button>}
-      leftPane={<MaterialAcquisition key={searchParams.get('pendingCheckpoint') ?? candidate} />} />
+      leftPane={<MaterialAcquisition key={task?.interaction?.actionId ?? searchParams.get('pendingCheckpoint') ?? candidate} />} />
   }
 
   return (

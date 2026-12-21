@@ -181,6 +181,8 @@ $defs:
         type: object
         additionalProperties:
           $ref: '#/$defs/boundResult'
+      intakeDeferred:
+        type: boolean
       compositionStep:
         type: string
       compositionReturn:

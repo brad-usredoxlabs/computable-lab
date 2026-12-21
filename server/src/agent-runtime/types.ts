@@ -44,6 +44,7 @@ export interface RuntimeAction {
   review?: ReviewReference;
   status: 'pending' | 'saving' | 'result-ready' | 'consumed' | 'cancelled' | 'suspended';
   adapterId?: string;
+  intakeDeferred?:boolean;
   compositionStep?:string;
   compositionId?:string;
   compositionReturn?:CompositionReturn;

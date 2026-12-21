@@ -76,6 +76,17 @@ export class CompositionService {
    return this.advanceLocked(id);
   });
  }
+ async defer(id:string,raw:unknown){
+  const input=this.request(raw);
+  if(!input.actionId)throw new AgentRuntimeError('Choose a product before continuing.',400);
+  const actionId=input.actionId;
+  return this.locked(id,async()=>{
+    const state=await this.runtime.get(id),task=this.task(state,input.taskId);
+    await verifyComposition(this.ctx,state,task);
+    await this.runtime.deferIntake(id,task.taskId,actionId,input.expectedRevision,{key:input.commandId,payload:input});
+    return this.advanceLocked(id);
+  });
+ }
  async reject(id:string,raw:unknown){const input=this.request(raw);return this.locked(id,async()=>projectAgentTask(this.ctx,await this.runtime.rejectComposition(id,input.taskId,input.expectedRevision,{key:input.commandId,payload:input})));}
  async get(id:string){
   const state=await this.runtime.get(id),task=state.tasks.find(t=>t.taskId===state.activeTaskId);
