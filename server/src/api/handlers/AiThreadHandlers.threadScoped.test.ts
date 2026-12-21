@@ -60,13 +60,14 @@ function fakeRecordStore(): { records: RecordStore; created: FakeRecord[] } {
 async function withApp<T>(
   fn: (app: FastifyInstance, store: AiThreadStore, storeRoot: string, created: FakeRecord[]) => Promise<T>,
   identity?: {resolveRequestUser: () => Promise<{userId:string;isSystem:boolean}>},
+  planning?: (actor:string,scope:string)=>Promise<boolean>,
 ): Promise<T> {
   const root = await mkdtemp(join(tmpdir(), 'ai-thread-hdlr-'))
   try {
     const store = new AiThreadStore({ rootDir: root })
     const { records, created } = fakeRecordStore()
     const app = Fastify()
-    registerRoutes(app, stubRouteOptions(createAiThreadHandlers(store, records, identity)))
+    registerRoutes(app, stubRouteOptions(createAiThreadHandlers(store, records, identity, planning)))
     return await fn(app, store, root, created)
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -433,4 +434,15 @@ describe('AiThreadHandlers — thread-scoped routes (L2-THREAD-SCOPED-1)', () =>
       await app.close()
     })
   })
+})
+
+it('returns the planning capability for the authenticated study without persisting it',async()=>{
+  await withApp(async(app, store)=>{
+    const headers={'x-user-id':'other','x-cl-thread-id':'tid-a','x-cl-thread-scope':'STU-example'}
+    const result=await app.inject({method:'GET',url:'/ai/threads/browser',headers})
+    expect(result.json().capabilities).toEqual({projectPlanning:true})
+    expect(await store.getThread('alice','browser','STU-example','tid-a')).not.toHaveProperty('capabilities')
+    const unbound=await app.inject({method:'GET',url:'/ai/threads/browser',headers:{...headers,'x-cl-thread-scope':'other'}})
+    expect(unbound.json()).not.toHaveProperty('capabilities')
+  },{resolveRequestUser:async()=>({userId:'alice',isSystem:false})},async(actor,scope)=>actor==='alice'&&scope==='STU-example')
 })

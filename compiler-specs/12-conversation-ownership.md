@@ -34,10 +34,16 @@ A visible selection can change what “this” refers to. A page can offer speci
 
 A change to routing, tool selection, chat or a journey must demonstrate the navigation test for affected behavior. Reject a page-specific workaround when it makes a shared capability depend on a pathname or mounted editor.
 
-The [controller regression](../server/src/agent-runtime/ChatTaskService.test.ts) exercises staying on and switching between Project and a labware workspace while answering questions. It checks task continuity, intended use, preview eligibility, source presence, answer identity and retry behavior. This covers the server boundary only.
+### Phase 1 — Shared project context
 
-Remaining work in dependency order
+[ConversationProject](../server/src/agent-runtime/ConversationProject.ts) resolves a project from the selected thread's scope and the authenticated actor's access to its study. The thread response advertises planning for that binding. The controller independently checks access at attach, on each turn and during prompt preparation. The capability flag is transient. A new thread in the same project gets the same access with a fresh task history. An unbound chat stays unbound.
 
-1. Move shared planning and retrieval eligibility out of the page checks in `ChatTaskService` and `useAiChat`. Resolve it once on the server from the authorized conversation. Verify equivalent capabilities on Project, labware, settings and an empty workspace. Include denial after access is revoked.
-2. Keep the session and draft host above page mounts. Limit `SurfaceChatSession` and `AgentTaskBridge` page readiness checks to context and editor delivery. Browser-test manual navigation, AI navigation, a second tab and an unfinished message.
+Shared context includes saved reasoning, library retrieval, intended use, previous answers and the eligible draft. Additional editor observations can identify a selected record. Project access alone grants no editor write, native receipt or execution permission. Shared planning can resume while the main pane stays on a manually selected page. Native delivery still requires a compatible editor.
+
+The [controller tests](../server/src/agent-runtime/ChatTaskService.test.ts) cover page changes among Project, Labware, Settings and an empty workspace, question identity, retry, and access revocation. The [library test](../server/src/retrieval/ManualUpload.test.ts) checks saved evidence in independent conversations. The [session tests](../app/src/agent/SurfaceChatSession.test.tsx) cover unfinished input, binding continuity and releasing callbacks. The [provider tests](../app/src/agent/AgentTaskProvider.test.tsx) cover restoring a project task without navigation.
+
+### Remaining work
+
+1. Give the AI a shared catalogue of authorized capabilities and separate tool requirements from presentation.
+2. Keep the draft host above page mounts. Browser-test manual navigation, AI navigation, a second tab and an unfinished message.
 3. Resolve return destinations through the task and registered capabilities. Test reload during a detour, duplicate and stale receipts, an unavailable editor and a late reply after switching threads. Verify zero unintended writes and no duplicate review.

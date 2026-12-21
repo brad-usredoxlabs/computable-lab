@@ -178,22 +178,27 @@ it('indexes a manually uploaded PDF in an isolated library without running proto
       candidate: 'Unrelated product',
       journeyThread: { ...fresh, messageId: 'fresh-first', originRoute: route + '?journeyMap=older-task' },
     }
-    const emit = vi.fn()
-    const first = await service.run(
-      actor,
-      'What is the departure time for vehicles?',
-      'analysis',
-      workspace,
-      async (_emit, _instruction, effective) => {
-        expect(buildVolatileContextMessage(effective!)).toContain('08:45')
-        return { success: true, notes: ['Workspace discussion'] }
-      },
-      emit,
-    )
-    expect(emit).toHaveBeenCalledWith({ type: 'status', message: 'Searching saved documents…' })
-    expect(first.sourceCitations?.some((c) => c.locator.anchor.pageNumber === 2)).toBe(true)
-    const pins = (await service.attach(actor, fresh))?.state.tasks[0]?.chatTurn?.sources
-    expect(pins?.map((s) => s.recordId)).toEqual([studyId, expect.stringMatching(/^VPDF-/)])
+    for (const [index, observation] of [{route}, {activeTabKind:'settings'}, {}].entries()) {
+      const thread = {...fresh, threadId: index ? 'independent-'+index : fresh.threadId}
+      const emit = vi.fn()
+      const first = await service.run(
+        actor,
+        'What is the departure time for vehicles?',
+        'analysis',
+        {labwares:[],availableVerbs:[],eventSummary:'',...observation,
+          journeyThread:{...workspace.journeyThread,...thread,originRoute:[route+'?journeyMap=old','/settings','/'][index]!}},
+        async (_emit, _instruction, effective) => {
+          expect(buildVolatileContextMessage(effective!)).toContain('08:45')
+          expect(buildVolatileContextMessage(effective!)).toContain('Why do the clocks differ?')
+          return { success: true, notes: ['Workspace discussion'] }
+        },
+        emit,
+      )
+      expect(emit).toHaveBeenCalledWith({ type: 'status', message: 'Searching saved documents…' })
+      expect(first.sourceCitations?.some((c) => c.locator.anchor.pageNumber === 2)).toBe(true)
+      const pins = (await service.attach(actor, thread))?.state.tasks[0]?.chatTurn?.sources
+      expect(pins?.map((s) => s.recordId)).toEqual([studyId, expect.stringMatching(/^VPDF-/)])
+    }
     const compound = await service.run(
       actor,
       'Can you navigate to the route view and show North Pier? Here are the assumptions: manual bench and photography.',

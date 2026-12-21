@@ -79,3 +79,33 @@ it('holds a cold native editor provisional until its real surface publishes cont
  await waitFor(()=>expect(probe.options.scope).toBe('EVG-test'))
  expect(probe.options.scopeStatus).not.toBe('provisional')
 })
+
+it('keeps project chat when a settings publisher has no conversation of its own',async()=>{
+ function Project(){
+   useSurfaceChat({aiContext:{surface:'analysis',summary:'Project',surfaceContext:{activeTabKind:'project-details'}},endpoint:'browser',scope:'STU-view'})
+   return <Link to="/settings">Settings</Link>
+ }
+ function Settings(){
+   useSurfaceChat({aiContext:{surface:'analysis',summary:'Settings',surfaceContext:{activeTabKind:'settings'}},endpoint:'browser',onAcceptEvent:probe.accept})
+   return <Link to="/">Return</Link>
+ }
+ render(<AiPanelProvider><MemoryRouter><SurfaceChatSessionProvider>
+   <Routes><Route path="/" element={<Project/>}/><Route path="/settings" element={<Settings/>}/></Routes>
+   <Conversation/>
+ </SurfaceChatSessionProvider></MemoryRouter></AiPanelProvider>)
+ await waitFor(()=>expect(probe.options.scope).toBe('STU-view'))
+ const mounts=probe.mounts
+ fireEvent.click(screen.getByText('Send'))
+ fireEvent.change(screen.getByRole('textbox',{name:'Draft'}),{target:{value:'unfinished'}})
+ fireEvent.click(screen.getByText('Settings'))
+ await screen.findByText('Return')
+ expect(probe.options.scope).toBe('STU-view')
+ expect(probe.options.aiContext.surfaceContext.route).toBe('/settings')
+ expect(probe.options.onAcceptEvent).toBeUndefined()
+ expect(screen.getByTestId('can-apply').textContent).toBe('false')
+ fireEvent.click(screen.getByText('Return'))
+ await screen.findByText('Settings')
+ expect(probe.mounts).toBe(mounts)
+ expect(screen.getByRole('textbox',{name:'Draft'})).toHaveProperty('value','unfinished')
+ expect(screen.getByText('add 100 ul of DMEM')).toBeDefined()
+})

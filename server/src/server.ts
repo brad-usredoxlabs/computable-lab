@@ -114,6 +114,7 @@ import { createHumanStepsHandlers, type HumanStepsHandlers } from './api/handler
 import { createProtocolIdeHandlers } from './api/handlers/ProtocolIdeHandlers.js';
 import { createProtocolIntakeHandlers } from './api/handlers/ProtocolIntakeHandlers.js';
 import { createPlannedRunHandlers } from './api/handlers/PlannedRunHandlers.js';
+import { conversationProjectSource } from './agent-runtime/ConversationProject.js';
 import { createAiThreadHandlers } from './api/handlers/AiThreadHandlers.js';
 import { createPendingIntentHandlers } from './api/handlers/PendingIntentHandlers.js';
 import { createCorpusHandlers } from './api/handlers/CorpusHandlers.js';
@@ -1103,7 +1104,8 @@ export async function createServer(
   const stopActionRecovery=ctx.actionProvenance.startRecovery();
   fastify.addHook('onClose',stopActionRecovery);
   const aiThreadStore = new AiThreadStore({ rootDir: aiThreadsRoot });
-  const aiThreadHandlers = createAiThreadHandlers(aiThreadStore, ctx.store, ctx.localIdentityService);
+  const aiThreadHandlers = createAiThreadHandlers(aiThreadStore, ctx.store, ctx.localIdentityService,
+    async (actor, scope) => !!await conversationProjectSource(ctx,actor,scope));
   // L2-JOURNEY-CHECKPOINT-1: the pending-intent checkpoint store root is the SAME
   // ai-threads root (the store derives its per-(user, endpoint, scope, thread) file
   // path from it); the HTTP handlers re-implement nothing — every write delegates

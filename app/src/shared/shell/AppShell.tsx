@@ -129,7 +129,7 @@ export function AppShell({
   const session = useSurfaceChatSession()
   const parentStage = useContext(DraftStage)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
-  const study = !session?.hasSurface && session?.binding?.scope?.startsWith('STU-') ? session.binding.scope : undefined
+  const study = session?.binding?.scope
   const content = <>{journeyMap === false ? null : journeyMap ?? <TaskJourneyMap />}{leftPane ?? children}</>
   const isWorkspace = (layout === 'workspace' || !!session) && !bare
   const chatPane = session && rightPane && !rightPaneHasChat

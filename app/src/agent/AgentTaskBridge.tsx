@@ -7,17 +7,21 @@ import {setThreadTabId} from '../shared/api/aiThreadClient'
 
 /** Project a server-owned continuation only after its conversation and native
  * editor have attached. The reviewed graph remains a proposal until Accept. */
-export function AgentTaskBridge({session,options,ready}:{session:SurfaceChat;options:UseAiChatOptions;ready:boolean}){
+export function AgentTaskBridge({session,options,ready,retained=false}:{session:SurfaceChat;options:UseAiChatOptions;ready:boolean;retained?:boolean}){
   const task=useAgentTask(),location=useLocation(),delivering=useRef(''),delivered=useRef('')
   const state=task?.view?.state,binding=state?.binding
   const connected=useRef('')
   useEffect(()=>{
-    if(!task?.connect||!ready||session.chat.isThreadLoading||session.chat.isStreaming||!session.chat.threadId||!options.endpoint)return
-    const key=JSON.stringify([options.endpoint,options.scope,session.chat.threadId])
+    // A project conversation may restore its task even on a blank pane.
+    // Native delivery below still waits for the actual editor.
+    const planning = session.chat.projectConversation === true
+    if (state) { connected.current=''; return }
+    if(!task?.connect||(!ready&&!(planning&&retained))||options.scopeStatus==='provisional'||session.chat.isThreadLoading||session.chat.isStreaming||!session.chat.threadId||!options.endpoint)return
+    const key=JSON.stringify([options.endpoint,options.scope,session.chat.threadId,planning && location.key])
     if(connected.current===key)return
     connected.current=key
-    void task.connect({endpoint:options.endpoint,threadId:session.chat.threadId,...(options.scope?{scope:options.scope}:{})}).catch(cause=>task.reportError((cause as Error).message))
-  },[task,ready,session.chat.isThreadLoading,session.chat.isStreaming,session.chat.threadId,options.endpoint,options.scope])
+    void task.connect({endpoint:options.endpoint,threadId:session.chat.threadId,...(options.scope?{scope:options.scope}:{})},planning).catch(cause=>task.reportError((cause as Error).message))
+  },[task,state,ready,retained,options.scopeStatus,location.key,session.chat.projectConversation,session.chat.isThreadLoading,session.chat.isStreaming,session.chat.threadId,options.endpoint,options.scope])
   useEffect(()=>{
     if(!state||!session.chat.previewEvents.length)return
     const finished=[...state.tasks].reverse().find(item=>{

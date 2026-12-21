@@ -817,13 +817,6 @@ export function unionClarificationAnswers(
   return out
 }
 
-// Only a UI hint. ChatTaskService verifies the study, route and read access.
-function projectPlanningContext(context: Record<string, unknown>, scope?: string) {
-  return context.activeTabKind === 'project-details' ||
-    (!context.activeTabKind && typeof context.route === 'string' && !!scope?.startsWith('STU-') &&
-      !context.runId && !context.eventGraphId)
-}
-
 export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onGcReviewProposal, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
@@ -1070,6 +1063,9 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   // LEG F fix run 1 (advc D1): stable-ref view of activeThread for the
   // send-time deferred-re-key resume (sendPrompt is memoized on [isStreaming,
   // previewEvents, messages]; the ref keeps the CURRENT pair live).
+  const [planningThread, setPlanningThread] = useState<string | null>(null)
+  const projectConversation = !!activeThread && scope === activeThread.scope &&
+    planningThread === `${endpoint}\u0000${activeThread.scope}\u0000${activeThread.id}`
   const activeThreadRef = useRef(activeThread)
   activeThreadRef.current = activeThread
   // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the NAMED-REASON state (one
@@ -1323,9 +1319,11 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
       ...(activeThread.scope ? { scope: activeThread.scope } : {}),
       ...(activeThread.id ? { threadId: activeThread.id } : {}),
     }
+    setPlanningThread(null)
     getThread(endpoint, threadOpts)
       .then((thread) => {
         if (cancelled) return
+        if (thread.capabilities?.projectPlanning) setPlanningThread(threadKey)
         // L2-P1-TAB2-TRANSCRIPT-1 / u1tab2render: the NAMED-REASON predicate,
         // fed by the hydration result (ONE source — never the list's
         // messageCount). A non-empty read is readable: clear the reason. An
@@ -1790,7 +1788,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
       const ctx = aiContextRef.current
       const contextPayload: Record<string, unknown> = { ...ctx.surfaceContext }
-      if (options?.intendedUse && ctx.surface==='analysis' && projectPlanningContext(contextPayload, activeThreadRef.current?.scope))
+      if (options?.intendedUse)
         contextPayload.intendedUse=options.intendedUse
       if(boundTurn)contextPayload.agentTaskTurn=boundTurn
       const thread = activeThreadRef.current
@@ -3313,7 +3311,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   )
 
   return {
-    projectConversation: aiContext.surface==='analysis' && projectPlanningContext(aiContext.surfaceContext, scope),
+    projectConversation,
     messages,
     isStreaming,
     isThreadLoading,

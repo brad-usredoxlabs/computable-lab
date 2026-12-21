@@ -109,13 +109,24 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
     const routeChanged=active.current?.route!==routeRef.current
     active.current = { owner, options: next, route:routeRef.current, ...(focus ? { focus } : {}) }
     const previous = optionsRef.current
-    // A returning editor resolves its scope asynchronously. Retain the existing
-    // conversation binding while that scope decision is provisional.
-    const resolved = taskBinding ? {...next,endpoint:taskBinding.endpoint,scope:taskBinding.scope} : next.scopeStatus === 'provisional' ? { ...next, endpoint: previous.endpoint, scope: previous.scope } : next
+    // A publisher can seed an unbound tab. Once selected, the conversation
+    // belongs to the tab. A foreign editor cannot replace it or receive writes.
+    const selected = chatBinding ?? workspaceConversation ??
+      (next.scopeStatus === 'provisional' || (!next.scope && previous.scope) ? previous : undefined)
+    const foreign = !!selected && (selected.endpoint !== next.endpoint || selected.scope !== next.scope)
+    const resolved = foreign ? {
+      aiContext: fallbackRef.current, endpoint: selected.endpoint, scope: selected.scope,
+      ...(next.scopeStatus === 'provisional' ? {scopeStatus: next.scopeStatus} : {}),
+    } : next
     if (!routeChanged && boundOwner.current === owner && boundFocus.current === Boolean(focus) && signature(previous) === signature(resolved)) return
     boundFocus.current = Boolean(focus)
     boundOwner.current = owner
-    const { aiContext, endpoint, scope, scopeStatus, proposalScopeKey } = resolved
+    if (foreign) {
+      updateOptions({aiContext: resolved.aiContext, ...(resolved.endpoint ? {endpoint: resolved.endpoint} : {}),
+        ...(resolved.scope ? {scope:resolved.scope} : {}), ...(resolved.scopeStatus ? {scopeStatus:resolved.scopeStatus} : {})})
+      return
+    }
+    const { aiContext, endpoint, scope, scopeStatus, proposalScopeKey } = next
     const callbackBinding = JSON.stringify([next.endpoint, next.scope, next.proposalScopeKey])
     updateOptions({ aiContext, ...(endpoint ? { endpoint } : {}), ...(scope !== undefined ? { scope } : {}),
       ...(scopeStatus ? { scopeStatus } : {}), ...(proposalScopeKey ? { proposalScopeKey } : {}),
@@ -124,7 +135,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
         const handler = active.current.options[key] as ((...args: unknown[]) => unknown) | undefined
         return handler?.(...args)
       }])) })
-  }, [updateOptions,taskBinding])
+  }, [updateOptions,chatBinding,workspaceConversation])
   const release = useCallback((owner: symbol) => {
     publishers.current.delete(owner)
     if (active.current?.owner !== owner) return
@@ -143,7 +154,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   }, [options.endpoint, options.scope, options.scopeStatus])
   const focus = useCallback<FocusProtocolStep>(step => active.current?.focus?.(step), [])
   const hasSurface = Boolean(active.current)
-  const canApplyPreview = Boolean(active.current?.options.onPreviewAccept || active.current?.options.onAcceptEvent || active.current?.options.onAddLabwareFromRecord)
+  const canApplyPreview = Boolean(active.current && (options.onPreviewAccept || options.onAcceptEvent || options.onAddLabwareFromRecord))
   const binding = useMemo(() => ({ ...(options.endpoint ? { endpoint: options.endpoint } : {}), ...(options.scope !== undefined ? { scope: options.scope } : {}), ...(options.scopeStatus ? { scopeStatus: options.scopeStatus } : {}) }), [options.endpoint, options.scope, options.scopeStatus])
   const saveThreadSelection = useCallback((threadId: string) => {
     if (!ownerReady || !tabId) return
@@ -181,5 +192,5 @@ function SessionRuntime({ options, runtime, synchronize, retained, bookmarked, e
   const latest = useRef(session)
   latest.current = session
   useLayoutEffect(() => () => latest.current.chat.cancelStream(), [])
-  return <>{!bookmarked && <SessionConversationSync chat={session.chat} options={options} enabled={synchronize} retained={retained}/>}<AgentTaskBridge session={session} options={options} ready={synchronize && (!bookmarked || session.chat.threadId===expectedThread)}/></>
+  return <>{!bookmarked && <SessionConversationSync chat={session.chat} options={options} enabled={synchronize} retained={retained}/>}<AgentTaskBridge session={session} options={options} retained={retained && !bookmarked} ready={synchronize && (!bookmarked || session.chat.threadId===expectedThread)}/></>
 }

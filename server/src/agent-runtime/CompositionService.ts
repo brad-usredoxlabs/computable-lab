@@ -6,7 +6,7 @@ import {object,token} from '../revisions/RecordRevisionService.js';
 import {AiThreadStore} from '../ai-threads/AiThreadStore.js';
 import {AgentRuntimeError,AgentTaskRuntime} from './AgentTaskRuntime.js';
 import {InteractionController,type InteractionOperation} from './InteractionController.js';
-import {compileComposition,compositionCandidates,verifyComposition} from './CompositionCompiler.js';
+import {compileComposition,compositionCandidates,compositionOrigin,verifyComposition} from './CompositionCompiler.js';
 import {discoverComponents} from './ComponentCatalogue.js';
 import {projectAgentTask,readAgentTask} from './TaskProjection.js';
 import type {MaterialTaskCompile} from './MaterialTaskService.js';
@@ -62,6 +62,10 @@ export class CompositionService {
  async autoPlan(id:string){
   const state=await this.runtime.get(id),task=this.task(state);if(task.composition||task.currentActionId||!this.proposer)return state;
   const catalogue=await discoverComponents(this.ctx),candidates=await compositionCandidates(this.ctx,this.root,this.actor,state,task,catalogue);
+  // Eligibility depends on the saved task's installed return contract,
+  // independent of the page that happens to submit the answer.
+  const owner=catalogue.composition.origins?.[compositionOrigin(state,task)];
+  if(!owner || !Object.hasOwn(compositionResumeOwners,owner))return state;
   if(new Set(candidates.map(c=>c.requestId)).size<catalogue.composition.minAutoPlanRequests)return state;
   const answers=task.turns?.flatMap(turn=>turn.answers??[]);
   return (await this.compile(id,{taskId:task.taskId,expectedRevision:state.revision,commandId:'automatic-'+task.requestId,instruction:answers?.length?JSON.stringify(answers):String(task.context.intentPrompt??task.prompt)})).state;

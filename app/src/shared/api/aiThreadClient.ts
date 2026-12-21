@@ -47,6 +47,7 @@ export interface ThreadMention {
 }
 
 export interface AiThread {
+  capabilities?: { projectPlanning: boolean }
   endpoint: ApplianceEndpoint
   userId: string
   messages: ThreadMessage[]

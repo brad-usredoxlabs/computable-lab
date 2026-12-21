@@ -159,6 +159,7 @@ function paneRelevantSignature(chat: UseAiChatReturn, flow: WorkstateProposalFlo
     // is absent until the lazy-mint resolves (mint is provisionally-gated),
     // so its appearance changes the signature exactly once on settle.
     chat.threadId ?? '',
+    String(chat.projectConversation),
     String(chat.isAccepting),
     String(chat.hasPreview),
     chat.previewEvents.length,

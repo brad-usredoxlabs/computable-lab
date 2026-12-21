@@ -1,3 +1,4 @@
+import { projectUse } from '../agent-runtime/ScientificIntent.js';
 import type { EditorContext, ToolDefinition } from '../ai/types.js';
 import { object } from '../revisions/RecordRevisionService.js';
 
@@ -8,6 +9,8 @@ export const operations = {
 } as const;
 
 export function reasoningScope(context: EditorContext) {
+  const bound = context[projectUse]?.projectId;
+  if (bound) return context.recordFacets?.find(item => item.recordId === bound && item.facet === 'projectReasoning');
   const project = object(context).studyId;
   if (!project || object(context).recordId !== project || object(context).activeTabKind !== 'project-details') return;
   return context.recordFacets?.find(item => item.recordId === project && item.facet === 'projectReasoning');

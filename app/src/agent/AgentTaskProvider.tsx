@@ -26,7 +26,7 @@ interface TaskController {
   returnToCurrent:()=>Promise<void>
   view:AgentTaskView|null;loading:boolean;error:string;chatPending:boolean
   interaction:(TaskInteraction&Pick<TaskAction,'workingValues'|'review'|'status'|'boundInputs'>)|undefined
-  connect:(binding:AgentTaskView['state']['binding'])=>Promise<void>
+  connect:(binding:AgentTaskView['state']['binding'],preservePage?:boolean)=>Promise<void>
   observe:(view:AgentTaskView)=>void
   owner:()=>Promise<{conversationId:string;taskId:string}|undefined>
   native:<T>(work:(scope:{conversationId:string;taskId:string;actionId:string;expectedActionRevision:number})=>Promise<T>)=>Promise<T>
@@ -98,7 +98,7 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
   const conversationId=useCallback(()=>chatThread ? current.current?.state.conversationId : new URLSearchParams(route.current.search).get('agentConversation'),[chatThread])
   const tabs=useOptionalOpenTabs(),tabsRef=useRef(tabs);tabsRef.current=tabs
   const projectedWorkspaces=useRef(new Set<string>())
-  const adopt=useCallback((next:AgentTaskView,project=false,mode:'restore'|'refresh'|'command'='command')=>{
+  const adopt=useCallback((next:AgentTaskView,project=false,mode:'attach'|'restore'|'refresh'|'command'='command')=>{
     if(!live.current || !acceptsBinding(next.state.binding))return
     // Warm-return cache: remember the adopted view so a tab return can paint
     // synchronously while the next GET revalidates (identity-scoped, bounded).
@@ -110,7 +110,7 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
       (mode==='restore' || !previous || previous.state.conversationId!==next.state.conversationId || inspectingGcBookmark(route.current,previous))
     if(changed){current.current=next;setView(next)}
     const workspace=next.projection.workspaceProjection,open=tabsRef.current
-    if((!chatThread||project)&&!keepBookmark&&workspace&&open&&next.state.activeTaskId&&!new URLSearchParams(route.current.search).has('agentInspect')&&!projectedWorkspaces.current.has(workspace.key)){
+    if(mode!=='attach'&&(!chatThread||project)&&!keepBookmark&&workspace&&open&&next.state.activeTaskId&&!new URLSearchParams(route.current.search).has('agentInspect')&&!projectedWorkspaces.current.has(workspace.key)){
       const restored=sessionDocumentToState(workspace.sessionDocument,stableTabId)
       // Enrich only new tabs; retain local inputs and history in existing tabs.
       for(const entry of restored.tabs)if(!open.state.tabs.some(t=>stableTabId(t.tab)===stableTabId(entry.tab))){open.openTab(entry.tab,false);open.setConversation(entry.tab.id,next.state.binding);open.setRightPaneMode(entry.tab.id,entry.activeRightPaneMode)}
@@ -126,15 +126,16 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
     if(ownerChanged){observed.current++;editBase.current=null}
     // Chat hydration may deliver a newer frame for the same active owner while
     // its saved inputs are being inspected. Keep that read-only view open.
-    const opensWorkspace = !chatThread || (ownerChanged && !!taskOf(next)?.currentActionId) || !!next.projection.workspaceProjection
+    const onOrigin = new URL(next.projection.originRoute,window.location.origin).pathname===route.current.pathname
+    const opensWorkspace = (!chatThread && onOrigin) || (ownerChanged && !!taskOf(next)?.currentActionId) || !!next.projection.workspaceProjection
     setError('');setLoading(false)
     adopt(next, opensWorkspace && !new URLSearchParams(route.current.search).has('agentInspect'), 'refresh')
   },[adopt,chatThread])
-  const connect=useCallback(async(binding:AgentTaskView['state']['binding'])=>{
+  const connect=useCallback(async(binding:AgentTaskView['state']['binding'],preservePage=false)=>{
     if(current.current||!acceptsBinding(binding)||(!chatThread && new URLSearchParams(route.current.search).has('agentConversation')))return
     const generation=observed.current,next=await agentTaskApi.attach(binding)
     if(generation!==observed.current||current.current)return
-    if(next.view)adopt(next.view,!chatThread)
+    if(next.view)adopt(next.view,!chatThread && !preservePage,preservePage?'attach':'command')
   },[adopt,chatThread,acceptsBinding])
   const detach=useCallback(()=>{
     observed.current++;editBase.current=null;current.current=null;setView(null);setError('');setLoading(false)
@@ -200,7 +201,7 @@ export function AgentTaskProvider({children,chatBinding}:{children:ReactNode;cha
   },[id,refresh])
   const advanced=useRef('')
   useEffect(()=>{
-    if(chatThread||!view||loading||error||inspectingGcBookmark(route.current,view))return
+    if(!id||chatThread||!view||loading||error||inspectingGcBookmark(route.current,view))return
     const task=taskOf(view),action=task?.actions.find(action=>action.actionId===task.currentActionId)
     if(!task||!action||!(action.status==='saving'||action.status==='result-ready'||action.review))return
     const key=view.state.conversationId+':'+view.state.revision

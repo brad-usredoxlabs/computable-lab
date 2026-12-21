@@ -80,6 +80,7 @@ export class AiThreadHandlers {
     private readonly store: AiThreadStore,
     private readonly records?: RecordStore,
     private readonly identity?: Pick<LocalIdentityService,'resolveRequestUser'>,
+    private readonly projectPlanning?: (actor:string,scope:string)=>Promise<boolean>,
   ) {}
 
   private async userId(request:FastifyRequest):Promise<string> {
@@ -99,8 +100,13 @@ export class AiThreadHandlers {
     const { scope, threadId } = resolveThreadContext(request);
     try {
       const thread = await this.store.getThread(userId, endpoint, scope, threadId);
+      // This transient permission hint is never persisted with the transcript.
+      if (scope && this.projectPlanning && await this.projectPlanning(userId,scope))
+        return reply.send({...thread, capabilities:{projectPlanning:true}});
       return reply.send(thread);
     } catch (err) {
+      if (err instanceof Error && 'status' in err && err.status === 403)
+        return reply.status(403).send({error:'Project access denied.'});
       request.log.error({ err }, 'Failed to read AI thread');
       return reply.status(500).send({ error: 'Failed to read thread' });
     }
@@ -247,8 +253,9 @@ export function createAiThreadHandlers(
   store: AiThreadStore,
   records?: RecordStore,
   identity?: Pick<LocalIdentityService,'resolveRequestUser'>,
+  projectPlanning?: (actor:string,scope:string)=>Promise<boolean>,
 ): AiThreadHandlers {
-  return new AiThreadHandlers(store, records, identity);
+  return new AiThreadHandlers(store, records, identity, projectPlanning);
 }
 
 export type { ThreadMention };

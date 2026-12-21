@@ -41,7 +41,7 @@ function reasoningHistory(value: unknown) {
 }
 
 /** Optional record facets add evidence to any surface; they confer no write authority. */
-export async function recordContextFacets(ctx: AppContext, actor: string, context: EditorContext) {
+export async function recordContextFacets(ctx: AppContext, actor: string, context: EditorContext, conversationStudy?: string) {
   const policy = parse(await readFile(new URL('../../../config/agent/record-context-facets.yaml', import.meta.url), 'utf8')) as {
     version: number; facets: Record<string, FacetDefinition>;
   };
@@ -56,6 +56,12 @@ export async function recordContextFacets(ctx: AppContext, actor: string, contex
     if (!entry) throw new Error('A declared record facet schema is unavailable.');
     const sources = new Set(definition.sourceFields.map(field => object(context)[field])
       .filter((id): id is string => typeof id === 'string' && !!id));
+    // Only the bound project contributes conversation reasoning. It never
+    // becomes an editable record merely because this conversation is open.
+    if (definition.projection === 'inquiry' && conversationStudy) {
+      sources.clear();
+      sources.add(conversationStudy);
+    }
     const activeSource = [...sources][0];
     for (const sourceId of sources) {
       const record = await ctx.store.get(sourceId);
@@ -64,7 +70,7 @@ export async function recordContextFacets(ctx: AppContext, actor: string, contex
       const payload = object(record.payload);
       const value = definition.path.split('.').reduce<unknown>((v, key) => object(v)[key], payload);
       if (definition.projection === 'inquiry') {
-        if ((!Array.isArray(value) || !value.length) && object(context).activeTabKind !== 'project-details') continue;
+        if (!conversationStudy && (!Array.isArray(value) || !value.length) && object(context).activeTabKind !== 'project-details') continue;
         observed.set(sourceId, { revision: token(record), hash: contentHash(payload) });
         facets.push({ facet: id, recordId: sourceId, kind: payload.kind, revision: token(record) ?? contentHash(payload),
           meaning: definition.meaning, ...reasoningHistory(value) });

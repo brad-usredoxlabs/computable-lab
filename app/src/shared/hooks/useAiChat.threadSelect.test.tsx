@@ -79,7 +79,9 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   const isThreadGet = method === 'GET' && !isList && url.includes('/api/ai/threads/')
   if (isThreadGet) {
     const contents = threadContents[headers['x-cl-thread-id'] ?? ''] ?? []
-    return okJson({ ...EMPTY_THREAD, messages: contents.map((content, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content, createdAt: `2026-11-14T00:0${i}:00.000Z` })) })
+    return okJson({ ...EMPTY_THREAD,
+      ...(headers['x-cl-thread-scope']==='authorized' ? {capabilities:{projectPlanning:true}} : {}),
+      messages: contents.map((content, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content, createdAt: `2026-11-14T00:0${i}:00.000Z` })) })
   }
   if (isList) {
     return okJson({ threads: [{ threadId: FIXTURE_TID, title: FIXTURE[0], updatedAt: EMPTY_THREAD.updatedAt }] })
@@ -228,4 +230,14 @@ describe('u4scope — the hook exposes the RESOLVED (tab, scope) tab id (r12 leg
     // single mint (read through the real storage map, like AC4 above).
     expect(JSON.parse(sessionStorage.getItem('cl.ai-thread-tab-ids') ?? '{}')[SCOPE]).toBe(scoped)
   })
+})
+
+it('shows planning from the hydrated binding and clears it on a scope switch', async () => {
+  const chatRef = { current: null as ReturnType<typeof useAiChat> | null }
+  const {rerender}=render(<ScopedHookHost scope="authorized" chatRef={chatRef}/>)
+  await waitFor(()=>expect(chatRef.current?.projectConversation).toBe(true))
+  rerender(<ScopedHookHost scope="STU-unverified" chatRef={chatRef}/>)
+  expect(chatRef.current?.projectConversation).toBe(false)
+  await waitFor(()=>expect(chatRef.current?.isThreadLoading).toBe(false))
+  expect(chatRef.current?.projectConversation).toBe(false)
 })

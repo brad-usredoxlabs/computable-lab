@@ -63,7 +63,7 @@ export async function compositionCandidates(ctx:AppContext,root:string,actor:str
 
 // Analysis also hosts unrelated tools. Admit only a pinned project home
 // whose record, route and server-owned conversation binding agree.
-function compositionOrigin(state:AgentTaskState,task:RuntimeTask){
+export function compositionOrigin(state:AgentTaskState,task:RuntimeTask){
  const surface=String(task.context.surface??'');
  if(surface!=='analysis')return surface==='project-details'?'':surface;
  const editor=object(task.context.editorContext),id=state.binding.scope;

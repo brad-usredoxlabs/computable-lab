@@ -247,3 +247,19 @@ it('attaches and polls the selected chat while a GC analysis keeps its own bookm
  expect((await result.current!.prepareTurn(binding))?.conversationId).toBe('CNV-chat')
  expect(screen.getByTestId('route').textContent).toBe(bookmark)
 })
+
+it('restores an active project task for answers without navigating off settings',async()=>{
+ const binding={endpoint:'browser' as const,threadId:'retained',scope:'STU-test'}
+ const reply={...view,state:{...view.state,binding,tasks:[{...view.state.tasks[0],currentActionId:undefined,actions:[]}]},
+   projection:{...view.projection,binding,originRoute:'/project/STU-test',route:'/project/STU-test?agentConversation=CNV-test',turnPurpose:'revise'}}
+ vi.mocked(agentTaskApi.attach).mockResolvedValue({view:reply} as any)
+ const wrapper=({children}:{children:React.ReactNode})=><MemoryRouter initialEntries={['/settings']}>
+   <AgentTaskProvider>{children}<Probe/></AgentTaskProvider>
+ </MemoryRouter>
+ const {result}=renderHook(()=>useAgentTask(),{wrapper})
+ await act(async()=>{await result.current!.connect(binding,true)})
+ expect(screen.getByTestId('route').textContent).toBe('/settings')
+ expect(await result.current!.prepareTurn(binding)).toMatchObject({taskId:'TASK-test',purpose:'revise'})
+ act(()=>result.current!.observe(reply as any))
+ expect(screen.getByTestId('route').textContent).toBe('/settings')
+})

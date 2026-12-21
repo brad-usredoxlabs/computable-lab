@@ -281,6 +281,7 @@ it('grounds ordinary project chat in saved reasoning even with blank experimenta
 it.each([
  ['project','project'], ['workspace','workspace'],
  ['project','workspace'], ['workspace','project'],
+ ['settings','empty'], ['empty','project'], ['project','settings'],
 ])('restores project answers by question identity and replays once (%s to %s)',async(from,to)=>{
  const {projectUse}=await import('./ScientificIntent.js');
  const f=await setup(),id='STU-ARCHIVE';
@@ -288,13 +289,15 @@ it.each([
  await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
  const binding={endpoint:'browser' as const,scope:id,threadId:'archive-thread'};
  const page=(place:string,messageId:string)=>({labwares:[],availableVerbs:[],eventSummary:'',
-   ...(place==='workspace' ? {route:'/lab/labware/new'} : {recordId:id,studyId:id,activeTabKind:'project-details'}),
-   journeyThread:{...binding,messageId,originRoute:place==='workspace'?'/lab/labware/new':'/project/'+id}});
+   ...(place==='project' ? {recordId:id,studyId:id,activeTabKind:'project-details'} :
+     place==='settings' ? {activeTabKind:'settings'} : place==='workspace' ? {route:'/lab/labware/new'} : {}),
+   journeyThread:{...binding,messageId,originRoute:place==='project'?'/project/'+id:place==='workspace'?'/lab/labware/new':'/'+place}});
  const questions=['Width','Height'].map(id=>({id,kind:'parameter' as const,prompt:id+'?',options:[]}));
  await f.make().run(f.actor,'Review the dimensions','analysis',{...page(from,'original'),intendedUse:'design'},async()=>({success:true,clarificationRequests:questions}),vi.fn());
  const {state}= (await f.make().attach(f.actor,binding))!;
  const turn={...page(to,'answers'),agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
  const run=vi.fn(async (_emit:unknown,_instruction:unknown,effective?:import('../ai/types.js').EditorContext)=>{
+   expect(effective?.recordFacets).toContainEqual(expect.objectContaining({facet:'projectReasoning',recordId:id}));
    expect(effective?.[projectUse]).toMatchObject({preview:true,current:{intendedUse:'design',source:'scientist'}});
    return {success:true,notes:['Review only']};
  });
@@ -322,7 +325,7 @@ it('tracks intended use per project instruction, permits correction and keeps th
  const thread=(messageId:string)=>({...binding,messageId,originRoute:'/project/'+id});
  const first={...base,journeyThread:thread('initial'),scientificIntent:{intendedUse:'execute',source:'scientist'}};
  await service.run(f.actor,'What might a layout look like?','analysis',first,async(forward,_,effective)=>{
-   expect(effective?.[projectUse]).toEqual({preview:true});
+   expect(effective?.[projectUse]).toEqual({preview:true,projectId:id});
    expect(effective).not.toHaveProperty('scientificIntent');
    forward?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer',intendedUse:'explore'}});
    return {success:true,notes:['Preview']};
@@ -347,9 +350,28 @@ it('tracks intended use per project instruction, permits correction and keeps th
  const independent={...base,journeyThread:thread('fresh'),agentTaskTurn:{...ref(),purpose:'new-task' as const}};
  await expect(service.run(f.actor,'New task','analysis',{...independent,intendedUse:'approved'},vi.fn(),vi.fn())).rejects.toThrow(/intended use/);
  await service.run(f.actor,'New task','analysis',independent,async(forward,_,effective)=>{
-   expect(effective?.[projectUse]).toEqual({preview:true});
+   expect(effective?.[projectUse]).toEqual({preview:true,projectId:id});
    forward?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer',intendedUse:'approved'}});
    return {success:true,notes:['OK']};
  },vi.fn());
  expect((await service.attach(f.actor,binding)).state.tasks.at(-1)?.chatTurn?.scientificIntent).toBeUndefined();
+});
+
+it('rechecks the conversation study after revocation even on a blank workspace',async()=>{
+ const f=await setup(),id='STU-PRIVATE';
+ const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'private',title:'Private'});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
+ const service=f.make(),binding={endpoint:'browser' as const,scope:id,threadId:'private-chat'};
+ const {conversationProjectSource}=await import('./ConversationProject.js');
+ expect(await conversationProjectSource(f.ctx,f.actor,id)).toMatchObject({recordId:id});
+ expect(await conversationProjectSource(f.ctx,f.actor,undefined)).toBeUndefined();
+ const turn=(messageId:string)=>({labwares:[],availableVerbs:[],eventSummary:'',journeyThread:{...binding,messageId,originRoute:'/'}});
+ await service.run(f.actor,'What is our research question?','analysis',turn('first'),async()=>({success:true,notes:['No entries']}),vi.fn());
+ const execute=vi.fn();
+ const deny=vi.spyOn(f.ctx.authorizationService,'canAccess').mockResolvedValue(false);
+ try {
+   await expect(service.attach(f.actor,binding)).rejects.toThrow(/access denied/i);
+   await expect(service.run(f.actor,'Continue','analysis',turn('second'),execute,vi.fn())).rejects.toThrow(/access denied/i);
+   expect(execute).not.toHaveBeenCalled();
+ } finally {deny.mockRestore()}
 });
