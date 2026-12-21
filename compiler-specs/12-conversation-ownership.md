@@ -52,7 +52,14 @@ The AI can call `lookup_capabilities` with a short query or up to three IDs. For
 
 The [discovery tests](../server/src/ai/capabilityDiscovery.test.ts) cover ranking with no history, page independence, scoped results, installation failure and retention of the terminal proposal schema after inspection.
 
+### Phase 3 — Conversation-owned draft presentation
+
+The [conversation session](../app/src/agent/SurfaceChatSession.tsx) keeps one [draft editor](../app/src/event-editor/projects/DraftLayout.tsx) above the routes in each browser tab. An eligible compiler review attaches the current chat control and main pane. The first presentation opens automatically. Navigating away reveals the requested workspace. Use **Show draft layout** to return with temporary corrections intact. Detaching releases the page elements and callbacks. Replacing the review resets temporary edits. Sending corrections still requires an explicit chat submission and compiler review.
+
+The [workspace executor](../app/src/shared/session/workstateExecutor.ts) reads the verified record type from a compiled open-surface action and checks it against the registered route parameters. The workspace represents a study as a project. Review-required surfaces still require approval.
+
+The [Chromium test](../app/e2e/conversation-draft.spec.ts) uses a fixture with the session, shell and navigation handler. It checks manual and AI navigation, temporary corrections, unfinished text and independent browser tabs with simulated responses and zero API writes. Temporary layout edits live in memory for the current review. Reload restores submitted work through the controller.
+
 ### Remaining work
 
-1. Keep the draft host above page mounts. Browser-test manual navigation, AI navigation, a second tab and an unfinished message.
-2. Resolve return destinations through the task and registered capabilities. Test reload during a detour, duplicate and stale receipts, an unavailable editor and a late reply after switching threads. Verify zero unintended writes and no duplicate review.
+Resolve return destinations through the task and registered capabilities. Test reload during a detour, duplicate and stale receipts, an unavailable editor and a late reply after switching threads. Verify zero unintended writes and no duplicate review.

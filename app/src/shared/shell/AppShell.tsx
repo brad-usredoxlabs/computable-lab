@@ -1,6 +1,6 @@
 import {ProductJobNotice} from './ProductJobNotice'
 import { DraftStage } from '../../event-editor/projects/DraftLayout'
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { type ImperativePanelHandle, Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { useTheme } from './useTheme'
@@ -71,6 +71,8 @@ export interface AppShellProps {
   workspaceControls?: ReactNode
   leftPane?: ReactNode
   rightPane?: ReactNode
+  /** A project pane can display only a draft for that study. */
+  draftStudy?: string
   /** The supplied pane already contains the anchored conversation. */
   rightPaneHasChat?: boolean
   /**
@@ -114,6 +116,7 @@ export function AppShell({
   leftPane,
   journeyMap,
   rightPane,
+  draftStudy,
   rightPaneHasChat,
   dock,
   fixItLauncher,
@@ -127,9 +130,8 @@ export function AppShell({
 }: AppShellProps) {
   const { resolvedTheme } = useTheme()
   const session = useSurfaceChatSession()
-  const parentStage = useContext(DraftStage)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
-  const study = session?.binding?.scope
+  const study = draftStudy ?? session?.binding?.scope
   const content = <>{journeyMap === false ? null : journeyMap ?? <TaskJourneyMap />}{leftPane ?? children}</>
   const isWorkspace = (layout === 'workspace' || !!session) && !bare
   const chatPane = session && rightPane && !rightPaneHasChat
@@ -195,11 +197,11 @@ export function AppShell({
           {...(mainPaneDefaultSize !== undefined ? { mainPaneDefaultSize } : {})}
           viewerToolbar={viewerToolbar}
           navPane={navPane}
-          leftPane={session && !rightPaneHasChat ? <div className="draft-stage">
+          leftPane={session ? <div className="draft-stage">
             {content}
-            <div className="draft-stage__host" data-study={study} data-workspace="true" ref={setStage} />
+            <div className="draft-stage__host" data-study={study} data-workspace={draftStudy ? undefined : "true"} ref={setStage} />
           </div> : content}
-          rightPane={chatPane && <DraftStage.Provider value={parentStage ?? (study ? stage : null)}>{chatPane}</DraftStage.Provider>}
+          rightPane={chatPane && <DraftStage.Provider value={study ? stage : null}>{chatPane}</DraftStage.Provider>}
           panelAutoSaveId={panelAutoSaveId}
         />
       ) : (

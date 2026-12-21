@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { alphaRowLabels } from '../../types/labware'
 import type { AiAgentResult } from '../../types/ai'
@@ -156,19 +157,84 @@ function ContainerCard({
   )
 }
 
-export function DraftLayout({
-  containers,
-  study,
-  onRevise,
-}: {
+type Projection = {
+  identity: string
   containers: Container[]
   study: string | undefined
   onRevise: (text: string) => void
-}) {
+}
+type Attachment = Projection & { stage: HTMLDivElement; control: HTMLSpanElement }
+const AttachDraft = createContext<((value: Attachment) => () => void) | null>(null)
+
+// One editor per tab, above the router outlets. Only a live, eligible chat
+// may attach its controls and main pane. Detaching preserves unsent edits.
+export function ConversationDraftHost({ children }: { children: ReactNode }) {
+  const [projection, setProjection] = useState<{
+    identity: string
+    containers: Container[]
+    value?: Attachment
+  }>()
+  const [attach] = useState(() => (value: Attachment) => {
+    setProjection({ identity: value.identity, containers: value.containers, value })
+    return () =>
+      setProjection((old) =>
+        old?.value === value ? { identity: value.identity, containers: value.containers } : old,
+      )
+  })
+  return (
+    <AttachDraft.Provider value={attach}>
+      {children}
+      {projection && (
+        <DraftEditor
+          key={projection.identity}
+          initialContainers={projection.containers}
+          attachment={projection.value}
+        />
+      )}
+    </AttachDraft.Provider>
+  )
+}
+
+export function DraftLayout({ identity, containers, study, onRevise }: Projection) {
   const stage = useContext(DraftStage)
+  const attach = useContext(AttachDraft)
+  const control = useRef<HTMLSpanElement>(null)
+  const revise = useRef(onRevise)
+  useLayoutEffect(() => {
+    revise.current = onRevise
+  }, [onRevise])
+  useLayoutEffect(() => {
+    if (!attach || !stage || !study || stage.dataset.study !== study || !control.current) return
+    return attach({
+      identity,
+      containers,
+      study,
+      stage,
+      control: control.current,
+      onRevise: (text) => revise.current(text),
+    })
+  }, [attach, identity, containers, study, stage])
+  return <span ref={control} />
+}
+
+function DraftEditor({
+  initialContainers,
+  attachment,
+}: {
+  initialContainers: Container[]
+  attachment: Attachment | undefined
+}) {
+  const location = useLocation()
+  const workspace = JSON.stringify([location.pathname, new URLSearchParams(location.search).get('wsa')])
   const [open, setOpen] = useState(true)
-  const [drafts, setDrafts] = useState(() => containers.map(initial))
-  if (!stage || !study || stage.dataset.study !== study) return null
+  const [drafts, setDrafts] = useState(() => initialContainers.map(initial))
+  const previous = useRef(workspace)
+  useLayoutEffect(() => {
+    if (previous.current !== workspace) setOpen(false)
+    previous.current = workspace
+  }, [workspace])
+  if (!attachment) return null
+  const { containers, stage, control, onRevise } = attachment
   const corrections = containers.flatMap((container, i) => {
     const draft = drafts[i]!
     const original = initial(container)
@@ -192,9 +258,12 @@ export function DraftLayout({
   )
   return (
     <>
-      <button type="button" onClick={() => setOpen(!open)}>
-        {open ? 'Hide draft layout' : 'Show draft layout'}
-      </button>
+      {createPortal(
+        <button type="button" onClick={() => setOpen(!open)}>
+          {open ? 'Hide draft layout' : 'Show draft layout'}
+        </button>,
+        control,
+      )}
       {open &&
         createPortal(
           <section className="draft-layout" aria-label="Draft plate layout">

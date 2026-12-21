@@ -120,6 +120,14 @@ describe('planTier1Action — registry membership and routing (registry is data)
     expect(plan.tab).toMatchObject({ kind: 'project', studyId: 'STU-1', id: 'project:STU-1' })
   })
 
+  it('routes a compiled record only through a compatible registry slot', () => {
+    const action = { action: 'open-surface' as const, surface: 'surface-study',
+      target: { kind: 'record', type: 'study', id: 'STU-1' } }
+    expect(planTier1Action(action, REGISTRY).route).toBe('/project/STU-1')
+    expect(planTier1Action({ ...action, surface: 'surface-run' }, REGISTRY).diagnostic?.code).toBe('UNROUTABLE_SURFACE')
+    expect(planTier1Action({ ...action, target: {kind:'record',type:'run',id:'RUN-7'}, surface:'surface-run' }, REGISTRY).route).toBe('/runs/RUN-7')
+  })
+
   it('unknown surface id yields UNKNOWN_SURFACE', () => {
     const plan = planTier1Action(
       { action: 'open-surface', surface: 'surface-nope', target: { kind: 'run', id: 'RUN-7' } },

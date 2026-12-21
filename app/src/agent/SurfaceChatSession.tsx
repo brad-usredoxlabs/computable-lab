@@ -1,3 +1,4 @@
+import { ConversationDraftHost } from '../event-editor/projects/DraftLayout'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {parse} from 'yaml'
 import hostsYaml from '../../../config/chat/chat-hosts.yaml?raw'
@@ -179,7 +180,7 @@ export function SurfaceChatSessionProvider({ children }: { children: ReactNode }
   return <ChatProtocolFocusContext.Provider value={active.current?.focus ? focus : undefined}>
     <SurfaceChatSessionContext.Provider value={value}>
       {independentChat ? <AgentTaskProvider key={independentChat.threadId} chatBinding={independentChat}>{runtimeNode}</AgentTaskProvider> : runtimeNode}
-      {children}
+      <ConversationDraftHost>{children}</ConversationDraftHost>
     </SurfaceChatSessionContext.Provider>
   </ChatProtocolFocusContext.Provider>
 }

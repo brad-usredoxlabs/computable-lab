@@ -1,6 +1,7 @@
+import { MemoryRouter } from 'react-router-dom'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, it, expect, vi } from 'vitest'
-import { DraftLayout, DraftStage } from './DraftLayout'
+import { ConversationDraftHost, DraftLayout, DraftStage } from './DraftLayout'
 
 afterEach(() => {
   cleanup()
@@ -31,9 +32,13 @@ function show(study = 'study') {
     },
   ]
   render(
-    <DraftStage.Provider value={stage}>
-      <DraftLayout containers={containers} study={study} onRevise={onRevise} />
-    </DraftStage.Provider>,
+    <MemoryRouter>
+      <ConversationDraftHost>
+        <DraftStage.Provider value={stage}>
+          <DraftLayout identity="draft" containers={containers} study={study} onRevise={onRevise} />
+        </DraftStage.Provider>
+      </ConversationDraftHost>
+    </MemoryRouter>,
   )
   return { stage, onRevise }
 }
@@ -61,4 +66,31 @@ it('draws a known grid beside an unresolved source without assigning blank posit
 })
 it('never shows a different project’s draft', () => {
   expect(show('other').stage.childElementCount).toBe(0)
+})
+
+it('releases detached controls and isolates a replacement review even with identical containers', () => {
+  const stage = document.createElement('div')
+  stage.dataset.study = 'study'
+  document.body.append(stage)
+  const containers = [{ id: 'one', label: 'Shelf rack', mentions: [] }]
+  const revise = vi.fn()
+  const view = (identity?: string) => (
+    <MemoryRouter>
+      <ConversationDraftHost>
+        <DraftStage.Provider value={stage}>
+          {identity && <DraftLayout identity={identity} containers={containers} study="study" onRevise={revise} />}
+        </DraftStage.Provider>
+      </ConversationDraftHost>
+    </MemoryRouter>
+  )
+  const { rerender } = render(view('first'))
+  fireEvent.change(screen.getByDisplayValue('Shelf rack'), { target: { value: 'Private correction' } })
+  rerender(view())
+  expect(stage.childElementCount).toBe(0)
+  rerender(view('first'))
+  expect(screen.getByDisplayValue('Private correction')).toBeTruthy()
+  rerender(view('next'))
+  expect(screen.queryByDisplayValue('Private correction')).toBeNull()
+  expect(screen.getByDisplayValue('Shelf rack')).toBeTruthy()
+  expect(revise).not.toHaveBeenCalled()
 })

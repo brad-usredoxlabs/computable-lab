@@ -153,9 +153,14 @@ export function planTier1Action(action: Tier1ActionLike, registry: SurfaceSpec[]
   if (!ref || typeof ref.id !== 'string' || ref.id.length === 0) {
     return { diagnostic: diag('UNROUTABLE_SURFACE', `open-surface '${action.surface}' needs a target id to route`, 'target') }
   }
+  // Compiled actions carry the verified record kind in type. The workspace
+  // calls a study a project. The registry still verifies the route parameter.
+  const objectType = ref.kind === 'record' && ref.type
+    ? (ref.type === 'study' ? 'project' : ref.type)
+    : ref.kind
   const target: SurfaceTarget & { title?: string } = {
     surface: action.surface,
-    active: { objectType: ref.kind, objectId: ref.id },
+    active: { objectType, objectId: ref.id },
     ...(ref.label ? { title: ref.label } : {}),
   }
   const route = surfaceRoute(target, registry)
@@ -163,13 +168,13 @@ export function planTier1Action(action: Tier1ActionLike, registry: SurfaceSpec[]
     return {
       diagnostic: diag(
         'UNROUTABLE_SURFACE',
-        `surface '${action.surface}' is not deep-linkable for objectType '${ref.kind}'`,
+        `surface '${action.surface}' is not deep-linkable for objectType '${objectType}'`,
         'target',
       ),
     }
   }
   const tab = tabForSurface(target)
-  if (!tab) return { diagnostic: diag('UNMAPPABLE_TARGET', `objectType '${ref.kind}' does not fill any tab kind`, 'target') }
+  if (!tab) return { diagnostic: diag('UNMAPPABLE_TARGET', `objectType '${objectType}' does not fill any tab kind`, 'target') }
   return { target, tab, route }
 }
 
