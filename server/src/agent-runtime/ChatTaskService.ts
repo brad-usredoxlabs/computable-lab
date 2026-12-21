@@ -147,7 +147,7 @@ export class ChatTaskService {
     let suggestion:ScientificIntent|undefined;
 
     try{
-     const {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract}=await this.prepareContext(actor,state,current,currentTurn,context,policy,workspaceChat);
+     const {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract}=await this.prepareContext(actor,state,current,currentTurn,context,policy,planningChat);
      if(library){
        await this.checkSources(actor,current,currentTurn);
        effectiveContext[documentEvidence]=library;
@@ -304,17 +304,18 @@ export class ChatTaskService {
   return policy;
  }
  private async prepareContext(actor:string,state:AgentTaskState,current:RuntimeTask,currentTurn:ChatTurn,
-   context:EditorContext,policy:Awaited<ReturnType<ChatTaskService['chatPolicy']>>,workspaceChat=false) {
+   context:EditorContext,policy:Awaited<ReturnType<ChatTaskService['chatPolicy']>>,planningChat?:boolean) {
      const effectiveContext={...context};
      delete effectiveContext.intendedUse;
      delete object(effectiveContext).scientificIntent;
-     const editor=object(current.context.editorContext);
-     const projectHome = editor.activeTabKind==='project-details' && state.binding.scope &&
-       state.binding.scope===editor.studyId && editor.recordId===editor.studyId;
-     if(current.context.surface==='analysis' && (projectHome || workspaceChat)){
+     // Live turns already resolved the authorized conversation above. Only
+     // prefix warming lacks a live turn and uses the saved project context.
+     const saved=object(current.context.editorContext);
+     const planning = planningChat ?? (saved.activeTabKind==='project-details' && !!state.binding.scope &&
+       state.binding.scope===saved.studyId && saved.recordId===saved.studyId);
+     if(current.context.surface==='analysis' && planning){
        const preview=!current.currentActionId && !currentTurn.actionId && currentTurn.mode!=='dialogue'
-         && (workspaceChat || (object(context).activeTabKind==='project-details' && object(context).studyId===state.binding.scope
-         && object(context).recordId===state.binding.scope)) && !object(context).runId && !object(context).eventGraphId;
+         && !context.runId && !context.eventGraphId;
        const prior = preview && currentTurn.purpose === 'revise'
          ? [current.chatTurn, ...(current.turns ?? [])].reverse().find(t => t && t.messageId !== currentTurn.messageId)
          : undefined;

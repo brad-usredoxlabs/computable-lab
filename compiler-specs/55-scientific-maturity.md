@@ -2,6 +2,8 @@
 
 **Phases 1–3 implemented for project chat · 2026-12-20.** Later phases remain proposed.
 
+The [conversation owns intended use](12-conversation-ownership.md) across page changes. The phase descriptions below record rollout scope.
+
 ## Phase 1 contract
 
 The project composer offers an optional goal for the next message. Automatic mode lets the existing model suggest a goal on its terminal intent call. An unrelated question can remain unclassified. The seven [intended uses](../server/src/agent-runtime/scientificUses.json) describe the requested work. They do not certify a level of scientific maturity.

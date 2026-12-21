@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Conversation ownership
+
+Computable Lab is an AI harness for biology. Before changing chat, routing, tools or journeys, read the [conversation ownership contract](compiler-specs/12-conversation-ownership.md) and apply its navigation test. Preserve the scientist’s control and the compiler’s authority.
+
 ## Agent Modes
 
 **Default mode: Analyze, converse, and submit specs.** The primary workflow is to understand the codebase, discuss approaches, and drop spec `.md` files into `~/.hermes/specs/inbox/` for the kanban pipeline (architect → coder → reviewer → browser-reviewer) to process asynchronously.

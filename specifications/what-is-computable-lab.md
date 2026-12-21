@@ -2,7 +2,9 @@
 
 *Product definition 1.0 · November 2026*
 
-computable-lab is a workspace for recording what happened in the lab and tracing what we believe back to the experiments that give us reason to believe it. A scientist can start with the question on the bench today. Months later, a colleague should be able to open the result, find the plate it came from, see what went into the wells, and understand why anyone thought the comparison mattered.
+Computable Lab is an AI harness for biology. The scientist sets the goal. One [conversation per tab](../compiler-specs/12-conversation-ownership.md) directs the workspace as the scientist moves between tools.
+
+It is a workspace for recording what happened in the lab and tracing what we believe back to the experiments that give us reason to believe it. A scientist can start with the question on the bench today. Months later, a colleague should be able to open the result, find the plate it came from, see what went into the wells, and understand why anyone thought the comparison mattered.
 
 ## One experiment, from setup to result
 

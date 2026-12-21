@@ -115,6 +115,14 @@ messages and unfinished composer text. Reloading a checkpoint-bearing door can
 restore that thread. Navigating away removes the old surface's mutation handlers;
 conversation continuity never authorizes writes to an unmounted editor.
 
+Each tab has one active conversation. The scientist sets the goal and the AI
+chooses the tools and views needed to pursue it. The conversation owns the
+task, scientific maturity, answers, drafts and journey progress. A page supplies
+observations and scoped controls. Switching pages must preserve the task and
+its authorized capabilities. The compiler and policy retain authority over
+scientific changes. Apply the [navigation test](../compiler-specs/12-conversation-ownership.md)
+when changing any of these boundaries.
+
 Material acquisition is the `/m` material search presented as a page: the same
 resolver, ranking, provenance and progressive results. Materials have a named
 ingestion entry and declared route. A clarifier detour shows only material search, review, confirmation and a return-to-conversation action; unrelated intake tabs and workspace navigation are absent. Browsing and choosing a result perform no
