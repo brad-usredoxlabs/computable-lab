@@ -26,6 +26,7 @@ import {ContextualGraphQuery} from '../graph-search/ContextualGraphQuery'
  * picker. No rename affordance.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import scientificUses from '../../../server/src/agent-runtime/scientificUses.json'
 import { useOptionalAiPanel } from '../shared/context/AiPanelContext'
 import { getThreadTabId } from '../shared/api/threadTabIds'
 import { ReasoningCard } from '../knowledge/inquiry/ReasoningCard'
@@ -214,6 +215,10 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
   const composition=activeTask?.composition
   const displayedTask=activeTask??task?.view?.state.tasks.at(-1)
   const settledTurn=displayedTask?.turns?.at(-1)??displayedTask?.chatTurn
+  const [choice,setChoice]=useState<{scope:string;use:string}>()
+  const choiceScope=JSON.stringify([chat?.threadId,settledTurn?.messageId])
+  const selectedUse=chat?.projectConversation && choice?.scope===choiceScope ? choice.use : ''
+  const goal=task?.view?.state.binding.threadId===chat?.threadId ? settledTurn?.scientificIntent : undefined
   const warm=useNextChatWarm(task?.view?.state, chat?.threadId, !!chat?.thinkingMode,
     !!chat && !chat.isStreaming && !chat.isThreadLoading && !chat.isAccepting && settledTurn?.phase==='responded')
   const reasoning = settledTurn?.delivery?.result.inquiryProposal
@@ -374,6 +379,16 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
           ) : null}
         </>}
         composerActions={<>
+          {chat.projectConversation && <label style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:6,fontSize:'0.85rem',flexBasis:'100%'}}>
+            {goal && <span>{goal.source==='model'?'AI suggestion':'Your selection'} · {scientificUses[goal.intendedUse]}</span>}
+            <select aria-label="Intended use for next message" title="Set the goal for your next message. This does not change approvals or permissions."
+              disabled={chat.isStreaming || chat.isThreadLoading || chat.isAccepting}
+              value={selectedUse} onChange={e=>setChoice({scope:choiceScope,use:e.target.value})}
+              style={{color:'inherit',background:'var(--cl-bg-elev)',maxWidth:'100%',border:'1px solid var(--cl-border)',borderRadius:6,padding:4}}>
+              <option value="">Next message · Automatic</option>
+              {Object.entries(scientificUses).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>}
           <ContextualGraphQuery />
           <ThreadPicker chat={chat} />
           <ChatSessionExport key={chat.threadId ?? 'session'} chat={chat} controller={task?.view} controllerError={task?.error} />
@@ -391,7 +406,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         {...(chat.statusRecoveredFrom ? { recoveredFrom: chat.statusRecoveredFrom } : {})}
         prompt={prompt}
         onPromptChange={value=>{setPrompt(value);warm.activity()}}
-        onSend={() => { if (!session?.workspaceThreadPending && !chat.isThreadLoading && !chat.isAccepting) { warm.cancel(); chat.sendPrompt(prompt); setPrompt('') } }}
+        onSend={() => { if (!session?.workspaceThreadPending && !chat.isThreadLoading && !chat.isAccepting) { warm.cancel(); if(selectedUse) chat.sendPrompt(prompt,undefined,{intendedUse:selectedUse}); else chat.sendPrompt(prompt); setPrompt('') } }}
         onCancel={chat.cancelStream}
         selectedWells={selectedWells}
         {...(onReviewProposal ? { onReview: onReviewProposal } : {})}
@@ -400,7 +415,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         // scientist's choice onto the held intent instead of re-drafting the
         // ambiguous noun and re-asking forever (the DMEM loop).
         onClarificationPick={(answerText, answer, _request, binding) => {
-          chat.sendPrompt(answerText, undefined, { clarificationAnswers: [answer], ...(binding && ('materialId' in binding ? { materialReturn: binding } : { labwareReturn: binding })) })
+          chat.sendPrompt(answerText, undefined, { ...(selectedUse?{intendedUse:selectedUse}:{}), clarificationAnswers: [answer], ...(binding && ('materialId' in binding ? { materialReturn: binding } : { labwareReturn: binding })) })
         }}
         // L2-CLARIFY-CARD-1 (P4): the grouped card (a sentence with MULTIPLE
         // unresolved facts) answers the WHOLE sentence in ONE turn — the batch
@@ -410,7 +425,7 @@ export function HarnessChatPane({ onReviewProposal }: HarnessChatPaneProps) {
         // submit = one user message = one `Answered:` row (ChatLog
         // isClarificationAnswered — no predicate change).
         onClarificationSubmit={(answerText, answers) => {
-          chat.sendPrompt(answerText, undefined, { clarificationAnswers: answers })
+          chat.sendPrompt(answerText, undefined, { ...(selectedUse?{intendedUse:selectedUse}:{}), clarificationAnswers: answers })
         }}
       />
     </div>

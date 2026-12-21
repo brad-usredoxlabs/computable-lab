@@ -290,6 +290,7 @@ function clearMaterialReturnAfterCommit() {
 export type PreviewEventState = 'pending' | 'accepted' | 'rejected'
 
 export interface UseAiChatReturn {
+  projectConversation?: boolean
   receiveTaskContinuation?: (delivery:TaskDelivery, interaction:TaskOwner,mode?:'dialogue'|'preview')=>Promise<void>
   /** Prevent a turn from outrunning restoration of its durable conversation. */
   isThreadLoading?: boolean
@@ -360,7 +361,7 @@ export interface UseAiChatReturn {
   sendPrompt: (
     prompt: string,
     attachments?: FileAttachment[],
-    options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
+    options?: { intendedUse?: string; clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
   ) => void
   cancelStream: () => void
   acceptPreview: () => void
@@ -1629,7 +1630,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
     async (
       prompt: string,
       attachments?: FileAttachment[],
-      options?: { clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
+      options?: { intendedUse?: string; clarificationAnswers?: AiClarificationAnswer[]; labwareReturn?: LabwareProductBinding; materialReturn?: MaterialJourneyReturn;taskPurpose?:TaskTurn['purpose'] },
     ) => {
       if (isStreaming || isAcceptingRef.current) return
       if (isThreadLoading) {
@@ -1782,6 +1783,8 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
       const ctx = aiContextRef.current
       const contextPayload: Record<string, unknown> = { ...ctx.surfaceContext }
+      if (options?.intendedUse && ctx.surface==='analysis' && contextPayload.activeTabKind==='project-details')
+        contextPayload.intendedUse=options.intendedUse
       if(boundTurn)contextPayload.agentTaskTurn=boundTurn
       const thread = activeThreadRef.current
       if (endpoint && thread) {
@@ -3303,6 +3306,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   )
 
   return {
+    projectConversation: aiContext.surface==='analysis' && aiContext.surfaceContext.activeTabKind==='project-details',
     messages,
     isStreaming,
     isThreadLoading,

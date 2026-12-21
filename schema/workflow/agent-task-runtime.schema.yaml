@@ -818,6 +818,17 @@ $defs:
               properties:
                 proposalField: {$ref: '#/$defs/text'}
                 readyMessage: {$ref: '#/$defs/text'}
+  scientificIntent:
+    type: object
+    additionalProperties: false
+    required: [intendedUse, source, originMessageId]
+    properties:
+      intendedUse:
+        enum: [explore, design, document, standardize, qualify, validate, execute]
+      source:
+        enum: [scientist, model]
+      originMessageId:
+        $ref: '#/$defs/identifier'
   chatTurn:
     type: object
     additionalProperties: false
@@ -829,6 +840,8 @@ $defs:
     properties:
       messageId:
         $ref: '#/$defs/identifier'
+      scientificIntent:
+        $ref: '#/$defs/scientificIntent'
       answers:
         type: array
         items:

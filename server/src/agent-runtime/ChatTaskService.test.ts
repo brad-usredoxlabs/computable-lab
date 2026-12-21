@@ -293,3 +293,47 @@ it('restores project answers by question identity, ignoring unrelated submission
  expect(run).toHaveBeenCalledTimes(1);
  expect((await f.make().attach(f.actor,binding))!.state.tasks[0]!.turns![0]!.answers).toEqual([{requestId:'Width',question:'Width?',value:'32'},{requestId:'Height',question:'Height?',value:'80'}]);
 });
+
+it('tracks intended use per project instruction, permits correction and keeps the original revision',async()=>{
+ const f=await setup(),id='STU-GOAL';
+ const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'goal',title:'Goal'});
+ await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
+ const binding={endpoint:'browser' as const,scope:id,threadId:'goal-thread'};
+ const service=f.make();
+ const {projectUse}=await import('./ScientificIntent.js');
+ const {buildVolatileContextMessage}=await import('../ai/systemPrompt.js');
+ const base={labwares:[],availableVerbs:[],eventSummary:'',recordId:id,studyId:id,activeTabKind:'project-details'};
+ const thread=(messageId:string)=>({...binding,messageId,originRoute:'/project/'+id});
+ const first={...base,journeyThread:thread('initial'),scientificIntent:{intendedUse:'execute',source:'scientist'}};
+ await service.run(f.actor,'What might a layout look like?','analysis',first,async(forward,_,effective)=>{
+   expect(effective?.[projectUse]).toEqual({});
+   expect(effective).not.toHaveProperty('scientificIntent');
+   forward?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer',intendedUse:'explore'}});
+   return {success:true,notes:['Preview']};
+ },vi.fn());
+ let {state}=await service.attach(f.actor,binding);
+ const ref=()=>({conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const});
+ expect(state.tasks[0]?.chatTurn?.scientificIntent).toEqual({source:'model',originMessageId:'initial',intendedUse:'explore'});
+ const correction={...base,journeyThread:thread('correct'),agentTaskTurn:ref(),intendedUse:'validate'};
+ await service.run(f.actor,'Assess readiness','analysis',correction,async(forward,_,effective)=>{
+   expect(buildVolatileContextMessage(effective!)).toContain('"intendedUse":"validate"');
+   forward?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer',intendedUse:'execute'}});
+   return {success:true,notes:['Review']};
+ },vi.fn());
+ state=(await service.attach(f.actor,binding)).state;
+ await service.run(f.actor,'Continue','analysis',{...base,journeyThread:thread('again'),agentTaskTurn:ref()},async()=>({success:true,notes:['Review']}),vi.fn());
+ state=(await f.make().attach(f.actor,binding)).state;
+ const goal={intendedUse:'validate',source:'scientist',originMessageId:'correct'};
+ expect(state.tasks[0]?.turns?.map(t=>t.scientificIntent)).toEqual([goal,goal]);
+ expect(state.tasks[0]?.chatTurn?.scientificIntent?.intendedUse).toBe('explore');
+ expect(state.tasks[0]?.chatTurn?.sources).toContainEqual({recordId:id,revision:token(study)});
+ expect(state.tasks[0]?.actions).toEqual([]);
+ const independent={...base,journeyThread:thread('fresh'),agentTaskTurn:{...ref(),purpose:'new-task' as const}};
+ await expect(service.run(f.actor,'New task','analysis',{...independent,intendedUse:'approved'},vi.fn(),vi.fn())).rejects.toThrow(/intended use/);
+ await service.run(f.actor,'New task','analysis',independent,async(forward,_,effective)=>{
+   expect(effective?.[projectUse]).toEqual({});
+   forward?.({type:'tool_call',toolName:'agent_intent',args:{intent:'answer',intendedUse:'approved'}});
+   return {success:true,notes:['OK']};
+ },vi.fn());
+ expect((await service.attach(f.actor,binding)).state.tasks.at(-1)?.chatTurn?.scientificIntent).toBeUndefined();
+});

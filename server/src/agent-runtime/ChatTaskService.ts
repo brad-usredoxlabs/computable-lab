@@ -1,3 +1,4 @@
+import {isIntendedUse,projectUse,type ScientificIntent} from './ScientificIntent.js';
 import {documentEvidence,type DocumentEvidence} from '../ai/DocumentEvidence.js';
 import {documentChat} from '../retrieval/DocumentChat.js';
 import { proposalsFor } from '../knowledge/InquiryProposal.js';
@@ -90,6 +91,12 @@ export class ChatTaskService {
   // The transcript never becomes a binding, an approval, or a native receipt.
   const parent=state.tasks.find(t=>t.taskId===reference?.taskId);
   const previous=parent?.turns?.at(-1)??parent?.chatTurn;
+  const requested=context.intendedUse;
+  if(requested!==undefined && (!projectChat || !isIntendedUse(requested)))
+    throw new AgentRuntimeError('Choose a valid intended use in project chat.',400);
+  const scientificIntent:ScientificIntent|undefined = isIntendedUse(requested)
+    ? {intendedUse:requested,source:'scientist',originMessageId:thread.messageId}
+    : followup ? previous?.scientificIntent : undefined;
   const answers=projectChat&&reference?.purpose==='revise'&&!reference.actionId&&Array.isArray(submitted)
     ? (previous?.delivery?.result.clarificationRequests??[]).flatMap(q=>{
         const picked=submitted.filter(a=>a?.requestId===q.id);
@@ -99,7 +106,7 @@ export class ChatTaskService {
   const requestId=`chat-${contentHash(thread.messageId)}`;
   const discoveryScope=contentHash({surface,path:origin.pathname,project:object(context).projectId,
     action:followup?reference?.actionId:null,sources:sources.map(s=>[s.recordId,s.revision])});
-  const turn:ChatTurn={...(answers.length?{answers}:{}),discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context,...(projectChat&&submitted?.length?{submitted}:{})}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
+  const turn:ChatTurn={...(scientificIntent?{scientificIntent}:{}),...(answers.length?{answers}:{}),discoveryScope,messageId:thread.messageId,requestHash:contentHash({prompt,surface,context,...(projectChat&&submitted?.length?{submitted}:{})}),phase:'compiling',sources,requestId,prompt,...(followup?{purpose:reference!.purpose as 'continue'|'revise',mode:reference!.actionId||reference!.purpose==='continue'?'dialogue':'preview',...(reference!.actionId?{actionId:reference!.actionId}:{})}:{})};
   const begin=()=>followup?runtime.beginBoundTurn(state.conversationId,reference!,turn):runtime.beginChat(state.conversationId,{requestId,prompt,context:{originRoute:origin.pathname+origin.search+origin.hash,surface,editorContext:structuredClone(context)},turn,...(reference?{reference}:{})});
   state=await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),begin);
   emit({type:'agent_task',view:projectAgentTask(this.ctx,state)});
@@ -117,6 +124,7 @@ export class ChatTaskService {
    let workspaceProjection:unknown;
    if(!currentTurn.delivery){
     let result:AgentResult;
+    let suggestion:ScientificIntent|undefined;
 
     try{
      const {effectiveContext, facets, deferredEvents, knownCitations, priorCitations, nativeReads, nativeSnapshot, nativeProposalBasis, interaction, effectivePolicy, controller, nativeContract}=await this.prepareContext(actor,state,current,currentTurn,context,policy);
@@ -129,7 +137,12 @@ export class ChatTaskService {
      if(library?.inventoryAnswer){
        streamedAnswer=library.inventoryAnswer;
        result={success:true,notes:[streamedAnswer]};
-     }else result=await execute(event=>{if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(library||nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
+     }else result=await execute(event=>{
+       if(projectChat && event.type==='tool_call' && event.toolName==='agent_intent' && currentTurn.scientificIntent?.source!=='scientist'){
+         const use=event.args?.intendedUse;
+         suggestion=isIntendedUse(use)?{intendedUse:use,source:'model',originMessageId:currentTurn.messageId}:undefined;
+       }
+       if(!current.currentActionId&&currentTurn.mode!=='dialogue'&&event.type==='agent_action'&&event.action.action==='open-surface'){navigations.push(event);return}if(event.type==='text_delta'){streamedAnswer+=event.delta;if(library||nativeContract||facets.facets.length)return}if(event.type==='workstate_proposal'||facets.deferredEvents.has(event.type)){deferredEvents.push(event);return}if(currentTurn.mode!=='dialogue'||(nativeContract?['status','thinking','text_delta','error','pipeline_diagnostics']:policy.dialogueEvents).includes(event.type))emit(event)},currentTurn.mode==='dialogue'?effectivePolicy.dialogueInstruction:undefined,effectiveContext,nativeReads?.execute);
      const availableCitations=new Set((await readableCitationReferences(this.ctx)).map(ref=>ref.citationId));
      const usedCitations=[...priorCitations,...(currentAction()?.retrievals?.()??[]).filter(ref=>!knownCitations.has(ref.citationId))];
      if(usedCitations.some(ref=>!availableCitations.has(ref.citationId)))throw new AgentRuntimeError('A retrieved source is no longer available. Read the current sources before continuing.',409);
@@ -248,7 +261,8 @@ export class ChatTaskService {
     if(result.recordCreations?.length===1&&!result.alsoPlace&&!result.events?.length&&!result.labwareAdditions?.length){const creation=result.recordCreations[0]!,component=(await discoverComponents(this.ctx)).components.find(c=>c.availability.installed&&c.contract?.directCreationKinds?.includes(creation.kind));if(component)nativeCreationRequests.push({adapterId:component.id,creationIndex:0,name:creation.name})}
     const patch={...(checkpoint?{checkpoint,checkpoints:Object.fromEntries((result.clarificationRequests??[]).filter(request=>request.pendingCheckpoint).map(request=>[request.kind,request.pendingCheckpoint])),intentPrompt:prompt,query:result.clarificationRequests?.find(request=>request.pendingCheckpoint===checkpoint)?.query??''}:{}),nativeCreationRequests,...(workspaceProjection?{workspaceProjection}:{})};
     const delivery={deliveryId:thread.messageId+'-reply',prompt,result};
-    const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined);
+    const goal=result.success ? suggestion : undefined;
+    const finish=()=>followup?runtime.finishBoundTurn(state.conversationId,task.taskId,thread.messageId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,currentTurn.mode,goal):runtime.finishChat(state.conversationId,task.taskId,delivery,patch,parked?object(parked.restoration_state.held_intent):undefined,goal);
     const already=await runtime.get(state.conversationId),delivered=already.tasks.find(t=>t.taskId===task.taskId)?.turns?.find(t=>t.messageId===thread.messageId)?.delivery;
     state=delivered?already:await withFileLock(join(this.root,'_tasks',actor,`${state.conversationId}.flow.lock`),finish);
     current=state.tasks.find(item=>item.taskId===task.taskId)!;
@@ -271,6 +285,13 @@ export class ChatTaskService {
  private async prepareContext(actor:string,state:AgentTaskState,current:RuntimeTask,currentTurn:ChatTurn,
    context:EditorContext,policy:Awaited<ReturnType<ChatTaskService['chatPolicy']>>) {
      const effectiveContext={...context};
+     delete effectiveContext.intendedUse;
+     delete object(effectiveContext).scientificIntent;
+     const editor=object(current.context.editorContext);
+     if(current.context.surface==='analysis' && editor.activeTabKind==='project-details' && state.binding.scope &&
+       state.binding.scope===editor.studyId && editor.recordId===editor.studyId){
+       effectiveContext[projectUse]=currentTurn.scientificIntent?{current:currentTurn.scientificIntent}:{};
+     }
      delete effectiveContext[decisionHistoryKey];
      const priorDecisions = [];
      const previousTurns=state.tasks.flatMap(t=>[t.chatTurn,...(t.turns??[])]).reverse();

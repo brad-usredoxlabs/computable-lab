@@ -254,13 +254,14 @@ export class AgentTaskRuntime {
     });
   }
 
-  async finishChat(id: string, taskId: string, delivery: NonNullable<NonNullable<RuntimeTask['chatTurn']>['delivery']>, context: Record<string, unknown> = {}, intent?: Record<string, unknown>): Promise<AgentTaskState> {
+  async finishChat(id: string, taskId: string, delivery: NonNullable<NonNullable<RuntimeTask['chatTurn']>['delivery']>, context: Record<string, unknown> = {}, intent?: Record<string, unknown>, goal?:ChatTurn['scientificIntent']): Promise<AgentTaskState> {
     return this.locked(id, async () => {
       const stored = await this.load(id);
       if (!stored) throw new AgentRuntimeError('Conversation task state not found.', 404);
       const task = stored.state.tasks.find(task => task.taskId === taskId);
       if (!task?.chatTurn || stored.state.activeTaskId !== taskId) throw new AgentRuntimeError('This chat request was superseded. Its late response cannot replace the current proposal.');
       if (task.chatTurn.delivery) return stored.state;
+      if(goal)task.chatTurn.scientificIntent=structuredClone(goal);
       task.chatTurn.delivery = structuredClone(delivery);
       task.chatTurn.phase = delivery.result.success ? 'responded' : 'failed';
       task.chatTurn.finishedAt=new Date().toISOString();
@@ -294,12 +295,13 @@ export class AgentTaskRuntime {
       task.turns=[...(task.turns??[]),structuredClone(turn)];task.updatedAt=stored.state.updatedAt=new Date().toISOString();stored.state.revision++;await this.write(id,stored);return stored.state;
     });
   }
-  async finishBoundTurn(id:string,taskId:string,messageId:string,delivery:NonNullable<ChatTurn['delivery']>,patch:Record<string,unknown>={},intent?:Record<string,unknown>,mode?:ChatTurn['mode']):Promise<AgentTaskState>{
+  async finishBoundTurn(id:string,taskId:string,messageId:string,delivery:NonNullable<ChatTurn['delivery']>,patch:Record<string,unknown>={},intent?:Record<string,unknown>,mode?:ChatTurn['mode'],goal?:ChatTurn['scientificIntent']):Promise<AgentTaskState>{
     return this.locked(id,async()=>{
       const stored=await this.load(id);if(!stored)throw new AgentRuntimeError('Conversation task state not found.',404);
       const task=stored.state.tasks.find(task=>task.taskId===taskId),turn=task?.turns?.find(turn=>turn.messageId===messageId);
       if(!task||task.taskId!==stored.state.activeTaskId||!turn||task.turns?.at(-1)!==turn||turn.actionId!==(task.currentActionId??task.context.componentSourceActionId))throw new AgentRuntimeError('This follow-up was superseded or its interaction finished.');
       if(turn.delivery)return stored.state;
+      if(goal)turn.scientificIntent=structuredClone(goal);
       turn.delivery=structuredClone(delivery);turn.phase=delivery.result.success?'responded':'failed';turn.finishedAt=new Date().toISOString();if(mode)turn.mode=mode;
       if(turn.mode!=='dialogue'){task.context={...task.context,...structuredClone(patch)};if(intent)task.intent=structuredClone(intent);if(task.composition){task.compositionHistory=[...(task.compositionHistory??[]),structuredClone(task.composition)];delete task.composition;}}
       task.updatedAt=stored.state.updatedAt=new Date().toISOString();stored.state.revision++;await this.write(id,stored);return stored.state;

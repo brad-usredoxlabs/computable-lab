@@ -203,3 +203,20 @@ describe('SH-PROMPT-HYGIENE-1 — forced-draft instruction per drafting surface'
     expect(src).not.toMatch(/surface\s*===?\s*['"]event-editor['"]/);
   });
 });
+
+it('offers intended use only in project chat, with the same tool for a warm and real request',async()=>{
+  const {projectUse}=await import('../agent-runtime/ScientificIntent.js');
+  const {client,captured}=captureClient();
+  const orchestrator=createAgentOrchestrator(client,toolBridge,
+    {baseUrl:'http://fake',model:'test-model',temperature:0.1,maxTokens:512},
+    {maxTurns:1,draftFlowMode:'forced-tool'},{store:stubStore()});
+  const context={...baseContext,[projectUse]:{current:{intendedUse:'document',source:'scientist',originMessageId:'turn-1'} as const}};
+  const input={context,forceDraftTool:true,surface:'analysis' as const};
+  const warm=await orchestrator.buildPrefixRequest!(input);
+  expect(warm.tools?.[0]?.function.parameters.properties).toHaveProperty('intendedUse.enum',expect.arrayContaining(['explore','document','validate']));
+  await orchestrator.run({...input,prompt:'Record yesterday’s observation'});
+  expect(captured()?.tools).toEqual(warm.tools);
+  expect(captured()?.messages.find(message=>message.role==='user')?.content).toContain('"intendedUse":"document"');
+  const ordinary=await orchestrator.buildPrefixRequest!({...input,context:baseContext});
+  expect(ordinary.tools?.[0]?.function.parameters.properties).not.toHaveProperty('intendedUse');
+});

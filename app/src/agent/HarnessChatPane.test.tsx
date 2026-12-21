@@ -413,3 +413,21 @@ describe('HarnessChatPane', () => {
     expect(screen.getByTestId('surface-focus-header')).toHaveTextContent('Sequences — Editor')
   })
 })
+
+it('shows the source of a project goal and submits a correction only with the next message',()=>{
+  const sendPrompt=vi.fn()
+  const chat=stubChat({threadId:'thread-a',projectConversation:true,sendPrompt})
+  const task={taskId:'t',context:{},chatTurn:{messageId:'one',phase:'responded',scientificIntent:{intendedUse:'design',source:'model'}}}
+  const controller=vi.spyOn(taskProvider,'useAgentTask').mockReturnValue({
+    view:{state:{binding:{threadId:'thread-a'},tasks:[task],activeTaskId:'t'},projection:{}},
+  } as unknown as ReturnType<typeof taskProvider.useAgentTask>)
+  try {
+    render(<AiPanelProvider><Registrant chat={chat}><HarnessChatPane /></Registrant></AiPanelProvider>)
+    expect(screen.getByText('AI suggestion · Design an experiment')).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Intended use for next message'),{target:{value:'document'}})
+    expect(sendPrompt).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Message'),{target:{value:'What happened today'}})
+    fireEvent.click(screen.getByRole('button',{name:'Send'}))
+    expect(sendPrompt).toHaveBeenCalledWith('What happened today',undefined,{intendedUse:'document'})
+  } finally { controller.mockRestore() }
+})

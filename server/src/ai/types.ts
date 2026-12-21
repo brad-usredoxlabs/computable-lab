@@ -1,3 +1,4 @@
+import type { projectUse } from '../agent-runtime/ScientificIntent.js';
 import type { documentEvidence, DocumentEvidence } from './DocumentEvidence.js';
 /**
  * Types for the AI agent orchestrator.
@@ -401,6 +402,8 @@ export interface MaterialJourneyReturn {
 }
 
 export interface EditorContext {
+  intendedUse?: string;
+  [projectUse]?: { current?: import('../agent-runtime/ScientificIntent.js').ScientificIntent };
   [documentEvidence]?: DocumentEvidence;
   [committedChat]?: ChatScope;
   /** Registry decisions from prior delivered turns in this actor's conversation. */

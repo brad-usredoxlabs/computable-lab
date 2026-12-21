@@ -1,4 +1,5 @@
 import { projectJourneyResume } from './ProjectJourney.js';
+import { projectUse, withIntendedUse, intendedUseGuidance } from '../agent-runtime/ScientificIntent.js';
 import { reasoningScope, reasoningTool, reasoningGuidance } from '../knowledge/InquiryIntent.js';
 import {sourceRetrievalGuidance} from '../retrieval/SourceTools.js';
 import {isNativeDialogue,nativeDialoguePrompt,nativeDialogueTool,nativeDialogueContext,componentTransitionIds} from './nativeDialogue.js';
@@ -1553,6 +1554,11 @@ export function createAgentOrchestrator(
       : [];
 
     const tools = buildToolDefs(forceDraftTool, args.toolFilter, undefined, args.surface);
+    const goal = args.context[projectUse];
+    if (forceDraftTool && goal && tools[0]) {
+      tools[0] = withIntendedUse(tools[0]);
+      systemSections.push(intendedUseGuidance);
+    }
     if (forceDraftTool && reasoningScope(args.context) && tools[0]) {
       tools[0] = reasoningTool(tools[0]);
       systemSections.push(reasoningGuidance);
