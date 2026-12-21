@@ -82,3 +82,8 @@ describe('LabLabwareNewPage prefillName (u1nounprefill)', () => {
     expect((screen.getByTestId('lab-labware-name-input') as HTMLInputElement).value.length).toBe(120)
   })
 })
+
+it('keeps the ordinary form for a bookmarked conversation without a labware action', () => {
+  renderAt('/lab/labware/new?prefillName=Shelf&agentConversation=CNV-test&agentTask=TASK-test')
+  expect((screen.getByTestId('lab-labware-name-input') as HTMLInputElement).value).toBe('Shelf')
+})

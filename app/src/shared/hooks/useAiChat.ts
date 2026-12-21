@@ -817,6 +817,13 @@ export function unionClarificationAnswers(
   return out
 }
 
+// Only a UI hint. ChatTaskService verifies the study, route and read access.
+function projectPlanningContext(context: Record<string, unknown>, scope?: string) {
+  return context.activeTabKind === 'project-details' ||
+    (!context.activeTabKind && typeof context.route === 'string' && !!scope?.startsWith('STU-') &&
+      !context.runId && !context.eventGraphId)
+}
+
 export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEvent, onAddLabwareFromRecord, onSequenceProposal, proposalScopeKey, onGcReviewProposal, onRunExecutionProposal, onProtocolMethodProposal, onWorkstateProposal, onAnalysisProposal, onRecordDraftProposal, onChainProposal, onAgentAction, onProposalDrafted, onPreviewDiscarded, onPreviewAccept, onStagedExtras, onDeckLayout }: UseAiChatOptions): UseAiChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
@@ -1783,7 +1790,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
 
       const ctx = aiContextRef.current
       const contextPayload: Record<string, unknown> = { ...ctx.surfaceContext }
-      if (options?.intendedUse && ctx.surface==='analysis' && contextPayload.activeTabKind==='project-details')
+      if (options?.intendedUse && ctx.surface==='analysis' && projectPlanningContext(contextPayload, activeThreadRef.current?.scope))
         contextPayload.intendedUse=options.intendedUse
       if(boundTurn)contextPayload.agentTaskTurn=boundTurn
       const thread = activeThreadRef.current
@@ -3306,7 +3313,7 @@ export function useAiChat({ aiContext, endpoint, scope, scopeStatus, onAcceptEve
   )
 
   return {
-    projectConversation: aiContext.surface==='analysis' && aiContext.surfaceContext.activeTabKind==='project-details',
+    projectConversation: aiContext.surface==='analysis' && projectPlanningContext(aiContext.surfaceContext, scope),
     messages,
     isStreaming,
     isThreadLoading,

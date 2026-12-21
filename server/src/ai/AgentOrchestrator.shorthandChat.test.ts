@@ -840,7 +840,7 @@ actions:
       }},onEvent:e=>events.push(e)});
     return {result,events};
   }
-  it('restores the preview on the same task without a checkpoint or automatic inventory plan', async()=>{
+  it.each([false,true])('restores the preview without a checkpoint or automatic inventory plan (workspace %s)', async(workspace)=>{
     const {recordHarness,create}=await import('../contracts/recordHarness.js');
     const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js');
     const {CreationJourneyCheckpoint}=await import('../ai-threads/CreationJourneyCheckpoint.js');
@@ -852,8 +852,9 @@ actions:
       await f.ctx.authorizationService.ensureOwnerPolicy(study,actor);
       const plan=vi.fn(),chat=new ChatTaskService(f.ctx,root,plan);
       const binding={endpoint:'browser' as const,scope:id,threadId:'layout-thread'};
-      const context={labwares:[],eventSummary:'',availableVerbs:[],studyId:id,recordId:id,activeTabKind:'project-details',
-        journeyThread:{...binding,messageId:'layout-one',originRoute:'/project/'+id}};
+      const context={labwares:[],eventSummary:'',availableVerbs:[],
+        ...(workspace ? {route:'/lab/labware/new'} : {studyId:id,recordId:id,activeTabKind:'project-details'}),
+        journeyThread:{...binding,messageId:'layout-one',originRoute:workspace?'/lab/labware/new?journeyMap=old':'/project/'+id}};
       const call=shorthandCall(yaml);
       const model=stubModel([{toolCalls:[{...call,args:{...call.args,intendedUse:'design'}}]}]);
       const agent=createAgentOrchestrator(model.client,{getToolDefinitions:()=>[],executeTool:vi.fn()},
@@ -871,6 +872,7 @@ actions:
       expect(plan).not.toHaveBeenCalled();
       const restored=await new ChatTaskService(f.ctx,root).attach(actor,binding);
       expect(restored?.projection.turnPurpose).toBe('revise');
+      if (workspace) expect(restored?.projection.originRoute).toBe('/lab/labware/new');
       expect(restored?.state.tasks[0]?.context.checkpoints).toBeUndefined();
       expect(restored?.state.tasks[0]?.chatTurn?.delivery?.result.requirementsReview).toEqual(result.requirementsReview);
       expect(restored?.state.tasks[0]?.actions).toEqual([]);

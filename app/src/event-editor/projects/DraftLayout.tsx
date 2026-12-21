@@ -201,7 +201,7 @@ export function DraftLayout({
             <header>
               <strong>Plate layout · Draft</strong>
               <button type="button" onClick={() => setOpen(false)}>
-                Back to project
+                {stage.dataset.workspace ? 'Back to workspace' : 'Back to project'}
               </button>
             </header>
             <p>

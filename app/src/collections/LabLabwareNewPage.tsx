@@ -332,7 +332,7 @@ function collectInvalidRequiredPaths(
 
 export function LabLabwareNewPage() {
   const [params] = useSearchParams()
-  if(params.has('agentConversation')||params.get('taskAdapter')==='labware-creation')return <TaskLabwareCreation />
+  if((params.has('agentConversation') && params.has('agentAction'))||params.get('taskAdapter')==='labware-creation')return <TaskLabwareCreation />
   const attempt = params.get('creationRequest')
   if (attempt === null) return <LabwareDefinitionForm />
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attempt)) {

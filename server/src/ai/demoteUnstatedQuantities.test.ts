@@ -540,3 +540,11 @@ describe('demoteUnstatedQuantities — splitter variants + value-dependent claus
     }
   });
 });
+
+it('keeps the named factor and point count independently of invented volumes', () => {
+  const doc = addMaterialDoc(false);
+  doc.actions = [{ action: 'serial_dilution', factor: 10, points: 8, volumeUl: 10 }];
+  const dropped = (text: string) => demoteUnstatedQuantities(doc, text).demoted.map(d => d.argument);
+  expect(dropped('Use The dilution factor is 1:10, 8 dilution points, for parameter.')).toEqual(['volumeUl']);
+  expect(dropped('At 1:10, 8 channels')).toEqual(expect.arrayContaining(['factor', 'points', 'volumeUl']));
+});

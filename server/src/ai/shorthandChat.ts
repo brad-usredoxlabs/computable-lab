@@ -1205,6 +1205,8 @@ export function clarificationsFromUnresolvedFacts(
         assumedPrompt = entry.question;
       }
     }
+    const missingQuantity = slotKind === 'quantity' && fact.reason === 'missing-required-argument';
+    if (missingQuantity && !assumedPrompt) assumedPrompt = 'What value should the draft use for ' + loc?.argument + '?';
     const journey = factJourney(fact);
     // L2-NOUN-CREATION-JOURNEY-1 (unit u1journey): an unbound material noun's
     // fact carries the DECLARED journey. The card states the miss in the
@@ -1230,7 +1232,7 @@ export function clarificationsFromUnresolvedFacts(
       // The assumed-value arms key off the DECLARED argument name so the
       // answer sentence reads `Use 100 uL for volumeUl.`; every other fact
       // keeps the domain-map `kind` byte-identically.
-      entityType: clarifyControl ? loc!.argument! : kind,
+      entityType: clarifyControl || missingQuantity ? loc!.argument! : kind,
       menuProvider,
       // D3 (ruling l2t1430 §3 read path (i)): the request's LABEL rides the
       // canonical display string (STAGE A record title / STAGE B identity
@@ -1252,7 +1254,7 @@ export function clarificationsFromUnresolvedFacts(
             snippet: readingOptionSnippet(reading, fractionConfig),
           }))
         : candidateOptions,
-      allowCreateLocal,
+      allowCreateLocal: allowCreateLocal && !missingQuantity,
       unresolvedFact: fact,
       ...(journey !== undefined ? { journey } : {}),
       ...(journeyAbsence !== undefined ? { absence: journeyAbsence } : {}),

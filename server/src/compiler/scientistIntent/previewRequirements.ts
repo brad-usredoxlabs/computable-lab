@@ -45,17 +45,22 @@ export function assessPreviewRequirements(
     const domains = Array.isArray(declared) ? declared : [declared];
     const domain =
       domains.length === 1 && (domains[0] === 'material' || domains[0] === 'labware') ? domains[0] : 'other';
-    // Require an inventory creation offer from resolution. Never relax the
-    // unbound-slot backstop or a choice between real candidates.
+    // A concept/product distinction with the same display name can stay
+    // unresolved on a drawing. Neither candidate becomes an accepted binding.
+    const candidates = fact.candidates ?? [];
+    const sameNamePair = domain === 'material' && fact.reason === 'ambiguous-noun' &&
+      candidates.length === 2 && candidates.every(c => c.ref && c.label.trim()) &&
+      candidates[0]!.label === candidates[1]!.label &&
+      ['concept','vendor-product'].every(level => candidates.some(c =>
+        'referentLevel' in c && c.referentLevel === level));
     const defer =
       preview &&
       domain !== 'other' &&
-      fact.reason === 'unknown-noun' &&
+      (sameNamePair || (fact.reason === 'unknown-noun' && !candidates.some(c => c.ref))) &&
       !!fact.label.trim() &&
       'journey' in fact &&
       !!fact.journey &&
-      !('readings' in fact) &&
-      !fact.candidates?.some((c) => c.ref);
+      !('readings' in fact);
     if (!defer) required.push(fact);
     return {
       domain,

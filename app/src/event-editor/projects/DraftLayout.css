@@ -5,7 +5,7 @@
   display: none;
 }
 .draft-stage:has(.draft-layout) > :not(.draft-stage__host) {
-  display: none;
+  display: none !important;
 }
 .draft-stage__host {
   flex: 1;

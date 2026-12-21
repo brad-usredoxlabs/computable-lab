@@ -155,6 +155,8 @@ assumedValues:
 # Additional quantity dimensions for the shared statement-grounding grammar.
 # Match the declared field's own value and unit, never an unrelated count or %.
 quantityStatementPatterns:
+  factor: '(?:\bfactor\s*(?:is|of|=)?\s*(?:1\s*:\s*)?|(?<![\w.:])1\s*:\s*(?=\d+(?:\.\d+)?\s+dilution\b))(\d+(?:\.\d+)?)(?![\w:]|\.\d|\s*:)'
+  points: '(?<![\w.:])(\d+)\s+(?:dilution\s+)?points?\b'
   channels: '(?<![\w.])(\d+)[-\s]*channels?\b'
   cycles: '(?<![\w.])(\d+)\s*(?:[x×](?!\w)(?=\s*(?:with\b|using\b|then\b|[.,;]|$))|times?\b|cycles?\b|washes\b)'
   assumedDoublingTimeHours: '(?<![\w.])(\d+(?:\.\d+)?)[-\s]*(?:hours?|hrs?|h)\s+(?:cell\s+)?doubling\s*time\b'

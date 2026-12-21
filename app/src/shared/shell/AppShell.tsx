@@ -1,5 +1,6 @@
 import {ProductJobNotice} from './ProductJobNotice'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { DraftStage } from '../../event-editor/projects/DraftLayout'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { type ImperativePanelHandle, Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { useTheme } from './useTheme'
@@ -126,6 +127,10 @@ export function AppShell({
 }: AppShellProps) {
   const { resolvedTheme } = useTheme()
   const session = useSurfaceChatSession()
+  const parentStage = useContext(DraftStage)
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const study = !session?.hasSurface && session?.binding?.scope?.startsWith('STU-') ? session.binding.scope : undefined
+  const content = <>{journeyMap === false ? null : journeyMap ?? <TaskJourneyMap />}{leftPane ?? children}</>
   const isWorkspace = (layout === 'workspace' || !!session) && !bare
   const chatPane = session && rightPane && !rightPaneHasChat
     ? <div className="cl-tools-and-chat"><div className="cl-tools-and-chat__tools">{rightPane}</div><HarnessChatPane /></div>
@@ -190,8 +195,11 @@ export function AppShell({
           {...(mainPaneDefaultSize !== undefined ? { mainPaneDefaultSize } : {})}
           viewerToolbar={viewerToolbar}
           navPane={navPane}
-          leftPane={<>{journeyMap===false?null:journeyMap??<TaskJourneyMap/>}{leftPane ?? children}</>}
-          rightPane={chatPane}
+          leftPane={session && !rightPaneHasChat ? <div className="draft-stage">
+            {content}
+            <div className="draft-stage__host" data-study={study} data-workspace="true" ref={setStage} />
+          </div> : content}
+          rightPane={chatPane && <DraftStage.Provider value={parentStage ?? (study ? stage : null)}>{chatPane}</DraftStage.Provider>}
           panelAutoSaveId={panelAutoSaveId}
         />
       ) : (

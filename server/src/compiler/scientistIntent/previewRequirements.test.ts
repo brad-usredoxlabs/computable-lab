@@ -42,3 +42,14 @@ it('requires a declared use and never relaxes errors or a policy refusal', () =>
     expect(assessPreviewRequirements(compiled, 'explore', ['explore']).required).toEqual([missing]);
   }
 });
+
+it('leaves a same-title concept and product unbound only for preview', () => {
+  const pair = { ...missing, reason: 'ambiguous-noun', actionLocation: { ...missing.actionLocation, argument: 'material' },
+    candidates: [{ label: 'Blue', confidence: 1, ref: 'MAT-blue', referentLevel: 'concept' },
+      { label: 'Blue', confidence: 1, ref: 'VPR-blue', referentLevel: 'vendor-product' }] };
+  const compiled = compile([pair]);
+  expect(assessPreviewRequirements(compiled, 'design', ['design']).required).toEqual([]);
+  expect(assessPreviewRequirements(compiled, 'validate', ['design']).required).toEqual([pair]);
+  pair.candidates[1]!.label = 'Other';
+  expect(assessPreviewRequirements(compiled, 'design', ['design']).required).toEqual([pair]);
+});

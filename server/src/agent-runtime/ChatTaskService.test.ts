@@ -278,20 +278,25 @@ it('grounds ordinary project chat in saved reasoning even with blank experimenta
  expect((await f.ctx.store.get(studyId))?.payload.inquiry).toEqual(inquiry);
 })
 
-it('restores project answers by question identity, ignoring unrelated submissions and replaying once',async()=>{
+it.each([false,true])('restores project answers by question identity and replays once (workspace %s)',async(workspace)=>{
  const f=await setup(),id='STU-ARCHIVE';
  const study=await create(f.ctx,'study',{kind:'study',recordId:id,shortSlug:'archive',title:'Archive'});
  await f.ctx.authorizationService.ensureOwnerPolicy(study,f.actor);
  const binding={endpoint:'browser' as const,scope:id,threadId:'archive-thread'};
- const context={labwares:[],availableVerbs:[],eventSummary:'',recordId:id,studyId:id,activeTabKind:'project-details',journeyThread:{...binding,messageId:'original',originRoute:'/project/'+id}};
+ const context={labwares:[],availableVerbs:[],eventSummary:'',
+   ...(workspace ? {route:'/lab/labware/new'} : {recordId:id,studyId:id,activeTabKind:'project-details'}),
+   journeyThread:{...binding,messageId:'original',originRoute:workspace?'/lab/labware/new':'/project/'+id}};
  const questions=['Width','Height'].map(id=>({id,kind:'parameter' as const,prompt:id+'?',options:[]}));
- await f.make().run(f.actor,'Review the dimensions','analysis',context,async()=>({success:true,clarificationRequests:questions}),vi.fn());
+ await f.make().run(f.actor,'Review the dimensions','analysis',{...context,intendedUse:'design'},async()=>({success:true,clarificationRequests:questions}),vi.fn());
  const {state}= (await f.make().attach(f.actor,binding))!;
  const turn={...context,journeyThread:{...context.journeyThread,messageId:'answers'},agentTaskTurn:{conversationId:state.conversationId,taskId:state.activeTaskId!,expectedRevision:state.revision,purpose:'revise' as const}};
  const run=vi.fn(async()=>({success:true,notes:['Review only']}));
  for(let i=0;i<2;i++)await f.make().run(f.actor,'Use the answers','analysis',turn,run,vi.fn(),[{requestId:'Height',value:'80'},{requestId:'Width',value:'32'},{requestId:'OTHER',value:'99'}]);
  expect(run).toHaveBeenCalledTimes(1);
- expect((await f.make().attach(f.actor,binding))!.state.tasks[0]!.turns![0]!.answers).toEqual([{requestId:'Width',question:'Width?',value:'32'},{requestId:'Height',question:'Height?',value:'80'}]);
+ const revised=(await f.make().attach(f.actor,binding))!.state.tasks[0]!.turns![0]!;
+ expect(revised.scientificIntent).toMatchObject({intendedUse:'design',source:'scientist'});
+ expect(revised.sources.some(s=>s.recordId===id)).toBe(true);
+ expect(revised.answers).toEqual([{requestId:'Width',question:'Width?',value:'32'},{requestId:'Height',question:'Height?',value:'80'}]);
 });
 
 it('tracks intended use per project instruction, permits correction and keeps the original revision',async()=>{
