@@ -85,17 +85,24 @@ const catalogVendors = {
   vwr: 'VWR', cayman: 'Cayman Chemical', thomas: 'Thomas Scientific',
 }
 
+export function labwareCatalogQuery(query: string) {
+  const thermo = /\bthermo(?:\s+fisher)?(?:\s+scientific)?\b/i
+  return { q:query.replace(thermo, ' ').trim().replace(/\s+/g, ' '), thermoOnly:thermo.test(query) }
+}
+
 export const resolveLabwareProduct: SlashResolver = async (query, ctx) => {
-  const q = query.trim()
-  if (q.length < 2 || q.includes('://')) return []
+  if (query.includes('://')) return []
+  const {q, thermoOnly} = labwareCatalogQuery(query)
+  if (q.length < 2) return []
   const seen = new Set<string>()
-  const groups: Array<Array<keyof typeof catalogVendors>> = [['thermo'], ['sigma','fisher','vwr','cayman','thomas']]
+  const groups: Array<Array<keyof typeof catalogVendors>> = [['thermo']]
+  if (!thermoOnly) groups.push(['sigma','fisher','vwr','cayman','thomas'])
   ctx.onVendorStatus?.('searching')
   let available = false
   const batches = await Promise.all(groups.map(async vendors => {
     const rows: SlashSuggestion[] = []
     try {
-      const result = await apiClient.searchVendorProducts({q, vendors, limit:10}, ctx.signal)
+      const result = await apiClient.searchVendorProducts({q, vendors, category:'labware', limit:vendors[0]==='thermo'?60:10}, ctx.signal)
       if (ctx.signal.aborted) return rows
       if (result.vendors.some(v=>v.success)) available = true
       for (const item of result.items) {
@@ -110,7 +117,7 @@ export const resolveLabwareProduct: SlashResolver = async (query, ctx) => {
           : item.productUrl
         if (!url || !/^https?:\/\//i.test(url)) continue
         seen.add(key)
-        rows.push({key, label:title, badge:'Catalog', subtitle:vendor+' · '+catalog,
+        rows.push({key, label:title, badge:'Catalog', subtitle:[vendor,catalog,item.vendor==='thermo'?item.description:null].filter(Boolean).join(' · '),
           catalogProduct:{title, vendor, catalog, url},
           mention:{type:'labware', id:'', label:title}})
       }

@@ -3510,10 +3510,12 @@ export const apiClient = {
 
   async searchVendorProducts(params: {
     q: string
+    category?: 'labware'
     vendors?: VendorName[]
     limit?: number
   }, signal?: AbortSignal): Promise<VendorSearchResponse> {
     const qs = new URLSearchParams({ q: params.q })
+    if (params.category) qs.set('category', params.category)
     if (params.vendors?.length) qs.set('vendors', params.vendors.join(','))
     if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
     return request<VendorSearchResponse>(`/vendors/search?${qs.toString()}`, signal ? {signal} : {})

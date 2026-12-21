@@ -684,3 +684,26 @@ describe('GraphLemur PDF ingest', () => {
     expect(mockDownloadVendorPdf).not.toHaveBeenCalled();
   });
 });
+
+it('uses full Thermo cards for labware, excluding contradictory and duplicate listings', async () => {
+  const card = (id:string,title:string,specKeyValues:string) => ({title,titleUrl:'/order/catalog/product/'+id,specKeyValues})
+  const fetchCatalog=vi.fn(async()=>Response.json({catalogResults:[
+    card('X1','Plate','dimNoofWells=24'),
+    card('X2','Untreated 96-well plate',''),
+    card('X3','Plate','dimNoofWells=96, dimSurfaceTreatment=Untreated'),
+    card('X4','96-well plate',''),
+    card('X5','Example&trade; plate','[dimNoofWells=96, dimSurfaceTreatment=Cell Culture]'),
+    card('X5','Duplicate 96-well plate','')
+  ]}))
+  vi.stubGlobal('fetch',fetchCatalog)
+  try {
+    const q='96-well plate cell culture treated'
+    const result=await createVendorSearchHandlers().searchVendors(
+      {query:{q,vendors:'thermo',category:'labware'}} as unknown as FastifyRequest<{Querystring:{q:string;vendors:string;category:string}}>,makeMockReply())
+    expect(fetchCatalog).toHaveBeenCalledWith(expect.stringContaining('/api/search/keyword/catalog?'),expect.anything())
+    expect(result).toMatchObject({items:[
+      {name:'Example™ plate',catalogNumber:'X5',productUrl:'https://www.thermofisher.com/order/catalog/product/X5'},
+      {catalogNumber:'X4'}
+    ]})
+  } finally {vi.unstubAllGlobals()}
+})

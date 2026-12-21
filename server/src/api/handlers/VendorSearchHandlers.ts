@@ -270,6 +270,55 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs =
   }
 }
 
+// Thermo's typeahead only suggests popular terms. Use the product cards
+// from the catalog results page for multi-word labware searches.
+async function searchThermoLabware(query: string, limit: number): Promise<VendorSearchResultItem[]> {
+  const params = new URLSearchParams({
+    countryCode: 'us', language: 'en', query, filter: '', resultPage: '1', resultsPerPage: '60',
+    pricingType: 'specialOffer', enableStrictSearch: 'false', enableCommonAttributes: 'true',
+  });
+  const response = await fetchWithTimeout(`https://www.thermofisher.com/api/search/keyword/catalog?${params}`);
+  if (!response.ok) throw new Error(`Thermo catalog returned HTTP ${response.status}`);
+  const data = await response.json() as { catalogResults?: Array<Record<string, unknown>> };
+  if (!Array.isArray(data.catalogResults)) throw new Error('Thermo catalog results unavailable');
+  const wells = /\b(\d+)\s*[- ]?\s*wells?\b/i.exec(query)?.[1];
+  const treated = /\btreated\b/i.test(query) && !/\bnon[- ]?treated\b/i.test(query);
+  const seen = new Set<string>();
+  const items: VendorSearchResultItem[] = [];
+  for (const card of data.catalogResults) {
+    const path = String(card?.titleUrl ?? '');
+    const catalogNumber = /^\/order\/catalog\/product\/(?:[a-z]{2}\/[a-z]{2}\/)?([\w.-]+)\/?(?:[?#].*)?$/i.exec(path)?.[1];
+    const name = stripHtml(String(card?.title ?? ''));
+    if (!catalogNumber || !name || seen.has(catalogNumber)) continue;
+    const specs = String(card.specKeyValues ?? '');
+    const count = /\bdim(?:NoofWells|WellCount)=(\d+)\b/i.exec(specs)?.[1]
+      ?? /\b(\d+)\s*[- ]?\s*w(?:ells?)?\b/i.exec(name)?.[1];
+    if (wells && count !== wells) continue;
+    const surface = /\bdimSurfaceTreatment=([^,\]]+)/i.exec(specs)?.[1] ?? '';
+    if (treated && /\b(?:un|non)[- ]?treated\b/i.test(name + ' ' + surface)) continue;
+    if (/\bflat[- ]?bottom\b/i.test(query) && /\bdimWellShape=(?!flat)[^,\]]+/i.test(specs)) continue;
+    seen.add(catalogNumber);
+    items.push({
+      vendor:'thermo', name, catalogNumber,
+      productUrl:'https://www.thermofisher.com/order/catalog/product/' + catalogNumber,
+      ...(surface ? {description:stripHtml(surface)} : {}),
+    });
+
+  }
+  // Exact catalog IDs can be redirected to a product instead of a result list.
+  if (!items.length && /^[\w.-]+$/.test(query)) {
+    return (await searchThermo(query, limit)).filter(item=>item.catalogNumber.toLowerCase()===query.toLowerCase());
+  }
+  // Keep supplier ordering within each tier. An unspecified surface is
+  // a possible match only, never an assertion about treatment.
+  if (treated) {
+    const mentionsTreatment = (item: VendorSearchResultItem) =>
+      Number(/\b(?:treated|TC surface|cell[- ]culture)\b/i.test(item.name + ' ' + (item.description ?? '')));
+    items.sort((a,b)=>mentionsTreatment(b)-mentionsTreatment(a));
+  }
+  return items.slice(0,limit);
+}
+
 async function searchThermo(query: string, limit: number): Promise<VendorSearchResultItem[]> {
   const params = new URLSearchParams({ query });
   const url = `https://www.thermofisher.com/search/service/typeaheadSuggestions?${params.toString()}`;
@@ -931,6 +980,7 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
       request: FastifyRequest<{
         Querystring: {
           q?: string;
+          category?: string;
           vendors?: string;
           limit?: string;
         };
@@ -948,11 +998,14 @@ export function createVendorSearchHandlers(options: VendorSearchHandlerOptions =
 
       const requestedVendors = parseVendorIds(request.query.vendors || '');
       const vendors: VendorName[] = requestedVendors.length > 0 ? Array.from(new Set(requestedVendors)) : [...VALID_VENDOR_IDS];
-      const limit = Math.min(Math.max(Number(request.query.limit) || 10, 1), 25);
+      const labware = request.query.category === 'labware';
+      const limit = Math.min(Math.max(Number(request.query.limit) || 10, 1), labware ? 60 : 25);
 
       const results: Array<VendorStatus & { items: VendorSearchResultItem[] }> = await Promise.all(vendors.map(async (vendor) => {
         try {
-          const items = await VENDOR_SEARCH_MAP[vendor](q, limit);
+          const items = labware && vendor === 'thermo'
+            ? await searchThermoLabware(q, limit)
+            : await VENDOR_SEARCH_MAP[vendor](q, limit);
           return {
             vendor,
             success: true as const,

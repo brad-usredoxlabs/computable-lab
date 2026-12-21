@@ -84,3 +84,14 @@ it('uses the supplier catalog number even when it is absent from the URL',async(
   expect(screen.getByTestId('vendor-product-catalog-input')).toHaveValue('V-0042')
   expect(save).not.toHaveBeenCalled()
 })
+
+it('treats a supplier name as a filter and keeps all descriptive terms', async () => {
+  vi.mocked(apiClient.searchVendorProducts).mockResolvedValue({vendors:[{vendor:'thermo',success:true}],items:[]})
+  openReview()
+  fireEvent.change(screen.getByLabelText(/Search labware products/),{target:{value:'96-well plate cell culture treated Thermo Fisher'}})
+  await waitFor(()=>expect(apiClient.searchVendorProducts).toHaveBeenCalledWith({
+    q:'96-well plate cell culture treated',category:'labware',vendors:['thermo'],limit:60
+  },expect.any(AbortSignal)))
+  expect(apiClient.searchVendorProducts).toHaveBeenCalledTimes(1)
+  expect(screen.getByText(/See all results/)).toHaveAttribute('href','https://www.thermofisher.com/search/results?query=96-well%20plate%20cell%20culture%20treated')
+})

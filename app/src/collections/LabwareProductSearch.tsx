@@ -3,6 +3,7 @@ import { parse } from 'yaml'
 import registry from '../../../config/ingestion/vendor-documents.yaml?raw'
 import { catalogIdentity } from '../../../server/src/vendor-products/catalogIdentity'
 import type { VendorExaHit } from '../shared/api/client'
+import { labwareCatalogQuery } from '../shared/taptab/slashMenu/resolvers'
 import { MaterialSearch } from '../shared/taptab/slashMenu/MaterialSearch'
 import { vendorProductApi } from '../shared/api/vendorProductClient'
 import { pendingProductJob } from '../shared/api/productJobs'
@@ -45,6 +46,7 @@ export function LabwareProductSearch({initial, selected, onPick, onDraft}: {
   const [error, setError] = useState('')
   const path = category && categoryPath(category.url)
   const link = webLink(text.trim())
+  const {q} = labwareCatalogQuery(text)
   const [running,setRunning] = useState(false)
   const active = useRef<AbortController | null>(null)
   const draftCallback = useRef(onDraft)
@@ -113,6 +115,8 @@ export function LabwareProductSearch({initial, selected, onPick, onDraft}: {
         onPick(product)
         ingest(product)
       }} />
+    {!link && q.length >= 2 && <a href={'https://www.thermofisher.com/search/results?query='+encodeURIComponent(q)}
+      target="_blank" rel="noreferrer">See all results on Thermo Fisher ↗</a>}
     {link && <button type="button" onClick={()=>choose({id:link.href, url:link.href, title:'', source:'exa', category:'labware'})}>Use product link</button>}
     <small>Select a catalog item to fill both fields and start document intake. You can also paste a product URL.</small>
   </section>
