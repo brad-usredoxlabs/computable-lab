@@ -14,3 +14,10 @@
 .labware-search .material-search-page { min-width:0; }
 .labware-search .material-search-page input { width:100%; margin-top:.4rem; border:1px solid var(--cl-border); padding:.75rem; border-radius:6px; font:inherit; }
 .labware-search .slash-suggestion-list { max-height:32vh; overflow:auto; width:100%; }
+.labware-task-product .labware-search .material-search-page input,
+.labware-task-product .lab-modal__row input {
+  color:var(--cl-text); background:var(--cl-bg); border:1px solid var(--cl-border-strong);
+  -webkit-text-fill-color:currentColor;
+}
+.labware-task-product .lab-modal__label { color:var(--cl-text); }
+.labware-task-product .slash-suggestion-list__subtitle { color:var(--cl-text); }

@@ -80,10 +80,49 @@ const MATERIAL_PAGE = 12
 
 // The product phase already owns a saved definition. Other labware
 // definitions and material concepts cannot substitute for a catalog item.
+const catalogVendors = {
+  thermo: 'Thermo Fisher Scientific', sigma: 'Sigma-Aldrich', fisher: 'Fisher Scientific',
+  vwr: 'VWR', cayman: 'Cayman Chemical', thomas: 'Thomas Scientific',
+}
+
 export const resolveLabwareProduct: SlashResolver = async (query, ctx) => {
   const q = query.trim()
-  if (q.length >= 2 && !q.includes('://')) appendVendorExaHits(ctx, new Set(), q, 'labware')
-  return []
+  if (q.length < 2 || q.includes('://')) return []
+  const seen = new Set<string>()
+  const groups: Array<Array<keyof typeof catalogVendors>> = [['thermo'], ['sigma','fisher','vwr','cayman','thomas']]
+  ctx.onVendorStatus?.('searching')
+  let available = false
+  const batches = await Promise.all(groups.map(async vendors => {
+    const rows: SlashSuggestion[] = []
+    try {
+      const result = await apiClient.searchVendorProducts({q, vendors, limit:10}, ctx.signal)
+      if (ctx.signal.aborted) return rows
+      if (result.vendors.some(v=>v.success)) available = true
+      for (const item of result.items) {
+        const catalog = item.catalogNumber.trim()
+        const vendor = catalogVendors[item.vendor]
+        const title = item.name.replace(/&trade;/gi,'™').replace(/&reg;/gi,'®').replace(/&amp;/gi,'&').replace(/<[^>]*>/g,'').trim()
+        const key = 'catalog:' + item.vendor + ':' + catalog.toLowerCase()
+        if (!vendor || !title || !catalog || seen.has(key)) continue
+        // Thermo typeahead can supply a search link instead of the product page.
+        const url = item.vendor==='thermo' && (!item.productUrl || item.productUrl.includes('/search/'))
+          ? 'https://www.thermofisher.com/order/catalog/product/' + encodeURIComponent(catalog)
+          : item.productUrl
+        if (!url || !/^https?:\/\//i.test(url)) continue
+        seen.add(key)
+        rows.push({key, label:title, badge:'Catalog', subtitle:vendor+' · '+catalog,
+          catalogProduct:{title, vendor, catalog, url},
+          mention:{type:'labware', id:'', label:title}})
+      }
+      if (rows.length) ctx.onUpdate?.(rows)
+    } catch {
+      // Independent suppliers can still return usable listings.
+    }
+    return rows
+  }))
+  abortIfNeeded(ctx)
+  ctx.onVendorStatus?.(available || seen.size ? 'ready' : 'request_failed')
+  return ctx.onUpdate ? [] : batches.flat()
 }
 
 export const resolveMaterial: SlashResolver = async (query, ctx) => {

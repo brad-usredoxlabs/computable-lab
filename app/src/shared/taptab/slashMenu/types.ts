@@ -38,6 +38,7 @@ export interface SlashSuggestionDetail {
 export interface SlashSuggestion {
   /** A vendor selection is ingested and reviewed before canonical materialization. */
   vendorCandidate?: VendorExaHit
+  catalogProduct?: {title:string; vendor:string; catalog:string; url:string}
   /** Stable key for React lists + dedupe across resolvers. */
   key: string
   label: string

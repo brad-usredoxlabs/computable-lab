@@ -6,7 +6,7 @@ vi.mock('../shared/api/vendorProductClient',()=>({vendorProductApi:{extract:vi.f
 import {apiClient} from '../shared/api/client'
 
 vi.mock('../shared/lib/integrationFlags', () => ({exaVendorEnabled: async () => true}))
-vi.mock('../shared/api/client', () => ({apiClient: {searchVendorExa: vi.fn()}}))
+vi.mock('../shared/api/client', () => ({apiClient: {searchVendorProducts:vi.fn(),searchVendorExa: vi.fn()}}))
 
 afterEach(() => {cleanup(); localStorage.clear(); vi.clearAllMocks()})
 
@@ -20,15 +20,18 @@ function openReview() {
 
 it('uses labware search and the saved definition, then submits only on explicit save', async () => {
   const url = 'https://www.thermofisher.com/order/catalog/product/TEST-42'
-  vi.mocked(apiClient.searchVendorExa).mockResolvedValue({configured:true,query:'Fixture plate',
-    items:[{source:'exa',category:'labware',title:'Example plate',id:'ex',url}]})
+  vi.mocked(apiClient.searchVendorProducts).mockResolvedValue({
+    vendors:[{vendor:'thermo',success:true}],
+    items:[{vendor:'thermo',catalogNumber:'TEST-42',name:'Example plate',productUrl:'https://www.thermofisher.com/search/results?query=TEST-42'}]})
   const save = openReview()
   expect(screen.queryByTestId('vendor-product-definition-select')).toBeNull()
   expect(apiClient.searchVendorExa).not.toHaveBeenCalled()
   expect(screen.queryByText('Search vendors')).toBeNull()
   fireEvent.mouseDown(await screen.findByText('Example plate'))
   expect(vendorProductApi.extract).toHaveBeenCalledWith(expect.objectContaining({labwareDraft:true,url}),expect.any(AbortSignal))
-  expect(apiClient.searchVendorExa).toHaveBeenCalledWith(expect.objectContaining({q:'Fixture plate',category:'labware'}))
+  expect(apiClient.searchVendorExa).not.toHaveBeenCalled()
+  expect(apiClient.searchVendorProducts).toHaveBeenCalledWith(expect.objectContaining({q:'Fixture plate'}),expect.any(AbortSignal))
+  expect(screen.getByText(/Thermo Fisher Scientific · TEST-42/)).toBeVisible()
   expect(screen.getByTestId('vendor-product-catalog-input')).toHaveValue('TEST-42')
   expect(save).not.toHaveBeenCalled()
   fireEvent.click(screen.getByText('Save product and continue'))
@@ -67,5 +70,17 @@ it('uses document suggestions for empty fields without overwriting edits or acce
   expect(await screen.findByText(/Review document draft/)).toHaveAttribute('href','/record/XDR-123')
   expect(screen.getByTestId('vendor-product-vendor-input')).toHaveValue('My edit')
   expect(screen.getByTestId('vendor-product-catalog-input')).toHaveValue('F-123')
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('uses the supplier catalog number even when it is absent from the URL',async()=>{
+  const productUrl='https://www.vwr.com/store/product/fixture'
+  vi.mocked(apiClient.searchVendorProducts).mockResolvedValue({vendors:[{vendor:'vwr',success:true}],
+    items:[{name:'Fixture plate',vendor:'vwr',catalogNumber:'V-0042',productUrl}]})
+  const save=openReview()
+  fireEvent.mouseDown(await screen.findByText('Fixture plate'))
+  expect(screen.getByText(/VWR · V-0042/)).toBeVisible()
+  expect(screen.getByTestId('vendor-product-vendor-input')).toHaveValue('VWR')
+  expect(screen.getByTestId('vendor-product-catalog-input')).toHaveValue('V-0042')
   expect(save).not.toHaveBeenCalled()
 })

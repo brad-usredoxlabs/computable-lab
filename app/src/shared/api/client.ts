@@ -3512,11 +3512,11 @@ export const apiClient = {
     q: string
     vendors?: VendorName[]
     limit?: number
-  }): Promise<VendorSearchResponse> {
+  }, signal?: AbortSignal): Promise<VendorSearchResponse> {
     const qs = new URLSearchParams({ q: params.q })
     if (params.vendors?.length) qs.set('vendors', params.vendors.join(','))
     if (typeof params.limit === 'number') qs.set('limit', String(params.limit))
-    return request<VendorSearchResponse>(`/vendors/search?${qs.toString()}`)
+    return request<VendorSearchResponse>(`/vendors/search?${qs.toString()}`, signal ? {signal} : {})
   },
 
 

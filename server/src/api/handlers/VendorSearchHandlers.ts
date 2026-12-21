@@ -343,7 +343,7 @@ async function searchSigma(query: string, limit: number): Promise<VendorSearchRe
 
 async function searchFisher(query: string, limit: number): Promise<VendorSearchResultItem[]> {
   const encoded = encodeURIComponent(query);
-  const url = `https://www.fishersciential.com/shop/products?q=${encoded}&page=1&pageSize=${Math.max(1, Math.min(limit, 24))}`;
+  const url = `https://www.fishersci.com/shop/products?q=${encoded}&page=1&pageSize=${Math.max(1, Math.min(limit, 24))}`;
   const res = await fetchWithTimeout(url);
   if (!res.ok) throw new Error(`Fisher returned HTTP ${res.status}`);
   const html = await res.text();
@@ -356,7 +356,7 @@ async function searchFisher(query: string, limit: number): Promise<VendorSearchR
     const rawLabel = match[2] ? String(match[2]) : '';
     const name = stripHtml(rawLabel);
     if (!href || !name) continue;
-    const productUrl = href.startsWith('http') ? href : `https://www.fishersciential.com${href}`;
+    const productUrl = href.startsWith('http') ? href : `https://www.fishersci.com${href}`;
     const pathParts = href.split('/').filter(Boolean);
     const catalogNumber = (pathParts[pathParts.length - 1] || '').toUpperCase();
     if (!catalogNumber) continue;

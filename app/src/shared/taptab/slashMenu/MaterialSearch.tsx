@@ -78,7 +78,7 @@ export function MaterialSearch({ labwareProduct = false, initialQuery = '', mate
       </button>)}
     </div>}
     {error && <p role="alert">{error}</p>}
-    {vendorStatusText[vendorStatus] && <p role="status">{labwareProduct ? vendorStatusText[vendorStatus].split('.')[0] : vendorStatusText[vendorStatus]}</p>}
+    {vendorStatusText[vendorStatus] && <p role="status">{labwareProduct ? vendorStatus === 'searching' ? 'Searching supplier catalogs…' : 'Catalog search unavailable. Paste a product link to continue.' : vendorStatusText[vendorStatus]}</p>}
     <SlashSuggestionList ref={list} items={visible.map(item => disabled ? { ...item, disabled: true } : item)} loading={loading || (labwareProduct || source === 'vendor') && vendorStatus === 'searching'} command={item => { input.current?.blur(); onSelect(item) }} emptyLabel={labwareProduct || source === 'vendor' ? 'No vendor products found for this search. Try a supplier name or catalog number.' : source === 'local' ? 'No saved materials match this search.' : 'No matches. Try a material name, synonym or catalog number.'} />
   </div>
 }

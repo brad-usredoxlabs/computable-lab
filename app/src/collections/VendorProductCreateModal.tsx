@@ -63,6 +63,7 @@ export function VendorProductCreateModal({
   const linked = inline && initialDefinitionId ? definitions.find(def => def.recordId === initialDefinitionId) : undefined
   const definitionId = linked?.recordId ?? chosenId
 
+  const catalogSelected = linked && selected?.vendor && selected.catalog
   if (!isOpen) return null
 
   const handleSubmit = async () => {
@@ -120,6 +121,34 @@ export function VendorProductCreateModal({
     }
   }
 
+  const identityFields = <>
+    <div className="lab-modal__row">
+      <label className="lab-modal__label" htmlFor="vp-vendor">
+        Vendor name *
+      </label>
+      <input
+        id="vp-vendor"
+        value={vendor}
+        onChange={(e) => setVendor(e.target.value)}
+        placeholder="e.g., Thermo Fisher Scientific"
+        data-testid="vendor-product-vendor-input"
+      />
+    </div>
+
+    <div className="lab-modal__row">
+      <label className="lab-modal__label" htmlFor="vp-catalog">
+        Catalog number *
+      </label>
+      <input
+        id="vp-catalog"
+        value={catalogNumber}
+        onChange={(e) => setCatalogNumber(e.target.value)}
+        placeholder="e.g., A58941"
+        data-testid="vendor-product-catalog-input"
+      />
+    </div>
+  </>
+
   return (
     <div
       className={inline?'labware-product-inline':'lab-modal__backdrop'}
@@ -160,31 +189,12 @@ export function VendorProductCreateModal({
           />}
           {error && <p className="lab-modal__error" data-testid="vendor-product-create-error">{error}</p>}
 
-          <div className="lab-modal__row">
-            <label className="lab-modal__label" htmlFor="vp-vendor">
-              Vendor name *
-            </label>
-            <input
-              id="vp-vendor"
-              value={vendor}
-              onChange={(e) => setVendor(e.target.value)}
-              placeholder="e.g., Thermo Fisher Scientific"
-              data-testid="vendor-product-vendor-input"
-            />
-          </div>
-
-          <div className="lab-modal__row">
-            <label className="lab-modal__label" htmlFor="vp-catalog">
-              Catalog number *
-            </label>
-            <input
-              id="vp-catalog"
-              value={catalogNumber}
-              onChange={(e) => setCatalogNumber(e.target.value)}
-              placeholder="e.g., A58941"
-              data-testid="vendor-product-catalog-input"
-            />
-          </div>
+          {catalogSelected ? (
+            <details className="labware-identity">
+              <summary>{vendor} · {catalogNumber} — Edit</summary>
+              {identityFields}
+            </details>
+          ) : identityFields}
 
           {!linked && <div className="lab-modal__row">
             <label className="lab-modal__label" htmlFor="vp-definition">

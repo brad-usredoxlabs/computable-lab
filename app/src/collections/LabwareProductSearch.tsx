@@ -107,8 +107,13 @@ export function LabwareProductSearch({initial, selected, onPick, onDraft}: {
 
   return <section className="labware-search">
     <MaterialSearch labwareProduct initialQuery={text} onQueryChange={setText}
-      onSelect={item=>{if(item.vendorCandidate)choose(item.vendorCandidate)}} />
+      onSelect={item=>{
+        const product=item.catalogProduct
+        if (!product || !webLink(product.url)) return
+        onPick(product)
+        ingest(product)
+      }} />
     {link && <button type="button" onClick={()=>choose({id:link.href, url:link.href, title:'', source:'exa', category:'labware'})}>Use product link</button>}
-    <small>Select a result to ingest its documents, paste a product link, or enter the details below.</small>
+    <small>Select a catalog item to fill both fields and start document intake. You can also paste a product URL.</small>
   </section>
 }

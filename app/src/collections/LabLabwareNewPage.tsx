@@ -380,7 +380,7 @@ function TaskLabwareCreation(){
   return <>
     <TaskSurfaceContext summary="Labware creation review" fields={{phase,workingValues:interaction.workingValues,...(definition?{definition:definition.payload}:{})}}/>
     {fields}
-    <style>{`.labware-task-product input,.labware-task-product select,[data-testid=lab-labware-new-page] input,[data-testid=lab-labware-new-page] select {color:var(--text-primary,#111827);background:var(--bg-secondary,#fff);opacity:1;min-width:0;max-width:100%;box-sizing:border-box}`}</style>
+    <style>{`.labware-task-product input,.labware-task-product select,[data-testid=lab-labware-new-page] input,[data-testid=lab-labware-new-page] select {color:var(--cl-text,#111827);background:var(--cl-bg-elev-2,var(--cl-bg,#fff));opacity:1;min-width:0;max-width:100%;box-sizing:border-box}`}</style>
   </>
 }
 
