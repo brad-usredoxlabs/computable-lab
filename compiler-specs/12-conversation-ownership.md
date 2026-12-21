@@ -67,3 +67,11 @@ The server records the authorized project on a new conversation task. [Journey d
 A restored interaction can follow a completed detour back to review. Passive refresh respects a page the scientist opened independently. A conversation can receive shared questions without an editor. The [delivery bridge](../app/src/agent/AgentTaskBridge.tsx) waits for a compatible editor before delivering a graph. A saved proposal remains visible as a pending review in the meantime. Changing threads invalidates pending deliveries.
 
 [Composition tests](../server/src/agent-runtime/CompositionService.test.ts) cover restart, duplicate selections, changed sources and a partial return from a different workspace. [Controller tests](../app/src/agent/AgentTaskProvider.test.tsx) distinguish a detour bookmark from manual navigation. [Bridge tests](../app/src/agent/AgentTaskBridge.test.tsx) cover missing handlers and duplicate delivery. [Chat tests](../app/src/shared/hooks/useAiChat.taskDelivery.test.tsx) cover late replies and explicit acceptance.
+
+### Phase 5 — Fresh conversation checks
+
+Run `npm run test:conversation` from the repository root with the app and server dependencies and Playwright Chromium installed. The [runner](../app/scripts/check-conversation.mjs) starts a local Vite instance for Chromium and closes it after the test. It needs no running API or inference service.
+
+The [fresh conversation test](../server/src/ai/AgentOrchestrator.shorthandChat.test.ts) starts the same project request with an empty history from Project, Labware with an unrelated journey, Settings and the home page. It checks the first model input for layout and library guidance. After a page change it reopens the conversation, answers a question and retries the submission. Each case must preserve the question, answer and design goal on one task, deliver the same two-container preview, defer inventory and leave project records unchanged.
+
+The suite also exercises [PDF retrieval](../server/src/retrieval/ManualUpload.test.ts) in a temporary library, journey returns, compiler checks, review delivery and tab isolation. The model replies are scripted and Chromium uses simulated API responses. Evaluating a particular model's tool choices still requires a live model run.

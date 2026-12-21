@@ -11,6 +11,7 @@
     "dev:app": "npm run dev -w app",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w app",
     "test": "npm run test -w server && npm run test -w app",
+    "test:conversation": "node app/scripts/check-conversation.mjs",
     "test:app": "npm run test -w app",
     "test:unit": "pnpm --filter app exec vitest run",
     "test:journey-contracts": "node scripts/test-journey-contracts.mjs",

@@ -840,6 +840,143 @@ actions:
       }},onEvent:e=>events.push(e)});
     return {result,events};
   }
+    it.each(['/project/STU-LAYOUT', '/lab/labware/new?prefillName=Old+item&journeyMap=old', '/settings', '/'])(
+    'cold conversation discovers the library and restores design answers from %s',
+    async (originRoute) => {
+      const { recordHarness, create } = await import('../contracts/recordHarness.js');
+      const { ChatTaskService } = await import('../agent-runtime/ChatTaskService.js');
+      const { CreationJourneyCheckpoint } = await import('../ai-threads/CreationJourneyCheckpoint.js');
+      const { loadDefaultSurfacesRegistry } = await import('../surfaces/surfaces.js');
+      const { join } = await import('node:path');
+      const f = await recordHarness();
+      try {
+        const actor = 'USR-CONTRACT',
+          id = 'STU-LAYOUT',
+          root = join(f.root, 'var', 'ai-threads');
+        const study = await create(f.ctx, 'study', {
+          kind: 'study',
+          recordId: id,
+          shortSlug: 'layout',
+          title: 'Layout',
+        });
+        await f.ctx.authorizationService.ensureOwnerPolicy(study, actor);
+        const before = await f.ctx.store.list({});
+        const plan = vi.fn();
+        const chat = () => new ChatTaskService(f.ctx, root, plan);
+        const binding = { endpoint: 'browser' as const, scope: id, threadId: 'cold-thread' };
+        const page = (route: string, messageId: string) => ({
+          labwares: [],
+          eventSummary: '',
+          availableVerbs: [],
+          route: route.split('?')[0]!,
+          ...(route.startsWith('/lab/') ? { candidate: 'Old item' } : {}),
+          ...(route.startsWith('/project/')
+            ? { studyId: id, recordId: id, activeTabKind: 'project-details' }
+            : {}),
+          journeyThread: { ...binding, messageId, originRoute: route },
+        });
+        const model = stubModel([
+          {
+            toolCalls: [
+              {
+                name: AGENT_INTENT_TOOL_NAME,
+                args: {
+                  intent: 'event_shorthand',
+                  intendedUse: 'design',
+                  clarificationRequests: [
+                    { id: 'position', kind: 'well-selection', prompt: 'Which position?' },
+                  ],
+                },
+              },
+            ],
+          },
+          { toolCalls: [shorthandCall(yaml)] },
+        ]);
+        const send = (
+          prompt: string,
+          context: import('./types.js').EditorContext,
+          answers?: { requestId: string; value: string }[],
+        ) => {
+          const agent = createAgentOrchestrator(
+            model.client,
+            { getToolDefinitions: () => [], executeTool: vi.fn() },
+            { model: 'test-model' },
+            { maxTurns: 1 },
+            { ...orchestratorDeps(), surfaces: loadDefaultSurfacesRegistry(f.ctx.schemaDir) },
+          );
+          const checkpoints = new CreationJourneyCheckpoint(root, f.ctx.store);
+          return chat().run(
+            actor,
+            prompt,
+            'analysis',
+            context,
+            async (forward, _, effective) =>
+              checkpoints.run(actor, prompt, 'analysis', effective!, (restored) =>
+                agent.run({
+                  prompt,
+                  surface: 'analysis',
+                  context: restored,
+                  ...(forward ? { onEvent: forward } : {}),
+                }),
+              ),
+            vi.fn(),
+            answers,
+          );
+        };
+        const first = await send(
+          'Open the plate layout view and design an experiment using our library. Show Unknown blue on Shelf plate and Unknown gold on Stock rack.',
+          page(originRoute, 'one'),
+        );
+        expect(first.clarificationRequests?.map((q) => q.id)).toEqual(['position']);
+        const input = model.captured[0]!.messages;
+        expect(input.filter((m) => m.role === 'user')).toHaveLength(1);
+        expect(input.find((m) => m.role === 'user')?.content).toContain('plate-layout | event_shorthand');
+        expect(input.find((m) => m.role === 'user')?.content).toContain('library-search');
+        const { state } = (await chat().attach(actor, binding))!;
+        const turn = {
+          ...page(originRoute.startsWith('/project/') ? '/settings' : '/project/' + id, 'two'),
+          agentTaskTurn: {
+            conversationId: state.conversationId,
+            taskId: state.activeTaskId!,
+            expectedRevision: state.revision,
+            purpose: 'revise' as const,
+          },
+        };
+        const answer = () =>
+          send('Use A1 with 100 uL of Unknown blue and 100 uL of Unknown gold.', turn, [
+            { requestId: 'position', value: 'A1' },
+          ]);
+        const result = await answer();
+        expect(result.requirementsReview?.requirements.map((r) => r.requiredFor)).toEqual(
+          Array(4).fill('inventory-binding'),
+        );
+        expect(result.requirementsReview?.containers?.map((c) => c.label)).toEqual([
+          'Shelf plate',
+          'Stock rack',
+        ]);
+        expect(result.events).toEqual([]);
+        expect((await answer()).requirementsReview).toEqual(result.requirementsReview);
+        expect(model.callCount()).toBe(2);
+        expect(plan).not.toHaveBeenCalled();
+        const saved = (await chat().attach(actor, binding))!.state;
+        expect(saved.tasks).toHaveLength(1);
+        expect(saved.activeTaskId).toBe(state.activeTaskId);
+        const task = saved.tasks[0]!;
+        expect(await f.ctx.store.list({})).toEqual(before);
+        expect(task.context.checkpoints).toBeUndefined();
+        expect(task.actions).toEqual([]);
+        expect(task.turns).toHaveLength(1);
+        expect(task.turns![0]).toMatchObject({
+          answers: [{ requestId: 'position', question: 'Which position?', value: 'A1' }],
+          scientificIntent: { intendedUse: 'design', source: 'model', originMessageId: 'one' },
+          delivery: { result: { requirementsReview: result.requirementsReview } },
+        });
+      } finally {
+        await f.close();
+      }
+    },
+    60000,
+  );
   it.each([false,true])('restores the preview without a checkpoint or automatic inventory plan (workspace %s)', async(workspace)=>{
     const {recordHarness,create}=await import('../contracts/recordHarness.js');
     const {ChatTaskService}=await import('../agent-runtime/ChatTaskService.js');
