@@ -24,7 +24,7 @@ it('uses server facts even when browser task flags claim completion and focuses 
  fireEvent.click(screen.getByRole('button',{name:'Choose material Needs attention'}))
  fireEvent.click(screen.getByRole('button',{name:'Open Choose material'}))
  expect(document.activeElement).toBe(document.querySelector('[data-journey-board]'));expect(screen.getByLabelText('Unfinished query')).toHaveValue('scientist edits')
- expect(useJourneyView).toHaveBeenCalledWith('controller',{conversationId:'CNV',taskId:'TASK'},8)
+ expect(useJourneyView).toHaveBeenCalledWith('controller',{conversationId:'CNV',taskId:'TASK'},8,undefined)
 })
 it('keeps an unavailable fact reader explicit instead of falling back to browser completion flags',()=>{
  const refresh=vi.fn();vi.mocked(useJourneyView).mockReturnValue({key:'error',error:'Evidence access denied',refresh})

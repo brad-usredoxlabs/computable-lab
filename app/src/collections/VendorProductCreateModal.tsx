@@ -14,6 +14,7 @@
  * case and punctuation are never rewritten.
  */
 
+import { LabwareProductSearch, type LabwareChoice } from './LabwareProductSearch'
 import { useState } from 'react'
 import type { RecordEnvelope } from '../types/kernel'
 import { apiClient } from '../shared/api/client'
@@ -54,9 +55,13 @@ export function VendorProductCreateModal({
 }: Props) {
   const [vendor, setVendor] = useCreationField(recordId, 'vendor', '')
   const [catalogNumber, setCatalogNumber] = useCreationField(recordId, 'catalogNumber', '')
-  const [definitionId, setDefinitionId] = useCreationField(recordId, 'definitionId', initialDefinitionId ?? '')
+  const [selected, setSelected] = useCreationField<LabwareChoice | null>(recordId, 'catalogSelection', null)
+  const [chosenId, setDefinitionId] = useCreationField(recordId, 'definitionId', initialDefinitionId ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+
+  const linked = inline && initialDefinitionId ? definitions.find(def => def.recordId === initialDefinitionId) : undefined
+  const definitionId = linked?.recordId ?? chosenId
 
   if (!isOpen) return null
 
@@ -93,7 +98,8 @@ export function VendorProductCreateModal({
       const payload: Record<string, unknown> = {
         kind: 'vendor-product',
         id: recordId ?? mintRecordId(),
-        name: `${trimmedVendor} ${trimmedCatalog}`,
+        name: linked && selected?.title ? selected.title : `${trimmedVendor} ${trimmedCatalog}`,
+        ...(linked && selected ? {product_url: selected.url} : {}),
         vendor: trimmedVendor,
         catalog_number: trimmedCatalog,
         labware_definition_ref: {
@@ -124,7 +130,7 @@ export function VendorProductCreateModal({
     >
       <div className="lab-modal" role={inline?'region':'dialog'} aria-modal={inline?undefined:true} aria-label="Vendor product review" style={inline?{width:'100%',maxHeight:'none',position:'static'}:undefined} data-testid="vendor-product-create-modal">
         <header className="lab-modal__header">
-          <h2>New Product</h2>
+          <h2>{linked ? 'Choose a vendor product' : 'New Product'}</h2>
           {!inline&&<button
             type="button"
             className="lab-modal__close"
@@ -136,6 +142,16 @@ export function VendorProductCreateModal({
         </header>
 
         <div className="lab-modal__body">
+          {linked && <LabwareProductSearch
+            initial={String(linked.payload.display_name ?? linked.payload.name ?? '')}
+            selected={selected}
+            onPick={product => {
+              setError(null)
+              setSelected(product)
+              setVendor(product?.vendor ?? '')
+              setCatalogNumber(product?.catalog ?? '')
+            }}
+          />}
           {error && <p className="lab-modal__error" data-testid="vendor-product-create-error">{error}</p>}
 
           <div className="lab-modal__row">
@@ -164,7 +180,7 @@ export function VendorProductCreateModal({
             />
           </div>
 
-          <div className="lab-modal__row">
+          {!linked && <div className="lab-modal__row">
             <label className="lab-modal__label" htmlFor="vp-definition">
               Points at definition *
             </label>
@@ -185,7 +201,7 @@ export function VendorProductCreateModal({
                 )
               })}
             </select>
-          </div>
+          </div>}
         </div>
 
         <footer className="lab-modal__footer">

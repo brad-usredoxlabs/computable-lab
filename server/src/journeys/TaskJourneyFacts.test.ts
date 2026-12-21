@@ -68,3 +68,18 @@ it('refuses an over-budget set of direct reads without truncating it into a plau
  await expect(context.store.get('over-budget')).rejects.toThrow(/read bound.*no partial/);
  expect(reads).toHaveBeenCalledTimes(policy.maxReadRecords);
 });
+
+it('keeps the product phase next to its definition ahead of subsequent labware',async()=>{
+ const f=await setup(), state=await f.runtime.get(f.id), task=state.tasks[0]!;
+ const common={...task.actions[0]!,adapterId:'labware-creation',surfaceId:'labware-create',compositionStep:'first',compositionId:'plan'};
+ task.actions=[
+  {...common,actionId:'definition',status:'consumed',input:{phase:'definition'}},
+  {...common,actionId:'product',status:'pending',input:{phase:'product'}},
+ ];
+ task.currentActionId='product';
+ task.composition={id:'plan',status:'running',currentStep:'first',steps:['first','second'].map(id=>({id,component:'labware-creation',status:'pending'}))} as typeof task.composition;
+ vi.spyOn(AgentTaskRuntime.prototype,'get').mockResolvedValue(state);
+ const view=await f.view();
+ expect(view.currentStepId).toBe('action:product');
+ expect(view.lanes[0]!.steps.map(step=>step.id)).toEqual(['action:definition','action:product','step:second']);
+});

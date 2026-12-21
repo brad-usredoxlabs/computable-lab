@@ -84,8 +84,11 @@ export async function taskFacts(ctx:JourneyReadContext,_definition:Definition,ro
  }
  const roots=task.actions.filter(action=>!action.parent),main:FactSet['lanes'][number]['steps']=[],represented=new Set<string>();
  for(const planned of task.composition?.steps??[]){
-  const action=roots.find(item=>item.compositionStep===planned.id&&actionInComposition(item,task.composition!));
-  if(action){main.push(await make(action));represented.add(action.actionId);}
+  // A single planned stop can open successive native forms (definition, then product).
+  const phases=roots.filter(item=>item.compositionStep===planned.id&&actionInComposition(item,task.composition!));
+  if(phases.length){
+   for(const action of phases){main.push(await make(action));represented.add(action.actionId);}
+  }
   else{
    const step=fact('step:'+planned.id,planned.component);
    step.detail=planned.query;

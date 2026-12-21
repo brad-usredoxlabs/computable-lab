@@ -6,8 +6,8 @@ export function categoryPath(url:string){
   return /^https:\/\/(?:www\.)?thermofisher\.com\/search\/browse\/category\/([a-z]{2})\/([a-z]{2})\/(\d{1,20})\/?(?:[?#].*)?$/iu.exec(url)?.slice(1).join('-').toLowerCase()
 }
 type Choice={title:string;url:string;catalog:string}
-export function CatalogPicker({candidate,path,onPick,onBack,onRestore}:{
-  candidate:VendorExaHit;path:string;onPick:(next:VendorExaHit)=>Promise<void>;onBack:()=>void;onRestore?:(()=>void)|undefined
+export function CatalogPicker({candidate,path,onPick,onBack,onRestore,labware=false}:{
+  labware?:boolean;candidate:VendorExaHit;path:string;onPick:(next:VendorExaHit)=>Promise<void>;onBack:()=>void;onRestore?:(()=>void)|undefined
 }){
   const [choices,setChoices]=useState<Choice[]|null>(null)
   const [query,setQuery]=useState(''),[manual,setManual]=useState('')
@@ -26,7 +26,7 @@ export function CatalogPicker({candidate,path,onPick,onBack,onRestore}:{
     }catch(e){setError((e as Error).message);setBusy(false)}
   }
   const filtered=choices?.filter(c=>(c.title+' '+c.catalog).toLowerCase().includes(query.trim().toLowerCase()))
-  return <section className="material-acquisition catalog-picker" data-journey-board="material-acquisition">
+  return <section className="material-acquisition catalog-picker" data-journey-board={labware?undefined:'material-acquisition'}>
     <div className="material-acquisition__content">
       <div className="catalog-picker__nav">
         <button type="button" disabled={busy} onClick={onBack}><span aria-hidden="true">← </span>Back to search</button>
@@ -38,7 +38,7 @@ export function CatalogPicker({candidate,path,onPick,onBack,onRestore}:{
         <button type="button" disabled={busy} onClick={onRestore}>Open saved review</button>
         <span>Selecting a different product starts a new review.</span>
       </div>}
-      <p>Select a product to find its documents in the background.</p>
+      <p>{labware?'Choose a product to fill in the labware details.':'Select a product to find its documents in the background.'}</p>
       {choices===null?<p role="status">Reading the catalog…</p>:choices.length===0?
         <p>Couldn’t read the product list. Open the vendor page and enter a product link below.</p>:
         <>

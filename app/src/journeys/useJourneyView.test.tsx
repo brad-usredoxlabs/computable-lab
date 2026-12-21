@@ -15,3 +15,18 @@ it('refreshes changed or revoked evidence on focus without a task revision or re
  expect(screen.getByText('Evidence access denied')).toBeVisible();expect(screen.queryByText('Inputs need review')).toBeNull();expect(screen.getByLabelText('Unfinished field')).toHaveValue('scientist edits')
  expect(vi.mocked(request).mock.calls.every(([,options])=>options?.signal instanceof AbortSignal)).toBe(true)
 });
+
+it('keeps the map during edits but clears it when the current form changes',async()=>{
+ vi.useFakeTimers()
+ vi.mocked(request).mockResolvedValue({title:'Current form'})
+ function MapProbe({revision,action}:{revision:number;action:string}){
+  const {view}=useJourneyView('controller',{conversationId:'CNV',taskId:'TASK'},revision,action)
+  return <output>{view?.title??'Loading'}</output>
+ }
+ const {rerender}=render(<MapProbe revision={1} action="a"/>)
+ await act(async()=>{await vi.advanceTimersByTimeAsync(201)})
+ rerender(<MapProbe revision={2} action="a"/>)
+ expect(screen.getByText('Current form')).toBeVisible()
+ rerender(<MapProbe revision={3} action="b"/>)
+ expect(screen.getByText('Loading')).toBeVisible()
+})

@@ -358,9 +358,11 @@ function TaskLabwareCreation(){
   const fields=<CreationFieldsProvider values={values} change={(key,value)=>{controller.beginEdit();return controller.update(working=>({fields:{...((working.fields??{}) as Record<string,unknown>),[key]:value}}))}}>
     {phase==='definition'?<LabwareDefinitionForm key={interaction.actionId} recordId={ids.definition} onSave={payload=>controller.saveInput({phase,payload})}/>:<AppShell brand="Labware product review">
       <div className="labware-task-product" data-journey-board="labware-creation" tabIndex={-1} style={{padding:'1rem',minHeight:0,overflow:'auto'}}>
-        <h2>Definition saved. Add its vendor product.</h2>
+        <h2>Labware review</h2>
         {error?<p role="alert">{error}</p>:definition?<>
-          <p>{String(definition.payload.display_name)} · {definition.recordId}</p>
+          <details>
+          <summary>Linked definition · {String(definition.payload.display_name ?? definition.recordId)}</summary>
+          <p>{definition.recordId}</p>
           {definition.payload.ontology_ref?<p>{String((definition.payload.ontology_ref as OntologyRef).id)} — {String((definition.payload.ontology_ref as OntologyRef).label)}</p>:<p>Unanchored — {String(definition.payload.unanchored_reason)}</p>}
           <dl aria-label="Saved geometry review">{MANUAL_GEOMETRY_FIELDS.map(field=>{
             let value:unknown=definition.payload
@@ -369,6 +371,7 @@ function TaskLabwareCreation(){
           })}</dl>
           <p>Channel fit needs the tool spacing, orientation and interior dimensions. Saving these records does not verify fit or execute a transfer.</p>
           <p>Deck placement remains a separate Apply after this product is saved.</p>
+          </details>
           <VendorProductCreateModal key={interaction.actionId} inline isOpen recordId={ids.product} definitions={[definition]} initialDefinitionId={definitionId} onClose={()=>{}} onSuccess={()=>{}} onSave={payload=>controller.saveInput({phase,payload})}/>
         </>:<p role="status">Loading the saved definition…</p>}
       </div>
@@ -377,7 +380,7 @@ function TaskLabwareCreation(){
   return <>
     <TaskSurfaceContext summary="Labware creation review" fields={{phase,workingValues:interaction.workingValues,...(definition?{definition:definition.payload}:{})}}/>
     {fields}
-    <style>{`.labware-task-product input,.labware-task-product select,[data-testid=lab-labware-new-page] input,[data-testid=lab-labware-new-page] select {color:var(--text-primary,#111827);background:var(--bg-secondary,#fff);opacity:1;min-width:0;max-width:100%;box-sizing:border-box}.labware-product-inline .lab-modal__footer {position:sticky;bottom:0;background:var(--bg-secondary,#fff);z-index:2}`}</style>
+    <style>{`.labware-task-product input,.labware-task-product select,[data-testid=lab-labware-new-page] input,[data-testid=lab-labware-new-page] select {color:var(--text-primary,#111827);background:var(--bg-secondary,#fff);opacity:1;min-width:0;max-width:100%;box-sizing:border-box}`}</style>
   </>
 }
 
